@@ -335,11 +335,12 @@ async function createMemory(story, character) {
 
   const transcript = messages
     .map((m) => {
-      const speaker = m.role === "user"
-        ? "Пользователь"
-        : m.character_id === character.id
-          ? character.name
-          : "Другой персонаж";
+      
+const speaker = m.role === "user"
+  ? "ПОЛЬЗОВАТЕЛЬ (отдельный участник истории)"
+  : story.characters?.find((item) => item.id === m.character_id)?.name
+    || "Другой персонаж";
+
 
       return `${speaker}: ${m.content}`;
     })
@@ -370,6 +371,75 @@ async function createMemory(story, character) {
       memory,
       importance: 2,
     });
+  }
+}
+
+async function replyInStory(ctx, story, text, forceImage = false) {
+  if (!story.characters?.length) {
+    await ctx.reply("В этой истории нет персонажей.");
+    return;
+  }
+
+  await saveMessage(story.id, story.characters[0].id, "user", text);
+
+  const groupPlan = await createGroupPlan(story, text);
+
+  // Первый этап: персонажи формируют ответы параллельно.
+  const firstRound = await Promise.all(
+    story.characters.map(async (character) => ({
+      character,
+      answer: await generateReply(character, story, groupPlan, "first"),
+    }))
+  );
+
+  for (const item of firstRound) {
+    await saveMessage(story.id, item.character.id, "assistant", item.answer);
+  }
+
+  // Второй этап: персонажи видят ответы друг друга и реагируют.
+  const secondRound = await Promise.all(
+    story.characters.map(async (character) => ({
+      character,
+      answer: await generateReply(character, story, groupPlan, "second"),
+    }))
+  );
+
+  const visibleReplies = [...firstRound];
+
+  for (const item of secondRound) {
+    const answer = item.answer.trim();
+    if (!answer || /^NONE[.!]?$/i.test(answer)) continue;
+
+    await saveMessage(story.id, item.character.id, "assistant", answer);
+    visibleReplies.push({ character: item.character, answer });
+  }
+
+  for (const item of visibleReplies) {
+    await ctx.reply(
+      (item.character.name + "\n\n" + item.answer).slice(0, 4000)
+    );
+  }
+
+  try {
+    const allMessages = await db("messages", {
+      story_id: "eq." + story.id,
+      select: "id",
+    });
+
+    if (allMessages.length >= 8 && allMessages.length % 8 === 0) {
+      for (const character of story.characters) {
+        await createMemory(story, character);
+      }
+    }
+  } catch (error) {
+    console.error("Memory error:", error);
+  }
+
+  try {
+    const imageHistory = await getMessages(story.id, 30);
+    await maybeGenerateStoryImage(ctx, story, groq, imageHistory, forceImage);
+  } catch (error) {
+    console.error("Story image check error:", error);
   }
 }
 
