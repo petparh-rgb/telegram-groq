@@ -443,61 +443,6 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   }
 }
 
-async function replyInStory(ctx, story, text, forceImage = false) {
-  if (!story.characters?.length) {
-    await ctx.reply("В этой истории нет персонажей.");
-    return;
-  }
-
-  const firstCharacter = story.characters[0];
-
-  await saveMessage(story.id, firstCharacter.id, "user", text);
-
-  for (const character of story.characters) {
-    const answer = await generateReply(character, story);
-
-    await saveMessage(
-      story.id,
-      character.id,
-      "assistant",
-      answer
-    );
-
-    await ctx.reply(
-      `${character.name}\n\n${answer}`.slice(0, 4000)
-    );
-  }
-
-  try {
-    const allMessages = await db("messages", {
-      story_id: `eq.${story.id}`,
-      select: "id",
-    });
-
-    if (allMessages.length >= 8 && allMessages.length % 8 === 0) {
-      for (const character of story.characters) {
-        await createMemory(story, character);
-      }
-    }
-  } catch (error) {
-    console.error("Memory error:", error);
-  }
-
-  // Проверяем, нужна ли иллюстрация к текущему моменту истории.
-  try {
-    const imageHistory = await getMessages(story.id, 30);
-
-    await maybeGenerateStoryImage(
-      ctx,
-      story,
-      groq,
-      imageHistory,
-      forceImage
-    );
-  } catch (error) {
-    console.error("Story image check error:", error);
-  }
-}
 
 async function finishStory(ctx, wizard, adultMode) {
   const characters = await Promise.all(
