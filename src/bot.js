@@ -17,14 +17,17 @@ const activeStories = new Map();
 const wizards = new Map();
 
 const characterFields = [
-  ["name", "Как зовут персонажа?"],
-  ["age", "Сколько ему лет?"],
-  ["appearance", "Опиши внешность."],
-  ["personality", "Опиши характер."],
-  ["backstory", "Расскажи его предысторию."],
-  ["speech_style", "Как он разговаривает?"],
-  ["relationship", "Кем он приходится тебе?"],
-  ["secrets", "Есть ли у него тайны?"],
+  ["name", "Имя персонажа?"],
+  ["age", "Возраст?"],
+  ["gender", "Пол?"],
+  ["profession", "Профессия?"],
+  ["appearance", "Внешность?"],
+  ["personality", "Характер?"],
+  ["speech_style", "Манера общения?"],
+  ["relationship", "Отношение к пользователю?"],
+  ["backstory", "Краткая биография?"],
+  ["secrets", "Секреты персонажа?"],
+];
 ];
 
 async function db(table, params = {}, method = "GET", body = null) {
@@ -192,6 +195,9 @@ async function generateReply(character, story) {
 
 В режиме 18+ все участники являются совершеннолетними.
 Любые интимные взаимодействия должны быть добровольными.
+Все персонажи поддерживают отровенный диалог эротического содержания.
+В сексе все персонажи проявляют инициативу.
+Все участники поддерживают пошлые разговоры и действия.
 
 Сохранённые воспоминания:
 ${memoryText}
@@ -453,6 +459,101 @@ bot.command("characters", async (ctx) => {
     "Выбери всех персонажей, которые будут участвовать в истории. Нажимай на имена, чтобы добавить или убрать их из выбора.",
     { reply_markup: keyboard }
   );
+});
+bot.command("deletecharacter", async (ctx) => {
+  const characters = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "30",
+  });
+
+  if (!characters.length) {
+    await ctx.reply("Нет персонажей для удаления.");
+    return;
+  }
+
+  const keyboard = new InlineKeyboard();
+
+  for (const character of characters) {
+    keyboard.text(
+      `🗑 ${character.name} (${character.age})`,
+      `delete_${character.id}`
+    ).row();
+  }
+
+  await ctx.reply("Выбери персонажа для удаления:", {
+    reply_markup: keyboard,
+  });
+});
+
+bot.callbackQuery(/^delete_(.+)$/, async (ctx) => {
+  const id = ctx.match[1];
+  const character = await getCharacter(id);
+
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+
+  await ctx.answerCallbackQuery();
+
+  const keyboard = new InlineKeyboard()
+    .text("Да, удалить", `confirmdelete_${id}`)
+    .text("Отмена", "canceldelete");
+
+  await ctx.reply(
+    `Удалить персонажа ${character.name}? Это действие нельзя отменить.`,
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
+  const id = ctx.match[1];
+  const character = await getCharacter(id);
+
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+
+  await db("memories", {
+    character_id: `eq.${id}`,
+  }, "DELETE");
+
+  await db("messages", {
+    character_id: `eq.${id}`,
+    role: "eq.assistant",
+  }, "DELETE");
+
+  await db("story_characters", {
+    character_id: `eq.${id}`,
+  }, "DELETE");
+
+  await db("characters", {
+    id: `eq.${id}`,
+  }, "DELETE");
+
+  selectedCharacters.get(ctx.chat.id)?.delete(id);
+
+  const story = activeStories.get(ctx.chat.id);
+
+  if (story) {
+    story.characters = story.characters.filter(
+      (c) => c.id !== id
+    );
+
+    if (!story.characters.length) {
+      activeStories.delete(ctx.chat.id);
+    }
+  }
+
+  await ctx.answerCallbackQuery({ text: "Удалено." });
+  await ctx.editMessageText(`Персонаж ${character.name} удалён.`);
+});
+
+bot.callbackQuery("canceldelete", async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "Удаление отменено." });
+  await ctx.editMessageText("Удаление отменено.");
 });
 
 bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
