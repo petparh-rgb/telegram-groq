@@ -18,7 +18,7 @@ async function getGroqResponse(query) {
           content: query,
         },
       ],
-      model: "llama3-70b-8192",
+      model: "openai/gpt-oss-120b",
       temperature: 0.5,
       max_tokens: 1024,
       top_p: 1,
