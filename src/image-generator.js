@@ -4,6 +4,7 @@ const HORDE_URL = "https://aihorde.net/api/v2";
 const API_KEY = process.env.AI_HORDE_API_KEY;
 
 const lastImageCount = new Map();
+const lastImageCheckCount = new Map();
 
 const PREFERRED_MODELS = [
   "Juggernaut XL",
@@ -42,8 +43,8 @@ async function chooseModel() {
   }
 
   for (const preferred of PREFERRED_MODELS) {
-    const found = models.find(
-      model => model.name?.toLowerCase().includes(preferred.toLowerCase())
+    const found = models.find(model =>
+      model.name?.toLowerCase().includes(preferred.toLowerCase())
     );
 
     if (found) return found.name;
@@ -52,48 +53,76 @@ async function chooseModel() {
   return models[0].name;
 }
 
-function makePrompt(story) {
+function makePrompt(story, history) {
   const characters = (story.characters || [])
     .map(character => `
 Character: ${character.name}
 Age: ${character.age}
 Appearance: ${character.appearance}
-Clothing and personality: ${character.personality}
+Personality: ${character.personality}
 `)
+    .join("\n");
+
+  const characterNames = new Map(
+    (story.characters || []).map(character => [
+      character.id,
+      character.name
+    ])
+  );
+
+  const recentEvents = history
+    .slice(-12)
+    .map(message => {
+      const speaker =
+        characterNames.get(message.character_id) ||
+        (message.role === "user" ? "User" : "Narrator");
+
+      return `${speaker}: ${message.content}`;
+    })
     .join("\n");
 
   return `
 Create a cinematic photorealistic illustration for a fictional story.
 
 Story: ${story.title}
-Current scene: ${story.scene}
+
+Current scene:
+${story.scene || "Continue the current story."}
+
+Recent events:
+${recentEvents}
 
 Characters:
 ${characters}
 
 All depicted characters are adults aged 18 or older.
-Maintain consistent character appearances.
-Realistic human anatomy, detailed faces, natural lighting,
-cinematic composition, high quality photography.
-The image must depict the current story scene.
+Maintain consistent character appearances, facial features,
+hair, body type and other visual characteristics.
+
+Depict the latest important event from the story.
+Use realistic human anatomy, detailed faces,
+natural lighting, cinematic composition and photography quality.
+Avoid anime, cartoon, illustration, distorted faces,
+extra fingers, text, watermarks and logos.
 `;
 }
 
-async function generateImage(story) {
+async function generateImage(story, history) {
   const model = await chooseModel();
   const adultMode = story.adult_mode === true;
 
   const request = await hordeRequest("/generate/async", {
     method: "POST",
     body: JSON.stringify({
-      prompt: makePrompt(story),
+      prompt: makePrompt(story, history),
       params: {
         width: 768,
         height: 1024,
         steps: 25,
         cfg_scale: 7,
         sampler_name: "k_euler",
-        n: 1
+        n: 1,
+        post_processing: []
       },
       models: [model],
       nsfw: adultMode,
@@ -136,13 +165,16 @@ async function generateImage(story) {
         throw new Error("Не удалось загрузить готовое изображение.");
       }
 
-      const contentType = imageResponse.headers.get("content-type") || "";
+      const contentType =
+        imageResponse.headers.get("content-type") || "";
 
       if (!contentType.startsWith("image/")) {
         throw new Error("Сервис вернул файл, который не является изображением.");
       }
 
-      const buffer = Buffer.from(await imageResponse.arrayBuffer());
+      const buffer = Buffer.from(
+        await imageResponse.arrayBuffer()
+      );
 
       if (buffer.length > 20 * 1024 * 1024) {
         throw new Error("Изображение превышает допустимый размер.");
@@ -156,9 +188,22 @@ async function generateImage(story) {
 }
 
 async function shouldGenerate(groq, story, history) {
+  const characterNames = new Map(
+    (story.characters || []).map(character => [
+      character.id,
+      character.name
+    ])
+  );
+
   const recent = history
     .slice(-12)
-    .map(message => `${message.role}: ${message.content}`)
+    .map(message => {
+      const speaker =
+        characterNames.get(message.character_id) ||
+        (message.role === "user" ? "User" : "Narrator");
+
+      return `${speaker}: ${message.content}`;
+    })
     .join("\n");
 
   const result = await groq.chat.completions.create({
@@ -176,7 +221,9 @@ YES — если произошло важное визуальное измен
 смена одежды или внешности, эмоциональная кульминация,
 важная сцена или действие.
 
-NO — если продолжается обычный разговор или сцена почти не изменилась.
+NO — если продолжается обычный разговор
+или сцена практически не изменилась.
+
 Не создавай изображения слишком часто.
 `
       },
@@ -214,24 +261,35 @@ export async function maybeGenerateStoryImage(
 
   const storyId = story.id;
   const currentCount = history.length;
-  const previousCount = lastImageCount.get(storyId) ?? 0;
+  const previousImageCount = lastImageCount.get(storyId) ?? 0;
+  const previousCheckCount = lastImageCheckCount.get(storyId) ?? 0;
 
-  if (!force && currentCount - previousCount < 8) {
-    return;
+  if (!force) {
+    if (currentCount - previousImageCount < 8) {
+      return;
+    }
+
+    if (currentCount - previousCheckCount < 4) {
+      return;
+    }
+
+    lastImageCheckCount.set(storyId, currentCount);
   }
 
   try {
     if (!force) {
-      const decision = await shouldGenerate(groq, story, history);
+      const decision = await shouldGenerate(
+        groq,
+        story,
+        history
+      );
 
-      if (!decision) {
-        return;
-      }
+      if (!decision) return;
     }
 
     await ctx.reply("🎨 Создаю иллюстрацию текущей сцены...");
 
-    const image = await generateImage(story);
+    const image = await generateImage(story, history);
 
     await ctx.replyWithPhoto(
       new InputFile(image, "memory-ai-scene.png"),
@@ -241,8 +299,11 @@ export async function maybeGenerateStoryImage(
     );
 
     lastImageCount.set(storyId, currentCount);
+    lastImageCheckCount.set(storyId, currentCount);
+
   } catch (error) {
     console.error("Image generation error:", error);
+
     await ctx.reply(
       "Не удалось создать иллюстрацию. История продолжается."
     );
