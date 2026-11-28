@@ -28,7 +28,7 @@ const characterFields = [
   ["backstory", "Краткая биография?"],
   ["secrets", "Секреты персонажа?"],
 ];
-];
+
 
 async function db(table, params = {}, method = "GET", body = null) {
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
