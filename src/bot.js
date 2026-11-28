@@ -584,7 +584,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await ctx.reply(remaining);
   }
 }
-  }
+  
 
   try {
     const allMessages = await db("messages", {
