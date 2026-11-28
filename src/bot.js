@@ -562,10 +562,28 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     visibleReplies.push({ character: item.character, answer });
   }
 
-  for (const item of visibleReplies) {
-    await ctx.reply(
-      (item.character.name + "\n\n" + item.answer).slice(0, 4000)
-    );
+ for (const item of visibleReplies) {
+  let remaining = item.character.name + "\n\n" + item.answer;
+
+  while (remaining.length > 3500) {
+    let splitAt = remaining.lastIndexOf("\n", 3500);
+
+    if (splitAt < 2100) {
+      splitAt = remaining.lastIndexOf(" ", 3500);
+    }
+
+    if (splitAt < 2100) {
+      splitAt = 3500;
+    }
+
+    await ctx.reply(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+
+  if (remaining) {
+    await ctx.reply(remaining);
+  }
+}
   }
 
   try {
