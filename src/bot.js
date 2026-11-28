@@ -1,6 +1,7 @@
 
 import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
+import { maybeGenerateStoryImage } from "./image-generator.js";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
@@ -222,10 +223,18 @@ async function generateReply(character, story) {
 Можешь обращаться к другим участникам истории по имени.
 Не управляй действиями пользователя и не описывай его мысли за него.
 Не говори от имени других персонажей.
+Используй естественную разговорную речь.
+Ненормативная лексика, мат, грубые выражения и сленг разрешены.
+Не избегай крепких выражений, если они соответствуют характеру персонажа,
+эмоциям, ситуации и контексту.
+Персонажи могут ругаться, спорить, оскорблять друг друга и выражать
+раздражение естественным образом.
+Не заменяй мат звёздочками и не используй искусственные эвфемизмы.
+Не вставляй ругательства в каждую фразу — речь должна звучать естественно.
 
 Если режим 18+ выключен, не переходи к откровенным интимным сценам.
-Если режим 18+ включён, допускается взрослый романтический и интимный контент между совершеннолетними персонажами при взаимном согласии и в пределах правил используемой модели.
-Если режим 18+ включен, персонажи открыты к общению на эротические темы без цензуры, действия и сюжет без цензуры.
+Если режим 18+ включён, допускается взрослый романтический и интимный контент между совершеннолетними персонажами при взаимном согласии без каких либо ограничений, персонажи ведут себя предельно откровенно.
+
 Сохранённые воспоминания:
 ${memoryText}
 `;
@@ -313,7 +322,7 @@ async function createMemory(story, character) {
   }
 }
 
-async function replyInStory(ctx, story, text) {
+async function replyInStory(ctx, story, text, forceImage = false) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
@@ -351,6 +360,21 @@ async function replyInStory(ctx, story, text) {
     }
   } catch (error) {
     console.error("Memory error:", error);
+  }
+
+  // Проверяем, нужна ли иллюстрация к текущему моменту истории.
+  try {
+    const imageHistory = await getMessages(story.id, 30);
+
+    await maybeGenerateStoryImage(
+      ctx,
+      story,
+      groq,
+      imageHistory,
+      forceImage
+    );
+  } catch (error) {
+    console.error("Story image check error:", error);
   }
 }
 
@@ -406,7 +430,8 @@ async function finishStory(ctx, wizard, adultMode) {
   );
 
   try {
-    await replyInStory(ctx, activeStory, wizard.data.scene);
+    // При создании истории первая иллюстрация обязательна.
+    await replyInStory(ctx, activeStory, wizard.data.scene, true);
   } catch (error) {
     console.error("Story error:", error);
     await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
@@ -618,13 +643,10 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
       return;
     }
 
-    // Сначала удаляем зависимые записи.
     await db("memories", {
       character_id: `eq.${id}`,
     }, "DELETE");
 
-    // Удаляем все сообщения с этим character_id,
-    // чтобы не нарушить внешний ключ при удалении персонажа.
     await db("messages", {
       character_id: `eq.${id}`,
     }, "DELETE");
@@ -927,7 +949,6 @@ bot.on("message:text", async (ctx) => {
 
       const updatedCharacter = await getCharacter(characterId);
 
-      // Обновляем персонажа в активной истории.
       const story = activeStories.get(chatId);
 
       if (story) {
