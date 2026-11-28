@@ -1,3 +1,4 @@
+
 import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 
@@ -48,8 +49,8 @@ async function db(table, params = {}, method = "GET", body = null) {
     throw new Error(`Supabase error: ${await response.text()}`);
   }
 
-  const text = await response.text();
-  return text ? JSON.parse(text) : [];
+  const result = await response.text();
+  return result ? JSON.parse(result) : [];
 }
 
 async function insert(table, data) {
@@ -66,13 +67,14 @@ async function getCharacter(id) {
   return rows[0];
 }
 
-async function getMessages(storyId, limit = 12) {
+async function getMessages(storyId, limit = 20) {
   const rows = await db("messages", {
     story_id: `eq.${storyId}`,
-    select: "role,content,created_at",
+    select: "role,content,created_at,character_id",
     order: "created_at.desc",
     limit: String(limit),
   });
+
   return rows.reverse();
 }
 
@@ -82,21 +84,53 @@ async function getMemories(storyId, characterId) {
     character_id: `eq.${characterId}`,
     select: "memory,importance",
     order: "importance.desc,created_at.desc",
-    limit: "10",
+    limit: "15",
   });
 }
 
-async function getStoryCharacter(storyId) {
-  const rows = await db("messages", {
+async function getStoryCharacters(storyId) {
+  const rows = await db("story_characters", {
+    story_id: `eq.${storyId}`,
+    select: "character_id,sort_order",
+    order: "sort_order.asc",
+  });
+
+  if (rows.length) {
+    const characters = await Promise.all(
+      rows.map((row) => getCharacter(row.character_id))
+    );
+    return characters.filter(Boolean);
+  }
+
+  // Совместимость со старыми историями
+  const oldMessages = await db("messages", {
     story_id: `eq.${storyId}`,
     select: "character_id",
-    order: "created_at.desc",
-    limit: "1",
+    order: "created_at.asc",
   });
-  return rows[0]?.character_id;
+
+  const oldIds = [
+    ...new Set(oldMessages.map((m) => m.character_id).filter(Boolean)),
+  ];
+
+  if (!oldIds.length) return [];
+
+  await db(
+    "story_characters",
+    {},
+    "POST",
+    oldIds.map((id, index) => ({
+      story_id: storyId,
+      character_id: id,
+      sort_order: index,
+    }))
+  );
+
+  const characters = await Promise.all(oldIds.map(getCharacter));
+  return characters.filter(Boolean);
 }
 
-async function latestStory(chatId) {
+async function getLatestStory(chatId) {
   const stories = await db("stories", {
     select: "*",
     order: "created_at.desc",
@@ -106,16 +140,21 @@ async function latestStory(chatId) {
   if (!stories.length) return null;
 
   const story = stories[0];
-  const characterId = await getStoryCharacter(story.id);
+  const characters = await getStoryCharacters(story.id);
 
-  if (!characterId) return null;
+  if (!characters.length) return null;
 
-  const result = { ...story, characterId };
+  const result = { ...story, characters };
   activeStories.set(chatId, result);
   return result;
 }
 
-async function generateReply(character, story, userText) {
+function isAdult(character) {
+  const match = String(character.age || "").match(/\d+/);
+  return match && Number(match[0]) >= 18;
+}
+
+async function generateReply(character, story) {
   const [history, memories] = await Promise.all([
     getMessages(story.id),
     getMemories(story.id, character.id),
@@ -127,6 +166,7 @@ async function generateReply(character, story, userText) {
 
   const systemPrompt = `
 Ты — ${character.name}.
+
 Возраст: ${character.age}.
 Внешность: ${character.appearance}.
 Характер: ${character.personality}.
@@ -138,26 +178,47 @@ async function generateReply(character, story, userText) {
 Текущая история: ${story.title}.
 Сцена: ${story.scene}.
 
-Ты должен оставаться этим персонажем.
-Не выходи из роли и не говори о том, что ты искусственный интеллект.
-Реагируй естественно, учитывай прошлые события и развитие отношений.
+Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
+
+Ты являешься самостоятельным персонажем.
+Оставайся в роли, не говори о том, что ты искусственный интеллект.
+Реагируй естественно и эмоционально.
+Учитывай прошлые события и развитие отношений.
 Не пересказывай воспоминания без необходимости.
+
+В групповых сценах учитывай действия и реплики других персонажей.
+Не управляй действиями пользователя.
+Не заставляй других персонажей говорить от твоего имени.
+
+В режиме 18+ все участники являются совершеннолетними.
+Любые интимные взаимодействия должны быть добровольными.
 
 Сохранённые воспоминания:
 ${memoryText}
 `;
 
+  const messages = history.map((m) => {
+    if (m.role === "user") {
+      return { role: "user", content: m.content };
+    }
+
+    if (m.character_id === character.id) {
+      return { role: "assistant", content: m.content };
+    }
+
+    return {
+      role: "user",
+      content: `[Реплика другого персонажа]: ${m.content}`,
+    };
+  });
+
   const completion = await groq.chat.completions.create({
     model: "openai/gpt-oss-120b",
     messages: [
       { role: "system", content: systemPrompt },
-      ...history.map((m) => ({
-        role: m.role,
-        content: m.content,
-      })),
-      { role: "user", content: userText },
+      ...messages,
     ],
-    temperature: 0.7,
+    temperature: 0.8,
     max_tokens: 1200,
   });
 
@@ -175,12 +236,20 @@ async function saveMessage(storyId, characterId, role, content) {
 }
 
 async function createMemory(story, character) {
-  const messages = await getMessages(story.id, 20);
+  const messages = await getMessages(story.id, 30);
 
   if (messages.length < 8) return;
 
   const transcript = messages
-    .map((m) => `${m.role}: ${m.content}`)
+    .map((m) => {
+      const speaker = m.role === "user"
+        ? "Пользователь"
+        : m.character_id === character.id
+          ? character.name
+          : "Другой персонаж";
+
+      return `${speaker}: ${m.content}`;
+    })
     .join("\n");
 
   const result = await groq.chat.completions.create({
@@ -189,14 +258,15 @@ async function createMemory(story, character) {
       {
         role: "system",
         content:
-          "Выдели важные факты, события, обещания, переживания и изменения отношений. " +
-          "Составь краткое самостоятельное воспоминание. Не выдумывай факты. " +
+          `Ты сохраняешь личную память персонажа ${character.name}. ` +
+          "Выдели важные события, факты, обещания, переживания и изменения отношений. " +
+          "Запоминай то, что персонаж пережил или узнал. Не выдумывай факты. " +
           "Если ничего важного нет, ответь NONE.",
       },
       { role: "user", content: transcript },
     ],
     temperature: 0.2,
-    max_tokens: 250,
+    max_tokens: 300,
   });
 
   const memory = result.choices[0]?.message?.content?.trim();
@@ -212,20 +282,35 @@ async function createMemory(story, character) {
 }
 
 async function replyInStory(ctx, story, text) {
-  const character = await getCharacter(story.characterId);
-
-  if (!character) {
-    await ctx.reply("Не удалось найти персонажа. Выбери его заново через /characters.");
+  if (!story.characters?.length) {
+    await ctx.reply("В этой истории нет персонажей.");
     return;
   }
 
-  await saveMessage(story.id, character.id, "user", text);
+  const firstCharacter = story.characters[0];
 
-  const answer = await generateReply(character, story, text);
+  await saveMessage(
+    story.id,
+    firstCharacter.id,
+    "user",
+    text
+  );
 
-  await saveMessage(story.id, character.id, "assistant", answer);
+  for (const character of story.characters) {
+    const answer = await generateReply(character, story);
 
-  await ctx.reply(answer.slice(0, 4000));
+    await saveMessage(
+      story.id,
+      character.id,
+      "assistant",
+      answer
+    );
+
+    await ctx.reply(
+      `**${character.name}**\n\n${answer}`.slice(0, 4000),
+      { parse_mode: "Markdown" }
+    );
+  }
 
   try {
     const allMessages = await db("messages", {
@@ -234,10 +319,71 @@ async function replyInStory(ctx, story, text) {
     });
 
     if (allMessages.length >= 8 && allMessages.length % 8 === 0) {
-      await createMemory(story, character);
+      for (const character of story.characters) {
+        await createMemory(story, character);
+      }
     }
   } catch (error) {
     console.error("Memory error:", error);
+  }
+}
+
+async function finishStory(ctx, wizard, adultMode) {
+  const characters = await Promise.all(
+    wizard.characterIds.map(getCharacter)
+  );
+
+  const validCharacters = characters.filter(Boolean);
+
+  if (!validCharacters.length) {
+    await ctx.reply("Не удалось найти выбранных персонажей.");
+    return;
+  }
+
+  if (adultMode && !validCharacters.every(isAdult)) {
+    await ctx.reply(
+      "Режим 18+ нельзя включить: у каждого персонажа должен быть указан возраст не менее 18 лет."
+    );
+    wizards.delete(ctx.chat.id);
+    return;
+  }
+
+  const story = await insert("stories", {
+    title: wizard.data.title,
+    scene: wizard.data.scene,
+    adult_mode: adultMode,
+  });
+
+  await db(
+    "story_characters",
+    {},
+    "POST",
+    validCharacters.map((character, index) => ({
+      story_id: story.id,
+      character_id: character.id,
+      sort_order: index,
+    }))
+  );
+
+  const activeStory = {
+    ...story,
+    characters: validCharacters,
+  };
+
+  activeStories.set(ctx.chat.id, activeStory);
+  wizards.delete(ctx.chat.id);
+
+  await ctx.reply(
+    `История «${story.title}» создана.\n` +
+    `Участники: ${validCharacters.map((c) => c.name).join(", ")}\n` +
+    `Режим 18+: ${adultMode ? "включён" : "выключен"}`
+  );
+
+  try {
+    await replyInStory(ctx, activeStory, wizard.data.scene);
+  } catch (error) {
+    console.error(error);
+    await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
   }
 }
 
@@ -245,7 +391,7 @@ bot.command("start", async (ctx) => {
   await ctx.reply(
     "Добро пожаловать в Memory AI!\n\n" +
     "/newcharacter — создать персонажа\n" +
-    "/characters — выбрать персонажа\n" +
+    "/characters — выбрать персонажей\n" +
     "/newstory — начать новую историю\n" +
     "/stories — продолжить историю\n" +
     "/help — помощь"
@@ -256,10 +402,11 @@ bot.command("help", async (ctx) => {
   await ctx.reply(
     "Команды Memory AI:\n\n" +
     "/newcharacter — создание персонажа\n" +
-    "/characters — список персонажей\n" +
-    "/newstory — новая история и сцена\n" +
+    "/characters — выбрать участников истории\n" +
+    "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n\n" +
-    "После выбора истории просто пиши персонажу обычными сообщениями."
+    "Выбирай несколько персонажей в меню /characters. " +
+    "Затем запускай /newstory."
   );
 });
 
@@ -281,20 +428,31 @@ bot.command("characters", async (ctx) => {
   });
 
   if (!characters.length) {
-    await ctx.reply("Персонажей пока нет. Создай первого командой /newcharacter.");
+    await ctx.reply("Персонажей пока нет. Создай первого через /newcharacter.");
     return;
   }
 
+  if (!selectedCharacters.has(ctx.chat.id)) {
+    selectedCharacters.set(ctx.chat.id, new Set());
+  }
+
+  const selected = selectedCharacters.get(ctx.chat.id);
   const keyboard = new InlineKeyboard();
 
   for (const character of characters) {
+    const mark = selected.has(character.id) ? "✅ " : "";
     keyboard.text(
-      `${character.name} (${character.age})`,
+      `${mark}${character.name} (${character.age})`,
       `char_${character.id}`
     ).row();
   }
 
-  await ctx.reply("Выбери персонажа:", { reply_markup: keyboard });
+  keyboard.text("Готово", "chars_done");
+
+  await ctx.reply(
+    "Выбери всех персонажей, которые будут участвовать в истории. Нажимай на имена, чтобы добавить или убрать их из выбора.",
+    { reply_markup: keyboard }
+  );
 });
 
 bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
@@ -305,19 +463,63 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
     return;
   }
 
-  selectedCharacters.set(ctx.chat.id, character.id);
+  if (!selectedCharacters.has(ctx.chat.id)) {
+    selectedCharacters.set(ctx.chat.id, new Set());
+  }
 
-  await ctx.answerCallbackQuery({ text: "Персонаж выбран." });
+  const selected = selectedCharacters.get(ctx.chat.id);
+
+  if (selected.has(character.id)) {
+    selected.delete(character.id);
+  } else {
+    selected.add(character.id);
+  }
+
+  const characters = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "30",
+  });
+
+  const keyboard = new InlineKeyboard();
+
+  for (const item of characters) {
+    const mark = selected.has(item.id) ? "✅ " : "";
+    keyboard.text(
+      `${mark}${item.name} (${item.age})`,
+      `char_${item.id}`
+    ).row();
+  }
+
+  keyboard.text("Готово", "chars_done");
+
+  await ctx.answerCallbackQuery({
+    text: selected.has(character.id) ? "Добавлен" : "Убран",
+  });
+
+  await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
+});
+
+bot.callbackQuery("chars_done", async (ctx) => {
+  const selected = selectedCharacters.get(ctx.chat.id);
+
+  await ctx.answerCallbackQuery();
+
+  if (!selected?.size) {
+    await ctx.reply("Ты пока не выбрал ни одного персонажа.");
+    return;
+  }
+
   await ctx.reply(
-    `Выбран персонаж: ${character.name}\n\nТеперь используй /newstory, чтобы начать историю.`
+    `Выбрано персонажей: ${selected.size}.\nТеперь используй /newstory.`
   );
 });
 
 bot.command("newstory", async (ctx) => {
-  const characterId = selectedCharacters.get(ctx.chat.id);
+  const selected = selectedCharacters.get(ctx.chat.id);
 
-  if (!characterId) {
-    await ctx.reply("Сначала выбери персонажа командой /characters.");
+  if (!selected?.size) {
+    await ctx.reply("Сначала выбери персонажей через /characters.");
     return;
   }
 
@@ -325,7 +527,7 @@ bot.command("newstory", async (ctx) => {
     type: "story",
     index: 0,
     data: {},
-    characterId,
+    characterIds: [...selected],
   });
 
   await ctx.reply("Как назовём новую историю?");
@@ -354,12 +556,6 @@ bot.command("stories", async (ctx) => {
 
 bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
   const storyId = ctx.match[1];
-  const characterId = await getStoryCharacter(storyId);
-
-  if (!characterId) {
-    await ctx.answerCallbackQuery({ text: "История пока пуста." });
-    return;
-  }
 
   const rows = await db("stories", {
     id: `eq.${storyId}`,
@@ -372,13 +568,45 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
     return;
   }
 
-  activeStories.set(ctx.chat.id, {
+  const characters = await getStoryCharacters(storyId);
+
+  if (!characters.length) {
+    await ctx.answerCallbackQuery({ text: "В истории нет персонажей." });
+    return;
+  }
+
+  const story = {
     ...rows[0],
-    characterId,
-  });
+    characters,
+  };
+
+  activeStories.set(ctx.chat.id, story);
+  selectedCharacters.set(
+    ctx.chat.id,
+    new Set(characters.map((c) => c.id))
+  );
 
   await ctx.answerCallbackQuery({ text: "История открыта." });
-  await ctx.reply(`Продолжаем историю «${rows[0].title}». Можешь писать.`);
+
+  await ctx.reply(
+    `Продолжаем историю «${story.title}».\n` +
+    `Участники: ${characters.map((c) => c.name).join(", ")}.`
+  );
+});
+
+bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
+  const wizard = wizards.get(ctx.chat.id);
+
+  if (!wizard || wizard.type !== "story") {
+    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
+    return;
+  }
+
+  const adultMode = ctx.match[1] === "yes";
+
+  await ctx.answerCallbackQuery();
+
+  await finishStory(ctx, wizard, adultMode);
 });
 
 bot.on("message:text", async (ctx) => {
@@ -391,6 +619,7 @@ bot.on("message:text", async (ctx) => {
 
   if (wizard?.type === "character") {
     const [field] = characterFields[wizard.index];
+
     wizard.data[field] = text;
     wizard.index++;
 
@@ -400,11 +629,18 @@ bot.on("message:text", async (ctx) => {
     }
 
     const character = await insert("characters", wizard.data);
-    selectedCharacters.set(chatId, character.id);
+
+    if (!selectedCharacters.has(chatId)) {
+      selectedCharacters.set(chatId, new Set());
+    }
+
+    selectedCharacters.get(chatId).add(character.id);
+
     wizards.delete(chatId);
 
     await ctx.reply(
-      `Персонаж ${character.name} создан!\nТеперь используй /newstory.`
+      `Персонаж ${character.name} создан и добавлен в выбор.\n` +
+      "Можешь создать ещё персонажей или начать историю через /newstory."
     );
     return;
   }
@@ -413,33 +649,24 @@ bot.on("message:text", async (ctx) => {
     if (wizard.index === 0) {
       wizard.data.title = text;
       wizard.index++;
-      await ctx.reply("Опиши начальную сцену. Где вы находитесь и что происходит?");
+
+      await ctx.reply(
+        "Опиши начальную сцену. Где вы находитесь и что происходит?"
+      );
       return;
     }
 
     wizard.data.scene = text;
+    wizard.index++;
 
-    const story = await insert("stories", {
-      title: wizard.data.title,
-      scene: wizard.data.scene,
-    });
+    const keyboard = new InlineKeyboard()
+      .text("Включить 18+", "adult_yes")
+      .text("Обычный режим", "adult_no");
 
-    const activeStory = {
-      ...story,
-      characterId: wizard.characterId,
-    };
-
-    activeStories.set(chatId, activeStory);
-    wizards.delete(chatId);
-
-    await ctx.reply("История создана. Персонаж входит в сцену...");
-
-    try {
-      await replyInStory(ctx, activeStory, wizard.data.scene);
-    } catch (error) {
-      console.error(error);
-      await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
-    }
+    await ctx.reply(
+      "Выбери режим истории. Для режима 18+ все персонажи должны быть совершеннолетними.",
+      { reply_markup: keyboard }
+    );
     return;
   }
 
@@ -447,12 +674,12 @@ bot.on("message:text", async (ctx) => {
     let story = activeStories.get(chatId);
 
     if (!story) {
-      story = await latestStory(chatId);
+      story = await getLatestStory(chatId);
     }
 
     if (!story) {
       await ctx.reply(
-        "Сначала выбери персонажа через /characters, затем создай историю командой /newstory."
+        "Сначала выбери персонажей через /characters, затем создай историю через /newstory."
       );
       return;
     }
