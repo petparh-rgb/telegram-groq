@@ -587,7 +587,9 @@ ${memoryText}
 `;
 
   const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
+    model: phase === "second"
+  ? "openai/gpt-oss-120b"
+  : "openai/gpt-oss-20b",
     messages: [
       { role: "system", content: systemPrompt },
       ...messages,
