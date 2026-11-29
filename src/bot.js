@@ -730,7 +730,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   const firstRound = await Promise.all(
     story.characters.map(async (character) => ({
       character,
-            answer: await generateReply(character, story, groupPlan, "first", storySummary),
+        answer: await generateReply(character, story, groupPlan, "first", storySummary, userProfileText),
     }))
   );
 
@@ -742,7 +742,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   const secondRound = await Promise.all(
     story.characters.map(async (character) => ({
       character,
-            answer: await generateReply(character, story, groupPlan, "second", storySummary),
+            answer: await generateReply(character, story, groupPlan, "second", storySummary, userProfileText),
     }))
   );
 
