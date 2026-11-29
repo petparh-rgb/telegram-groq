@@ -715,7 +715,7 @@ async function updateStorySummary(story) {
 
   const messageCount = allMessages.length;
 
-  if (messageCount - Number(previous.last_message_count || 0) < 30) {
+  if (messageCount - Number(previous.last_message_count || 0) < 10) {
     return;
   }
 
@@ -859,7 +859,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
 
     const previousCount = Number(summaryData.last_message_count || 0);
 
-    if (allMessages.length - previousCount >= 30) {
+    if (allMessages.length - previousCount >= 10) {
       for (const character of story.characters) {
         try {
           await createMemory(story, character);
