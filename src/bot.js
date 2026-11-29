@@ -24,6 +24,7 @@ const selectedCharacters = new Map();
 const activeStories = new Map();
 const wizards = new Map();
 const phone = createPhoneSystem({
+  bot,
   db,
   groq,
   getCharacter,
