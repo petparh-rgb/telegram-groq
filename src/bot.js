@@ -497,7 +497,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     ).values()
   );
 
-  const roster = allCharacters.map((c) =>
+    const roster = allCharacters.map((c) =>
     [
       `Имя: ${c.name}`,
       `Возраст: ${c.age ?? "не указан"}`,
@@ -507,10 +507,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       `Характер: ${c.personality || "не указан"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Манера речи: ${c.speech_style || "не указана"}`,
-      ``      `Отношения: ${c.relationship || "не указаны"}`,
+      `Отношения: ${c.relationship || "не указаны"}`,
       `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
+    ].join("; ")
   ).join("\n");
-
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 
