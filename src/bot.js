@@ -1,12 +1,51 @@
 
 import { Bot, InlineKeyboard } from "grammy";
-import Groq from "groq-sdk";
 import { maybeGenerateStoryImage,
   ensureCharacterPortrait
 } from "./image-generator.js";
 import { createPhoneSystem } from "./phone.js";
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
+const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
+
+const groq = {
+  chat: {
+    completions: {
+      create: async ({ messages, temperature, max_tokens }) => {
+        const response = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ messages, temperature, max_tokens }),
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(
+            `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
+          );
+        }
+
+        return {
+          choices: [
+            {
+              message: {
+                content: data.result?.response || "",
+              },
+            },
+          ],
+        };
+      },
+    },
+  },
+};
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
