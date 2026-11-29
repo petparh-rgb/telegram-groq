@@ -571,7 +571,7 @@ async function saveMessage(storyId, characterId, role, content) {
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
-  if (messages.length < 8) return;
+  if (messages.length < 30) return;
 
   const transcript = messages
     .map((m) => {
