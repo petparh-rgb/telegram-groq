@@ -483,12 +483,29 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     ? memories.map((m) => "- " + m.memory).join("\n")
     : "Пока нет сохранённых воспоминаний.";
 
-  const roster = story.characters.map((c) =>
+    const libraryCharacters = await db("characters", {
+    select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship",
+    order: "created_at.desc",
+    limit: "100",
+  });
+
+  const allCharacters = Array.from(
+    new Map(
+      [...story.characters, ...libraryCharacters].map((c) => [String(c.id), c])
+    ).values()
+  );
+
+  const roster = allCharacters.map((c) =>
     [
-      `${c.name}, ${c.age} лет`,
-      `характер: ${c.personality || "не указан"}`,
-      `профессия: ${c.profession || "не указана"}`,
-      `отношения с пользователем: ${c.relationship || "не указаны"}`
+      `Имя: ${c.name}`,
+      `Возраст: ${c.age ?? "не указан"}`,
+      `Пол: ${c.gender || "не указан"}`,
+      `Профессия: ${c.profession || "не указана"}`,
+      `Внешность: ${c.appearance || "не указана"}`,
+      `Характер: ${c.personality || "не указан"}`,
+      `Биография: ${c.backstory || "не указана"}`,
+      `Манера речи: ${c.speech_style || "не указана"}`,
+      `Отношения: ${c.relationship || "не указаны"}`
     ].join("; ")
   ).join("\n");
 
