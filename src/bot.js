@@ -4,6 +4,7 @@ import Groq from "groq-sdk";
 import { maybeGenerateStoryImage,
   ensureCharacterPortrait
 } from "./image-generator.js";
+import { createPhoneSystem } from "./phone.js";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
