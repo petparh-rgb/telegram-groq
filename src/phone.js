@@ -166,11 +166,10 @@ const characters = uniqueCharacters;
     await saveCallMessage(call.id, call.character, greeting);
 
     await ctx.reply(call.character.name + ": " + greeting);
-    await ctx.reply(
-      await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
-  reply_markup: new InlineKeyboard()
-    .text("🔴 Завершить звонок", "phone_hangup"),
-});
+        await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
+      reply_markup: new InlineKeyboard()
+        .text("🔴 Завершить звонок", "phone_hangup"),
+    });
   }
 
   async function declineIncomingCall(ctx, callId) {
