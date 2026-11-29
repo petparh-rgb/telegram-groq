@@ -586,7 +586,7 @@ ${memoryText}
 `;
 
   const completion = await groq.chat.completions.create({
-    model: "openai/gpt-oss-120b",
+    model: "qwen/qwen3.8-27b",
     messages: [
       { role: "system", content: systemPrompt },
       ...messages,
