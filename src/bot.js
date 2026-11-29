@@ -56,6 +56,28 @@ const fieldNames = {
   backstory: "Биография",
   secrets: "Секреты",
 };
+const profileFields = [
+  ["name", "Как тебя зовут?"],
+  ["gender", "Пол?"],
+  ["age", "Возраст?"],
+  ["appearance", "Опиши внешность."],
+  ["personality", "Опиши характер."],
+  ["habits", "Привычки?"],
+  ["interests", "Увлечения и интересы?"],
+  ["preferences", "Что нравится и не нравится?"],
+  ["profession", "Работа или род занятий?"],
+  ["fears", "Страхи и слабости?"]
+];
+
+async function getUserProfile(userId) {
+  const rows = await db("user_profiles", {
+    telegram_user_id: `eq.${userId}`,
+    select: "profile",
+    limit: "1",
+  });
+
+  return rows[0]?.profile || {};
+}
 
 async function db(table, params = {}, method = "GET", body = null) {
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
