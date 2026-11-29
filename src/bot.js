@@ -91,6 +91,7 @@ const characterFields = [
   ["personality", "Характер?"],
   ["speech_style", "Манера общения?"],
   ["relationship", "Отношение к пользователю?"],
+  ["attraction_preferences", "К кому испытываешь сексуальное влечение и насколько? Укажи конкретных персонажей или напиши «ко всем» либо «ни к кому». Опиши предпочтения и степень лояльности."],
   ["backstory", "Краткая биография?"],
   ["secrets", "Секреты персонажа?"],
 ];
@@ -104,6 +105,7 @@ const fieldNames = {
   personality: "Характер",
   speech_style: "Манера общения",
   relationship: "Отношение к пользователю",
+  attraction_preferences: "Сексуальное влечение и предпочтения",
   backstory: "Биография",
   secrets: "Секреты",
 };const profileFields = [
