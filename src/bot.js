@@ -771,7 +771,13 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   await phone.startCall(ctx, ctx.match[1]);
 });
+bot.callbackQuery(/^phoneaccept_(.+)$/, async (ctx) => {
+  await phone.acceptIncomingCall(ctx, ctx.match[1]);
+});
 
+bot.callbackQuery(/^phonedecline_(.+)$/, async (ctx) => {
+  await phone.declineIncomingCall(ctx, ctx.match[1]);
+});
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
   await ctx.reply("Текущее действие отменено.");
