@@ -410,7 +410,7 @@ ${groupPlan}
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "") {
   const [history, memories] = await Promise.all([
-    getMessages(story.id, 40),
+    getMessages(story.id, 25),
     getMemories(story.id, character.id),
   ]);
 
