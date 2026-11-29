@@ -662,7 +662,9 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   }
 }
   
-  await maybeStartIncomingCall(ctx, story, groupPlan);
+  maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
+  console.error("Background incoming call error:", error);
+});
   try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
