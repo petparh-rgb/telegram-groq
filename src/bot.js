@@ -44,7 +44,7 @@ console.log("Cloudflare AI diagnostic:", JSON.stringify({
           choices: [
             {
               message: {
-                content: data.result?.response || "",
+              content: data.result?.response || ("CF_DEBUG: " + JSON.stringify(data.result || data).slice(0, 1500)),
               },
             },
           ],
