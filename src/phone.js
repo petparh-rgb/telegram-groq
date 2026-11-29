@@ -29,7 +29,7 @@ const uniqueCharacters = Array.from(
   new Map(allCharacters.map((c) => [c.id, c])).values()
 );
 
-const characters = uniqueCharacters;});
+const characters = uniqueCharacters;
 
     const adults = characters.filter((c) => Number(c.age) >= 18);
 
