@@ -137,7 +137,7 @@ async function generateImage(story, history) {
     throw new Error("AI Horde не вернул ID генерации.");
   }
 
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 100; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 3000));
 
     const check = await hordeRequest(
