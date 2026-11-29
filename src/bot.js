@@ -662,7 +662,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   }
 }
   
-
+  await maybeStartIncomingCall(ctx, story, groupPlan);
   try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
