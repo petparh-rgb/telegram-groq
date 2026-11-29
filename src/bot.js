@@ -305,7 +305,7 @@ async function createGroupPlan(story, userText, storySummary) {
   (storySummary || "История только началась.") +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript +
-  "\n\nНОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userTextОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText
+  "\n\nНОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText
       }
     ],
     temperature: 0.75,
