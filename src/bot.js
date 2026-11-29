@@ -721,6 +721,9 @@ async function showEditFields(ctx, character) {
 // Команды
 
 bot.command("start", async (ctx) => {
+  const keyboard = new InlineKeyboard()
+    .text("📞 Телефон", "open_phone");
+
   await ctx.reply(
     "Добро пожаловать в Memory AI!\n\n" +
     "/newcharacter — создать персонажа\n" +
@@ -729,8 +732,11 @@ bot.command("start", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — начать новую историю\n" +
     "/stories — продолжить историю\n" +
+    "/phone — открыть телефон\n" +
+    "/hangup — завершить звонок\n" +
     "/cancel — отменить текущее действие\n" +
-    "/help — помощь"
+    "/help — помощь",
+    { reply_markup: keyboard }
   );
 });
 
