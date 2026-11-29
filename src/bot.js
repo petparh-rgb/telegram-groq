@@ -1028,7 +1028,7 @@ async function showEditFields(ctx, character) {
 
   for (const [field] of characterFields) {
     keyboard.text(fieldNames[field], `ef_${character.id}_${characterFields.findIndex(([key]) => key === field)}`).row();
-
+  }
   await ctx.reply(
     `Какое поле персонажа ${character.name} изменить?`,
     { reply_markup: keyboard }
