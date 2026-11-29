@@ -978,6 +978,7 @@ bot.callbackQuery(/^editfield_([^_]+)_([a-z_]+)$/, async (ctx) => {
 
 // Выбор нескольких персонажей
 
+
 bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
   try {
     const character = await getCharacter(ctx.match[1]);
@@ -999,11 +1000,12 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
     }
 
     const selected = selectedCharacters.get(ctx.chat.id);
+    const isSelected = !selected.has(character.id);
 
-    if (selected.has(character.id)) {
-      selected.delete(character.id);
-    } else {
+    if (isSelected) {
       selected.add(character.id);
+    } else {
+      selected.delete(character.id);
     }
 
     const characters = await db("characters", {
@@ -1026,15 +1028,33 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
     keyboard.text("Готово", "chars_done");
 
     await ctx.answerCallbackQuery({
-      text: selected.has(character.id) ? "Добавлен" : "Убран",
+      text: isSelected ? "Добавлен" : "Убран",
     });
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
+
+    if (isSelected) {
+      try {
+        await ctx.reply(`🎨 Создаю портрет персонажа ${character.name}...`);
+
+        const portrait = await ensureCharacterPortrait(character);
+
+        await ctx.replyWithPhoto(portrait.url, {
+          caption: `Персонаж: ${character.name}, ${character.age} лет`,
+        });
+      } catch (error) {
+        console.error("Character portrait error:", error);
+        await ctx.reply(
+          "Не удалось создать портрет. Персонаж всё равно добавлен в выбор."
+        );
+      }
+    }
   } catch (error) {
     console.error("Character selection error:", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
   }
 });
+
 
 bot.callbackQuery("chars_done", async (ctx) => {
   const selected = selectedCharacters.get(ctx.chat.id);
