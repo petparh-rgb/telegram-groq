@@ -690,7 +690,8 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   }
 
   await saveMessage(story.id, story.characters[0].id, "user", text);
-
+  const summaryData = await getStorySummary(story.id);
+    const groupPlan = await createGroupPlan(story, text, storySummary);
   const groupPlan = await createGroupPlan(story, text);
 
   // Первый этап: персонажи формируют ответы параллельно.
