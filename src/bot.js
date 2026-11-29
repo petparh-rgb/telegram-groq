@@ -832,24 +832,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await saveMessage(story.id, item.character.id, "assistant", item.answer);
   }
 
-  // Второй этап: персонажи видят ответы друг друга и реагируют.
-  const secondRound = await Promise.all(
-    story.characters.map(async (character) => ({
-      character,
-            answer: await generateReply(character, story, groupPlan, "second", storySummary, userProfileText),
-    }))
-  );
-
-  const visibleReplies = [...firstRound];
-
-  for (const item of secondRound) {
-    const answer = item.answer.trim();
-    if (!answer || /^NONE[.!]?$/i.test(answer)) continue;
-
-    await saveMessage(story.id, item.character.id, "assistant", answer);
-    visibleReplies.push({ character: item.character, answer });
-  }
-
+  
  for (const item of visibleReplies) {
   let remaining = item.character.name + "\n\n" + item.answer;
 
