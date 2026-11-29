@@ -51,8 +51,8 @@ const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 
-if (!process.env.GROQ_API_KEY || !process.env.TELEGRAM_BOT_TOKEN) {
-  throw new Error("Missing Telegram or Groq environment variables");
+if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN || !process.env.TELEGRAM_BOT_TOKEN) {
+  throw new Error("Missing Cloudflare or Telegram environment variables");
 }
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
