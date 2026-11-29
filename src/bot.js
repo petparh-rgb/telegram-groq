@@ -603,8 +603,8 @@ ${memoryText}
     }
 
     return {
-      role: "user",
-      content: `[Реплика персонажа ${speakerName}]: ${m.content}`,
+      role: "assistant",
+content: `[Реплика персонажа ${speakerName}]: ${m.content}`,
     };
   });
 
