@@ -23,6 +23,12 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 const selectedCharacters = new Map();
 const activeStories = new Map();
 const wizards = new Map();
+const phone = createPhoneSystem({
+  db,
+  groq,
+  getCharacter,
+  getActiveStory: (chatId) => activeStories.get(chatId) || null,
+});
 
 const characterFields = [
   ["name", "Имя персонажа?"],
