@@ -88,9 +88,10 @@ const characters = uniqueCharacters;
     await saveCallMessage(call.id, character, greeting);
 
     await ctx.reply(character.name + ": " + greeting);
-    await ctx.reply(
-      "Звонок начат. Пиши сообщения как обычно. Для завершения набери /hangup."
-    );
+  await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
+  reply_markup: new InlineKeyboard()
+    .text("🔴 Завершить звонок", "phone_hangup"),
+});
   }
 
   async function initiateIncomingCall(chatId, character, story = null) {
