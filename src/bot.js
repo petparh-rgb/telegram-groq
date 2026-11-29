@@ -302,7 +302,74 @@ async function createGroupPlan(story, userText) {
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
+async function maybeStartIncomingCall(ctx, story, groupPlan) {
+  try {
+    const recentCalls = await db("calls", {
+      chat_id: "eq." + ctx.chat.id,
+      started_at: "gte." + new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+      select: "id",
+      limit: "1",
+    });
 
+    if (recentCalls.length > 0) return;
+
+    const roster = story.characters
+      .filter((c) => Number(c.age) >= 18)
+      .map((c) => c.name)
+      .join(", ");
+
+    if (!roster) return;
+
+    const result = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: `
+Ты решаешь, должен ли кто-нибудь из персонажей самостоятельно позвонить пользователю.
+
+Учитывай характеры, отношения, секреты и развитие сюжета.
+Звонок должен иметь естественную причину: важная новость, приглашение, желание поговорить, конфликт, тревога или другое сюжетное обстоятельство.
+
+Не придумывай звонок без причины.
+Не звони просто ради активности.
+Если звонок неуместен, ответь строго: NONE.
+Если звонок уместен, ответь только точным именем одного персонажа из списка.
+
+Персонажи: ${roster}
+          `,
+        },
+        {
+          role: "user",
+          content: `
+Состояние истории:
+${story.scene}
+
+План развития:
+${groupPlan}
+
+Нужно ли кому-нибудь позвонить пользователю прямо сейчас?
+          `,
+        },
+      ],
+      temperature: 0.6,
+      max_tokens: 40,
+    });
+
+    const name = result.choices[0]?.message?.content?.trim();
+    if (!name || /^NONE/i.test(name)) return;
+
+    const character = story.characters.find(
+      (c) => c.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (character && Number(character.age) >= 18) {
+      await phone.initiateIncomingCall(ctx.chat.id, character, story);
+    }
+  } catch (error) {
+    console.error("Incoming call error:", error);
+  }
+}
 
 
 async function generateReply(character, story, groupPlan, phase = "first") {
