@@ -753,6 +753,23 @@ bot.command("help", async (ctx) => {
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
 });
+bot.command("phone", async (ctx) => {
+  await phone.sendPhoneMenu(ctx);
+});
+
+bot.command("hangup", async (ctx) => {
+  await phone.hangup(ctx);
+});
+
+bot.callbackQuery("open_phone", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await phone.sendPhoneMenu(ctx);
+});
+
+bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await phone.startCall(ctx, ctx.match[1]);
+});
 
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
