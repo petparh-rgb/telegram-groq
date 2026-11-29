@@ -385,9 +385,9 @@ ${groupPlan}
 }
 
 
-async function generateReply(character, story, groupPlan, phase = "first") {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "") {
   const [history, memories] = await Promise.all([
-    getMessages(story.id, 12),
+    getMessages(story.id, 40),
     getMemories(story.id, character.id),
   ]);
 
@@ -419,6 +419,8 @@ async function generateReply(character, story, groupPlan, phase = "first") {
 Твои тайны: ${character.secrets || "не указаны"}.
 
 ИСТОРИЯ:
+ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
+${storySummary || "История только началась."}
 Название: ${story.title}.
 Текущая сцена: ${story.scene}.
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
