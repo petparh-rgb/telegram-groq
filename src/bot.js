@@ -1,7 +1,9 @@
 
 import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
-import { maybeGenerateStoryImage } from "./image-generator.js";
+import { maybeGenerateStoryImage,
+  ensureCharacterPortrait
+} from "./image-generator.js";
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
