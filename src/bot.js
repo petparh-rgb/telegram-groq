@@ -1353,19 +1353,20 @@ bot.callbackQuery("canceldelete", async (ctx) => {
 // Редактирование персонажа
 
 bot.callbackQuery(/^edit_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+
   try {
     const character = await getCharacter(ctx.match[1]);
 
     if (!character) {
-      await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+      await ctx.reply("Персонаж не найден.");
       return;
     }
 
-    await ctx.answerCallbackQuery();
     await showEditFields(ctx, character);
   } catch (error) {
     console.error("Edit selection error:", error);
-    await ctx.answerCallbackQuery({ text: "Ошибка загрузки персонажа." });
+    await ctx.reply("Ошибка загрузки персонажа. Проверь логи Railway.");
   }
 });
 
