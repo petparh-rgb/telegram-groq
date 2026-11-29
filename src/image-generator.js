@@ -311,19 +311,24 @@ export async function maybeGenerateStoryImage(
 }
 function portraitPrompt(character) {
   return `
-Create a photorealistic professional portrait of one fictional adult character.
+Create a photorealistic fashion editorial portrait of a fictional
+24+ adult woman. She is exactly ${character.age} years old.
 
-Name: ${character.name}
-Age: ${character.age}
-Gender: ${character.gender || "adult"}
+Character: ${character.name}
 Profession: ${character.profession || ""}
 Appearance: ${character.appearance || ""}
 
-Show one adult person from the waist up, facing the camera.
-Preserve the described facial features, hairstyle, skin tone and body type.
-Realistic skin texture, detailed eyes, professional cinematic photography,
-natural lighting, elegant neutral background.
-No text, no watermark, no logos, no extra people, no anime or cartoon.
+The subject is clearly an adult woman with mature facial features.
+Show her from the waist up, facing the camera.
+She wears elegant, fully covering everyday fashion clothing.
+Natural confident pose, non-sexual presentation.
+Realistic skin texture, detailed eyes, cinematic photography,
+soft natural lighting, elegant neutral background.
+
+Only one adult person.
+No children, no youthful appearance, no nudity,
+no sexual content, no text, no watermark, no logos,
+no anime or cartoon style.
 `;
 }
 
