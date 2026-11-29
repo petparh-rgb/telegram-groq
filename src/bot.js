@@ -233,7 +233,7 @@ function validAge(value) {
 
 
 async function createGroupPlan(story, userText, storySummary) {
-const history = await getMessages(story.id, 25);
+const history = await getMessages(story.id, 15);
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}`,
