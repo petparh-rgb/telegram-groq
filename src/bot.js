@@ -26,7 +26,14 @@ const groq = {
         );
 
         const data = await response.json();
-
+console.log("Cloudflare AI diagnostic:", JSON.stringify({
+  httpStatus: response.status,
+  success: data.success,
+  errors: data.errors || null,
+  resultKeys: Object.keys(data.result || {}),
+  responseType: typeof data.result?.response,
+  responseIsArray: Array.isArray(data.result?.response)
+}));
         if (!response.ok || !data.success) {
           throw new Error(
             `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
