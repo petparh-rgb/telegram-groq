@@ -643,7 +643,7 @@ ${memoryText}
       ...messages,
       { role: "user", content: phaseInstruction },
     ],
-    temperature: 0.85,
+    temperature: 0.65,
     max_tokens: 450,
   });
 
