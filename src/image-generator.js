@@ -309,3 +309,125 @@ export async function maybeGenerateStoryImage(
     );
   }
 }
+function portraitPrompt(character) {
+  return `
+Create a photorealistic professional portrait of one fictional adult character.
+
+Name: ${character.name}
+Age: ${character.age}
+Gender: ${character.gender || "adult"}
+Profession: ${character.profession || ""}
+Appearance: ${character.appearance || ""}
+
+Show one adult person from the waist up, facing the camera.
+Preserve the described facial features, hairstyle, skin tone and body type.
+Realistic skin texture, detailed eyes, professional cinematic photography,
+natural lighting, elegant neutral background.
+No text, no watermark, no logos, no extra people, no anime or cartoon.
+`;
+}
+
+async function generateCharacterPortrait(character) {
+  const model = await chooseModel();
+
+  const request = await hordeRequest("/generate/async", {
+    method: "POST",
+    body: JSON.stringify({
+      prompt: portraitPrompt(character),
+      params: {
+        width: 768,
+        height: 1024,
+        steps: 25,
+        cfg_scale: 7,
+        sampler_name: "k_euler",
+        n: 1
+      },
+      models: [model],
+      nsfw: false,
+      censor_nsfw: true,
+      r2: true,
+      shared: false,
+      slow_workers: true
+    })
+  });
+
+  if (!request.id) throw new Error("Не получен ID генерации.");
+
+  for (let i = 0; i < 60; i++) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+
+    const check = await hordeRequest(`/generate/check/${request.id}`);
+
+    if (check.faulted) throw new Error("Ошибка генерации портрета.");
+
+    if (check.done) {
+      const result = await hordeRequest(`/generate/status/${request.id}`);
+      const url = result.generations?.[0]?.img;
+
+      if (!url) throw new Error("Изображение не найдено.");
+
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Не удалось скачать изображение.");
+
+      return Buffer.from(await response.arrayBuffer());
+    }
+  }
+
+  throw new Error("Время ожидания генерации истекло.");
+}
+
+export async function ensureCharacterPortrait(character) {
+  if (character.portrait_url) {
+    return { url: character.portrait_url, buffer: null };
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
+  const key = process.env.SUPABASE_SECRET_KEY;
+
+  if (!API_KEY) throw new Error("AI_HORDE_API_KEY не задан.");
+  if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
+
+  const buffer = await generateCharacterPortrait(character);
+  const path = `${character.id}.png`;
+
+  const upload = await fetch(
+    `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
+    {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "image/png",
+        "x-upsert": "true"
+      },
+      body: buffer
+    }
+  );
+
+  if (!upload.ok) {
+    throw new Error(`Ошибка загрузки портрета: ${await upload.text()}`);
+  }
+
+  const publicUrl =
+    `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`;
+
+  const update = await fetch(
+    `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
+    {
+      method: "PATCH",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({ portrait_url: publicUrl })
+    }
+  );
+
+  if (!update.ok) {
+    throw new Error("Не удалось сохранить ссылку на портрет.");
+  }
+
+  return { url: publicUrl, buffer };
+}
