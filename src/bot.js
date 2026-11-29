@@ -897,12 +897,19 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  const groupPlan = await createGroupPlan(story, text, storySummary);
+  const groupPlan = await createGroupPlan(story, text, 
   // Первый этап: персонажи формируют ответы параллельно.
   const firstRound = await Promise.all(
     story.characters.map(async (character) => ({
       character,
-        answer: await generateReply(character, story, groupPlan, "first", storySummary, userProfileText),
+      answer: await generateReply(
+        character,
+        story,
+        groupPlan,
+        "first",
+        storySummary,
+        userProfileText
+      ),
     }))
   );
 
@@ -910,7 +917,33 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await saveMessage(story.id, item.character.id, "assistant", item.answer);
   }
 
-const visibleReplies = [...firstRound]; 
+  // Второй этап: персонажи реагируют на слова и действия друг друга.
+  const secondRound = await Promise.all(
+    story.characters.map(async (character) => ({
+      character,
+      answer: await generateReply(
+        character,
+        story,
+        groupPlan,
+        "second",
+        storySummary,
+        userProfileText
+      ),
+    }))
+  );
+
+  const activeSecondRound = secondRound.filter(
+    (item) =>
+      item.answer &&
+      item.answer.trim().toUpperCase() !== "NONE"
+  );
+
+  for (const item of activeSecondRound) {
+    await saveMessage(story.id, item.character.id, "assistant", item.answer);
+  }
+
+  const visibleReplies = [...firstRound, ...activeSecondRound];
+
  for (const item of visibleReplies) {
   let remaining = item.character.name + "\n\n" + item.answer;
 
