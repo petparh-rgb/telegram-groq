@@ -661,7 +661,11 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await ctx.reply(remaining);
   }
 }
-  
+    await ctx.reply("🎮 Меню действий", {
+    reply_markup: new InlineKeyboard()
+      .text("🎮 Открыть действия", "story_actions")
+      .text("📞 Телефон", "open_phone"),
+  });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
   console.error("Background incoming call error:", error);
 });
@@ -827,6 +831,21 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+   bot.callbackQuery("story_actions", async (ctx) => {
+  await ctx.answerCallbackQuery();
+
+  await ctx.reply(
+    "🎮 ДЕЙСТВИЯ\n\n" +
+    "💬 Поговорить — начать разговор с персонажем\n" +
+    "❤️ Взаимодействие — совершить действие с персонажем\n" +
+    "🚶 Переместиться — сменить место действия\n" +
+    "🔍 Осмотреться — изучить обстановку\n" +
+    "⏳ Перемотать время — перейти к следующему моменту\n" +
+    "🎲 Случайное событие — запустить новое событие\n" +
+    "📸 Иллюстрация — создать изображение сцены\n" +
+    "📞 Телефон — позвонить персонажу"
+  );
+});
     "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
