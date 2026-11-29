@@ -917,7 +917,24 @@ async function showEditFields(ctx, character) {
 }
 
 // Команды
+bot.command("profile", async (ctx) => {
+  const profile = await getUserProfile(ctx.from.id);
 
+  wizards.set(ctx.chat.id, {
+    type: "profile",
+    index: 0,
+    data: profile,
+  });
+
+  const [field, question] = profileFields[0];
+  const currentValue = profile[field];
+
+  await ctx.reply(
+    currentValue
+      ? `${question}\nТекущее значение: ${currentValue}\nОтправь новое или напиши —, чтобы оставить без изменений.`
+      : question
+  );
+});
 bot.command("start", async (ctx) => {
   const keyboard = new InlineKeyboard()
     .text("📞 Телефон", "open_phone");
