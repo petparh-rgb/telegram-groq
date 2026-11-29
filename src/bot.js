@@ -497,7 +497,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     order: "created_at.desc",
     limit: "100",
   });
-
+  const allCharacters = Array.from(
+    new Map(
+      [...story.characters, ...libraryCharacters].map((c) => [String(c.id), c])
+    ).values()
+  );
    const activeRoster = story.characters.map((c) =>
     `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
