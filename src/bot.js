@@ -1,9 +1,17 @@
 
+
 import { Bot, InlineKeyboard } from "grammy";
-import { maybeGenerateStoryImage,
+import Groq from "groq-sdk";
+import {
+  maybeGenerateStoryImage,
   ensureCharacterPortrait
 } from "./image-generator.js";
 import { createPhoneSystem } from "./phone.js";
+
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const groqClient = GROQ_API_KEY
+  ? new Groq({ apiKey: GROQ_API_KEY })
+  : null;
 
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
@@ -12,7 +20,31 @@ const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 const groq = {
   chat: {
     completions: {
-      create: async ({ messages, temperature, max_tokens }) => {
+      create: async (params) => {
+        if (groqClient) {
+          try {
+            return await groqClient.chat.completions.create(params);
+          } catch (error) {
+            const status = Number(error?.status || error?.statusCode || 0);
+            const shouldFallback =
+              status === 408 || status === 429 || status >= 500;
+
+            if (!shouldFallback) {
+              throw error;
+            }
+
+            console.warn(
+              `Groq temporarily unavailable (${status}). Switching to Cloudflare.`
+            );
+          }
+        }
+
+        if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) {
+          throw new Error("Cloudflare fallback is not configured");
+        }
+
+        console.log("Using Cloudflare AI fallback");
+
         const response = await fetch(
           `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
           {
@@ -22,23 +54,16 @@ const groq = {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-  messages,
-  temperature,
-  max_tokens,
-  chat_template_kwargs: { enable_thinking: false },
-}),
+              messages: params.messages,
+              temperature: params.temperature,
+              max_tokens: params.max_tokens,
+              chat_template_kwargs: { enable_thinking: false },
+            }),
           }
         );
 
         const data = await response.json();
-console.log("Cloudflare AI diagnostic:", JSON.stringify({
-  httpStatus: response.status,
-  success: data.success,
-  errors: data.errors || null,
-  resultKeys: Object.keys(data.result || {}),
-  responseType: typeof data.result?.response,
-  responseIsArray: Array.isArray(data.result?.response)
-}));
+
         if (!response.ok || !data.success) {
           throw new Error(
             `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
@@ -49,7 +74,10 @@ console.log("Cloudflare AI diagnostic:", JSON.stringify({
           choices: [
             {
               message: {
-          content: data.result?.choices?.[0]?.message?.content || data.result?.response || "",
+                content:
+                  data.result?.choices?.[0]?.message?.content ||
+                  data.result?.response ||
+                  "",
               },
             },
           ],
@@ -58,14 +86,20 @@ console.log("Cloudflare AI diagnostic:", JSON.stringify({
     },
   },
 };
+
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 
-if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN || !process.env.TELEGRAM_BOT_TOKEN) {
-  throw new Error("Missing Cloudflare or Telegram environment variables");
+if (
+  (!GROQ_API_KEY &&
+    (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN)) ||
+  !process.env.TELEGRAM_BOT_TOKEN
+) {
+  throw new Error("Missing AI provider or Telegram environment variables");
 }
+
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error("Missing Supabase environment variables");
