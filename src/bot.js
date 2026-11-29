@@ -915,6 +915,10 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
 
   await replyInStory(ctx, story, prompts[action]);
 });
+bot.callbackQuery("phone_hangup", async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "Завершаю звонок." });
+  await phone.hangup(ctx);
+});
 bot.callbackQuery(/^phoneaccept_(.+)$/, async (ctx) => {
   await phone.acceptIncomingCall(ctx, ctx.match[1]);
 });
