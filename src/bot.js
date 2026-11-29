@@ -1027,8 +1027,7 @@ async function showEditFields(ctx, character) {
   const keyboard = new InlineKeyboard();
 
   for (const [field] of characterFields) {
-    keyboard.text(fieldNames[field], `editfield_${character.id}_${field}`).row();
-  }
+    keyboard.text(fieldNames[field], `ef_${character.id}_${characterFields.findIndex(([key]) => key === field)}`).row();
 
   await ctx.reply(
     `Какое поле персонажа ${character.name} изменить?`,
