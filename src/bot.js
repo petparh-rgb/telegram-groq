@@ -1184,7 +1184,7 @@ bot.command("newstory", async (ctx) => {
 });
 
 bot.command("stories", async (ctx) => {
-  const stories = await db("stories", {
+  const stories = await db("тыstories", {
     select: "id,title,created_at",
     order: "created_at.desc",
     limit: "20",
@@ -1492,7 +1492,7 @@ bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
 bot.on("message:text", async (ctx) => {
   const chatId = ctx.chat.id;
   const text = ctx.message.text.trim();
-
+console.log("TELEGRAM MESSAGE RECEIVED:", text);
   if (text.startsWith("/")) return;
 
   const wizard = wizards.get(chatId);
