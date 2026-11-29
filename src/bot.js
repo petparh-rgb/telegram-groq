@@ -688,31 +688,29 @@ ${memoryText}
 `;
 
   
-  const messages = history.map((m) => {
-  if (m.role === "user") {
+    const messages = history.map((m) => {
+    if (m.role === "user") {
+      return {
+        role: "user",
+        content: `Пользователь: ${m.content}`,
+      };
+    }
+
+    const speaker = story.characters.find(
+      (c) => String(c.id) === String(m.character_id)
+    );
+
+    const speakerName = speaker?.name || "Неизвестный персонаж";
+    const isCurrentCharacter =
+      String(m.character_id) === String(character.id);
+
     return {
-      role: "user",
-      content: `[УЧАСТНИК: ПОЛЬЗОВАТЕЛЬ; ID: USER]\n${m.content}`,
+      role: isCurrentCharacter ? "assistant" : "user",
+      content: isCurrentCharacter
+        ? m.content
+        : `${speakerName} сказал(а): ${m.content}`,
     };
-  }
-
-  const speaker = story.characters.find(
-    (c) => String(c.id) === String(m.character_id)
-  );
-
-  const speakerName = speaker?.name || "Неизвестный персонаж";
-  const speakerId = String(m.character_id);
-  const isCurrentCharacter =
-    String(m.character_id) === String(character.id);
-
-  return {
-    role: isCurrentCharacter ? "assistant" : "user",
-    content:
-      `[УЧАСТНИК: ${speakerName}; ID: ${speakerId}]\n` +
-      `[Это сообщение принадлежит именно ${speakerName}.]\n` +
-      m.content,
-  };
-});
+  });
 
 
   const phaseInstruction = phase === "second"
