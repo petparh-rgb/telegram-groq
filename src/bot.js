@@ -856,17 +856,64 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
 bot.callbackQuery("story_actions", async (ctx) => {
   await ctx.answerCallbackQuery();
 
-  await ctx.reply(
-    "🎮 ДЕЙСТВИЯ\n\n" +
-    "💬 Поговорить — начать разговор с персонажем\n" +
-    "❤️ Взаимодействие — совершить действие с персонажем\n" +
-    "🚶 Переместиться — сменить место действия\n" +
-    "🔍 Осмотреться — изучить обстановку\n" +
-    "⏳ Перемотать время — перейти к следующему моменту\n" +
-    "🎲 Случайное событие — запустить новое событие\n" +
-    "📸 Иллюстрация — создать изображение сцены\n" +
-    "📞 Телефон — позвонить персонажу"
-  );
+  await ctx.reply("🎮 Выбери действие:", {
+    reply_markup: new InlineKeyboard()
+      .text("💬 Поговорить", "story_action_talk")
+      .text("❤️ Взаимодействие", "story_action_interact")
+      .row()
+      .text("🚶 Переместиться", "story_action_move")
+      .text("🔍 Осмотреться", "story_action_look")
+      .row()
+      .text("⏳ Перемотать время", "story_action_time")
+      .text("🎲 Случайное событие", "story_action_random")
+      .row()
+      .text("📸 Иллюстрация", "story_action_image")
+      .text("📞 Телефон", "story_action_phone"),
+  });
+});
+bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+
+  const story = activeStories.get(ctx.chat.id);
+
+  if (!story) {
+    await ctx.reply("Сначала запусти или открой историю.");
+    return;
+  }
+
+  const action = ctx.match[1];
+
+  if (action === "phone") {
+    await phone.sendPhoneMenu(ctx);
+    return;
+  }
+
+  if (action === "image") {
+    await ctx.reply("📸 Создаю иллюстрацию текущей сцены...");
+
+    getMessages(story.id, 30)
+      .then((history) =>
+        maybeGenerateStoryImage(ctx, story, groq, history, true)
+      )
+      .catch((error) =>
+        console.error("Manual image generation error:", error)
+      );
+
+    return;
+  }
+
+  const prompts = {
+    talk: "Я хочу поговорить с персонажами. Начните естественный разговор, учитывая отношения и текущую ситуацию.",
+    interact: "Я хочу взаимодействовать с персонажами. Развивайте взаимодействие естественно, не придумывая за меня мои действия.",
+    move: "Предложите логичное перемещение в другое место. Учитывайте текущую ситуацию и желания персонажей.",
+    look: "Я осматриваюсь вокруг. Подробно опишите обстановку, интересные детали и происходящее рядом.",
+    time: "Перемотайте время вперёд до следующего интересного момента. Сохраните непрерывность событий.",
+    random: "В истории происходит неожиданное событие, которое естественно вытекает из характеров персонажей и обстоятельств. Развивайте его с последствиями."
+  };
+
+  if (!prompts[action]) return;
+
+  await replyInStory(ctx, story, prompts[action]);
 });
 bot.callbackQuery(/^phoneaccept_(.+)$/, async (ctx) => {
   await phone.acceptIncomingCall(ctx, ctx.match[1]);
