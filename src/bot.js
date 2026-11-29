@@ -208,8 +208,8 @@ function validAge(value) {
 
 
 
-async function createGroupPlan(story, userText) {
-  const history = await getMessages(story.id, 12);
+async function createGroupPlan(story, userText, storySummary) {
+  const history = await getMessages(story.id, 40);
 
   const roster = story.characters.map((c) =>
     [
@@ -301,9 +301,11 @@ async function createGroupPlan(story, userText) {
       {
         role: "user",
         content:
-          "ПЕРСОНАЖИ:\n" + roster +
-          "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript +
-          "\n\nНОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText
+  "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
+  (storySummary || "История только началась.") +
+  "\n\nПЕРСОНАЖИ:\n" + roster +
+  "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript +
+  "\n\nНОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userTextОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText
       }
     ],
     temperature: 0.75,
