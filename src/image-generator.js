@@ -1,7 +1,7 @@
 import { InputFile } from "grammy";
 
 const HORDE_URL = "https://aihorde.net/api/v2";
-const API_KEY = process.env.AI_HORDE_API_KEY;
+const getApiKey = () => process.env.AI_HORDE_API_KEY;
 
 const lastImageCount = new Map();
 const lastImageCheckCount = new Map();
