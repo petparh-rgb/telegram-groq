@@ -236,7 +236,7 @@ async function createGroupPlan(story, userText, storySummary) {
   }).join("\n");
 
   const result = await groq.chat.completions.create({
-    model: "qwen/qwen3.8-27b",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "system",
