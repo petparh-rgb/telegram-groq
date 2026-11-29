@@ -55,8 +55,7 @@ const fieldNames = {
   relationship: "Отношение к пользователю",
   backstory: "Биография",
   secrets: "Секреты",
-};
-const profileFields = [
+};const profileFields = [
   ["name", "Как тебя зовут?"],
   ["gender", "Пол?"],
   ["age", "Возраст?"],
@@ -66,7 +65,10 @@ const profileFields = [
   ["interests", "Увлечения и интересы?"],
   ["preferences", "Что нравится и не нравится?"],
   ["profession", "Работа или род занятий?"],
-  ["fears", "Страхи и слабости?"]
+  ["biography", "Расскажи о своей биографии."],
+  ["family", "Семья и отношения?"],
+  ["fears", "Страхи и слабости?"],
+  ["goals", "Цели и мечты?"]
 ];
 
 async function getUserProfile(userId) {
@@ -1460,7 +1462,9 @@ bot.on("message:text", async (ctx) => {
   try {    // Заполнение профиля пользователя.
     if (wizard?.type === "profile") {
       const [field] = profileFields[wizard.index];
-      wizard.data[field] = text;
+     if (text !== "—" && text !== "-") {
+  wizard.data[field] = text;
+}
       wizard.index++;
 
       if (wizard.index < profileFields.length) {
