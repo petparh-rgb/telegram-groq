@@ -898,72 +898,42 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   const groupPlan = await createGroupPlan(story, text, storySummary);
   // Первый этап: персонажи формируют ответы параллельно.
-  const firstRound = await Promise.all(
-    story.characters.map(async (character) => ({
-      character,
-      answer: await generateReply(
-        character,
-        story,
-        groupPlan,
-        "first",
-        storySummary,
-        userProfileText
-      ),
-    }))
-  );
-
-  for (const item of firstRound) {
-    await saveMessage(story.id, item.character.id, "assistant", item.answer);
-  }
-
-  // Второй этап: персонажи реагируют на слова и действия друг друга.
-  const secondRound = await Promise.all(
-    story.characters.map(async (character) => ({
-      character,
-      answer: await generateReply(
-        character,
-        story,
-        groupPlan,
-        "second",
-        storySummary,
-        userProfileText
-      ),
-    }))
-  );
-
-   const normalizeReply = (value) =>
+   const cleanReply = (value) =>
     String(value || "")
-      .toLowerCase()
-      .replace(/\s+/g, " ")
+      .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
       .trim();
 
-  const firstRoundByCharacter = new Map(
-    firstRound.map((item) => [
-      String(item.character.id),
-      normalizeReply(item.answer),
-    ])
-  );
+  const firstRound = [];
 
-  const activeSecondRound = secondRound.filter((item) => {
-    const answer = item.answer?.trim();
-
-    if (!answer || answer.toUpperCase() === "NONE") {
-      return false;
-    }
-
-    const firstAnswer = firstRoundByCharacter.get(
-      String(item.character.id)
+  // Персонажи отвечают по очереди и видят предыдущие реплики.
+  for (const character of story.characters) {
+    const rawAnswer = await generateReply(
+      character,
+      story,
+      groupPlan,
+      "first",
+      storySummary,
+      userProfileText
     );
 
-    return normalizeReply(answer) !== firstAnswer;
-  });
+    const answer = cleanReply(rawAnswer);
 
-  for (const item of activeSecondRound) {
-    await saveMessage(story.id, item.character.id, "assistant", item.answer);
+    if (!answer || answer.toUpperCase() === "NONE") {
+      continue;
+    }
+
+    const item = { character, answer };
+    firstRound.push(item);
+
+    await saveMessage(
+      story.id,
+      character.id,
+      "assistant",
+      answer
+    );
   }
 
-  const visibleReplies = [...firstRound, ...activeSecondRound];
-
+  const visibleReplies = firstRound;
  for (const item of visibleReplies) {
   let remaining = item.character.name + "\n\n" + item.answer;
 
