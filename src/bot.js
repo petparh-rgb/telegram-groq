@@ -108,7 +108,18 @@ async function getMessages(storyId, limit = 20) {
 
   return rows.reverse();
 }
+async function getStorySummary(storyId) {
+  const rows = await db("story_summaries", {
+    story_id: `eq.${storyId}`,
+    select: "summary,last_message_count",
+    limit: "1",
+  });
 
+  return rows[0] || {
+    summary: "",
+    last_message_count: 0,
+  };
+}
 async function getMemories(storyId, characterId) {
   return db("memories", {
     story_id: `eq.${storyId}`,
