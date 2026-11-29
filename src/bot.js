@@ -756,22 +756,28 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
   console.error("Background incoming call error:", error);
-});
-  try {
+});  try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
       select: "id",
     });
 
-    if (allMessages.length >= 8 && allMessages.length % 8 === 0) {
+    const previousCount = Number(summaryData.last_message_count || 0);
+
+    if (allMessages.length - previousCount >= 30) {
       for (const character of story.characters) {
-        await createMemory(story, character);
+        try {
+          await createMemory(story, character);
+        } catch (error) {
+          console.error("Character memory error:", character.name, error);
+        }
       }
+
+      await updateStorySummary(story);
     }
   } catch (error) {
-    console.error("Memory error:", error);
+    console.error("Memory and summary update error:", error);
   }
-
     getMessages(story.id, 30)
     .then((imageHistory) => {
       return maybeGenerateStoryImage(
