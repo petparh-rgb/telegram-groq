@@ -689,28 +689,30 @@ ${memoryText}
 
   
   const messages = history.map((m) => {
-    if (m.role === "user") {
-      return {
-        role: "user",
-        content: `[УЧАСТНИК: ПОЛЬЗОВАТЕЛЬ; ID: USER]\n${m.content}`,
-      };
-    }
-
-    const speaker = story.characters.find(
-      (c) => String(c.id) === String(m.character_id)
-    );
-
-    const speakerName = speaker?.name || "Неизвестный персонаж";
-    const speakerId = String(m.character_id);
-
+  if (m.role === "user") {
     return {
       role: "user",
-      content:
-        `[УЧАСТНИК: ${speakerName}; ID: ${speakerId}]\n` +
-        `[Это сообщение принадлежит именно ${speakerName}.]\n` +
-        m.content,
+      content: `[УЧАСТНИК: ПОЛЬЗОВАТЕЛЬ; ID: USER]\n${m.content}`,
     };
-  });
+  }
+
+  const speaker = story.characters.find(
+    (c) => String(c.id) === String(m.character_id)
+  );
+
+  const speakerName = speaker?.name || "Неизвестный персонаж";
+  const speakerId = String(m.character_id);
+  const isCurrentCharacter =
+    String(m.character_id) === String(character.id);
+
+  return {
+    role: isCurrentCharacter ? "assistant" : "user",
+    content:
+      `[УЧАСТНИК: ${speakerName}; ID: ${speakerId}]\n` +
+      `[Это сообщение принадлежит именно ${speakerName}.]\n` +
+      m.content,
+  };
+});
 
 
   const phaseInstruction = phase === "second"
