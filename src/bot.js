@@ -259,7 +259,7 @@ const history = await getMessages(story.id, 25);
   }).join("\n");
 
   const result = await groq.chat.completions.create({
-    model: "openai/gpt-oss-120b",
+    model: "qwen/qwen3.8-27b",
     messages: [
       {
         role: "system",
