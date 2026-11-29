@@ -400,12 +400,23 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
 
     if (recentCalls.length > 0) return;
 
-    const roster = story.characters
-      .filter((c) => Number(c.age) >= 18)
-      .map((c) => c.name)
-      .join(", ");
+    const activeIds = new Set(
+  story.characters.map((c) => String(c.id))
+);
 
-    if (!roster) return;
+const libraryCharacters = await db("characters", {
+  select: "id,name,age",
+  order: "created_at.desc",
+  limit: "50",
+});
+
+const availableCharacters = libraryCharacters.filter(
+  (c) => Number(c.age) >= 18 && !activeIds.has(String(c.id))
+);
+
+const roster = availableCharacters.map((c) => c.name).join(", ");
+
+if (!roster) return;
 
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
