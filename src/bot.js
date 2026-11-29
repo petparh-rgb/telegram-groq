@@ -320,7 +320,7 @@ function validAge(value) {
 
 
 async function createGroupPlan(story, userText, storySummary) {
-const history = await getMessages(story.id, 15);
+const history = await getMessages(story.id, 6);
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}`,
@@ -518,7 +518,7 @@ if (character) {
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "") {
   const [history, memories] = await Promise.all([
-    getMessages(story.id, 25),
+    getMessages(story.id, 8),
     getMemories(story.id, character.id),
   ]);
 
