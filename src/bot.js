@@ -689,11 +689,12 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     return;
   }
 
-  await saveMessage(story.id, story.characters[0].id, "user", text);
-  const summaryData = await getStorySummary(story.id);
-    const groupPlan = await createGroupPlan(story, text, storySummary);
-  const groupPlan = await createGroupPlan(story, text);
+    await saveMessage(story.id, story.characters[0].id, "user", text);
 
+  const summaryData = await getStorySummary(story.id);
+  const storySummary = summaryData.summary;
+
+  const groupPlan = await createGroupPlan(story, text, storySummary);
   // Первый этап: персонажи формируют ответы параллельно.
   const firstRound = await Promise.all(
     story.characters.map(async (character) => ({
