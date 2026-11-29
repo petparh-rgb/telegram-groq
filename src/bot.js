@@ -539,19 +539,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
    const activeRoster = story.characters.map((c) =>
     `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
-    const roster = allCharacters.map((c) =>
-    [
-      `Имя: ${c.name}`,
-      `Возраст: ${c.age ?? "не указан"}`,
-      `Пол: ${c.gender || "не указан"}`,
-      `Профессия: ${c.profession || "не указана"}`,
-      `Внешность: ${c.appearance || "не указана"}`,
-      `Характер: ${c.personality || "не указан"}`,
-      `Биография: ${c.backstory || "не указана"}`,
-      `Манера речи: ${c.speech_style || "не указана"}`,
-      `Отношения: ${c.relationship || "не указаны"}`,
-      `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
-    ].join("; ")
+     const roster = allCharacters.map((c) =>
+    `Имя: ${c.name}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
