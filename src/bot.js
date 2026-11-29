@@ -1433,7 +1433,52 @@ bot.on("message:text", async (ctx) => {
 
   const wizard = wizards.get(chatId);
 
-  try {
+  try {    // Заполнение профиля пользователя.
+    if (wizard?.type === "profile") {
+      const [field] = profileFields[wizard.index];
+      wizard.data[field] = text;
+      wizard.index++;
+
+      if (wizard.index < profileFields.length) {
+        const [nextField, question] = profileFields[wizard.index];
+        const currentValue = wizard.data[nextField];
+
+        await ctx.reply(
+          currentValue
+            ? `${question}\nТекущее значение: ${currentValue}\nОтправь новое или напиши —, чтобы оставить без изменений.`
+            : question
+        );
+        return;
+      }
+
+      const existing = await db("user_profiles", {
+        telegram_user_id: `eq.${ctx.from.id}`,
+        select: "telegram_user_id",
+        limit: "1",
+      });
+
+      const profile = wizard.data;
+      const updatedAt = new Date().toISOString();
+
+      if (existing.length) {
+        await db(
+          "user_profiles",
+          { telegram_user_id: `eq.${ctx.from.id}` },
+          "PATCH",
+          { profile, updated_at: updatedAt }
+        );
+      } else {
+        await insert("user_profiles", {
+          telegram_user_id: ctx.from.id,
+          profile,
+          updated_at: updatedAt,
+        });
+      }
+
+      wizards.delete(chatId);
+      await ctx.reply("Профиль сохранён.");
+      return;
+    }
     // Создание персонажа.
     if (wizard?.type === "character") {
       const [field] = characterFields[wizard.index];
