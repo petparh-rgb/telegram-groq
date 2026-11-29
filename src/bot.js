@@ -467,7 +467,6 @@ if (character) {
     await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, null);
   }
 }
-    }
   } catch (error) {
     console.error("Incoming call error:", error);
   }
