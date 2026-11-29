@@ -332,7 +332,7 @@ const history = await getMessages(story.id, 25);
       }
     ],
     temperature: 0.75,
-    max_tokens: 900,
+    max_tokens: 600,
   });
 
   return result.choices[0]?.message?.content?.trim()
