@@ -384,7 +384,7 @@ export async function ensureCharacterPortrait(character) {
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY;
 
-  if (!API_KEY) throw new Error("AI_HORDE_API_KEY не задан.");
+ if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
   const buffer = await generateCharacterPortrait(character);
