@@ -21,7 +21,12 @@ const groq = {
               Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
               "Content-Type": "application/json",
             },
-            body: JSON.stringify({ messages, temperature, max_tokens }),
+            body: JSON.stringify({
+  messages,
+  temperature,
+  max_tokens,
+  chat_template_kwargs: { enable_thinking: false },
+}),
           }
         );
 
