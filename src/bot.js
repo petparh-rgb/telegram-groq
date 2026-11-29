@@ -457,12 +457,16 @@ ${groupPlan}
     const name = result.choices[0]?.message?.content?.trim();
     if (!name || /^NONE/i.test(name)) return;
 
-    const character = story.characters.find(
-      (c) => c.name.toLowerCase() === name.toLowerCase()
-    );
+    const character = availableCharacters.find(
+  (c) => c.name.toLowerCase() === name.toLowerCase()
+);
 
-    if (character && Number(character.age) >= 18) {
-      await phone.initiateIncomingCall(ctx.chat.id, character, story);
+if (character) {
+  const fullCharacter = await getCharacter(character.id);
+  if (fullCharacter && Number(fullCharacter.age) >= 18) {
+    await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, null);
+  }
+}
     }
   } catch (error) {
     console.error("Incoming call error:", error);
