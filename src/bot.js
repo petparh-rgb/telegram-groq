@@ -850,7 +850,10 @@ bot.callbackQuery("open_phone", async (ctx) => {
 
 bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
- bot.callbackQuery("story_actions", async (ctx) => {
+  await phone.startCall(ctx, ctx.match[1]);
+});
+
+bot.callbackQuery("story_actions", async (ctx) => {
   await ctx.answerCallbackQuery();
 
   await ctx.reply(
@@ -864,8 +867,6 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
     "📸 Иллюстрация — создать изображение сцены\n" +
     "📞 Телефон — позвонить персонажу"
   );
-});
-  await phone.startCall(ctx, ctx.match[1]);
 });
 bot.callbackQuery(/^phoneaccept_(.+)$/, async (ctx) => {
   await phone.acceptIncomingCall(ctx, ctx.match[1]);
