@@ -486,7 +486,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     : "Пока нет сохранённых воспоминаний.";
 
     const libraryCharacters = await db("characters", {
-    select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship",
+  select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
     limit: "100",
   });
@@ -507,8 +507,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       `Характер: ${c.personality || "не указан"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Манера речи: ${c.speech_style || "не указана"}`,
-      `Отношения: ${c.relationship || "не указаны"}`
-    ].join("; ")
+      ``Отношения: ${c.relationship || "не указаны"}`,
+`Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`    ].join("; ")
   ).join("\n");
 
   const systemPrompt = `
