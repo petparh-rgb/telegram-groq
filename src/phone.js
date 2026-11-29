@@ -2,7 +2,8 @@ import { InlineKeyboard } from "grammy";
 
 export function createPhoneSystem({ db, groq, getCharacter, getActiveStory }) {
   const activeCalls = new Map();
-
+const ringingCalls = new Map();
+  
   async function sendPhoneMenu(ctx) {
     const story = getActiveStory(ctx.chat.id);
     const characters = story?.characters?.length
