@@ -587,7 +587,7 @@ const speaker = m.role === "user"
     .join("\n");
 
   const result = await groq.chat.completions.create({
-    modelmodel: "openai/gpt-oss-20b",
+    model: "openai/gpt-oss-20b",
     messages: [
       {
         role: "system",
