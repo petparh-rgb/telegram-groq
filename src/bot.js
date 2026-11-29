@@ -1371,11 +1371,11 @@ bot.callbackQuery(/^edit_(.+)$/, async (ctx) => {
 
 bot.callbackQuery(/^ef_([^_]+)_(\d+)$/, async (ctx) => {
   try {
-  const id = ctx.match[1];
-const fieldIndex = Number(ctx.match[2]);
-const field = characterFields[fieldIndex]?.[0];
+    const id = ctx.match[1];
+    const fieldIndex = Number(ctx.match[2]);
+    const field = characterFields[fieldIndex]?.[0];
 
-    if (!characterFields.some(([key]) => key === field)) {
+    if (!field) {
       await ctx.answerCallbackQuery({ text: "Неизвестное поле." });
       return;
     }
