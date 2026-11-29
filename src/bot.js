@@ -1700,6 +1700,65 @@ if (await phone.handleCallMessage(ctx, text)) return;
     }
 
     activeStories.set(chatId, story);
+    async function inviteCharacterToStory(story, userText) {
+  if (!/\b(позови|пригласи|добавь|пусть)\b/i.test(userText)) {
+    return null;
+  }
+
+  const library = await db("characters", {
+    select: "*",
+    order: "created_at.desc",
+    limit: "100",
+  });
+
+  const words = userText
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^а-яa-z0-9]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const matches = library.filter((character) => {
+    const firstName = String(character.name || "")
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .split(/\s+/)[0];
+
+    const stem = firstName.replace(/[аяь]$/, "");
+
+    return stem.length >= 2 && words.some((word) => word.startsWith(stem));
+  });
+
+  if (!matches.length) return { status: "not_found" };
+
+  if (matches.length > 1) {
+    return { status: "ambiguous", names: matches.map((c) => c.name) };
+  }
+
+  const character = matches[0];
+
+  if (!isAdult(character)) {
+    return { status: "underage", name: character.name };
+  }
+
+  const alreadyActive = story.characters.some(
+    (c) => String(c.id) === String(character.id)
+  );
+
+  if (alreadyActive) {
+    return { status: "already", name: character.name };
+  }
+
+  await insert("story_characters", {
+    story_id: story.id,
+    character_id: character.id,
+    sort_order: story.characters.length,
+  });
+
+  story.characters.push(character);
+
+  return { status: "added", name: character.name };
+}
     await replyInStory(ctx, story, text);
   } catch (error) {
     console.error("Message handler error:", error);
