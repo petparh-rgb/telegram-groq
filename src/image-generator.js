@@ -19,7 +19,7 @@ async function hordeRequest(path, options = {}) {
     headers: {
       "Content-Type": "application/json",
       "Client-Agent": "MemoryAI:1.0:Telegram",
-      apikey: API_KEY || "0000000000",
+      apikey: getApiKey() || "0000000000",
       ...(options.headers || {})
     }
   });
