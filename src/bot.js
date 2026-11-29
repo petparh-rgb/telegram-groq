@@ -1032,16 +1032,7 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
   }
 
   if (action === "image") {
-    await ctx.reply("📸 Создаю иллюстрацию текущей сцены...");
-
-    getMessages(story.id, 30)
-      .then((history) =>
-        maybeGenerateStoryImage(ctx, story, groq, history, true)
-      )
-      .catch((error) =>
-        console.error("Manual image generation error:", error)
-      );
-
+    await ctx.reply("Генерация изображений отключена.");
     return;
   }
 
