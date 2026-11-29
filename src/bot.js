@@ -1147,22 +1147,8 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
 
-    if (isSelected) {
-      try {
-        await ctx.reply(`🎨 Создаю портрет персонажа ${character.name}...`);
-
-        const portrait = await ensureCharacterPortrait(character);
-
-        await ctx.replyWithPhoto(portrait.url, {
-          caption: `Персонаж: ${character.name}, ${character.age} лет`,
-        });
-      } catch (error) {
-        console.error("Character portrait error:", error);
-        await ctx.reply(
-          "Не удалось создать портрет. Персонаж всё равно добавлен в выбор."
-        );
-      }
-    }
+        // Отдельные портреты при выборе персонажей не создаём.
+    // Общая иллюстрация появится после создания сюжета.
   } catch (error) {
     console.error("Character selection error:", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
