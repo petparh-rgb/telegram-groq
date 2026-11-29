@@ -593,7 +593,7 @@ ${memoryText}
       { role: "user", content: phaseInstruction },
     ],
     temperature: 0.85,
-    max_tokens: 700,
+    max_tokens: 450,
   });
 
   return completion.choices[0]?.message?.content?.trim()
