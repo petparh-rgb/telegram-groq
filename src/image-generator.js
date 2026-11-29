@@ -254,7 +254,7 @@ export async function maybeGenerateStoryImage(
   history,
   force = false
 ) {
-  if (!API_KEY) {
+  if (!getApiKey()) {
     console.error("AI_HORDE_API_KEY не задан.");
     return;
   }
