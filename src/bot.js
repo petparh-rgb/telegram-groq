@@ -1701,7 +1701,7 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
-  if (!/\b(позови|пригласи|добавь|пусть)\b/i.test(userText)) {
+  if (!/\b(позови|пригласи|добавь)\b/i.test(userText)) {
     return null;
   }
 
@@ -1758,6 +1758,20 @@ if (await phone.handleCallMessage(ctx, text)) return;
   story.characters.push(character);
 
   return { status: "added", name: character.name };
+}
+    const inviteResult = await inviteCharacterToStory(story, text);
+
+if (inviteResult?.status === "added") {
+  await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
+} else if (inviteResult?.status === "not_found") {
+  await ctx.reply("Не нашёл такого персонажа в библиотеке.");
+  return;
+} else if (inviteResult?.status === "ambiguous") {
+  await ctx.reply("Нашёл несколько совпадений: " + inviteResult.names.join(", ") + ". Уточни имя.");
+  return;
+} else if (inviteResult?.status === "underage") {
+  await ctx.reply("Несовершеннолетнего персонажа нельзя добавить в сцену.");
+  return;
 }
     await replyInStory(ctx, story, text);
   } catch (error) {
