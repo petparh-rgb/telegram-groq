@@ -1,9 +1,16 @@
+
 import { InlineKeyboard } from "grammy";
 
-export function createPhoneSystem({ db, groq, getCharacter, getActiveStory }) {
+export function createPhoneSystem({
+  bot,
+  db,
+  groq,
+  getCharacter,
+  getActiveStory,
+}) {
   const activeCalls = new Map();
-const ringingCalls = new Map();
-  
+  const ringingCalls = new Map();
+
   async function sendPhoneMenu(ctx) {
     const story = getActiveStory(ctx.chat.id);
     const characters = story?.characters?.length
@@ -15,16 +22,21 @@ const ringingCalls = new Map();
         });
 
     const adults = characters.filter((c) => Number(c.age) >= 18);
+
     if (!adults.length) {
       await ctx.reply("Нет доступных совершеннолетних персонажей для звонка.");
       return;
     }
 
     const keyboard = new InlineKeyboard();
+
     for (const character of adults) {
       keyboard.text("📞 " + character.name, "phonecall_" + character.id).row();
     }
-    await ctx.reply("Кому хочешь позвонить?", { reply_markup: keyboard });
+
+    await ctx.reply("Кому хочешь позвонить?", {
+      reply_markup: keyboard,
+    });
   }
 
   async function startCall(ctx, characterId) {
@@ -34,12 +46,14 @@ const ringingCalls = new Map();
     }
 
     const character = await getCharacter(characterId);
+
     if (!character || Number(character.age) < 18) {
       await ctx.reply("Персонаж не найден или не подходит для звонка.");
       return;
     }
 
     const story = getActiveStory(ctx.chat.id);
+
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
       caller_id: null,
@@ -48,6 +62,7 @@ const ringingCalls = new Map();
       call_type: "outgoing",
       status: "active",
     });
+
     const call = rows[0];
 
     activeCalls.set(ctx.chat.id, {
@@ -59,15 +74,122 @@ const ringingCalls = new Map();
     await ctx.reply("📞 Соединение с " + character.name + "...");
 
     const greeting = await generateCharacterReply(character, story, []);
-    await db("call_messages", {}, "POST", {
-      call_id: call.id,
-      speaker_type: "character",
-      character_id: character.id,
-      content: greeting,
-    });
+
+    await saveCallMessage(call.id, character, greeting);
 
     await ctx.reply(character.name + ": " + greeting);
-    await ctx.reply("Звонок начат. Пиши сообщения как обычно. Для завершения набери /hangup.");
+    await ctx.reply(
+      "Звонок начат. Пиши сообщения как обычно. Для завершения набери /hangup."
+    );
+  }
+
+  async function initiateIncomingCall(chatId, character, story = null) {
+    if (!character || Number(character.age) < 18) return false;
+    if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
+
+    const rows = await db("calls", {}, "POST", {
+      story_id: story?.id || null,
+      caller_id: character.id,
+      receiver_id: null,
+      chat_id: chatId,
+      call_type: "incoming",
+      status: "ringing",
+    });
+
+    const call = rows[0];
+
+    ringingCalls.set(chatId, {
+      id: call.id,
+      character,
+      story,
+    });
+
+    const keyboard = new InlineKeyboard()
+      .text("📞 Ответить", "phoneaccept_" + call.id)
+      .text("Отклонить", "phonedecline_" + call.id);
+
+    await bot.api.sendMessage(
+      chatId,
+      "📲 Входящий звонок от " + character.name,
+      { reply_markup: keyboard }
+    );
+
+    return true;
+  }
+
+  async function acceptIncomingCall(ctx, callId) {
+    const call = ringingCalls.get(ctx.chat.id);
+
+    if (!call || call.id !== callId) {
+      await ctx.answerCallbackQuery({
+        text: "Этот звонок уже недоступен.",
+      });
+      return;
+    }
+
+    if (activeCalls.has(ctx.chat.id)) {
+      await ctx.answerCallbackQuery({
+        text: "У тебя уже идёт другой звонок.",
+      });
+      return;
+    }
+
+    await ctx.answerCallbackQuery({ text: "Звонок принят." });
+
+    ringingCalls.delete(ctx.chat.id);
+
+    activeCalls.set(ctx.chat.id, call);
+
+    await db("calls", { id: "eq." + call.id }, "PATCH", {
+      status: "active",
+    });
+
+    await ctx.reply("☎️ Ты ответил на звонок " + call.character.name + ".");
+
+    const greeting = await generateCharacterReply(
+      call.character,
+      call.story,
+      []
+    );
+
+    await saveCallMessage(call.id, call.character, greeting);
+
+    await ctx.reply(call.character.name + ": " + greeting);
+    await ctx.reply(
+      "Разговор начат. Для завершения набери /hangup."
+    );
+  }
+
+  async function declineIncomingCall(ctx, callId) {
+    const call = ringingCalls.get(ctx.chat.id);
+
+    if (!call || call.id !== callId) {
+      await ctx.answerCallbackQuery({
+        text: "Этот звонок уже недоступен.",
+      });
+      return;
+    }
+
+    ringingCalls.delete(ctx.chat.id);
+
+    await db("calls", { id: "eq." + call.id }, "PATCH", {
+      status: "declined",
+      ended_at: new Date().toISOString(),
+    });
+
+    await ctx.answerCallbackQuery({ text: "Звонок отклонён." });
+    await ctx.editMessageText(
+      "☎️ Ты отклонил звонок от " + call.character.name + "."
+    );
+  }
+
+  async function saveCallMessage(callId, character, content) {
+    await db("call_messages", {}, "POST", {
+      call_id: callId,
+      speaker_type: "character",
+      character_id: character.id,
+      content,
+    });
   }
 
   async function generateCharacterReply(character, story, transcript) {
@@ -112,6 +234,7 @@ const ringingCalls = new Map();
 
   async function handleCallMessage(ctx, message) {
     const call = activeCalls.get(ctx.chat.id);
+
     if (!call) return false;
 
     const rows = await db("call_messages", {
@@ -128,24 +251,25 @@ const ringingCalls = new Map();
       content: message,
     });
 
-    const reply = await generateCharacterReply(call.character, call.story, rows.concat([{
-      speaker_type: "user",
-      content: message,
-    }]));
+    const reply = await generateCharacterReply(
+      call.character,
+      call.story,
+      rows.concat([{
+        speaker_type: "user",
+        content: message,
+      }])
+    );
 
-    await db("call_messages", {}, "POST", {
-      call_id: call.id,
-      speaker_type: "character",
-      character_id: call.character.id,
-      content: reply,
-    });
+    await saveCallMessage(call.id, call.character, reply);
 
     await ctx.reply(call.character.name + ": " + reply);
+
     return true;
   }
 
   async function hangup(ctx) {
     const call = activeCalls.get(ctx.chat.id);
+
     if (!call) {
       await ctx.reply("Сейчас нет активного звонка.");
       return;
@@ -155,9 +279,21 @@ const ringingCalls = new Map();
       status: "completed",
       ended_at: new Date().toISOString(),
     });
+
     activeCalls.delete(ctx.chat.id);
-    await ctx.reply("☎️ Звонок завершён. Разговор сохранён в истории звонков.");
+
+    await ctx.reply(
+      "☎️ Звонок завершён. Разговор сохранён в истории звонков."
+    );
   }
 
-  return { sendPhoneMenu, startCall, handleCallMessage, hangup };
+  return {
+    sendPhoneMenu,
+    startCall,
+    initiateIncomingCall,
+    acceptIncomingCall,
+    declineIncomingCall,
+    handleCallMessage,
+    hangup,
+  };
 }
