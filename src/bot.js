@@ -609,7 +609,78 @@ const speaker = m.role === "user"
     });
   }
 }
+async function updateStorySummary(story) {
+  const previous = await getStorySummary(story.id);
 
+  const allMessages = await db("messages", {
+    story_id: "eq." + story.id,
+    select: "id",
+  });
+
+  const messageCount = allMessages.length;
+
+  if (messageCount - Number(previous.last_message_count || 0) < 30) {
+    return;
+  }
+
+  const messages = await getMessages(story.id, 30);
+
+  const transcript = messages.map((m) => {
+    const speaker = m.role === "user"
+      ? "ПОЛЬЗОВАТЕЛЬ"
+      : story.characters?.find((c) => c.id === m.character_id)?.name
+        || "Персонаж";
+
+    return `${speaker}: ${m.content}`;
+  }).join("\n");
+
+  const result = await groq.chat.completions.create({
+    model: "qwen/qwen3.8-27b",
+    messages: [
+      {
+        role: "system",
+        content:
+          "Ты ведёшь общее резюме интерактивной истории. " +
+          "Объедини прежнее резюме с новыми событиями. " +
+          "Сохраняй важные факты, решения, обещания, конфликты, " +
+          "изменения отношений, местоположение и незавершённые дела. " +
+          "Не выдумывай события. Не удаляй важные старые факты. " +
+          "Пиши кратко, но содержательно.",
+      },
+      {
+        role: "user",
+        content:
+          "ПРЕДЫДУЩЕЕ РЕЗЮМЕ:\n" +
+          (previous.summary || "История только началась.") +
+          "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript,
+      },
+    ],
+    temperature: 0.2,
+    max_tokens: 500,
+  });
+
+  const summary = result.choices[0]?.message?.content?.trim();
+
+  if (!summary) return;
+
+  const data = {
+    story_id: story.id,
+    summary,
+    last_message_count: messageCount,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (previous.summary) {
+    await db(
+      "story_summaries",
+      { story_id: "eq." + story.id },
+      "PATCH",
+      data
+    );
+  } else {
+    await insert("story_summaries", data);
+  }
+}
 async function replyInStory(ctx, story, text, forceImage = false) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
