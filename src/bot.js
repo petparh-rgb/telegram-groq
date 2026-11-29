@@ -678,12 +678,20 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     console.error("Memory error:", error);
   }
 
-  try {
-    const imageHistory = await getMessages(story.id, 30);
-    await maybeGenerateStoryImage(ctx, story, groq, imageHistory, forceImage);
-  } catch (error) {
-    console.error("Story image check error:", error);
-  }
+    getMessages(story.id, 30)
+    .then((imageHistory) => {
+      return maybeGenerateStoryImage(
+        ctx,
+        story,
+        groq,
+        imageHistory,
+        forceImage
+      );
+    })
+    .catch((error) => {
+      console.error("Background image generation error:", error);
+    });
+  
 }
 
 
