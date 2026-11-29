@@ -832,7 +832,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await saveMessage(story.id, item.character.id, "assistant", item.answer);
   }
 
-  
+const visibleReplies = [...firstRound]; 
  for (const item of visibleReplies) {
   let remaining = item.character.name + "\n\n" + item.answer;
 
