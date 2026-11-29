@@ -933,11 +933,32 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     }))
   );
 
-  const activeSecondRound = secondRound.filter(
-    (item) =>
-      item.answer &&
-      item.answer.trim().toUpperCase() !== "NONE"
+   const normalizeReply = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const firstRoundByCharacter = new Map(
+    firstRound.map((item) => [
+      String(item.character.id),
+      normalizeReply(item.answer),
+    ])
   );
+
+  const activeSecondRound = secondRound.filter((item) => {
+    const answer = item.answer?.trim();
+
+    if (!answer || answer.toUpperCase() === "NONE") {
+      return false;
+    }
+
+    const firstAnswer = firstRoundByCharacter.get(
+      String(item.character.id)
+    );
+
+    return normalizeReply(answer) !== firstAnswer;
+  });
 
   for (const item of activeSecondRound) {
     await saveMessage(story.id, item.character.id, "assistant", item.answer);
