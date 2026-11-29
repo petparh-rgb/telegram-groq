@@ -407,7 +407,7 @@ ${groupPlan}
 }
 
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "") {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "") {
   const [history, memories] = await Promise.all([
     getMessages(story.id, 40),
     getMemories(story.id, character.id),
@@ -717,7 +717,10 @@ async function replyInStory(ctx, story, text, forceImage = false) {
 
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
-
+  const userProfile = await getUserProfile(ctx.from.id);
+  const userProfileText = Object.entries(userProfile)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n") || "Профиль пользователя пока не заполнен.";
   const groupPlan = await createGroupPlan(story, text, storySummary);
   // Первый этап: персонажи формируют ответы параллельно.
   const firstRound = await Promise.all(
