@@ -822,19 +822,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   } catch (error) {
     console.error("Memory and summary update error:", error);
   }
-    getMessages(story.id, 30)
-    .then((imageHistory) => {
-      return maybeGenerateStoryImage(
-        ctx,
-        story,
-        groq,
-        imageHistory,
-        forceImage
-      );
-    })
-    .catch((error) => {
-      console.error("Background image generation error:", error);
-    });
+   
   
 }
 
