@@ -507,8 +507,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       `Характер: ${c.personality || "не указан"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Манера речи: ${c.speech_style || "не указана"}`,
-      ``Отношения: ${c.relationship || "не указаны"}`,
-`Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`    ].join("; ")
+      ``      `Отношения: ${c.relationship || "не указаны"}`,
+      `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
   ).join("\n");
 
   const systemPrompt = `
