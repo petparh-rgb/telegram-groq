@@ -12,14 +12,24 @@ export function createPhoneSystem({
   const ringingCalls = new Map();
 
   async function sendPhoneMenu(ctx) {
-    const story = getActiveStory(ctx.chat.id);
-    const characters = story?.characters?.length
-      ? story.characters
-      : await db("characters", {
-          select: "id,name,age",
-          order: "created_at.desc",
-          limit: "50",
-        });
+ const story = getActiveStory(ctx.chat.id);
+
+const libraryCharacters = await db("characters", {
+  select: "id,name,age",
+  order: "created_at.desc",
+  limit: "50",
+});
+
+const allCharacters = [
+  ...(story?.characters || []),
+  ...libraryCharacters,
+];
+
+const uniqueCharacters = Array.from(
+  new Map(allCharacters.map((c) => [c.id, c])).values()
+);
+
+const characters = uniqueCharacters;});
 
     const adults = characters.filter((c) => Number(c.age) >= 18);
 
