@@ -1277,7 +1277,7 @@ bot.on("message:text", async (ctx) => {
 
       return;
     }
-
+if (await phone.handleCallMessage(ctx, text)) return;
     // Обычное сообщение в активной истории.
     let story = activeStories.get(chatId);
 
