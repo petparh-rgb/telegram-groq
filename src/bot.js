@@ -334,7 +334,7 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
     if (!roster) return;
 
     const result = await groq.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
+      model: "openai/gpt-oss-20b",
       messages: [
         {
           role: "system",
