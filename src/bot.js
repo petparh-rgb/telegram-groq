@@ -296,6 +296,7 @@ const history = await getMessages(story.id, 15);
       `Биография: ${c.backstory || "не указана"}`,
       `Тайны: ${c.secrets || "не указаны"}`,
       `Отношения с пользователем: ${c.relationship || "не указаны"}`
+      `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`,
     ].join("; ")
   ).join("\n");
 
