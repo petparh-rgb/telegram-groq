@@ -17,50 +17,115 @@ const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 
+
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        let groqError = null;
+        let cloudflareError = null;
+
+        // Первая попытка: Groq
         if (groqClient) {
           try {
-            return await groqClient.chat.completions.create(params);
+            console.log("Trying Groq AI...");
+            const result = await groqClient.chat.completions.create(params);
+            console.log("Groq AI response received");
+            return result;
           } catch (error) {
-            const status = Number(error?.status || error?.statusCode || 0);
-            const shouldFallback =
-              status === 408 || status === 429 || status >= 500;
-
-            if (!shouldFallback) {
-              throw error;
-            }
-
+            groqError = error;
             console.warn(
-              `Groq temporarily unavailable (${status}). Switching to Cloudflare.`
+              "Groq failed:",
+              error?.message || error
             );
           }
         }
 
-        if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) {
-          throw new Error("Cloudflare fallback is not configured");
+        // Вторая попытка: Cloudflare
+        if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
+          try {
+            console.log("Switching to Cloudflare AI...");
+
+            const response = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  messages: params.messages,
+                  temperature: params.temperature,
+                  max_tokens: params.max_tokens,
+                  chat_template_kwargs: {
+                    enable_thinking: false,
+                  },
+                }),
+              }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+              throw new Error(
+                `Cloudflare AI error: ${JSON.stringify(
+                  data.errors || data
+                )}`
+              );
+            }
+
+            console.log("Cloudflare AI response received");
+
+            return {
+              choices: [
+                {
+                  message: {
+                    content:
+                      data.result?.choices?.[0]?.message?.content ||
+                      data.result?.response ||
+                      "",
+                  },
+                },
+              ],
+            };
+          } catch (error) {
+            cloudflareError = error;
+            console.warn(
+              "Cloudflare failed:",
+              error?.message || error
+            );
+          }
         }
 
-        console.log("Using Cloudflare AI fallback");
+        // Последняя попытка: повторный запрос к Groq
+        if (groqClient && groqError) {
+          try {
+            console.log("Retrying Groq AI as final fallback...");
 
-        const response = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              messages: params.messages,
-              temperature: params.temperature,
-              max_tokens: params.max_tokens,
-              chat_template_kwargs: { enable_thinking: false },
-            }),
+            const result =
+              await groqClient.chat.completions.create(params);
+
+            console.log("Groq AI recovered");
+            return result;
+          } catch (error) {
+            groqError = error;
+            console.error(
+              "Final Groq attempt failed:",
+              error?.message || error
+            );
           }
+        }
+
+        throw new Error(
+          "All AI providers failed. " +
+          `Groq: ${groqError?.message || "not configured"}. ` +
+          `Cloudflare: ${cloudflareError?.message || "not configured"}.`
         );
+      },
+    },
+  },
+};
 
         const data = await response.json();
 
