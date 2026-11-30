@@ -1037,7 +1037,7 @@ async function updateStorySummary(story) {
 
   const transcript = messages.map((m) => {
     const speaker = m.role === "user"
-      ? "ПОЛЬЗОВАТЕЛЬ"
+      ? "МАКС"
       : story.characters?.find((c) => c.id === m.character_id)?.name
         || "Персонаж";
 
