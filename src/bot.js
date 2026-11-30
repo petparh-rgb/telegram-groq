@@ -956,12 +956,18 @@ ${memoryText}
 }
 
 async function saveMessage(storyId, characterId, role, content) {
-  await insert("messages", {
-    story_id: storyId,
-    character_id: characterId,
-    role,
-    content,
-  });
+  await insert("memories", {
+  story_id: story.id,
+  character_id: character.id,
+  memory,
+  importance: 2,
+});
+
+await insert("character_long_term_memories", {
+  character_id: String(character.id),
+  memory,
+  importance: 2,
+});
 }
 
 async function createMemory(story, character) {
