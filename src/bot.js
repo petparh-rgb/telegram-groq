@@ -1400,7 +1400,7 @@ for (const item of visibleReplies) {
 
   const canFitCaption = answer.length + name.length + 2 <= 1024;
 
-    if (portrait) {
+      if (portrait) {
     try {
       const portraitResponse = await fetch(portrait);
       if (!portraitResponse.ok) {
@@ -1430,6 +1430,12 @@ for (const item of visibleReplies) {
       });
     }
   } else {
+    await ctx.reply(
+      canFitCaption ? `${name}\n\n${answer}` : name
+    );
+  }
+
+  if (canFitCaption) continue;
 
   let remaining = answer;
 
@@ -1451,7 +1457,6 @@ for (const item of visibleReplies) {
   if (remaining) {
     await ctx.reply(remaining);
   }
-}
     await ctx.reply("🎮 Меню действий", {
     reply_markup: new InlineKeyboard()
       .text("🎮 Открыть действия", "story_actions")
