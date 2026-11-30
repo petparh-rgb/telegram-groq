@@ -1192,6 +1192,123 @@ ${dialogue}`
     console.error("Relationship dynamics error:", error);
   }
 }
+async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
+  try {
+    if (!replies.length) return;
+
+    const characters = replies.map(r => ({
+      id: r.character.id,
+      name: r.character.name,
+      answer: r.answer
+    }));
+
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты анализируешь отношения каждого персонажа с Максом.
+Верни только JSON:
+{"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
+
+Оцени каждого персонажа отдельно.
+Изменения показателей от -5 до 5.
+0 означает отсутствие изменений.
+Учитывай поведение Макса и реакцию персонажа.
+Не меняй показатели без сюжетной причины.
+Не путай доверие, симпатию, напряжение и сексуальное влечение.
+Не создавай сексуальное влечение без соответствующих предпосылок.
+ID бери только из списка.
+Не выдумывай события.`
+        },
+        {
+          role: "user",
+          content: `Имя пользователя: ${playerName}
+Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
+Сообщение Макса: ${userText}
+Персонажи и их ответы: ${JSON.stringify(characters)}`
+        }
+      ],
+      temperature: 0.2,
+      max_tokens: 1200
+    });
+
+    let raw = result.choices[0]?.message?.content || "";
+    raw = raw.replace(/```json|```/g, "").trim();
+
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start < 0 || end < 0) return;
+
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    if (!Array.isArray(parsed.changes)) return;
+
+    for (const change of parsed.changes) {
+      const character = story.characters.find(
+        c => String(c.id) === String(change.character_id)
+      );
+      if (!character) continue;
+
+      const rows = await db("character_user_relationships", {
+        character_id: `eq.${character.id}`,
+        telegram_user_id: `eq.${telegramUserId}`,
+        select: "*",
+        limit: "1"
+      });
+
+      const row = rows[0] || {
+        trust: 50,
+        affection: 0,
+        tension: 0,
+        sexual_attraction: 0
+      };
+
+      const update = {
+        updated_at: new Date().toISOString()
+      };
+
+      for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+        if (row[`${field}_manual`]) continue;
+
+        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+        update[field] = Math.max(
+          0,
+          Math.min(100, Number(row[field] || 0) + delta)
+        );
+      }
+
+      if (change.relationship) {
+        update.relationship = String(change.relationship).slice(0, 500);
+      }
+
+      if (change.history) {
+        update.history = [
+          row.history,
+          String(change.history).slice(0, 250)
+        ].filter(Boolean).join("\n").slice(-2000);
+      }
+
+      if (rows.length) {
+        await db("character_user_relationships", {
+          id: `eq.${row.id}`
+        }, "PATCH", update);
+      } else {
+        await insert("character_user_relationships", {
+          character_id: character.id,
+          telegram_user_id: telegramUserId,
+          trust: update.trust ?? 50,
+          affection: update.affection ?? 0,
+          tension: update.tension ?? 0,
+          sexual_attraction: update.sexual_attraction ?? 0,
+          relationship: update.relationship || null,
+          history: update.history || null
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Max relationship dynamics error:", error);
+  }
+}
 async function replyInStory(ctx, story, text, forceImage = false) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
