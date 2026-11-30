@@ -1400,19 +1400,36 @@ for (const item of visibleReplies) {
 
   const canFitCaption = answer.length + name.length + 2 <= 1024;
 
-  if (portrait) {
-    await ctx.replyWithPhoto(portrait, {
-      caption: canFitCaption
-        ? `${name}\n\n${answer}`
-        : name,
-    });
-  } else {
-    await ctx.reply(
-      canFitCaption ? `${name}\n\n${answer}` : name
-    );
-  }
+    if (portrait) {
+    try {
+      const portraitResponse = await fetch(portrait);
+      if (!portraitResponse.ok) {
+        throw new Error(`Portrait download failed: ${portraitResponse.status}`);
+      }
 
-  if (canFitCaption) continue;
+      const portraitBuffer = Buffer.from(await portraitResponse.arrayBuffer());
+      const compactPortrait = await sharp(portraitBuffer)
+        .resize(300, 300, { fit: "cover" })
+        .jpeg({ quality: 82 })
+        .toBuffer();
+
+      await ctx.replyWithPhoto(
+        new InputFile(compactPortrait, "portrait.jpg"),
+        {
+          caption: canFitCaption
+            ? `${name}\n\n${answer}`
+            : name,
+        }
+      );
+    } catch (error) {
+      console.error("Compact portrait error:", error);
+      await ctx.replyWithPhoto(portrait, {
+        caption: canFitCaption
+          ? `${name}\n\n${answer}`
+          : name,
+      });
+    }
+  } else {
 
   let remaining = answer;
 
