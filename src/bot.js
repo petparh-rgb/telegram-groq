@@ -966,9 +966,6 @@ async function saveMessage(storyId, characterId, role, content) {
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
-  async function createMemory(story, character) {
-  const messages = await getMessages(story.id, 30);
-
   if (messages.length < 30) return;
 
   const transcript = messages
@@ -1015,6 +1012,9 @@ async function createMemory(story, character) {
     });
   }
 }
+
+async function updateStorySummary(story) {
+  const previous = await getStorySummary(story.id);
 
   const allMessages = await db("messages", {
     story_id: "eq." + story.id,
