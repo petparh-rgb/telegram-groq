@@ -1563,54 +1563,56 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
   try {
     const id = ctx.match[1];
     const character = await getCharacter(id);
+    const story = activeStories.get(ctx.chat.id);
 
-    if (!character) {
-      await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    if (!character || !story) {
+      await ctx.answerCallbackQuery({
+        text: "Персонаж или история не найдены.",
+      });
       return;
     }
 
     await db("memories", {
+      story_id: `eq.${story.id}`,
       character_id: `eq.${id}`,
     }, "DELETE");
-    await db("character_long_term_memories", {
-      character_id: `eq.${id}`,
-    }, "DELETE");
+
     await db("messages", {
-  character_id: `eq.${id}`,
-  role: "neq.user",
-}, "DELETE");
+      story_id: `eq.${story.id}`,
+      character_id: `eq.${id}`,
+      role: "neq.user",
+    }, "DELETE");
 
     await db("story_characters", {
+      story_id: `eq.${story.id}`,
       character_id: `eq.${id}`,
-    }, "DELETE");
-
-    await db("characters", {
-      id: `eq.${id}`,
     }, "DELETE");
 
     selectedCharacters.get(ctx.chat.id)?.delete(id);
 
-    const story = activeStories.get(ctx.chat.id);
+    story.characters = story.characters.filter((c) => c.id !== id);
 
-    if (story) {
-      story.characters = story.characters.filter((c) => c.id !== id);
-
-      if (!story.characters.length) {
-        activeStories.delete(ctx.chat.id);
-      }
+    if (!story.characters.length) {
+      activeStories.delete(ctx.chat.id);
     }
 
-    await ctx.answerCallbackQuery({ text: "Персонаж удалён." });
-    await ctx.editMessageText(`Персонаж ${character.name} удалён.`);
+    await ctx.answerCallbackQuery({
+      text: "Персонаж убран из этой истории.",
+    });
+
+    await ctx.editMessageText(
+      `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
+    );
   } catch (error) {
     console.error("Character deletion error:", error);
-    await ctx.answerCallbackQuery({ text: "Не удалось удалить персонажа." });
+    await ctx.answerCallbackQuery({
+      text: "Не удалось удалить персонажа.",
+    });
     await ctx.reply(
-      "Ошибка удаления. Проверь логи Railway. Возможно, база данных не разрешила операцию."
+      "Ошибка удаления. Проверь логи Railway."
     );
   }
 });
-
 bot.callbackQuery("canceldelete", async (ctx) => {
   await ctx.answerCallbackQuery({ text: "Удаление отменено." });
   await ctx.editMessageText("Удаление отменено.");
