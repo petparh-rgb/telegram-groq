@@ -680,7 +680,7 @@ if (character) {
 }
 
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "") {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс") {
   const [history, memories, longTermMemories] = await Promise.all([
   getMessages(story.id, 8),
   getMemories(story.id, character.id),
