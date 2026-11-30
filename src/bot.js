@@ -1511,12 +1511,12 @@ bot.command("newstory", async (ctx) => {
 });
 
 bot.command("stories", async (ctx) => {
-  const stories = await db("тыstories", {
-    select: "id,title,created_at",
-    order: "created_at.desc",
-    limit: "20",
-  });
-
+  const stories = await db("stories", {
+  select: "id,title,created_at",
+  chat_id: `eq.${String(ctx.chat.id)}`,
+  order: "created_at.desc",
+  limit: "20",
+});
   if (!stories.length) {
     await ctx.reply("Историй пока нет. Используй /newstory.");
     return;
