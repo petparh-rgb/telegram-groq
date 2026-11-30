@@ -18,14 +18,19 @@ const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 
+
+const ZAI_API_KEY = process.env.ZAI_API_KEY;
+const ZAI_MODEL = "glm-4.7-flash";
+
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
         let groqError = null;
         let cloudflareError = null;
+        let zaiError = null;
 
-        // Первая попытка: Groq
+        // Первый провайдер: Groq
         if (groqClient) {
           try {
             console.log("Trying Groq AI...");
@@ -38,7 +43,7 @@ const groq = {
           }
         }
 
-        // Вторая попытка: Cloudflare
+        // Второй провайдер: Cloudflare
         if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
           try {
             console.log("Switching to Cloudflare AI...");
@@ -90,23 +95,59 @@ const groq = {
           }
         }
 
-        // Последняя попытка: повторный запрос к Groq
-        if (groqClient && groqError) {
+        // Третий провайдер: Z.AI
+        if (ZAI_API_KEY) {
           try {
-            console.log("Retrying Groq AI as final fallback...");
-            const result = await groqClient.chat.completions.create(params);
-            console.log("Groq AI recovered");
-            return result;
+            console.log("Switching to Z.AI...");
+
+            const response = await fetch(
+              "https://api.z.ai/api/paas/v4/chat/completions",
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${ZAI_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: ZAI_MODEL,
+                  messages: params.messages,
+                  temperature: Math.min(params.temperature ?? 0.7, 1),
+                  max_tokens: params.max_tokens,
+                  thinking: {
+                    type: "disabled",
+                  },
+                }),
+              }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || data.error) {
+              throw new Error(
+                `Z.AI error ${response.status}: ${JSON.stringify(data.error || data)}`
+              );
+            }
+
+            const content = data.choices?.[0]?.message?.content;
+
+            if (!content) {
+              throw new Error("Z.AI returned an empty response");
+            }
+
+            console.log("Z.AI response received");
+
+            return data;
           } catch (error) {
-            groqError = error;
-            console.error("Final Groq attempt failed:", error?.message || error);
+            zaiError = error;
+            console.error("Z.AI failed:", error?.message || error);
           }
         }
 
         throw new Error(
           "All AI providers failed. " +
           `Groq: ${groqError?.message || "not configured"}. ` +
-          `Cloudflare: ${cloudflareError?.message || "not configured"}.`
+          `Cloudflare: ${cloudflareError?.message || "not configured"}. ` +
+          `Z.AI: ${zaiError?.message || "not configured"}.`
         );
       },
     },
