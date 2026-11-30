@@ -1237,7 +1237,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
       answer
     );
   }
-
+await updateRelationshipDynamics(story, text, firstRound);
   const visibleReplies = firstRound;
  for (const item of visibleReplies) {
   let remaining = item.character.name + "\n\n" + item.answer;
