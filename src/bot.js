@@ -380,7 +380,14 @@ async function getMemories(storyId, characterId) {
     limit: "15",
   });
 }
-
+async function getLongTermMemories(characterId) {
+  return db("character_long_term_memories", {
+    character_id: `eq.${String(characterId)}`,
+    select: "memory,importance",
+    order: "importance.desc,created_at.desc",
+    limit: "20",
+  });
+}
 async function getStoryCharacters(storyId) {
   const rows = await db("story_characters", {
     story_id: `eq.${storyId}`,
