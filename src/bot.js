@@ -143,12 +143,56 @@ const groq = {
             console.error("Z.AI failed:", error?.message || error);
           }
         }
+        // Четвёртый провайдер: SenseNova
+        if (SENSENOVA_API_KEY) {
+          try {
+            console.log("Switching to SenseNova...");
 
-        throw new Error(
+            const response = await fetch(
+              "https://token.sensenova.ai/v1/chat/completions",
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${SENSENOVA_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: SENSENOVA_MODEL,
+                  messages: params.messages,
+                  temperature: params.temperature ?? 0.7,
+                  max_tokens: params.max_tokens,
+                }),
+              }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || data.error) {
+              throw new Error(
+                `SenseNova error ${response.status}: ${JSON.stringify(data.error || data)}`
+              );
+            }
+
+            const content = data.choices?.[0]?.message?.content;
+
+            if (!content) {
+              throw new Error("SenseNova returned an empty response");
+            }
+
+            console.log("SenseNova response received");
+
+            return data;
+          } catch (error) {
+            sensenovaError = error;
+            console.error("SenseNova failed:", error?.message || error);
+          }
+        }
+                throw new Error(
           "All AI providers failed. " +
           `Groq: ${groqError?.message || "not configured"}. ` +
           `Cloudflare: ${cloudflareError?.message || "not configured"}. ` +
-          `Z.AI: ${zaiError?.message || "not configured"}.`
+          `Z.AI: ${zaiError?.message || "not configured"}. ` +
+          `SenseNova: ${sensenovaError?.message || "not configured"}.`
         );
       },
     },
@@ -163,7 +207,8 @@ const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 if (
   (!GROQ_API_KEY &&
     (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
-    !ZAI_API_KEY) ||
+    !ZAI_API_KEY &&
+    !SENSENOVA_API_KEY) ||
   !process.env.TELEGRAM_BOT_TOKEN
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
