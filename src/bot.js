@@ -115,9 +115,18 @@ const groq = {
               error?.message || error
             );
           }
-        }
-
+        
         throw new Error(
+          "All AI providers failed. " +
+          `Groq: ${groqError?.message || "not configured"}. ` +
+          `Cloudflare: ${cloudflareError?.message || "not configured"}.`
+        );
+      },
+    },
+  },
+};
+
+const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
           "All AI providers failed. " +
           `Groq: ${groqError?.message || "not configured"}. ` +
           `Cloudflare: ${cloudflareError?.message || "not ;
