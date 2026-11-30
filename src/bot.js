@@ -1193,8 +1193,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     return;
   }
 
-    await saveMessage(story.id, story.characters[0].id, "user", text);
-
+    await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   const userProfile = await getUserProfile(ctx.from.id);
