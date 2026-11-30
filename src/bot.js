@@ -680,14 +680,16 @@ if (character) {
 
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "") {
-  const [history, memories] = await Promise.all([
-    getMessages(story.id, 8),
-    getMemories(story.id, character.id),
-  ]);
+  const [history, memories, longTermMemories] = await Promise.all([
+  getMessages(story.id, 8),
+  getMemories(story.id, character.id),
+  getLongTermMemories(character.id),
+]);
 
-  const memoryText = memories.length
-    ? memories.map((m) => "- " + m.memory).join("\n")
-    : "Пока нет сохранённых воспоминаний.";
+const memoryText = [
+  ...longTermMemories.map((m) => "- [Долговременная память] " + m.memory),
+  ...memories.map((m) => "- [Текущая история] " + m.memory),
+].join("\n") || "Пока нет сохранённых воспоминаний.";
 
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
