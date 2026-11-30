@@ -21,7 +21,8 @@ const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
 
 const ZAI_API_KEY = process.env.ZAI_API_KEY;
 const ZAI_MODEL = "glm-4.7-flash";
-
+const SENSENOVA_API_KEY = process.env.SENSENOVA_API_KEY;
+const SENSENOVA_MODEL = "sensenova-6.8-flash-lite";
 const groq = {
   chat: {
     completions: {
@@ -29,7 +30,7 @@ const groq = {
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
-
+let sensenovaError = null;
         // Первый провайдер: Groq
         if (groqClient) {
           try {
