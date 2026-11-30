@@ -434,6 +434,7 @@ async function getStoryCharacters(storyId) {
 async function getLatestStory(chatId) {
   const stories = await db("stories", {
     select: "*",
+    chat_id: `eq.${String(chatId)}`,
     order: "created_at.desc",
     limit: "1",
   });
