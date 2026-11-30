@@ -1576,8 +1576,9 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
       character_id: `eq.${id}`,
     }, "DELETE");
     await db("messages", {
-      character_id: `eq.${id}`,
-    }, "DELETE");
+  character_id: `eq.${id}`,
+  role: "neq.user",
+}, "DELETE");
 
     await db("story_characters", {
       character_id: `eq.${id}`,
