@@ -1860,6 +1860,31 @@ bot.on("message:text", async (ctx) => {
   const chatId = ctx.chat.id;
   const text = ctx.message.text.trim();
 console.log("TELEGRAM MESSAGE RECEIVED:", text);
+ if (text === "/attraction" || text.startsWith("/attraction@")) {
+  const characters = await db("characters", {
+    select: "id,name",
+    order: "created_at.desc",
+    limit: "100",
+  });
+
+  if (!characters.length) {
+    await ctx.reply("Персонажи не найдены.");
+    return;
+  }
+
+  wizards.set(chatId, {
+    type: "attraction",
+    step: 1,
+    characters,
+    data: {},
+  });
+
+  await ctx.reply(
+    "Кто будет первым персонажем?\n" +
+    characters.map(c => c.name).join(", ")
+  );
+  return;
+}
   if (text.startsWith("/")) return;
 
   const wizard = wizards.get(chatId);
