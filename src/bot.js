@@ -159,7 +159,6 @@ const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 
-if
 if (
   (!GROQ_API_KEY &&
     (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
