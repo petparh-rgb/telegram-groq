@@ -1174,12 +1174,18 @@ async function replyInStory(ctx, story, text, forceImage = false) {
 
     const previousCount = Number(summaryData.last_message_count || 0);
 
-    if (allMessages.length - previousCount >= 10) {
-      for (const character of story.characters) {
-        try {
-          await createMemory(story, character);
-        } catch (error) {
-          console.error("Character memory error:", character.name, error);
+        if (allMessages.length - previousCount >= 10) {
+      const crossedMemoryCheckpoint =
+        Math.floor(allMessages.length / 30) >
+        Math.floor(previousCount / 30);
+
+      if (crossedMemoryCheckpoint) {
+        for (const character of story.characters) {
+          try {
+            await createMemory(story, character);
+          } catch (error) {
+            console.error("Character memory error:", character.name, error);
+          }
         }
       }
 
