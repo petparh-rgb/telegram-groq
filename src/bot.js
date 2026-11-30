@@ -1086,6 +1086,107 @@ async function updateStorySummary(story) {
     await insert("story_summaries", data);
   }
 }
+async function updateRelationshipDynamics(story, userText, replies) {
+  try {
+    const characters = story.characters || [];
+    if (characters.length < 2 || !replies.length) return;
+
+    const roster = characters.map(c => ({
+      id: c.id,
+      name: c.name
+    }));
+
+    const dialogue = replies.map(r =>
+      `${r.character.name}: ${r.answer}`
+    ).join("\n");
+
+    const result = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты анализируешь развитие отношений между персонажами.
+Верни только JSON без пояснений:
+{"changes":[{"character_id":"ID","target_character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"history":"краткая причина"}]}
+
+Оцени каждую пару персонажей в обоих направлениях.
+Изменения — небольшие числа от -5 до 5.
+0 означает отсутствие изменений.
+Учитывай только события и поведение в данном эпизоде.
+Не меняй отношения без сюжетной причины.
+Не путай дружбу, доверие и сексуальное влечение.
+Не создавай сексуальное влечение без явных романтических или сексуальных предпосылок.
+ID бери строго из списка.
+Не добавляй новых персонажей.`
+        },
+        {
+          role: "user",
+          content: `Персонажи: ${JSON.stringify(roster)}
+Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
+Сообщение пользователя: ${userText}
+Ответы персонажей:
+${dialogue}`
+        }
+      ],
+      temperature: 0.2,
+      max_tokens: 1200
+    });
+
+    let raw = result.choices[0]?.message?.content || "";
+    raw = raw.replace(/```json|```/g, "").trim();
+
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start < 0 || end < 0) return;
+
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    if (!Array.isArray(parsed.changes)) return;
+
+    for (const change of parsed.changes) {
+      if (
+        !roster.some(c => String(c.id) === String(change.character_id)) ||
+        !roster.some(c => String(c.id) === String(change.target_character_id)) ||
+        String(change.character_id) === String(change.target_character_id)
+      ) continue;
+
+      const rows = await db("character_relationships", {
+        character_id: `eq.${change.character_id}`,
+        target_character_id: `eq.${change.target_character_id}`,
+        select: "*",
+        limit: "1"
+      });
+
+      if (!rows.length) continue;
+
+      const row = rows[0];
+      const fields = ["trust", "affection", "tension", "sexual_attraction"];
+      const update = {
+        updated_at: new Date().toISOString()
+      };
+
+      for (const field of fields) {
+        const manualField = `${field}_manual`;
+        if (row[manualField]) continue;
+
+        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+        update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
+      }
+
+      if (change.history && String(change.history).trim()) {
+        update.history = [row.history, String(change.history).slice(0, 250)]
+          .filter(Boolean)
+          .join("\n")
+          .slice(-2000);
+      }
+
+      await db("character_relationships", {
+        id: `eq.${row.id}`
+      }, "PATCH", update);
+    }
+  } catch (error) {
+    console.error("Relationship dynamics error:", error);
+  }
+}
 async function replyInStory(ctx, story, text, forceImage = false) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
