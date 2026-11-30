@@ -149,7 +149,7 @@ const groq = {
             console.log("Switching to SenseNova...");
 
             const response = await fetch(
-              "https://token.sensenova.ai/v1/chat/completions",
+            "https://token.sensenova.cn/v1/chat/completions",
               {
                 method: "POST",
                 headers: {
