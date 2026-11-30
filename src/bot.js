@@ -1448,28 +1448,37 @@ bot.command("newcharacter", async (ctx) => {
   await ctx.reply(characterFields[0][1]);
 });
 bot.command("attraction", async (ctx) => {
-  const characters = await db("characters", {
-    select: "id,name",
-    order: "created_at.desc",
-    limit: "100",
-  });
+  try {
+    console.log("ATTRACTION COMMAND STARTED");
 
-  if (!characters.length) {
-    await ctx.reply("Персонажи не найдены.");
-    return;
+    const characters = await db("characters", {
+      select: "id,name",
+      order: "created_at.desc",
+      limit: "100",
+    });
+
+    console.log("ATTRACTION CHARACTERS:", characters.length);
+
+    if (!characters.length) {
+      await ctx.reply("Персонажи не найдены.");
+      return;
+    }
+
+    wizards.set(ctx.chat.id, {
+      type: "attraction",
+      step: 1,
+      characters,
+      data: {},
+    });
+
+    await ctx.reply(
+      "Кто будет первым персонажем?\n" +
+      characters.map((c) => c.name).join(", ")
+    );
+  } catch (error) {
+    console.error("ATTRACTION COMMAND ERROR:", error);
+    await ctx.reply("Ошибка при загрузке персонажей. Проверь логи Railway.");
   }
-
-  wizards.set(ctx.chat.id, {
-    type: "attraction",
-    step: 1,
-    characters,
-    data: {},
-  });
-
-  await ctx.reply(
-    "Кто будет первым персонажем?\n" +
-    characters.map((c) => c.name).join(", ")
-  );
 });
 bot.command("characters", async (ctx) => {
   const characters = await db("characters", {
