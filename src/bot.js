@@ -729,7 +729,7 @@ const memoryText = [
 Характер: ${character.personality || "не указан"}.
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || "естественная речь"}.
-Отношения с пользователем: ${character.relationship || "ещё не определены"}.
+Отношения с Максом: ${character.relationship || "ещё не определены"}.
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
 Твои тайны: ${character.secrets || "не указаны"}.
 
