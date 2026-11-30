@@ -1224,7 +1224,8 @@ async function replyInStory(ctx, story, text, forceImage = false) {
       groupPlan,
       "first",
       storySummary,
-      userProfileText
+      userProfileText,
+      playerName
     );
 
     const answer = cleanReply(rawAnswer);
