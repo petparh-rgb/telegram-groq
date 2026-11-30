@@ -1397,13 +1397,21 @@ for (const item of visibleReplies) {
   const answer = item.answer;
   const portrait = item.character.portrait_url;
 
+  const canFitCaption = answer.length + name.length + 2 <= 1024;
+
   if (portrait) {
     await ctx.replyWithPhoto(portrait, {
-      caption: name,
+      caption: canFitCaption
+        ? `${name}\n\n${answer}`
+        : name,
     });
   } else {
-    await ctx.reply(name);
+    await ctx.reply(
+      canFitCaption ? `${name}\n\n${answer}` : name
+    );
   }
+
+  if (canFitCaption) continue;
 
   let remaining = answer;
 
