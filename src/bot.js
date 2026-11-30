@@ -977,7 +977,7 @@ async function createMemory(story, character) {
   const transcript = messages
     .map((m) => {
       const speaker = m.role === "user"
-        ? "ПОЛЬЗОВАТЕЛЬ"
+        ? "МАКС"
         : story.characters?.find((item) => item.id === m.character_id)?.name
           || "Другой персонаж";
 
