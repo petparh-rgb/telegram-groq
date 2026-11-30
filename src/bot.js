@@ -1854,7 +1854,81 @@ console.log("TELEGRAM MESSAGE RECEIVED:", text);
   if (text.startsWith("/")) return;
 
   const wizard = wizards.get(chatId);
+if (wizard?.type === "attraction") {
+  if (wizard.step === 1) {
+    const first = wizard.characters.find(
+      c => c.name.toLowerCase() === text.toLowerCase()
+    );
 
+    if (!first) {
+      await ctx.reply("Введи имя персонажа из списка.");
+      return;
+    }
+
+    wizard.data.characterId = first.id;
+    wizard.step = 2;
+
+    await ctx.reply(
+      "Выбери второго персонажа:\n" +
+      wizard.characters
+        .filter(c => c.id !== first.id)
+        .map(c => c.name)
+        .join(", ")
+    );
+    return;
+  }
+
+  if (wizard.step === 2) {
+    const second = wizard.characters.find(
+      c => c.name.toLowerCase() === text.toLowerCase()
+    );
+
+    if (!second || second.id === wizard.data.characterId) {
+      await ctx.reply("Выбери другого персонажа из списка.");
+      return;
+    }
+
+    wizard.data.targetId = second.id;
+    wizard.step = 3;
+    await ctx.reply("Введи значение от 0 до 100.");
+    return;
+  }
+
+  if (wizard.step === 3) {
+    const value = Number(text);
+
+    if (!Number.isInteger(value) || value < 0 || value > 100) {
+      await ctx.reply("Введи целое число от 0 до 100.");
+      return;
+    }
+
+    const existing = await db("character_relationships", {
+      character_id: `eq.${wizard.data.characterId}`,
+      target_character_id: `eq.${wizard.data.targetId}`,
+      select: "id",
+      limit: "1",
+    });
+
+    if (existing.length) {
+      await db("character_relationships",
+        { id: `eq.${existing[0].id}` },
+        "PATCH",
+        { sexual_attraction: value, sexual_attraction_manual: true }
+      );
+    } else {
+      await insert("character_relationships", {
+        character_id: wizard.data.characterId,
+        target_character_id: wizard.data.targetId,
+        sexual_attraction: value,
+        sexual_attraction_manual: true,
+      });
+    }
+
+    wizards.delete(chatId);
+    await ctx.reply(`Сохранено: ${value}/100. Ручная настройка включена.`);
+    return;
+  }
+}
   try {    // Заполнение профиля пользователя.
     if (wizard?.type === "profile") {
       const [field] = profileFields[wizard.index];
