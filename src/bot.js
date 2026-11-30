@@ -1760,10 +1760,11 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
     const storyId = ctx.match[1];
 
     const rows = await db("stories", {
-      id: `eq.${storyId}`,
-      select: "*",
-      limit: "1",
-    });
+  id: `eq.${storyId}`,
+  chat_id: `eq.${String(ctx.chat.id)}`,
+  select: "*",
+  limit: "1",
+});
 
     if (!rows.length) {
       await ctx.answerCallbackQuery({ text: "История не найдена." });
