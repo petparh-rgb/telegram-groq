@@ -1001,12 +1001,11 @@ const speaker = m.role === "user"
   const memory = result.choices[0]?.message?.content?.trim();
 
   if (memory && memory !== "NONE") {
-    await insert("memories", {
-      story_id: story.id,
-      character_id: character.id,
-      memory,
-      importance: 2,
-    });
+    await insert("character_long_term_memories", {
+  character_id: String(character.id),
+  memory,
+  importance: 2,
+});
   }
 }
 async function updateStorySummary(story) {
