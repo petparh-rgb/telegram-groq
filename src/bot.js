@@ -468,6 +468,21 @@ function validAge(value) {
 
 async function createGroupPlan(story, userText, storySummary) {
 const history = await getMessages(story.id, 6);
+  const longTermRows = await Promise.all(
+  story.characters.map(async (character) => ({
+    name: character.name,
+    memories: await getLongTermMemories(character.id),
+  }))
+);
+
+const worldMemoryText = longTermRows
+  .map(({ name, memories }) =>
+    memories.length
+      ? name + ":\n" + memories.map((item) => "- " + item.memory).join("\n")
+      : ""
+  )
+  .filter(Boolean)
+  .join("\n\n") || "Пока нет долговременных воспоминаний.";
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}`,
