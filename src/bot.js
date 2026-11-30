@@ -1570,7 +1570,9 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
     await db("memories", {
       character_id: `eq.${id}`,
     }, "DELETE");
-
+    await db("character_long_term_memories", {
+      character_id: `eq.${id}`,
+    }, "DELETE");
     await db("messages", {
       character_id: `eq.${id}`,
     }, "DELETE");
