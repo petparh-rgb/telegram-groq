@@ -1,6 +1,7 @@
 
 
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, InputFile } from "grammy";
+import sharp from "sharp";
 import Groq from "groq-sdk";
 import {
   maybeGenerateStoryImage,
