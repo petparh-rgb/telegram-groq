@@ -691,7 +691,25 @@ const memoryText = [
   ...longTermMemories.map((m) => "- [Долговременная память] " + m.memory),
   ...memories.map((m) => "- [Текущая история] " + m.memory),
 ].join("\n") || "Пока нет сохранённых воспоминаний.";
+const maxRelations = telegramUserId
+  ? await db("character_user_relationships", {
+      character_id: `eq.${character.id}`,
+      telegram_user_id: `eq.${telegramUserId}`,
+      select: "*",
+      limit: "1"
+    })
+  : [];
 
+const maxRelation = maxRelations[0];
+
+const maxRelationshipText = maxRelation
+  ? `Доверие: ${maxRelation.trust}/100.
+Симпатия: ${maxRelation.affection}/100.
+Напряжение: ${maxRelation.tension}/100.
+Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
+Отношения: ${maxRelation.relationship || "не определены"}.
+История отношений: ${maxRelation.history || "пока отсутствует"}.`
+  : "Отношения с Максом пока не определены.";
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
