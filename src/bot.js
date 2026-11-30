@@ -966,16 +966,17 @@ async function saveMessage(storyId, characterId, role, content) {
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
+  async function createMemory(story, character) {
+  const messages = await getMessages(story.id, 30);
+
   if (messages.length < 30) return;
 
   const transcript = messages
     .map((m) => {
-      
-const speaker = m.role === "user"
-  ? "ПОЛЬЗОВАТЕЛЬ (отдельный участник истории)"
-  : story.characters?.find((item) => item.id === m.character_id)?.name
-    || "Другой персонаж";
-
+      const speaker = m.role === "user"
+        ? "ПОЛЬЗОВАТЕЛЬ"
+        : story.characters?.find((item) => item.id === m.character_id)?.name
+          || "Другой персонаж";
 
       return `${speaker}: ${m.content}`;
     })
@@ -1000,15 +1001,20 @@ const speaker = m.role === "user"
   const memory = result.choices[0]?.message?.content?.trim();
 
   if (memory && memory !== "NONE") {
+    await insert("memories", {
+      story_id: story.id,
+      character_id: character.id,
+      memory,
+      importance: 2,
+    });
+
     await insert("character_long_term_memories", {
-  character_id: String(character.id),
-  memory,
-  importance: 2,
-});
+      character_id: String(character.id),
+      memory,
+      importance: 2,
+    });
   }
 }
-async function updateStorySummary(story) {
-  const previous = await getStorySummary(story.id);
 
   const allMessages = await db("messages", {
     story_id: "eq." + story.id,
