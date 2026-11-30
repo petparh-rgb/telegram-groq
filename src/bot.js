@@ -160,7 +160,7 @@ const groq = {
                   model: SENSENOVA_MODEL,
                   messages: params.messages,
                   temperature: params.temperature ?? 0.7,
-                  max_tokens: params.max_tokens ?? 2000,
+                  max_tokens: Math.max(params.max_tokens ?? 0, 2000),
                 }),
               }
             );
