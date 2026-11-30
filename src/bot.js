@@ -34,10 +34,7 @@ const groq = {
             return result;
           } catch (error) {
             groqError = error;
-            console.warn(
-              "Groq failed:",
-              error?.message || error
-            );
+            console.warn("Groq failed:", error?.message || error);
           }
         }
 
@@ -69,9 +66,7 @@ const groq = {
 
             if (!response.ok || !data.success) {
               throw new Error(
-                `Cloudflare AI error: ${JSON.stringify(
-                  data.errors || data
-                )}`
+                `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
               );
             }
 
@@ -91,10 +86,7 @@ const groq = {
             };
           } catch (error) {
             cloudflareError = error;
-            console.warn(
-              "Cloudflare failed:",
-              error?.message || error
-            );
+            console.warn("Cloudflare failed:", error?.message || error);
           }
         }
 
@@ -102,36 +94,20 @@ const groq = {
         if (groqClient && groqError) {
           try {
             console.log("Retrying Groq AI as final fallback...");
-
-            const result =
-              await groqClient.chat.completions.create(params);
-
+            const result = await groqClient.chat.completions.create(params);
             console.log("Groq AI recovered");
             return result;
           } catch (error) {
             groqError = error;
-            console.error(
-              "Final Groq attempt failed:",
-              error?.message || error
-            );
+            console.error("Final Groq attempt failed:", error?.message || error);
           }
-        
+        }
+
         throw new Error(
           "All AI providers failed. " +
           `Groq: ${groqError?.message || "not configured"}. ` +
           `Cloudflare: ${cloudflareError?.message || "not configured"}.`
         );
-      },
-    },
-  },
-};
-
-const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
-          "All AI providers failed. " +
-          `Groq: ${groqError?.message || "not configured"}. ` +
-          `Cloudflare: ${cloudflareError?.message || "not ;
-
-        
       },
     },
   },
