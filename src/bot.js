@@ -1392,8 +1392,20 @@ await updateCharacterRelationsWithMax(
   playerName
 );
   const visibleReplies = firstRound;
- for (const item of visibleReplies) {
-  let remaining = item.character.name + "\n\n" + item.answer;
+for (const item of visibleReplies) {
+  const name = item.character.name;
+  const answer = item.answer;
+  const portrait = item.character.portrait_url;
+
+  if (portrait) {
+    await ctx.replyWithPhoto(portrait, {
+      caption: name,
+    });
+  } else {
+    await ctx.reply(name);
+  }
+
+  let remaining = answer;
 
   while (remaining.length > 3500) {
     let splitAt = remaining.lastIndexOf("\n", 3500);
