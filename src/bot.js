@@ -963,12 +963,18 @@ async function saveMessage(storyId, characterId, role, content) {
   importance: 2,
 });
 
+await insert("memories", {
+  story_id: story.id,
+  character_id: character.id,
+  memory,
+  importance: 2,
+});
+
 await insert("character_long_term_memories", {
   character_id: String(character.id),
   memory,
   importance: 2,
-});
-}
+});}
 
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
