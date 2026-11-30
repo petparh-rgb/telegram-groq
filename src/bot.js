@@ -1363,7 +1363,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
       "first",
       storySummary,
       userProfileText,
-      playerName
+      playerName,
       ctx.from.id
     );
 
