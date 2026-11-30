@@ -1198,6 +1198,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
   const storySummary = summaryData.summary;
   const userProfile = await getUserProfile(ctx.from.id);
   const playerName = userProfile.name || "Макс";
+  userProfile.name = playerName;
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
