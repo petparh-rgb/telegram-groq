@@ -1221,10 +1221,11 @@ async function finishStory(ctx, wizard, adultMode) {
   }
 
   const story = await insert("stories", {
-    title: wizard.data.title,
-    scene: wizard.data.scene,
-    adult_mode: adultMode,
-  });
+  title: wizard.data.title,
+  scene: wizard.data.scene,
+  adult_mode: adultMode,
+  chat_id: String(ctx.chat.id),
+});
 
   await db(
     "story_characters",
