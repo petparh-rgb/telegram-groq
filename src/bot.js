@@ -1457,7 +1457,8 @@ for (const item of visibleReplies) {
   if (remaining) {
     await ctx.reply(remaining);
   }
-    await ctx.reply("🎮 Меню действий", {
+   }
+  await ctx.reply("🎮 Меню действий", {
     reply_markup: new InlineKeyboard()
       .text("🎮 Открыть действия", "story_actions")
       .text("📞 Телефон", "open_phone"),
