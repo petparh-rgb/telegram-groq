@@ -680,7 +680,7 @@ if (character) {
 }
 
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс") {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
   const [history, memories, longTermMemories] = await Promise.all([
   getMessages(story.id, 8),
   getMemories(story.id, character.id),
@@ -1343,6 +1343,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
       storySummary,
       userProfileText,
       playerName
+      ctx.from.id
     );
 
     const answer = cleanReply(rawAnswer);
