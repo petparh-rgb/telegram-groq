@@ -143,7 +143,7 @@ const groq = {
             console.error("Z.AI failed:", error?.message || error);
           }
         }
-        // Четвёртый провайдер: SenseNova
+               // Четвёртый провайдер: SenseNova
         if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
@@ -160,12 +160,37 @@ const groq = {
                   model: SENSENOVA_MODEL,
                   messages: params.messages,
                   temperature: params.temperature ?? 0.7,
-                  max_tokens: params.max_tokens,
+                  max_tokens: params.max_tokens ?? 2000,
                 }),
               }
             );
 
-            const data = await response.json();
+            const responseText = await response.text();
+            let data;
+
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw new Error(
+                `Invalid JSON response: ${responseText.slice(0, 500)}`
+              );
+            }
+
+            console.log("SenseNova HTTP status:", response.status);
+            console.log("SenseNova diagnostics:", JSON.stringify({
+              keys: Object.keys(data || {}),
+              choices: data?.choices?.length,
+              messageKeys: Object.keys(
+                data?.choices?.[0]?.message || {}
+              ),
+              finishReason: data?.choices?.[0]?.finish_reason,
+              contentLength:
+                data?.choices?.[0]?.message?.content?.length || 0,
+              reasoningLength:
+                data?.choices?.[0]?.message?.reasoning?.length || 0,
+              usage: data?.usage,
+              error: data?.error
+            }));
 
             if (!response.ok || data.error) {
               throw new Error(
@@ -175,7 +200,7 @@ const groq = {
 
             const content = data.choices?.[0]?.message?.content;
 
-            if (!content) {
+            if (!content || !content.trim()) {
               throw new Error("SenseNova returned an empty response");
             }
 
