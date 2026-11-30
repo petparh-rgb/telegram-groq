@@ -493,7 +493,7 @@ const worldMemoryText = longTermRows
       `Профессия: ${c.profession || "не указана"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Тайны: ${c.secrets || "не указаны"}`,
-      `Отношения с пользователем: ${c.relationship || "не указаны"}`,
+      `Отношения с Максом: ${c.relationship || "не указаны"}`,
       `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
     ].join("; ")
   ).join("\n");
