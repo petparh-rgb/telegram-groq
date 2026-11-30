@@ -892,7 +892,7 @@ ${memoryText}
     if (m.role === "user") {
       return {
         role: "user",
-        content: `Пользователь: ${m.content}`,
+        content: `${playerName}: ${m.content}`,
       };
     }
 
