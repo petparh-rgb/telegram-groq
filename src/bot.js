@@ -120,33 +120,9 @@ const groq = {
         throw new Error(
           "All AI providers failed. " +
           `Groq: ${groqError?.message || "not configured"}. ` +
-          `Cloudflare: ${cloudflareError?.message || "not configured"}.`
-        );
-      },
-    },
-  },
-};
+          `Cloudflare: ${cloudflareError?.message || "not ;
 
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-          throw new Error(
-            `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
-          );
-        }
-
-        return {
-          choices: [
-            {
-              message: {
-                content:
-                  data.result?.choices?.[0]?.message?.content ||
-                  data.result?.response ||
-                  "",
-              },
-            },
-          ],
-        };
+        
       },
     },
   },
