@@ -582,6 +582,7 @@ const worldMemoryText = longTermRows
         content:
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
+  "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ ПЕРСОНАЖЕЙ:\n" + worldMemoryText +        
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript +
   "\n\nНОВОЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText
