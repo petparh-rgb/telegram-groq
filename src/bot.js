@@ -30,7 +30,7 @@ const groq = {
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
-let sensenovaError = null;
+        let sensenovaError = null;
         // Первый провайдер: Groq
         if (groqClient) {
           try {
