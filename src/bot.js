@@ -373,12 +373,9 @@ const groq = {
               usage: data.usage,
             }));
 
-            if (!content || !content.trim()) {
-              throw new Error("SenseNova returned an empty response");
-            }
-
-            // Do not pass an answer cut off by the output-token ceiling to the
-            // story engine. Retry once with a larger budget.
+            // Check the finish reason before validating visible content: reasoning
+            // models can exhaust the token budget before producing any text.
+            // Retry once with a larger budget instead of treating this as empty.
             if (choice?.finish_reason === "length") {
               console.warn("SenseNova response was truncated; retrying with a larger token budget");
               const retryResponse = await fetch(
@@ -421,6 +418,10 @@ const groq = {
                 throw new Error("SenseNova response remained truncated after retry");
               }
               data = retryData;
+            }
+
+            if (!content || !content.trim()) {
+              throw new Error("SenseNova returned an empty response");
             }
 
             if (choice?.finish_reason === "content_filter") {
