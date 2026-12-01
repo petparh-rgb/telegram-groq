@@ -2397,7 +2397,7 @@ async function processStoryMessage(ctx, story, text) {
   // The group plan and each character's prompt already include the saved transcript.
   // Avoid a separate scene-state model call; it duplicates the same history analysis.
   const groupPlan = await createGroupPlan(story, text, storySummary);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text);
+  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, 2, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
