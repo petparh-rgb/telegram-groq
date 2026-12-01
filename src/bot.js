@@ -1,12 +1,7 @@
 
 
-import { Bot, InlineKeyboard, InputFile } from "grammy";
-import sharp from "sharp";
+import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
-import {
-  maybeGenerateStoryImage,
-  ensureCharacterPortrait
-} from "./image-generator.js";
 import { createPhoneSystem } from "./phone.js";
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
@@ -72,9 +67,7 @@ const groq = {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-              throw new Error(
-                `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
-              );
+              throw new Error(`Cloudflare AI request failed (${response.status})`);
             }
 
             console.log("Cloudflare AI response received");
@@ -125,9 +118,7 @@ const groq = {
             const data = await response.json();
 
             if (!response.ok || data.error) {
-              throw new Error(
-                `Z.AI error ${response.status}: ${JSON.stringify(data.error || data)}`
-              );
+              throw new Error(`Z.AI request failed (${response.status})`);
             }
 
             const content = data.choices?.[0]?.message?.content;
@@ -172,9 +163,7 @@ const groq = {
             try {
               data = JSON.parse(responseText);
             } catch {
-              throw new Error(
-                `Invalid JSON response: ${responseText.slice(0, 500)}`
-              );
+              throw new Error("SenseNova returned invalid JSON");
             }
 
             console.log("SenseNova HTTP status:", response.status);
@@ -188,15 +177,11 @@ const groq = {
               contentLength:
                 data?.choices?.[0]?.message?.content?.length || 0,
               reasoningLength:
-                data?.choices?.[0]?.message?.reasoning?.length || 0,
-              usage: data?.usage,
-              error: data?.error
+                data?.choices?.[0]?.message?.reasoning?.length || 0
             }));
 
             if (!response.ok || data.error) {
-              throw new Error(
-                `SenseNova error ${response.status}: ${JSON.stringify(data.error || data)}`
-              );
+              throw new Error(`SenseNova request failed (${response.status})`);
             }
 
             const content = data.choices?.[0]?.message?.content;
@@ -213,12 +198,13 @@ const groq = {
             console.error("SenseNova failed");
           }
         }
-                throw new Error(
+                const providerState = (error) => error ? "failed" : "not configured";
+        throw new Error(
           "All AI providers failed. " +
-          `Groq: ${groqError?.message || "not configured"}. ` +
-          `Cloudflare: ${cloudflareError?.message || "not configured"}. ` +
-          `Z.AI: ${zaiError?.message || "not configured"}. ` +
-          `SenseNova: ${sensenovaError?.message || "not configured"}.`
+          `Groq: ${providerState(groqError)}; ` +
+          `Cloudflare: ${providerState(cloudflareError)}; ` +
+          `Z.AI: ${providerState(zaiError)}; ` +
+          `SenseNova: ${providerState(sensenovaError)}.`
         );
       },
     },
@@ -344,7 +330,7 @@ async function db(table, params = {}, method = "GET", body = null) {
   });
 
   if (!response.ok) {
-    throw new Error(`Supabase error ${response.status}: ${await response.text()}`);
+    throw new Error(`Supabase request failed (${response.status})`);
   }
 
   const result = await response.text();
@@ -1255,7 +1241,7 @@ ${dialogue}`
       }, "PATCH", update);
     }
   } catch (error) {
-    console.error("Relationship dynamics error:", error);
+    console.error("Relationship dynamics update failed");
   }
 }
 async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
@@ -1372,10 +1358,10 @@ ID бери только из списка.
       }
     }
   } catch (error) {
-    console.error("Max relationship dynamics error:", error);
+    console.error("User relationship dynamics update failed");
   }
 }
-async function replyInStory(ctx, story, text, forceImage = false) {
+async function replyInStory(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
@@ -1446,32 +1432,16 @@ for (const item of visibleReplies) {
 
       if (portrait) {
     try {
-      const portraitResponse = await fetch(portrait);
-      if (!portraitResponse.ok) {
-        throw new Error(`Portrait download failed: ${portraitResponse.status}`);
-      }
-
-      const portraitBuffer = Buffer.from(await portraitResponse.arrayBuffer());
-      const compactPortrait = await sharp(portraitBuffer)
-        .resize(300, 300, { fit: "cover" })
-        .jpeg({ quality: 82 })
-        .toBuffer();
-
-      await ctx.replyWithPhoto(
-        new InputFile(compactPortrait, "portrait.jpg"),
-        {
-          caption: canFitCaption
-            ? `${name}\n\n${answer}`
-            : name,
-        }
-      );
-    } catch (error) {
-      console.error("Compact portrait error:", error);
       await ctx.replyWithPhoto(portrait, {
         caption: canFitCaption
           ? `${name}\n\n${answer}`
           : name,
       });
+    } catch {
+      console.warn("Portrait delivery failed");
+      await ctx.reply(
+        canFitCaption ? `${name}\n\n${answer}` : name
+      );
     }
   } else {
     await ctx.reply(
@@ -1508,7 +1478,7 @@ for (const item of visibleReplies) {
       .text("📞 Телефон", "open_phone"),
   });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
-  console.error("Background incoming call error");
+  console.error("Background incoming call failed");
 });  try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
@@ -1596,7 +1566,7 @@ async function finishStory(ctx, wizard, adultMode) {
 
   try {
     // При создании истории первая иллюстрация обязательна.
-    await replyInStory(ctx, activeStory, wizard.data.scene, true);
+    await replyInStory(ctx, activeStory, wizard.data.scene);
   } catch (error) {
     console.error("Story error");
     await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
@@ -1818,7 +1788,7 @@ bot.command("attraction", async (ctx) => {
       characters.map((c) => c.name).join(", ")
     );
   } catch (error) {
-    console.error("ATTRACTION COMMAND ERROR:", error);
+    console.error("Attraction command failed");
     await ctx.reply("Ошибка при загрузке персонажей. Проверь логи Railway.");
   }
 });
@@ -1928,7 +1898,7 @@ bot.callbackQuery(/^delete_(.+)$/, async (ctx) => {
       { reply_markup: keyboard }
     );
   } catch (error) {
-    console.error("Delete selection error:", error);
+    console.error("Character deletion selection failed");
     await ctx.answerCallbackQuery({ text: "Ошибка. Проверь логи." });
   }
 });
@@ -1978,7 +1948,7 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
       `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
     );
   } catch (error) {
-    console.error("Character deletion error:", error);
+    console.error("Character removal failed");
     await ctx.answerCallbackQuery({
       text: "Не удалось удалить персонажа.",
     });
@@ -2007,7 +1977,7 @@ bot.callbackQuery(/^edit_(.+)$/, async (ctx) => {
 
     await showEditFields(ctx, character);
   } catch (error) {
-    console.error("Edit selection error:", error);
+    console.error("Character edit selection failed");
     await ctx.reply("Ошибка загрузки персонажа. Проверь логи Railway.");
   }
 });
@@ -2044,7 +2014,7 @@ bot.callbackQuery(/^ef_([^_]+)_(\d+)$/, async (ctx) => {
       `Отправь новое значение.`
     );
   } catch (error) {
-    console.error("Edit field error:", error);
+    console.error("Character field edit failed");
     await ctx.answerCallbackQuery({ text: "Ошибка." });
   }
 });
@@ -2109,7 +2079,7 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
         // Отдельные портреты при выборе персонажей не создаём.
     // Общая иллюстрация появится после создания сюжета.
   } catch (error) {
-    console.error("Character selection error:", error);
+    console.error("Character selection failed");
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
   }
 });
@@ -2174,7 +2144,7 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       `Участники: ${characters.map((c) => c.name).join(", ")}.`
     );
   } catch (error) {
-    console.error("Open story error:", error);
+    console.error("Opening story failed");
     await ctx.answerCallbackQuery({ text: "Ошибка открытия истории." });
   }
 });
@@ -2552,7 +2522,7 @@ if (inviteResult?.status === "added") {
 });
 
 bot.catch((error) => {
-  console.error("Telegram bot error:", error);
+  console.error("Telegram update failed");
 });
 
 bot.start();
