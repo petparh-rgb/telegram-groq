@@ -1357,7 +1357,7 @@ const maxRelationshipText = maxRelation
 Внешность: ${character.appearance || "не указана"}.
 Характер: ${character.personality || "не указан"}.
 Биография: ${character.backstory || "не указана"}.
-Стиль речи: ${character.speech_style || "естественная речь"}.
+Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 Отношения с ${playerName}:
 ${character.relationship || "ещё не определены"}.
 Текущие показатели отношений с ${playerName}:
