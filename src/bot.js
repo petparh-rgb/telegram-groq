@@ -19,7 +19,11 @@ function logSafeError(label, error) {
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const groqClient = GROQ_API_KEY
-  ? new Groq({ apiKey: GROQ_API_KEY })
+  ? new Groq({
+      apiKey: GROQ_API_KEY,
+      timeout: 45_000,
+      maxRetries: 0,
+    })
   : null;
 
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
