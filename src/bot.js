@@ -1321,8 +1321,47 @@ ${sceneState || "Состояние ещё не сформировано. Вос
           answer = revised;
         } else if (phase !== "first") {
           answer = "NONE";
+        } else {
+          // A failed correction must never cause a known duplicate to be sent.
+          // Ask for a genuinely different contribution once more, then fail
+          // safely with a short non-duplicating reaction if the model repeats.
+          try {
+            const fresh = await groq.chat.completions.create({
+              model: "qwen/qwen3.8-27b",
+              messages: [
+                {
+                  role: "system",
+                  content:
+                    `Ты пишешь только от лица персонажа ${character.name}. Создай новый самостоятельный ответ, который не повторяет ни одной мысли, действия или формулировки из уже прозвучавших реплик. Не пересказывай чужие ответы. Реагируй на текущую ситуацию с учётом своего характера. Верни только художественный текст, без пояснений.`,
+                },
+                {
+                  role: "user",
+                  content:
+                    "УЖЕ СКАЗАНО ДРУГИМИ И ЭТИМ ПЕРСОНАЖАМИ:\\n" +
+                    repetitionReference.slice(-10).join("\\n---\\n") +
+                    "\\n\\nОТВЕТ, КОТОРЫЙ НЕЛЬЗЯ ПОВТОРЯТЬ:\\n" + answer +
+                    "\\n\\nВАРИАНТ, КОТОРЫЙ ТОЖЕ НЕ ПРОШЁЛ ПРОВЕРКУ:\\n" + revised,
+                },
+              ],
+              temperature: 0.9,
+              max_tokens: 300,
+            });
+            const freshAnswer = fresh.choices[0]?.message?.content?.trim();
+            if (
+              freshAnswer &&
+              freshAnswer.length > 20 &&
+              !/^NONE$/i.test(freshAnswer) &&
+              !findRepetitions(freshAnswer, repetitionReference).length
+            ) {
+              answer = freshAnswer;
+            } else {
+              answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+            }
+          } catch (error) {
+            logSafeError("Anti-repetition second correction failed", error);
+            answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+          }
         }
-        // На первом этапе сохраняем исходный ответ, если коррекция снова не прошла проверку.
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
