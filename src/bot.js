@@ -1311,20 +1311,16 @@ ${sceneState || "Состояние ещё не сформировано. Вос
         max_tokens: 450,
       });
       const revised = corrected.choices[0]?.message?.content?.trim();
-      if (revised && /^NONE$/i.test(revised)) {
-        if (phase !== "first") return "NONE";
-        // Не допускаем, чтобы анти-повтор удалил единственный ответ первого этапа.
-      }
+      if (revised && /^NONE$/i.test(revised) && phase !== "first") return "NONE";
+
       if (revised && revised.length > 20) {
         const remainingIssues = findRepetitions(revised, repetitionReference);
         if (!remainingIssues.length) {
           answer = revised;
         } else if (phase !== "first") {
-          answer = "NONE";
+          return "NONE";
         } else {
           // A failed correction must never cause a known duplicate to be sent.
-          // Ask for a genuinely different contribution once more, then fail
-          // safely with a short non-duplicating reaction if the model repeats.
           try {
             const fresh = await groq.chat.completions.create({
               model: "qwen/qwen3.8-27b",
@@ -1362,6 +1358,10 @@ ${sceneState || "Состояние ещё не сформировано. Вос
             answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
           }
         }
+      } else if (phase !== "first") {
+        return "NONE";
+      } else {
+        answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
