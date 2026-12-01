@@ -424,7 +424,8 @@ async function getPendingPortraitUpload(chatId) {
     select: "character_id,mode",
     limit: "1",
   });
-  return rows[0] || null;
+  const row = rows[0];
+  return row ? { characterId: row.character_id, mode: row.mode } : null;
 }
 
 async function clearPendingPortraitUpload(chatId) {
