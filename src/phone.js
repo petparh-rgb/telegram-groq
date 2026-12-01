@@ -59,15 +59,7 @@ export function createPhoneSystem({
     const row = rows[0];
     if (!row) return null;
 
-    const startedAt = Date.parse(row.started_at || "");
-    const ageMs = Number.isFinite(startedAt)
-      ? Date.now() - startedAt
-      : Number.POSITIVE_INFINITY;
-    const maxAgeMs = status === "ringing"
-      ? 2 * 60 * 1000
-      : 24 * 60 * 60 * 1000;
-
-    if (ageMs > maxAgeMs || ageMs < 0) {
+    if (isExpiredCall({ startedAt: row.started_at }, status)) {
       await db("calls", { id: `eq.${row.id}` }, "PATCH", {
         status: status === "ringing" ? "missed" : "completed",
         ended_at: new Date().toISOString(),
