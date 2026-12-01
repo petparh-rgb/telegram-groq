@@ -1731,7 +1731,8 @@ async function processStoryMessage(ctx, story, text) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  const groupPlan = await createGroupPlan(story, text, storySummary);\n  let sceneState = await updateSceneContinuityState(story);
+  const groupPlan = await createGroupPlan(story, text, storySummary);
+  let sceneState = await updateSceneContinuityState(story);
   // Первый этап: персонажи формируют ответы параллельно.
    const cleanReply = (value) =>
     String(value || "")
