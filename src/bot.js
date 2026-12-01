@@ -119,6 +119,8 @@ const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
 let yandexCooldownUntil = 0;
+let zaiCooldownUntil = 0;
+let cloudflareCooldownUntil = 0;
 let gigachatCooldownUntil = 0;
 let gigachatToken = null;
 let gigachatTokenExpiresAt = 0;
@@ -321,143 +323,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        // Первый провайдер: Groq
-        if (groqClient && Date.now() < groqCooldownUntil) {
-          groqError = new Error("Groq rate-limit cooldown is active");
-          groqError.retryAfterMs = groqCooldownUntil - Date.now();
-          console.log("Groq skipped during rate-limit cooldown", {
-            retryAfterMs: groqError.retryAfterMs,
-          });
-        } else if (groqClient) {
-          try {
-            console.log("Trying Groq AI...");
-            const result = await groqClient.chat.completions.create(params);
-            groqCooldownUntil = 0;
-            console.log("Groq AI response received");
-            return result;
-          } catch (error) {
-            groqError = error;
-            if (Number(error?.status) === 429) {
-              const headers = error?.headers || error?.response?.headers;
-              const cooldownMs = parseRetryAfterMs(headers);
-              groqCooldownUntil = Date.now() + cooldownMs;
-              error.retryAfterMs = cooldownMs;
-              console.warn("Groq rate limit reached; temporarily bypassing Groq");
-            }
-            logSafeError("Groq failed", error);
-          }
-        }
-
-        // Второй провайдер: Cloudflare
-        if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
-          try {
-            console.log("Switching to Cloudflare AI...");
-
-            const response = await fetch(
-              `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
-              {
-                method: "POST",
-                signal: AbortSignal.timeout(45_000),
-                headers: {
-                  Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  messages: params.messages,
-                  temperature: params.temperature,
-                  max_tokens: params.max_tokens,
-                  chat_template_kwargs: {
-                    enable_thinking: false,
-                  },
-                }),
-              }
-            );
-
-            const responseText = await response.text();
-            let data;
-            try {
-              data = JSON.parse(responseText);
-            } catch {
-              throw makeProviderHttpError("Cloudflare AI", response, responseText || "Invalid JSON response");
-            }
-
-            if (!response.ok || !data.success) {
-              throw makeProviderHttpError("Cloudflare AI", response, JSON.stringify(data?.errors || data?.messages || data));
-            }
-
-            console.log("Cloudflare AI response received");
-
-            return {
-              choices: [
-                {
-                  message: {
-                    content:
-                      data.result?.choices?.[0]?.message?.content ||
-                      data.result?.response ||
-                      "",
-                  },
-                },
-              ],
-            };
-          } catch (error) {
-            cloudflareError = error;
-            logSafeError("Cloudflare failed", error);
-          }
-        }
-
-        // Третий провайдер: Z.AI
-        if (ZAI_API_KEY) {
-          try {
-            console.log("Switching to Z.AI...");
-
-            const response = await fetch(
-              "https://api.z.ai/api/paas/v4/chat/completions",
-              {
-                method: "POST",
-                signal: AbortSignal.timeout(45_000),
-                headers: {
-                  Authorization: `Bearer ${ZAI_API_KEY}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  model: ZAI_MODEL,
-                  messages: normalizeZaiMessages(params.messages),
-                  temperature: Math.min(params.temperature ?? 0.7, 1),
-                  max_tokens: params.max_tokens,
-                  thinking: {
-                    type: "disabled",
-                  },
-                }),
-              }
-            );
-
-            const responseText = await response.text();
-            let data;
-            try {
-              data = JSON.parse(responseText);
-            } catch {
-              throw makeProviderHttpError("Z.AI", response, responseText || "Invalid JSON response");
-            }
-
-            if (!response.ok || data.error) {
-              throw makeProviderHttpError("Z.AI", response, JSON.stringify(data.error || data));
-            }
-
-            const content = data.choices?.[0]?.message?.content;
-
-            if (!content) {
-              throw new Error("Z.AI returned an empty response");
-            }
-
-            console.log("Z.AI response received");
-
-            return data;
-          } catch (error) {
-            zaiError = error;
-            logSafeError("Z.AI failed", error);
-          }
-        }
-        // Fourth provider: Yandex AI Studio (temporarily prioritized for live diagnostics).
+        // Primary provider: Yandex AI Studio (confirmed successful in recent production logs).
         if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
           yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
           yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
@@ -482,7 +348,7 @@ const groq = {
           }
         }
 
-        // Fifth provider: SenseNova
+        // Secondary provider: SenseNova (previously confirmed successful in production)
         if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
@@ -590,6 +456,160 @@ const groq = {
           }
         }
         
+        // Third provider: Groq
+        if (groqClient && Date.now() < groqCooldownUntil) {
+          groqError = new Error("Groq rate-limit cooldown is active");
+          groqError.retryAfterMs = groqCooldownUntil - Date.now();
+          console.log("Groq skipped during rate-limit cooldown", {
+            retryAfterMs: groqError.retryAfterMs,
+          });
+        } else if (groqClient) {
+          try {
+            console.log("Trying Groq AI...");
+            const result = await groqClient.chat.completions.create(params);
+            groqCooldownUntil = 0;
+            console.log("Groq AI response received");
+            return result;
+          } catch (error) {
+            groqError = error;
+            if (Number(error?.status) === 429 || Number(error?.status) === 413) {
+              const headers = error?.headers || error?.response?.headers;
+              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(headers);
+              groqCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+              console.warn("Groq rate limit reached; temporarily bypassing Groq");
+            }
+            logSafeError("Groq failed", error);
+          }
+        }
+
+        // Fourth provider: Z.AI (short timeout and temporary cooldown after overload)
+        if (ZAI_API_KEY && Date.now() < zaiCooldownUntil) {
+          zaiError = new Error("Z.AI overload cooldown is active");
+          zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
+          console.log("Z.AI skipped during overload cooldown", { retryAfterMs: zaiError.retryAfterMs });
+        } else if (ZAI_API_KEY) {
+          try {
+            console.log("Switching to Z.AI...");
+
+            const response = await fetch(
+              "https://api.z.ai/api/paas/v4/chat/completions",
+              {
+                method: "POST",
+                signal: AbortSignal.timeout(12_000),
+                headers: {
+                  Authorization: `Bearer ${ZAI_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: ZAI_MODEL,
+                  messages: normalizeZaiMessages(params.messages),
+                  temperature: Math.min(params.temperature ?? 0.7, 1),
+                  max_tokens: params.max_tokens,
+                  thinking: {
+                    type: "disabled",
+                  },
+                }),
+              }
+            );
+
+            const responseText = await response.text();
+            let data;
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw makeProviderHttpError("Z.AI", response, responseText || "Invalid JSON response");
+            }
+
+            if (!response.ok || data.error) {
+              throw makeProviderHttpError("Z.AI", response, JSON.stringify(data.error || data));
+            }
+
+            const content = data.choices?.[0]?.message?.content;
+
+            if (!content) {
+              throw new Error("Z.AI returned an empty response");
+            }
+
+            console.log("Z.AI response received");
+
+            return data;
+          } catch (error) {
+            zaiError = error;
+            if (Number(error?.status) === 429 || error?.name === "TimeoutError" || error?.name === "AbortError") {
+              zaiCooldownUntil = Date.now() + 120_000;
+              error.retryAfterMs = 120_000;
+            }
+            logSafeError("Z.AI failed", error);
+          }
+        }
+        // Fifth provider: Cloudflare (short timeout and cooldown after quota errors)
+        if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN && Date.now() < cloudflareCooldownUntil) {
+          cloudflareError = new Error("Cloudflare quota cooldown is active");
+          cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
+          console.log("Cloudflare skipped during quota cooldown", { retryAfterMs: cloudflareError.retryAfterMs });
+        } else if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
+          try {
+            console.log("Switching to Cloudflare AI...");
+
+            const response = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
+              {
+                method: "POST",
+                signal: AbortSignal.timeout(12_000),
+                headers: {
+                  Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  messages: params.messages,
+                  temperature: params.temperature,
+                  max_tokens: params.max_tokens,
+                  chat_template_kwargs: {
+                    enable_thinking: false,
+                  },
+                }),
+              }
+            );
+
+            const responseText = await response.text();
+            let data;
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw makeProviderHttpError("Cloudflare AI", response, responseText || "Invalid JSON response");
+            }
+
+            if (!response.ok || !data.success) {
+              throw makeProviderHttpError("Cloudflare AI", response, JSON.stringify(data?.errors || data?.messages || data));
+            }
+
+            console.log("Cloudflare AI response received");
+
+            return {
+              choices: [
+                {
+                  message: {
+                    content:
+                      data.result?.choices?.[0]?.message?.content ||
+                      data.result?.response ||
+                      "",
+                  },
+                },
+              ],
+            };
+          } catch (error) {
+            cloudflareError = error;
+            const detail = safeErrorMessage(error).toLowerCase();
+            if (Number(error?.status) === 429) {
+              const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
+              cloudflareCooldownUntil = Date.now() + (quotaExhausted ? 6 * 60 * 60_000 : 120_000);
+              error.retryAfterMs = cloudflareCooldownUntil - Date.now();
+            }
+            logSafeError("Cloudflare failed", error);
+          }
+        }
+
         // Sixth provider: GigaChat personal freemium API.
         if (GIGACHAT_AUTH_KEY && Date.now() < gigachatCooldownUntil) {
           gigachatError = new Error("GigaChat rate-limit cooldown is active");
@@ -2226,8 +2246,12 @@ async function processStoryMessage(ctx, story, text) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  const groupPlan = await createGroupPlan(story, text, storySummary);
-  let sceneState = await updateSceneContinuityState(story);
+  // These independent preparation calls read the same saved history.
+  // Run them concurrently to remove one full model round-trip from each story turn.
+  const [groupPlan, sceneState] = await Promise.all([
+    createGroupPlan(story, text, storySummary),
+    updateSceneContinuityState(story),
+  ]);
   // Персонажи оценивают ситуацию по очереди и могут естественно промолчать.
    const cleanReply = (value) =>
     String(value || "")
