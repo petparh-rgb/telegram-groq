@@ -4,6 +4,7 @@ import {
   formatStoryTranscript,
   buildAntiRepetitionContext,
   findRepetitions,
+  isSilenceMetaComment,
 } from "../src/story-context.js";
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
@@ -112,4 +113,18 @@ test("scene continuity context marks the initial scene as historical, not curren
   });
   assert.match(context, /только исходная точка/i);
   assert.match(context, /Я уже в саду/);
+});
+
+
+test("recognizes meta-commentary that narrates a character's silence", () => {
+  assert.equal(
+    isSilenceMetaComment("Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад."),
+    true
+  );
+  assert.equal(isSilenceMetaComment("Мне пока нечего добавить, поэтому я останусь в стороне."), true);
+});
+
+test("does not suppress an actual in-scene action involving waiting", () => {
+  assert.equal(isSilenceMetaComment("Я жду у двери, пока Алина вернётся, и проверяю, закрыт ли замок."), false);
+  assert.equal(isSilenceMetaComment("Я молча поднимаю со стола телефон и набираю номер."), false);
 });
