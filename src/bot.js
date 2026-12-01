@@ -2253,7 +2253,7 @@ async function processStoryMessage(ctx, story, text) {
     createGroupPlan(story, text, storySummary),
     updateSceneContinuityState(story),
   ]);
-  // Персонажи оценивают ситуацию по очереди и могут естественно промолчать.
+  // Каждый участник сцены получает реплику или невербальную реакцию.
    const cleanReply = (value) =>
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
@@ -2324,7 +2324,7 @@ async function processStoryMessage(ctx, story, text) {
     // Final deterministic safety net: a character must not silently disappear
     // if the model returns NONE twice. Keep it brief and avoid inventing dialogue.
     const answer = (!cleanedAnswer || cleanedAnswer.toUpperCase() === "NONE")
-      ? `*\${character.name} на мгновение переводит взгляд на происходящее и меняет позу, оставаясь частью общей сцены.*`
+      ? `*${character.name} на мгновение переводит взгляд на происходящее и меняет позу, оставаясь частью общей сцены.*`
       : cleanedAnswer;
 
     const item = { character, answer };
