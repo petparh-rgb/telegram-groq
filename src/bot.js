@@ -1723,7 +1723,7 @@ for (const item of visibleReplies) {
 async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа", expectedStoryId = null) {
   return withChatLock(ctx.chat.id, async () => {
     const state = await getStoredActiveStoryState(ctx.chat.id);
-    const storyId = state?.active_story_id || activeStories.get(ctx.chat.id)?.id;
+    const storyId = state ? state.active_story_id : activeStories.get(ctx.chat.id)?.id;
     if (!storyId || (expectedStoryId && String(storyId) !== String(expectedStoryId))) {
       await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");
       return false;
@@ -2121,9 +2121,10 @@ bot.callbackQuery("phone_invite_menu", async (ctx) => {
     await ctx.reply("Активный звонок не найден.");
     return;
   }
-  const story = await getLatestStory(ctx.chat.id);
+  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
+  const story = callStoryId ? await loadStoryForChat(ctx.chat.id, callStoryId) : null;
   if (!story) {
-    await ctx.reply("Нет активной истории для приглашения.");
+    await ctx.reply("Нет активной истории, связанной с этим звонком.");
     return;
   }
   const activeIds = new Set(story.characters.map((item) => String(item.id)));
@@ -2150,7 +2151,12 @@ bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
     await ctx.reply("Приглашение доступно только во время активного звонка.");
     return;
   }
-  await addCharacterToStory(ctx, ctx.match[1], "пользователь пригласил персонажа во время телефонного разговора");
+  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
+  if (!callStoryId) {
+    await ctx.reply("У звонка нет связанной активной истории.");
+    return;
+  }
+  await addCharacterToStory(ctx, ctx.match[1], "пользователь пригласил персонажа во время телефонного разговора", callStoryId);
 });
 
 bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
