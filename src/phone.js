@@ -103,12 +103,12 @@ export function createPhoneSystem({
       character,
       story: row.story_id && getStory
         ? await getStory(row.story_id, chatId)
-        : getActiveStory(chatId),
+        : await getActiveStory(chatId),
     };
   }
 
   async function sendPhoneMenu(ctx) {
- const story = getActiveStory(ctx.chat.id);
+ const story = await getActiveStory(ctx.chat.id);
 
 const libraryCharacters = await db("characters", {
   select: "id,name,age",
@@ -210,8 +210,8 @@ const characters = uniqueCharacters;
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null) {
-    const storyIsCurrent = () => !isStoryCurrent || isStoryCurrent();
-    if (!storyIsCurrent()) return false;
+    const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
+    if (!(await storyIsCurrent())) return false;
     await expireLocalCall(chatId, "active");
     await expireLocalCall(chatId, "ringing");
 
@@ -219,20 +219,20 @@ const characters = uniqueCharacters;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");
-    if (!storyIsCurrent()) return false;
+    if (!(await storyIsCurrent())) return false;
     if (existingActive) {
       activeCalls.set(chatId, existingActive);
       return false;
     }
 
     const existingRinging = await restoreCall(chatId, "ringing");
-    if (!storyIsCurrent()) return false;
+    if (!(await storyIsCurrent())) return false;
     if (existingRinging) {
       ringingCalls.set(chatId, existingRinging);
       return false;
     }
 
-    if (!storyIsCurrent()) return false;
+    if (!(await storyIsCurrent())) return false;
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
@@ -245,7 +245,7 @@ const characters = uniqueCharacters;
 
     const call = rows[0];
 
-    if (!storyIsCurrent()) {
+    if (!(await storyIsCurrent())) {
       await db("calls", {
         id: `eq.${call.id}`,
         chat_id: `eq.${String(chatId)}`,
