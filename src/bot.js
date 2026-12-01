@@ -260,6 +260,19 @@ const phone = createPhoneSystem({
   groq,
   getCharacter,
   getActiveStory: (chatId) => activeStories.get(chatId) || null,
+  getStory: async (storyId, chatId) => {
+    const rows = await db("stories", {
+      id: `eq.${storyId}`,
+      select: "*",
+      limit: "1",
+    });
+    if (!rows.length) return null;
+    const characters = await getStoryCharacters(storyId);
+    if (!characters.length) return null;
+    const story = { ...rows[0], characters };
+    if (chatId !== undefined) activeStories.set(chatId, story);
+    return story;
+  },
 });
 
 const characterFields = [
@@ -460,8 +473,12 @@ async function getLatestStory(chatId) {
 }
 
 function isAdult(character) {
-  const age = Number(String(character.age || "").trim());
-  return Number.isInteger(age) && age >= 18;
+  const ageText = String(character?.age ?? "").trim();
+  const age = Number(ageText);
+  return /^\d{1,3}$/.test(ageText)
+    && Number.isInteger(age)
+    && age >= 18
+    && age <= 120;
 }
 
 function validAge(value) {
@@ -624,7 +641,7 @@ const libraryCharacters = await db("characters", {
 });
 
 const availableCharacters = libraryCharacters.filter(
-  (c) => Number(c.age) >= 18 && !activeIds.has(String(c.id))
+  (c) => isAdult(c) && !activeIds.has(String(c.id))
 );
 
 const roster = availableCharacters.map((c) => c.name).join(", ");
