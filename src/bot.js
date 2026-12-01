@@ -634,6 +634,12 @@ const worldMemoryText = storyMemoryRows
 }
 async function maybeStartIncomingCall(ctx, story, groupPlan) {
   try {
+    const isStoryCurrent = () => {
+      const active = activeStories.get(ctx.chat.id);
+      return Boolean(active && String(active.id) === String(story.id));
+    };
+    if (!isStoryCurrent()) return;
+
     const recentCalls = await db("calls", {
       chat_id: "eq." + ctx.chat.id,
       started_at: "gte." + new Date(Date.now() - 30 * 60 * 1000).toISOString(),
@@ -641,7 +647,7 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
       limit: "1",
     });
 
-    if (recentCalls.length > 0) return;
+    if (!isStoryCurrent() || recentCalls.length > 0) return;
 
     const activeIds = new Set(
   story.characters.map((c) => String(c.id))
@@ -661,7 +667,7 @@ const roster = availableCharacters
   .map((c) => `${c.name} [ID: ${c.id}]`)
   .join("\n");
 
-if (!roster) return;
+if (!roster || !isStoryCurrent()) return;
 
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
@@ -699,6 +705,8 @@ ${groupPlan}
       max_tokens: 40,
     });
 
+    if (!isStoryCurrent()) return;
+
     const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!selectedId || /^NONE$/i.test(selectedId)) return;
 
@@ -708,8 +716,8 @@ ${groupPlan}
 
     if (character) {
       const fullCharacter = await getCharacter(character.id);
-      if (fullCharacter && isAdult(fullCharacter)) {
-        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story);
+      if (fullCharacter && isAdult(fullCharacter) && isStoryCurrent()) {
+        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story, isStoryCurrent);
       }
     }
   } catch (error) {
