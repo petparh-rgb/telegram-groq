@@ -174,6 +174,27 @@ test("marks an old ringing call as missed instead of blocking new calls", async 
   assert.equal(tables.calls[1].status, "active");
 });
 
+test("expires a ringing call in the same process after two minutes", async () => {
+  const { phone, tables, ctx } = makeHarness();
+
+  await phone.initiateIncomingCall(
+    ctx.chat.id,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1", scene: "Кафе" }
+  );
+
+  const originalNow = Date.now;
+  try {
+    Date.now = () => originalNow() + 3 * 60 * 1000;
+    await phone.startCall(ctx, "char-1");
+  } finally {
+    Date.now = originalNow;
+  }
+
+  assert.equal(tables.calls[0].status, "missed");
+  assert.equal(tables.calls[1].status, "active");
+});
+
 test("closes an active call older than 24 hours after restart", async () => {
   const call = {
     id: "call-old-active",
