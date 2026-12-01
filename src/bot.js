@@ -1598,7 +1598,7 @@ async function finishStory(ctx, wizard, adultMode) {
     // При создании истории первая иллюстрация обязательна.
     await replyInStory(ctx, activeStory, wizard.data.scene, true);
   } catch (error) {
-    console.error("Story error:", error);
+    console.error("Story error");
     await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
   }
 }
