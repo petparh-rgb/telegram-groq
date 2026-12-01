@@ -21,6 +21,29 @@ export function createPhoneSystem({
       && age <= 120;
   }
 
+  function isExpiredCall(call, status) {
+    const startedAt = Date.parse(call?.startedAt || "");
+    const ageMs = Number.isFinite(startedAt)
+      ? Date.now() - startedAt
+      : Number.POSITIVE_INFINITY;
+    const maxAgeMs = status === "ringing"
+      ? 2 * 60 * 1000
+      : 24 * 60 * 60 * 1000;
+    return ageMs > maxAgeMs || ageMs < 0;
+  }
+
+  async function expireLocalCall(chatId, status) {
+    const calls = status === "ringing" ? ringingCalls : activeCalls;
+    const call = calls.get(chatId);
+    if (!call || !isExpiredCall(call, status)) return;
+
+    await db("calls", { id: `eq.${call.id}` }, "PATCH", {
+      status: status === "ringing" ? "missed" : "completed",
+      ended_at: new Date().toISOString(),
+    });
+    calls.delete(chatId);
+  }
+
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
@@ -67,6 +90,7 @@ export function createPhoneSystem({
 
     return {
       id: row.id,
+      startedAt: row.started_at,
       character,
       story: row.story_id && getStory
         ? await getStory(row.story_id, chatId)
@@ -113,6 +137,9 @@ const characters = uniqueCharacters;
   }
 
   async function startCall(ctx, characterId) {
+    await expireLocalCall(ctx.chat.id, "active");
+    await expireLocalCall(ctx.chat.id, "ringing");
+
     if (!activeCalls.has(ctx.chat.id)) {
       const restored = await restoreCall(ctx.chat.id, "active");
       if (restored) activeCalls.set(ctx.chat.id, restored);
@@ -155,6 +182,7 @@ const characters = uniqueCharacters;
 
     activeCalls.set(ctx.chat.id, {
       id: call.id,
+      startedAt: call.started_at || new Date().toISOString(),
       character,
       story,
     });
@@ -173,6 +201,9 @@ const characters = uniqueCharacters;
   }
 
   async function initiateIncomingCall(chatId, character, story = null) {
+    await expireLocalCall(chatId, "active");
+    await expireLocalCall(chatId, "ringing");
+
     if (!isAdult(character)) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
@@ -201,6 +232,7 @@ const characters = uniqueCharacters;
 
     ringingCalls.set(chatId, {
       id: call.id,
+      startedAt: call.started_at || new Date().toISOString(),
       character,
       story,
     });
@@ -219,6 +251,7 @@ const characters = uniqueCharacters;
   }
 
   async function acceptIncomingCall(ctx, callId) {
+    await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
 
     if (!call) {
@@ -267,6 +300,7 @@ const characters = uniqueCharacters;
   }
 
   async function declineIncomingCall(ctx, callId) {
+    await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
 
     if (!call) {
@@ -353,6 +387,7 @@ const characters = uniqueCharacters;
   }
 
   async function handleCallMessage(ctx, message) {
+    await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
 
     if (!call) {
@@ -393,6 +428,7 @@ const characters = uniqueCharacters;
   }
 
   async function hangup(ctx) {
+    await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
 
     if (!call) {
