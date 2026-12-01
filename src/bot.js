@@ -1365,6 +1365,8 @@ ${sceneState || "Состояние ещё не сформировано. Вос
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
+      if (phase !== "first") return "NONE";
+      answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
     }
   }
 
