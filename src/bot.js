@@ -2829,8 +2829,8 @@ bot.on("message", async (ctx, next) => {
   } catch (error) {
     const message = typeof error?.message === "string"
       ? error.message
-          .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
-          .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+          .replace(/bot\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+          .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
           .slice(0, 240)
       : "Unknown error";
     console.error("Portrait upload failed", {
