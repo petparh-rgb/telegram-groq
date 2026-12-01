@@ -270,6 +270,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const selectedCharacters = new Map();
+const avatarJobs = new Set();
 const activeStories = new Map();
 const wizards = new Map();
 const phone = createPhoneSystem({
@@ -2134,7 +2135,11 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
 
-    if (isSelected) {
+    if (isSelected && !avatarJobs.has(String(character.id))) {
+      avatarJobs.add(String(character.id));
+      ctx.reply(`Создаю полноразмерный аватар персонажа ${character.name}...`)
+        .catch((error) => logSafeError("Avatar progress notification failed", error));
+
       ensureCharacterPortrait(character)
         .then(async ({ url }) => {
           if (url) {
@@ -2145,9 +2150,10 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
         })
         .catch((error) => {
           logSafeError("Character avatar generation failed", error);
-          ctx.reply("Не удалось создать аватар персонажа. Его можно будет попробовать создать повторно при следующем выборе.")
+          ctx.reply("Не удалось создать аватар персонажа. Попробуй выбрать его ещё раз.")
             .catch((replyError) => logSafeError("Avatar error notification failed", replyError));
-        });
+        })
+        .finally(() => avatarJobs.delete(String(character.id)));
     }
   } catch (error) {
     logSafeError("Character selection failed", error);
