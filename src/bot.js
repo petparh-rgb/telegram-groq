@@ -284,9 +284,10 @@ const phone = createPhoneSystem({
   groq,
   getCharacter,
   getActiveStory: async (chatId) => {
-    const storedStoryId = await getStoredActiveStoryId(chatId);
-    if (!storedStoryId) return activeStories.get(chatId) || null;
-    const story = await loadStoryForChat(chatId, storedStoryId);
+    const state = await getStoredActiveStoryState(chatId);
+    if (!state) return activeStories.get(chatId) || null;
+    if (!state.active_story_id) return null;
+    const story = await loadStoryForChat(chatId, state.active_story_id);
     if (story) activeStories.set(chatId, story);
     return story;
   },
@@ -481,13 +482,18 @@ async function getStoryCharacters(storyId) {
   return characters.filter(Boolean);
 }
 
-async function getStoredActiveStoryId(chatId) {
+async function getStoredActiveStoryState(chatId) {
   const rows = await db("bot_chat_state", {
     chat_id: `eq.${String(chatId)}`,
     select: "active_story_id",
     limit: "1",
   });
-  return rows[0]?.active_story_id || null;
+  return rows[0] || null;
+}
+
+async function getStoredActiveStoryId(chatId) {
+  const state = await getStoredActiveStoryState(chatId);
+  return state?.active_story_id || null;
 }
 
 async function setStoredActiveStory(chatId, storyId) {
@@ -521,7 +527,9 @@ async function loadStoryForChat(chatId, storyId) {
 
 async function getLatestStory(chatId) {
   return withChatLock(chatId, async () => {
-    let storyId = await getStoredActiveStoryId(chatId);
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && !state.active_story_id) return null;
+    let storyId = state?.active_story_id || null;
     let story = storyId ? await loadStoryForChat(chatId, storyId) : null;
 
     if (!story) {
@@ -1672,9 +1680,16 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
   const current = previous.catch(() => {}).then(() =>
     withChatLock(chatId, async () => {
       const localActive = activeStories.get(chatId);
-      const storedStoryId = await getStoredActiveStoryId(chatId);
+      const storedState = await getStoredActiveStoryState(chatId);
+      const storedStoryId = storedState?.active_story_id || null;
 
-      if (!storedStoryId) {
+      if (storedState && !storedStoryId) {
+        activeStories.delete(chatId);
+        await ctx.reply("Эта история уже завершена. Открой её заново через /stories.");
+        return;
+      }
+
+      if (!storedState) {
         if (!localActive || String(localActive.id) !== String(story.id)) {
           await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
           return;
@@ -2141,9 +2156,10 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
   try {
     await withChatLock(ctx.chat.id, async () => {
       const id = ctx.match[1];
-      const storedStoryId = await getStoredActiveStoryId(ctx.chat.id);
-      const story = storedStoryId
-        ? await loadStoryForChat(ctx.chat.id, storedStoryId)
+      const storedState = await getStoredActiveStoryState(ctx.chat.id);
+      const storedStoryId = storedState?.active_story_id || null;
+      const story = storedState
+        ? (storedStoryId ? await loadStoryForChat(ctx.chat.id, storedStoryId) : null)
         : activeStories.get(ctx.chat.id);
       const character = await getCharacter(id);
 
