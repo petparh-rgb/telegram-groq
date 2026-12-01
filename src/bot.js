@@ -246,6 +246,23 @@ async function requestGigaChat(params) {
   return data;
 }
 
+function normalizeZaiMessages(messages) {
+  if (!Array.isArray(messages)) throw new Error("Z.AI requires a messages array");
+  const normalized = [];
+  for (const message of messages) {
+    if (!message || !["system", "user", "assistant"].includes(message.role)) continue;
+    if (typeof message.content !== "string" || !message.content.trim()) continue;
+    const content = message.content.trim();
+    const previous = normalized[normalized.length - 1];
+    // Merge adjacent same-role messages; Z.AI validates message sequences strictly.
+    if (previous?.role === message.role) previous.content += "\n\n" + content;
+    else normalized.push({ role: message.role, content });
+  }
+  if (!normalized.some((message) => message.role === "user")) {
+    throw new Error("Z.AI requires at least one non-empty user message");
+  }
+  return normalized;
+}
 const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
 
 function limitProviderMessages(messages) {
@@ -404,7 +421,7 @@ const groq = {
                 },
                 body: JSON.stringify({
                   model: ZAI_MODEL,
-                  messages: params.messages,
+                  messages: normalizeZaiMessages(params.messages),
                   temperature: Math.min(params.temperature ?? 0.7, 1),
                   max_tokens: params.max_tokens,
                   thinking: {
