@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 
@@ -862,7 +862,7 @@ async function getPrivatePhoneContext(storyId, characterId) {
   return transcripts.filter(Boolean).join("\\n\\n");
 }
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "") {
   const [history, memories, privatePhoneContext] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
@@ -1136,6 +1136,16 @@ ${memoryText}
 6. Перед ответом проверь, что он логично продолжает последние сообщения и не противоречит уже установленным событиям.
 7. Если контекст недостаточен, не выдумывай подробности. Продолжи сцену нейтрально или задай естественный вопрос.
 8. Выводи только реплику и действия персонажа. Никаких технических комментариев, заголовков и пояснений.
+
+АКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:
+${sceneState || "Состояние ещё не сформировано. Восстанови его по хронологии сообщений."}
+Это вспомогательный снимок, а не замена хронологии. Перед ответом обязательно проверь последние сообщения в журнале выше.
+ПРИОРИТЕТ СОБЫТИЙ:
+- Более позднее явно описанное действие отменяет несовместимое старое состояние.
+- Если персонаж в журнале встал и вышел, он отсутствует в комнате, пока журнал не подтверждает его возвращение.
+- Не обращайся к отсутствующему персонажу так, будто он рядом; не описывай его реакцию или действия без основания.
+- Не повторяй завершённое действие и не возвращай предмет прежнему владельцу после подтверждённой передачи.
+- Если снимок и журнал расходятся, доверяй хронологии сообщений. Если действие неоднозначно, не додумывай его завершение.
 
 `;
 
@@ -1666,6 +1676,49 @@ ID бери только из списка.
     logSafeError("User relationship dynamics update failed", error);
   }
 }
+
+async function updateSceneContinuityState(story, previousState = "", latestEvent = "") {
+  try {
+    // Always rebuild from recent messages after saving a reply. A state update
+    // based only on the latest line can discard earlier actions in this turn.
+    const history = await getMessages(story.id, 30);
+    const transcript = history.length
+      ? formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ")
+      : "";
+    const continuityContext = formatSceneContinuityContext({
+      story,
+      characters: story.characters,
+      previousState,
+      transcript,
+      latestEvent,
+    });
+    const result = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты — редактор непрерывности интерактивной сцены. Обнови компактное фактическое состояние на русском языке.
+Восстанови текущее состояние по всей хронологии, а не только по последнему событию.
+Считай сообщения упорядоченными от старых к новым. Более позднее явно описанное действие отменяет несовместимое старое состояние.
+Отслеживай для каждого участника по ID: местоположение, присутствие в комнате, положение тела, перемещение, завершённые и продолжающиеся действия.
+Отслеживай предметы и их владельцев, передачи, изменения обстановки и незавершённые события.
+Не превращай намерение, предложение, гипотезу или пункт сюжетного плана в свершившийся факт.
+Если персонаж явно вышел, считай его отсутствующим до явного возвращения. Если предмет передан, не оставляй его у прежнего владельца.
+Не додумывай неизвестные факты. При противоречии между старым снимком и поздними сообщениями доверяй поздним сообщениям.
+Выводи только актуальное состояние, кратко и структурированно. Не добавляй художественные реплики.`
+        },
+        { role: "user", content: continuityContext }
+      ],
+      temperature: 0.1,
+      max_tokens: 650,
+    });
+    const state = result.choices[0]?.message?.content?.trim();
+    return state && state.length > 20 ? state.slice(0, 5000) : previousState;
+  } catch (error) {
+    logSafeError("Scene continuity state update failed", error);
+    return previousState;
+  }
+}
 async function processStoryMessage(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
@@ -1683,6 +1736,7 @@ async function processStoryMessage(ctx, story, text) {
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
   const groupPlan = await createGroupPlan(story, text, storySummary);
+  let sceneState = await updateSceneContinuityState(story);
   // Первый этап: персонажи формируют ответы параллельно.
    const cleanReply = (value) =>
     String(value || "")
@@ -1694,7 +1748,8 @@ async function processStoryMessage(ctx, story, text) {
   const firstRound = [];
 
   // Персонажи отвечают по очереди и видят предыдущие реплики.
-  for (const character of story.characters) {
+  for (let characterIndex = 0; characterIndex < story.characters.length; characterIndex++) {
+    const character = story.characters[characterIndex];
     const rawAnswer = await generateReply(
       character,
       story,
@@ -1703,7 +1758,8 @@ async function processStoryMessage(ctx, story, text) {
       storySummary,
       userProfileText,
       playerName,
-      ctx.from.id
+      ctx.from.id,
+      sceneState
     );
 
     const escapeRegExp = (value) =>
@@ -1756,6 +1812,16 @@ async function processStoryMessage(ctx, story, text) {
       "assistant",
       answer
     );
+
+    // Последнему персонажу обновление уже не требуется: следующего ответа в этом ходе нет.
+    // Для остальных фиксируем действия до генерации следующего участника.
+    if (characterIndex < story.characters.length - 1) {
+      sceneState = await updateSceneContinuityState(
+        story,
+        sceneState,
+        "Персонаж: " + character.name + " [ID: " + character.id + "]\n" + answer
+      );
+    }
   }
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
