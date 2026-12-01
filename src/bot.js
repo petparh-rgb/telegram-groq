@@ -1202,7 +1202,8 @@ ${memoryText}
 - Не описывай их мысли, чувства и решения.
 - Не пересказывай их действия вместо них.
 - Ты можешь обращаться к другим персонажам и реагировать на уже произошедшее.
-- Если твой пункт плана не требует речи или действия, верни ровно NONE.
+- Даже если план не назначает тебе отдельного действия, самостоятельно отреагируй на последнее сообщение или текущую ситуацию от лица ${character.name}.
+- На первом этапе нельзя возвращать NONE, пустую строку или отказываться от ответа.
 - Не пытайся вместить в один ответ действия всех участников.
 
 Пиши только от лица ${character.name}.
@@ -1220,7 +1221,37 @@ ${memoryText}
   });
 
   let answer = completion.choices[0]?.message?.content?.trim() || "";
-  if (!answer) return "Не получилось сформировать ответ.";
+
+  // На первом этапе каждый участник обязан дать собственный вклад.
+  // Модель иногда возвращает NONE из-за чрезмерно строгих правил анти-повторов.
+  if (phase === "first" && (!answer || /^NONE$/i.test(answer))) {
+    try {
+      const retry = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...messages,
+          {
+            role: "user",
+            content:
+              `Сформируй полноценный ответ только от лица ${character.name}. ` +
+              "Обязательно напиши 2–5 предложений: отреагируй на последнее сообщение или текущую сцену, добавь собственную реплику или действие. " +
+              "Не пиши за других участников. Не возвращай NONE и не оставляй ответ пустым."
+          },
+        ],
+        temperature: 0.75,
+        max_tokens: 450,
+      });
+      answer = retry.choices[0]?.message?.content?.trim() || "";
+    } catch (error) {
+      logSafeError("First-stage character response retry failed", error);
+    }
+  }
+
+  if (!answer || (phase === "first" && /^NONE$/i.test(answer))) {
+    if (phase !== "first") return "NONE";
+    answer = `Я не хочу оставаться в стороне. Смотрю на происходящее и решаю вмешаться: «Давайте продолжим. Что будем делать дальше?»`;
+  }
 
   const recentOwnReplies = history
     .filter((message) => message.role !== "user" && String(message.character_id) === String(character.id))
@@ -1270,10 +1301,18 @@ ${memoryText}
         max_tokens: 450,
       });
       const revised = corrected.choices[0]?.message?.content?.trim();
-      if (revised && /^NONE$/i.test(revised)) return "NONE";
+      if (revised && /^NONE$/i.test(revised)) {
+        if (phase !== "first") return "NONE";
+        // Не допускаем, чтобы анти-повтор удалил единственный ответ первого этапа.
+      }
       if (revised && revised.length > 20) {
         const remainingIssues = findRepetitions(revised, repetitionReference);
-        answer = remainingIssues.length ? "NONE" : revised;
+        if (!remainingIssues.length) {
+          answer = revised;
+        } else if (phase !== "first") {
+          answer = "NONE";
+        }
+        // На первом этапе сохраняем исходный ответ, если коррекция снова не прошла проверку.
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
@@ -1725,6 +1764,16 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
+  if (firstRound.length === 0) {
+    console.warn("Story generation produced no visible character replies", {
+      storyId: story.id,
+      characterCount: story.characters.length,
+    });
+    await ctx.reply(
+      "В этот раз персонажи не сформировали текстовый ответ. Кнопки действий доступны, но сама сцена не была продолжена. Отправь последнее сообщение ещё раз."
+    );
+  }
+
   const visibleReplies = firstRound;
 for (const item of visibleReplies) {
   const name = item.character.name;
