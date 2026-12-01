@@ -8,6 +8,7 @@ import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, for
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
+import { requestAiHorde } from "./ai-horde.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -145,10 +146,16 @@ const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
+const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED === "true";
+const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
+const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
+  ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
+  : undefined;
 let yandexCooldownUntil = 0;
 let zaiCooldownUntil = 0;
 let cloudflareCooldownUntil = 0;
 let gigachatCooldownUntil = 0;
+let aiHordeCooldownUntil = 0;
 let gigachatToken = null;
 let gigachatTokenExpiresAt = 0;
 
@@ -317,12 +324,48 @@ const groq = {
     completions: {
       create: async (params) => {
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages) };
+        let aiHordeError = null;
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
+        // Optional first-choice open roleplay model pool. Disabled unless explicitly enabled.
+        if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
+          aiHordeError = new Error("AI Horde cooldown is active");
+          aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
+          console.log("AI Horde skipped during cooldown", { retryAfterMs: aiHordeError.retryAfterMs });
+        } else if (AI_HORDE_CHAT_ENABLED) {
+          try {
+            console.log("Trying AI Horde open-model pool...");
+            const result = await requestAiHorde({
+              ...params,
+              messages: limitProviderMessages(params.messages, 12_000),
+              max_tokens: Math.min(Number(params.max_tokens) || 1024, 1024),
+            }, {
+              apiKey: AI_HORDE_CHAT_API_KEY,
+              models: AI_HORDE_MODELS,
+            });
+            aiHordeCooldownUntil = 0;
+            console.log("AI Horde response received", {
+              model: result.model,
+              workerId: result.x_horde?.worker_id,
+            });
+            return result;
+          } catch (error) {
+            aiHordeError = error;
+            if ([429, 503].includes(Number(error?.status))) {
+              aiHordeCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
+            } else if (Number(error?.status) === 403 || Number(error?.status) === 400) {
+              aiHordeCooldownUntil = Date.now() + 5 * 60_000;
+              error.retryAfterMs = 5 * 60_000;
+            }
+            logSafeError("AI Horde failed", error);
+          }
+        }
+
         // Primary provider: SenseNova (previously confirmed successful in production).
         if (SENSENOVA_API_KEY) {
           try {
@@ -655,6 +698,7 @@ const groq = {
         };
         throw new Error(
           "All AI providers failed. " +
+          `AI Horde: ${providerState(aiHordeError)}; ` +
           `Groq: ${providerState(groqError)}; ` +
           `Cloudflare: ${providerState(cloudflareError)}; ` +
           `Z.AI: ${providerState(zaiError)}; ` +
@@ -701,7 +745,8 @@ if (
     !ZAI_API_KEY &&
     !SENSENOVA_API_KEY &&
     !(YANDEX_API_KEY && YANDEX_FOLDER_ID) &&
-    !GIGACHAT_AUTH_KEY) ||
+    !GIGACHAT_AUTH_KEY &&
+    !AI_HORDE_CHAT_ENABLED) ||
   !process.env.TELEGRAM_BOT_TOKEN
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
