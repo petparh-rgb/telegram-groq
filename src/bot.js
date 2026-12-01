@@ -290,7 +290,8 @@ const phone = createPhoneSystem({
     if (!rows.length) return null;
     const characters = await getStoryCharacters(storyId);
     if (!characters.length) return null;
-    const story = { ...rows[0], characters };
+    const summary = await getStorySummary(storyId);
+    const story = { ...rows[0], characters, summary: summary.summary || "" };
     if (chatId !== undefined) activeStories.set(chatId, story);
     return story;
   },
@@ -487,7 +488,8 @@ async function getLatestStory(chatId) {
 
   if (!characters.length) return null;
 
-  const result = { ...story, characters };
+  const summary = await getStorySummary(story.id);
+  const result = { ...story, characters, summary: summary.summary || "" };
   activeStories.set(chatId, result);
 
   return result;
@@ -744,7 +746,7 @@ const maxRelationshipText = maxRelation
 Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
 Отношения: ${maxRelation.relationship || "не определены"}.
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
-  : "Отношения с Максом пока не определены.";
+  : `Отношения с ${playerName} пока не определены.`;
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
@@ -797,7 +799,7 @@ ${storySummary || "История только началась."}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
 
 УЧАСТНИКИ:
-- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : "Пользователь — ${playerName}, самостоятельный участник истории."}
+- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : `Пользователь — ${playerName}, самостоятельный участник истории.`}
 - ${playerName} — реальный участник событий, а не персонаж под управлением ИИ.
 - Персонажи могут обращаться к нему по имени, взаимодействовать с ним и учитывать его внешность, характер и биографию из профиля.
 - Не придумывай факты о ${playerName} и не приписывай ему действия, мысли, чувства или реплики.
@@ -834,9 +836,9 @@ ${roster}
 - Периодически создавай новые события и сюжетные ситуации.
 - Самостоятельно взаимодействуй с другими персонажами.
 - Проявляй собственные желания, эмоции, симпатии и несогласие.
-- Не соглашайся автоматически со всем, что говорит Макс.
+- Не соглашайся автоматически со всем, что говорит ${playerName}.
 - Не пытайся инициировать событие в каждом сообщении: действуй естественно.
-- Никогда не управляй действиями Макса и не говори за него.
+- Никогда не управляй действиями ${playerName} и не говори за него.
 СТРАСТЬ И ЭРОТИЧЕСКОЕ ОБЩЕНИЕ:
 
 - Уровень страстности: 8 из 10.
@@ -983,7 +985,7 @@ ${memoryText}
       (c) => String(c.id) === String(m.character_id)
     );
 
-    const speakerName = speaker?.name || "Неизвестный персонаж";
+    const speakerName = speaker ? `${speaker.name} [ID: ${speaker.id}]` : `Неопознанный персонаж [ID: ${m.character_id ?? "нет"}]`;
     const isCurrentCharacter =
       String(m.character_id) === String(character.id);
 
@@ -1059,7 +1061,12 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return;
 
-  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  const newMessageCount = Math.max(1, messageCount - Number(previous.last_message_count || 0));
+  const transcript = formatStoryTranscript(
+    await getMessages(story.id, Math.min(newMessageCount, 200)),
+    story.characters,
+    "ПОЛЬЗОВАТЕЛЬ"
+  );
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1142,7 +1149,7 @@ async function updateStorySummary(story) {
 
   const summary = result.choices[0]?.message?.content?.trim();
 
-  if (!summary) return;
+  if (!summary) return null;
 
   const data = {
     story_id: story.id,
@@ -1161,6 +1168,8 @@ async function updateStorySummary(story) {
   } else {
     await insert("story_summaries", data);
   }
+
+  return summary;
 }
 async function updateRelationshipDynamics(story, userText, replies) {
   try {
@@ -1389,6 +1398,7 @@ async function processStoryMessage(ctx, story, text) {
     await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
+  story.summary = storySummary || "";
   const userProfile = await getUserProfile(ctx.from.id);
   const playerName = userProfile.name || "Макс";
   userProfile.name = playerName;
@@ -1523,7 +1533,8 @@ for (const item of visibleReplies) {
         }
       }
 
-      await updateStorySummary(story);
+      const latestSummary = await updateStorySummary(story);
+      if (latestSummary) story.summary = latestSummary;
     }
   } catch (error) {
     logSafeError("Memory and summary update error", error);
@@ -2212,9 +2223,11 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       return;
     }
 
+    const summary = await getStorySummary(storyId);
     const story = {
       ...rows[0],
       characters,
+      summary: summary.summary || "",
     };
 
     activeStories.set(ctx.chat.id, story);
