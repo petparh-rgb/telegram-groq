@@ -397,7 +397,7 @@ async function generateCharacterPortrait(character) {
 }
 
 export async function ensureCharacterPortrait(character) {
-  const avatarVersion = "fullbody-v3";
+  const avatarVersion = "fullbody-v4";
   if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
     return { url: character.portrait_url, buffer: null };
   }
@@ -409,7 +409,7 @@ export async function ensureCharacterPortrait(character) {
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
   const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}-fullbody-v3.png`;
+  const path = `${character.id}-${avatarVersion}.png`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
