@@ -274,7 +274,31 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const selectedCharacters = new Map();
+
 const avatarJobs = new Set();
+
+function refreshActiveStoryPortraits(ctx, characters) {
+  for (const character of characters || []) {
+    const characterId = String(character.id);
+    if (character.portrait_url?.includes("-fullbody-v4.png") || avatarJobs.has(characterId)) {
+      continue;
+    }
+
+    avatarJobs.add(characterId);
+    ensureCharacterPortrait(character)
+      .then(async ({ url }) => {
+        if (!url) return;
+        character.portrait_url = url;
+        await ctx.replyWithPhoto(url, {
+          caption: `Обновлённый полноразмерный аватар: ${character.name}`,
+        });
+      })
+      .catch((error) => {
+        logSafeError("Active story portrait refresh failed", error);
+      })
+      .finally(() => avatarJobs.delete(characterId));
+  }
+}
 const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
@@ -1628,6 +1652,9 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
+  // Refresh legacy face-only avatars in the background without interrupting the story response.
+  refreshActiveStoryPortraits(ctx, story.characters);
+
   const visibleReplies = firstRound;
 for (const item of visibleReplies) {
   const name = item.character.name;
