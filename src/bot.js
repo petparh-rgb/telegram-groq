@@ -4,7 +4,6 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
-import { ensureCharacterPortrait } from "./image-generator.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
@@ -275,35 +274,6 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 
 const selectedCharacters = new Map();
 
-const avatarJobs = new Set();
-
-function refreshActiveStoryPortraits(ctx, characters) {
-  for (const character of characters || []) {
-    const characterId = String(character.id);
-    if (character.portrait_url?.includes("-fullbody-v5.png") || avatarJobs.has(characterId)) {
-      continue;
-    }
-
-    avatarJobs.add(characterId);
-    ensureCharacterPortrait(character)
-      .then(async ({ url }) => {
-        if (!url) return;
-        character.portrait_url = url;
-        await ctx.replyWithPhoto(url, {
-          caption: `Обновлённый полноразмерный аватар: ${character.name}`,
-        });
-      })
-      .catch(async (error) => {
-        logSafeError("Active story portrait refresh failed", error);
-        try {
-          await ctx.reply(`Не удалось обновить аватар персонажа ${character.name}. Попробую снова при следующем ходе истории.`);
-        } catch (replyError) {
-          logSafeError("Avatar refresh error notification failed", replyError);
-        }
-      })
-      .finally(() => avatarJobs.delete(characterId));
-  }
-}
 const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
@@ -896,7 +866,9 @@ const maxRelationshipText = maxRelation
   });
   const allCharacters = Array.from(
     new Map(
-      [...story.characters, ...libraryCharacters].map((c) => [String(c.id), c])
+      [...story.characters, ...libraryCharacters]
+        .filter((c) => String(c.name || "").trim().toLocaleLowerCase() !== String(playerName || "").trim().toLocaleLowerCase())
+        .map((c) => [String(c.id), c])
     ).values()
   );
    const activeRoster = story.characters.map((c) =>
@@ -942,10 +914,12 @@ ${storySummary || "История только началась."}
 
 УЧАСТНИКИ:
 - ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : `Пользователь — ${playerName}, самостоятельный участник истории.`}
-- ${playerName} — реальный участник событий, а не персонаж под управлением ИИ.
-- Персонажи могут обращаться к нему по имени, взаимодействовать с ним и учитывать его внешность, характер и биографию из профиля.
-- Не придумывай факты о ${playerName} и не приписывай ему действия, мысли, чувства или реплики.
-- Никогда не пиши диалоги за ${playerName} и не принимай решения вместо него.
+- ${playerName} — ЕДИНСТВЕННЫЙ пользователь-человек в этой истории. Он НЕ персонаж ИИ и НЕ входит в roster персонажей.
+- Не генерируй реплики, внутренние мысли, монологи или действия от имени ${playerName}.
+- Не используй формат "${playerName}:" и не вставляй прямую речь пользователя в свой ответ.
+- Не продолжай и не дописывай фразы пользователя. Его сообщения в истории — только входящие реплики пользователя.
+- Ты можешь обратиться к пользователю напрямую, но говори только от лица ${character.name}.
+- Если нужно упомянуть действия пользователя, ссылайся только на уже явно описанные им действия; не сочиняй новые.
 
 ПРОФИЛЬ ${playerName.toUpperCase()}:
 ${userProfileText}
@@ -1599,9 +1573,6 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
-  // Start portrait regeneration before generating the next story replies.
-  refreshActiveStoryPortraits(ctx, story.characters);
-
   await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
@@ -1648,13 +1619,22 @@ async function processStoryMessage(ctx, story, text) {
         .map((other) => other.name),
     ].filter(Boolean);
     for (const speakerName of foreignSpeakers) {
+      // Remove any explicitly labelled foreign-speaker line, even when the
+      // model accidentally places it after prose on the same line.
       const label = new RegExp(
         "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\\s*:\\s*(?:\\*\\*)?[\\s\\S]*$",
-        "iu"
+        "\\s*:\\s*(?:\\*\\*)?[^\\n]*",
+        "giu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
+    // A user is never allowed to speak through a character response.
+    const userLabel = new RegExp(
+      "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
+      "\\s*:\\s*(?:\\*\\*)?[^\\n]*",
+      "giu"
+    );
+    isolatedAnswer = isolatedAnswer.replace(userLabel, "");
     const ownLabel = new RegExp(
       "^\\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
       "\\s*:\\s*(?:\\*\\*)?",
@@ -2590,26 +2570,6 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
 
-    if (isSelected && !avatarJobs.has(String(character.id))) {
-      avatarJobs.add(String(character.id));
-      ctx.reply(`Создаю полноразмерный аватар персонажа ${character.name}...`)
-        .catch((error) => logSafeError("Avatar progress notification failed", error));
-
-      ensureCharacterPortrait(character)
-        .then(async ({ url }) => {
-          if (url) {
-            await ctx.replyWithPhoto(url, {
-              caption: `Полноразмерный аватар: ${character.name}`,
-            });
-          }
-        })
-        .catch((error) => {
-          logSafeError("Character avatar generation failed", error);
-          ctx.reply("Не удалось создать аватар персонажа. Попробуй выбрать его ещё раз.")
-            .catch((replyError) => logSafeError("Avatar error notification failed", replyError));
-        })
-        .finally(() => avatarJobs.delete(String(character.id)));
-    }
   } catch (error) {
     logSafeError("Character selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
