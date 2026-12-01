@@ -53,7 +53,9 @@ Run the regression tests with:
 pnpm test
 ```
 
-GitHub Actions runs the test suite for pull requests and pushes to `main`.
+GitHub Actions runs syntax checks and the test suite for pull requests and pushes to `main`.
+
+Latest PR validation: [GitHub Actions run 73](https://github.com/petparh-rgb/telegram-groq/actions/runs/46634705550) — dependency installation, JavaScript syntax checks, and all 25 regression tests passed. This is automated validation; live Telegram/Railway behavior still requires a deployment test.
 
 ## Supabase database migration
 
@@ -81,5 +83,5 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 - The current Telegram integration uses long polling. Run only one active Railway replica per bot token; Telegram long polling does not support multiple concurrent pollers. The database lock protects state during restarts/failover and is ready for a future webhook-based multi-replica deployment.
 - The selected active story is persisted in Supabase and refreshed across replicas. In-progress multi-step setup flows (for example, creating a character or story) are still held in process memory and restart from the beginning if the service restarts.
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.
-- Completed phone calls are written into the linked story chronology. The caller and called character retain the full transcript as private knowledge; other story participants know only that a call happened unless its contents are shared. During an active call, the user can invite another adult character into the current story. Characters may also propose inviting an absent character; the user confirms before that character is added to the active cast.
+- Completed phone calls are written into the linked story chronology. The user and called character retain the full transcript as private knowledge; other story participants know only that a call happened unless its contents are shared. During an active call, the user can invite another adult character into the current story. Characters may also propose inviting an absent character; the user confirms before that character is added to the active cast.
 - Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the public Supabase `character-portraits` storage bucket. Configure `AI_HORDE_API_KEY` and create that public storage bucket to enable avatar generation.
