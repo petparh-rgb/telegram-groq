@@ -273,7 +273,6 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const selectedCharacters = new Map();
-const pendingPortraitUploads = new Map();
 
 const activeStories = new Map();
 const storyQueues = new Map();
@@ -374,7 +373,7 @@ async function getUserProfile(userId) {
   return rows[0]?.profile || {};
 }
 
-async function db(table, params = {}, method = "GET", body = null) {
+async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
 
   for (const [key, value] of Object.entries(params)) {
@@ -388,7 +387,7 @@ async function db(table, params = {}, method = "GET", body = null) {
       apikey: SUPABASE_KEY,
       Authorization: `Bearer ${SUPABASE_KEY}`,
       "Content-Type": "application/json",
-      Prefer: "return=representation",
+      Prefer: prefer,
     },
     body: body !== null ? JSON.stringify(body) : undefined,
   });
@@ -399,6 +398,31 @@ async function db(table, params = {}, method = "GET", body = null) {
 
   const result = await response.text();
   return result ? JSON.parse(result) : [];
+}
+
+async function setPendingPortraitUpload(chatId, { characterId, mode }) {
+  await db(
+    "bot_pending_portrait_uploads",
+    { on_conflict: "chat_id" },
+    "POST",
+    { chat_id: String(chatId), character_id: String(characterId), mode },
+    "resolution=merge-duplicates,return=representation"
+  );
+}
+
+async function getPendingPortraitUpload(chatId) {
+  const rows = await db("bot_pending_portrait_uploads", {
+    chat_id: `eq.${String(chatId)}`,
+    select: "character_id,mode",
+    limit: "1",
+  });
+  return rows[0] || null;
+}
+
+async function clearPendingPortraitUpload(chatId) {
+  await db("bot_pending_portrait_uploads", {
+    chat_id: `eq.${String(chatId)}`,
+  }, "DELETE");
 }
 
 async function insert(table, data) {
@@ -2709,7 +2733,7 @@ bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Персонаж не найден или не подтверждён возраст 18+." });
     return;
   }
-  pendingPortraitUploads.set(ctx.chat.id, { characterId, mode });
+  await setPendingPortraitUpload(ctx.chat.id, { characterId, mode });
   await ctx.answerCallbackQuery();
   await ctx.reply(
     `Отправь фотографию для персонажа «${character.name}» (${mode === "adult" ? "18+" : "обычная"}). Она заменит только выбранный вариант аватарки. Для отмены отправь /cancel.`
@@ -2717,13 +2741,12 @@ bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
 });
 
 bot.on("message:photo", async (ctx, next) => {
-  const pending = pendingPortraitUploads.get(ctx.chat.id);
-  if (!pending) return next();
-
   try {
+    const pending = await getPendingPortraitUpload(ctx.chat.id);
+    if (!pending) return next();
     const character = await getCharacter(pending.characterId);
     if (!character || (pending.mode === "adult" && !isAdult(character))) {
-      pendingPortraitUploads.delete(ctx.chat.id);
+      await clearPendingPortraitUpload(ctx.chat.id);
       await ctx.reply("Персонаж не найден или не подтверждён возраст 18+. Начни заново через /setportrait.");
       return;
     }
@@ -2762,7 +2785,7 @@ bot.on("message:photo", async (ctx, next) => {
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
     const field = pending.mode === "adult" ? "portrait_18_url" : "portrait_url";
     await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
-    pendingPortraitUploads.delete(ctx.chat.id);
+    await clearPendingPortraitUpload(ctx.chat.id);
     await ctx.reply(`Аватарка «${character.name}» (${pending.mode === "adult" ? "18+" : "обычная"}) сохранена. В соответствующем режиме истории бот будет использовать её автоматически.`);
   } catch (error) {
     logSafeError("Portrait upload failed", error);
@@ -2776,7 +2799,7 @@ bot.on("message:text", async (ctx) => {
   const chatId = ctx.chat.id;
   const text = ctx.message.text.trim();
   if (text === "/cancel" || text.startsWith("/cancel@")) {
-    pendingPortraitUploads.delete(chatId);
+    await clearPendingPortraitUpload(chatId);
     wizards.delete(chatId);
     await ctx.reply("Текущее действие отменено.");
     return;
