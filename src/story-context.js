@@ -166,3 +166,83 @@ export function isSilenceMetaComment(value) {
   if (!text || text.split(/\s+/).length > 65) return false;
   return SILENCE_META_PATTERNS.some((pattern) => pattern.test(text));
 }
+
+
+export function limitProviderMessages(messages, maxChars = 18_000) {
+  if (!Array.isArray(messages)) return messages;
+
+  const systemMessages = messages.filter((message) =>
+    message && ["system", "developer"].includes(message.role)
+  );
+  const conversation = messages.filter((message) =>
+    message && !["system", "developer"].includes(message.role)
+  );
+
+  const clip = (value, limit) => {
+    const content = typeof value === "string" ? value : JSON.stringify(value ?? "");
+    if (content.length <= limit) return content;
+    if (limit <= 80) return content.slice(-limit);
+    const headLength = Math.floor((limit - 40) * 0.7);
+    const tailLength = limit - 40 - headLength;
+    return content.slice(0, headLength)
+      + "\n...[часть контекста сокращена]...\n"
+      + content.slice(-tailLength);
+  };
+
+  // System prompts can be large, but must never consume the entire budget.
+  // Reserve room for the newest user instruction and recent dialogue.
+  let systemRemaining = Math.min(9_000, Math.floor(maxChars * 0.5));
+  const keptSystem = [];
+  for (const message of systemMessages) {
+    if (systemRemaining <= 0) break;
+    const original = typeof message.content === "string"
+      ? message.content
+      : JSON.stringify(message.content ?? "");
+    const content = clip(original, Math.min(original.length, systemRemaining));
+    if (content) {
+      keptSystem.push({ ...message, content });
+      systemRemaining -= content.length;
+    }
+  }
+
+  let remaining = Math.max(0, maxChars - keptSystem.reduce(
+    (sum, message) => sum + String(message.content || "").length, 0
+  ));
+  const keptConversation = [];
+
+  // Always preserve the final message: it normally contains the actual
+  // instruction for this character's current turn.
+  if (conversation.length && remaining > 0) {
+    const latest = conversation[conversation.length - 1];
+    const original = typeof latest.content === "string"
+      ? latest.content
+      : JSON.stringify(latest.content ?? "");
+    const budget = Math.min(original.length, remaining, 6_000);
+    keptConversation.unshift({
+      ...latest,
+      content: clip(original, budget),
+    });
+    remaining -= budget;
+  }
+
+  // Fill the remaining space with the newest prior messages, preserving order.
+  for (let index = conversation.length - 2; index >= 0 && remaining > 0; index -= 1) {
+    const message = conversation[index];
+    const original = typeof message.content === "string"
+      ? message.content
+      : JSON.stringify(message.content ?? "");
+    if (original.length <= remaining) {
+      keptConversation.unshift(message);
+      remaining -= original.length;
+    } else {
+      keptConversation.unshift({
+        ...message,
+        content: clip(original, remaining),
+      });
+      remaining = 0;
+      break;
+    }
+  }
+
+  return [...keptSystem, ...keptConversation];
+}
