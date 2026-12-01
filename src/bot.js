@@ -2201,7 +2201,6 @@ bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
 bot.on("message:text", async (ctx) => {
   const chatId = ctx.chat.id;
   const text = ctx.message.text.trim();
-console.log("TELEGRAM MESSAGE RECEIVED:", text);
  if (text === "/attraction" || text.startsWith("/attraction@")) {
   const characters = await db("characters", {
     select: "id,name",
