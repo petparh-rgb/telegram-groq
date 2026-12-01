@@ -76,7 +76,9 @@ Before deploying a revision that uses distributed chat locking, apply the SQL mi
 3. Copy the complete SQL into a new SQL Editor query and run it.
 4. Confirm that the `bot_chat_locks` and `bot_chat_state` tables and the four RPC functions were created.
 
-The migration creates lease-based per-chat locks and persists the selected story ID across bot replicas. The functions are executable only by `service_role`; the application must use its server-side `SUPABASE_SECRET_KEY`. Do not deploy the application revision before the migration succeeds.
+The migration creates lease-based per-chat locks and persists the selected story ID across bot replicas. The functions are executable only by `service_role`; the application must use its server-side `SUPABASE_SECRET_KEY`.
+
+For cross-story character memory, also apply `supabase/migrations/20261202020000_character_long_term_memories.sql` in the SQL Editor. It creates the character-specific memory table and index, enables row-level security, and grants access only to `service_role`. Confirm that `public.character_long_term_memories` exists before deploying the roleplay/memory revision. The migration is safe to run when the table already exists.
 
 ## Railway deployment
 
