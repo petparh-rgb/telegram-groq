@@ -15,7 +15,9 @@ function safeErrorMessage(error) {
     .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
     .replace(/bot\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
     .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
-    .slice(0, 300);
+    .replace(/Api-Key\s+[^\s"'<>]+/gi, "Api-Key [REDACTED]")
+    .replace(/Basic\s+[^\s"'<>]+/gi, "Basic [REDACTED]")
+    .slice(0, 1800);
 }
 
 function logSafeError(label, error) {
@@ -30,11 +32,15 @@ function logSafeError(label, error) {
     : undefined;
   const message = safeErrorMessage(error) || undefined;
   const retryAfter = error?.retryAfterMs;
+  const requestId = ["x-request-id", "x-yandex-request-id", "x-cloud-trace-context", "request-id"]
+    .map((header) => getHeader(error?.headers, header))
+    .find((value) => typeof value === "string" && value.length > 0);
   console.error(label, {
     name,
     status,
     code,
     ...(message ? { message } : {}),
+    ...(requestId ? { requestId: requestId.slice(0, 200) } : {}),
     ...(Number.isFinite(retryAfter) ? { retryAfterMs: retryAfter } : {}),
   });
 }
@@ -72,7 +78,9 @@ function makeProviderHttpError(provider, response, bodyText = "") {
   const detail = bodyText
     .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
     .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
-    .slice(0, 220);
+    .replace(/Api-Key\s+[^\s"'<>]+/gi, "Api-Key [REDACTED]")
+    .replace(/Basic\s+[^\s"'<>]+/gi, "Basic [REDACTED]")
+    .slice(0, 1600);
   const error = new Error(
     `${provider} request failed (${response.status})${detail ? `: ${detail}` : ""}`
   );
