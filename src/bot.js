@@ -3015,10 +3015,15 @@ bot.command("hangup", async (ctx) => {
 
 bot.callbackQuery("finish_story", async (ctx) => {
   await waitForStoryQueue(ctx.chat.id);
-  const activeStoryId = await getStoredActiveStoryId(ctx.chat.id);
-  const storyToArchive = activeStoryId
-    ? await loadStoryForChat(ctx.chat.id, activeStoryId)
-    : activeStories.get(ctx.chat.id);
+  let storyToArchive = activeStories.get(ctx.chat.id) || null;
+  try {
+    const activeStoryId = await getStoredActiveStoryId(ctx.chat.id);
+    if (activeStoryId) {
+      storyToArchive = await loadStoryForChat(ctx.chat.id, activeStoryId) || storyToArchive;
+    }
+  } catch (error) {
+    logSafeError("Could not refresh story before archiving memories", error);
+  }
   if (storyToArchive) {
     await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
     for (const character of storyToArchive.characters || []) {
