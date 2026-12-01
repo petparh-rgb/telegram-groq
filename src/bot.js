@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, isSilenceMetaComment } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
@@ -267,56 +267,29 @@ function normalizeZaiMessages(messages) {
 }
 const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
 
-function limitProviderMessages(messages) {
-  if (!Array.isArray(messages)) return messages;
-  const systemMessages = messages.filter((message) =>
-    message && ["system", "developer"].includes(message.role)
-  );
-  const conversation = messages.filter((message) =>
-    message && !["system", "developer"].includes(message.role)
-  );
-  const systemChars = systemMessages.reduce((sum, message) =>
-    sum + (typeof message.content === "string" ? message.content.length : JSON.stringify(message.content ?? "").length), 0
-  );
-  let remaining = Math.max(0, MAX_PROVIDER_CONTEXT_CHARS - systemChars);
-  const kept = [];
-  for (let index = conversation.length - 1; index >= 0; index -= 1) {
-    const message = conversation[index];
-    const content = typeof message.content === "string"
-      ? message.content
-      : JSON.stringify(message.content ?? "");
-    if (content.length <= remaining) {
-      kept.unshift(message);
-      remaining -= content.length;
-      continue;
-    }
-    if (remaining > 0 && index === conversation.length - 1 && typeof message.content === "string") {
-      kept.unshift({ ...message, content: message.content.slice(-remaining) });
-      remaining = 0;
-    }
-    break;
-  }
-  const result = [...systemMessages, ...kept];
-  if (result.length < messages.length) {
+function limitProviderMessagesWithDiagnostics(messages) {
+  const limited = limitProviderMessages(messages, MAX_PROVIDER_CONTEXT_CHARS);
+  if (!Array.isArray(messages) || !Array.isArray(limited)) return limited;
+  if (limited.length < messages.length || limited.some((message, index) => message !== messages[index])) {
+    const chars = (items) => items.reduce((sum, message) =>
+      sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
+    );
     console.log("AI context compacted", {
       originalMessages: messages.length,
-      sentMessages: result.length,
-      originalChars: messages.reduce((sum, message) =>
-        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
-      ),
-      sentChars: result.reduce((sum, message) =>
-        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
-      ),
+      sentMessages: limited.length,
+      originalChars: chars(messages),
+      sentChars: chars(limited),
+      preservedLatestInstruction: Boolean(limited.length && limited[limited.length - 1]?.role === "user"),
     });
   }
-  return result;
+  return limited;
 }
 
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
-        params = { ...params, messages: limitProviderMessages(params.messages) };
+        params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages) };
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
