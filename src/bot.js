@@ -3159,7 +3159,37 @@ bot.catch((error) => {
 process.once("SIGINT", () => bot.stop());
 process.once("SIGTERM", () => bot.stop());
 
+function safePollingErrorValue(value) {
+  if (typeof value !== "string") return undefined;
+  return value
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+    .replace(/https?:\/\/api\.telegram\.org\/bot[^\s"'<>]+/g, "[REDACTED_TELEGRAM_API_URL]")
+    .slice(0, 600);
+}
+
+function logPollingError(error) {
+  const details = [];
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    details.push({
+      name: typeof current.name === "string" ? current.name : "Error",
+      message: safePollingErrorValue(current.message),
+      code: typeof current.code === "string" ? current.code : undefined,
+      errno: typeof current.errno === "string" ? current.errno : undefined,
+      syscall: typeof current.syscall === "string" ? current.syscall : undefined,
+      address: typeof current.address === "string" ? current.address : undefined,
+      port: Number.isInteger(current.port) ? current.port : undefined,
+    });
+    current = current.cause;
+  }
+
+  console.error("Telegram polling failed", {
+    errorChain: details,
+    stack: safePollingErrorValue(error?.stack),
+  });
+}
+
 bot.start().catch((error) => {
-  logSafeError("Telegram polling failed", error);
+  logPollingError(error);
   process.exitCode = 1;
 });
