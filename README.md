@@ -23,13 +23,16 @@ Set these in Railway or your local environment. Never commit real values to Git.
 | `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI token. |
 | `ZAI_API_KEY` | Optional | Z.AI fallback provider. |
 | `SENSENOVA_API_KEY` | Optional | SenseNova fallback provider. |
-| `GEMINI_API_KEY` | Optional | Google Gemini API key; uses `gemini-2.5-flash` by default. |
-| `GEMINI_MODEL` | Optional | Overrides the Gemini model. |
-| `NVIDIA_API_KEY` | Optional | NVIDIA NIM API key for hosted endpoints. |
-| `NVIDIA_MODEL` | Optional | Overrides the NVIDIA model; default is `nvidia/nemotron-3.5-lightning-30b-a3b`. |
+| `YANDEX_API_KEY` | Optional | Yandex AI Studio service-account API key. |
+| `YANDEX_FOLDER_ID` | Required with `YANDEX_API_KEY` | Yandex Cloud folder ID; default model is `yandexgpt-5.1`. |
+| `YANDEX_MODEL` | Optional | Overrides the Yandex model name. |
+| `GIGACHAT_AUTH_KEY` | Optional | GigaChat project authorization key (Basic credentials, not the short-lived access token). |
+| `GIGACHAT_MODEL` | Optional | GigaChat model; defaults to `GigaChat-3-Ultra` for personal freemium access. |
+| `GIGACHAT_SCOPE` | Optional | OAuth scope; defaults to `GIGACHAT_API_PERS`. |
+| `GIGACHAT_CA_CERT` | Optional | PEM certificate for GigaChat OAuth TLS, if the Railway runtime does not trust the provider certificate by default. Preserve PEM newlines or use `\\n`. |
 | `AI_HORDE_API_KEY` | Required for character avatars | AI Horde image-generation API key. |
 
-The AI provider order is Groq, Cloudflare, Z.AI, SenseNova, Gemini, then NVIDIA NIM. Configure only providers you intend to use. Provider quotas, model availability, and eligibility are controlled by those services. Gemini free-tier limits vary by model and account; on the free tier, Google may use submitted content to improve its products. NVIDIA hosted free endpoints are intended for prototyping, development, and testing, not production use. Check the provider terms before enabling them for real users.
+The AI provider order is Groq, Cloudflare, Z.AI, SenseNova, Yandex AI Studio, then GigaChat. Configure only providers you intend to use. Yandex AI Studio requires both a service-account API key and a folder ID; usage is subject to the account billing plan and model quotas. GigaChat obtains and caches a short-lived OAuth access token automatically. GigaChat personal freemium access is limited to personal, non-commercial use; do not enable it for a public or commercial bot. GigaChat may require the provider root CA certificate to be configured in `GIGACHAT_CA_CERT`; TLS verification is never disabled by the application.
 
 ## Access control
 
