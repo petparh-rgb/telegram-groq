@@ -6,6 +6,7 @@ function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
   calls = [],
   story = { id: "story-1", title: "Тест", scene: "Кафе" },
+  providerFails = false,
 } = {}) {
   const tables = {
     calls: calls.map((row) => ({ ...row })),
@@ -58,9 +59,12 @@ function makeHarness({
   const groq = {
     chat: {
       completions: {
-        create: async () => ({
-          choices: [{ message: { content: "Привет, я тебя слышу." } }],
-        }),
+        create: async () => {
+          if (providerFails) throw new Error("provider unavailable");
+          return {
+            choices: [{ message: { content: "Привет, я тебя слышу." } }],
+          };
+        },
       },
     },
   };
@@ -159,4 +163,17 @@ test("rejects underage and malformed ages for phone calls", async () => {
     assert.equal(tables.calls.length, 0, `age ${JSON.stringify(age)} must be rejected`);
     assert.match(ctx.replies[0].message, /не найден|не подходит/i);
   }
+});
+
+test("keeps a call active and returns a fallback when AI providers fail", async () => {
+  const { phone, tables, ctx } = makeHarness({ providerFails: true });
+
+  await phone.startCall(ctx, "char-1");
+
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+  assert.ok(tables.call_messages.some((message) =>
+    message.content.includes("Связь немного прерывается")
+  ));
+  assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Звонок начат/);
 });
