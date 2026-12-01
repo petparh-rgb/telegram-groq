@@ -147,7 +147,7 @@ async function requestGemini(params) {
     .filter((message) => message.role === "system")
     .map((message) => message.content)
     .filter((content) => typeof content === "string" && content.trim())
-    .join("\\n\\n");
+    .join("\n\n");
   const contents = params.messages
     .filter((message) => message.role !== "system")
     .map((message) => ({
