@@ -286,8 +286,6 @@ const phone = createPhoneSystem({
   getActiveStory: async (chatId) => {
     const storedStoryId = await getStoredActiveStoryId(chatId);
     if (!storedStoryId) return activeStories.get(chatId) || null;
-    const cached = activeStories.get(chatId);
-    if (cached && String(cached.id) === String(storedStoryId)) return cached;
     const story = await loadStoryForChat(chatId, storedStoryId);
     if (story) activeStories.set(chatId, story);
     return story;
