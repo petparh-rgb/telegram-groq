@@ -25,7 +25,7 @@ export function createPhoneSystem({
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type",
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at",
       order: "started_at.desc",
       limit: "1",
     };
@@ -35,6 +35,22 @@ export function createPhoneSystem({
     const rows = await db("calls", params);
     const row = rows[0];
     if (!row) return null;
+
+    const startedAt = Date.parse(row.started_at || "");
+    const ageMs = Number.isFinite(startedAt)
+      ? Date.now() - startedAt
+      : Number.POSITIVE_INFINITY;
+    const maxAgeMs = status === "ringing"
+      ? 2 * 60 * 1000
+      : 24 * 60 * 60 * 1000;
+
+    if (ageMs > maxAgeMs || ageMs < 0) {
+      await db("calls", { id: `eq.${row.id}` }, "PATCH", {
+        status: status === "ringing" ? "missed" : "completed",
+        ended_at: new Date().toISOString(),
+      });
+      return null;
+    }
 
     const characterId = row.call_type === "incoming"
       ? row.caller_id
