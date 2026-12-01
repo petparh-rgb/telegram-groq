@@ -1877,7 +1877,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     : "История только началась.";
   const otherReplies = sameTurnReplies
     .map((item) => `${item.character.name}: ${item.answer}`)
-    .join("\\n") || "В этом ходу другие персонажи ещё не ответили.";
+    .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
@@ -2354,7 +2354,7 @@ async function processStoryMessage(ctx, story, text) {
           playerName,
           ctx.from.id,
           sceneState,
-          attempt > 0
+          attempt > 0 || Boolean(story.adult_mode)
         );
       } catch (error) {
         logSafeError("Character turn generation failed", error);
