@@ -317,8 +317,9 @@ function portraitPrompt(character) {
     : "Gender: not specified. Depict a natural adult person without guessing additional identity details.";
 
   return `
-Create a photorealistic full-length character avatar for a fictional adult character.
+Create a photorealistic FULL-BODY, head-to-toe character portrait for a fictional adult character.
 The character is exactly ${character.age} years old and must look clearly adult.
+COMPOSITION IS THE HIGHEST PRIORITY: use a vertical 2:3 portrait frame. Show one complete person standing, with the entire head, hair, neck, shoulders, torso, both arms, both hands, both legs, both knees and both feet with shoes fully visible at the same time. The person must occupy no more than 78 percent of the image height, leaving generous empty space above the head and below the feet. Camera is far enough away to show the entire body. This is a distant full-length fashion photograph, NOT a close-up.
 
 Character: ${character.name}
 ${genderDescription}
@@ -327,9 +328,8 @@ Appearance: ${character.appearance || ""}
 Personality: ${character.personality || ""}
 
 Show the entire person from the top of the head to the soles of both feet.
-The full body must fit inside the frame with visible head, torso, arms, legs,
-hands and feet. Leave a small amount of space above the head and below the feet.
-Do not crop, zoom in, cut off limbs or use a waist-up / chest-up composition.
+The person must be relatively small within the vertical frame (about 70–78% of frame height), with substantial clear background around the silhouette. Both shoes and the ground beneath them must be visible. Use a full-length camera shot from several metres away.
+ABSOLUTELY NO close-up, medium shot, cowboy shot, thigh-up, knee-up, waist-up, chest-up, cropped legs, cropped feet or portrait framing. Do not enlarge the face at the expense of showing the full body.
 One person only, standing in a natural relaxed pose, facing the camera at a
 slight angle. Clothing should suit the character's profession, appearance and
 personality, remain tasteful and fully covering, with a non-sexual presentation.
@@ -354,7 +354,7 @@ async function generateCharacterPortrait(character) {
       prompt: portraitPrompt(character),
       params: {
         width: 768,
-        height: 1024,
+        height: 1152,
         steps: 25,
         cfg_scale: 7,
         sampler_name: "k_euler",
@@ -397,7 +397,7 @@ async function generateCharacterPortrait(character) {
 }
 
 export async function ensureCharacterPortrait(character) {
-  const avatarVersion = "fullbody-v2";
+  const avatarVersion = "fullbody-v3";
   if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
     return { url: character.portrait_url, buffer: null };
   }
@@ -409,7 +409,7 @@ export async function ensureCharacterPortrait(character) {
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
   const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}-fullbody-v2.png`;
+  const path = `${character.id}-fullbody-v3.png`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
