@@ -113,10 +113,19 @@ security definer
 set search_path = pg_catalog, public
 as $$
 begin
-  delete from public.bot_chat_state where chat_id = p_chat_id;
+  if p_chat_id is null or length(p_chat_id) = 0 then
+    raise exception 'chat_id is required';
+  end if;
+
+  insert into public.bot_chat_state (chat_id, active_story_id, updated_at)
+  values (p_chat_id, null, now())
+  on conflict (chat_id) do update
+    set active_story_id = null,
+        updated_at = now();
+
   return true;
 end;
-$$;
+$;
 
 revoke all on function public.set_bot_active_story(text, text) from public, anon, authenticated;
 revoke all on function public.clear_bot_active_story(text) from public, anon, authenticated;
