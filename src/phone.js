@@ -215,7 +215,9 @@ const characters = uniqueCharacters;
     await ctx.reply(character.name + ": " + greeting);
   await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
   reply_markup: new InlineKeyboard()
-    .text("🔴 Завершить звонок", "phone_hangup"),
+    .text("🔴 Завершить звонок", "phone_hangup")
+    .row()
+    .text("👥 Пригласить в сюжет", "phone_invite_menu"),
 });
   }
 
@@ -331,7 +333,9 @@ const characters = uniqueCharacters;
     await ctx.reply(call.character.name + ": " + greeting);
         await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
       reply_markup: new InlineKeyboard()
-        .text("🔴 Завершить звонок", "phone_hangup"),
+        .text("🔴 Завершить звонок", "phone_hangup")
+        .row()
+        .text("👥 Пригласить в сюжет", "phone_invite_menu"),
     });
   }
 
