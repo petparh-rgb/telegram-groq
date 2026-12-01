@@ -3,6 +3,7 @@
 import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
+import { createChatLock } from "./chat-lock.js";
 import { ensureCharacterPortrait } from "./image-generator.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
 
@@ -275,7 +276,9 @@ const avatarJobs = new Set();
 const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
+const withChatLock = createChatLock({ db });
 const phone = createPhoneSystem({
+  withChatLock,
   bot,
   db,
   groq,
