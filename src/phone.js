@@ -8,6 +8,7 @@ export function createPhoneSystem({
   getCharacter,
   getActiveStory,
   getStory,
+  withChatLock,
 }) {
   const activeCalls = new Map();
   const ringingCalls = new Map();
@@ -15,7 +16,11 @@ export function createPhoneSystem({
 
   async function enqueueCall(chatId, task) {
     const previous = callQueues.get(chatId) || Promise.resolve();
-    const current = previous.catch(() => {}).then(task);
+    const current = previous.catch(() => {}).then(() =>
+      typeof withChatLock === "function"
+        ? withChatLock(chatId, task)
+        : task()
+    );
     callQueues.set(chatId, current);
     try {
       return await current;
