@@ -1031,7 +1031,7 @@ ${memoryText}
 - Не пытайся вместить в один ответ действия всех участников.
 
 Пиши только от лица ${character.name}.
-Оставь Максу возможность самостоятельно реагировать.
+Оставь пользователю возможность самостоятельно реагировать.
 `;
   const completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -1115,9 +1115,13 @@ async function updateStorySummary(story) {
     return;
   }
 
-  const messages = await getMessages(story.id, 30);
+  const newMessageCount = Math.max(
+    1,
+    messageCount - Number(previous.last_message_count || 0)
+  );
+  const messages = await getMessages(story.id, Math.min(newMessageCount, 200));
 
-  const transcript = formatStoryTranscript(messages, story.characters, "Макс");
+  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1287,14 +1291,14 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
       messages: [
         {
           role: "system",
-          content: `Ты анализируешь отношения каждого персонажа с Максом.
+          content: `Ты анализируешь отношения каждого персонажа с пользователем.
 Верни только JSON:
 {"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
 
 Оцени каждого персонажа отдельно.
 Изменения показателей от -5 до 5.
 0 означает отсутствие изменений.
-Учитывай поведение Макса и реакцию персонажа.
+Учитывай сообщение пользователя и реакцию персонажа.
 Не меняй показатели без сюжетной причины.
 Не путай доверие, симпатию, напряжение и сексуальное влечение.
 Не создавай сексуальное влечение без соответствующих предпосылок.
@@ -1305,7 +1309,7 @@ ID бери только из списка.
           role: "user",
           content: `Имя пользователя: ${playerName}
 Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
-Сообщение Макса: ${userText}
+Сообщение пользователя: ${userText}
 Персонажи и их ответы: ${JSON.stringify(characters)}`
         }
       ],
