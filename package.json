@@ -6,7 +6,8 @@
   "main": "src/bot.js",
   "scripts": {
     "dev": "nodemon src/bot.js",
-    "start": "node src/bot.js"
+    "start": "node src/bot.js",
+    "test": "node --test"
   },
   "author": "MichaelYuhe",
   "license": "MIT",
