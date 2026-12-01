@@ -7,6 +7,7 @@ import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, isSilenceMetaComment } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
+import httpsModule from "node:https";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -102,20 +103,28 @@ const ZAI_API_KEY = process.env.ZAI_API_KEY;
 const ZAI_MODEL = "glm-4.7-flash";
 const SENSENOVA_API_KEY = process.env.SENSENOVA_API_KEY;
 const SENSENOVA_MODEL = "sensenova-6.8-flash-lite";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-let geminiCooldownUntil = 0;
+const YANDEX_API_KEY = process.env.YANDEX_API_KEY;
+const YANDEX_FOLDER_ID = process.env.YANDEX_FOLDER_ID;
+const YANDEX_MODEL_NAME = process.env.YANDEX_MODEL || "yandexgpt-5.1";
+const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
+const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
+const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
+const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
+let yandexCooldownUntil = 0;
+let gigachatCooldownUntil = 0;
+let gigachatToken = null;
+let gigachatTokenExpiresAt = 0;
 
-const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
-const NVIDIA_MODEL = process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
-let nvidiaCooldownUntil = 0;
-
-async function requestOpenAICompatibleProvider({ provider, url, apiKey, model, params }) {
-  const response = await fetch(url, {
+async function requestYandex(params) {
+  const model = YANDEX_MODEL_NAME.startsWith("gpt://")
+    ? YANDEX_MODEL_NAME
+    : `gpt://${YANDEX_FOLDER_ID}/${YANDEX_MODEL_NAME}`;
+  const response = await fetch("https://ai.api.cloud.yandex.net/v1/chat/completions", {
     method: "POST",
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(45_000),
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Api-Key ${YANDEX_API_KEY}`,
+      "OpenAI-Project": YANDEX_FOLDER_ID,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -130,70 +139,101 @@ async function requestOpenAICompatibleProvider({ provider, url, apiKey, model, p
   try {
     data = JSON.parse(responseText);
   } catch {
-    throw makeProviderHttpError(provider, response, responseText || "Invalid JSON response");
+    throw makeProviderHttpError("Yandex AI Studio", response, responseText || "Invalid JSON response");
   }
   if (!response.ok || data.error) {
-    throw makeProviderHttpError(provider, response, JSON.stringify(data.error || data));
+    throw makeProviderHttpError("Yandex AI Studio", response, JSON.stringify(data.error || data));
   }
-  const content = data.choices?.[0]?.message?.content;
-  if (typeof content !== "string" || !content.trim()) {
-    throw new Error(`${provider} returned an empty response`);
+  if (typeof data.choices?.[0]?.message?.content !== "string"
+      || !data.choices[0].message.content.trim()) {
+    throw new Error("Yandex AI Studio returned an empty response");
   }
   return data;
 }
 
-async function requestGemini(params) {
-  const systemText = params.messages
-    .filter((message) => message.role === "system")
-    .map((message) => message.content)
-    .filter((content) => typeof content === "string" && content.trim())
-    .join("\n\n");
-  const contents = params.messages
-    .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(message.content ?? "") }],
-    }));
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
-    {
+function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const request = httpsModule.request(target, {
       method: "POST",
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        "x-goog-api-key": GEMINI_API_KEY,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-        contents,
-        generationConfig: {
-          temperature: params.temperature ?? 0.7,
-          maxOutputTokens: params.max_tokens,
-        },
-      }),
-    }
-  );
-  const responseText = await response.text();
-  let data;
-  try {
-    data = JSON.parse(responseText);
-  } catch {
-    throw makeProviderHttpError("Gemini", response, responseText || "Invalid JSON response");
+      headers: { Accept: "application/json", ...headers },
+      ...(GIGACHAT_CA_CERT ? { ca: GIGACHAT_CA_CERT } : {}),
+      timeout: timeoutMs,
+    }, (response) => {
+      let responseText = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { responseText += chunk; });
+      response.on("end", () => {
+        let data;
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          const error = new Error(`GigaChat returned invalid JSON (HTTP ${response.statusCode})`);
+          error.status = response.statusCode;
+          error.headers = response.headers;
+          return reject(error);
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300 || data.error) {
+          const error = new Error(`GigaChat request failed (HTTP ${response.statusCode}): ${JSON.stringify(data.error || data).slice(0, 200)}`);
+          error.status = response.statusCode;
+          error.headers = response.headers;
+          return reject(error);
+        }
+        resolve(data);
+      });
+    });
+    request.on("timeout", () => request.destroy(new Error("GigaChat request timed out")));
+    request.on("error", reject);
+    if (body !== undefined) request.write(body);
+    request.end();
+  });
+}
+
+async function getGigaChatAccessToken() {
+  if (gigachatToken && Date.now() < gigachatTokenExpiresAt - 60_000) {
+    return gigachatToken;
   }
-  if (!response.ok || data.error) {
-    throw makeProviderHttpError("Gemini", response, JSON.stringify(data.error || data));
+  const data = await requestHttpsJson("https://ngw.devices.sberbank.ru:9443/api/v2/oauth", {
+    headers: {
+      Authorization: `Basic ${GIGACHAT_AUTH_KEY}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+      RqUID: randomUUID(),
+    },
+    body: new URLSearchParams({ scope: GIGACHAT_SCOPE }).toString(),
+    timeoutMs: 20_000,
+  });
+  if (typeof data.access_token !== "string" || !data.access_token) {
+    throw new Error("GigaChat OAuth returned no access token");
   }
-  const content = data.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text || "")
-    .join("");
-  if (typeof content !== "string" || !content.trim()) {
-    throw new Error("Gemini returned an empty response");
+  gigachatToken = data.access_token;
+  const expiry = Number(data.expires_at);
+  gigachatTokenExpiresAt = Number.isFinite(expiry)
+    ? (expiry < 10_000_000_000 ? expiry * 1000 : expiry)
+    : Date.now() + 25 * 60_000;
+  return gigachatToken;
+}
+
+async function requestGigaChat(params) {
+  const accessToken = await getGigaChatAccessToken();
+  const data = await requestHttpsJson("https://api.giga.chat/v1/chat/completions", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: GIGACHAT_MODEL,
+      messages: params.messages,
+      temperature: params.temperature ?? 0.7,
+      max_tokens: params.max_tokens,
+      stream: false,
+    }),
+    timeoutMs: 45_000,
+  });
+  if (typeof data.choices?.[0]?.message?.content !== "string"
+      || !data.choices[0].message.content.trim()) {
+    throw new Error("GigaChat returned an empty response");
   }
-  return {
-    choices: [{ message: { content }, finish_reason: data.candidates?.[0]?.finishReason }],
-    usage: data.usageMetadata,
-    model: GEMINI_MODEL,
-  };
+  return data;
 }
 
 const groq = {
@@ -204,8 +244,8 @@ const groq = {
         let cloudflareError = null;
         let zaiError = null;
         let sensenovaError = null;
-        let geminiError = null;
-        let nvidiaError = null;
+        let yandexError = null;
+        let gigachatError = null;
         // Первый провайдер: Groq
         if (groqClient && Date.now() < groqCooldownUntil) {
           groqError = new Error("Groq rate-limit cooldown is active");
@@ -450,59 +490,53 @@ const groq = {
           }
         }
         
-        // Fifth provider: Google Gemini (free-tier model, subject to Google quotas).
-        if (GEMINI_API_KEY && Date.now() < geminiCooldownUntil) {
-          geminiError = new Error("Gemini rate-limit cooldown is active");
-          geminiError.retryAfterMs = geminiCooldownUntil - Date.now();
-          console.log("Gemini skipped during rate-limit cooldown", {
-            retryAfterMs: geminiError.retryAfterMs,
+        // Fifth provider: Yandex AI Studio.
+        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
+          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
+          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
+          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
+            retryAfterMs: yandexError.retryAfterMs,
           });
-        } else if (GEMINI_API_KEY) {
+        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
           try {
-            console.log("Switching to Gemini...");
-            const result = await requestGemini(params);
-            geminiCooldownUntil = 0;
-            console.log("Gemini response received");
+            console.log("Switching to Yandex AI Studio...");
+            const result = await requestYandex(params);
+            yandexCooldownUntil = 0;
+            console.log("Yandex AI Studio response received");
             return result;
           } catch (error) {
-            geminiError = error;
+            yandexError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
-              geminiCooldownUntil = Date.now() + cooldownMs;
+              yandexCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
             }
-            logSafeError("Gemini failed", error);
+            logSafeError("Yandex AI Studio failed", error);
           }
         }
 
-        // Sixth provider: NVIDIA hosted NIM endpoint (free endpoint access is for development/testing).
-        if (NVIDIA_API_KEY && Date.now() < nvidiaCooldownUntil) {
-          nvidiaError = new Error("NVIDIA NIM rate-limit cooldown is active");
-          nvidiaError.retryAfterMs = nvidiaCooldownUntil - Date.now();
-          console.log("NVIDIA NIM skipped during rate-limit cooldown", {
-            retryAfterMs: nvidiaError.retryAfterMs,
+        // Sixth provider: GigaChat personal freemium API.
+        if (GIGACHAT_AUTH_KEY && Date.now() < gigachatCooldownUntil) {
+          gigachatError = new Error("GigaChat rate-limit cooldown is active");
+          gigachatError.retryAfterMs = gigachatCooldownUntil - Date.now();
+          console.log("GigaChat skipped during rate-limit cooldown", {
+            retryAfterMs: gigachatError.retryAfterMs,
           });
-        } else if (NVIDIA_API_KEY) {
+        } else if (GIGACHAT_AUTH_KEY) {
           try {
-            console.log("Switching to NVIDIA NIM...");
-            const result = await requestOpenAICompatibleProvider({
-              provider: "NVIDIA NIM",
-              url: "https://integrate.api.nvidia.com/v1/chat/completions",
-              apiKey: NVIDIA_API_KEY,
-              model: NVIDIA_MODEL,
-              params,
-            });
-            nvidiaCooldownUntil = 0;
-            console.log("NVIDIA NIM response received");
+            console.log("Switching to GigaChat...");
+            const result = await requestGigaChat(params);
+            gigachatCooldownUntil = 0;
+            console.log("GigaChat response received");
             return result;
           } catch (error) {
-            nvidiaError = error;
+            gigachatError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
-              nvidiaCooldownUntil = Date.now() + cooldownMs;
+              gigachatCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
             }
-            logSafeError("NVIDIA NIM failed", error);
+            logSafeError("GigaChat failed", error);
           }
         }
 
@@ -517,8 +551,8 @@ const groq = {
           `Cloudflare: ${providerState(cloudflareError)}; ` +
           `Z.AI: ${providerState(zaiError)}; ` +
           `SenseNova: ${providerState(sensenovaError)}; ` +
-          `Gemini: ${providerState(geminiError)}; ` +
-          `NVIDIA NIM: ${providerState(nvidiaError)}.`
+          `Yandex AI Studio: ${providerState(yandexError)}; ` +
+          `GigaChat: ${providerState(gigachatError)}.`
         );
       },
     },
@@ -558,8 +592,8 @@ if (
     (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
     !ZAI_API_KEY &&
     !SENSENOVA_API_KEY &&
-    !GEMINI_API_KEY &&
-    !NVIDIA_API_KEY) ||
+    !(YANDEX_API_KEY && YANDEX_FOLDER_ID) &&
+    !GIGACHAT_AUTH_KEY) ||
   !process.env.TELEGRAM_BOT_TOKEN
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
