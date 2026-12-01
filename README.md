@@ -67,4 +67,4 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.
 - In-progress multi-step setup flows (for example, creating a character or story) are held in process memory and restart from the beginning if the service restarts.
-- Story illustration generation is currently disabled in the Telegram action menu. The image-generation module is not part of the active request flow.
+- Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the Supabase `character-portraits` storage bucket.
