@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { ensureCharacterPortrait } from "./image-generator.js";
+import { formatStoryTranscript } from "./story-context.js";
 
 function logSafeError(label, error) {
   const name = typeof error?.name === "string"
@@ -272,6 +273,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 const selectedCharacters = new Map();
 const avatarJobs = new Set();
 const activeStories = new Map();
+const storyQueues = new Map();
 const wizards = new Map();
 const phone = createPhoneSystem({
   bot,
@@ -512,24 +514,25 @@ function validAge(value) {
 
 async function createGroupPlan(story, userText, storySummary) {
 const history = await getMessages(story.id, 6);
-  const longTermRows = await Promise.all(
+  const storyMemoryRows = await Promise.all(
   story.characters.map(async (character) => ({
+    id: character.id,
     name: character.name,
-    memories: await getLongTermMemories(character.id),
+    memories: await getMemories(story.id, character.id),
   }))
 );
 
-const worldMemoryText = longTermRows
-  .map(({ name, memories }) =>
+const worldMemoryText = storyMemoryRows
+  .map(({ id, name, memories }) =>
     memories.length
-      ? name + ":\n" + memories.map((item) => "- " + item.memory).join("\n")
+      ? `${name} [ID: ${id}]:\n` + memories.map((item) => "- " + item.memory).join("\n")
       : ""
   )
   .filter(Boolean)
-  .join("\n\n") || "Пока нет долговременных воспоминаний.";
+  .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
   const roster = story.characters.map((c) =>
     [
-      `Имя: ${c.name}`,
+      `Имя: ${c.name}; ID: ${c.id}`,
 `Пол: ${c.gender || "не указан"}`,
 `Возраст: ${c.age}`,
 `Характер: ${c.personality}`,
@@ -541,17 +544,7 @@ const worldMemoryText = longTermRows
     ].join("; ")
   ).join("\n");
 
-  const transcript = history.map((m) => {
-    if (m.role === "user") {
-      return `ПОЛЬЗОВАТЕЛЬ: ${m.content}`;
-    }
-
-    const speaker = story.characters.find(
-      (c) => c.id === m.character_id
-    );
-
-    return `${speaker?.name || "Персонаж"}: ${m.content}`;
-  }).join("\n");
+  const transcript = formatStoryTranscript(history, story.characters, "Макс");
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -565,7 +558,7 @@ const worldMemoryText = longTermRows
 
 МИР ИСТОРИИ:
 Название: ${story.title}
-Текущая сцена: ${story.scene}
+Начальная сцена истории (не считать её текущей, если поздние события изменили место или обстоятельства): ${story.scene}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
 
 ПРИНЦИПЫ РАЗВИТИЯ СЮЖЕТА:
@@ -663,7 +656,9 @@ const availableCharacters = libraryCharacters.filter(
   (c) => isAdult(c) && !activeIds.has(String(c.id))
 );
 
-const roster = availableCharacters.map((c) => c.name).join(", ");
+const roster = availableCharacters
+  .map((c) => `${c.name} [ID: ${c.id}]`)
+  .join("\\n");
 
 if (!roster) return;
 
@@ -681,9 +676,9 @@ if (!roster) return;
 Не придумывай звонок без причины.
 Не звони просто ради активности.
 Если звонок неуместен, ответь строго: NONE.
-Если звонок уместен, ответь только точным именем одного персонажа из списка.
+Если звонок уместен, ответь только точным ID одного персонажа из списка, без имени и пояснений.
 
-Персонажи: ${roster}
+Персонажи и уникальные ID:\n${roster}
           `,
         },
         {
@@ -703,19 +698,19 @@ ${groupPlan}
       max_tokens: 40,
     });
 
-    const name = result.choices[0]?.message?.content?.trim();
-    if (!name || /^NONE/i.test(name)) return;
+    const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!selectedId || /^NONE$/i.test(selectedId)) return;
 
     const character = availableCharacters.find(
-  (c) => c.name.toLowerCase() === name.toLowerCase()
-);
+      (item) => String(item.id) === selectedId
+    );
 
-if (character) {
-  const fullCharacter = await getCharacter(character.id);
-  if (fullCharacter && Number(fullCharacter.age) >= 18) {
-    await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, null);
-  }
-}
+    if (character) {
+      const fullCharacter = await getCharacter(character.id);
+      if (fullCharacter && isAdult(fullCharacter)) {
+        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story);
+      }
+    }
   } catch (error) {
     logSafeError("Incoming call error", error);
   }
@@ -723,16 +718,14 @@ if (character) {
 
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
-  const [history, memories, longTermMemories] = await Promise.all([
-  getMessages(story.id, 8),
+  const [history, memories] = await Promise.all([
+  getMessages(story.id, 12),
   getMemories(story.id, character.id),
-  getLongTermMemories(character.id),
 ]);
 
-const memoryText = [
-  ...longTermMemories.map((m) => "- [Долговременная память] " + m.memory),
-  ...memories.map((m) => "- [Текущая история] " + m.memory),
-].join("\n") || "Пока нет сохранённых воспоминаний.";
+const memoryText = memories
+  .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
+  .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
       character_id: `eq.${character.id}`,
@@ -766,7 +759,7 @@ const maxRelationshipText = maxRelation
     `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
      const roster = allCharacters.map((c) =>
-    `Имя: ${c.name}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
+    `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
@@ -800,7 +793,7 @@ ${maxRelationshipText}
 ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
 ${storySummary || "История только началась."}
 Название: ${story.title}.
-Текущая сцена: ${story.scene}.
+Начальная сцена (если поздние события изменили место, ориентируйся на хронологию и резюме): ${story.scene}.
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
 
 УЧАСТНИКИ:
@@ -1066,16 +1059,7 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return;
 
-  const transcript = messages
-    .map((m) => {
-      const speaker = m.role === "user"
-        ? "МАКС"
-        : story.characters?.find((item) => item.id === m.character_id)?.name
-          || "Другой персонаж";
-
-      return `${speaker}: ${m.content}`;
-    })
-    .join("\n");
+  const transcript = formatStoryTranscript(messages, story.characters, "Макс");
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1083,13 +1067,17 @@ async function createMemory(story, character) {
       {
         role: "system",
         content:
-          `Ты сохраняешь личную память персонажа ${character.name}. ` +
-          "Выдели важные события, факты, обещания, переживания и изменения отношений. " +
-          "Не выдумывай факты. Если ничего важного нет, ответь NONE.",
+          `Ты сохраняешь отдельную личную память персонажа ${character.name} [ID: ${character.id}]. ` +
+          "Составляй память только для этого конкретного персонажа и только по событиям ЭТОЙ истории. " +
+          "Сохраняй, что он лично сделал, сказал, увидел, узнал, кому и что обещал, и как изменились его отношения. " +
+          "Не приписывай ему действия, слова, знания, чувства или секреты других участников. " +
+          "Чужие поступки упоминай только как поступки конкретного другого персонажа. " +
+          "Не переноси воспоминания из других историй и не смешивай одноимённых персонажей. " +
+          "Не выдумывай факты. Если для этого персонажа ничего важного нет, ответь строго NONE.",
       },
-      { role: "user", content: transcript },
+      { role: "user", content: `ИСТОРИЯ: ${story.title}\nПЕРСОНАЖ ДЛЯ ПАМЯТИ: ${character.name} [ID: ${character.id}]\n\nХРОНОЛОГИЯ:\n${transcript}` },
     ],
-    temperature: 0.2,
+    temperature: 0.1,
     max_tokens: 250,
   });
 
@@ -1127,14 +1115,7 @@ async function updateStorySummary(story) {
 
   const messages = await getMessages(story.id, 30);
 
-  const transcript = messages.map((m) => {
-    const speaker = m.role === "user"
-      ? "МАКС"
-      : story.characters?.find((c) => c.id === m.character_id)?.name
-        || "Персонаж";
-
-    return `${speaker}: ${m.content}`;
-  }).join("\n");
+  const transcript = formatStoryTranscript(messages, story.characters, "Макс");
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1401,7 +1382,7 @@ ID бери только из списка.
     logSafeError("User relationship dynamics update failed", error);
   }
 }
-async function replyInStory(ctx, story, text) {
+async function processStoryMessage(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
@@ -1553,6 +1534,36 @@ for (const item of visibleReplies) {
   
 }
 
+
+async function replyInStory(ctx, story, text) {
+  const chatId = ctx.chat.id;
+  const previous = storyQueues.get(chatId) || Promise.resolve();
+  const current = previous.catch(() => {}).then(async () => {
+    const active = activeStories.get(chatId);
+    if (!active || String(active.id) !== String(story.id)) {
+      await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+      return;
+    }
+    await processStoryMessage(ctx, story, text);
+  });
+
+  storyQueues.set(chatId, current);
+  try {
+    await current;
+  } finally {
+    if (storyQueues.get(chatId) === current) {
+      storyQueues.delete(chatId);
+    }
+  }
+}
+
+async function waitForStoryQueue(chatId) {
+  while (storyQueues.has(chatId)) {
+    const pending = storyQueues.get(chatId);
+    await pending.catch(() => {});
+    if (storyQueues.get(chatId) === pending) break;
+  }
+}
 
 async function finishStory(ctx, wizard, adultMode) {
   const characters = await Promise.all(
@@ -1718,6 +1729,7 @@ bot.command("hangup", async (ctx) => {
 });
 
 bot.callbackQuery("finish_story", async (ctx) => {
+  await waitForStoryQueue(ctx.chat.id);
   activeStories.delete(ctx.chat.id);
   wizards.delete(ctx.chat.id);
 
