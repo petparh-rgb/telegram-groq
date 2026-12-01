@@ -140,7 +140,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function startCall(ctx, characterId) {
+  async function startCallNow(ctx, characterId) {
     await expireLocalCall(ctx.chat.id, "active");
     await expireLocalCall(ctx.chat.id, "ringing");
 
@@ -204,7 +204,7 @@ const characters = uniqueCharacters;
 });
   }
 
-  async function initiateIncomingCall(chatId, character, story = null) {
+  async function initiateIncomingCallNow(chatId, character, story = null) {
     await expireLocalCall(chatId, "active");
     await expireLocalCall(chatId, "ringing");
 
@@ -254,7 +254,7 @@ const characters = uniqueCharacters;
     return true;
   }
 
-  async function acceptIncomingCall(ctx, callId) {
+  async function acceptIncomingCallNow(ctx, callId) {
     await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
 
@@ -303,7 +303,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function declineIncomingCall(ctx, callId) {
+  async function declineIncomingCallNow(ctx, callId) {
     await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
 
@@ -456,6 +456,22 @@ const characters = uniqueCharacters;
     await ctx.reply(
       "☎️ Звонок завершён. Разговор сохранён в истории звонков."
     );
+  }
+
+  async function startCall(ctx, characterId) {
+    return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
+  }
+
+  async function initiateIncomingCall(chatId, character, story = null) {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story));
+  }
+
+  async function acceptIncomingCall(ctx, callId) {
+    return enqueueCall(ctx.chat.id, () => acceptIncomingCallNow(ctx, callId));
+  }
+
+  async function declineIncomingCall(ctx, callId) {
+    return enqueueCall(ctx.chat.id, () => declineIncomingCallNow(ctx, callId));
   }
 
   async function handleCallMessage(ctx, message) {
