@@ -125,7 +125,7 @@ begin
 
   return true;
 end;
-$;
+$$;
 
 revoke all on function public.set_bot_active_story(text, text) from public, anon, authenticated;
 revoke all on function public.clear_bot_active_story(text) from public, anon, authenticated;
