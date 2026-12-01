@@ -1061,9 +1061,8 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return;
 
-  const newMessageCount = Math.max(1, messageCount - Number(previous.last_message_count || 0));
   const transcript = formatStoryTranscript(
-    await getMessages(story.id, Math.min(newMessageCount, 200)),
+    messages,
     story.characters,
     "ПОЛЬЗОВАТЕЛЬ"
   );
