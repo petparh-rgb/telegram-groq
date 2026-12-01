@@ -73,3 +73,31 @@ test("provides a speaker-labelled recent scene journal", () => {
   assert.match(journal, /Алина \[ID: a\]/);
   assert.match(journal, /ТВОЯ ПРЕДЫДУЩАЯ РЕПЛИКА/);
 });
+
+
+test("scene continuity context includes the full chronological transcript and character IDs", async () => {
+  const { formatSceneContinuityContext } = await import("../src/story-context.js");
+  const context = formatSceneContinuityContext({
+    story: { title: "Встреча", scene: "Гостиная" },
+    characters: [{ id: "d1", name: "Дмитрий" }, { id: "s1", name: "София" }],
+    previousState: "Дмитрий сидит на диване.",
+    transcript: "Дмитрий [ID: d1]: Я встаю и выхожу из комнаты.\nСофия [ID: s1]: Я слышу закрывшуюся дверь.",
+    latestEvent: "Персонаж: София [ID: s1]\nЯ слышу закрывшуюся дверь.",
+  });
+  assert.match(context, /Дмитрий \\[ID: d1\\]/);
+  assert.match(context, /София \\[ID: s1\\]/);
+  assert.match(context, /Дмитрий сидит на диване/);
+  assert.match(context, /выхожу из комнаты/);
+  assert.match(context, /ПОСЛЕДНЯЯ СОХРАНЁННАЯ РЕПЛИКА/);
+});
+
+test("scene continuity context marks the initial scene as historical, not current state", async () => {
+  const { formatSceneContinuityContext } = await import("../src/story-context.js");
+  const context = formatSceneContinuityContext({
+    story: { title: "Дом", scene: "Кухня" },
+    characters: [{ id: 5, name: "Алина" }],
+    transcript: "Алина [ID: 5]: Я уже в саду.",
+  });
+  assert.match(context, /только исходная точка/i);
+  assert.match(context, /Я уже в саду/);
+});
