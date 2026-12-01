@@ -734,7 +734,7 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
 );
 
 const libraryCharacters = await db("characters", {
-  select: "id,name,age",
+  select: "id,name,age,portrait_url",
   order: "created_at.desc",
   limit: "50",
 });
