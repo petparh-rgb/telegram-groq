@@ -210,7 +210,7 @@ const groq = {
             return data;
           } catch (error) {
             sensenovaError = error;
-            console.error("SenseNova failed:", error?.message || error);
+            console.error("SenseNova failed");
           }
         }
                 throw new Error(
