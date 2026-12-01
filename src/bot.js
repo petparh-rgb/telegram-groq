@@ -141,7 +141,7 @@ const groq = {
             return data;
           } catch (error) {
             zaiError = error;
-            console.error("Z.AI failed:", error?.message || error);
+            console.error("Z.AI failed");
           }
         }
                // Четвёртый провайдер: SenseNova
