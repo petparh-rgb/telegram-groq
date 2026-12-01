@@ -284,16 +284,15 @@ const phone = createPhoneSystem({
   getStory: async (storyId, chatId) => {
     const rows = await db("stories", {
       id: `eq.${storyId}`,
+      ...(chatId !== undefined ? { chat_id: `eq.${String(chatId)}` } : {}),
       select: "*",
       limit: "1",
     });
     if (!rows.length) return null;
     const characters = await getStoryCharacters(storyId);
-    if (!characters.length) return null;
+    if (!characters.length || !characters.every(isAdult)) return null;
     const summary = await getStorySummary(storyId);
-    const story = { ...rows[0], characters, summary: summary.summary || "" };
-    if (chatId !== undefined) activeStories.set(chatId, story);
-    return story;
+    return { ...rows[0], characters, summary: summary.summary || "" };
   },
 });
 
@@ -486,7 +485,7 @@ async function getLatestStory(chatId) {
   const story = stories[0];
   const characters = await getStoryCharacters(story.id);
 
-  if (!characters.length) return null;
+  if (!characters.length || !characters.every(isAdult)) return null;
 
   const summary = await getStorySummary(story.id);
   const result = { ...story, characters, summary: summary.summary || "" };
@@ -1603,7 +1602,7 @@ for (const item of visibleReplies) {
 }
 
 
-async function replyInStory(ctx, story, text) {
+async function replyInStory(ctx, story, text, beforeProcess = null) {
   const chatId = ctx.chat.id;
   const previous = storyQueues.get(chatId) || Promise.resolve();
   const current = previous.catch(() => {}).then(async () => {
@@ -1612,6 +1611,7 @@ async function replyInStory(ctx, story, text) {
       await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
       return;
     }
+    if (beforeProcess && !(await beforeProcess())) return;
     await processStoryMessage(ctx, story, text);
   });
 
@@ -2279,8 +2279,10 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
 
     const characters = await getStoryCharacters(storyId);
 
-    if (!characters.length) {
-      await ctx.answerCallbackQuery({ text: "В истории нет персонажей." });
+    if (!characters.length || !characters.every(isAdult)) {
+      await ctx.answerCallbackQuery({
+        text: "История недоступна: все участники должны быть совершеннолетними.",
+      });
       return;
     }
 
@@ -2659,21 +2661,22 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
   return { status: "added", name: character.name };
 }
-    const inviteResult = await inviteCharacterToStory(story, text);
-
-if (inviteResult?.status === "added") {
-  await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
-} else if (inviteResult?.status === "not_found") {
-  await ctx.reply("Не нашёл такого персонажа в библиотеке.");
-  return;
-} else if (inviteResult?.status === "ambiguous") {
-  await ctx.reply("Нашёл несколько совпадений: " + inviteResult.names.join(", ") + ". Уточни имя.");
-  return;
-} else if (inviteResult?.status === "underage") {
-  await ctx.reply("Несовершеннолетнего персонажа нельзя добавить в сцену.");
-  return;
-}
-    await replyInStory(ctx, story, text);
+    await replyInStory(ctx, story, text, async () => {
+      const inviteResult = await inviteCharacterToStory(story, text);
+      if (inviteResult?.status === "added") {
+        await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
+      } else if (inviteResult?.status === "not_found") {
+        await ctx.reply("Не нашёл такого персонажа в библиотеке.");
+        return false;
+      } else if (inviteResult?.status === "ambiguous") {
+        await ctx.reply("Нашёл несколько совпадений: " + inviteResult.names.join(", ") + ". Уточни имя.");
+        return false;
+      } else if (inviteResult?.status === "underage") {
+        await ctx.reply("Несовершеннолетнего персонажа нельзя добавить в сцену.");
+        return false;
+      }
+      return true;
+    });
   } catch (error) {
     logSafeError("Message handler error", error);
 
