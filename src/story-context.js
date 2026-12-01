@@ -16,3 +16,82 @@ export function formatStoryTranscript(messages, characters = [], playerName = "�
     return `НЕОПОЗНАННЫЙ УЧАСТНИК [character_id: ${message.character_id ?? "нет"}]: ${message.content}`;
   }).join("\n");
 }
+
+function normalizeForRepetition(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^а-яa-z0-9]+/gi, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function splitSentences(value) {
+  return String(value || "")
+    .replace(/\r/g, "")
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((part) => part.trim().replace(/^[-—•*\s]+/, ""))
+    .filter((part) => part.length >= 35 && part.split(/\s+/).length >= 6);
+}
+
+function sentenceSimilarity(left, right) {
+  const a = new Set(normalizeForRepetition(left).split(" ").filter((word) => word.length > 2));
+  const b = new Set(normalizeForRepetition(right).split(" ").filter((word) => word.length > 2));
+  if (a.size < 6 || b.size < 6) return 0;
+  let intersection = 0;
+  for (const word of a) if (b.has(word)) intersection++;
+  return intersection / Math.min(a.size, b.size);
+}
+
+export function findRepetitions(answer, previousReplies = []) {
+  const sentences = splitSentences(answer);
+  const issues = [];
+  const seen = [];
+
+  for (const sentence of sentences) {
+    const normalized = normalizeForRepetition(sentence);
+    const duplicateInside = seen.some((prior) =>
+      normalized === normalizeForRepetition(prior) ||
+      sentenceSimilarity(sentence, prior) >= 0.88
+    );
+    if (duplicateInside) {
+      issues.push("Повтор внутри ответа: " + sentence);
+      continue;
+    }
+    seen.push(sentence);
+
+    const duplicateBefore = previousReplies.some((reply) =>
+      splitSentences(reply).some((prior) =>
+        normalized === normalizeForRepetition(prior) ||
+        sentenceSimilarity(sentence, prior) >= 0.92
+      )
+    );
+    if (duplicateBefore) {
+      issues.push("Повтор недавней реплики: " + sentence);
+    }
+  }
+
+  return [...new Set(issues)].slice(0, 6);
+}
+
+export function buildAntiRepetitionContext(messages, characters = [], currentCharacterId = null) {
+  const roster = new Map(
+    characters.map((character) => [String(character.id), character])
+  );
+  const recent = messages.slice(-18);
+  if (!recent.length) return "Недавних реплик пока нет.";
+
+  return recent.map((message) => {
+    if (message.role === "user") {
+      return `Пользователь: ${String(message.content || "").slice(0, 500)}`;
+    }
+    const character = roster.get(String(message.character_id));
+    const label = character
+      ? `${character.name} [ID: ${character.id}]`
+      : `Неопознанный участник [ID: ${message.character_id ?? "нет"}]`;
+    const own = String(message.character_id) === String(currentCharacterId)
+      ? " (ТВОЯ ПРЕДЫДУЩАЯ РЕПЛИКА)"
+      : "";
+    return `${label}${own}: ${String(message.content || "").slice(0, 700)}`;
+  }).join("\n");
+}
