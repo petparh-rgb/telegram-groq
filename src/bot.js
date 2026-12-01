@@ -1119,8 +1119,10 @@ ${antiRepetitionContext}
 Если режим 18+ выключен, не переходи к откровенным интимным сценам.
 
 Все персонажи совершеннолетние. Взрослые сюжетные линии допустимы только между совершеннолетними участниками.
-АКТУАЛЬНОЕ ФАКТИЧЕСКОЕ СОСТОЯНИЕ СЦЕНЫ (самая свежая версия; важнее устаревших предположений в старой переписке):
+АКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ (снимок может отставать от последних сообщений):
 ${sceneState || "Состояние ещё не сформировано. Восстанови его по хронологии сообщений."}
+
+ПРАВИЛО ПРИОРИТЕТА: если последние сообщения или действия других участников новее этого снимка и противоречат ему, доверяй более поздним сообщениям и обнови своё понимание сцены. Не выполняй пункт сюжетного плана, если он противоречит уже совершённому действию.
 
 ОБЩИЙ СЮЖЕТНЫЙ ПЛАН:
 ${groupPlan}
@@ -1744,7 +1746,8 @@ async function processStoryMessage(ctx, story, text) {
   const firstRound = [];
 
   // Персонажи отвечают по очереди и видят предыдущие реплики.
-  for (const character of story.characters) {
+  for (let characterIndex = 0; characterIndex < story.characters.length; characterIndex++) {
+    const character = story.characters[characterIndex];
     const rawAnswer = await generateReply(
       character,
       story,
@@ -1808,12 +1811,15 @@ async function processStoryMessage(ctx, story, text) {
       answer
     );
 
-    // Обновляем сцену сразу после ответа, до генерации следующего персонажа.
-    sceneState = await updateSceneContinuityState(
-      story,
-      sceneState,
-      character.name + ": " + answer
-    );
+    // Последнему персонажу обновление уже не требуется: следующего ответа в этом ходе нет.
+    // Для остальных фиксируем действия до генерации следующего участника.
+    if (characterIndex < story.characters.length - 1) {
+      sceneState = await updateSceneContinuityState(
+        story,
+        sceneState,
+        "Персонаж: " + character.name + " [ID: " + character.id + "]\n" + answer
+      );
+    }
   }
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
