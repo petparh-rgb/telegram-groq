@@ -1265,7 +1265,7 @@ async function getPrivatePhoneContext(storyId, characterId) {
   return transcripts.filter(Boolean).join("\\n\\n");
 }
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "") {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
   const [history, memories, privatePhoneContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
@@ -1614,7 +1614,9 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   });
 
 
-    const phaseInstruction = phase === "second"
+    const phaseInstruction = forceContribution
+    ? `Сейчас в сцене возникла пауза: до этого ни один персонаж не ответил. Ты — ${character.name}. Сделай один естественный, уместный ход от своего лица, опираясь на последнее сообщение пользователя и фактическую хронологию. Не описывай молчание и не возвращай NONE. Не говори и не действуй за пользователя или других персонажей. Достаточно короткой реплики или конкретного действия.`
+    : phase === "second"
     ? `
 Это второй этап сцены.
 
@@ -2315,10 +2317,24 @@ await updateCharacterRelationsWithMax(
   playerName
 );
   if (firstRound.length === 0) {
-    console.info("No character chose to speak in this turn", {
+    console.warn("All characters were silent; requesting one natural fallback response", {
       storyId: story.id,
       characterCount: story.characters.length,
     });
+    const character = story.characters[0];
+    try {
+      const fallbackRaw = await generateReply(
+        character, story, groupPlan, "first", storySummary, userProfileText,
+        playerName, ctx.from.id, sceneState, true
+      );
+      const fallbackAnswer = cleanReply(fallbackRaw);
+      if (fallbackAnswer && fallbackAnswer.toUpperCase() !== "NONE") {
+        firstRound.push({ character, answer: fallbackAnswer });
+        await saveMessage(story.id, character.id, "assistant", fallbackAnswer);
+      }
+    } catch (error) {
+      logSafeError("All-silent scene fallback failed", error);
+    }
   }
 
   const visibleReplies = firstRound;
