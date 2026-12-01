@@ -3,7 +3,7 @@
   "type": "module",
   "version": "1.0.0",
   "description": "Chat with Groq in Telegram",
-  "main": "index.js",
+  "main": "src/bot.js",
   "scripts": {
     "dev": "nodemon src/bot.js",
     "start": "node src/bot.js"
@@ -16,5 +16,8 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.0"
+  },
+  "engines": {
+    "node": ">=18.17.0"
   }
 }
