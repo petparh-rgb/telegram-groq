@@ -25,9 +25,7 @@ async function hordeRequest(path, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(
-      `AI Horde ${response.status}: ${await response.text()}`
-    );
+    throw new Error(`AI Horde request failed (${response.status})`);
   }
 
   return response.json();
@@ -302,7 +300,7 @@ export async function maybeGenerateStoryImage(
     lastImageCheckCount.set(storyId, currentCount);
 
   } catch (error) {
-    console.error("Image generation error:", error);
+    console.error("Image generation failed");
 
     await ctx.reply(
       "Не удалось создать иллюстрацию. История продолжается."
@@ -410,7 +408,7 @@ export async function ensureCharacterPortrait(character) {
   );
 
   if (!upload.ok) {
-    throw new Error(`Ошибка загрузки портрета: ${await upload.text()}`);
+    throw new Error(`Portrait upload failed (${upload.status})`);
   }
 
   const publicUrl =
