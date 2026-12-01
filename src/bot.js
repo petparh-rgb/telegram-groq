@@ -1869,6 +1869,55 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   return answer;
 }
 
+
+async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = []) {
+  const history = await getMessages(story.id, 16);
+  const transcript = history.length
+    ? formatStoryTranscript(history, story.characters, playerName)
+    : "История только началась.";
+  const otherReplies = sameTurnReplies
+    .map((item) => `${item.character.name}: ${item.answer}`)
+    .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
+
+  const prompt = `
+Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
+Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
+Персонаж должен внести короткий, содержательный вклад в текущую сцену:
+- отреагировать на конкретную реплику или событие;
+- либо сделать собственное осмысленное действие;
+- либо предложить следующий конкретный шаг / задать адресный вопрос / принять решение.
+Выбери вариант, соответствующий характеру, отношениям и обстоятельствам персонажа.
+Не повторяй мысли, действия и предложения из ответов других участников.
+Не пиши за пользователя или других персонажей, не выдумывай их согласие и решения.
+Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
+Не возвращай NONE, не объясняй инструкции. Выведи только художественный текст от лица ${character.name}.
+
+Характер: ${character.personality || "определяется предыдущими поступками"}.
+Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
+Последняя хронология:
+${transcript}
+
+УЖЕ ОТВЕТИЛИ В ЭТОМ ХОДУ:
+${otherReplies}
+`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [{ role: "system", content: prompt }],
+        temperature: attempt === 0 ? 0.8 : 0.95,
+        max_tokens: 300,
+      });
+      const answer = result.choices[0]?.message?.content?.trim() || "";
+      if (answer && !/^NONE$/i.test(answer) && answer.length > 12) return answer;
+    } catch (error) {
+      logSafeError("Mandatory character response fallback failed", error);
+    }
+  }
+  return "";
+}
+
 async function saveMessage(storyId, characterId, role, content) {
   await insert("messages", {
     story_id: storyId,
@@ -2288,28 +2337,35 @@ async function processStoryMessage(ctx, story, text) {
 
   const firstRound = [];
 
-  // Персонажи отвечают по очереди и видят предыдущие реплики.
+  // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
+  // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < story.characters.length; characterIndex++) {
     const character = story.characters[characterIndex];
-    let rawAnswer = await generateReply(
-      character,
-      story,
-      groupPlan,
-      "first",
-      storySummary,
-      userProfileText,
-      playerName,
-      ctx.from.id,
-      sceneState,
-      story.adult_mode
-    );
-    // If the model still opts out, make a focused second attempt requiring
-    // a small in-character reaction/action rather than a spoken line.
+    let rawAnswer = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        rawAnswer = await generateReply(
+          character,
+          story,
+          groupPlan,
+          "first",
+          storySummary,
+          userProfileText,
+          playerName,
+          ctx.from.id,
+          sceneState,
+          attempt > 0 || Boolean(story.adult_mode)
+        );
+      } catch (error) {
+        logSafeError("Character turn generation failed", error);
+        rawAnswer = "";
+      }
+      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") break;
+    }
+    // Последний независимый проход обходит опциональный NONE и анти-повторный
+    // фильтр generateReply, но получает хронологию и ответы этого же хода.
     if (!String(rawAnswer || "").trim() || String(rawAnswer).trim().toUpperCase() === "NONE") {
-      rawAnswer = await generateReply(
-        character, story, groupPlan, "first", storySummary, userProfileText,
-        playerName, ctx.from.id, sceneState, true
-      );
+      rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound);
     }
 
     const escapeRegExp = (value) =>
@@ -2347,12 +2403,18 @@ async function processStoryMessage(ctx, story, text) {
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
     const cleanedAnswer = cleanReply(isolatedAnswer);
-    // If the character has nothing meaningful to add after the focused retry,
-    // keep them silent for this turn instead of emitting a generic placeholder.
-    if (!cleanedAnswer || cleanedAnswer.toUpperCase() === "NONE") {
+    // Do not silently drop a participant: a final independent generation
+    // attempt is made after sanitizing labels and internal planning text.
+    let finalAnswer = cleanedAnswer;
+    if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
+      const fallback = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+      finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
+    }
+    if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
+      logSafeError("Character did not produce a turn after all retries", new Error(String(character.id)));
       continue;
     }
-    const answer = cleanedAnswer;
+    const answer = finalAnswer;
 
     const item = { character, answer };
     firstRound.push(item);
