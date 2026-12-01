@@ -1119,6 +1119,9 @@ ${antiRepetitionContext}
 Если режим 18+ выключен, не переходи к откровенным интимным сценам.
 
 Все персонажи совершеннолетние. Взрослые сюжетные линии допустимы только между совершеннолетними участниками.
+АКТУАЛЬНОЕ ФАКТИЧЕСКОЕ СОСТОЯНИЕ СЦЕНЫ (самая свежая версия; важнее устаревших предположений в старой переписке):
+${sceneState || "Состояние ещё не сформировано. Восстанови его по хронологии сообщений."}
+
 ОБЩИЙ СЮЖЕТНЫЙ ПЛАН:
 ${groupPlan}
 
@@ -1749,7 +1752,8 @@ async function processStoryMessage(ctx, story, text) {
       storySummary,
       userProfileText,
       playerName,
-      ctx.from.id
+      ctx.from.id,
+      sceneState
     );
 
     const escapeRegExp = (value) =>
@@ -1801,6 +1805,13 @@ async function processStoryMessage(ctx, story, text) {
       character.id,
       "assistant",
       answer
+    );
+
+    // Обновляем сцену сразу после ответа, до генерации следующего персонажа.
+    sceneState = await updateSceneContinuityState(
+      story,
+      sceneState,
+      character.name + ": " + answer
     );
   }
 await updateRelationshipDynamics(story, text, firstRound);  
