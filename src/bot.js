@@ -273,6 +273,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const selectedCharacters = new Map();
+const pendingPortraitUploads = new Map();
 
 const activeStories = new Map();
 const storyQueues = new Map();
@@ -1669,7 +1670,9 @@ await updateCharacterRelationsWithMax(
 for (const item of visibleReplies) {
   const name = item.character.name;
   const answer = item.answer;
-  const portrait = item.character.portrait_url;
+  const portrait = story.adult_mode
+    ? (item.character.portrait_18_url || item.character.portrait_url)
+    : item.character.portrait_url;
 
   const canFitCaption = answer.length + name.length + 2 <= 1024;
 
@@ -2040,6 +2043,7 @@ async function showMainMenu(ctx) {
     "/newcharacter — создать персонажа\n" +
     "/characters — выбрать персонажей\n" +
     "/editcharacter — редактировать персонажа\n" +
+    "/setportrait — загрузить обычную или 18+ аватарку\n" +
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — начать новую историю\n" +
     "/stories — продолжить историю\n" +
@@ -2061,6 +2065,7 @@ bot.command("help", async (ctx) => {
     "/newcharacter — создание персонажа\n" +
     "/characters — выбрать участников истории\n" +
     "/editcharacter — редактировать персонажа\n" +
+    "/setportrait — загрузить обычную или 18+ аватарку\n" +
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
@@ -2666,11 +2671,116 @@ bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
   await finishStory(ctx, wizard, adultMode);
 });
 
+
+// Загрузка обычной и 18+ аватарки персонажа.
+bot.command("setportrait", async (ctx) => {
+  const keyboard = new InlineKeyboard()
+    .text("Обычная аватарка", "portraitmode_normal")
+    .row()
+    .text("Аватарка 18+", "portraitmode_adult");
+  await ctx.reply("Какой вариант аватарки загружаем?", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^portraitmode_(normal|adult)$/, async (ctx) => {
+  const mode = ctx.match[1];
+  const characters = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const eligible = mode === "adult" ? characters.filter(isAdult) : characters;
+  if (!eligible.length) {
+    await ctx.answerCallbackQuery({ text: "Подходящих персонажей нет." });
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const character of eligible) {
+    keyboard.text(character.name, `portraitchar_${mode}_${character.id}`).row();
+  }
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText("Выбери персонажа:", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
+  const mode = ctx.match[1];
+  const characterId = ctx.match[2];
+  const character = await getCharacter(characterId);
+  if (!character || (mode === "adult" && !isAdult(character))) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден или не подтверждён возраст 18+." });
+    return;
+  }
+  pendingPortraitUploads.set(ctx.chat.id, { characterId, mode });
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    `Отправь фотографию для персонажа «${character.name}» (${mode === "adult" ? "18+" : "обычная"}). Она заменит только выбранный вариант аватарки. Для отмены отправь /cancel.`
+  );
+});
+
+bot.on("message:photo", async (ctx, next) => {
+  const pending = pendingPortraitUploads.get(ctx.chat.id);
+  if (!pending) return next();
+
+  try {
+    const character = await getCharacter(pending.characterId);
+    if (!character || (pending.mode === "adult" && !isAdult(character))) {
+      pendingPortraitUploads.delete(ctx.chat.id);
+      await ctx.reply("Персонаж не найден или не подтверждён возраст 18+. Начни заново через /setportrait.");
+      return;
+    }
+
+    const photo = ctx.message.photo[ctx.message.photo.length - 1];
+    const file = await bot.api.getFile(photo.file_id);
+    if (!file.file_path) throw new Error("Telegram file path is missing");
+
+    const download = await fetch(
+      `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`,
+      { signal: AbortSignal.timeout(30_000) }
+    );
+    if (!download.ok) throw new Error("Telegram photo download failed");
+    const bytes = new Uint8Array(await download.arrayBuffer());
+
+    const objectPath = `${character.id}/${pending.mode}-${Date.now()}.jpg`;
+    const upload = await fetch(
+      `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "image/jpeg",
+          "x-upsert": "true",
+        },
+        body: bytes,
+      }
+    );
+    if (!upload.ok) {
+      const detail = await upload.text();
+      throw new Error(`Supabase Storage upload failed (${upload.status}): ${detail.slice(0, 180)}`);
+    }
+
+    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
+    const field = pending.mode === "adult" ? "portrait_18_url" : "portrait_url";
+    await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
+    pendingPortraitUploads.delete(ctx.chat.id);
+    await ctx.reply(`Аватарка «${character.name}» (${pending.mode === "adult" ? "18+" : "обычная"}) сохранена. В соответствующем режиме истории бот будет использовать её автоматически.`);
+  } catch (error) {
+    logSafeError("Portrait upload failed", error);
+    await ctx.reply("Не удалось загрузить аватарку. Проверь, что в Supabase создан bucket character-portraits и применена SQL-миграция portrait_18_url. После исправления отправь фото ещё раз или начни через /setportrait.");
+  }
+});
+
 // Обработка текстовых сообщений
 
 bot.on("message:text", async (ctx) => {
   const chatId = ctx.chat.id;
   const text = ctx.message.text.trim();
+  if (text === "/cancel" || text.startsWith("/cancel@")) {
+    pendingPortraitUploads.delete(chatId);
+    wizards.delete(chatId);
+    await ctx.reply("Текущее действие отменено.");
+    return;
+  }
  if (text === "/attraction" || text.startsWith("/attraction@")) {
   const characters = await db("characters", {
     select: "id,name",
