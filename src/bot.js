@@ -246,10 +246,58 @@ async function requestGigaChat(params) {
   return data;
 }
 
+const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
+
+function limitProviderMessages(messages) {
+  if (!Array.isArray(messages)) return messages;
+  const systemMessages = messages.filter((message) =>
+    message && ["system", "developer"].includes(message.role)
+  );
+  const conversation = messages.filter((message) =>
+    message && !["system", "developer"].includes(message.role)
+  );
+  const systemChars = systemMessages.reduce((sum, message) =>
+    sum + (typeof message.content === "string" ? message.content.length : JSON.stringify(message.content ?? "").length), 0
+  );
+  let remaining = Math.max(0, MAX_PROVIDER_CONTEXT_CHARS - systemChars);
+  const kept = [];
+  for (let index = conversation.length - 1; index >= 0; index -= 1) {
+    const message = conversation[index];
+    const content = typeof message.content === "string"
+      ? message.content
+      : JSON.stringify(message.content ?? "");
+    if (content.length <= remaining) {
+      kept.unshift(message);
+      remaining -= content.length;
+      continue;
+    }
+    if (remaining > 0 && index === conversation.length - 1 && typeof message.content === "string") {
+      kept.unshift({ ...message, content: message.content.slice(-remaining) });
+      remaining = 0;
+    }
+    break;
+  }
+  const result = [...systemMessages, ...kept];
+  if (result.length < messages.length) {
+    console.log("AI context compacted", {
+      originalMessages: messages.length,
+      sentMessages: result.length,
+      originalChars: messages.reduce((sum, message) =>
+        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
+      ),
+      sentChars: result.reduce((sum, message) =>
+        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
+      ),
+    });
+  }
+  return result;
+}
+
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        params = { ...params, messages: limitProviderMessages(params.messages) };
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
