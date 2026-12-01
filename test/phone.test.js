@@ -1,0 +1,345 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPhoneSystem } from "../src/phone.js";
+
+function makeHarness({
+  characters = [{ id: "char-1", name: "Алина", age: 24 }],
+  calls = [],
+  story = { id: "story-1", title: "Тест", scene: "Кафе" },
+  providerFails = false,
+  providerDelayMs = 0,
+} = {}) {
+  const tables = {
+    calls: calls.map((row) => ({ ...row })),
+    call_messages: [],
+  };
+  let nextId = 1;
+  const replies = [];
+  const sentMessages = [];
+
+  async function db(table, params = {}, method = "GET", body = null) {
+    const rows = tables[table] || (tables[table] = []);
+
+    if (method === "POST") {
+      const items = Array.isArray(body) ? body : [body];
+      const inserted = items.map((item) => ({
+        ...item,
+        id: item.id ?? `generated-${nextId++}`,
+        started_at: item.started_at ?? new Date().toISOString(),
+      }));
+      rows.push(...inserted);
+      return inserted;
+    }
+
+    if (method === "PATCH") {
+      const updated = rows.filter((row) =>
+        Object.entries(params).every(([key, value]) => {
+          if (["select", "order", "limit"].includes(key)) return true;
+          return String(row[key]) === String(value).replace(/^eq\./, "");
+        })
+      );
+      for (const row of updated) Object.assign(row, body);
+      return updated;
+    }
+
+    let result = rows.filter((row) =>
+      Object.entries(params).every(([key, value]) => {
+        if (["select", "order", "limit"].includes(key)) return true;
+        if (key === "started_at" && String(value).startsWith("gte.")) {
+          return new Date(row.started_at) >= new Date(String(value).slice(4));
+        }
+        return String(row[key]) === String(value).replace(/^eq\./, "");
+      })
+    );
+
+    if (params.limit) result = result.slice(0, Number(params.limit));
+    return result;
+  }
+
+  const bot = {
+    api: {
+      sendMessage: async (...args) => sentMessages.push(args),
+    },
+  };
+  const groq = {
+    chat: {
+      completions: {
+        create: async () => {
+          if (providerDelayMs) {
+            await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
+          }
+          if (providerFails) throw new Error("provider unavailable");
+          return {
+            choices: [{ message: { content: "Привет, я тебя слышу." } }],
+          };
+        },
+      },
+    },
+  };
+  const getCharacter = async (id) =>
+    characters.find((character) => String(character.id) === String(id)) || null;
+  const getActiveStory = () => story;
+  const getStory = async (id) => (story && String(story.id) === String(id) ? story : null);
+  const phone = createPhoneSystem({
+    bot,
+    db,
+    groq,
+    getCharacter,
+    getActiveStory,
+    getStory,
+  });
+  const ctx = {
+    chat: { id: 123 },
+    replies,
+    reply: async (message, options) => replies.push({ message, options }),
+    answerCallbackQuery: async (options) => replies.push({ callback: options }),
+    editMessageText: async (message) => replies.push({ edited: message }),
+  };
+
+  return { phone, tables, ctx, replies, sentMessages };
+}
+
+test("restores and accepts an incoming call after process restart", async () => {
+  const call = {
+    id: "call-1",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.acceptIncomingCall(ctx, "call-1");
+
+  assert.equal(tables.calls[0].status, "active");
+  assert.equal(tables.call_messages.length, 1);
+  assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Алина/);
+});
+
+test("restores and declines a ringing call after process restart", async () => {
+  const call = {
+    id: "call-2",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.declineIncomingCall(ctx, "call-2");
+
+  assert.equal(tables.calls[0].status, "declined");
+  assert.ok(tables.calls[0].ended_at);
+});
+
+test("restores an active call, handles a message, and hangs up", async () => {
+  const call = {
+    id: "call-3",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  assert.equal(await phone.handleCallMessage(ctx, "Ты меня слышишь?"), true);
+  assert.deepEqual(
+    tables.call_messages.map((message) => message.speaker_type),
+    ["user", "character"]
+  );
+
+  await phone.hangup(ctx);
+  assert.equal(tables.calls[0].status, "completed");
+  assert.ok(tables.calls[0].ended_at);
+});
+
+test("marks an old ringing call as missed instead of blocking new calls", async () => {
+  const call = {
+    id: "call-expired",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.startCall(ctx, "char-1");
+
+  assert.equal(tables.calls[0].status, "missed");
+  assert.equal(tables.calls.length, 2);
+  assert.equal(tables.calls[1].status, "active");
+});
+
+test("expires a ringing call in the same process after two minutes", async () => {
+  const { phone, tables, ctx } = makeHarness();
+
+  await phone.initiateIncomingCall(
+    ctx.chat.id,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1", scene: "Кафе" }
+  );
+
+  const originalNow = Date.now;
+  try {
+    Date.now = () => originalNow() + 3 * 60 * 1000;
+    await phone.startCall(ctx, "char-1");
+  } finally {
+    Date.now = originalNow;
+  }
+
+  assert.equal(tables.calls[0].status, "missed");
+  assert.equal(tables.calls[1].status, "active");
+});
+
+test("closes an active call older than 24 hours after restart", async () => {
+  const call = {
+    id: "call-old-active",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.hangup(ctx);
+
+  assert.equal(tables.calls[0].status, "completed");
+  assert.equal(tables.calls.length, 1);
+  assert.match(ctx.replies[0].message, /нет активного звонка/i);
+});
+
+test("rejects underage and malformed ages for phone calls", async () => {
+  for (const age of [17, 121, "18 лет", "unknown", ""]) {
+    const character = { id: "char-1", name: "Персонаж", age };
+    const { phone, tables, ctx } = makeHarness({ characters: [character] });
+
+    await phone.startCall(ctx, character.id);
+    assert.equal(tables.calls.length, 0, `age ${JSON.stringify(age)} must be rejected`);
+    assert.match(ctx.replies[0].message, /не найден|не подходит/i);
+  }
+});
+
+test("keeps a call active and returns a fallback when AI providers fail", async () => {
+  const { phone, tables, ctx } = makeHarness({ providerFails: true });
+
+  await phone.startCall(ctx, "char-1");
+
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+  assert.ok(tables.call_messages.some((message) =>
+    message.content.includes("Связь немного прерывается")
+  ));
+  assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Звонок начат/);
+});
+
+
+test("serializes concurrent phone messages so transcript order stays user/character", async () => {
+  const call = {
+    id: "call-concurrent",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({
+    calls: [call],
+    providerDelayMs: 20,
+  });
+
+  await Promise.all([
+    phone.handleCallMessage(ctx, "Первое сообщение"),
+    phone.handleCallMessage(ctx, "Второе сообщение"),
+  ]);
+
+  assert.deepEqual(
+    tables.call_messages.map((message) => [message.speaker_type, message.content]),
+    [
+      ["user", "Первое сообщение"],
+      ["character", "Привет, я тебя слышу."],
+      ["user", "Второе сообщение"],
+      ["character", "Привет, я тебя слышу."],
+    ]
+  );
+});
+
+
+test("prevents duplicate active calls when two start requests arrive together", async () => {
+  const { phone, tables, ctx } = makeHarness({ providerDelayMs: 20 });
+
+  await Promise.all([
+    phone.startCall(ctx, "char-1"),
+    phone.startCall(ctx, "char-1"),
+  ]);
+
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+});
+
+
+test("does not create an incoming call for a story that is no longer active", async () => {
+  const { phone, tables, sentMessages } = makeHarness();
+  const started = await phone.initiateIncomingCall(
+    123,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1" },
+    () => false
+  );
+
+  assert.equal(started, false);
+  assert.equal(tables.calls.length, 0);
+  assert.equal(sentMessages.length, 0);
+});
+
+test("cancels an incoming call if its story becomes inactive during creation", async () => {
+  const { phone, tables, sentMessages } = makeHarness();
+  let checks = 0;
+  const started = await phone.initiateIncomingCall(
+    123,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1" },
+    () => ++checks < 6
+  );
+
+  assert.equal(started, false);
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "missed");
+  assert.ok(tables.calls[0].ended_at);
+  assert.equal(sentMessages.length, 0);
+});
+
+test("does not accept an incoming call belonging to another chat", async () => {
+  const call = {
+    id: "call-other-chat",
+    chat_id: 999,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.acceptIncomingCall(ctx, call.id);
+
+  assert.equal(tables.calls[0].status, "ringing");
+  assert.equal(tables.call_messages.length, 0);
+});

@@ -1,17 +1,34 @@
 
 
-import { Bot, InlineKeyboard, InputFile } from "grammy";
-import sharp from "sharp";
+import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
-import {
-  maybeGenerateStoryImage,
-  ensureCharacterPortrait
-} from "./image-generator.js";
 import { createPhoneSystem } from "./phone.js";
+import { createChatLock } from "./chat-lock.js";
+import { ensureCharacterPortrait } from "./image-generator.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
+import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
+import { randomUUID } from "node:crypto";
+
+function logSafeError(label, error) {
+  const name = typeof error?.name === "string"
+    && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name)
+    ? error.name
+    : "Error";
+  const status = Number.isInteger(error?.status) ? error.status : undefined;
+  const code = typeof error?.code === "string"
+    && /^[A-Z0-9_]{1,32}$/.test(error.code)
+    ? error.code
+    : undefined;
+  console.error(label, { name, status, code });
+}
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const groqClient = GROQ_API_KEY
-  ? new Groq({ apiKey: GROQ_API_KEY })
+  ? new Groq({
+      apiKey: GROQ_API_KEY,
+      timeout: 45_000,
+      maxRetries: 0,
+    })
   : null;
 
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -41,7 +58,7 @@ const groq = {
             return result;
           } catch (error) {
             groqError = error;
-            console.warn("Groq failed");
+            logSafeError("Groq failed", error);
           }
         }
 
@@ -54,6 +71,7 @@ const groq = {
               `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
                   "Content-Type": "application/json",
@@ -72,9 +90,7 @@ const groq = {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-              throw new Error(
-                `Cloudflare AI error: ${JSON.stringify(data.errors || data)}`
-              );
+              throw new Error(`Cloudflare AI request failed (${response.status})`);
             }
 
             console.log("Cloudflare AI response received");
@@ -93,7 +109,7 @@ const groq = {
             };
           } catch (error) {
             cloudflareError = error;
-            console.warn("Cloudflare failed");
+            logSafeError("Cloudflare failed", error);
           }
         }
 
@@ -106,6 +122,7 @@ const groq = {
               "https://api.z.ai/api/paas/v4/chat/completions",
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${ZAI_API_KEY}`,
                   "Content-Type": "application/json",
@@ -125,9 +142,7 @@ const groq = {
             const data = await response.json();
 
             if (!response.ok || data.error) {
-              throw new Error(
-                `Z.AI error ${response.status}: ${JSON.stringify(data.error || data)}`
-              );
+              throw new Error(`Z.AI request failed (${response.status})`);
             }
 
             const content = data.choices?.[0]?.message?.content;
@@ -141,7 +156,7 @@ const groq = {
             return data;
           } catch (error) {
             zaiError = error;
-            console.error("Z.AI failed");
+            logSafeError("Z.AI failed", error);
           }
         }
                // Четвёртый провайдер: SenseNova
@@ -153,6 +168,7 @@ const groq = {
             "https://token.sensenova.ai/v1/chat/completions",
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${SENSENOVA_API_KEY}`,
                   "Content-Type": "application/json",
@@ -172,9 +188,7 @@ const groq = {
             try {
               data = JSON.parse(responseText);
             } catch {
-              throw new Error(
-                `Invalid JSON response: ${responseText.slice(0, 500)}`
-              );
+              throw new Error("SenseNova returned invalid JSON");
             }
 
             console.log("SenseNova HTTP status:", response.status);
@@ -188,15 +202,11 @@ const groq = {
               contentLength:
                 data?.choices?.[0]?.message?.content?.length || 0,
               reasoningLength:
-                data?.choices?.[0]?.message?.reasoning?.length || 0,
-              usage: data?.usage,
-              error: data?.error
+                data?.choices?.[0]?.message?.reasoning?.length || 0
             }));
 
             if (!response.ok || data.error) {
-              throw new Error(
-                `SenseNova error ${response.status}: ${JSON.stringify(data.error || data)}`
-              );
+              throw new Error(`SenseNova request failed (${response.status})`);
             }
 
             const content = data.choices?.[0]?.message?.content;
@@ -210,15 +220,16 @@ const groq = {
             return data;
           } catch (error) {
             sensenovaError = error;
-            console.error("SenseNova failed");
+            logSafeError("SenseNova failed", error);
           }
         }
-                throw new Error(
+                const providerState = (error) => error ? "failed" : "not configured";
+        throw new Error(
           "All AI providers failed. " +
-          `Groq: ${groqError?.message || "not configured"}. ` +
-          `Cloudflare: ${cloudflareError?.message || "not configured"}. ` +
-          `Z.AI: ${zaiError?.message || "not configured"}. ` +
-          `SenseNova: ${sensenovaError?.message || "not configured"}.`
+          `Groq: ${providerState(groqError)}; ` +
+          `Cloudflare: ${providerState(cloudflareError)}; ` +
+          `Z.AI: ${providerState(zaiError)}; ` +
+          `SenseNova: ${providerState(sensenovaError)}.`
         );
       },
     },
@@ -263,14 +274,52 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const selectedCharacters = new Map();
+const avatarJobs = new Set();
 const activeStories = new Map();
+const storyQueues = new Map();
 const wizards = new Map();
+const pendingStoryInvites = new Map();
+const withChatLock = createChatLock({ db });
 const phone = createPhoneSystem({
+  withChatLock,
   bot,
   db,
   groq,
   getCharacter,
-  getActiveStory: (chatId) => activeStories.get(chatId) || null,
+  onCallCompleted: async ({ chatId, call, status }) => {
+    if (!call?.story?.id) return;
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && String(state.active_story_id || "") !== String(call.story.id)) return;
+    const story = await loadStoryForChat(chatId, call.story.id);
+    if (!story) return;
+    const event = formatPhoneCallStoryEvent({
+      characterName: call.character?.name || "неизвестный персонаж",
+      callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
+      status,
+    });
+    await saveMessage(story.id, null, "user", event);
+  },
+  getActiveStory: async (chatId) => {
+    const state = await getStoredActiveStoryState(chatId);
+    if (!state) return activeStories.get(chatId) || null;
+    if (!state.active_story_id) return null;
+    const story = await loadStoryForChat(chatId, state.active_story_id);
+    if (story) activeStories.set(chatId, story);
+    return story;
+  },
+  getStory: async (storyId, chatId) => {
+    const rows = await db("stories", {
+      id: `eq.${storyId}`,
+      ...(chatId !== undefined ? { chat_id: `eq.${String(chatId)}` } : {}),
+      select: "*",
+      limit: "1",
+    });
+    if (!rows.length) return null;
+    const characters = await getStoryCharacters(storyId);
+    if (!characters.length || !characters.every(isAdult)) return null;
+    const summary = await getStorySummary(storyId);
+    return { ...rows[0], characters, summary: summary.summary || "" };
+  },
 });
 
 const characterFields = [
@@ -334,6 +383,7 @@ async function db(table, params = {}, method = "GET", body = null) {
 
   const response = await fetch(url, {
     method,
+    signal: AbortSignal.timeout(20_000),
     headers: {
       apikey: SUPABASE_KEY,
       Authorization: `Bearer ${SUPABASE_KEY}`,
@@ -344,7 +394,7 @@ async function db(table, params = {}, method = "GET", body = null) {
   });
 
   if (!response.ok) {
-    throw new Error(`Supabase error ${response.status}: ${await response.text()}`);
+    throw new Error(`Supabase request failed (${response.status})`);
   }
 
   const result = await response.text();
@@ -448,30 +498,82 @@ async function getStoryCharacters(storyId) {
   return characters.filter(Boolean);
 }
 
-async function getLatestStory(chatId) {
-  const stories = await db("stories", {
-    select: "*",
+async function getStoredActiveStoryState(chatId) {
+  const rows = await db("bot_chat_state", {
     chat_id: `eq.${String(chatId)}`,
-    order: "created_at.desc",
+    select: "active_story_id",
     limit: "1",
   });
+  return rows[0] || null;
+}
 
+async function getStoredActiveStoryId(chatId) {
+  const state = await getStoredActiveStoryState(chatId);
+  return state?.active_story_id || null;
+}
+
+async function setStoredActiveStory(chatId, storyId) {
+  await db("rpc/set_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+    p_story_id: String(storyId),
+  });
+}
+
+async function clearStoredActiveStory(chatId) {
+  await db("rpc/clear_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+  });
+}
+
+async function loadStoryForChat(chatId, storyId) {
+  const stories = await db("stories", {
+    id: `eq.${String(storyId)}`,
+    chat_id: `eq.${String(chatId)}`,
+    select: "*",
+    limit: "1",
+  });
   if (!stories.length) return null;
 
-  const story = stories[0];
-  const characters = await getStoryCharacters(story.id);
+  const characters = await getStoryCharacters(storyId);
+  if (!characters.length || !characters.every(isAdult)) return null;
 
-  if (!characters.length) return null;
+  const summary = await getStorySummary(storyId);
+  return { ...stories[0], characters, summary: summary.summary || "" };
+}
 
-  const result = { ...story, characters };
-  activeStories.set(chatId, result);
+async function getLatestStory(chatId) {
+  return withChatLock(chatId, async () => {
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && !state.active_story_id) return null;
+    let storyId = state?.active_story_id || null;
+    let story = storyId ? await loadStoryForChat(chatId, storyId) : null;
 
-  return result;
+    if (!story) {
+      const stories = await db("stories", {
+        select: "*",
+        chat_id: `eq.${String(chatId)}`,
+        order: "created_at.desc",
+        limit: "1",
+      });
+      if (!stories.length) return null;
+      storyId = stories[0].id;
+      story = await loadStoryForChat(chatId, storyId);
+      if (!story) return null;
+      await setStoredActiveStory(chatId, storyId);
+    }
+
+    activeStories.set(chatId, story);
+    return story;
+  });
 }
 
 function isAdult(character) {
-  const age = Number(String(character.age || "").trim());
-  return Number.isInteger(age) && age >= 18;
+  const ageText = String(character?.age ?? "").trim();
+  const age = Number(ageText);
+  return /^\d{1,3}$/.test(ageText)
+    && Number.isInteger(age)
+    && age >= 18
+    && age <= 120;
 }
 
 function validAge(value) {
@@ -485,47 +587,38 @@ function validAge(value) {
 
 
 async function createGroupPlan(story, userText, storySummary) {
-const history = await getMessages(story.id, 6);
-  const longTermRows = await Promise.all(
+const history = await getMessages(story.id, 18);
+  const storyMemoryRows = await Promise.all(
   story.characters.map(async (character) => ({
+    id: character.id,
     name: character.name,
-    memories: await getLongTermMemories(character.id),
+    memories: await getMemories(story.id, character.id),
   }))
 );
 
-const worldMemoryText = longTermRows
-  .map(({ name, memories }) =>
+const worldMemoryText = storyMemoryRows
+  .map(({ id, name, memories }) =>
     memories.length
-      ? name + ":\n" + memories.map((item) => "- " + item.memory).join("\n")
+      ? `${name} [ID: ${id}]:\n` + memories.map((item) => "- " + item.memory).join("\n")
       : ""
   )
   .filter(Boolean)
-  .join("\n\n") || "Пока нет долговременных воспоминаний.";
+  .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
   const roster = story.characters.map((c) =>
     [
-      `Имя: ${c.name}`,
+      `Имя: ${c.name}; ID: ${c.id}`,
 `Пол: ${c.gender || "не указан"}`,
 `Возраст: ${c.age}`,
 `Характер: ${c.personality}`,
       `Профессия: ${c.profession || "не указана"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Тайны: ${c.secrets || "не указаны"}`,
-      `Отношения с Максом: ${c.relationship || "не указаны"}`,
+      `Отношения с пользователем: ${c.relationship || "не указаны"}`,
       `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
     ].join("; ")
   ).join("\n");
 
-  const transcript = history.map((m) => {
-    if (m.role === "user") {
-      return `ПОЛЬЗОВАТЕЛЬ: ${m.content}`;
-    }
-
-    const speaker = story.characters.find(
-      (c) => c.id === m.character_id
-    );
-
-    return `${speaker?.name || "Персонаж"}: ${m.content}`;
-  }).join("\n");
+  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -539,7 +632,7 @@ const worldMemoryText = longTermRows
 
 МИР ИСТОРИИ:
 Название: ${story.title}
-Текущая сцена: ${story.scene}
+Начальная сцена истории (не считать её текущей, если поздние события изменили место или обстоятельства): ${story.scene}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
 
 ПРИНЦИПЫ РАЗВИТИЯ СЮЖЕТА:
@@ -600,7 +693,7 @@ const worldMemoryText = longTermRows
         content:
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
-  "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ ПЕРСОНАЖЕЙ:\n" + worldMemoryText +        
+  "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +        
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
       }
@@ -614,6 +707,19 @@ const worldMemoryText = longTermRows
 }
 async function maybeStartIncomingCall(ctx, story, groupPlan) {
   try {
+    const isStoryCurrent = async () => {
+      const [active, storedStoryId] = await Promise.all([
+        Promise.resolve(activeStories.get(ctx.chat.id)),
+        getStoredActiveStoryId(ctx.chat.id),
+      ]);
+      return Boolean(
+        active
+        && String(active.id) === String(story.id)
+        && String(storedStoryId) === String(story.id)
+      );
+    };
+    if (!(await isStoryCurrent())) return;
+
     const recentCalls = await db("calls", {
       chat_id: "eq." + ctx.chat.id,
       started_at: "gte." + new Date(Date.now() - 30 * 60 * 1000).toISOString(),
@@ -621,7 +727,7 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
       limit: "1",
     });
 
-    if (recentCalls.length > 0) return;
+    if (!(await isStoryCurrent()) || recentCalls.length > 0) return;
 
     const activeIds = new Set(
   story.characters.map((c) => String(c.id))
@@ -634,12 +740,14 @@ const libraryCharacters = await db("characters", {
 });
 
 const availableCharacters = libraryCharacters.filter(
-  (c) => Number(c.age) >= 18 && !activeIds.has(String(c.id))
+  (c) => isAdult(c) && !activeIds.has(String(c.id))
 );
 
-const roster = availableCharacters.map((c) => c.name).join(", ");
+const roster = availableCharacters
+  .map((c) => `${c.name} [ID: ${c.id}]`)
+  .join("\n");
 
-if (!roster) return;
+if (!roster || !(await isStoryCurrent())) return;
 
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
@@ -655,9 +763,9 @@ if (!roster) return;
 Не придумывай звонок без причины.
 Не звони просто ради активности.
 Если звонок неуместен, ответь строго: NONE.
-Если звонок уместен, ответь только точным именем одного персонажа из списка.
+Если звонок уместен, ответь только точным ID одного персонажа из списка, без имени и пояснений.
 
-Персонажи: ${roster}
+Персонажи и уникальные ID:\n${roster}
           `,
         },
         {
@@ -677,36 +785,62 @@ ${groupPlan}
       max_tokens: 40,
     });
 
-    const name = result.choices[0]?.message?.content?.trim();
-    if (!name || /^NONE/i.test(name)) return;
+    if (!(await isStoryCurrent())) return;
+
+    const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!selectedId || /^NONE$/i.test(selectedId)) return;
 
     const character = availableCharacters.find(
-  (c) => c.name.toLowerCase() === name.toLowerCase()
-);
+      (item) => String(item.id) === selectedId
+    );
 
-if (character) {
-  const fullCharacter = await getCharacter(character.id);
-  if (fullCharacter && Number(fullCharacter.age) >= 18) {
-    await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, null);
-  }
-}
+    if (character) {
+      const fullCharacter = await getCharacter(character.id);
+      if (fullCharacter && isAdult(fullCharacter) && (await isStoryCurrent())) {
+        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story, isStoryCurrent);
+      }
+    }
   } catch (error) {
-    console.error("Incoming call error");
+    logSafeError("Incoming call error", error);
   }
 }
 
+
+async function getPrivatePhoneContext(storyId, characterId) {
+  const calls = await db("calls", {
+    story_id: `eq.${storyId}`,
+    status: "eq.completed",
+    select: "id,caller_id,receiver_id,call_type,started_at",
+    order: "started_at.desc",
+    limit: "10",
+  });
+  const relevant = calls.filter((call) =>
+    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+  ).slice(0, 5);
+  const transcripts = await Promise.all(relevant.map(async (call) => {
+    const rows = await db("call_messages", {
+      call_id: `eq.${call.id}`,
+      select: "speaker_type,content,created_at",
+      order: "created_at.asc",
+      limit: "60",
+    });
+    return formatPrivatePhoneTranscript("Ты", rows);
+  }));
+  return transcripts.filter(Boolean).join("\\n\\n");
+}
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
-  const [history, memories, longTermMemories] = await Promise.all([
-  getMessages(story.id, 8),
+  const [history, memories, privatePhoneContext] = await Promise.all([
+  getMessages(story.id, 30),
   getMemories(story.id, character.id),
-  getLongTermMemories(character.id),
+  getPrivatePhoneContext(story.id, character.id),
 ]);
 
-const memoryText = [
-  ...longTermMemories.map((m) => "- [Долговременная память] " + m.memory),
-  ...memories.map((m) => "- [Текущая история] " + m.memory),
-].join("\n") || "Пока нет сохранённых воспоминаний.";
+const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
+
+const memoryText = memories
+  .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
+  .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
       character_id: `eq.${character.id}`,
@@ -725,7 +859,7 @@ const maxRelationshipText = maxRelation
 Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
 Отношения: ${maxRelation.relationship || "не определены"}.
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
-  : "Отношения с Максом пока не определены.";
+  : `Отношения с ${playerName} пока не определены.`;
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
@@ -740,7 +874,7 @@ const maxRelationshipText = maxRelation
     `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
      const roster = allCharacters.map((c) =>
-    `Имя: ${c.name}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
+    `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
@@ -763,9 +897,9 @@ const maxRelationshipText = maxRelation
 Характер: ${character.personality || "не указан"}.
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || "естественная речь"}.
-Отношения с Максом:
+Отношения с ${playerName}:
 ${character.relationship || "ещё не определены"}.
-Текущие показатели отношений с Максом:
+Текущие показатели отношений с ${playerName}:
 ${maxRelationshipText}
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
 Твои тайны: ${character.secrets || "не указаны"}.
@@ -774,20 +908,23 @@ ${maxRelationshipText}
 ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
 ${storySummary || "История только началась."}
 Название: ${story.title}.
-Текущая сцена: ${story.scene}.
+Начальная сцена (это стартовая точка, а не обязательно текущее место; поздние события и резюме важнее): ${story.scene}.
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
 
 УЧАСТНИКИ:
-- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : "Пользователь — Макс, самостоятельный участник истории."}
-- Макс — реальный участник событий, а не персонаж под управлением ИИ.
+- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : `Пользователь — ${playerName}, самостоятельный участник истории.`}
+- ${playerName} — реальный участник событий, а не персонаж под управлением ИИ.
 - Персонажи могут обращаться к нему по имени, взаимодействовать с ним и учитывать его внешность, характер и биографию из профиля.
-- Не придумывай факты о Максе и не приписывай ему действия, мысли, чувства или реплики.
-- Никогда не пиши диалоги за Макса и не принимай решения вместо него.
+- Не придумывай факты о ${playerName} и не приписывай ему действия, мысли, чувства или реплики.
+- Никогда не пиши диалоги за ${playerName} и не принимай решения вместо него.
 
-ПРОФИЛЬ МАКСА:
+ПРОФИЛЬ ${playerName.toUpperCase()}:
 ${userProfileText}
 
 Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
+ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
+${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}
+Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
 ${activeRoster}
 
@@ -810,14 +947,14 @@ ${roster}
 УРОВЕНЬ ИНИЦИАТИВНОСТИ:  8 ИЗ 10.
 
 Ты проявляешь высокую самостоятельность:
-- Не жди постоянных вопросов и указаний от Макса.
+- Не жди постоянных вопросов и указаний от ${playerName}.
 - Сам начинай разговоры, предлагай встречи и совместные занятия.
 - Периодически создавай новые события и сюжетные ситуации.
 - Самостоятельно взаимодействуй с другими персонажами.
 - Проявляй собственные желания, эмоции, симпатии и несогласие.
-- Не соглашайся автоматически со всем, что говорит Макс.
+- Не соглашайся автоматически со всем, что говорит ${playerName}.
 - Не пытайся инициировать событие в каждом сообщении: действуй естественно.
-- Никогда не управляй действиями Макса и не говори за него.
+- Никогда не управляй действиями ${playerName} и не говори за него.
 СТРАСТЬ И ЭРОТИЧЕСКОЕ ОБЩЕНИЕ:
 
 - Уровень страстности: 8 из 10.
@@ -829,7 +966,7 @@ ${roster}
 - Не превращай каждую сцену в эротическую.
 - Учитывай взаимное желание, согласие и личные границы.
 - Все персонажи совершеннолетние.
-- Не описывай мысли, слова и действия Макса вместо него.
+- Не описывай мысли, слова и действия ${playerName} вместо него.
 Ты можешь самостоятельно:
 - начинать разговоры и предлагать новые занятия;
 - приглашать пользователя или других персонажей куда-либо;
@@ -865,6 +1002,18 @@ ${roster}
 Учитывай уже происходящие действия, чтобы не дублировать их.
 Не делай всех персонажей одинаковыми.
 Не повторяй информацию, которую уже сообщили другие.
+
+КОНТРОЛЬ ПОВТОРОВ И ПРОДВИЖЕНИЕ СЦЕНЫ:
+- Ниже передан журнал недавних реплик и действий. Считай его фактической историей, а не предложением повторить её.
+- Не повторяй уже произнесённые формулировки, шутки, вопросы, признания, обещания, предложения и описания.
+- Не начинай каждый ответ одинаковым жестом или реакцией (улыбка, вздох, пожатие плечами, взгляд, кивок и т. п.). Выбирай действие, соответствующее текущему моменту.
+- Не воспроизводи действие, которое уже выполняется или завершилось. Если оно продолжается, покажи изменение, результат или новую реакцию.
+- Каждый ответ должен либо реагировать на новое сообщение, либо менять ситуацию, либо раскрывать новую деталь, либо осмысленно молчать (NONE). Не добавляй текст ради объёма.
+- Не повторяй одну мысль несколькими предложениями. Внутри ответа каждое предложение должно добавлять новую информацию.
+- Повтор допустим только если он намеренный и мотивирован (например, персонаж цитирует собеседника или возвращается к обещанию).
+
+НЕДАВНИЙ ЖУРНАЛ СЦЕНЫ — НЕ ПОВТОРЯТЬ:
+${antiRepetitionContext}
 
 СТИЛЬ:
 
@@ -964,7 +1113,7 @@ ${memoryText}
       (c) => String(c.id) === String(m.character_id)
     );
 
-    const speakerName = speaker?.name || "Неизвестный персонаж";
+    const speakerName = speaker ? `${speaker.name} [ID: ${speaker.id}]` : `Неопознанный персонаж [ID: ${m.character_id ?? "нет"}]`;
     const isCurrentCharacter =
       String(m.character_id) === String(character.id);
 
@@ -1010,7 +1159,7 @@ ${memoryText}
 - Не пытайся вместить в один ответ действия всех участников.
 
 Пиши только от лица ${character.name}.
-Оставь Максу возможность самостоятельно реагировать.
+Оставь пользователю возможность самостоятельно реагировать.
 `;
   const completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -1023,8 +1172,50 @@ ${memoryText}
     max_tokens: 450,
   });
 
-  return completion.choices[0]?.message?.content?.trim()
-    || "Не получилось сформировать ответ.";
+  let answer = completion.choices[0]?.message?.content?.trim() || "";
+  if (!answer) return "Не получилось сформировать ответ.";
+
+  const recentOwnReplies = history
+    .filter((message) => String(message.character_id) === String(character.id))
+    .map((message) => message.content)
+    .filter(Boolean);
+
+  const repetitionIssues = findRepetitions(answer, recentOwnReplies);
+  if (repetitionIssues.length) {
+    try {
+      const corrected = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          {
+            role: "system",
+            content:
+              `Ты редактор художественного ответа персонажа ${character.name}. Исправь только повторы. ` +
+              "Удали дублирующиеся предложения и переформулируй места, слишком похожие на недавние реплики. " +
+              "Сохрани факты, характер, эмоциональную окраску, инициативу и естественный объём. " +
+              "Не добавляй новые события, не меняй смысл и не говори за других. " +
+              "Верни только исправленный художественный ответ.",
+          },
+          {
+            role: "user",
+            content:
+              "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:\n" +
+              recentOwnReplies.slice(-8).join("\n---\n") +
+              "\n\nЧТО ОБНАРУЖЕНО:\n" +
+              repetitionIssues.join("\n") +
+              "\n\nЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:\n" + answer,
+          },
+        ],
+        temperature: 0.45,
+        max_tokens: 450,
+      });
+      const revised = corrected.choices[0]?.message?.content?.trim();
+      if (revised && revised.length > 20) answer = revised;
+    } catch (error) {
+      logSafeError("Anti-repetition correction failed", error);
+    }
+  }
+
+  return answer;
 }
 
 async function saveMessage(storyId, characterId, role, content) {
@@ -1040,16 +1231,11 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return;
 
-  const transcript = messages
-    .map((m) => {
-      const speaker = m.role === "user"
-        ? "МАКС"
-        : story.characters?.find((item) => item.id === m.character_id)?.name
-          || "Другой персонаж";
-
-      return `${speaker}: ${m.content}`;
-    })
-    .join("\n");
+  const transcript = formatStoryTranscript(
+    messages,
+    story.characters,
+    "ПОЛЬЗОВАТЕЛЬ"
+  );
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1057,13 +1243,17 @@ async function createMemory(story, character) {
       {
         role: "system",
         content:
-          `Ты сохраняешь личную память персонажа ${character.name}. ` +
-          "Выдели важные события, факты, обещания, переживания и изменения отношений. " +
-          "Не выдумывай факты. Если ничего важного нет, ответь NONE.",
+          `Ты сохраняешь отдельную личную память персонажа ${character.name} [ID: ${character.id}]. ` +
+          "Составляй память только для этого конкретного персонажа и только по событиям ЭТОЙ истории. " +
+          "Сохраняй, что он лично сделал, сказал, увидел, узнал, кому и что обещал, и как изменились его отношения. " +
+          "Не приписывай ему действия, слова, знания, чувства или секреты других участников. " +
+          "Чужие поступки упоминай только как поступки конкретного другого персонажа. " +
+          "Не переноси воспоминания из других историй и не смешивай одноимённых персонажей. " +
+          "Не выдумывай факты. Если для этого персонажа ничего важного нет, ответь строго NONE.",
       },
-      { role: "user", content: transcript },
+      { role: "user", content: `ИСТОРИЯ: ${story.title}\nПЕРСОНАЖ ДЛЯ ПАМЯТИ: ${character.name} [ID: ${character.id}]\n\nХРОНОЛОГИЯ:\n${transcript}` },
     ],
-    temperature: 0.2,
+    temperature: 0.1,
     max_tokens: 250,
   });
 
@@ -1077,11 +1267,6 @@ async function createMemory(story, character) {
       importance: 2,
     });
 
-    await insert("character_long_term_memories", {
-      character_id: String(character.id),
-      memory,
-      importance: 2,
-    });
   }
 }
 
@@ -1099,16 +1284,13 @@ async function updateStorySummary(story) {
     return;
   }
 
-  const messages = await getMessages(story.id, 30);
+  const newMessageCount = Math.max(
+    1,
+    messageCount - Number(previous.last_message_count || 0)
+  );
+  const messages = await getMessages(story.id, Math.min(newMessageCount, 200));
 
-  const transcript = messages.map((m) => {
-    const speaker = m.role === "user"
-      ? "МАКС"
-      : story.characters?.find((c) => c.id === m.character_id)?.name
-        || "Персонаж";
-
-    return `${speaker}: ${m.content}`;
-  }).join("\n");
+  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1120,6 +1302,9 @@ async function updateStorySummary(story) {
           "Объедини прежнее резюме с новыми событиями. " +
           "Сохраняй важные факты, решения, обещания, конфликты, " +
           "изменения отношений, местоположение и незавершённые дела. " +
+          "Строго сохраняй имена и ID участников: не приписывай действия, реплики и знания одному персонажу вместо другого. " +
+          "Отмечай изменения локации и текущее положение каждого участника. " +
+          "Это резюме только данной истории; не переноси факты из других историй. " +
           "Не выдумывай события. Не удаляй важные старые факты. " +
           "Пиши кратко, но содержательно.",
       },
@@ -1137,7 +1322,7 @@ async function updateStorySummary(story) {
 
   const summary = result.choices[0]?.message?.content?.trim();
 
-  if (!summary) return;
+  if (!summary) return null;
 
   const data = {
     story_id: story.id,
@@ -1156,6 +1341,8 @@ async function updateStorySummary(story) {
   } else {
     await insert("story_summaries", data);
   }
+
+  return summary;
 }
 async function updateRelationshipDynamics(story, userText, replies) {
   try {
@@ -1168,7 +1355,7 @@ async function updateRelationshipDynamics(story, userText, replies) {
     }));
 
     const dialogue = replies.map(r =>
-      `${r.character.name}: ${r.answer}`
+      `${r.character.name} [ID: ${r.character.id}]: ${r.answer}`
     ).join("\n");
 
     const result = await groq.chat.completions.create({
@@ -1255,7 +1442,7 @@ ${dialogue}`
       }, "PATCH", update);
     }
   } catch (error) {
-    console.error("Relationship dynamics error:", error);
+    logSafeError("Relationship dynamics update failed", error);
   }
 }
 async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
@@ -1273,14 +1460,14 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
       messages: [
         {
           role: "system",
-          content: `Ты анализируешь отношения каждого персонажа с Максом.
+          content: `Ты анализируешь отношения каждого персонажа с пользователем.
 Верни только JSON:
 {"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
 
 Оцени каждого персонажа отдельно.
 Изменения показателей от -5 до 5.
 0 означает отсутствие изменений.
-Учитывай поведение Макса и реакцию персонажа.
+Учитывай сообщение пользователя и реакцию персонажа.
 Не меняй показатели без сюжетной причины.
 Не путай доверие, симпатию, напряжение и сексуальное влечение.
 Не создавай сексуальное влечение без соответствующих предпосылок.
@@ -1291,7 +1478,7 @@ ID бери только из списка.
           role: "user",
           content: `Имя пользователя: ${playerName}
 Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
-Сообщение Макса: ${userText}
+Сообщение пользователя: ${userText}
 Персонажи и их ответы: ${JSON.stringify(characters)}`
         }
       ],
@@ -1372,10 +1559,10 @@ ID бери только из списка.
       }
     }
   } catch (error) {
-    console.error("Max relationship dynamics error:", error);
+    logSafeError("User relationship dynamics update failed", error);
   }
 }
-async function replyInStory(ctx, story, text, forceImage = false) {
+async function processStoryMessage(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
@@ -1384,6 +1571,7 @@ async function replyInStory(ctx, story, text, forceImage = false) {
     await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
+  story.summary = storySummary || "";
   const userProfile = await getUserProfile(ctx.from.id);
   const playerName = userProfile.name || "Макс";
   userProfile.name = playerName;
@@ -1446,32 +1634,16 @@ for (const item of visibleReplies) {
 
       if (portrait) {
     try {
-      const portraitResponse = await fetch(portrait);
-      if (!portraitResponse.ok) {
-        throw new Error(`Portrait download failed: ${portraitResponse.status}`);
-      }
-
-      const portraitBuffer = Buffer.from(await portraitResponse.arrayBuffer());
-      const compactPortrait = await sharp(portraitBuffer)
-        .resize(300, 300, { fit: "cover" })
-        .jpeg({ quality: 82 })
-        .toBuffer();
-
-      await ctx.replyWithPhoto(
-        new InputFile(compactPortrait, "portrait.jpg"),
-        {
-          caption: canFitCaption
-            ? `${name}\n\n${answer}`
-            : name,
-        }
-      );
-    } catch (error) {
-      console.error("Compact portrait error:", error);
       await ctx.replyWithPhoto(portrait, {
         caption: canFitCaption
           ? `${name}\n\n${answer}`
           : name,
       });
+    } catch (error) {
+      logSafeError("Portrait delivery failed", error);
+      await ctx.reply(
+        canFitCaption ? `${name}\n\n${answer}` : name
+      );
     }
   } else {
     await ctx.reply(
@@ -1502,13 +1674,18 @@ for (const item of visibleReplies) {
     await ctx.reply(remaining);
   }
    }
+  await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
+    logSafeError("Character story invitation proposal failed", error);
+  });
   await ctx.reply("🎮 Меню действий", {
     reply_markup: new InlineKeyboard()
       .text("🎮 Открыть действия", "story_actions")
-      .text("📞 Телефон", "open_phone"),
+      .text("📞 Телефон", "open_phone")
+      .row()
+      .text("🏁 Завершить историю", "finish_story"),
   });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
-  console.error("Background incoming call error");
+  logSafeError("Background incoming call failed", error);
 });  try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
@@ -1527,20 +1704,168 @@ for (const item of visibleReplies) {
           try {
             await createMemory(story, character);
           } catch (error) {
-            console.error("Character memory error");
+            logSafeError("Character memory error", error);
           }
         }
       }
 
-      await updateStorySummary(story);
+      const latestSummary = await updateStorySummary(story);
+      if (latestSummary) story.summary = latestSummary;
     }
   } catch (error) {
-    console.error("Memory and summary update error");
+    logSafeError("Memory and summary update error", error);
   }
    
   
 }
 
+
+async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа", expectedStoryId = null) {
+  return withChatLock(ctx.chat.id, async () => {
+    const state = await getStoredActiveStoryState(ctx.chat.id);
+    const storyId = state ? state.active_story_id : activeStories.get(ctx.chat.id)?.id;
+    if (!storyId || (expectedStoryId && String(storyId) !== String(expectedStoryId))) {
+      await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");
+      return false;
+    }
+    const story = await loadStoryForChat(ctx.chat.id, storyId);
+    const character = await getCharacter(characterId);
+    if (!story || !isAdult(character)) {
+      await ctx.reply("История или совершеннолетний персонаж не найдены.");
+      return false;
+    }
+    if (story.characters.some((item) => String(item.id) === String(character.id))) {
+      await ctx.reply(`${character.name} уже участвует в этой истории.`);
+      return false;
+    }
+    await db("story_characters", {}, "POST", {
+      story_id: story.id,
+      character_id: character.id,
+      sort_order: story.characters.length,
+    });
+    story.characters.push(character);
+    activeStories.set(ctx.chat.id, story);
+    await saveMessage(
+      story.id,
+      null,
+      "user",
+      `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
+    );
+    await ctx.reply(`${character.name} добавлен(а) в историю как полноценный участник. Его/её появление будет учтено в следующем ходе сюжета.`);
+    return true;
+  });
+}
+
+async function maybeProposeStoryInvite(ctx, story, replies) {
+  const invitationReplies = replies.filter((item) =>
+    /приглас|позов|позвать|присоедин|пусть .*прид[её]т|зови .*сюда/i.test(item.answer)
+  );
+  if (!invitationReplies.length) return;
+  const activeIds = new Set(story.characters.map((item) => String(item.id)));
+  const library = await db("characters", {
+    select: "id,name,age,gender,personality,relationship,backstory",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!available.length) return;
+  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\\n");
+  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\\n");
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      {
+        role: "system",
+        content: "Определи, какого одного отсутствующего персонажа участник действительно предлагает пригласить в текущую историю. Выбери только ID из списка. Если конкретный кандидат не определяется или приглашение не относится к человеку из списка, ответь NONE. Верни только ID или NONE. Не придумывай ID.",
+      },
+      {
+        role: "user",
+        content: `Контекст истории: ${story.summary || story.scene}\\nРеплики с инициативой приглашения:\\n${source}\\nДоступные персонажи:\\n${candidates}`,
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 40,
+  });
+  const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  const selected = available.find((item) => String(item.id) === selectedId);
+  if (!selected) return;
+  const token = randomUUID().replace(/-/g, "").slice(0, 16);
+  pendingStoryInvites.set(token, {
+    chatId: ctx.chat.id,
+    storyId: story.id,
+    characterId: selected.id,
+    inviterName: invitationReplies[0].character.name,
+  });
+  await ctx.reply(
+    `Персонаж ${invitationReplies[0].character.name} предлагает пригласить ${selected.name} в историю. Добавить его/её в качестве полноценного участника?`,
+    {
+      reply_markup: new InlineKeyboard()
+        .text("✅ Пригласить", `storyinvite_accept_${token}`)
+        .text("Нет", `storyinvite_decline_${token}`),
+    }
+  );
+}
+
+async function replyInStory(ctx, story, text, beforeProcess = null) {
+  const chatId = ctx.chat.id;
+  const previous = storyQueues.get(chatId) || Promise.resolve();
+  const current = previous.catch(() => {}).then(() =>
+    withChatLock(chatId, async () => {
+      const localActive = activeStories.get(chatId);
+      const storedState = await getStoredActiveStoryState(chatId);
+      const storedStoryId = storedState?.active_story_id || null;
+
+      if (storedState && !storedStoryId) {
+        activeStories.delete(chatId);
+        await ctx.reply("Эта история уже завершена. Открой её заново через /stories.");
+        return;
+      }
+
+      if (!storedState) {
+        if (!localActive || String(localActive.id) !== String(story.id)) {
+          await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+          return;
+        }
+        await setStoredActiveStory(chatId, story.id);
+      } else if (String(storedStoryId) !== String(story.id)) {
+        const latestActive = await loadStoryForChat(chatId, storedStoryId);
+        if (latestActive) activeStories.set(chatId, latestActive);
+        else activeStories.delete(chatId);
+        await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+        return;
+      }
+
+      const active = await loadStoryForChat(chatId, story.id);
+      if (!active) {
+        activeStories.delete(chatId);
+        await clearStoredActiveStory(chatId);
+        await ctx.reply("История больше недоступна. Открой её заново через /stories.");
+        return;
+      }
+      activeStories.set(chatId, active);
+
+      if (beforeProcess && !(await beforeProcess(active))) return;
+      await processStoryMessage(ctx, active, text);
+    })
+  );
+
+  storyQueues.set(chatId, current);
+  try {
+    await current;
+  } finally {
+    if (storyQueues.get(chatId) === current) {
+      storyQueues.delete(chatId);
+    }
+  }
+}
+
+async function waitForStoryQueue(chatId) {
+  while (storyQueues.has(chatId)) {
+    const pending = storyQueues.get(chatId);
+    await pending.catch(() => {});
+    if (storyQueues.get(chatId) === pending) break;
+  }
+}
 
 async function finishStory(ctx, wizard, adultMode) {
   const characters = await Promise.all(
@@ -1583,9 +1908,14 @@ async function finishStory(ctx, wizard, adultMode) {
   const activeStory = {
     ...story,
     characters: validCharacters,
+    summary: "",
   };
 
-  activeStories.set(ctx.chat.id, activeStory);
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    activeStories.set(ctx.chat.id, activeStory);
+    await setStoredActiveStory(ctx.chat.id, story.id);
+  });
   wizards.delete(ctx.chat.id);
 
   await ctx.reply(
@@ -1596,9 +1926,9 @@ async function finishStory(ctx, wizard, adultMode) {
 
   try {
     // При создании истории первая иллюстрация обязательна.
-    await replyInStory(ctx, activeStory, wizard.data.scene, true);
+    await replyInStory(ctx, activeStory, wizard.data.scene);
   } catch (error) {
-    console.error("Story error");
+    logSafeError("Story error", error);
     await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
   }
 }
@@ -1660,7 +1990,7 @@ bot.command("profile", async (ctx) => {
       : question
   );
 });
-bot.command("start", async (ctx) => {
+async function showMainMenu(ctx) {
   const keyboard = new InlineKeyboard()
     .text("📞 Телефон", "open_phone");
 
@@ -1678,6 +2008,10 @@ bot.command("start", async (ctx) => {
     "/help — помощь",
     { reply_markup: keyboard }
   );
+}
+
+bot.command("start", async (ctx) => {
+  await showMainMenu(ctx);
 });
 
 bot.command("help", async (ctx) => {
@@ -1699,6 +2033,21 @@ bot.command("phone", async (ctx) => {
 
 bot.command("hangup", async (ctx) => {
   await phone.hangup(ctx);
+});
+
+bot.callbackQuery("finish_story", async (ctx) => {
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    activeStories.delete(ctx.chat.id);
+    await clearStoredActiveStory(ctx.chat.id);
+  });
+  wizards.delete(ctx.chat.id);
+
+  await ctx.answerCallbackQuery({ text: "История завершена." });
+  await ctx.reply(
+    "История завершена и сохранена. Продолжить её можно через /stories."
+  );
+  await showMainMenu(ctx);
 });
 
 bot.callbackQuery("open_phone", async (ctx) => {
@@ -1726,7 +2075,9 @@ bot.callbackQuery("story_actions", async (ctx) => {
       .text("🎲 Случайное событие", "story_action_random")
       .row()
       .text("📸 Иллюстрация", "story_action_image")
-      .text("📞 Телефон", "story_action_phone"),
+      .text("📞 Телефон", "story_action_phone")
+      .row()
+      .text("🏁 Завершить историю", "finish_story"),
   });
 });
 bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
@@ -1764,6 +2115,70 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
 
   await replyInStory(ctx, story, prompts[action]);
 });
+bot.callbackQuery("phone_invite_menu", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  if (!(await phone.isCallActive(ctx.chat.id))) {
+    await ctx.reply("Активный звонок не найден.");
+    return;
+  }
+  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
+  const story = callStoryId ? await loadStoryForChat(ctx.chat.id, callStoryId) : null;
+  if (!story) {
+    await ctx.reply("Нет активной истории, связанной с этим звонком.");
+    return;
+  }
+  const activeIds = new Set(story.characters.map((item) => String(item.id)));
+  const library = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!available.length) {
+    await ctx.reply("Нет доступных совершеннолетних персонажей для приглашения.");
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const item of available) {
+    keyboard.text(item.name, `phoneinvite_${item.id}`).row();
+  }
+  await ctx.reply("Кого пригласить в текущую историю?", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  if (!(await phone.isCallActive(ctx.chat.id))) {
+    await ctx.reply("Приглашение доступно только во время активного звонка.");
+    return;
+  }
+  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
+  if (!callStoryId) {
+    await ctx.reply("У звонка нет связанной активной истории.");
+    return;
+  }
+  await addCharacterToStory(ctx, ctx.match[1], "пользователь пригласил персонажа во время телефонного разговора", callStoryId);
+});
+
+bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
+  const token = ctx.match[1];
+  const pending = pendingStoryInvites.get(token);
+  if (!pending || String(pending.chatId) !== String(ctx.chat.id)) {
+    await ctx.answerCallbackQuery({ text: "Это приглашение уже недоступно." });
+    return;
+  }
+  pendingStoryInvites.delete(token);
+  await ctx.answerCallbackQuery({ text: "Приглашение подтверждено." });
+  await addCharacterToStory(ctx, pending.characterId, `персонаж ${pending.inviterName} предложил приглашение, пользователь подтвердил`, pending.storyId);
+});
+
+bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
+  const token = ctx.match[1];
+  const pending = pendingStoryInvites.get(token);
+  if (pending && String(pending.chatId) === String(ctx.chat.id)) pendingStoryInvites.delete(token);
+  await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
+  await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
+});
+
 bot.callbackQuery("phone_hangup", async (ctx) => {
   await ctx.answerCallbackQuery({ text: "Завершаю звонок." });
   await phone.hangup(ctx);
@@ -1818,7 +2233,7 @@ bot.command("attraction", async (ctx) => {
       characters.map((c) => c.name).join(", ")
     );
   } catch (error) {
-    console.error("ATTRACTION COMMAND ERROR:", error);
+    logSafeError("Attraction command failed", error);
     await ctx.reply("Ошибка при загрузке персонажей. Проверь логи Railway.");
   }
 });
@@ -1928,57 +2343,65 @@ bot.callbackQuery(/^delete_(.+)$/, async (ctx) => {
       { reply_markup: keyboard }
     );
   } catch (error) {
-    console.error("Delete selection error:", error);
+    logSafeError("Character deletion selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка. Проверь логи." });
   }
 });
 
 bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
   try {
-    const id = ctx.match[1];
-    const character = await getCharacter(id);
-    const story = activeStories.get(ctx.chat.id);
+    await withChatLock(ctx.chat.id, async () => {
+      const id = ctx.match[1];
+      const storedState = await getStoredActiveStoryState(ctx.chat.id);
+      const storedStoryId = storedState?.active_story_id || null;
+      const story = storedState
+        ? (storedStoryId ? await loadStoryForChat(ctx.chat.id, storedStoryId) : null)
+        : activeStories.get(ctx.chat.id);
+      const character = await getCharacter(id);
 
-    if (!character || !story) {
+      if (!character || !story) {
+        await ctx.answerCallbackQuery({
+          text: "Персонаж или история не найдены.",
+        });
+        return;
+      }
+
+      await db("memories", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+      }, "DELETE");
+
+      await db("messages", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+        role: "neq.user",
+      }, "DELETE");
+
+      await db("story_characters", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+      }, "DELETE");
+
+      selectedCharacters.get(ctx.chat.id)?.delete(id);
+      story.characters = story.characters.filter((c) => String(c.id) !== String(id));
+
+      if (!story.characters.length) {
+        activeStories.delete(ctx.chat.id);
+        await clearStoredActiveStory(ctx.chat.id);
+      } else {
+        activeStories.set(ctx.chat.id, story);
+      }
+
       await ctx.answerCallbackQuery({
-        text: "Персонаж или история не найдены.",
+        text: "Персонаж убран из этой истории.",
       });
-      return;
-    }
 
-    await db("memories", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-    }, "DELETE");
-
-    await db("messages", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-      role: "neq.user",
-    }, "DELETE");
-
-    await db("story_characters", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-    }, "DELETE");
-
-    selectedCharacters.get(ctx.chat.id)?.delete(id);
-
-    story.characters = story.characters.filter((c) => c.id !== id);
-
-    if (!story.characters.length) {
-      activeStories.delete(ctx.chat.id);
-    }
-
-    await ctx.answerCallbackQuery({
-      text: "Персонаж убран из этой истории.",
+      await ctx.editMessageText(
+        `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
+      );
     });
-
-    await ctx.editMessageText(
-      `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
-    );
   } catch (error) {
-    console.error("Character deletion error:", error);
+    logSafeError("Character removal failed", error);
     await ctx.answerCallbackQuery({
       text: "Не удалось удалить персонажа.",
     });
@@ -2007,7 +2430,7 @@ bot.callbackQuery(/^edit_(.+)$/, async (ctx) => {
 
     await showEditFields(ctx, character);
   } catch (error) {
-    console.error("Edit selection error:", error);
+    logSafeError("Character edit selection failed", error);
     await ctx.reply("Ошибка загрузки персонажа. Проверь логи Railway.");
   }
 });
@@ -2044,7 +2467,7 @@ bot.callbackQuery(/^ef_([^_]+)_(\d+)$/, async (ctx) => {
       `Отправь новое значение.`
     );
   } catch (error) {
-    console.error("Edit field error:", error);
+    logSafeError("Character field edit failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка." });
   }
 });
@@ -2106,10 +2529,28 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
 
-        // Отдельные портреты при выборе персонажей не создаём.
-    // Общая иллюстрация появится после создания сюжета.
+    if (isSelected && !avatarJobs.has(String(character.id))) {
+      avatarJobs.add(String(character.id));
+      ctx.reply(`Создаю полноразмерный аватар персонажа ${character.name}...`)
+        .catch((error) => logSafeError("Avatar progress notification failed", error));
+
+      ensureCharacterPortrait(character)
+        .then(async ({ url }) => {
+          if (url) {
+            await ctx.replyWithPhoto(url, {
+              caption: `Полноразмерный аватар: ${character.name}`,
+            });
+          }
+        })
+        .catch((error) => {
+          logSafeError("Character avatar generation failed", error);
+          ctx.reply("Не удалось создать аватар персонажа. Попробуй выбрать его ещё раз.")
+            .catch((replyError) => logSafeError("Avatar error notification failed", replyError));
+        })
+        .finally(() => avatarJobs.delete(String(character.id)));
+    }
   } catch (error) {
-    console.error("Character selection error:", error);
+    logSafeError("Character selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
   }
 });
@@ -2150,17 +2591,25 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
 
     const characters = await getStoryCharacters(storyId);
 
-    if (!characters.length) {
-      await ctx.answerCallbackQuery({ text: "В истории нет персонажей." });
+    if (!characters.length || !characters.every(isAdult)) {
+      await ctx.answerCallbackQuery({
+        text: "История недоступна: все участники должны быть совершеннолетними.",
+      });
       return;
     }
 
+    const summary = await getStorySummary(storyId);
     const story = {
       ...rows[0],
       characters,
+      summary: summary.summary || "",
     };
 
-    activeStories.set(ctx.chat.id, story);
+    await waitForStoryQueue(ctx.chat.id);
+    await withChatLock(ctx.chat.id, async () => {
+      activeStories.set(ctx.chat.id, story);
+      await setStoredActiveStory(ctx.chat.id, story.id);
+    });
 
     selectedCharacters.set(
       ctx.chat.id,
@@ -2174,7 +2623,7 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       `Участники: ${characters.map((c) => c.name).join(", ")}.`
     );
   } catch (error) {
-    console.error("Open story error:", error);
+    logSafeError("Opening story failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка открытия истории." });
   }
 });
@@ -2454,11 +2903,8 @@ if (wizard?.type === "attraction") {
     }
 if (await phone.handleCallMessage(ctx, text)) return;
     // Обычное сообщение в активной истории.
-    let story = activeStories.get(chatId);
-
-    if (!story) {
-      story = await getLatestStory(chatId);
-    }
+    // Refresh from shared Supabase state on every message; local caches can be stale on another replica.
+    const story = await getLatestStory(chatId);
 
     if (!story) {
       await ctx.reply(
@@ -2527,23 +2973,24 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
   return { status: "added", name: character.name };
 }
-    const inviteResult = await inviteCharacterToStory(story, text);
-
-if (inviteResult?.status === "added") {
-  await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
-} else if (inviteResult?.status === "not_found") {
-  await ctx.reply("Не нашёл такого персонажа в библиотеке.");
-  return;
-} else if (inviteResult?.status === "ambiguous") {
-  await ctx.reply("Нашёл несколько совпадений: " + inviteResult.names.join(", ") + ". Уточни имя.");
-  return;
-} else if (inviteResult?.status === "underage") {
-  await ctx.reply("Несовершеннолетнего персонажа нельзя добавить в сцену.");
-  return;
-}
-    await replyInStory(ctx, story, text);
+    await replyInStory(ctx, story, text, async (currentStory) => {
+      const inviteResult = await inviteCharacterToStory(currentStory, text);
+      if (inviteResult?.status === "added") {
+        await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
+      } else if (inviteResult?.status === "not_found") {
+        await ctx.reply("Не нашёл такого персонажа в библиотеке.");
+        return false;
+      } else if (inviteResult?.status === "ambiguous") {
+        await ctx.reply("Нашёл несколько совпадений: " + inviteResult.names.join(", ") + ". Уточни имя.");
+        return false;
+      } else if (inviteResult?.status === "underage") {
+        await ctx.reply("Несовершеннолетнего персонажа нельзя добавить в сцену.");
+        return false;
+      }
+      return true;
+    });
   } catch (error) {
-    console.error("Message handler error");
+    logSafeError("Message handler error", error);
 
     await ctx.reply(
       "Произошла ошибка при обработке сообщения. Проверь логи Railway."
@@ -2552,7 +2999,13 @@ if (inviteResult?.status === "added") {
 });
 
 bot.catch((error) => {
-  console.error("Telegram bot error:", error);
+  logSafeError("Telegram update failed", error?.error || error);
 });
 
-bot.start();
+process.once("SIGINT", () => bot.stop());
+process.once("SIGTERM", () => bot.stop());
+
+bot.start().catch((error) => {
+  logSafeError("Telegram polling failed", error);
+  process.exitCode = 1;
+});

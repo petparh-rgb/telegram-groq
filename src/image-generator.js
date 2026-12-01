@@ -16,6 +16,7 @@ const PREFERRED_MODELS = [
 async function hordeRequest(path, options = {}) {
   const response = await fetch(`${HORDE_URL}${path}`, {
     ...options,
+    signal: AbortSignal.timeout(20_000),
     headers: {
       "Content-Type": "application/json",
       "Client-Agent": "MemoryAI:1.0:Telegram",
@@ -25,9 +26,7 @@ async function hordeRequest(path, options = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(
-      `AI Horde ${response.status}: ${await response.text()}`
-    );
+    throw new Error(`AI Horde request failed (${response.status})`);
   }
 
   return response.json();
@@ -117,8 +116,8 @@ async function generateImage(story, history) {
       prompt: makePrompt(story, history),
       params: {
         width: 768,
-        height: 1024,
-        steps: 25,
+        height: 1152,
+        steps: 30,
         cfg_scale: 7,
         sampler_name: "k_euler",
         n: 1,
@@ -159,7 +158,9 @@ async function generateImage(story, history) {
         throw new Error("AI Horde не вернул ссылку на изображение.");
       }
 
-      const imageResponse = await fetch(imageUrl);
+      const imageResponse = await fetch(imageUrl, {
+        signal: AbortSignal.timeout(60_000),
+      });
 
       if (!imageResponse.ok) {
         throw new Error("Не удалось загрузить готовое изображение.");
@@ -302,7 +303,7 @@ export async function maybeGenerateStoryImage(
     lastImageCheckCount.set(storyId, currentCount);
 
   } catch (error) {
-    console.error("Image generation error:", error);
+    console.error("Image generation failed");
 
     await ctx.reply(
       "Не удалось создать иллюстрацию. История продолжается."
@@ -310,25 +311,37 @@ export async function maybeGenerateStoryImage(
   }
 }
 function portraitPrompt(character) {
+  const gender = String(character.gender || "").trim();
+  const genderDescription = gender
+    ? `Gender: ${gender}. Depict the character consistently with this gender.`
+    : "Gender: not specified. Depict a natural adult person without guessing additional identity details.";
+
   return `
-Create a photorealistic fashion editorial portrait of a fictional
-24+ adult woman. She is exactly ${character.age} years old.
+Create a photorealistic full-length character avatar for a fictional adult character.
+The character is exactly ${character.age} years old and must look clearly adult.
 
 Character: ${character.name}
+${genderDescription}
 Profession: ${character.profession || ""}
 Appearance: ${character.appearance || ""}
+Personality: ${character.personality || ""}
 
-The subject is clearly an adult woman with mature facial features.
-Show her from the waist up, facing the camera.
-She wears elegant, fully covering everyday fashion clothing.
-Natural confident pose, non-sexual presentation.
-Realistic skin texture, detailed eyes, cinematic photography,
-soft natural lighting, elegant neutral background.
+Show the entire person from the top of the head to the soles of both feet.
+The full body must fit inside the frame with visible head, torso, arms, legs,
+hands and feet. Leave a small amount of space above the head and below the feet.
+Do not crop, zoom in, cut off limbs or use a waist-up / chest-up composition.
+One person only, standing in a natural relaxed pose, facing the camera at a
+slight angle. Clothing should suit the character's profession, appearance and
+personality, remain tasteful and fully covering, with a non-sexual presentation.
 
-Only one adult person.
-No children, no youthful appearance, no nudity,
-no sexual content, no text, no watermark, no logos,
-no anime or cartoon style.
+Realistic human anatomy and proportions, natural hands and feet,
+recognizable detailed face, realistic skin texture, cinematic full-body
+fashion photography, soft natural lighting, simple uncluttered background.
+Keep the character's facial features, hair, body type and defining appearance
+consistent with the supplied description.
+
+No children, no youthful appearance, no nudity, no sexual content,
+no text, no watermark, no logos, no anime or cartoon style.
 `;
 }
 
@@ -371,7 +384,9 @@ async function generateCharacterPortrait(character) {
 
       if (!url) throw new Error("Изображение не найдено.");
 
-      const response = await fetch(url);
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(60_000),
+      });
       if (!response.ok) throw new Error("Не удалось скачать изображение.");
 
       return Buffer.from(await response.arrayBuffer());
@@ -382,7 +397,8 @@ async function generateCharacterPortrait(character) {
 }
 
 export async function ensureCharacterPortrait(character) {
-  if (character.portrait_url) {
+  const avatarVersion = "fullbody-v2";
+  if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
     return { url: character.portrait_url, buffer: null };
   }
 
@@ -393,12 +409,13 @@ export async function ensureCharacterPortrait(character) {
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
   const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}.png`;
+  const path = `${character.id}-fullbody-v2.png`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
@@ -410,7 +427,7 @@ export async function ensureCharacterPortrait(character) {
   );
 
   if (!upload.ok) {
-    throw new Error(`Ошибка загрузки портрета: ${await upload.text()}`);
+    throw new Error(`Portrait upload failed (${upload.status})`);
   }
 
   const publicUrl =
@@ -420,6 +437,7 @@ export async function ensureCharacterPortrait(character) {
     `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
     {
       method: "PATCH",
+      signal: AbortSignal.timeout(20_000),
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,

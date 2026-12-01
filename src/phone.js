@@ -7,12 +7,119 @@ export function createPhoneSystem({
   groq,
   getCharacter,
   getActiveStory,
+  getStory,
+  withChatLock,
+  onCallCompleted,
 }) {
   const activeCalls = new Map();
   const ringingCalls = new Map();
+  const callQueues = new Map();
+
+  async function enqueueCall(chatId, task) {
+    const previous = callQueues.get(chatId) || Promise.resolve();
+    const current = previous.catch(() => {}).then(() =>
+      typeof withChatLock === "function"
+        ? withChatLock(chatId, task)
+        : task()
+    );
+    callQueues.set(chatId, current);
+    try {
+      return await current;
+    } finally {
+      if (callQueues.get(chatId) === current) callQueues.delete(chatId);
+    }
+  }
+
+  function isAdult(character) {
+    const ageText = String(character?.age ?? "").trim();
+    const age = Number(ageText);
+    return /^\d{1,3}$/.test(ageText)
+      && Number.isInteger(age)
+      && age >= 18
+      && age <= 120;
+  }
+
+  function isExpiredCall(call, status) {
+    const startedAt = Date.parse(call?.startedAt || "");
+    const ageMs = Number.isFinite(startedAt)
+      ? Date.now() - startedAt
+      : Number.POSITIVE_INFINITY;
+    const maxAgeMs = status === "ringing"
+      ? 2 * 60 * 1000
+      : 24 * 60 * 60 * 1000;
+    return ageMs > maxAgeMs || ageMs < 0;
+  }
+
+  async function expireLocalCall(chatId, status) {
+    const calls = status === "ringing" ? ringingCalls : activeCalls;
+    const call = calls.get(chatId);
+    if (!call || !isExpiredCall(call, status)) return;
+
+    await db("calls", { id: `eq.${call.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
+      status: status === "ringing" ? "missed" : "completed",
+      ended_at: new Date().toISOString(),
+    });
+    if (typeof onCallCompleted === "function" && status === "active") {
+      const transcript = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      });
+      await onCallCompleted({ chatId, call, transcript, status: "completed" });
+    }
+    calls.delete(chatId);
+  }
+
+  async function restoreCall(chatId, status, callId = null) {
+    const params = {
+      chat_id: `eq.${String(chatId)}`,
+      status: `eq.${status}`,
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at",
+      order: "started_at.desc",
+      limit: "1",
+    };
+
+    if (callId) params.id = `eq.${callId}`;
+
+    const rows = await db("calls", params);
+    const row = rows[0];
+    if (!row) return null;
+
+    if (isExpiredCall({ startedAt: row.started_at }, status)) {
+      await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
+        status: status === "ringing" ? "missed" : "completed",
+        ended_at: new Date().toISOString(),
+      });
+      return null;
+    }
+
+    const characterId = row.call_type === "incoming"
+      ? row.caller_id
+      : row.receiver_id;
+    const character = characterId ? await getCharacter(characterId) : null;
+
+    if (!isAdult(character)) {
+      await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
+        status: "completed",
+        ended_at: new Date().toISOString(),
+      });
+      return null;
+    }
+
+    return {
+      id: row.id,
+      startedAt: row.started_at,
+      character,
+      callType: row.call_type,
+      story: row.story_id && getStory
+        ? await getStory(row.story_id, chatId)
+        : await getActiveStory(chatId),
+    };
+  }
 
   async function sendPhoneMenu(ctx) {
- const story = getActiveStory(ctx.chat.id);
+ const story = await getActiveStory(ctx.chat.id);
 
 const libraryCharacters = await db("characters", {
   select: "id,name,age",
@@ -31,7 +138,7 @@ const uniqueCharacters = Array.from(
 
 const characters = uniqueCharacters;
 
-    const adults = characters.filter((c) => Number(c.age) >= 18);
+    const adults = characters.filter(isAdult);
 
     if (!adults.length) {
       await ctx.reply("Нет доступных совершеннолетних персонажей для звонка.");
@@ -49,20 +156,38 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function startCall(ctx, characterId) {
+  async function startCallNow(ctx, characterId) {
+    await expireLocalCall(ctx.chat.id, "active");
+    await expireLocalCall(ctx.chat.id, "ringing");
+
+    if (!activeCalls.has(ctx.chat.id)) {
+      const restored = await restoreCall(ctx.chat.id, "active");
+      if (restored) activeCalls.set(ctx.chat.id, restored);
+    }
+
     if (activeCalls.has(ctx.chat.id)) {
       await ctx.reply("У тебя уже идёт звонок. Заверши его командой /hangup.");
       return;
     }
 
+    if (!ringingCalls.has(ctx.chat.id)) {
+      const restored = await restoreCall(ctx.chat.id, "ringing");
+      if (restored) ringingCalls.set(ctx.chat.id, restored);
+    }
+
+    if (ringingCalls.has(ctx.chat.id)) {
+      await ctx.reply("Сначала ответь на входящий звонок или отклони его.");
+      return;
+    }
+
     const character = await getCharacter(characterId);
 
-    if (!character || Number(character.age) < 18) {
+    if (!isAdult(character)) {
       await ctx.reply("Персонаж не найден или не подходит для звонка.");
       return;
     }
 
-    const story = getActiveStory(ctx.chat.id);
+    const story = await getActiveStory(ctx.chat.id);
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
@@ -77,26 +202,51 @@ const characters = uniqueCharacters;
 
     activeCalls.set(ctx.chat.id, {
       id: call.id,
+      startedAt: call.started_at || new Date().toISOString(),
       character,
+      callType: "outgoing",
       story,
     });
 
     await ctx.reply("📞 Соединение с " + character.name + "...");
 
-    const greeting = await generateCharacterReply(character, story, []);
+    const greeting = await generateCharacterReplySafely(character, story, []);
 
     await saveCallMessage(call.id, character, greeting);
 
     await ctx.reply(character.name + ": " + greeting);
   await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
   reply_markup: new InlineKeyboard()
-    .text("🔴 Завершить звонок", "phone_hangup"),
+    .text("🔴 Завершить звонок", "phone_hangup")
+    .row()
+    .text("👥 Пригласить в сюжет", "phone_invite_menu"),
 });
   }
 
-  async function initiateIncomingCall(chatId, character, story = null) {
-    if (!character || Number(character.age) < 18) return false;
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null) {
+    const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
+    if (!(await storyIsCurrent())) return false;
+    await expireLocalCall(chatId, "active");
+    await expireLocalCall(chatId, "ringing");
+
+    if (!isAdult(character) || !storyIsCurrent()) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
+
+    const existingActive = await restoreCall(chatId, "active");
+    if (!(await storyIsCurrent())) return false;
+    if (existingActive) {
+      activeCalls.set(chatId, existingActive);
+      return false;
+    }
+
+    const existingRinging = await restoreCall(chatId, "ringing");
+    if (!(await storyIsCurrent())) return false;
+    if (existingRinging) {
+      ringingCalls.set(chatId, existingRinging);
+      return false;
+    }
+
+    if (!(await storyIsCurrent())) return false;
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
@@ -109,9 +259,22 @@ const characters = uniqueCharacters;
 
     const call = rows[0];
 
+    if (!(await storyIsCurrent())) {
+      await db("calls", {
+        id: `eq.${call.id}`,
+        chat_id: `eq.${String(chatId)}`,
+      }, "PATCH", {
+        status: "missed",
+        ended_at: new Date().toISOString(),
+      });
+      return false;
+    }
+
     ringingCalls.set(chatId, {
       id: call.id,
+      startedAt: call.started_at || new Date().toISOString(),
       character,
+      callType: "incoming",
       story,
     });
 
@@ -128,10 +291,16 @@ const characters = uniqueCharacters;
     return true;
   }
 
-  async function acceptIncomingCall(ctx, callId) {
-    const call = ringingCalls.get(ctx.chat.id);
+  async function acceptIncomingCallNow(ctx, callId) {
+    await expireLocalCall(ctx.chat.id, "ringing");
+    let call = ringingCalls.get(ctx.chat.id);
 
-    if (!call || call.id !== callId) {
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "ringing", callId);
+      if (call) ringingCalls.set(ctx.chat.id, call);
+    }
+
+    if (!call || String(call.id) !== String(callId)) {
       await ctx.answerCallbackQuery({
         text: "Этот звонок уже недоступен.",
       });
@@ -147,17 +316,16 @@ const characters = uniqueCharacters;
 
     await ctx.answerCallbackQuery({ text: "Звонок принят." });
 
-    ringingCalls.delete(ctx.chat.id);
-
-    activeCalls.set(ctx.chat.id, call);
-
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "active",
     });
 
+    ringingCalls.delete(ctx.chat.id);
+    activeCalls.set(ctx.chat.id, call);
+
     await ctx.reply("☎️ Ты ответил на звонок " + call.character.name + ".");
 
-    const greeting = await generateCharacterReply(
+    const greeting = await generateCharacterReplySafely(
       call.character,
       call.story,
       []
@@ -168,26 +336,42 @@ const characters = uniqueCharacters;
     await ctx.reply(call.character.name + ": " + greeting);
         await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
       reply_markup: new InlineKeyboard()
-        .text("🔴 Завершить звонок", "phone_hangup"),
+        .text("🔴 Завершить звонок", "phone_hangup")
+        .row()
+        .text("👥 Пригласить в сюжет", "phone_invite_menu"),
     });
   }
 
-  async function declineIncomingCall(ctx, callId) {
-    const call = ringingCalls.get(ctx.chat.id);
+  async function declineIncomingCallNow(ctx, callId) {
+    await expireLocalCall(ctx.chat.id, "ringing");
+    let call = ringingCalls.get(ctx.chat.id);
 
-    if (!call || call.id !== callId) {
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "ringing", callId);
+      if (call) ringingCalls.set(ctx.chat.id, call);
+    }
+
+    if (!call || String(call.id) !== String(callId)) {
       await ctx.answerCallbackQuery({
         text: "Этот звонок уже недоступен.",
       });
       return;
     }
 
-    ringingCalls.delete(ctx.chat.id);
-
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "declined",
       ended_at: new Date().toISOString(),
     });
+    if (typeof onCallCompleted === "function") {
+      await onCallCompleted({
+        chatId: ctx.chat.id,
+        call,
+        transcript: [],
+        status: "declined",
+      });
+    }
+
+    ringingCalls.delete(ctx.chat.id);
 
     await ctx.answerCallbackQuery({ text: "Звонок отклонён." });
     await ctx.editMessageText(
@@ -225,7 +409,8 @@ const characters = uniqueCharacters;
             "Тайны: " + (character.secrets || "не указаны") + ". " +
             "Ты разговариваешь с пользователем по телефону и физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
-            "Учитывай контекст истории: " + (story?.scene || "нет активной истории") + ". " +
+            "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
+            "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             "Отвечай только репликой персонажа, естественно и в его манере.",
         },
         ...history,
@@ -244,8 +429,23 @@ const characters = uniqueCharacters;
       || "Алло? Я тебя слушаю.";
   }
 
-  async function handleCallMessage(ctx, message) {
-    const call = activeCalls.get(ctx.chat.id);
+  async function generateCharacterReplySafely(character, story, transcript) {
+    try {
+      return await generateCharacterReply(character, story, transcript);
+    } catch {
+      console.warn("Phone AI reply failed");
+      return "Связь немного прерывается. Повтори, пожалуйста.";
+    }
+  }
+
+  async function handleCallMessageNow(ctx, message) {
+    await expireLocalCall(ctx.chat.id, "active");
+    let call = activeCalls.get(ctx.chat.id);
+
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "active");
+      if (call) activeCalls.set(ctx.chat.id, call);
+    }
 
     if (!call) return false;
 
@@ -263,7 +463,7 @@ const characters = uniqueCharacters;
       content: message,
     });
 
-    const reply = await generateCharacterReply(
+    const reply = await generateCharacterReplySafely(
       call.character,
       call.story,
       rows.concat([{
@@ -279,18 +479,38 @@ const characters = uniqueCharacters;
     return true;
   }
 
-  async function hangup(ctx) {
-    const call = activeCalls.get(ctx.chat.id);
+  async function hangupNow(ctx) {
+    await expireLocalCall(ctx.chat.id, "active");
+    let call = activeCalls.get(ctx.chat.id);
+
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "active");
+      if (call) activeCalls.set(ctx.chat.id, call);
+    }
 
     if (!call) {
       await ctx.reply("Сейчас нет активного звонка.");
       return;
     }
 
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "completed",
       ended_at: new Date().toISOString(),
     });
+    if (typeof onCallCompleted === "function") {
+      const transcript = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      });
+      await onCallCompleted({
+        chatId: ctx.chat.id,
+        call,
+        transcript,
+        status: "completed",
+      });
+    }
 
     activeCalls.delete(ctx.chat.id);
 
@@ -299,7 +519,49 @@ const characters = uniqueCharacters;
     );
   }
 
+  async function startCall(ctx, characterId) {
+    return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
+  }
+
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null) {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent));
+  }
+
+  async function acceptIncomingCall(ctx, callId) {
+    return enqueueCall(ctx.chat.id, () => acceptIncomingCallNow(ctx, callId));
+  }
+
+  async function declineIncomingCall(ctx, callId) {
+    return enqueueCall(ctx.chat.id, () => declineIncomingCallNow(ctx, callId));
+  }
+
+  async function handleCallMessage(ctx, message) {
+    return enqueueCall(ctx.chat.id, () => handleCallMessageNow(ctx, message));
+  }
+
+  async function hangup(ctx) {
+    return enqueueCall(ctx.chat.id, () => hangupNow(ctx));
+  }
+
+  async function isCallActive(chatId) {
+    if (activeCalls.has(chatId)) return true;
+    const restored = await restoreCall(chatId, "active");
+    if (restored) activeCalls.set(chatId, restored);
+    return Boolean(restored);
+  }
+
+  async function getActiveCallStoryId(chatId) {
+    let call = activeCalls.get(chatId);
+    if (!call) {
+      call = await restoreCall(chatId, "active");
+      if (call) activeCalls.set(chatId, call);
+    }
+    return call?.story?.id || null;
+  }
+
   return {
+    getActiveCallStoryId,
+    isCallActive,
     sendPhoneMenu,
     startCall,
     initiateIncomingCall,
