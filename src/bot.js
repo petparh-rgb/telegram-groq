@@ -288,6 +288,8 @@ const phone = createPhoneSystem({
   getCharacter,
   onCallCompleted: async ({ chatId, call, status }) => {
     if (!call?.story?.id) return;
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && String(state.active_story_id || "") !== String(call.story.id)) return;
     const story = await loadStoryForChat(chatId, call.story.id);
     if (!story) return;
     const event = formatPhoneCallStoryEvent({
@@ -1718,11 +1720,11 @@ for (const item of visibleReplies) {
 }
 
 
-async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа") {
+async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа", expectedStoryId = null) {
   return withChatLock(ctx.chat.id, async () => {
     const state = await getStoredActiveStoryState(ctx.chat.id);
     const storyId = state?.active_story_id || activeStories.get(ctx.chat.id)?.id;
-    if (!storyId) {
+    if (!storyId || (expectedStoryId && String(storyId) !== String(expectedStoryId))) {
       await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");
       return false;
     }
@@ -2160,7 +2162,7 @@ bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
   }
   pendingStoryInvites.delete(token);
   await ctx.answerCallbackQuery({ text: "Приглашение подтверждено." });
-  await addCharacterToStory(ctx, pending.characterId, `персонаж ${pending.inviterName} предложил приглашение, пользователь подтвердил`);
+  await addCharacterToStory(ctx, pending.characterId, `персонаж ${pending.inviterName} предложил приглашение, пользователь подтвердил`, pending.storyId);
 });
 
 bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
