@@ -2543,7 +2543,7 @@ if (inviteResult?.status === "added") {
 }
     await replyInStory(ctx, story, text);
   } catch (error) {
-    console.error("Message handler error:", error);
+    console.error("Message handler error");
 
     await ctx.reply(
       "Произошла ошибка при обработке сообщения. Проверь логи Railway."
