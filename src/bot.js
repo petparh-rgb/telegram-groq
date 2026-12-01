@@ -2414,6 +2414,41 @@ async function processStoryMessage(ctx, story, text) {
   const firstRound = [];
   const missingCharacters = [];
 
+  // Deliver each character as soon as its reply is saved. This prevents a slow
+  // later character/provider from hiding replies that are already ready.
+  const deliverCharacterReply = async ({ character, answer }) => {
+    const name = character.name;
+    const portrait = story.adult_mode
+      ? (character.portrait_18_url || character.portrait_url)
+      : character.portrait_url;
+    const canFitCaption = answer.length + name.length + 2 <= 1024;
+
+    if (portrait) {
+      try {
+        await ctx.replyWithPhoto(portrait, {
+          caption: canFitCaption ? `${name}\n\n${answer}` : name,
+        });
+      } catch (error) {
+        logSafeError("Portrait delivery failed", error);
+        await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
+      }
+    } else {
+      await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
+    }
+
+    if (canFitCaption) return;
+
+    let remaining = answer;
+    while (remaining.length > 3500) {
+      let splitAt = remaining.lastIndexOf("\n", 3500);
+      if (splitAt < 2100) splitAt = remaining.lastIndexOf(" ", 3500);
+      if (splitAt < 2100) splitAt = 3500;
+      await ctx.reply(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) await ctx.reply(remaining);
+  };
+
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < story.characters.length; characterIndex++) {
@@ -2574,6 +2609,18 @@ async function processStoryMessage(ctx, story, text) {
       answer
     );
 
+    try {
+      await deliverCharacterReply(item);
+      console.log("Character reply delivered", {
+        storyId: String(story.id),
+        characterId: String(character.id),
+        characterName: String(character.name || "").slice(0, 80),
+      });
+    } catch (error) {
+      // The reply is persisted; continue processing other characters/menu.
+      logSafeError("Character reply delivery failed", error);
+    }
+
     // Последнему персонажу обновление уже не требуется: следующего ответа в этом ходе нет.
     // Для остальных фиксируем действия до генерации следующего участника.
     if (characterIndex < story.characters.length - 1) {
@@ -2613,58 +2660,6 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
-  const visibleReplies = firstRound;
-for (const item of visibleReplies) {
-  const name = item.character.name;
-  const answer = item.answer;
-  const portrait = story.adult_mode
-    ? (item.character.portrait_18_url || item.character.portrait_url)
-    : item.character.portrait_url;
-
-  const canFitCaption = answer.length + name.length + 2 <= 1024;
-
-      if (portrait) {
-    try {
-      await ctx.replyWithPhoto(portrait, {
-        caption: canFitCaption
-          ? `${name}\n\n${answer}`
-          : name,
-      });
-    } catch (error) {
-      logSafeError("Portrait delivery failed", error);
-      await ctx.reply(
-        canFitCaption ? `${name}\n\n${answer}` : name
-      );
-    }
-  } else {
-    await ctx.reply(
-      canFitCaption ? `${name}\n\n${answer}` : name
-    );
-  }
-
-  if (canFitCaption) continue;
-
-  let remaining = answer;
-
-  while (remaining.length > 3500) {
-    let splitAt = remaining.lastIndexOf("\n", 3500);
-
-    if (splitAt < 2100) {
-      splitAt = remaining.lastIndexOf(" ", 3500);
-    }
-
-    if (splitAt < 2100) {
-      splitAt = 3500;
-    }
-
-    await ctx.reply(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
-  }
-
-  if (remaining) {
-    await ctx.reply(remaining);
-  }
-   }
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
