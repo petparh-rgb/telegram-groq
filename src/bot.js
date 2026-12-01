@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { ensureCharacterPortrait } from "./image-generator.js";
-import { formatStoryTranscript } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
 
 function logSafeError(label, error) {
   const name = typeof error?.name === "string"
@@ -515,7 +515,7 @@ function validAge(value) {
 
 
 async function createGroupPlan(story, userText, storySummary) {
-const history = await getMessages(story.id, 6);
+const history = await getMessages(story.id, 18);
   const storyMemoryRows = await Promise.all(
   story.characters.map(async (character) => ({
     id: character.id,
@@ -721,9 +721,11 @@ ${groupPlan}
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
   const [history, memories] = await Promise.all([
-  getMessages(story.id, 12),
+  getMessages(story.id, 30),
   getMemories(story.id, character.id),
 ]);
+
+const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
 
 const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
@@ -887,6 +889,18 @@ ${roster}
 Не делай всех персонажей одинаковыми.
 Не повторяй информацию, которую уже сообщили другие.
 
+КОНТРОЛЬ ПОВТОРОВ И ПРОДВИЖЕНИЕ СЦЕНЫ:
+- Ниже передан журнал недавних реплик и действий. Считай его фактической историей, а не предложением повторить её.
+- Не повторяй уже произнесённые формулировки, шутки, вопросы, признания, обещания, предложения и описания.
+- Не начинай каждый ответ одинаковым жестом или реакцией (улыбка, вздох, пожатие плечами, взгляд, кивок и т. п.). Выбирай действие, соответствующее текущему моменту.
+- Не воспроизводи действие, которое уже выполняется или завершилось. Если оно продолжается, покажи изменение, результат или новую реакцию.
+- Каждый ответ должен либо реагировать на новое сообщение, либо менять ситуацию, либо раскрывать новую деталь, либо осмысленно молчать (NONE). Не добавляй текст ради объёма.
+- Не повторяй одну мысль несколькими предложениями. Внутри ответа каждое предложение должно добавлять новую информацию.
+- Повтор допустим только если он намеренный и мотивирован (например, персонаж цитирует собеседника или возвращается к обещанию).
+
+НЕДАВНИЙ ЖУРНАЛ СЦЕНЫ — НЕ ПОВТОРЯТЬ:
+${antiRepetitionContext}
+
 СТИЛЬ:
 
 Оставайся в роли.
@@ -1044,8 +1058,50 @@ ${memoryText}
     max_tokens: 450,
   });
 
-  return completion.choices[0]?.message?.content?.trim()
-    || "Не получилось сформировать ответ.";
+  let answer = completion.choices[0]?.message?.content?.trim() || "";
+  if (!answer) return "Не получилось сформировать ответ.";
+
+  const recentOwnReplies = history
+    .filter((message) => String(message.character_id) === String(character.id))
+    .map((message) => message.content)
+    .filter(Boolean);
+
+  const repetitionIssues = findRepetitions(answer, recentOwnReplies);
+  if (repetitionIssues.length) {
+    try {
+      const corrected = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          {
+            role: "system",
+            content:
+              `Ты редактор художественного ответа персонажа ${character.name}. Исправь только повторы. ` +
+              "Удали дублирующиеся предложения и переформулируй места, слишком похожие на недавние реплики. " +
+              "Сохрани факты, характер, эмоциональную окраску, инициативу и естественный объём. " +
+              "Не добавляй новые события, не меняй смысл и не говори за других. " +
+              "Верни только исправленный художественный ответ.",
+          },
+          {
+            role: "user",
+            content:
+              "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:\n" +
+              recentOwnReplies.slice(-8).join("\n---\n") +
+              "\n\nЧТО ОБНАРУЖЕНО:\n" +
+              repetitionIssues.join("\n") +
+              "\n\nЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:\n" + answer,
+          },
+        ],
+        temperature: 0.45,
+        max_tokens: 450,
+      });
+      const revised = corrected.choices[0]?.message?.content?.trim();
+      if (revised && revised.length > 20) answer = revised;
+    } catch (error) {
+      logSafeError("Anti-repetition correction failed", error);
+    }
+  }
+
+  return answer;
 }
 
 async function saveMessage(storyId, characterId, role, content) {
