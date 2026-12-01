@@ -13,12 +13,14 @@ function containsName(text, name) {
  * player turn. The planner may nominate IDs in an explicit first-line marker.
  * Directly addressed characters take precedence over the planner.
  */
-export function selectStoryResponders(groupPlan, characters, userText, maxSpeakers = 2) {
+export function selectStoryResponders(groupPlan, characters, userText, maxSpeakers = 2, playerName = "Макс") {
   if (!Array.isArray(characters) || characters.length === 0) return [];
 
-  const directlyAddressed = characters.filter((character) =>
-    containsName(userText, character.name)
-  );
+  const normalizedPlayerName = String(playerName || "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
+  const directlyAddressed = characters.filter((character) => {
+    const normalizedCharacterName = String(character.name || "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
+    return normalizedCharacterName !== normalizedPlayerName && containsName(userText, character.name);
+  });
   if (directlyAddressed.length) return directlyAddressed.slice(0, Math.max(1, maxSpeakers));
 
   const marker = String(groupPlan || "").match(/^\s*(?:ОТВЕЧАЮТ|SPEAKERS)\s*:\s*(.*?)\s*$/im);
