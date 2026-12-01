@@ -128,3 +128,30 @@ test("does not suppress an actual in-scene action involving waiting", () => {
   assert.equal(isSilenceMetaComment("Я жду у двери, пока Алина вернётся, и проверяю, закрыт ли замок."), false);
   assert.equal(isSilenceMetaComment("Я молча поднимаю со стола телефон и набираю номер."), false);
 });
+
+
+test("provider context keeps the latest user instruction when system prompt exceeds budget", async () => {
+  const { limitProviderMessages } = await import("../src/story-context.js");
+  const messages = [
+    { role: "system", content: "SYSTEM-START " + "системные правила ".repeat(1800) + " SYSTEM-END" },
+    { role: "user", content: "Старая реплика из истории. ".repeat(300) },
+    { role: "assistant", content: "Предыдущий ответ персонажа. ".repeat(200) },
+    { role: "user", content: "CURRENT-TURN-INSTRUCTION: ответь от лица Софии на последнее событие." },
+  ];
+  const limited = limitProviderMessages(messages, 18_000);
+  assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 18_000);
+  assert.equal(limited[limited.length - 1].content, messages[3].content);
+  assert.ok(limited.some((item) => item.content.includes("SYSTEM-START")));
+  assert.ok(limited.some((item) => item.content.includes("Предыдущий ответ персонажа")));
+});
+
+test("provider context preserves the tail of an oversized latest instruction", async () => {
+  const { limitProviderMessages } = await import("../src/story-context.js");
+  const latest = "BEGIN " + "лишний текст ".repeat(1500) + "END-OF-TURN-INSTRUCTION";
+  const limited = limitProviderMessages([
+    { role: "system", content: "Правила персонажа ".repeat(1000) },
+    { role: "user", content: latest },
+  ], 5_000);
+  assert.equal(limited[limited.length - 1].role, "user");
+  assert.ok(limited[limited.length - 1].content.endsWith("END-OF-TURN-INSTRUCTION"));
+});
