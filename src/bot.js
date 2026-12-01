@@ -8,6 +8,15 @@ import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, for
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 
+function safeErrorMessage(error) {
+  const raw = typeof error?.message === "string" ? error.message : "";
+  return raw
+    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+    .slice(0, 300);
+}
+
 function logSafeError(label, error) {
   const name = typeof error?.name === "string"
     && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name)
@@ -18,7 +27,58 @@ function logSafeError(label, error) {
     && /^[A-Z0-9_]{1,32}$/.test(error.code)
     ? error.code
     : undefined;
-  console.error(label, { name, status, code });
+  const message = safeErrorMessage(error) || undefined;
+  const retryAfter = error?.retryAfterMs;
+  console.error(label, {
+    name,
+    status,
+    code,
+    ...(message ? { message } : {}),
+    ...(Number.isFinite(retryAfter) ? { retryAfterMs: retryAfter } : {}),
+  });
+}
+
+function getHeader(headers, name) {
+  if (!headers) return null;
+  if (typeof headers.get === "function") return headers.get(name);
+  const key = Object.keys(headers).find((item) => item.toLowerCase() === name.toLowerCase());
+  return key ? String(headers[key]) : null;
+}
+
+function parseRetryAfterMs(headers) {
+  const retryAfter = getHeader(headers, "retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.max(1000, seconds * 1000);
+    const dateMs = Date.parse(retryAfter);
+    if (Number.isFinite(dateMs)) return Math.max(1000, dateMs - Date.now());
+  }
+  const reset = getHeader(headers, "x-ratelimit-reset-requests")
+    || getHeader(headers, "x-ratelimit-reset-tokens");
+  if (reset) {
+    const match = String(reset).match(/^(\\d+(?:\\.\\d+)?)(ms|s|m)?$/i);
+    if (match) {
+      const multiplier = match[2]?.toLowerCase() === "m" ? 60_000
+        : match[2]?.toLowerCase() === "s" ? 1000
+        : match[2]?.toLowerCase() === "ms" ? 1 : 1000;
+      return Math.max(1000, Number(match[1]) * multiplier);
+    }
+  }
+  return 60_000;
+}
+
+function makeProviderHttpError(provider, response, bodyText = "") {
+  const detail = bodyText
+    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+    .slice(0, 220);
+  const error = new Error(
+    `${provider} request failed (${response.status})${detail ? `: ${detail}` : ""}`
+  );
+  error.status = response.status;
+  error.code = `${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_HTTP_ERROR`;
+  error.headers = response.headers;
+  return error;
 }
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
@@ -29,6 +89,8 @@ const groqClient = GROQ_API_KEY
       maxRetries: 0,
     })
   : null;
+
+let groqCooldownUntil = 0;
 
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
@@ -49,14 +111,28 @@ const groq = {
         let zaiError = null;
         let sensenovaError = null;
         // Первый провайдер: Groq
-        if (groqClient) {
+        if (groqClient && Date.now() < groqCooldownUntil) {
+          groqError = new Error("Groq rate-limit cooldown is active");
+          groqError.retryAfterMs = groqCooldownUntil - Date.now();
+          console.log("Groq skipped during rate-limit cooldown", {
+            retryAfterMs: groqError.retryAfterMs,
+          });
+        } else if (groqClient) {
           try {
             console.log("Trying Groq AI...");
             const result = await groqClient.chat.completions.create(params);
+            groqCooldownUntil = 0;
             console.log("Groq AI response received");
             return result;
           } catch (error) {
             groqError = error;
+            if (Number(error?.status) === 429) {
+              const headers = error?.headers || error?.response?.headers;
+              const cooldownMs = parseRetryAfterMs(headers);
+              groqCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+              console.warn("Groq rate limit reached; temporarily bypassing Groq");
+            }
             logSafeError("Groq failed", error);
           }
         }
@@ -86,10 +162,16 @@ const groq = {
               }
             );
 
-            const data = await response.json();
+            const responseText = await response.text();
+            let data;
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw makeProviderHttpError("Cloudflare AI", response, responseText || "Invalid JSON response");
+            }
 
             if (!response.ok || !data.success) {
-              throw new Error(`Cloudflare AI request failed (${response.status})`);
+              throw makeProviderHttpError("Cloudflare AI", response, JSON.stringify(data?.errors || data?.messages || data));
             }
 
             console.log("Cloudflare AI response received");
@@ -138,10 +220,16 @@ const groq = {
               }
             );
 
-            const data = await response.json();
+            const responseText = await response.text();
+            let data;
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw makeProviderHttpError("Z.AI", response, responseText || "Invalid JSON response");
+            }
 
             if (!response.ok || data.error) {
-              throw new Error(`Z.AI request failed (${response.status})`);
+              throw makeProviderHttpError("Z.AI", response, JSON.stringify(data.error || data));
             }
 
             const content = data.choices?.[0]?.message?.content;
@@ -176,7 +264,9 @@ const groq = {
                   model: SENSENOVA_MODEL,
                   messages: params.messages,
                   temperature: params.temperature ?? 0.7,
-                  max_tokens: Math.max(params.max_tokens ?? 0, 2000),
+                  // SenseNova counts reasoning tokens against max_tokens. Give it
+                  // enough room for both internal reasoning and the visible answer.
+                  max_tokens: 4096,
                 }),
               }
             );
@@ -191,38 +281,83 @@ const groq = {
             }
 
             console.log("SenseNova HTTP status:", response.status);
-            console.log("SenseNova diagnostics:", JSON.stringify({
-              keys: Object.keys(data || {}),
-              choices: data?.choices?.length,
-              messageKeys: Object.keys(
-                data?.choices?.[0]?.message || {}
-              ),
-              finishReason: data?.choices?.[0]?.finish_reason,
-              contentLength:
-                data?.choices?.[0]?.message?.content?.length || 0,
-              reasoningLength:
-                data?.choices?.[0]?.message?.reasoning?.length || 0
-            }));
-
             if (!response.ok || data.error) {
-              throw new Error(`SenseNova request failed (${response.status})`);
+              throw makeProviderHttpError("SenseNova", response, JSON.stringify(data.error || data));
             }
 
-            const content = data.choices?.[0]?.message?.content;
+            let choice = data.choices?.[0];
+            let content = choice?.message?.content;
+            console.log("SenseNova diagnostics:", JSON.stringify({
+              requestId: data.request_id || data.id,
+              model: data.model,
+              finishReason: choice?.finish_reason,
+              contentLength: typeof content === "string" ? content.length : 0,
+              reasoningLength: choice?.message?.reasoning?.length || 0,
+              usage: data.usage,
+            }));
 
             if (!content || !content.trim()) {
               throw new Error("SenseNova returned an empty response");
             }
 
-            console.log("SenseNova response received");
+            // Do not pass an answer cut off by the output-token ceiling to the
+            // story engine. Retry once with a larger budget.
+            if (choice?.finish_reason === "length") {
+              console.warn("SenseNova response was truncated; retrying with a larger token budget");
+              const retryResponse = await fetch(
+                "https://token.sensenova.ai/v1/chat/completions",
+                {
+                  method: "POST",
+                  signal: AbortSignal.timeout(60_000),
+                  headers: {
+                    Authorization: `Bearer ${SENSENOVA_API_KEY}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    model: SENSENOVA_MODEL,
+                    messages: params.messages,
+                    temperature: params.temperature ?? 0.7,
+                    max_tokens: 6144,
+                  }),
+                }
+              );
+              const retryText = await retryResponse.text();
+              let retryData;
+              try {
+                retryData = JSON.parse(retryText);
+              } catch {
+                throw makeProviderHttpError("SenseNova retry", retryResponse, retryText || "Invalid JSON response");
+              }
+              if (!retryResponse.ok || retryData.error) {
+                throw makeProviderHttpError("SenseNova retry", retryResponse, JSON.stringify(retryData.error || retryData));
+              }
+              choice = retryData.choices?.[0];
+              content = choice?.message?.content;
+              console.log("SenseNova retry diagnostics:", JSON.stringify({
+                requestId: retryData.request_id || retryData.id,
+                finishReason: choice?.finish_reason,
+                contentLength: typeof content === "string" ? content.length : 0,
+                reasoningLength: choice?.message?.reasoning?.length || 0,
+                usage: retryData.usage,
+              }));
+              if (!content || !content.trim() || choice?.finish_reason === "length") {
+                throw new Error("SenseNova response remained truncated after retry");
+              }
+              data = retryData;
+            }
 
+            console.log("SenseNova response received");
             return data;
           } catch (error) {
             sensenovaError = error;
             logSafeError("SenseNova failed", error);
           }
         }
-                const providerState = (error) => error ? "failed" : "not configured";
+                const providerState = (error) => {
+          if (!error) return "not configured";
+          if (error.message?.includes("cooldown")) return "rate-limit cooldown";
+          return "failed";
+        };
         throw new Error(
           "All AI providers failed. " +
           `Groq: ${providerState(groqError)}; ` +
