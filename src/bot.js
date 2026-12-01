@@ -2707,11 +2707,8 @@ if (wizard?.type === "attraction") {
     }
 if (await phone.handleCallMessage(ctx, text)) return;
     // Обычное сообщение в активной истории.
-    let story = activeStories.get(chatId);
-
-    if (!story) {
-      story = await getLatestStory(chatId);
-    }
+    // Refresh from shared Supabase state on every message; local caches can be stale on another replica.
+    const story = await getLatestStory(chatId);
 
     if (!story) {
       await ctx.reply(
