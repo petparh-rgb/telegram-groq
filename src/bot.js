@@ -691,7 +691,7 @@ if (character) {
   }
 }
   } catch (error) {
-    console.error("Incoming call error:", error);
+    console.error("Incoming call error");
   }
 }
 
