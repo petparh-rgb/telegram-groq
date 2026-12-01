@@ -154,6 +154,46 @@ test("restores an active call, handles a message, and hangs up", async () => {
   assert.ok(tables.calls[0].ended_at);
 });
 
+test("marks an old ringing call as missed instead of blocking new calls", async () => {
+  const call = {
+    id: "call-expired",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.startCall(ctx, "char-1");
+
+  assert.equal(tables.calls[0].status, "missed");
+  assert.equal(tables.calls.length, 2);
+  assert.equal(tables.calls[1].status, "active");
+});
+
+test("closes an active call older than 24 hours after restart", async () => {
+  const call = {
+    id: "call-old-active",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.hangup(ctx);
+
+  assert.equal(tables.calls[0].status, "completed");
+  assert.equal(tables.calls.length, 1);
+  assert.match(ctx.replies[0].message, /нет активного звонка/i);
+});
+
 test("rejects underage and malformed ages for phone calls", async () => {
   for (const age of [17, 121, "18 лет", "unknown", ""]) {
     const character = { id: "char-1", name: "Персонаж", age };
