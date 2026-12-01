@@ -2321,11 +2321,12 @@ async function processStoryMessage(ctx, story, text) {
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
     const cleanedAnswer = cleanReply(isolatedAnswer);
-    // Final deterministic safety net: a character must not silently disappear
-    // if the model returns NONE twice. Keep it brief and avoid inventing dialogue.
-    const answer = (!cleanedAnswer || cleanedAnswer.toUpperCase() === "NONE")
-      ? `*${character.name} на мгновение переводит взгляд на происходящее и меняет позу, оставаясь частью общей сцены.*`
-      : cleanedAnswer;
+    // If the character has nothing meaningful to add after the focused retry,
+    // keep them silent for this turn instead of emitting a generic placeholder.
+    if (!cleanedAnswer || cleanedAnswer.toUpperCase() === "NONE") {
+      continue;
+    }
+    const answer = cleanedAnswer;
 
     const item = { character, answer };
     firstRound.push(item);
