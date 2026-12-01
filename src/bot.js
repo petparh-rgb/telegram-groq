@@ -400,7 +400,8 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
   });
 
   if (!response.ok) {
-    throw new Error(`Supabase request failed (${response.status})`);
+    const detail = await response.text();
+    throw new Error(`Supabase request failed (${response.status}): ${detail.slice(0, 180)}`);
   }
 
   const result = await response.text();
@@ -2765,10 +2766,12 @@ bot.on("message", async (ctx, next) => {
     mimeType: photo ? "image/jpeg" : mimeType || "unknown",
   });
 
+  let stage = "read_pending_state";
   try {
     const pending = await getPendingPortraitUpload(ctx.chat.id);
     console.log("Portrait upload state", { pending: Boolean(pending), mode: pending?.mode });
     if (!pending) return next();
+    stage = "read_character";
     const character = await getCharacter(pending.characterId);
     if (!character || (pending.mode === "adult" && !isAdult(character))) {
       await clearPendingPortraitUpload(ctx.chat.id);
@@ -2777,9 +2780,11 @@ bot.on("message", async (ctx, next) => {
     }
 
     const telegramFile = photo || document;
+    stage = "get_telegram_file";
     const file = await bot.api.getFile(telegramFile.file_id);
     if (!file.file_path) throw new Error("Telegram file path is missing");
 
+    stage = "download_from_telegram";
     const download = await fetch(
       `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`,
       { signal: AbortSignal.timeout(30_000) }
@@ -2794,6 +2799,7 @@ bot.on("message", async (ctx, next) => {
     );
     const contentType = photo ? "image/jpeg" : (mimeType.startsWith("image/") ? mimeType : "image/jpeg");
     const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
+    stage = "upload_to_supabase_storage";
     const upload = await fetch(
       `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
       {
@@ -2815,12 +2821,26 @@ bot.on("message", async (ctx, next) => {
 
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
     const field = pending.mode === "adult" ? "portrait_18_url" : "portrait_url";
+    stage = "update_character_record";
     await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
+    stage = "clear_pending_upload";
     await clearPendingPortraitUpload(ctx.chat.id);
     await ctx.reply(`Аватарка «${character.name}» (${pending.mode === "adult" ? "18+" : "обычная"}) сохранена. В соответствующем режиме истории бот будет использовать её автоматически.`);
   } catch (error) {
-    logSafeError("Portrait upload failed", error);
-    await ctx.reply("Не удалось загрузить аватарку. Проверь bucket character-portraits и SQL-миграцию portrait_18_url. После исправления отправь изображение ещё раз или начни через /setportrait.");
+    const message = typeof error?.message === "string"
+      ? error.message
+          .replace(/bot\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+          .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
+          .slice(0, 240)
+      : "Unknown error";
+    console.error("Portrait upload failed", {
+      stage,
+      name: error?.name || "Error",
+      status: Number.isInteger(error?.status) ? error.status : undefined,
+      code: typeof error?.code === "string" ? error.code.slice(0, 40) : undefined,
+      message,
+    });
+    await ctx.reply("Не удалось сохранить аватарку. Причина записана в логах Railway; пришли последние строки с сообщением «Portrait upload failed».");
   }
 });
 
