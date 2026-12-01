@@ -151,13 +151,13 @@ async function requestYandex(params) {
   return data;
 }
 
-function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000 } = {}) {
+function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000, ca } = {}) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const request = httpsModule.request(target, {
       method: "POST",
       headers: { Accept: "application/json", ...headers },
-      ...(GIGACHAT_CA_CERT ? { ca: GIGACHAT_CA_CERT } : {}),
+      ...(ca ? { ca } : {}),
       timeout: timeoutMs,
     }, (response) => {
       let responseText = "";
@@ -201,6 +201,7 @@ async function getGigaChatAccessToken() {
     },
     body: new URLSearchParams({ scope: GIGACHAT_SCOPE }).toString(),
     timeoutMs: 20_000,
+    ca: GIGACHAT_CA_CERT || undefined,
   });
   if (typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("GigaChat OAuth returned no access token");
