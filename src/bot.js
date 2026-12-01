@@ -2348,6 +2348,7 @@ async function processStoryMessage(ctx, story, text) {
       .trim();
 
   const firstRound = [];
+  const missingCharacters = [];
 
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
@@ -2429,7 +2430,15 @@ async function processStoryMessage(ctx, story, text) {
       if (isModelRefusal(cleanedAnswer) || isModelRefusal(finalAnswer)) {
         finalAnswer = `После короткой паузы прозвучало спокойное предложение: «Давай лучше решим, что делать дальше».`;
       } else {
-        logSafeError("Character did not produce a turn after all retries", new Error(String(character.id)));
+        missingCharacters.push(character);
+        console.error("Character turn exhausted without a deliverable reply", {
+          storyId: String(story.id),
+          characterId: String(character.id),
+          characterName: String(character.name || "").slice(0, 80),
+          hadRawAnswer: Boolean(String(rawAnswer || "").trim()),
+          rawAnswerWasNone: String(rawAnswer || "").trim().toUpperCase() === "NONE",
+          cleanedAnswerLength: cleanedAnswer.length,
+        });
         continue;
       }
     }
@@ -2455,6 +2464,27 @@ async function processStoryMessage(ctx, story, text) {
       );
     }
   }
+
+  // Не показываем меню действий как будто ход состоялся, если все персонажи
+  // молча выпали из цикла после исчерпания генерации.
+  if (firstRound.length === 0) {
+    console.error("Story turn produced no character replies", {
+      storyId: String(story.id),
+      characterCount: story.characters.length,
+      missingCharacterCount: missingCharacters.length,
+    });
+    await ctx.reply(
+      "В этом ходе персонажи не смогли сформировать ответы. Сюжет не продолжен, поэтому меню действий не показано. Попробуй отправить сообщение ещё раз. Если это повторится, нужны последние логи Railway с ошибками генерации персонажей."
+    );
+    return;
+  }
+
+  if (missingCharacters.length) {
+    await ctx.reply(
+      "Не удалось получить ответ от: " + missingCharacters.map((character) => character.name).join(", ") + ". Остальные персонажи ответили."
+    );
+  }
+
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
   story,
