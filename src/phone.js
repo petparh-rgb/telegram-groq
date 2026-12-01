@@ -176,7 +176,7 @@ const characters = uniqueCharacters;
       return;
     }
 
-    const story = getActiveStory(ctx.chat.id);
+    const story = await getActiveStory(ctx.chat.id);
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
