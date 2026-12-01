@@ -1169,8 +1169,16 @@ ${memoryText}
     ? `
 Это второй этап сцены.
 
-Ты уже видишь первые ответы всех персонажей.
-Отреагируй на произошедшее, если тебе есть что сказать или сделать.
+Ты уже видишь первые ответы всех персонажей. Каждый из них уже внёс свой вклад в текущую сцену.
+Твоя задача — добавить именно СВОЙ, отличный от остальных вклад.
+
+ОБЯЗАТЕЛЬНО:
+- Сначала определи, что уже сказали и сделали другие участники.
+- Не повторяй их реплики, действия, предложения, оценки, эмоции или выводы — даже перефразируя их.
+- Не пересказывай общий смысл чужого ответа своими словами.
+- Если другой персонаж уже сделал нужное действие, не описывай его повторно: покажи собственную реакцию, последствие или выбери другое действие.
+- Используй индивидуальный характер, цели и манеру речи именно своего персонажа.
+- Если у тебя нет нового самостоятельного вклада, верни ровно NONE. Молчание лучше дублирования.
 
 Ты можешь:
 - продолжить начатое событие;
@@ -1215,11 +1223,22 @@ ${memoryText}
   if (!answer) return "Не получилось сформировать ответ.";
 
   const recentOwnReplies = history
-    .filter((message) => String(message.character_id) === String(character.id))
+    .filter((message) => message.role !== "user" && String(message.character_id) === String(character.id))
     .map((message) => message.content)
     .filter(Boolean);
+  const recentOtherCharacterReplies = history
+    .filter((message) => message.role !== "user"
+      && message.character_id
+      && String(message.character_id) !== String(character.id))
+    .map((message) => {
+      const speaker = story.characters.find((item) => String(item.id) === String(message.character_id));
+      return speaker ? `${speaker.name}: ${message.content}` : message.content;
+    })
+    .filter(Boolean);
 
-  const repetitionIssues = findRepetitions(answer, recentOwnReplies);
+  // Проверяем не только самоповторы персонажа, но и дублирование уже прозвучавших реплик других участников.
+  const repetitionReference = [...recentOwnReplies, ...recentOtherCharacterReplies];
+  const repetitionIssues = findRepetitions(answer, repetitionReference);
   if (repetitionIssues.length) {
     try {
       const corrected = await groq.chat.completions.create({
@@ -1228,17 +1247,20 @@ ${memoryText}
           {
             role: "system",
             content:
-              `Ты редактор художественного ответа персонажа ${character.name}. Исправь только повторы. ` +
-              "Удали дублирующиеся предложения и переформулируй места, слишком похожие на недавние реплики. " +
-              "Сохрани факты, характер, эмоциональную окраску, инициативу и естественный объём. " +
-              "Не добавляй новые события, не меняй смысл и не говори за других. " +
-              "Верни только исправленный художественный ответ.",
+              `Ты редактор художественного ответа персонажа ${character.name}. Устрани повторы с учётом реплик ВСЕХ участников. ` +
+              "Сравни черновик с недавними ответами этого и других персонажей. " +
+              "Не перефразируй чужую мысль, действие, предложение или эмоциональную реакцию. " +
+              "Удали дублирующиеся предложения; вместо них добавь только самостоятельную реакцию или новое действие, логично вытекающее из характера этого персонажа. " +
+              "Не добавляй факты и события, которых нет в контексте. Если самостоятельного вклада нет, верни строго NONE. " +
+              "Верни только исправленный ответ или NONE.",
           },
           {
             role: "user",
             content:
               "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:\n" +
-              recentOwnReplies.slice(-8).join("\n---\n") +
+              recentOwnReplies.slice(-6).join("\n---\n") +
+              "\n\nУЖЕ ПРОЗВУЧАВШИЕ ОТВЕТЫ ДРУГИХ ПЕРСОНАЖЕЙ:\n" +
+              recentOtherCharacterReplies.slice(-8).join("\n---\n") +
               "\n\nЧТО ОБНАРУЖЕНО:\n" +
               repetitionIssues.join("\n") +
               "\n\nЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:\n" + answer,
@@ -1248,7 +1270,11 @@ ${memoryText}
         max_tokens: 450,
       });
       const revised = corrected.choices[0]?.message?.content?.trim();
-      if (revised && revised.length > 20) answer = revised;
+      if (revised && /^NONE$/i.test(revised)) return "NONE";
+      if (revised && revised.length > 20) {
+        const remainingIssues = findRepetitions(revised, repetitionReference);
+        answer = remainingIssues.length ? "NONE" : revised;
+      }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
     }

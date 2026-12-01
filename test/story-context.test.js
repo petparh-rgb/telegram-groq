@@ -51,6 +51,19 @@ test("detects a repeated sentence from the same character's recent reply", () =>
   assert.ok(findRepetitions("Она медленно подошла к окну и посмотрела на улицу, пытаясь понять, что происходит.", [sentence]).length > 0);
 });
 
+
+test("detects a sentence already used by another character", () => {
+  const otherCharacterReply = "Она медленно подошла к окну и посмотрела на улицу, пытаясь понять, что происходит.";
+  const currentCharacterReply = "Она медленно подошла к окну и посмотрела на улицу, пытаясь понять, что происходит.";
+  assert.ok(findRepetitions(currentCharacterReply, [otherCharacterReply]).length > 0);
+});
+
+test("detects near-identical repeated sentences with small wording changes", () => {
+  const previous = "Она медленно подошла к окну и посмотрела на улицу, пытаясь понять, что происходит.";
+  const current = "Она неспешно подошла к окну и посмотрела на улицу, пытаясь понять, что происходит.";
+  assert.ok(findRepetitions(current, [previous]).length > 0);
+});
+
 test("provides a speaker-labelled recent scene journal", () => {
   const journal = buildAntiRepetitionContext(
     [{ role: "assistant", character_id: "a", content: "Я уже закрыла дверь." }],

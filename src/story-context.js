@@ -52,7 +52,7 @@ export function findRepetitions(answer, previousReplies = []) {
     const normalized = normalizeForRepetition(sentence);
     const duplicateInside = seen.some((prior) =>
       normalized === normalizeForRepetition(prior) ||
-      sentenceSimilarity(sentence, prior) >= 0.88
+      sentenceSimilarity(sentence, prior) >= 0.82
     );
     if (duplicateInside) {
       issues.push("Повтор внутри ответа: " + sentence);
@@ -63,7 +63,7 @@ export function findRepetitions(answer, previousReplies = []) {
     const duplicateBefore = previousReplies.some((reply) =>
       splitSentences(reply).some((prior) =>
         normalized === normalizeForRepetition(prior) ||
-        sentenceSimilarity(sentence, prior) >= 0.92
+        sentenceSimilarity(sentence, prior) >= 0.86
       )
     );
     if (duplicateBefore) {
