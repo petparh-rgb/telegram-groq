@@ -45,6 +45,19 @@ function logSafeError(label, error) {
   });
 }
 
+function logModelOutput(stage, completion) {
+  const choice = completion?.choices?.[0];
+  const content = choice?.message?.content;
+  console.log("AI model output diagnostics", {
+    stage,
+    choiceCount: Array.isArray(completion?.choices) ? completion.choices.length : 0,
+    finishReason: typeof choice?.finish_reason === "string" ? choice.finish_reason : null,
+    contentType: typeof content,
+    contentLength: typeof content === "string" ? content.trim().length : 0,
+    hasRefusal: Boolean(choice?.message?.refusal),
+  });
+}
+
 function getHeader(headers, name) {
   if (!headers) return null;
   if (typeof headers.get === "function") return headers.get(name);
@@ -1698,6 +1711,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     temperature: 0.65,
     max_tokens: 450,
   });
+  logModelOutput("generateReply", completion);
 
   let answer = completion.choices[0]?.message?.content?.trim() || "";
 
@@ -1894,6 +1908,7 @@ ${rejectedText}` : ""}
         temperature: attempt === 0 ? 0.8 : 0.95,
         max_tokens: 300,
       });
+      logModelOutput(`mandatoryCharacterFallback attempt ${attempt + 1}`, result);
       const answer = result.choices[0]?.message?.content?.trim() || "";
       if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) return answer;
     } catch (error) {
@@ -2350,8 +2365,19 @@ async function processStoryMessage(ctx, story, text) {
     }
     // Последний независимый проход обходит опциональный NONE и анти-повторный
     // фильтр generateReply, но получает хронологию и ответы этого же хода.
+    const initialAnswerState = {
+      hasText: Boolean(String(rawAnswer || "").trim()),
+      isNone: String(rawAnswer || "").trim().toUpperCase() === "NONE",
+      length: String(rawAnswer || "").trim().length,
+    };
     if (!String(rawAnswer || "").trim() || String(rawAnswer).trim().toUpperCase() === "NONE") {
       rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+      console.log("Character fallback result", {
+        characterName: String(character.name || "").slice(0, 80),
+        initialAnswerState,
+        fallbackHasText: Boolean(String(rawAnswer || "").trim()),
+        fallbackLength: String(rawAnswer || "").trim().length,
+      });
     }
 
     const escapeRegExp = (value) =>
