@@ -2,20 +2,32 @@ import { randomUUID } from "node:crypto";
 
 const LEASE_SECONDS = 180;
 const HEARTBEAT_MS = 45_000;
-const ACQUIRE_TIMEOUT_MS = 120_000;
+const ACQUIRE_TIMEOUT_MS = 240_000;
 const RETRY_DELAY_MS = 300;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function createChatLock({ db }) {
+export function createChatLock({
+  db,
+  leaseSeconds = LEASE_SECONDS,
+  heartbeatMs = HEARTBEAT_MS,
+  acquireTimeoutMs = ACQUIRE_TIMEOUT_MS,
+  retryDelayMs = RETRY_DELAY_MS,
+}) {
   if (typeof db !== "function") {
     throw new TypeError("createChatLock requires a database function");
+  }
+
+  // A waiter must outlive one complete lease: if a replica crashes while
+  // holding the lock, another replica can acquire it after the lease expires.
+  if (acquireTimeoutMs <= leaseSeconds * 1000) {
+    throw new RangeError("Chat lock acquisition timeout must exceed its lease");
   }
 
   return async function withChatLock(chatId, task) {
     const key = String(chatId);
     const token = randomUUID();
-    const deadline = Date.now() + ACQUIRE_TIMEOUT_MS;
+    const deadline = Date.now() + acquireTimeoutMs;
     let acquired = false;
     let heartbeatRunning = false;
     let lockLost = false;
@@ -25,11 +37,11 @@ export function createChatLock({ db }) {
       const result = await db("rpc/acquire_bot_chat_lock", {}, "POST", {
         p_chat_id: key,
         p_lock_token: token,
-        p_lease_seconds: LEASE_SECONDS,
+        p_lease_seconds: leaseSeconds,
       });
 
       acquired = result === true;
-      if (!acquired) await sleep(RETRY_DELAY_MS);
+      if (!acquired) await sleep(retryDelayMs);
     }
 
     if (!acquired) {
@@ -43,7 +55,7 @@ export function createChatLock({ db }) {
         const renewed = await db("rpc/acquire_bot_chat_lock", {}, "POST", {
           p_chat_id: key,
           p_lock_token: token,
-          p_lease_seconds: LEASE_SECONDS,
+          p_lease_seconds: leaseSeconds,
         });
         if (renewed !== true) lockLost = true;
       } catch {
@@ -51,7 +63,7 @@ export function createChatLock({ db }) {
       } finally {
         heartbeatRunning = false;
       }
-    }, HEARTBEAT_MS);
+    }, heartbeatMs);
     heartbeatTimer.unref?.();
 
     try {

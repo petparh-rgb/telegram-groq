@@ -72,6 +72,41 @@ test("allows different Telegram chats to proceed independently", async () => {
   assert.equal(maximumActive, 2);
 });
 
+test("waits for a crashed owner's lease to expire before timing out", async () => {
+  const db = makeSharedDatabase();
+  await db("rpc/acquire_bot_chat_lock", {}, "POST", {
+    p_chat_id: "stale-chat",
+    p_lock_token: "crashed-owner",
+    p_lease_seconds: 0.05,
+  });
+
+  const lock = createChatLock({
+    db,
+    leaseSeconds: 0.05,
+    heartbeatMs: 10,
+    acquireTimeoutMs: 150,
+    retryDelayMs: 5,
+  });
+  let ran = false;
+
+  await lock("stale-chat", async () => {
+    ran = true;
+  });
+
+  assert.equal(ran, true);
+});
+
+test("requires acquisition timeout to exceed the lock lease", () => {
+  assert.throws(
+    () => createChatLock({
+      db: makeSharedDatabase(),
+      leaseSeconds: 1,
+      acquireTimeoutMs: 1000,
+    }),
+    /must exceed its lease/
+  );
+});
+
 test("a stale lock owner cannot release a newer owner's lock", async () => {
   const db = makeSharedDatabase();
   const acquire = async (token) => db("rpc/acquire_bot_chat_lock", {}, "POST", {
