@@ -2249,7 +2249,7 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // These independent preparation calls read the same saved history.
   // Run them concurrently to remove one full model round-trip from each story turn.
-  const [groupPlan, sceneState] = await Promise.all([
+  let [groupPlan, sceneState] = await Promise.all([
     createGroupPlan(story, text, storySummary),
     updateSceneContinuityState(story),
   ]);
