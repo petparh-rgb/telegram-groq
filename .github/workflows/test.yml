@@ -32,5 +32,6 @@ jobs:
           node --check src/phone.js
           node --check src/image-generator.js
           node --check test/phone.test.js
+          node --check test/story-context.test.js
       - name: Run tests
         run: pnpm test
