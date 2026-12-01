@@ -78,6 +78,7 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 ## Current limitations
 
 - Story turns and phone operations use Supabase-backed per-chat locks, so separate Railway replicas coordinate rather than relying only on process-local queues. Lock acquisition waits up to two minutes; leases are renewed while work is running and expire automatically after a process crash.
+- The current Telegram integration uses long polling. Run only one active Railway replica per bot token; Telegram long polling does not support multiple concurrent pollers. The database lock protects state during restarts/failover and is ready for a future webhook-based multi-replica deployment.
 - The selected active story is persisted in Supabase and refreshed across replicas. In-progress multi-step setup flows (for example, creating a character or story) are still held in process memory and restart from the beginning if the service restarts.
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.
 - Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the public Supabase `character-portraits` storage bucket. Configure `AI_HORDE_API_KEY` and create that public storage bucket to enable avatar generation.
