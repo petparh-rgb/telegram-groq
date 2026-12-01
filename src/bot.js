@@ -1527,7 +1527,7 @@ for (const item of visibleReplies) {
           try {
             await createMemory(story, character);
           } catch (error) {
-            console.error("Character memory error:", character.name, error);
+            console.error("Character memory error");
           }
         }
       }
