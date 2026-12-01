@@ -16,6 +16,7 @@ const PREFERRED_MODELS = [
 async function hordeRequest(path, options = {}) {
   const response = await fetch(`${HORDE_URL}${path}`, {
     ...options,
+    signal: AbortSignal.timeout(20_000),
     headers: {
       "Content-Type": "application/json",
       "Client-Agent": "MemoryAI:1.0:Telegram",
@@ -157,7 +158,9 @@ async function generateImage(story, history) {
         throw new Error("AI Horde не вернул ссылку на изображение.");
       }
 
-      const imageResponse = await fetch(imageUrl);
+      const imageResponse = await fetch(imageUrl, {
+        signal: AbortSignal.timeout(60_000),
+      });
 
       if (!imageResponse.ok) {
         throw new Error("Не удалось загрузить готовое изображение.");
@@ -369,7 +372,9 @@ async function generateCharacterPortrait(character) {
 
       if (!url) throw new Error("Изображение не найдено.");
 
-      const response = await fetch(url);
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(60_000),
+      });
       if (!response.ok) throw new Error("Не удалось скачать изображение.");
 
       return Buffer.from(await response.arrayBuffer());
@@ -397,6 +402,7 @@ export async function ensureCharacterPortrait(character) {
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
@@ -418,6 +424,7 @@ export async function ensureCharacterPortrait(character) {
     `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
     {
       method: "PATCH",
+      signal: AbortSignal.timeout(20_000),
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
