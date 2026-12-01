@@ -862,7 +862,7 @@ async function getPrivatePhoneContext(storyId, characterId) {
   return transcripts.filter(Boolean).join("\\n\\n");
 }
 
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "") {
   const [history, memories, privatePhoneContext] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
@@ -1666,6 +1666,52 @@ ID бери только из списка.
     logSafeError("User relationship dynamics update failed", error);
   }
 }
+
+async function updateSceneContinuityState(story, previousState = "", latestEvent = "") {
+  try {
+    const history = latestEvent ? [] : await getMessages(story.id, 30);
+    const transcript = history.length
+      ? formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ")
+      : "";
+    const result = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты — редактор непрерывности интерактивной сцены. Составь компактное фактическое состояние сцены на русском языке.
+Учитывай только явно установленные события. Не додумывай действия, мотивы, местоположение или предметы.
+Обязательно отслеживай:
+- где находится каждый персонаж и пользователь, если это известно;
+- кто стоит, сидит, лежит, ушёл, вошёл или перемещается;
+- какие действия уже завершены, какие продолжаются;
+- кто держит предметы и кому что передал;
+- важные изменения обстановки и незавершённые события.
+Новое явно описанное действие имеет приоритет над старым состоянием. Если персонаж ушёл, не считай его находящимся рядом, пока он явно не вернулся.
+Отделяй подтверждённые факты от неизвестного. Не включай диалоги, планы и предположения как свершившиеся факты.
+Выводи только актуальное состояние, кратко и структурированно. Если факт неизвестен, не заполняй его догадкой.`
+        },
+        {
+          role: "user",
+          content: latestEvent
+            ? "ПРЕДЫДУЩЕЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (previousState || "Пока не сформировано.") +
+              "\n\nНОВОЕ СОБЫТИЕ — учитывай его как последнее по времени:\n" + latestEvent
+            : "НАЗВАНИЕ ИСТОРИИ: " + story.title +
+              "\nНАЧАЛЬНАЯ СЦЕНА (не считать текущей, если поздние события изменили ситуацию): " + story.scene +
+              "\nРЕЗЮМЕ: " + (story.summary || "Нет.") +
+              "\n\nХРОНОЛОГИЯ ПОСЛЕДНИХ СОБЫТИЙ:\n" + transcript
+        }
+      ],
+      temperature: 0.1,
+      max_tokens: 500,
+    });
+    const state = result.choices[0]?.message?.content?.trim();
+    return state && state.length > 20 ? state.slice(0, 5000) : previousState;
+  } catch (error) {
+    logSafeError("Scene continuity state update failed", error);
+    return previousState;
+  }
+}
+
 async function processStoryMessage(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
@@ -1682,7 +1728,7 @@ async function processStoryMessage(ctx, story, text) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  const groupPlan = await createGroupPlan(story, text, storySummary);
+  const groupPlan = await createGroupPlan(story, text, storySummary);\n  let sceneState = await updateSceneContinuityState(story);
   // Первый этап: персонажи формируют ответы параллельно.
    const cleanReply = (value) =>
     String(value || "")
