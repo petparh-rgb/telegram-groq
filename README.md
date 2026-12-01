@@ -1,18 +1,70 @@
-## Description
+# Memory AI Telegram Bot
 
-Telegram-Groq is a telegram bot for chatting with Groq within Telegram.
+Telegram bot for interactive stories with AI characters, persistent story history, character memories, and phone conversations.
 
-## Prerequisites
+## Requirements
 
-- Get a Groq API key in [their developer panel](https://console.groq.com/keys).
-- Create a bot with BotFather.
+- Node.js 20 (minimum supported by the project: 18.17).
+- A Telegram bot token from [@BotFather](https://t.me/BotFather).
+- A Supabase project with the tables and storage bucket used by the application.
+- At least one supported AI provider API key.
 
-## Roadmap
+## Environment variables
 
-[ ] Models Switch Command
-[ ] Streaming Response
-[ ] Query Usages
+Set these in Railway or your local environment. Never commit real values to Git.
 
-## Deploy
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Yes | Telegram Bot API token. |
+| `SUPABASE_URL` | Yes | Supabase project URL. |
+| `SUPABASE_SECRET_KEY` | Yes | Server-side Supabase secret/service-role key. Keep private; never use in a browser. |
+| `GROQ_API_KEY` | One provider required | Primary AI provider. |
+| `CLOUDFLARE_ACCOUNT_ID` | Optional | Cloudflare account ID; required together with its API token. |
+| `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI token. |
+| `ZAI_API_KEY` | Optional | Z.AI fallback provider. |
+| `SENSENOVA_API_KEY` | Optional | SenseNova fallback provider. |
 
-[![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/Q11SIE)
+The AI provider order is Groq, Cloudflare, Z.AI, then SenseNova. Configure only providers you intend to use. Provider quotas and model availability are controlled by those services.
+
+## Access control
+
+The bot is restricted in `src/bot.js` by the `ALLOWED_USERS` set. Only Telegram user IDs listed there can interact with it. Add or remove IDs deliberately; do not replace this with a username check.
+
+## Run locally
+
+```bash
+pnpm install --frozen-lockfile
+pnpm start
+```
+
+For development with automatic restarts:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+## Tests
+
+Run the regression tests with:
+
+```bash
+pnpm test
+```
+
+GitHub Actions runs the test suite for pull requests and pushes to `main`.
+
+## Railway deployment
+
+Connect the GitHub repository to a Railway service, set the environment variables above in the service, and use:
+
+- Build/install: `pnpm install --frozen-lockfile`
+- Start: `pnpm start`
+
+Do not paste API keys or bot tokens into GitHub issues, commits, or chat messages.
+
+## Current limitations
+
+- Active and ringing phone calls are restored from Supabase after a process restart.
+- In-progress multi-step setup flows (for example, creating a character or story) are held in process memory and restart from the beginning if the service restarts.
+- Story illustration generation is currently disabled in the Telegram action menu. The image-generation module is not part of the active request flow.
