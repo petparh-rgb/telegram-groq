@@ -45,7 +45,7 @@ test("AI Horde chooses only configured online roleplay models and caps free outp
   assert.equal(result.choices[0].message.content, "Ответ персонажа.");
   assert.deepEqual(chatBody.models, ["koboldcpp/L3-8B-Stheno-v3.2"]);
   assert.equal(chatBody.max_tokens, 512);
-  assert.equal(chatBody.horde.max_kudos, 1);
+  assert.equal(Object.hasOwn(chatBody.horde, "max_kudos"), false);
   assert.equal(chatBody.horde.availability_mode, "fail_fast");
 });
 
