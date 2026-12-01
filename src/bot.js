@@ -698,7 +698,7 @@ const groq = {
         };
         throw new Error(
           "All AI providers failed. " +
-          `AI Horde: ${providerState(aiHordeError)}; `
+          `AI Horde: ${providerState(aiHordeError)}; ` +
           `Groq: ${providerState(groqError)}; ` +
           `Cloudflare: ${providerState(cloudflareError)}; ` +
           `Z.AI: ${providerState(zaiError)}; ` +
