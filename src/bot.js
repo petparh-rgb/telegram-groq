@@ -283,7 +283,15 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
-  getActiveStory: (chatId) => activeStories.get(chatId) || null,
+  getActiveStory: async (chatId) => {
+    const storedStoryId = await getStoredActiveStoryId(chatId);
+    if (!storedStoryId) return activeStories.get(chatId) || null;
+    const cached = activeStories.get(chatId);
+    if (cached && String(cached.id) === String(storedStoryId)) return cached;
+    const story = await loadStoryForChat(chatId, storedStoryId);
+    if (story) activeStories.set(chatId, story);
+    return story;
+  },
   getStory: async (storyId, chatId) => {
     const rows = await db("stories", {
       id: `eq.${storyId}`,
@@ -677,11 +685,18 @@ const worldMemoryText = storyMemoryRows
 }
 async function maybeStartIncomingCall(ctx, story, groupPlan) {
   try {
-    const isStoryCurrent = () => {
-      const active = activeStories.get(ctx.chat.id);
-      return Boolean(active && String(active.id) === String(story.id));
+    const isStoryCurrent = async () => {
+      const [active, storedStoryId] = await Promise.all([
+        Promise.resolve(activeStories.get(ctx.chat.id)),
+        getStoredActiveStoryId(ctx.chat.id),
+      ]);
+      return Boolean(
+        active
+        && String(active.id) === String(story.id)
+        && String(storedStoryId) === String(story.id)
+      );
     };
-    if (!isStoryCurrent()) return;
+    if (!(await isStoryCurrent())) return;
 
     const recentCalls = await db("calls", {
       chat_id: "eq." + ctx.chat.id,
@@ -690,7 +705,7 @@ async function maybeStartIncomingCall(ctx, story, groupPlan) {
       limit: "1",
     });
 
-    if (!isStoryCurrent() || recentCalls.length > 0) return;
+    if (!(await isStoryCurrent()) || recentCalls.length > 0) return;
 
     const activeIds = new Set(
   story.characters.map((c) => String(c.id))
@@ -710,7 +725,7 @@ const roster = availableCharacters
   .map((c) => `${c.name} [ID: ${c.id}]`)
   .join("\n");
 
-if (!roster || !isStoryCurrent()) return;
+if (!roster || !(await isStoryCurrent())) return;
 
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
@@ -748,7 +763,7 @@ ${groupPlan}
       max_tokens: 40,
     });
 
-    if (!isStoryCurrent()) return;
+    if (!(await isStoryCurrent())) return;
 
     const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!selectedId || /^NONE$/i.test(selectedId)) return;
@@ -759,7 +774,7 @@ ${groupPlan}
 
     if (character) {
       const fullCharacter = await getCharacter(character.id);
-      if (fullCharacter && isAdult(fullCharacter) && isStoryCurrent()) {
+      if (fullCharacter && isAdult(fullCharacter) && (await isStoryCurrent())) {
         await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story, isStoryCurrent);
       }
     }
