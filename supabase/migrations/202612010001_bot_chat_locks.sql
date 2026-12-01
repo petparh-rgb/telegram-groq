@@ -69,3 +69,56 @@ revoke all on function public.acquire_bot_chat_lock(text, uuid, integer) from pu
 revoke all on function public.release_bot_chat_lock(text, uuid) from public, anon, authenticated;
 grant execute on function public.acquire_bot_chat_lock(text, uuid, integer) to service_role;
 grant execute on function public.release_bot_chat_lock(text, uuid) to service_role;
+
+
+-- Persist the selected story so separate bot replicas share the same chat state.
+create table if not exists public.bot_chat_state (
+  chat_id text primary key,
+  active_story_id text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.bot_chat_state enable row level security;
+revoke all on public.bot_chat_state from anon, authenticated;
+revoke all on public.bot_chat_state from public;
+
+create or replace function public.set_bot_active_story(
+  p_chat_id text,
+  p_story_id text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+  if p_chat_id is null or length(p_chat_id) = 0 or p_story_id is null or length(p_story_id) = 0 then
+    raise exception 'chat_id and story_id are required';
+  end if;
+
+  insert into public.bot_chat_state (chat_id, active_story_id, updated_at)
+  values (p_chat_id, p_story_id, now())
+  on conflict (chat_id) do update
+    set active_story_id = excluded.active_story_id,
+        updated_at = now();
+
+  return true;
+end;
+$$;
+
+create or replace function public.clear_bot_active_story(p_chat_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+  delete from public.bot_chat_state where chat_id = p_chat_id;
+  return true;
+end;
+$$;
+
+revoke all on function public.set_bot_active_story(text, text) from public, anon, authenticated;
+revoke all on function public.clear_bot_active_story(text) from public, anon, authenticated;
+grant execute on function public.set_bot_active_story(text, text) to service_role;
+grant execute on function public.clear_bot_active_story(text) to service_role;
