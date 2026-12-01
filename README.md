@@ -62,7 +62,7 @@ Before deploying a revision that uses distributed chat locking, apply the SQL mi
 1. Open the Supabase project and go to **SQL Editor**.
 2. Open `supabase/migrations/202612010001_bot_chat_locks.sql` in this repository.
 3. Copy the complete SQL into a new SQL Editor query and run it.
-4. Confirm that the `bot_chat_locks` and `bot_chat_state` tables and the three RPC functions were created.
+4. Confirm that the `bot_chat_locks` and `bot_chat_state` tables and the four RPC functions were created.
 
 The migration creates lease-based per-chat locks and persists the selected story ID across bot replicas. The functions are executable only by `service_role`; the application must use its server-side `SUPABASE_SECRET_KEY`. Do not deploy the application revision before the migration succeeds.
 
