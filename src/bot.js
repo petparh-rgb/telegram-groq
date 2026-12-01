@@ -2427,7 +2427,7 @@ async function processStoryMessage(ctx, story, text) {
     }
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE" || isModelRefusal(finalAnswer)) {
       if (isModelRefusal(cleanedAnswer) || isModelRefusal(finalAnswer)) {
-        finalAnswer = `${character.name} на мгновение замолчал, затем спокойно перевёл разговор к тому, что персонажи могут решить или сделать дальше.`;
+        finalAnswer = `После короткой паузы прозвучало спокойное предложение: «Давай лучше решим, что делать дальше».`;
       } else {
         logSafeError("Character did not produce a turn after all retries", new Error(String(character.id)));
         continue;
