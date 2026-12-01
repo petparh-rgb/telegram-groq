@@ -229,6 +229,7 @@ async function requestGigaChat(params) {
       stream: false,
     }),
     timeoutMs: 45_000,
+    ca: GIGACHAT_CA_CERT || undefined,
   });
   if (typeof data.choices?.[0]?.message?.content !== "string"
       || !data.choices[0].message.content.trim()) {
