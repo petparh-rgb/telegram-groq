@@ -32,8 +32,12 @@ function makeHarness({
     }
 
     if (method === "PATCH") {
-      const id = String(params.id || "").replace(/^eq\./, "");
-      const updated = rows.filter((row) => String(row.id) === id);
+      const updated = rows.filter((row) =>
+        Object.entries(params).every(([key, value]) => {
+          if (["select", "order", "limit"].includes(key)) return true;
+          return String(row[key]) === String(value).replace(/^eq\./, "");
+        })
+      );
       for (const row of updated) Object.assign(row, body);
       return updated;
     }
@@ -287,4 +291,55 @@ test("prevents duplicate active calls when two start requests arrive together", 
 
   assert.equal(tables.calls.length, 1);
   assert.equal(tables.calls[0].status, "active");
+});
+
+
+test("does not create an incoming call for a story that is no longer active", async () => {
+  const { phone, tables, sentMessages } = makeHarness();
+  const started = await phone.initiateIncomingCall(
+    123,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1" },
+    () => false
+  );
+
+  assert.equal(started, false);
+  assert.equal(tables.calls.length, 0);
+  assert.equal(sentMessages.length, 0);
+});
+
+test("cancels an incoming call if its story becomes inactive during creation", async () => {
+  const { phone, tables, sentMessages } = makeHarness();
+  let checks = 0;
+  const started = await phone.initiateIncomingCall(
+    123,
+    { id: "char-1", name: "Алина", age: 24 },
+    { id: "story-1" },
+    () => ++checks < 6
+  );
+
+  assert.equal(started, false);
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "missed");
+  assert.ok(tables.calls[0].ended_at);
+  assert.equal(sentMessages.length, 0);
+});
+
+test("does not accept an incoming call belonging to another chat", async () => {
+  const call = {
+    id: "call-other-chat",
+    chat_id: 999,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({ calls: [call] });
+
+  await phone.acceptIncomingCall(ctx, call.id);
+
+  assert.equal(tables.calls[0].status, "ringing");
+  assert.equal(tables.call_messages.length, 0);
 });
