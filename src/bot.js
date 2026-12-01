@@ -1618,8 +1618,10 @@ async function finishStory(ctx, wizard, adultMode) {
   const activeStory = {
     ...story,
     characters: validCharacters,
+    summary: "",
   };
 
+  await waitForStoryQueue(ctx.chat.id);
   activeStories.set(ctx.chat.id, activeStory);
   wizards.delete(ctx.chat.id);
 
@@ -2233,6 +2235,7 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       summary: summary.summary || "",
     };
 
+    await waitForStoryQueue(ctx.chat.id);
     activeStories.set(ctx.chat.id, story);
 
     selectedCharacters.set(
