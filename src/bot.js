@@ -323,32 +323,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        // Primary provider: Yandex AI Studio (confirmed successful in recent production logs).
-        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
-          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
-          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
-          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
-            retryAfterMs: yandexError.retryAfterMs,
-          });
-        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
-          try {
-            console.log("Switching to Yandex AI Studio...");
-            const result = await requestYandex(params);
-            yandexCooldownUntil = 0;
-            console.log("Yandex AI Studio response received");
-            return result;
-          } catch (error) {
-            yandexError = error;
-            if (Number(error?.status) === 429) {
-              const cooldownMs = parseRetryAfterMs(error?.headers);
-              yandexCooldownUntil = Date.now() + cooldownMs;
-              error.retryAfterMs = cooldownMs;
-            }
-            logSafeError("Yandex AI Studio failed", error);
-          }
-        }
-
-        // Secondary provider: SenseNova (previously confirmed successful in production)
+        // Primary provider: SenseNova (previously confirmed successful in production).
         if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
@@ -448,14 +423,51 @@ const groq = {
               data = retryData;
             }
 
-            console.log("SenseNova response received");
-            return data;
+            if (choice?.finish_reason === "content_filter") {
+              sensenovaError = new Error("SenseNova blocked generation with content_filter");
+              sensenovaError.code = "CONTENT_FILTERED";
+              console.warn("SenseNova content filter triggered; trying next provider");
+            } else {
+              console.log("SenseNova response received");
+              return data;
+            }
           } catch (error) {
             sensenovaError = error;
             logSafeError("SenseNova failed", error);
           }
         }
-        
+
+        // Secondary provider: Yandex AI Studio. A filtered response falls through to the next provider.
+        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
+          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
+          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
+          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
+            retryAfterMs: yandexError.retryAfterMs,
+          });
+        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
+          try {
+            console.log("Switching to Yandex AI Studio...");
+            const result = await requestYandex(params);
+            yandexCooldownUntil = 0;
+            if (result?.choices?.[0]?.finish_reason === "content_filter") {
+              yandexError = new Error("Yandex AI Studio blocked generation with content_filter");
+              yandexError.code = "CONTENT_FILTERED";
+              console.warn("Yandex AI Studio content filter triggered; trying next provider");
+            } else {
+              console.log("Yandex AI Studio response received");
+              return result;
+            }
+          } catch (error) {
+            yandexError = error;
+            if (Number(error?.status) === 429) {
+              const cooldownMs = parseRetryAfterMs(error?.headers);
+              yandexCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+            }
+            logSafeError("Yandex AI Studio failed", error);
+          }
+        }
+
         // Third provider: Groq
         if (groqClient && Date.now() < groqCooldownUntil) {
           groqError = new Error("Groq rate-limit cooldown is active");
