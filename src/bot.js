@@ -1535,7 +1535,7 @@ for (const item of visibleReplies) {
       await updateStorySummary(story);
     }
   } catch (error) {
-    console.error("Memory and summary update error:", error);
+    console.error("Memory and summary update error");
   }
    
   
