@@ -1213,8 +1213,8 @@ ${story.adult_mode ? `
 СОСТОЯНИЕ СЦЕНЫ:
 Только актуальные факты, местоположение и кто что делает.
 
-ЕСТЕСТВЕННОЕ ПРОДОЛЖЕНИЕ:
-Что логично происходит дальше. Не форсируй драму и не вводи случайные происшествия.
+НЕМЕДЛЕННЫЙ ОТВЕТ:
+Как выбранные персонажи реагируют на последнее сообщение. Не описывай следующий ход после ответа и не перематывай время.
 
 ПЕРСОНАЖИ:
 Для каждого участника укажи ID и выбери:
@@ -1247,107 +1247,6 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
-async function maybeStartIncomingCall(ctx, story, groupPlan) {
-  try {
-    const isStoryCurrent = async () => {
-      const [active, storedStoryId] = await Promise.all([
-        Promise.resolve(activeStories.get(ctx.chat.id)),
-        getStoredActiveStoryId(ctx.chat.id),
-      ]);
-      return Boolean(
-        active
-        && String(active.id) === String(story.id)
-        && String(storedStoryId) === String(story.id)
-      );
-    };
-    if (!(await isStoryCurrent())) return;
-
-    const recentCalls = await db("calls", {
-      chat_id: "eq." + ctx.chat.id,
-      started_at: "gte." + new Date(Date.now() - 30 * 60 * 1000).toISOString(),
-      select: "id",
-      limit: "1",
-    });
-
-    if (!(await isStoryCurrent()) || recentCalls.length > 0) return;
-
-    const activeIds = new Set(
-  story.characters.map((c) => String(c.id))
-);
-
-const libraryCharacters = await db("characters", {
-  select: "id,name,age,portrait_url",
-  order: "created_at.desc",
-  limit: "50",
-});
-
-const availableCharacters = libraryCharacters.filter(
-  (c) => isAdult(c) && !activeIds.has(String(c.id))
-);
-
-const roster = availableCharacters
-  .map((c) => `${c.name} [ID: ${c.id}]`)
-  .join("\n");
-
-if (!roster || !(await isStoryCurrent())) return;
-
-    const result = await groq.chat.completions.create({
-      model: "openai/gpt-oss-20b",
-      messages: [
-        {
-          role: "system",
-          content: `
-Ты решаешь, должен ли кто-нибудь из персонажей самостоятельно позвонить пользователю.
-
-Учитывай характеры, отношения, секреты и развитие сюжета.
-Звонок должен иметь естественную причину: важная новость, приглашение, желание поговорить, конфликт, тревога или другое сюжетное обстоятельство.
-
-Не придумывай звонок без причины.
-Не звони просто ради активности.
-Если звонок неуместен, ответь строго: NONE.
-Если звонок уместен, ответь только точным ID одного персонажа из списка, без имени и пояснений.
-
-Персонажи и уникальные ID:\n${roster}
-          `,
-        },
-        {
-          role: "user",
-          content: `
-Состояние истории:
-${story.scene}
-
-План развития:
-${groupPlan}
-
-Нужно ли кому-нибудь позвонить пользователю прямо сейчас?
-          `,
-        },
-      ],
-      temperature: 0.6,
-      max_tokens: 40,
-    });
-
-    if (!(await isStoryCurrent())) return;
-
-    const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-    if (!selectedId || /^NONE$/i.test(selectedId)) return;
-
-    const character = availableCharacters.find(
-      (item) => String(item.id) === selectedId
-    );
-
-    if (character) {
-      const fullCharacter = await getCharacter(character.id);
-      if (fullCharacter && isAdult(fullCharacter) && (await isStoryCurrent())) {
-        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story, isStoryCurrent);
-      }
-    }
-  } catch (error) {
-    logSafeError("Incoming call error", error);
-  }
-}
-
-
 async function getPrivatePhoneContext(storyId, characterId) {
   const calls = await db("calls", {
     story_id: `eq.${storyId}`,
@@ -1731,7 +1630,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 
     const phaseInstruction = forceContribution
     ? story.adult_mode
-      ? `Ты — ${character.name}. В этой истории 18+ твой ход обязан содержать самостоятельный и содержательный вклад, а не дежурный жест. Определи собственную ближайшую цель или желание, исходя из личности, предпочтений, отношений и текущей сцены. Затем сделай один конкретный шаг: начни разговор с определённым участником, предложи реалистичный план, измени ход события, прояви обоснованную инициативу или прими собственное решение. Не повторяй спор и не пересказывай уже сказанное. Если твоя цель отличается от целей других, покажи это естественно. Не придумывай согласие, мысли или действия Макса и других персонажей. Не возвращай NONE.`
+      ? `Ты — ${character.name}. В этой истории 18+ твой ответ должен содержать один уместный и содержательный вклад: реплику, предложение или одно действие. Выбери его по характеру, предпочтениям, отношениям и текущей сцене. Не повторяй спор и не пересказывай уже сказанное. После этого сюжет останавливается и ждёт Макса: не перематывай время, не описывай последующие события и не придумывай согласие, мысли или действия других участников. Не возвращай NONE.`
       : `Ты — ${character.name}. Подготовь короткий обязательный вклад в текущую сцену. Если тебе нечего сказать, неуместно вмешиваться или ты не хочешь перетягивать внимание, вместо реплики покажи одну естественную невербальную реакцию или небольшое действие именно своего персонажа. Опирайся на фактическую хронологию и текущую обстановку. Не возвращай NONE. Не говори и не действуй за пользователя или других персонажей.`
     : phase === "second"
     ? `
@@ -2016,7 +1915,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 Не повторяй мысли, действия и предложения из ответов других участников.
 Не пиши за пользователя или других персонажей, не выдумывай их согласие и решения.
 Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
-Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ.
+Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ. Сформируй только один сюжетный такт и остановись: никаких фоновых событий или перемотки времени после ответа.
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
@@ -2504,7 +2403,7 @@ async function processStoryMessage(ctx, story, text) {
     characterIds: respondingCharacters.map((character) => String(character.id)),
   });
   const sceneState = "";
-  // Каждый участник сцены получает реплику или невербальную реакцию.
+  // Only the selected speakers answer this user turn; the rest of the cast stays silent.
    const cleanReply = (value) =>
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
