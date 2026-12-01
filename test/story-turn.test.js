@@ -5,7 +5,7 @@ import { selectStoryResponders } from "../src/story-turn.js";
 const cast = [
   { id: "sofia-1", name: "София" },
   { id: "anna-2", name: "Анна" },
-  { id: "max-3", name: "Максим" },
+  { id: "max-3", name: "Макс" },
 ];
 
 test("directly addressed character overrides planner selection", () => {
@@ -32,4 +32,11 @@ test("malformed or missing planner output falls back to one character", () => {
 
 test("unknown IDs are ignored and never create imaginary speakers", () => {
   assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: unknown", cast, "Продолжаем").map((c) => c.id), ["sofia-1"]);
+});
+
+test("the player persona is never selected as an AI character", () => {
+  assert.deepEqual(
+    selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "Макс, я обращаюсь ко всем", 2, "Макс").map((c) => c.id),
+    ["anna-2"],
+  );
 });
