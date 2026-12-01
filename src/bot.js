@@ -93,7 +93,7 @@ const groq = {
             };
           } catch (error) {
             cloudflareError = error;
-            console.warn("Cloudflare failed:", error?.message || error);
+            console.warn("Cloudflare failed");
           }
         }
 
