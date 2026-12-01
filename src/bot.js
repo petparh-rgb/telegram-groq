@@ -1117,6 +1117,17 @@ const worldMemoryText = storyMemoryRows
   )
   .filter(Boolean)
   .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
+  const longTermMemoryRows = await Promise.all(story.characters.map(async (character) => ({
+    id: character.id,
+    name: character.name,
+    memories: await getLongTermMemories(character.id),
+  })));
+  const crossStoryMemoryText = longTermMemoryRows
+    .map(({ id, name, memories }) => memories.length
+      ? `${name} [ID: ${id}] — личный опыт из прошлых историй:\\n` + memories.map((item) => "- " + item.memory).join("\\n")
+      : "")
+    .filter(Boolean)
+    .join("\\n\\n") || "Персонажи пока не сохранили воспоминаний из прошлых историй.";
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}; ID: ${c.id}`,
@@ -1168,7 +1179,7 @@ ${story.adult_mode ? `
 СПЕЦИАЛЬНЫЙ РЕЖИМ 18+ — ИНИЦИАТИВА И ТЕМП:
 - Персонажи совершеннолетние и не должны вести себя как пассивные наблюдатели: у каждого есть собственные желания, симпатии, интересы, планы и причины действовать.
 - Если пользователь дал повод для инициативы, выбери одного персонажа, который естественно отвечает или начинает одно действие в рамках текущего ответа. Не запускай цепочку действий других персонажей и не перемещай историю вперёд за пределы этого ответа.
-- Остальные участники получают разные функции: поддержать инициативу, предложить свой вариант, действовать параллельно, задать важный вопрос или обозначить личную границу. Не устраивай коллективную перекличку.
+- Остальные участники не обязаны отвечать в этом ходе. Не описывай их параллельные действия и не запускай цепочку реакций: их очередь наступит после следующего сообщения пользователя.
 - Не допускай бесконечного обсуждения одного вопроса. Если спор или разговор уже повторяется второй ход, персонажи должны выбрать практический следующий шаг, компромисс, временное решение или осознанно сменить тему.
 - Каждый ответ должен содержать осмысленную реакцию на текущий ввод, но не обязан менять место, время или общий сюжет. Не повторяй прежние аргументы и не возвращай сцену в исходную точку.
 - В романтической и интимной линии персонажи могут сами проявлять взаимное желание, флиртовать, предлагать следующий шаг и проявлять инициативу в рамках взаимного согласия. Не подменяй развитие сцены разговорами о том, что «когда-нибудь» могло бы произойти.
@@ -1224,6 +1235,7 @@ ${story.adult_mode ? `
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
   "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +        
+  "\n\nЛИЧНАЯ ПАМЯТЬ ИЗ ПРЕДЫДУЩИХ ИСТОРИЙ (НЕ СМЕШИВАТЬ С ТЕКУЩЕЙ):\n" + crossStoryMemoryText +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
       }
@@ -1360,9 +1372,10 @@ async function getPrivatePhoneContext(storyId, characterId) {
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
-  const [history, memories, privatePhoneContext, outgoingRelations, incomingRelations] = await Promise.all([
+  const [history, memories, longTermMemories, privatePhoneContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
+  getLongTermMemories(character.id),
   getPrivatePhoneContext(story.id, character.id),
   db("character_relationships", {
     character_id: `eq.${character.id}`,
@@ -1397,6 +1410,9 @@ const characterRelationsText = relationLines.length
 const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
   .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
+const longTermMemoryText = longTermMemories
+  .map((m) => "- [Личный опыт из прошлой истории] " + m.memory)
+  .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
       character_id: `eq.${character.id}`,
@@ -1657,8 +1673,12 @@ ${antiRepetitionContext}
 ${groupPlan}
 
 
-ТВОЯ ЛИЧНАЯ ПАМЯТЬ:
+ТВОЯ ЛИЧНАЯ ПАМЯТЬ В ЭТОЙ ИСТОРИИ:
 ${memoryText}
+
+ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ ИЗ ПРЕДЫДУЩИХ ИСТОРИЙ:
+${longTermMemoryText}
+Эти воспоминания принадлежат только тебе. Считай их прошлым личным опытом, а не событиями текущей истории. Не приписывай другим персонажам знание этих фактов, если они не присутствовали или им не рассказали.
 
 СТРОГИЕ ПРАВИЛА ФОРМИРОВАНИЯ ОТВЕТА:
 
@@ -2083,6 +2103,45 @@ async function createMemory(story, character) {
     });
 
   }
+}
+
+async function createLongTermMemory(story, character) {
+  const existing = await db("character_long_term_memories", {
+    character_id: `eq.${String(character.id)}`,
+    select: "memory",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const marker = `[story_id:${String(story.id)}]`;
+  if (existing.some((item) => String(item.memory || "").includes(marker))) return;
+
+  const messages = await getMessages(story.id, 100);
+  if (!messages.length) return;
+  const summary = await getStorySummary(story.id);
+  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      {
+        role: "system",
+        content: `Составь долговременную личную память персонажа ${character.name} [ID: ${character.id}] для будущих историй. Выдели только устойчиво важные события: отношения с Максом и другими участниками, обещания, конфликты и примирения, раскрытые секреты, личные предпочтения, значимые решения и незавершённые вопросы. Пиши от третьего лица, 2–5 коротких предложений. Строго отделяй то, что персонаж лично пережил или узнал, от того, что произошло с другими. Не приписывай ему чужие мысли, слова и действия. Не превращай предположения в факты. Не выдумывай. Если ничего значимого для будущего нет, ответь строго NONE.`,
+      },
+      {
+        role: "user",
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\\nРЕЗЮМЕ: ${summary.summary || "нет"}\\nХРОНОЛОГИЯ:\\n${transcript}`,
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 350,
+  });
+  const memory = result.choices[0]?.message?.content?.trim();
+  if (!memory || /^NONE$/i.test(memory)) return;
+
+  await insert("character_long_term_memories", {
+    character_id: String(character.id),
+    memory: `${marker} История «${story.title}»: ${memory}`,
+    importance: 3,
+  });
 }
 
 async function updateStorySummary(story) {
@@ -3056,6 +3115,20 @@ bot.command("hangup", async (ctx) => {
 
 bot.callbackQuery("finish_story", async (ctx) => {
   await waitForStoryQueue(ctx.chat.id);
+  const activeStoryId = await getStoredActiveStoryId(ctx.chat.id);
+  const storyToArchive = activeStoryId
+    ? await loadStoryForChat(ctx.chat.id, activeStoryId)
+    : activeStories.get(ctx.chat.id);
+  if (storyToArchive) {
+    await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
+    for (const character of storyToArchive.characters || []) {
+      try {
+        await createLongTermMemory(storyToArchive, character);
+      } catch (error) {
+        logSafeError("Long-term character memory save failed", error);
+      }
+    }
+  }
   await withChatLock(ctx.chat.id, async () => {
     activeStories.delete(ctx.chat.id);
     await clearStoredActiveStory(ctx.chat.id);
