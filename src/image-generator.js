@@ -116,8 +116,8 @@ async function generateImage(story, history) {
       prompt: makePrompt(story, history),
       params: {
         width: 768,
-        height: 1024,
-        steps: 25,
+        height: 1152,
+        steps: 30,
         cfg_scale: 7,
         sampler_name: "k_euler",
         n: 1,
@@ -311,25 +311,37 @@ export async function maybeGenerateStoryImage(
   }
 }
 function portraitPrompt(character) {
+  const gender = String(character.gender || "").trim();
+  const genderDescription = gender
+    ? `Gender: ${gender}. Depict the character consistently with this gender.`
+    : "Gender: not specified. Depict a natural adult person without guessing additional identity details.";
+
   return `
-Create a photorealistic fashion editorial portrait of a fictional
-24+ adult woman. She is exactly ${character.age} years old.
+Create a photorealistic full-length character avatar for a fictional adult character.
+The character is exactly ${character.age} years old and must look clearly adult.
 
 Character: ${character.name}
+${genderDescription}
 Profession: ${character.profession || ""}
 Appearance: ${character.appearance || ""}
+Personality: ${character.personality || ""}
 
-The subject is clearly an adult woman with mature facial features.
-Show her from the waist up, facing the camera.
-She wears elegant, fully covering everyday fashion clothing.
-Natural confident pose, non-sexual presentation.
-Realistic skin texture, detailed eyes, cinematic photography,
-soft natural lighting, elegant neutral background.
+Show the entire person from the top of the head to the soles of both feet.
+The full body must fit inside the frame with visible head, torso, arms, legs,
+hands and feet. Leave a small amount of space above the head and below the feet.
+Do not crop, zoom in, cut off limbs or use a waist-up / chest-up composition.
+One person only, standing in a natural relaxed pose, facing the camera at a
+slight angle. Clothing should suit the character's profession, appearance and
+personality, remain tasteful and fully covering, with a non-sexual presentation.
 
-Only one adult person.
-No children, no youthful appearance, no nudity,
-no sexual content, no text, no watermark, no logos,
-no anime or cartoon style.
+Realistic human anatomy and proportions, natural hands and feet,
+recognizable detailed face, realistic skin texture, cinematic full-body
+fashion photography, soft natural lighting, simple uncluttered background.
+Keep the character's facial features, hair, body type and defining appearance
+consistent with the supplied description.
+
+No children, no youthful appearance, no nudity, no sexual content,
+no text, no watermark, no logos, no anime or cartoon style.
 `;
 }
 
