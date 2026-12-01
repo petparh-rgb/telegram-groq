@@ -275,3 +275,16 @@ test("serializes concurrent phone messages so transcript order stays user/charac
     ]
   );
 });
+
+
+test("prevents duplicate active calls when two start requests arrive together", async () => {
+  const { phone, tables, ctx } = makeHarness({ providerDelayMs: 20 });
+
+  await Promise.all([
+    phone.startCall(ctx, "char-1"),
+    phone.startCall(ctx, "char-1"),
+  ]);
+
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+});
