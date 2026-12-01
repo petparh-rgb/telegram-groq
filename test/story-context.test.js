@@ -64,6 +64,17 @@ test("detects near-identical repeated sentences with small wording changes", () 
   assert.ok(findRepetitions(current, [previous]).length > 0);
 });
 
+test("detects identical short replies that contain no long sentence", () => {
+  const previous = "Я согласна. Давай начнём.";
+  assert.ok(findRepetitions("Я согласна. Давай начнём.", [previous]).length > 0);
+});
+
+test("detects near-identical full replies across multiple sentences", () => {
+  const previous = "Я подхожу к окну и смотрю на улицу. Мне хочется понять, что там происходит.";
+  const current = "Я подхожу к окну, смотрю на улицу и хочу понять, что там происходит.";
+  assert.ok(findRepetitions(current, [previous]).length > 0);
+});
+
 test("provides a speaker-labelled recent scene journal", () => {
   const journal = buildAntiRepetitionContext(
     [{ role: "assistant", character_id: "a", content: "Я уже закрыла дверь." }],

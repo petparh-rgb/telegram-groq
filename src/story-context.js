@@ -47,6 +47,26 @@ export function findRepetitions(answer, previousReplies = []) {
   const sentences = splitSentences(answer);
   const issues = [];
   const seen = [];
+  const normalizedAnswer = normalizeForRepetition(answer);
+  const answerWordCount = normalizedAnswer.split(" ").filter(Boolean).length;
+
+  // Catch duplicated short or paragraph-length replies even when they do not
+  // contain a sentence long enough for splitSentences().
+  if (normalizedAnswer) {
+    for (const reply of previousReplies) {
+      const normalizedReply = normalizeForRepetition(reply);
+      if (!normalizedReply) continue;
+      const replyWordCount = normalizedReply.split(" ").filter(Boolean).length;
+      if (
+        normalizedAnswer === normalizedReply ||
+        (answerWordCount >= 5 && replyWordCount >= 5 &&
+          sentenceSimilarity(answer, reply) >= 0.82)
+      ) {
+        issues.push("Повтор всей реплики: " + String(reply).slice(0, 220));
+        break;
+      }
+    }
+  }
 
   for (const sentence of sentences) {
     const normalized = normalizeForRepetition(sentence);
