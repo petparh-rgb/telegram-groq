@@ -203,7 +203,9 @@ const groq = {
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
-        let sensenovaError = null;\n        let geminiError = null;\n        let nvidiaError = null;
+        let sensenovaError = null;
+        let geminiError = null;
+        let nvidiaError = null;
         // Первый провайдер: Groq
         if (groqClient && Date.now() < groqCooldownUntil) {
           groqError = new Error("Groq rate-limit cooldown is active");
@@ -514,7 +516,9 @@ const groq = {
           `Groq: ${providerState(groqError)}; ` +
           `Cloudflare: ${providerState(cloudflareError)}; ` +
           `Z.AI: ${providerState(zaiError)}; ` +
-          `SenseNova: ${providerState(sensenovaError)}; ` +\n          `Gemini: ${providerState(geminiError)}; ` +\n          `NVIDIA NIM: ${providerState(nvidiaError)}.`
+          `SenseNova: ${providerState(sensenovaError)}; ` +
+          `Gemini: ${providerState(geminiError)}; ` +
+          `NVIDIA NIM: ${providerState(nvidiaError)}.`
         );
       },
     },
@@ -553,7 +557,9 @@ if (
   (!GROQ_API_KEY &&
     (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
     !ZAI_API_KEY &&
-    !SENSENOVA_API_KEY &&\n    !GEMINI_API_KEY &&\n    !NVIDIA_API_KEY) ||
+    !SENSENOVA_API_KEY &&
+    !GEMINI_API_KEY &&
+    !NVIDIA_API_KEY) ||
   !process.env.TELEGRAM_BOT_TOKEN
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
