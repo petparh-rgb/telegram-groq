@@ -2751,7 +2751,7 @@ bot.on("message", async (ctx, next) => {
   const photo = ctx.message.photo?.[ctx.message.photo.length - 1];
   const document = ctx.message.document;
   const documentName = document?.file_name || "";
-  const extensionFromName = documentName.match(/\\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+  const extensionFromName = documentName.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
   const mimeType = document?.mime_type || "";
   const isImageDocument = Boolean(document && (
     mimeType.startsWith("image/") ||
