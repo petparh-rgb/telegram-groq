@@ -111,6 +111,7 @@ export function createPhoneSystem({
       id: row.id,
       startedAt: row.started_at,
       character,
+      callType: row.call_type,
       story: row.story_id && getStory
         ? await getStory(row.story_id, chatId)
         : await getActiveStory(chatId),
@@ -203,6 +204,7 @@ const characters = uniqueCharacters;
       id: call.id,
       startedAt: call.started_at || new Date().toISOString(),
       character,
+      callType: "outgoing",
       story,
     });
 
@@ -272,6 +274,7 @@ const characters = uniqueCharacters;
       id: call.id,
       startedAt: call.started_at || new Date().toISOString(),
       character,
+      callType: "incoming",
       story,
     });
 
