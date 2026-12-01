@@ -147,7 +147,7 @@ const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
-const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED === "true";
+const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED !== "false";
 const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
@@ -332,7 +332,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        // Optional first-choice open roleplay model pool. Disabled unless explicitly enabled.
+        // Open roleplay model pool is enabled by default; set AI_HORDE_CHAT_ENABLED=false to disable.
         if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
           aiHordeError = new Error("AI Horde cooldown is active");
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
