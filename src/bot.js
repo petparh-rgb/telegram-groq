@@ -865,13 +865,39 @@ async function getPrivatePhoneContext(storyId, characterId) {
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "") {
-  const [history, memories, privatePhoneContext] = await Promise.all([
+  const [history, memories, privatePhoneContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
   getPrivatePhoneContext(story.id, character.id),
+  db("character_relationships", {
+    character_id: `eq.${character.id}`,
+    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+    limit: "100",
+  }),
+  db("character_relationships", {
+    target_character_id: `eq.${character.id}`,
+    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+    limit: "100",
+  }),
 ]);
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
+const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
+const relationLines = [
+  ...outgoingRelations.map((row) => {
+    const target = characterById.get(String(row.target_character_id));
+    if (!target) return "";
+    return `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${row.history || "нет записей"}.`;
+  }),
+  ...incomingRelations.map((row) => {
+    const source = characterById.get(String(row.character_id));
+    if (!source) return "";
+    return `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${row.history || "нет записей"}.`;
+  }),
+].filter(Boolean);
+const characterRelationsText = relationLines.length
+  ? relationLines.join("\\n")
+  : "Отдельные показатели отношений между персонажами пока не сохранены. Выводи отношение только из реально произошедших событий.";
 
 const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
@@ -969,6 +995,10 @@ ${activeRoster}
 
 ПОЛНАЯ БИБЛИОТЕКА ПЕРСОНАЖЕЙ:
 ${roster}
+
+ОТНОШЕНИЯ МЕЖДУ ПЕРСОНАЖАМИ:
+${characterRelationsText}
+Эти показатели описывают направленное отношение одного персонажа к другому. Они не заменяют конкретные события и не дают права угадывать чужие мысли. Учитывай их в тоне, доверии, дистанции, готовности помогать или спорить. Не меняй отношение резко без причины.
 
 ПРАВИЛА ПРИСУТСТВИЯ:
 - Участниками текущей сцены считаются только персонажи из списка участников текущей сцены.
