@@ -397,7 +397,7 @@ async function generateCharacterPortrait(character) {
 }
 
 export async function ensureCharacterPortrait(character) {
-  const avatarVersion = "fullbody-v4";
+  const avatarVersion = "fullbody-v5";
   if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
     return { url: character.portrait_url, buffer: null };
   }
