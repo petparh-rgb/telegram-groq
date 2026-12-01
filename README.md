@@ -23,6 +23,7 @@ Set these in Railway or your local environment. Never commit real values to Git.
 | `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI token. |
 | `ZAI_API_KEY` | Optional | Z.AI fallback provider. |
 | `SENSENOVA_API_KEY` | Optional | SenseNova fallback provider. |
+| `AI_HORDE_API_KEY` | Required for character avatars | AI Horde image-generation API key. |
 
 The AI provider order is Groq, Cloudflare, Z.AI, then SenseNova. Configure only providers you intend to use. Provider quotas and model availability are controlled by those services.
 
@@ -67,4 +68,4 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.
 - In-progress multi-step setup flows (for example, creating a character or story) are held in process memory and restart from the beginning if the service restarts.
-- Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the Supabase `character-portraits` storage bucket.
+- Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the public Supabase `character-portraits` storage bucket. Configure `AI_HORDE_API_KEY` and create that public storage bucket to enable avatar generation.
