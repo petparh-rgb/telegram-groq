@@ -15,7 +15,7 @@ export function createPhoneSystem({
   function isAdult(character) {
     const ageText = String(character?.age ?? "").trim();
     const age = Number(ageText);
-    return /^\\d{1,3}$/.test(ageText)
+    return /^\d{1,3}$/.test(ageText)
       && Number.isInteger(age)
       && age >= 18
       && age <= 120;
