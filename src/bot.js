@@ -3,6 +3,7 @@
 import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
+import { ensureCharacterPortrait } from "./image-generator.js";
 
 function logSafeError(label, error) {
   const name = typeof error?.name === "string"
@@ -2133,8 +2134,21 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
 
-        // Отдельные портреты при выборе персонажей не создаём.
-    // Общая иллюстрация появится после создания сюжета.
+    if (isSelected) {
+      ensureCharacterPortrait(character)
+        .then(async ({ url }) => {
+          if (url) {
+            await ctx.replyWithPhoto(url, {
+              caption: `Полноразмерный аватар: ${character.name}`,
+            });
+          }
+        })
+        .catch((error) => {
+          logSafeError("Character avatar generation failed", error);
+          ctx.reply("Не удалось создать аватар персонажа. Его можно будет попробовать создать повторно при следующем выборе.")
+            .catch((replyError) => logSafeError("Avatar error notification failed", replyError));
+        });
+    }
   } catch (error) {
     logSafeError("Character selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
