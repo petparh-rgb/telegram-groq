@@ -475,26 +475,66 @@ async function getStoryCharacters(storyId) {
   return characters.filter(Boolean);
 }
 
-async function getLatestStory(chatId) {
-  const stories = await db("stories", {
-    select: "*",
+async function getStoredActiveStoryId(chatId) {
+  const rows = await db("bot_chat_state", {
     chat_id: `eq.${String(chatId)}`,
-    order: "created_at.desc",
+    select: "active_story_id",
     limit: "1",
   });
+  return rows[0]?.active_story_id || null;
+}
 
+async function setStoredActiveStory(chatId, storyId) {
+  await db("rpc/set_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+    p_story_id: String(storyId),
+  });
+}
+
+async function clearStoredActiveStory(chatId) {
+  await db("rpc/clear_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+  });
+}
+
+async function loadStoryForChat(chatId, storyId) {
+  const stories = await db("stories", {
+    id: `eq.${String(storyId)}`,
+    chat_id: `eq.${String(chatId)}`,
+    select: "*",
+    limit: "1",
+  });
   if (!stories.length) return null;
 
-  const story = stories[0];
-  const characters = await getStoryCharacters(story.id);
-
+  const characters = await getStoryCharacters(storyId);
   if (!characters.length || !characters.every(isAdult)) return null;
 
-  const summary = await getStorySummary(story.id);
-  const result = { ...story, characters, summary: summary.summary || "" };
-  activeStories.set(chatId, result);
+  const summary = await getStorySummary(storyId);
+  return { ...stories[0], characters, summary: summary.summary || "" };
+}
 
-  return result;
+async function getLatestStory(chatId) {
+  return withChatLock(chatId, async () => {
+    let storyId = await getStoredActiveStoryId(chatId);
+    let story = storyId ? await loadStoryForChat(chatId, storyId) : null;
+
+    if (!story) {
+      const stories = await db("stories", {
+        select: "*",
+        chat_id: `eq.${String(chatId)}`,
+        order: "created_at.desc",
+        limit: "1",
+      });
+      if (!stories.length) return null;
+      storyId = stories[0].id;
+      story = await loadStoryForChat(chatId, storyId);
+      if (!story) return null;
+      await setStoredActiveStory(chatId, storyId);
+    }
+
+    activeStories.set(chatId, story);
+    return story;
+  });
 }
 
 function isAdult(character) {
