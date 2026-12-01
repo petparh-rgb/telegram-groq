@@ -11,9 +11,9 @@ import { randomUUID } from "node:crypto";
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
   return raw
-    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+    .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+    .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
     .slice(0, 300);
 }
 
@@ -56,7 +56,7 @@ function parseRetryAfterMs(headers) {
   const reset = getHeader(headers, "x-ratelimit-reset-requests")
     || getHeader(headers, "x-ratelimit-reset-tokens");
   if (reset) {
-    const match = String(reset).match(/^(\\d+(?:\\.\\d+)?)(ms|s|m)?$/i);
+    const match = String(reset).match(/^(\d+(?:\.\d+)?)(ms|s|m)?$/i);
     if (match) {
       const multiplier = match[2]?.toLowerCase() === "m" ? 60_000
         : match[2]?.toLowerCase() === "s" ? 1000
@@ -69,8 +69,8 @@ function parseRetryAfterMs(headers) {
 
 function makeProviderHttpError(provider, response, bodyText = "") {
   const detail = bodyText
-    .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+    .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
     .slice(0, 220);
   const error = new Error(
     `${provider} request failed (${response.status})${detail ? `: ${detail}` : ""}`
@@ -277,7 +277,7 @@ const groq = {
             try {
               data = JSON.parse(responseText);
             } catch {
-              throw new Error("SenseNova returned invalid JSON");
+              throw makeProviderHttpError("SenseNova", response, responseText || "Invalid JSON response");
             }
 
             console.log("SenseNova HTTP status:", response.status);
@@ -1994,22 +1994,22 @@ async function processStoryMessage(ctx, story, text) {
       // Remove any explicitly labelled foreign-speaker line, even when the
       // model accidentally places it after prose on the same line.
       const label = new RegExp(
-        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\\s*:\\s*(?:\\*\\*)?[^\\n]*",
+        "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\s*:\s*(?:\\*\\*)?[^\\n]*",
         "giu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
     // A user is never allowed to speak through a character response.
     const userLabel = new RegExp(
-      "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\\s*:\\s*(?:\\*\\*)?[^\\n]*",
+      "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
+      "\s*:\s*(?:\\*\\*)?[^\\n]*",
       "giu"
     );
     isolatedAnswer = isolatedAnswer.replace(userLabel, "");
     const ownLabel = new RegExp(
-      "^\\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
-      "\\s*:\\s*(?:\\*\\*)?",
+      "^\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
+      "\s*:\s*(?:\\*\\*)?",
       "iu"
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
