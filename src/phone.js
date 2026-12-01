@@ -85,7 +85,7 @@ export function createPhoneSystem({
     const character = characterId ? await getCharacter(characterId) : null;
 
     if (!isAdult(character)) {
-      await db("calls", { id: `eq.${row.id}` }, "PATCH", {
+      await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
         status: "completed",
         ended_at: new Date().toISOString(),
       });
@@ -336,7 +336,7 @@ const characters = uniqueCharacters;
       return;
     }
 
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "declined",
       ended_at: new Date().toISOString(),
     });
@@ -463,7 +463,7 @@ const characters = uniqueCharacters;
       return;
     }
 
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "completed",
       ended_at: new Date().toISOString(),
     });
