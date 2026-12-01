@@ -1740,11 +1740,12 @@ async function processStoryMessage(ctx, story, text) {
       "iu"
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
-    const answer = cleanReply(isolatedAnswer);
-
-    if (!answer || answer.toUpperCase() === "NONE") {
-      continue;
-    }
+    const cleanedAnswer = cleanReply(isolatedAnswer);
+    // Даже если фильтр удалил весь текст (например, модель вывела служебный заголовок),
+    // участник не должен исчезать из ответа целиком.
+    const answer = cleanedAnswer && cleanedAnswer.toUpperCase() !== "NONE"
+      ? cleanedAnswer
+      : "Я не хочу оставаться в стороне. «Давай продолжим — что будем делать дальше?»";
 
     const item = { character, answer };
     firstRound.push(item);
