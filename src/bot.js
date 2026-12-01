@@ -2397,12 +2397,10 @@ async function processStoryMessage(ctx, story, text) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  // These independent preparation calls read the same saved history.
-  // Run them concurrently to remove one full model round-trip from each story turn.
-  let [groupPlan, sceneState] = await Promise.all([
-    createGroupPlan(story, text, storySummary),
-    updateSceneContinuityState(story),
-  ]);
+  // The group plan and each character's prompt already include the saved transcript.
+  // Avoid a separate scene-state model call; it duplicates the same history analysis.
+  const groupPlan = await createGroupPlan(story, text, storySummary);
+  const sceneState = "";
   // Каждый участник сцены получает реплику или невербальную реакцию.
    const cleanReply = (value) =>
     String(value || "")
@@ -2455,7 +2453,7 @@ async function processStoryMessage(ctx, story, text) {
     const character = story.characters[characterIndex];
     let rawAnswer = "";
     let contentFiltered = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         rawAnswer = await generateReply(
           character,
@@ -2621,15 +2619,6 @@ async function processStoryMessage(ctx, story, text) {
       logSafeError("Character reply delivery failed", error);
     }
 
-    // Последнему персонажу обновление уже не требуется: следующего ответа в этом ходе нет.
-    // Для остальных фиксируем действия до генерации следующего участника.
-    if (characterIndex < story.characters.length - 1) {
-      sceneState = await updateSceneContinuityState(
-        story,
-        sceneState,
-        "Персонаж: " + character.name + " [ID: " + character.id + "]\n" + answer
-      );
-    }
   }
 
   // Не показываем меню действий как будто ход состоялся, если все персонажи
