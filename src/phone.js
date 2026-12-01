@@ -11,6 +11,18 @@ export function createPhoneSystem({
 }) {
   const activeCalls = new Map();
   const ringingCalls = new Map();
+  const callQueues = new Map();
+
+  async function enqueueCall(chatId, task) {
+    const previous = callQueues.get(chatId) || Promise.resolve();
+    const current = previous.catch(() => {}).then(task);
+    callQueues.set(chatId, current);
+    try {
+      return await current;
+    } finally {
+      if (callQueues.get(chatId) === current) callQueues.delete(chatId);
+    }
+  }
 
   function isAdult(character) {
     const ageText = String(character?.age ?? "").trim();
@@ -379,7 +391,7 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function handleCallMessage(ctx, message) {
+  async function handleCallMessageNow(ctx, message) {
     await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
 
@@ -420,7 +432,7 @@ const characters = uniqueCharacters;
     return true;
   }
 
-  async function hangup(ctx) {
+  async function hangupNow(ctx) {
     await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
 
@@ -444,6 +456,14 @@ const characters = uniqueCharacters;
     await ctx.reply(
       "☎️ Звонок завершён. Разговор сохранён в истории звонков."
     );
+  }
+
+  async function handleCallMessage(ctx, message) {
+    return enqueueCall(ctx.chat.id, () => handleCallMessageNow(ctx, message));
+  }
+
+  async function hangup(ctx) {
+    return enqueueCall(ctx.chat.id, () => hangupNow(ctx));
   }
 
   return {
