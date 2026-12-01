@@ -1117,17 +1117,6 @@ const worldMemoryText = storyMemoryRows
   )
   .filter(Boolean)
   .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
-  const longTermMemoryRows = await Promise.all(story.characters.map(async (character) => ({
-    id: character.id,
-    name: character.name,
-    memories: await getLongTermMemories(character.id),
-  })));
-  const crossStoryMemoryText = longTermMemoryRows
-    .map(({ id, name, memories }) => memories.length
-      ? `${name} [ID: ${id}] — личный опыт из прошлых историй:\n` + memories.map((item) => "- " + item.memory).join("\n")
-      : "")
-    .filter(Boolean)
-    .join("\n\n") || "Персонажи пока не сохранили воспоминаний из прошлых историй.";
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}; ID: ${c.id}`,
@@ -1235,7 +1224,6 @@ ${story.adult_mode ? `
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
   "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +        
-  "\n\nЛИЧНАЯ ПАМЯТЬ ИЗ ПРЕДЫДУЩИХ ИСТОРИЙ (НЕ СМЕШИВАТЬ С ТЕКУЩЕЙ):\n" + crossStoryMemoryText +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
       }
