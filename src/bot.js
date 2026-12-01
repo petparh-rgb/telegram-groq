@@ -6,6 +6,8 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { ensureCharacterPortrait } from "./image-generator.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
+import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
+import { randomUUID } from "node:crypto";
 
 function logSafeError(label, error) {
   const name = typeof error?.name === "string"
@@ -276,6 +278,7 @@ const avatarJobs = new Set();
 const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
+const pendingStoryInvites = new Map();
 const withChatLock = createChatLock({ db });
 const phone = createPhoneSystem({
   withChatLock,
@@ -283,6 +286,17 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
+  onCallCompleted: async ({ chatId, call, status }) => {
+    if (!call?.story?.id) return;
+    const story = await loadStoryForChat(chatId, call.story.id);
+    if (!story) return;
+    const event = formatPhoneCallStoryEvent({
+      characterName: call.character?.name || "неизвестный персонаж",
+      callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
+      status,
+    });
+    await saveMessage(story.id, null, "user", event);
+  },
   getActiveStory: async (chatId) => {
     const state = await getStoredActiveStoryState(chatId);
     if (!state) return activeStories.get(chatId) || null;
@@ -790,10 +804,34 @@ ${groupPlan}
 }
 
 
+async function getPrivatePhoneContext(storyId, characterId) {
+  const calls = await db("calls", {
+    story_id: `eq.${storyId}`,
+    status: "eq.completed",
+    select: "id,caller_id,receiver_id,call_type,started_at",
+    order: "started_at.desc",
+    limit: "10",
+  });
+  const relevant = calls.filter((call) =>
+    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+  ).slice(0, 5);
+  const transcripts = await Promise.all(relevant.map(async (call) => {
+    const rows = await db("call_messages", {
+      call_id: `eq.${call.id}`,
+      select: "speaker_type,content,created_at",
+      order: "created_at.asc",
+      limit: "60",
+    });
+    return formatPrivatePhoneTranscript("Ты", rows);
+  }));
+  return transcripts.filter(Boolean).join("\\n\\n");
+}
+
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
-  const [history, memories] = await Promise.all([
+  const [history, memories, privatePhoneContext] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
+  getPrivatePhoneContext(story.id, character.id),
 ]);
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
@@ -882,6 +920,9 @@ ${storySummary || "История только началась."}
 ${userProfileText}
 
 Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
+ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
+${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}
+Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
 ${activeRoster}
 
@@ -1631,6 +1672,9 @@ for (const item of visibleReplies) {
     await ctx.reply(remaining);
   }
    }
+  await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
+    logSafeError("Character story invitation proposal failed", error);
+  });
   await ctx.reply("🎮 Меню действий", {
     reply_markup: new InlineKeyboard()
       .text("🎮 Открыть действия", "story_actions")
@@ -1673,6 +1717,92 @@ for (const item of visibleReplies) {
   
 }
 
+
+async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа") {
+  return withChatLock(ctx.chat.id, async () => {
+    const state = await getStoredActiveStoryState(ctx.chat.id);
+    const storyId = state?.active_story_id || activeStories.get(ctx.chat.id)?.id;
+    if (!storyId) {
+      await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");
+      return false;
+    }
+    const story = await loadStoryForChat(ctx.chat.id, storyId);
+    const character = await getCharacter(characterId);
+    if (!story || !isAdult(character)) {
+      await ctx.reply("История или совершеннолетний персонаж не найдены.");
+      return false;
+    }
+    if (story.characters.some((item) => String(item.id) === String(character.id))) {
+      await ctx.reply(`${character.name} уже участвует в этой истории.`);
+      return false;
+    }
+    await db("story_characters", {}, "POST", {
+      story_id: story.id,
+      character_id: character.id,
+      sort_order: story.characters.length,
+    });
+    story.characters.push(character);
+    activeStories.set(ctx.chat.id, story);
+    await saveMessage(
+      story.id,
+      null,
+      "user",
+      `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
+    );
+    await ctx.reply(`${character.name} добавлен(а) в историю как полноценный участник. Его/её появление будет учтено в следующем ходе сюжета.`);
+    return true;
+  });
+}
+
+async function maybeProposeStoryInvite(ctx, story, replies) {
+  const invitationReplies = replies.filter((item) =>
+    /приглас|позов|позвать|присоедин|пусть .*прид[её]т|зови .*сюда/i.test(item.answer)
+  );
+  if (!invitationReplies.length) return;
+  const activeIds = new Set(story.characters.map((item) => String(item.id)));
+  const library = await db("characters", {
+    select: "id,name,age,gender,personality,relationship,backstory",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!available.length) return;
+  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\\n");
+  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\\n");
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      {
+        role: "system",
+        content: "Определи, какого одного отсутствующего персонажа участник действительно предлагает пригласить в текущую историю. Выбери только ID из списка. Если конкретный кандидат не определяется или приглашение не относится к человеку из списка, ответь NONE. Верни только ID или NONE. Не придумывай ID.",
+      },
+      {
+        role: "user",
+        content: `Контекст истории: ${story.summary || story.scene}\\nРеплики с инициативой приглашения:\\n${source}\\nДоступные персонажи:\\n${candidates}`,
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 40,
+  });
+  const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  const selected = available.find((item) => String(item.id) === selectedId);
+  if (!selected) return;
+  const token = randomUUID().replace(/-/g, "").slice(0, 16);
+  pendingStoryInvites.set(token, {
+    chatId: ctx.chat.id,
+    storyId: story.id,
+    characterId: selected.id,
+    inviterName: invitationReplies[0].character.name,
+  });
+  await ctx.reply(
+    `Персонаж ${invitationReplies[0].character.name} предлагает пригласить ${selected.name} в историю. Добавить его/её в качестве полноценного участника?`,
+    {
+      reply_markup: new InlineKeyboard()
+        .text("✅ Пригласить", `storyinvite_accept_${token}`)
+        .text("Нет", `storyinvite_decline_${token}`),
+    }
+  );
+}
 
 async function replyInStory(ctx, story, text, beforeProcess = null) {
   const chatId = ctx.chat.id;
@@ -1983,6 +2113,64 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
 
   await replyInStory(ctx, story, prompts[action]);
 });
+bot.callbackQuery("phone_invite_menu", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  if (!(await phone.isCallActive(ctx.chat.id))) {
+    await ctx.reply("Активный звонок не найден.");
+    return;
+  }
+  const story = await getLatestStory(ctx.chat.id);
+  if (!story) {
+    await ctx.reply("Нет активной истории для приглашения.");
+    return;
+  }
+  const activeIds = new Set(story.characters.map((item) => String(item.id)));
+  const library = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!available.length) {
+    await ctx.reply("Нет доступных совершеннолетних персонажей для приглашения.");
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const item of available) {
+    keyboard.text(item.name, `phoneinvite_${item.id}`).row();
+  }
+  await ctx.reply("Кого пригласить в текущую историю?", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  if (!(await phone.isCallActive(ctx.chat.id))) {
+    await ctx.reply("Приглашение доступно только во время активного звонка.");
+    return;
+  }
+  await addCharacterToStory(ctx, ctx.match[1], "пользователь пригласил персонажа во время телефонного разговора");
+});
+
+bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
+  const token = ctx.match[1];
+  const pending = pendingStoryInvites.get(token);
+  if (!pending || String(pending.chatId) !== String(ctx.chat.id)) {
+    await ctx.answerCallbackQuery({ text: "Это приглашение уже недоступно." });
+    return;
+  }
+  pendingStoryInvites.delete(token);
+  await ctx.answerCallbackQuery({ text: "Приглашение подтверждено." });
+  await addCharacterToStory(ctx, pending.characterId, `персонаж ${pending.inviterName} предложил приглашение, пользователь подтвердил`);
+});
+
+bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
+  const token = ctx.match[1];
+  const pending = pendingStoryInvites.get(token);
+  if (pending && String(pending.chatId) === String(ctx.chat.id)) pendingStoryInvites.delete(token);
+  await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
+  await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
+});
+
 bot.callbackQuery("phone_hangup", async (ctx) => {
   await ctx.answerCallbackQuery({ text: "Завершаю звонок." });
   await phone.hangup(ctx);
