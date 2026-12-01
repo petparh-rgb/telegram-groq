@@ -145,7 +145,7 @@ const characters = uniqueCharacters;
 
     await ctx.reply("📞 Соединение с " + character.name + "...");
 
-    const greeting = await generateCharacterReply(character, story, []);
+    const greeting = await generateCharacterReplySafely(character, story, []);
 
     await saveCallMessage(call.id, character, greeting);
 
@@ -226,17 +226,16 @@ const characters = uniqueCharacters;
 
     await ctx.answerCallbackQuery({ text: "Звонок принят." });
 
-    ringingCalls.delete(ctx.chat.id);
-
-    activeCalls.set(ctx.chat.id, call);
-
     await db("calls", { id: "eq." + call.id }, "PATCH", {
       status: "active",
     });
 
+    ringingCalls.delete(ctx.chat.id);
+    activeCalls.set(ctx.chat.id, call);
+
     await ctx.reply("☎️ Ты ответил на звонок " + call.character.name + ".");
 
-    const greeting = await generateCharacterReply(
+    const greeting = await generateCharacterReplySafely(
       call.character,
       call.story,
       []
@@ -266,12 +265,12 @@ const characters = uniqueCharacters;
       return;
     }
 
-    ringingCalls.delete(ctx.chat.id);
-
     await db("calls", { id: "eq." + call.id }, "PATCH", {
       status: "declined",
       ended_at: new Date().toISOString(),
     });
+
+    ringingCalls.delete(ctx.chat.id);
 
     await ctx.answerCallbackQuery({ text: "Звонок отклонён." });
     await ctx.editMessageText(
@@ -328,6 +327,15 @@ const characters = uniqueCharacters;
       || "Алло? Я тебя слушаю.";
   }
 
+  async function generateCharacterReplySafely(character, story, transcript) {
+    try {
+      return await generateCharacterReply(character, story, transcript);
+    } catch {
+      console.warn("Phone AI reply failed");
+      return "Связь немного прерывается. Повтори, пожалуйста.";
+    }
+  }
+
   async function handleCallMessage(ctx, message) {
     let call = activeCalls.get(ctx.chat.id);
 
@@ -352,7 +360,7 @@ const characters = uniqueCharacters;
       content: message,
     });
 
-    const reply = await generateCharacterReply(
+    const reply = await generateCharacterReplySafely(
       call.character,
       call.story,
       rows.concat([{
