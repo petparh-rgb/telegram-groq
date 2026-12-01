@@ -2661,7 +2661,8 @@ await updateCharacterRelationsWithMax(
       .row()
       .text("🏁 Завершить историю", "finish_story"),
   });
-  // No autonomous incoming calls: the story and its characters wait for the user between turns.\n  try {
+  // No autonomous incoming calls: the story and its characters wait for the user between turns.
+  try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
       select: "id",
