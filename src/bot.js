@@ -1636,7 +1636,10 @@ async function processStoryMessage(ctx, story, text) {
       ctx.from.id
     );
 
-    const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+    const escapeRegExp = (value) =>
+      Array.from(String(value), (char) =>
+        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
+      ).join("");
     let isolatedAnswer = String(rawAnswer || "");
     const foreignSpeakers = [
       playerName,
@@ -1646,13 +1649,15 @@ async function processStoryMessage(ctx, story, text) {
     ].filter(Boolean);
     for (const speakerName of foreignSpeakers) {
       const label = new RegExp(
-        `(?:^|\\\\n)\\\\s*(?:\\\\*\\\\*)?${escapeRegExp(speakerName)}\\\\s*:\\\\s*(?:\\\\*\\\\*)?[\\\\s\\\\S]*$`,
+        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\\s*:\\s*(?:\\*\\*)?[\\s\\S]*$",
         "iu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
     const ownLabel = new RegExp(
-      `^\\\\s*(?:\\\\*\\\\*)?${escapeRegExp(character.name)}\\\\s*:\\\\s*(?:\\\\*\\\\*)?`,
+      "^\\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
+      "\\s*:\\s*(?:\\*\\*)?",
       "iu"
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
