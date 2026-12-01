@@ -26,6 +26,11 @@ test("all marker is capped to three speakers", () => {
   assert.equal(selectStoryResponders("ОТВЕЧАЮТ: ВСЕ", cast, "Все, ответьте!").length, 3);
 });
 
+test("NONE is a valid silent turn and does not force a random speaker", () => {
+  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем"), []);
+  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: НИКТО", cast, "Продолжаем"), []);
+});
+
 test("malformed or missing planner output falls back to one character", () => {
   assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), ["sofia-1"]);
 });
