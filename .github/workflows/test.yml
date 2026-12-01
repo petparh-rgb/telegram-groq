@@ -26,5 +26,11 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/bot.js
+          node --check src/phone.js
+          node --check src/image-generator.js
+          node --check test/phone.test.js
       - name: Run tests
         run: pnpm test
