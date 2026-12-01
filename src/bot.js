@@ -246,10 +246,58 @@ async function requestGigaChat(params) {
   return data;
 }
 
+const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
+
+function limitProviderMessages(messages) {
+  if (!Array.isArray(messages)) return messages;
+  const systemMessages = messages.filter((message) =>
+    message && ["system", "developer"].includes(message.role)
+  );
+  const conversation = messages.filter((message) =>
+    message && !["system", "developer"].includes(message.role)
+  );
+  const systemChars = systemMessages.reduce((sum, message) =>
+    sum + (typeof message.content === "string" ? message.content.length : JSON.stringify(message.content ?? "").length), 0
+  );
+  let remaining = Math.max(0, MAX_PROVIDER_CONTEXT_CHARS - systemChars);
+  const kept = [];
+  for (let index = conversation.length - 1; index >= 0; index -= 1) {
+    const message = conversation[index];
+    const content = typeof message.content === "string"
+      ? message.content
+      : JSON.stringify(message.content ?? "");
+    if (content.length <= remaining) {
+      kept.unshift(message);
+      remaining -= content.length;
+      continue;
+    }
+    if (remaining > 0 && index === conversation.length - 1 && typeof message.content === "string") {
+      kept.unshift({ ...message, content: message.content.slice(-remaining) });
+      remaining = 0;
+    }
+    break;
+  }
+  const result = [...systemMessages, ...kept];
+  if (result.length < messages.length) {
+    console.log("AI context compacted", {
+      originalMessages: messages.length,
+      sentMessages: result.length,
+      originalChars: messages.reduce((sum, message) =>
+        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
+      ),
+      sentChars: result.reduce((sum, message) =>
+        sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
+      ),
+    });
+  }
+  return result;
+}
+
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        params = { ...params, messages: limitProviderMessages(params.messages) };
         let groqError = null;
         let cloudflareError = null;
         let zaiError = null;
@@ -392,7 +440,32 @@ const groq = {
             logSafeError("Z.AI failed", error);
           }
         }
-               // Четвёртый провайдер: SenseNova
+        // Fourth provider: Yandex AI Studio (temporarily prioritized for live diagnostics).
+        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
+          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
+          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
+          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
+            retryAfterMs: yandexError.retryAfterMs,
+          });
+        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
+          try {
+            console.log("Switching to Yandex AI Studio...");
+            const result = await requestYandex(params);
+            yandexCooldownUntil = 0;
+            console.log("Yandex AI Studio response received");
+            return result;
+          } catch (error) {
+            yandexError = error;
+            if (Number(error?.status) === 429) {
+              const cooldownMs = parseRetryAfterMs(error?.headers);
+              yandexCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+            }
+            logSafeError("Yandex AI Studio failed", error);
+          }
+        }
+
+        // Fifth provider: SenseNova
         if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
@@ -500,31 +573,6 @@ const groq = {
           }
         }
         
-        // Fifth provider: Yandex AI Studio.
-        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
-          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
-          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
-          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
-            retryAfterMs: yandexError.retryAfterMs,
-          });
-        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
-          try {
-            console.log("Switching to Yandex AI Studio...");
-            const result = await requestYandex(params);
-            yandexCooldownUntil = 0;
-            console.log("Yandex AI Studio response received");
-            return result;
-          } catch (error) {
-            yandexError = error;
-            if (Number(error?.status) === 429) {
-              const cooldownMs = parseRetryAfterMs(error?.headers);
-              yandexCooldownUntil = Date.now() + cooldownMs;
-              error.retryAfterMs = cooldownMs;
-            }
-            logSafeError("Yandex AI Studio failed", error);
-          }
-        }
-
         // Sixth provider: GigaChat personal freemium API.
         if (GIGACHAT_AUTH_KEY && Date.now() < gigachatCooldownUntil) {
           gigachatError = new Error("GigaChat rate-limit cooldown is active");
