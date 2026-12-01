@@ -7,6 +7,7 @@ function makeHarness({
   calls = [],
   story = { id: "story-1", title: "Тест", scene: "Кафе" },
   providerFails = false,
+  providerDelayMs = 0,
 } = {}) {
   const tables = {
     calls: calls.map((row) => ({ ...row })),
@@ -60,6 +61,9 @@ function makeHarness({
     chat: {
       completions: {
         create: async () => {
+          if (providerDelayMs) {
+            await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
+          }
           if (providerFails) throw new Error("provider unavailable");
           return {
             choices: [{ message: { content: "Привет, я тебя слышу." } }],
@@ -237,4 +241,37 @@ test("keeps a call active and returns a fallback when AI providers fail", async 
     message.content.includes("Связь немного прерывается")
   ));
   assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Звонок начат/);
+});
+
+
+test("serializes concurrent phone messages so transcript order stays user/character", async () => {
+  const call = {
+    id: "call-concurrent",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx } = makeHarness({
+    calls: [call],
+    providerDelayMs: 20,
+  });
+
+  await Promise.all([
+    phone.handleCallMessage(ctx, "Первое сообщение"),
+    phone.handleCallMessage(ctx, "Второе сообщение"),
+  ]);
+
+  assert.deepEqual(
+    tables.call_messages.map((message) => [message.speaker_type, message.content]),
+    [
+      ["user", "Первое сообщение"],
+      ["character", "Привет, я тебя слышу."],
+      ["user", "Второе сообщение"],
+      ["character", "Привет, я тебя слышу."],
+    ]
+  );
 });
