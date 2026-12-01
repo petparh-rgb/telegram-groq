@@ -163,6 +163,6 @@ const SILENCE_META_PATTERNS = [
  */
 export function isSilenceMetaComment(value) {
   const text = String(value || "").trim();
-  if (!text || text.split(/\\s+/).length > 65) return false;
+  if (!text || text.split(/\s+/).length > 65) return false;
   return SILENCE_META_PATTERNS.some((pattern) => pattern.test(text));
 }
