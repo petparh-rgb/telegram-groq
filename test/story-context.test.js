@@ -4,6 +4,7 @@ import {
   formatStoryTranscript,
   buildAntiRepetitionContext,
   findRepetitions,
+  isSilenceMetaComment,
 } from "../src/story-context.js";
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
