@@ -1773,20 +1773,71 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Не описывай то, чего ты не мог видеть или слышать.
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
-  const completion = await groq.chat.completions.create({
+  const replyMessages = [
+    { role: "system", content: systemPrompt },
+    ...messages,
+    { role: "user", content: phaseInstruction },
+  ];
+  let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
-    messages: [
-      { role: "system", content: systemPrompt },
-      ...messages,
-      { role: "user", content: phaseInstruction },
-    ],
+    messages: replyMessages,
     temperature: 0.65,
-    max_tokens: 450,
+    // AI Horde enforces a 512-token free-response ceiling; other providers
+    // can use the larger budget directly.
+    max_tokens: 900,
   });
   logModelOutput("generateReply", completion);
   assertCompletionNotFiltered(completion, "generateReply");
 
   let answer = completion.choices[0]?.message?.content?.trim() || "";
+
+  // A length finish means the provider stopped at its token ceiling, not that
+  // the character finished the thought. Continue from the exact partial text.
+  // Limit continuations to keep one character turn from monopolizing the chat.
+  for (let continuation = 0; continuation < 2
+      && completion?.choices?.[0]?.finish_reason === "length"
+      && answer; continuation += 1) {
+    try {
+      const continued = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          ...replyMessages,
+          { role: "assistant", content: answer },
+          {
+            role: "user",
+            content: "Продолжи свою предыдущую реплику строго с места остановки. Не повторяй уже написанное, не начинай сцену заново и не пересказывай предыдущий текст. Заверши текущую мысль и естественно закончи реплику персонажа.",
+          },
+        ],
+        temperature: 0.55,
+        max_tokens: 900,
+      });
+      logModelOutput(`generateReply continuation ${continuation + 1}`, continued);
+      assertCompletionNotFiltered(continued, "generateReply continuation");
+      const nextPart = continued.choices?.[0]?.message?.content?.trim() || "";
+      if (!nextPart) break;
+
+      // Remove a small repeated tail if the model echoes the end of the draft.
+      let overlap = 0;
+      const maxOverlap = Math.min(250, answer.length, nextPart.length);
+      for (let size = maxOverlap; size >= 40; size -= 1) {
+        if (answer.slice(-size) === nextPart.slice(0, size)) {
+          overlap = size;
+          break;
+        }
+      }
+      answer = (answer + (overlap ? nextPart.slice(overlap) : nextPart)).trim();
+      completion = continued;
+    } catch (error) {
+      logSafeError("Character reply continuation failed", error);
+      break;
+    }
+  }
+  if (completion?.choices?.[0]?.finish_reason === "length") {
+    console.warn("Character reply may still be truncated after continuation", {
+      characterName: String(character.name || "").slice(0, 80),
+      contentLength: answer.length,
+    });
+  }
 
   // На первом этапе каждый участник обязан дать собственный вклад.
   // Модель иногда возвращает NONE из-за чрезмерно строгих правил анти-повторов.
@@ -1807,7 +1858,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
           },
         ],
         temperature: 0.75,
-        max_tokens: 450,
+        max_tokens: 900,
       });
       assertCompletionNotFiltered(retry, "generateReply retry");
       answer = retry.choices[0]?.message?.content?.trim() || "";
