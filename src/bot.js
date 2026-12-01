@@ -1749,7 +1749,10 @@ async function finishStory(ctx, wizard, adultMode) {
   };
 
   await waitForStoryQueue(ctx.chat.id);
-  activeStories.set(ctx.chat.id, activeStory);
+  await withChatLock(ctx.chat.id, async () => {
+    activeStories.set(ctx.chat.id, activeStory);
+    await setStoredActiveStory(ctx.chat.id, story.id);
+  });
   wizards.delete(ctx.chat.id);
 
   await ctx.reply(
@@ -1871,7 +1874,10 @@ bot.command("hangup", async (ctx) => {
 
 bot.callbackQuery("finish_story", async (ctx) => {
   await waitForStoryQueue(ctx.chat.id);
-  activeStories.delete(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    activeStories.delete(ctx.chat.id);
+    await clearStoredActiveStory(ctx.chat.id);
+  });
   wizards.delete(ctx.chat.id);
 
   await ctx.answerCallbackQuery({ text: "История завершена." });
@@ -2150,6 +2156,7 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
 
     if (!story.characters.length) {
       activeStories.delete(ctx.chat.id);
+      await clearStoredActiveStory(ctx.chat.id);
     }
 
     await ctx.answerCallbackQuery({
@@ -2365,7 +2372,10 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
     };
 
     await waitForStoryQueue(ctx.chat.id);
-    activeStories.set(ctx.chat.id, story);
+    await withChatLock(ctx.chat.id, async () => {
+      activeStories.set(ctx.chat.id, story);
+      await setStoredActiveStory(ctx.chat.id, story.id);
+    });
 
     selectedCharacters.set(
       ctx.chat.id,
