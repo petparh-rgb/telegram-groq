@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, isSilenceMetaComment } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 
@@ -1028,6 +1028,7 @@ ${characterRelationsText}
 - Не соглашайся автоматически. У тебя может быть собственное мнение, интересы и неудобные для других решения.
 - Не инициируй разговор, прикосновение, флирт или конфликт без понятного мотива и учёта личных границ.
 - Не превращай каждый ход в эффектную сцену. Иногда естественно ответить одной фразой, заняться делом или промолчать.
+- Если ты решил промолчать, не сообщай об этом текстом. Не пиши, что наблюдаешь, следишь за происходящим, ждёшь момента, остаёшься в стороне, не хочешь повторяться или пока не вмешиваешься. В таком случае верни строго NONE — пользователь вообще не должен получать сообщение от тебя.
 - Никогда не управляй действиями ${playerName} и не говори за него.
 СТРАСТЬ И ЭРОТИЧЕСКОЕ ОБЩЕНИЕ:
 
@@ -1248,7 +1249,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Ты можешь естественно продолжить действие, которое уже начал?
 
 Если да — ответь или действуй от своего имени, исходя из обстоятельств.
-Если нет — верни ровно NONE. Не выдумывай повод говорить только потому, что наступила твоя очередь. Молчание не означает, что персонаж исчез или не участвует в истории.
+Если нет — верни ровно NONE. Не выдумывай повод говорить только потому, что наступила твоя очередь. Молчание не означает, что персонаж исчез или не участвует в истории. Никогда не описывай своё молчание, наблюдение или ожидание отдельной репликой: при отсутствии вклада верни только NONE.
 
 ОБЯЗАТЕЛЬНО:
 - Следуй фактической хронологии и текущему состоянию сцены. Последние события важнее старого плана.
@@ -1299,7 +1300,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     }
   }
 
-  if (!answer || /^NONE$/i.test(answer)) {
+  if (!answer || /^NONE$/i.test(answer) || isSilenceMetaComment(answer)) {
     return "NONE";
   }
 
@@ -1391,22 +1392,22 @@ ${sceneState || "Состояние ещё не сформировано. Вос
             ) {
               answer = freshAnswer;
             } else {
-              answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+              return "NONE";
             }
           } catch (error) {
             logSafeError("Anti-repetition second correction failed", error);
-            answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+            return "NONE";
           }
         }
       } else if (phase !== "first") {
         return "NONE";
       } else {
-        answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+        return "NONE";
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
       if (phase !== "first") return "NONE";
-      answer = "Я не стану повторять уже высказанное. Пока внимательно слежу за происходящим и жду подходящего момента, чтобы внести свой вклад.";
+      return "NONE";
     }
   }
 
