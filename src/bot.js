@@ -1307,7 +1307,12 @@ ${memoryText}
       }
       if (revised && revised.length > 20) {
         const remainingIssues = findRepetitions(revised, repetitionReference);
-        answer = remainingIssues.length ? "NONE" : revised;
+        if (!remainingIssues.length) {
+          answer = revised;
+        } else if (phase !== "first") {
+          answer = "NONE";
+        }
+        // На первом этапе сохраняем исходный ответ, если коррекция снова не прошла проверку.
       }
     } catch (error) {
       logSafeError("Anti-repetition correction failed", error);
