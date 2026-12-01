@@ -55,6 +55,17 @@ pnpm test
 
 GitHub Actions runs the test suite for pull requests and pushes to `main`.
 
+## Supabase database migration
+
+Before deploying a revision that uses distributed chat locking, apply the SQL migration in Supabase:
+
+1. Open the Supabase project and go to **SQL Editor**.
+2. Open `supabase/migrations/202612010001_bot_chat_locks.sql` in this repository.
+3. Copy the complete SQL into a new SQL Editor query and run it.
+4. Confirm that the `bot_chat_locks` and `bot_chat_state` tables and the three RPC functions were created.
+
+The migration creates lease-based per-chat locks and persists the selected story ID across bot replicas. The functions are executable only by `service_role`; the application must use its server-side `SUPABASE_SECRET_KEY`. Do not deploy the application revision before the migration succeeds.
+
 ## Railway deployment
 
 Connect the GitHub repository to a Railway service, set the environment variables above in the service, and use:
@@ -66,6 +77,8 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 
 ## Current limitations
 
+- Story turns and phone operations use Supabase-backed per-chat locks, so separate Railway replicas coordinate rather than relying only on process-local queues. Lock acquisition waits up to two minutes; leases are renewed while work is running and expire automatically after a process crash.
+- The selected active story is persisted in Supabase and refreshed across replicas. In-progress multi-step setup flows (for example, creating a character or story) are still held in process memory and restart from the beginning if the service restarts.
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.
 - In-progress multi-step setup flows (for example, creating a character or story) are held in process memory and restart from the beginning if the service restarts.
 - Story-scene illustrations remain disabled in the Telegram action menu. Full-length character avatars are generated when a character is selected and saved to the public Supabase `character-portraits` storage bucket. Configure `AI_HORDE_API_KEY` and create that public storage bucket to enable avatar generation.
