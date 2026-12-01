@@ -49,7 +49,7 @@ export function createPhoneSystem({
     const call = calls.get(chatId);
     if (!call || !isExpiredCall(call, status)) return;
 
-    await db("calls", { id: `eq.${call.id}` }, "PATCH", {
+    await db("calls", { id: `eq.${call.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
       status: status === "ringing" ? "missed" : "completed",
       ended_at: new Date().toISOString(),
     });
@@ -72,7 +72,7 @@ export function createPhoneSystem({
     if (!row) return null;
 
     if (isExpiredCall({ startedAt: row.started_at }, status)) {
-      await db("calls", { id: `eq.${row.id}` }, "PATCH", {
+      await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
         status: status === "ringing" ? "missed" : "completed",
         ended_at: new Date().toISOString(),
       });
@@ -204,24 +204,30 @@ const characters = uniqueCharacters;
 });
   }
 
-  async function initiateIncomingCallNow(chatId, character, story = null) {
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null) {
+    const storyIsCurrent = () => !isStoryCurrent || isStoryCurrent();
+    if (!storyIsCurrent()) return false;
     await expireLocalCall(chatId, "active");
     await expireLocalCall(chatId, "ringing");
 
-    if (!isAdult(character)) return false;
+    if (!isAdult(character) || !storyIsCurrent()) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");
+    if (!storyIsCurrent()) return false;
     if (existingActive) {
       activeCalls.set(chatId, existingActive);
       return false;
     }
 
     const existingRinging = await restoreCall(chatId, "ringing");
+    if (!storyIsCurrent()) return false;
     if (existingRinging) {
       ringingCalls.set(chatId, existingRinging);
       return false;
     }
+
+    if (!storyIsCurrent()) return false;
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
@@ -233,6 +239,17 @@ const characters = uniqueCharacters;
     });
 
     const call = rows[0];
+
+    if (!storyIsCurrent()) {
+      await db("calls", {
+        id: `eq.${call.id}`,
+        chat_id: `eq.${String(chatId)}`,
+      }, "PATCH", {
+        status: "missed",
+        ended_at: new Date().toISOString(),
+      });
+      return false;
+    }
 
     ringingCalls.set(chatId, {
       id: call.id,
@@ -279,7 +296,7 @@ const characters = uniqueCharacters;
 
     await ctx.answerCallbackQuery({ text: "Звонок принят." });
 
-    await db("calls", { id: "eq." + call.id }, "PATCH", {
+    await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "active",
     });
 
@@ -462,8 +479,8 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
   }
 
-  async function initiateIncomingCall(chatId, character, story = null) {
-    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story));
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null) {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent));
   }
 
   async function acceptIncomingCall(ctx, callId) {
