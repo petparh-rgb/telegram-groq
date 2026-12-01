@@ -242,6 +242,12 @@ const ALLOWED_USERS = new Set([
 ]);
 
 bot.use(async (ctx, next) => {
+  const updateType = ctx.message?.photo ? "message:photo"
+    : ctx.message?.text ? "message:text"
+    : ctx.callbackQuery ? "callback_query"
+    : ctx.message ? "message:other"
+    : "other";
+  console.log("Telegram update received", { updateType });
   const userId = ctx.from?.id;
 
   if (!ALLOWED_USERS.has(userId)) {
@@ -2741,8 +2747,10 @@ bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
 });
 
 bot.on("message:photo", async (ctx, next) => {
+  console.log("Portrait photo handler entered");
   try {
     const pending = await getPendingPortraitUpload(ctx.chat.id);
+    console.log("Portrait upload state", { pending: Boolean(pending), mode: pending?.mode });
     if (!pending) return next();
     const character = await getCharacter(pending.characterId);
     if (!character || (pending.mode === "adult" && !isAdult(character))) {
