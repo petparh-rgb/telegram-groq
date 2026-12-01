@@ -32,10 +32,12 @@ jobs:
           node --check src/phone.js
           node --check src/chat-lock.js
           node --check src/story-events.js
+          node --check src/story-turn.js
           node --check src/image-generator.js
           node --check test/phone.test.js
           node --check test/chat-lock.test.js
           node --check test/story-context.test.js
           node --check test/story-events.test.js
+          node --check test/story-turn.test.js
       - name: Run tests
         run: pnpm test
