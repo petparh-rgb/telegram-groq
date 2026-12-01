@@ -1513,7 +1513,9 @@ for (const item of visibleReplies) {
   await ctx.reply("🎮 Меню действий", {
     reply_markup: new InlineKeyboard()
       .text("🎮 Открыть действия", "story_actions")
-      .text("📞 Телефон", "open_phone"),
+      .text("📞 Телефон", "open_phone")
+      .row()
+      .text("🏁 Завершить историю", "finish_story"),
   });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
   logSafeError("Background incoming call failed", error);
@@ -1668,7 +1670,7 @@ bot.command("profile", async (ctx) => {
       : question
   );
 });
-bot.command("start", async (ctx) => {
+async function showMainMenu(ctx) {
   const keyboard = new InlineKeyboard()
     .text("📞 Телефон", "open_phone");
 
@@ -1686,6 +1688,10 @@ bot.command("start", async (ctx) => {
     "/help — помощь",
     { reply_markup: keyboard }
   );
+}
+
+bot.command("start", async (ctx) => {
+  await showMainMenu(ctx);
 });
 
 bot.command("help", async (ctx) => {
@@ -1707,6 +1713,17 @@ bot.command("phone", async (ctx) => {
 
 bot.command("hangup", async (ctx) => {
   await phone.hangup(ctx);
+});
+
+bot.callbackQuery("finish_story", async (ctx) => {
+  activeStories.delete(ctx.chat.id);
+  wizards.delete(ctx.chat.id);
+
+  await ctx.answerCallbackQuery({ text: "История завершена." });
+  await ctx.reply(
+    "История завершена и сохранена. Продолжить её можно через /stories."
+  );
+  await showMainMenu(ctx);
 });
 
 bot.callbackQuery("open_phone", async (ctx) => {
@@ -1734,7 +1751,9 @@ bot.callbackQuery("story_actions", async (ctx) => {
       .text("🎲 Случайное событие", "story_action_random")
       .row()
       .text("📸 Иллюстрация", "story_action_image")
-      .text("📞 Телефон", "story_action_phone"),
+      .text("📞 Телефон", "story_action_phone")
+      .row()
+      .text("🏁 Завершить историю", "finish_story"),
   });
 });
 bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
