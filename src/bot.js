@@ -2136,49 +2136,55 @@ bot.callbackQuery(/^delete_(.+)$/, async (ctx) => {
 
 bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
   try {
-    const id = ctx.match[1];
-    const character = await getCharacter(id);
-    const story = activeStories.get(ctx.chat.id);
+    await withChatLock(ctx.chat.id, async () => {
+      const id = ctx.match[1];
+      const storedStoryId = await getStoredActiveStoryId(ctx.chat.id);
+      const story = storedStoryId
+        ? await loadStoryForChat(ctx.chat.id, storedStoryId)
+        : activeStories.get(ctx.chat.id);
+      const character = await getCharacter(id);
 
-    if (!character || !story) {
+      if (!character || !story) {
+        await ctx.answerCallbackQuery({
+          text: "Персонаж или история не найдены.",
+        });
+        return;
+      }
+
+      await db("memories", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+      }, "DELETE");
+
+      await db("messages", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+        role: "neq.user",
+      }, "DELETE");
+
+      await db("story_characters", {
+        story_id: `eq.${story.id}`,
+        character_id: `eq.${id}`,
+      }, "DELETE");
+
+      selectedCharacters.get(ctx.chat.id)?.delete(id);
+      story.characters = story.characters.filter((c) => String(c.id) !== String(id));
+
+      if (!story.characters.length) {
+        activeStories.delete(ctx.chat.id);
+        await clearStoredActiveStory(ctx.chat.id);
+      } else {
+        activeStories.set(ctx.chat.id, story);
+      }
+
       await ctx.answerCallbackQuery({
-        text: "Персонаж или история не найдены.",
+        text: "Персонаж убран из этой истории.",
       });
-      return;
-    }
 
-    await db("memories", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-    }, "DELETE");
-
-    await db("messages", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-      role: "neq.user",
-    }, "DELETE");
-
-    await db("story_characters", {
-      story_id: `eq.${story.id}`,
-      character_id: `eq.${id}`,
-    }, "DELETE");
-
-    selectedCharacters.get(ctx.chat.id)?.delete(id);
-
-    story.characters = story.characters.filter((c) => c.id !== id);
-
-    if (!story.characters.length) {
-      activeStories.delete(ctx.chat.id);
-      await clearStoredActiveStory(ctx.chat.id);
-    }
-
-    await ctx.answerCallbackQuery({
-      text: "Персонаж убран из этой истории.",
+      await ctx.editMessageText(
+        `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
+      );
     });
-
-    await ctx.editMessageText(
-      `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
-    );
   } catch (error) {
     logSafeError("Character removal failed", error);
     await ctx.answerCallbackQuery({
