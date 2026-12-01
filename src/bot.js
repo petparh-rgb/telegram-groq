@@ -1656,15 +1656,32 @@ for (const item of visibleReplies) {
 async function replyInStory(ctx, story, text, beforeProcess = null) {
   const chatId = ctx.chat.id;
   const previous = storyQueues.get(chatId) || Promise.resolve();
-  const current = previous.catch(() => {}).then(async () => {
-    const active = activeStories.get(chatId);
-    if (!active || String(active.id) !== String(story.id)) {
-      await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
-      return;
-    }
-    if (beforeProcess && !(await beforeProcess())) return;
-    await processStoryMessage(ctx, story, text);
-  });
+  const current = previous.catch(() => {}).then(() =>
+    withChatLock(chatId, async () => {
+      const active = activeStories.get(chatId);
+      const storedStoryId = await getStoredActiveStoryId(chatId);
+
+      if (!storedStoryId && active && String(active.id) === String(story.id)) {
+        await setStoredActiveStory(chatId, story.id);
+      } else if (String(storedStoryId) !== String(story.id)) {
+        if (storedStoryId) {
+          const latestActive = await loadStoryForChat(chatId, storedStoryId);
+          if (latestActive) activeStories.set(chatId, latestActive);
+        } else {
+          activeStories.delete(chatId);
+        }
+        await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+        return;
+      }
+
+      if (!active || String(active.id) !== String(story.id)) {
+        await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+        return;
+      }
+      if (beforeProcess && !(await beforeProcess())) return;
+      await processStoryMessage(ctx, story, text);
+    })
+  );
 
   storyQueues.set(chatId, current);
   try {
