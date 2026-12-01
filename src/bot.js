@@ -270,7 +270,7 @@ const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
 function limitProviderMessagesWithDiagnostics(messages) {
   const limited = limitProviderMessages(messages, MAX_PROVIDER_CONTEXT_CHARS);
   if (!Array.isArray(messages) || !Array.isArray(limited)) return limited;
-  if (limited.length < messages.length || limited.some((message, index) => message !== messages[index])) {
+  if (limited.length < messages.length || limited.some((message, index) => message.role !== messages[index]?.role || message.content !== messages[index]?.content)) {
     const chars = (items) => items.reduce((sum, message) =>
       sum + (typeof message?.content === "string" ? message.content.length : JSON.stringify(message?.content ?? "").length), 0
     );
@@ -279,7 +279,7 @@ function limitProviderMessagesWithDiagnostics(messages) {
       sentMessages: limited.length,
       originalChars: chars(messages),
       sentChars: chars(limited),
-      preservedLatestInstruction: Boolean(limited.length && limited[limited.length - 1]?.role === "user"),
+      preservedLatestUserInstruction: Boolean(limited.length && limited[limited.length - 1]?.role === "user"),
     });
   }
   return limited;
