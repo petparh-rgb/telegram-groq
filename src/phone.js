@@ -550,7 +550,17 @@ const characters = uniqueCharacters;
     return Boolean(restored);
   }
 
+  async function getActiveCallStoryId(chatId) {
+    let call = activeCalls.get(chatId);
+    if (!call) {
+      call = await restoreCall(chatId, "active");
+      if (call) activeCalls.set(chatId, call);
+    }
+    return call?.story?.id || null;
+  }
+
   return {
+    getActiveCallStoryId,
     isCallActive,
     sendPhoneMenu,
     startCall,
