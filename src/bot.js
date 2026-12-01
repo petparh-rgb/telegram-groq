@@ -41,7 +41,7 @@ const groq = {
             return result;
           } catch (error) {
             groqError = error;
-            console.warn("Groq failed:", error?.message || error);
+            console.warn("Groq failed");
           }
         }
 
