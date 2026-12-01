@@ -226,7 +226,23 @@ const groq = {
 };
 
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
+const ALLOWED_USERS = new Set([
+  965384840,
+  8881644748,
+]);
 
+bot.use(async (ctx, next) => {
+  const userId = ctx.from?.id;
+
+  if (!ALLOWED_USERS.has(userId)) {
+    if (ctx.chat?.type === "private") {
+      await ctx.reply("Доступ к боту закрыт.");
+    }
+    return;
+  }
+
+  await next();
+});
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 
