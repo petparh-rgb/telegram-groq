@@ -7,9 +7,19 @@ export function createPhoneSystem({
   groq,
   getCharacter,
   getActiveStory,
+  getStory,
 }) {
   const activeCalls = new Map();
   const ringingCalls = new Map();
+
+  function isAdult(character) {
+    const ageText = String(character?.age ?? "").trim();
+    const age = Number(ageText);
+    return /^\\d{1,3}$/.test(ageText)
+      && Number.isInteger(age)
+      && age >= 18
+      && age <= 120;
+  }
 
   async function restoreCall(chatId, status, callId = null) {
     const params = {
@@ -31,7 +41,7 @@ export function createPhoneSystem({
       : row.receiver_id;
     const character = characterId ? await getCharacter(characterId) : null;
 
-    if (!character || Number(character.age) < 18) {
+    if (!isAdult(character)) {
       await db("calls", { id: `eq.${row.id}` }, "PATCH", {
         status: "completed",
         ended_at: new Date().toISOString(),
@@ -42,7 +52,9 @@ export function createPhoneSystem({
     return {
       id: row.id,
       character,
-      story: getActiveStory(chatId),
+      story: row.story_id && getStory
+        ? await getStory(row.story_id, chatId)
+        : getActiveStory(chatId),
     };
   }
 
@@ -66,7 +78,7 @@ const uniqueCharacters = Array.from(
 
 const characters = uniqueCharacters;
 
-    const adults = characters.filter((c) => Number(c.age) >= 18);
+    const adults = characters.filter(isAdult);
 
     if (!adults.length) {
       await ctx.reply("Нет доступных совершеннолетних персонажей для звонка.");
@@ -107,7 +119,7 @@ const characters = uniqueCharacters;
 
     const character = await getCharacter(characterId);
 
-    if (!character || Number(character.age) < 18) {
+    if (!isAdult(character)) {
       await ctx.reply("Персонаж не найден или не подходит для звонка.");
       return;
     }
@@ -145,7 +157,7 @@ const characters = uniqueCharacters;
   }
 
   async function initiateIncomingCall(chatId, character, story = null) {
-    if (!character || Number(character.age) < 18) return false;
+    if (!isAdult(character)) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");
