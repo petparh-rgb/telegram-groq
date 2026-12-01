@@ -1870,7 +1870,13 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 }
 
 
-async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = []) {
+function isModelRefusal(value) {
+  const text = String(value || "").trim();
+  if (!text) return false;
+  return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
+}
+
+async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "") {
   const history = await getMessages(story.id, 16);
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
@@ -1890,7 +1896,10 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 Не повторяй мысли, действия и предложения из ответов других участников.
 Не пиши за пользователя или других персонажей, не выдумывай их согласие и решения.
 Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
-Не возвращай NONE, не объясняй инструкции. Выведи только художественный текст от лица ${character.name}.
+Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ.
+Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
+Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
+Выведи только художественный текст от лица ${character.name}.
 
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
@@ -1899,6 +1908,9 @@ ${transcript}
 
 УЖЕ ОТВЕТИЛИ В ЭТОМ ХОДУ:
 ${otherReplies}
+
+${rejectedText ? `ПРЕДЫДУЩИЙ НЕПОДХОДЯЩИЙ ОТВЕТ (НЕ ПОВТОРЯЙ ЕГО И НЕ ИМИТИРУЙ СЛУЖЕБНЫЙ ОТКАЗ):
+${rejectedText}` : ""}
 `;
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -1910,7 +1922,7 @@ ${otherReplies}
         max_tokens: 300,
       });
       const answer = result.choices[0]?.message?.content?.trim() || "";
-      if (answer && !/^NONE$/i.test(answer) && answer.length > 12) return answer;
+      if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) return answer;
     } catch (error) {
       logSafeError("Mandatory character response fallback failed", error);
     }
@@ -2403,16 +2415,23 @@ async function processStoryMessage(ctx, story, text) {
     );
     isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
     const cleanedAnswer = cleanReply(isolatedAnswer);
-    // Do not silently drop a participant: a final independent generation
-    // attempt is made after sanitizing labels and internal planning text.
-    let finalAnswer = cleanedAnswer;
+    // A provider safety refusal is not an in-character turn. Regenerate it as
+    // a safe, story-native boundary or continuation instead of posting meta text.
+    let finalAnswer = isModelRefusal(cleanedAnswer) ? "" : cleanedAnswer;
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
-      const fallback = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+      const fallback = await generateRequiredCharacterReply(
+        character, story, playerName, firstRound,
+        isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || "")
+      );
       finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
     }
-    if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
-      logSafeError("Character did not produce a turn after all retries", new Error(String(character.id)));
-      continue;
+    if (!finalAnswer || finalAnswer.toUpperCase() === "NONE" || isModelRefusal(finalAnswer)) {
+      if (isModelRefusal(cleanedAnswer) || isModelRefusal(finalAnswer)) {
+        finalAnswer = `${character.name} на мгновение замолчал, затем спокойно перевёл разговор к тому, что персонажи могут решить или сделать дальше.`;
+      } else {
+        logSafeError("Character did not produce a turn after all retries", new Error(String(character.id)));
+        continue;
+      }
     }
     const answer = finalAnswer;
 
