@@ -1658,7 +1658,7 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
   const previous = storyQueues.get(chatId) || Promise.resolve();
   const current = previous.catch(() => {}).then(() =>
     withChatLock(chatId, async () => {
-      const active = activeStories.get(chatId);
+      let active = activeStories.get(chatId);
       const storedStoryId = await getStoredActiveStoryId(chatId);
 
       if (!storedStoryId && active && String(active.id) === String(story.id)) {
@@ -1672,6 +1672,9 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
         }
         await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
         return;
+      } else if (!active || String(active.id) !== String(story.id)) {
+        active = await loadStoryForChat(chatId, story.id);
+        if (active) activeStories.set(chatId, active);
       }
 
       if (!active || String(active.id) !== String(story.id)) {
