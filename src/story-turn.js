@@ -27,7 +27,8 @@ export function selectStoryResponders(groupPlan, characters, userText, maxSpeake
   if (marker) {
     const value = marker[1].trim();
     if (/^(?:NONE|НИКТО|НЕТ)$/i.test(value)) {
-      return characters.slice(0, 1);
+      // NONE is an intentional no-reply decision, not a malformed plan.
+      return [];
     }
     if (/^(?:ВСЕ|ALL)$/i.test(value)) {
       return characters.slice(0, Math.min(3, characters.length));
