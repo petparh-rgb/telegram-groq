@@ -2559,4 +2559,10 @@ bot.catch((error) => {
   logSafeError("Telegram update failed", error?.error || error);
 });
 
-bot.start();
+process.once("SIGINT", () => bot.stop());
+process.once("SIGTERM", () => bot.stop());
+
+bot.start().catch((error) => {
+  logSafeError("Telegram polling failed", error);
+  process.exitCode = 1;
+});
