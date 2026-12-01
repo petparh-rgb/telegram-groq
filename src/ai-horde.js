@@ -124,7 +124,9 @@ export async function requestAiHorde(params, options = {}) {
       context_fit: "truncate_oldest",
       availability_mode: "fail_fast",
       include_reasoning: false,
-      max_kudos: 1,
+      // Do not impose a one-kudos estimate cap: it rejects normal story prompts
+      // before Horde can apply its anonymous/free allowance. Requests outside
+      // that allowance are still rejected by Horde when the key lacks kudos.
     },
   };
   if (Number.isFinite(Number(params.top_p))) {
