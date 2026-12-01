@@ -392,7 +392,32 @@ const groq = {
             logSafeError("Z.AI failed", error);
           }
         }
-               // Четвёртый провайдер: SenseNova
+        // Fourth provider: Yandex AI Studio (temporarily prioritized for live diagnostics).
+        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
+          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
+          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
+          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
+            retryAfterMs: yandexError.retryAfterMs,
+          });
+        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
+          try {
+            console.log("Switching to Yandex AI Studio...");
+            const result = await requestYandex(params);
+            yandexCooldownUntil = 0;
+            console.log("Yandex AI Studio response received");
+            return result;
+          } catch (error) {
+            yandexError = error;
+            if (Number(error?.status) === 429) {
+              const cooldownMs = parseRetryAfterMs(error?.headers);
+              yandexCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+            }
+            logSafeError("Yandex AI Studio failed", error);
+          }
+        }
+
+        // Fifth provider: SenseNova
         if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
@@ -500,31 +525,6 @@ const groq = {
           }
         }
         
-        // Fifth provider: Yandex AI Studio.
-        if (YANDEX_API_KEY && YANDEX_FOLDER_ID && Date.now() < yandexCooldownUntil) {
-          yandexError = new Error("Yandex AI Studio rate-limit cooldown is active");
-          yandexError.retryAfterMs = yandexCooldownUntil - Date.now();
-          console.log("Yandex AI Studio skipped during rate-limit cooldown", {
-            retryAfterMs: yandexError.retryAfterMs,
-          });
-        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
-          try {
-            console.log("Switching to Yandex AI Studio...");
-            const result = await requestYandex(params);
-            yandexCooldownUntil = 0;
-            console.log("Yandex AI Studio response received");
-            return result;
-          } catch (error) {
-            yandexError = error;
-            if (Number(error?.status) === 429) {
-              const cooldownMs = parseRetryAfterMs(error?.headers);
-              yandexCooldownUntil = Date.now() + cooldownMs;
-              error.retryAfterMs = cooldownMs;
-            }
-            logSafeError("Yandex AI Studio failed", error);
-          }
-        }
-
         // Sixth provider: GigaChat personal freemium API.
         if (GIGACHAT_AUTH_KEY && Date.now() < gigachatCooldownUntil) {
           gigachatError = new Error("GigaChat rate-limit cooldown is active");
