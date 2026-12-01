@@ -25,7 +25,7 @@ export function buildProfanityContext(character = {}, adultMode = false) {
         ? [...dictionary.categories.colloquial, ...dictionary.categories.strong]
         : [...dictionary.categories.strong, ...dictionary.categories.emotional_phrases];
   return [
-    "ИНДИВИДУАЛЬНАЯ РЕЧЬ И НЕНормативНАЯ ЛЕКСИКА (ТОЛЬКО РЕЖИМ 18+):",
+    "ИНДИВИДУАЛЬНАЯ РЕЧЬ И ненормативная ЛЕКСИКА (ТОЛЬКО РЕЖИМ 18+):",
     `Уровень экспрессии: ${levelName}.`,
     `Подходящий словарь-подсказка: ${selected.join("; ")}.`,
     "Используй эти слова только если они естественны для характера, эмоции и конкретной реплики. Это примеры, а не обязательные вставки.",
