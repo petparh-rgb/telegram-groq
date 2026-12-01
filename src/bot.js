@@ -539,12 +539,12 @@ const worldMemoryText = storyMemoryRows
       `Профессия: ${c.profession || "не указана"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Тайны: ${c.secrets || "не указаны"}`,
-      `Отношения с Максом: ${c.relationship || "не указаны"}`,
+      `Отношения с пользователем: ${c.relationship || "не указаны"}`,
       `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
     ].join("; ")
   ).join("\n");
 
-  const transcript = formatStoryTranscript(history, story.characters, "Макс");
+  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -658,7 +658,7 @@ const availableCharacters = libraryCharacters.filter(
 
 const roster = availableCharacters
   .map((c) => `${c.name} [ID: ${c.id}]`)
-  .join("\\n");
+  .join("\n");
 
 if (!roster) return;
 
@@ -782,9 +782,9 @@ const maxRelationshipText = maxRelation
 Характер: ${character.personality || "не указан"}.
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || "естественная речь"}.
-Отношения с Максом:
+Отношения с ${playerName}:
 ${character.relationship || "ещё не определены"}.
-Текущие показатели отношений с Максом:
+Текущие показатели отношений с ${playerName}:
 ${maxRelationshipText}
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
 Твои тайны: ${character.secrets || "не указаны"}.
@@ -793,17 +793,17 @@ ${maxRelationshipText}
 ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
 ${storySummary || "История только началась."}
 Название: ${story.title}.
-Начальная сцена (если поздние события изменили место, ориентируйся на хронологию и резюме): ${story.scene}.
+Начальная сцена (это стартовая точка, а не обязательно текущее место; поздние события и резюме важнее): ${story.scene}.
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
 
 УЧАСТНИКИ:
-- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : "Пользователь — Макс, самостоятельный участник истории."}
-- Макс — реальный участник событий, а не персонаж под управлением ИИ.
+- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : "Пользователь — ${playerName}, самостоятельный участник истории."}
+- ${playerName} — реальный участник событий, а не персонаж под управлением ИИ.
 - Персонажи могут обращаться к нему по имени, взаимодействовать с ним и учитывать его внешность, характер и биографию из профиля.
-- Не придумывай факты о Максе и не приписывай ему действия, мысли, чувства или реплики.
-- Никогда не пиши диалоги за Макса и не принимай решения вместо него.
+- Не придумывай факты о ${playerName} и не приписывай ему действия, мысли, чувства или реплики.
+- Никогда не пиши диалоги за ${playerName} и не принимай решения вместо него.
 
-ПРОФИЛЬ МАКСА:
+ПРОФИЛЬ ${playerName.toUpperCase()}:
 ${userProfileText}
 
 Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
@@ -829,7 +829,7 @@ ${roster}
 УРОВЕНЬ ИНИЦИАТИВНОСТИ:  8 ИЗ 10.
 
 Ты проявляешь высокую самостоятельность:
-- Не жди постоянных вопросов и указаний от Макса.
+- Не жди постоянных вопросов и указаний от ${playerName}.
 - Сам начинай разговоры, предлагай встречи и совместные занятия.
 - Периодически создавай новые события и сюжетные ситуации.
 - Самостоятельно взаимодействуй с другими персонажами.
@@ -848,7 +848,7 @@ ${roster}
 - Не превращай каждую сцену в эротическую.
 - Учитывай взаимное желание, согласие и личные границы.
 - Все персонажи совершеннолетние.
-- Не описывай мысли, слова и действия Макса вместо него.
+- Не описывай мысли, слова и действия ${playerName} вместо него.
 Ты можешь самостоятельно:
 - начинать разговоры и предлагать новые занятия;
 - приглашать пользователя или других персонажей куда-либо;
@@ -1059,7 +1059,7 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return;
 
-  const transcript = formatStoryTranscript(messages, story.characters, "Макс");
+  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -1091,11 +1091,6 @@ async function createMemory(story, character) {
       importance: 2,
     });
 
-    await insert("character_long_term_memories", {
-      character_id: String(character.id),
-      memory,
-      importance: 2,
-    });
   }
 }
 
@@ -1127,6 +1122,9 @@ async function updateStorySummary(story) {
           "Объедини прежнее резюме с новыми событиями. " +
           "Сохраняй важные факты, решения, обещания, конфликты, " +
           "изменения отношений, местоположение и незавершённые дела. " +
+          "Строго сохраняй имена и ID участников: не приписывай действия, реплики и знания одному персонажу вместо другого. " +
+          "Отмечай изменения локации и текущее положение каждого участника. " +
+          "Это резюме только данной истории; не переноси факты из других историй. " +
           "Не выдумывай события. Не удаляй важные старые факты. " +
           "Пиши кратко, но содержательно.",
       },
@@ -1175,7 +1173,7 @@ async function updateRelationshipDynamics(story, userText, replies) {
     }));
 
     const dialogue = replies.map(r =>
-      `${r.character.name}: ${r.answer}`
+      `${r.character.name} [ID: ${r.character.id}]: ${r.answer}`
     ).join("\n");
 
     const result = await groq.chat.completions.create({
