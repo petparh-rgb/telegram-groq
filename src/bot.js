@@ -243,6 +243,7 @@ const ALLOWED_USERS = new Set([
 
 bot.use(async (ctx, next) => {
   const updateType = ctx.message?.photo ? "message:photo"
+    : ctx.message?.document?.mime_type?.startsWith("image/") ? "message:image_document"
     : ctx.message?.text ? "message:text"
     : ctx.callbackQuery ? "callback_query"
     : ctx.message ? "message:other"
@@ -2746,8 +2747,24 @@ bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
   );
 });
 
-bot.on("message:photo", async (ctx, next) => {
-  console.log("Portrait photo handler entered");
+bot.on("message", async (ctx, next) => {
+  const photo = ctx.message.photo?.[ctx.message.photo.length - 1];
+  const document = ctx.message.document;
+  const documentName = document?.file_name || "";
+  const extensionFromName = documentName.match(/\\.([a-z0-9]{2,5})$/i)?.[1]?.toLowerCase();
+  const mimeType = document?.mime_type || "";
+  const isImageDocument = Boolean(document && (
+    mimeType.startsWith("image/") ||
+    ["jpg", "jpeg", "png", "webp", "gif", "heic"].includes(extensionFromName)
+  ));
+
+  if (!photo && !isImageDocument) return next();
+
+  console.log("Portrait image handler entered", {
+    source: photo ? "photo" : "document",
+    mimeType: photo ? "image/jpeg" : mimeType || "unknown",
+  });
+
   try {
     const pending = await getPendingPortraitUpload(ctx.chat.id);
     console.log("Portrait upload state", { pending: Boolean(pending), mode: pending?.mode });
@@ -2759,18 +2776,24 @@ bot.on("message:photo", async (ctx, next) => {
       return;
     }
 
-    const photo = ctx.message.photo[ctx.message.photo.length - 1];
-    const file = await bot.api.getFile(photo.file_id);
+    const telegramFile = photo || document;
+    const file = await bot.api.getFile(telegramFile.file_id);
     if (!file.file_path) throw new Error("Telegram file path is missing");
 
     const download = await fetch(
       `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`,
       { signal: AbortSignal.timeout(30_000) }
     );
-    if (!download.ok) throw new Error("Telegram photo download failed");
+    if (!download.ok) throw new Error("Telegram image download failed");
     const bytes = new Uint8Array(await download.arrayBuffer());
 
-    const objectPath = `${character.id}/${pending.mode}-${Date.now()}.jpg`;
+    const extension = photo ? "jpg" : (
+      ["jpg", "jpeg", "png", "webp", "gif", "heic"].includes(extensionFromName)
+        ? extensionFromName
+        : ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic" }[mimeType] || "jpg")
+    );
+    const contentType = photo ? "image/jpeg" : (mimeType.startsWith("image/") ? mimeType : "image/jpeg");
+    const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
     const upload = await fetch(
       `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
       {
@@ -2779,7 +2802,7 @@ bot.on("message:photo", async (ctx, next) => {
         headers: {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "image/jpeg",
+          "Content-Type": contentType,
           "x-upsert": "true",
         },
         body: bytes,
@@ -2797,7 +2820,7 @@ bot.on("message:photo", async (ctx, next) => {
     await ctx.reply(`Аватарка «${character.name}» (${pending.mode === "adult" ? "18+" : "обычная"}) сохранена. В соответствующем режиме истории бот будет использовать её автоматически.`);
   } catch (error) {
     logSafeError("Portrait upload failed", error);
-    await ctx.reply("Не удалось загрузить аватарку. Проверь, что в Supabase создан bucket character-portraits и применена SQL-миграция portrait_18_url. После исправления отправь фото ещё раз или начни через /setportrait.");
+    await ctx.reply("Не удалось загрузить аватарку. Проверь bucket character-portraits и SQL-миграцию portrait_18_url. После исправления отправь изображение ещё раз или начни через /setportrait.");
   }
 });
 
