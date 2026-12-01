@@ -1788,7 +1788,7 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   const groupPlan = await createGroupPlan(story, text, storySummary);
   let sceneState = await updateSceneContinuityState(story);
-  // Первый этап: персонажи формируют ответы параллельно.
+  // Персонажи оценивают ситуацию по очереди и могут естественно промолчать.
    const cleanReply = (value) =>
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
@@ -1883,13 +1883,10 @@ await updateCharacterRelationsWithMax(
   playerName
 );
   if (firstRound.length === 0) {
-    console.warn("Story generation produced no visible character replies", {
+    console.info("No character chose to speak in this turn", {
       storyId: story.id,
       characterCount: story.characters.length,
     });
-    await ctx.reply(
-      "В этот раз персонажи не сформировали текстовый ответ. Кнопки действий доступны, но сама сцена не была продолжена. Отправь последнее сообщение ещё раз."
-    );
   }
 
   const visibleReplies = firstRound;
