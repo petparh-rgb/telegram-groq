@@ -4,6 +4,19 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 
+function logSafeError(label, error) {
+  const name = typeof error?.name === "string"
+    && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name)
+    ? error.name
+    : "Error";
+  const status = Number.isInteger(error?.status) ? error.status : undefined;
+  const code = typeof error?.code === "string"
+    && /^[A-Z0-9_]{1,32}$/.test(error.code)
+    ? error.code
+    : undefined;
+  console.error(label, { name, status, code });
+}
+
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const groqClient = GROQ_API_KEY
   ? new Groq({ apiKey: GROQ_API_KEY })
@@ -36,7 +49,7 @@ const groq = {
             return result;
           } catch (error) {
             groqError = error;
-            console.warn("Groq failed");
+            logSafeError("Groq failed", error);
           }
         }
 
@@ -87,7 +100,7 @@ const groq = {
             };
           } catch (error) {
             cloudflareError = error;
-            console.warn("Cloudflare failed");
+            logSafeError("Cloudflare failed", error);
           }
         }
 
@@ -134,7 +147,7 @@ const groq = {
             return data;
           } catch (error) {
             zaiError = error;
-            console.error("Z.AI failed");
+            logSafeError("Z.AI failed", error);
           }
         }
                // Четвёртый провайдер: SenseNova
@@ -198,7 +211,7 @@ const groq = {
             return data;
           } catch (error) {
             sensenovaError = error;
-            console.error("SenseNova failed");
+            logSafeError("SenseNova failed", error);
           }
         }
                 const providerState = (error) => error ? "failed" : "not configured";
@@ -698,7 +711,7 @@ if (character) {
   }
 }
   } catch (error) {
-    console.error("Incoming call error");
+    logSafeError("Incoming call error", error);
   }
 }
 
@@ -1262,7 +1275,7 @@ ${dialogue}`
       }, "PATCH", update);
     }
   } catch (error) {
-    console.error("Relationship dynamics update failed");
+    logSafeError("Relationship dynamics update failed", error);
   }
 }
 async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
@@ -1379,7 +1392,7 @@ ID бери только из списка.
       }
     }
   } catch (error) {
-    console.error("User relationship dynamics update failed");
+    logSafeError("User relationship dynamics update failed", error);
   }
 }
 async function replyInStory(ctx, story, text) {
@@ -1458,8 +1471,8 @@ for (const item of visibleReplies) {
           ? `${name}\n\n${answer}`
           : name,
       });
-    } catch {
-      console.warn("Portrait delivery failed");
+    } catch (error) {
+      logSafeError("Portrait delivery failed", error);
       await ctx.reply(
         canFitCaption ? `${name}\n\n${answer}` : name
       );
@@ -1499,7 +1512,7 @@ for (const item of visibleReplies) {
       .text("📞 Телефон", "open_phone"),
   });
   maybeStartIncomingCall(ctx, story, groupPlan).catch((error) => {
-  console.error("Background incoming call failed");
+  logSafeError("Background incoming call failed", error);
 });  try {
     const allMessages = await db("messages", {
       story_id: "eq." + story.id,
@@ -1518,7 +1531,7 @@ for (const item of visibleReplies) {
           try {
             await createMemory(story, character);
           } catch (error) {
-            console.error("Character memory error");
+            logSafeError("Character memory error", error);
           }
         }
       }
@@ -1526,7 +1539,7 @@ for (const item of visibleReplies) {
       await updateStorySummary(story);
     }
   } catch (error) {
-    console.error("Memory and summary update error");
+    logSafeError("Memory and summary update error", error);
   }
    
   
@@ -1589,7 +1602,7 @@ async function finishStory(ctx, wizard, adultMode) {
     // При создании истории первая иллюстрация обязательна.
     await replyInStory(ctx, activeStory, wizard.data.scene);
   } catch (error) {
-    console.error("Story error");
+    logSafeError("Story error", error);
     await ctx.reply("Ошибка при создании сцены. Проверь логи Railway.");
   }
 }
@@ -1809,7 +1822,7 @@ bot.command("attraction", async (ctx) => {
       characters.map((c) => c.name).join(", ")
     );
   } catch (error) {
-    console.error("Attraction command failed");
+    logSafeError("Attraction command failed", error);
     await ctx.reply("Ошибка при загрузке персонажей. Проверь логи Railway.");
   }
 });
@@ -1919,7 +1932,7 @@ bot.callbackQuery(/^delete_(.+)$/, async (ctx) => {
       { reply_markup: keyboard }
     );
   } catch (error) {
-    console.error("Character deletion selection failed");
+    logSafeError("Character deletion selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка. Проверь логи." });
   }
 });
@@ -1969,7 +1982,7 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
       `Персонаж ${character.name} убран из текущей истории. Его личность и долговременная память сохранены.`
     );
   } catch (error) {
-    console.error("Character removal failed");
+    logSafeError("Character removal failed", error);
     await ctx.answerCallbackQuery({
       text: "Не удалось удалить персонажа.",
     });
@@ -1998,7 +2011,7 @@ bot.callbackQuery(/^edit_(.+)$/, async (ctx) => {
 
     await showEditFields(ctx, character);
   } catch (error) {
-    console.error("Character edit selection failed");
+    logSafeError("Character edit selection failed", error);
     await ctx.reply("Ошибка загрузки персонажа. Проверь логи Railway.");
   }
 });
@@ -2035,7 +2048,7 @@ bot.callbackQuery(/^ef_([^_]+)_(\d+)$/, async (ctx) => {
       `Отправь новое значение.`
     );
   } catch (error) {
-    console.error("Character field edit failed");
+    logSafeError("Character field edit failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка." });
   }
 });
@@ -2100,7 +2113,7 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
         // Отдельные портреты при выборе персонажей не создаём.
     // Общая иллюстрация появится после создания сюжета.
   } catch (error) {
-    console.error("Character selection failed");
+    logSafeError("Character selection failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка выбора персонажа." });
   }
 });
@@ -2165,7 +2178,7 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       `Участники: ${characters.map((c) => c.name).join(", ")}.`
     );
   } catch (error) {
-    console.error("Opening story failed");
+    logSafeError("Opening story failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка открытия истории." });
   }
 });
@@ -2534,7 +2547,7 @@ if (inviteResult?.status === "added") {
 }
     await replyInStory(ctx, story, text);
   } catch (error) {
-    console.error("Message handler error");
+    logSafeError("Message handler error", error);
 
     await ctx.reply(
       "Произошла ошибка при обработке сообщения. Проверь логи Railway."
@@ -2543,7 +2556,7 @@ if (inviteResult?.status === "added") {
 });
 
 bot.catch((error) => {
-  console.error("Telegram update failed");
+  logSafeError("Telegram update failed", error?.error || error);
 });
 
 bot.start();
