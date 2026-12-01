@@ -11,6 +11,41 @@ export function createPhoneSystem({
   const activeCalls = new Map();
   const ringingCalls = new Map();
 
+  async function restoreCall(chatId, status, callId = null) {
+    const params = {
+      chat_id: `eq.${String(chatId)}`,
+      status: `eq.${status}`,
+      select: "id,story_id,caller_id,receiver_id,call_type",
+      order: "started_at.desc",
+      limit: "1",
+    };
+
+    if (callId) params.id = `eq.${callId}`;
+
+    const rows = await db("calls", params);
+    const row = rows[0];
+    if (!row) return null;
+
+    const characterId = row.call_type === "incoming"
+      ? row.caller_id
+      : row.receiver_id;
+    const character = characterId ? await getCharacter(characterId) : null;
+
+    if (!character || Number(character.age) < 18) {
+      await db("calls", { id: `eq.${row.id}` }, "PATCH", {
+        status: "completed",
+        ended_at: new Date().toISOString(),
+      });
+      return null;
+    }
+
+    return {
+      id: row.id,
+      character,
+      story: getActiveStory(chatId),
+    };
+  }
+
   async function sendPhoneMenu(ctx) {
  const story = getActiveStory(ctx.chat.id);
 
@@ -50,8 +85,23 @@ const characters = uniqueCharacters;
   }
 
   async function startCall(ctx, characterId) {
+    if (!activeCalls.has(ctx.chat.id)) {
+      const restored = await restoreCall(ctx.chat.id, "active");
+      if (restored) activeCalls.set(ctx.chat.id, restored);
+    }
+
     if (activeCalls.has(ctx.chat.id)) {
       await ctx.reply("У тебя уже идёт звонок. Заверши его командой /hangup.");
+      return;
+    }
+
+    if (!ringingCalls.has(ctx.chat.id)) {
+      const restored = await restoreCall(ctx.chat.id, "ringing");
+      if (restored) ringingCalls.set(ctx.chat.id, restored);
+    }
+
+    if (ringingCalls.has(ctx.chat.id)) {
+      await ctx.reply("Сначала ответь на входящий звонок или отклони его.");
       return;
     }
 
@@ -98,6 +148,18 @@ const characters = uniqueCharacters;
     if (!character || Number(character.age) < 18) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
+    const existingActive = await restoreCall(chatId, "active");
+    if (existingActive) {
+      activeCalls.set(chatId, existingActive);
+      return false;
+    }
+
+    const existingRinging = await restoreCall(chatId, "ringing");
+    if (existingRinging) {
+      ringingCalls.set(chatId, existingRinging);
+      return false;
+    }
+
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
       caller_id: character.id,
@@ -129,9 +191,14 @@ const characters = uniqueCharacters;
   }
 
   async function acceptIncomingCall(ctx, callId) {
-    const call = ringingCalls.get(ctx.chat.id);
+    let call = ringingCalls.get(ctx.chat.id);
 
-    if (!call || call.id !== callId) {
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "ringing", callId);
+      if (call) ringingCalls.set(ctx.chat.id, call);
+    }
+
+    if (!call || String(call.id) !== String(callId)) {
       await ctx.answerCallbackQuery({
         text: "Этот звонок уже недоступен.",
       });
@@ -173,9 +240,14 @@ const characters = uniqueCharacters;
   }
 
   async function declineIncomingCall(ctx, callId) {
-    const call = ringingCalls.get(ctx.chat.id);
+    let call = ringingCalls.get(ctx.chat.id);
 
-    if (!call || call.id !== callId) {
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "ringing", callId);
+      if (call) ringingCalls.set(ctx.chat.id, call);
+    }
+
+    if (!call || String(call.id) !== String(callId)) {
       await ctx.answerCallbackQuery({
         text: "Этот звонок уже недоступен.",
       });
@@ -245,7 +317,12 @@ const characters = uniqueCharacters;
   }
 
   async function handleCallMessage(ctx, message) {
-    const call = activeCalls.get(ctx.chat.id);
+    let call = activeCalls.get(ctx.chat.id);
+
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "active");
+      if (call) activeCalls.set(ctx.chat.id, call);
+    }
 
     if (!call) return false;
 
@@ -280,7 +357,12 @@ const characters = uniqueCharacters;
   }
 
   async function hangup(ctx) {
-    const call = activeCalls.get(ctx.chat.id);
+    let call = activeCalls.get(ctx.chat.id);
+
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "active");
+      if (call) activeCalls.set(ctx.chat.id, call);
+    }
 
     if (!call) {
       await ctx.reply("Сейчас нет активного звонка.");
