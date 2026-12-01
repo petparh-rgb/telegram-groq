@@ -49,6 +49,7 @@ const groq = {
               `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
                   "Content-Type": "application/json",
@@ -99,6 +100,7 @@ const groq = {
               "https://api.z.ai/api/paas/v4/chat/completions",
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${ZAI_API_KEY}`,
                   "Content-Type": "application/json",
@@ -144,6 +146,7 @@ const groq = {
             "https://token.sensenova.ai/v1/chat/completions",
               {
                 method: "POST",
+                signal: AbortSignal.timeout(45_000),
                 headers: {
                   Authorization: `Bearer ${SENSENOVA_API_KEY}`,
                   "Content-Type": "application/json",
@@ -320,6 +323,7 @@ async function db(table, params = {}, method = "GET", body = null) {
 
   const response = await fetch(url, {
     method,
+    signal: AbortSignal.timeout(20_000),
     headers: {
       apikey: SUPABASE_KEY,
       Authorization: `Bearer ${SUPABASE_KEY}`,
