@@ -58,6 +58,20 @@ function logModelOutput(stage, completion) {
   });
 }
 
+class ContentFilteredError extends Error {
+  constructor(stage) {
+    super(`AI provider blocked generation with content_filter during ${stage}`);
+    this.name = "ContentFilteredError";
+    this.code = "CONTENT_FILTERED";
+  }
+}
+
+function assertCompletionNotFiltered(completion, stage) {
+  if (completion?.choices?.[0]?.finish_reason === "content_filter") {
+    throw new ContentFilteredError(stage);
+  }
+}
+
 function getHeader(headers, name) {
   if (!headers) return null;
   if (typeof headers.get === "function") return headers.get(name);
@@ -1712,6 +1726,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     max_tokens: 450,
   });
   logModelOutput("generateReply", completion);
+  assertCompletionNotFiltered(completion, "generateReply");
 
   let answer = completion.choices[0]?.message?.content?.trim() || "";
 
@@ -1736,6 +1751,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
         temperature: 0.75,
         max_tokens: 450,
       });
+      assertCompletionNotFiltered(retry, "generateReply retry");
       answer = retry.choices[0]?.message?.content?.trim() || "";
     } catch (error) {
       logSafeError("First-stage character response retry failed", error);
@@ -1909,9 +1925,11 @@ ${rejectedText}` : ""}
         max_tokens: 300,
       });
       logModelOutput(`mandatoryCharacterFallback attempt ${attempt + 1}`, result);
+      assertCompletionNotFiltered(result, "mandatoryCharacterFallback");
       const answer = result.choices[0]?.message?.content?.trim() || "";
       if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) return answer;
     } catch (error) {
+      if (error?.code === "CONTENT_FILTERED") throw error;
       logSafeError("Mandatory character response fallback failed", error);
     }
   }
@@ -2343,6 +2361,7 @@ async function processStoryMessage(ctx, story, text) {
   for (let characterIndex = 0; characterIndex < story.characters.length; characterIndex++) {
     const character = story.characters[characterIndex];
     let rawAnswer = "";
+    let contentFiltered = false;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         rawAnswer = await generateReply(
@@ -2358,10 +2377,26 @@ async function processStoryMessage(ctx, story, text) {
           attempt > 0 || Boolean(story.adult_mode)
         );
       } catch (error) {
+        if (error?.code === "CONTENT_FILTERED") {
+          contentFiltered = true;
+          console.warn("Character response stopped by provider content filter", {
+            characterName: String(character.name || "").slice(0, 80),
+          });
+          break;
+        }
         logSafeError("Character turn generation failed", error);
         rawAnswer = "";
       }
       if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") break;
+    }
+    if (contentFiltered) {
+      missingCharacters.push(character);
+      console.error("Character turn skipped after content_filter", {
+        storyId: String(story.id),
+        characterId: String(character.id),
+        characterName: String(character.name || "").slice(0, 80),
+      });
+      continue;
     }
     // Последний независимый проход обходит опциональный NONE и анти-повторный
     // фильтр generateReply, но получает хронологию и ответы этого же хода.
@@ -2371,7 +2406,21 @@ async function processStoryMessage(ctx, story, text) {
       length: String(rawAnswer || "").trim().length,
     };
     if (!String(rawAnswer || "").trim() || String(rawAnswer).trim().toUpperCase() === "NONE") {
-      rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+      try {
+        rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+      } catch (error) {
+        if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
+        else logSafeError("Mandatory character response fallback failed", error);
+      }
+      if (contentFiltered) {
+        missingCharacters.push(character);
+        console.error("Character turn skipped after fallback content_filter", {
+          storyId: String(story.id),
+          characterId: String(character.id),
+          characterName: String(character.name || "").slice(0, 80),
+        });
+        continue;
+      }
       console.log("Character fallback result", {
         characterName: String(character.name || "").slice(0, 80),
         initialAnswerState,
@@ -2419,11 +2468,25 @@ async function processStoryMessage(ctx, story, text) {
     // a safe, story-native boundary or continuation instead of posting meta text.
     let finalAnswer = isModelRefusal(cleanedAnswer) ? "" : cleanedAnswer;
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
-      const fallback = await generateRequiredCharacterReply(
-        character, story, playerName, firstRound,
-        isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || "")
-      );
-      finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
+      try {
+        const fallback = await generateRequiredCharacterReply(
+          character, story, playerName, firstRound,
+          isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || "")
+        );
+        finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
+      } catch (error) {
+        if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
+        else logSafeError("Final character response fallback failed", error);
+      }
+    }
+    if (contentFiltered) {
+      missingCharacters.push(character);
+      console.error("Character turn skipped after final content_filter", {
+        storyId: String(story.id),
+        characterId: String(character.id),
+        characterName: String(character.name || "").slice(0, 80),
+      });
+      continue;
     }
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE" || isModelRefusal(finalAnswer)) {
       if (isModelRefusal(cleanedAnswer) || isModelRefusal(finalAnswer)) {
