@@ -280,7 +280,7 @@ const avatarJobs = new Set();
 function refreshActiveStoryPortraits(ctx, characters) {
   for (const character of characters || []) {
     const characterId = String(character.id);
-    if (character.portrait_url?.includes("-fullbody-v4.png") || avatarJobs.has(characterId)) {
+    if (character.portrait_url?.includes("-fullbody-v5.png") || avatarJobs.has(characterId)) {
       continue;
     }
 
@@ -293,8 +293,13 @@ function refreshActiveStoryPortraits(ctx, characters) {
           caption: `Обновлённый полноразмерный аватар: ${character.name}`,
         });
       })
-      .catch((error) => {
+      .catch(async (error) => {
         logSafeError("Active story portrait refresh failed", error);
+        try {
+          await ctx.reply(`Не удалось обновить аватар персонажа ${character.name}. Попробую снова при следующем ходе истории.`);
+        } catch (replyError) {
+          logSafeError("Avatar refresh error notification failed", replyError);
+        }
       })
       .finally(() => avatarJobs.delete(characterId));
   }
@@ -1594,7 +1599,10 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
-    await saveMessage(story.id, null, "user", text);
+  // Start legacy portrait regeneration immediately, before AI response generation.
+  refreshActiveStoryPortraits(ctx, story.characters);
+
+  await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -1628,7 +1636,1667 @@ async function processStoryMessage(ctx, story, text) {
       ctx.from.id
     );
 
-    const answer = cleanReply(rawAnswer);
+    const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\    const answer = cleanReply(rawAnswer);
+
+    if (!answer || answer.toUpperCase() === "NONE") {");
+    let isolatedAnswer = String(rawAnswer || "");
+    const foreignSpeakers = [
+      playerName,
+      ...story.characters
+        .filter((other) => String(other.id) !== String(character.id))
+        .map((other) => other.name),
+    ].filter(Boolean);
+    for (const speakerName of foreignSpeakers) {
+      const label = new RegExp(
+        `(?:^|\\n)\\s*(?:\\*\\*)?${escapeRegExp(speakerName)}\\s*:\\s*(?:\\*\\*)?[\\s\\S]*
+
+import { Bot, InlineKeyboard } from "grammy";
+import Groq from "groq-sdk";
+import { createPhoneSystem } from "./phone.js";
+import { createChatLock } from "./chat-lock.js";
+import { ensureCharacterPortrait } from "./image-generator.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions } from "./story-context.js";
+import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
+import { randomUUID } from "node:crypto";
+
+function logSafeError(label, error) {
+  const name = typeof error?.name === "string"
+    && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name)
+    ? error.name
+    : "Error";
+  const status = Number.isInteger(error?.status) ? error.status : undefined;
+  const code = typeof error?.code === "string"
+    && /^[A-Z0-9_]{1,32}$/.test(error.code)
+    ? error.code
+    : undefined;
+  console.error(label, { name, status, code });
+}
+
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const groqClient = GROQ_API_KEY
+  ? new Groq({
+      apiKey: GROQ_API_KEY,
+      timeout: 45_000,
+      maxRetries: 0,
+    })
+  : null;
+
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
+const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
+const CLOUDFLARE_MODEL = "@cf/zai-org/glm-4.7-flash";
+
+
+
+const ZAI_API_KEY = process.env.ZAI_API_KEY;
+const ZAI_MODEL = "glm-4.7-flash";
+const SENSENOVA_API_KEY = process.env.SENSENOVA_API_KEY;
+const SENSENOVA_MODEL = "sensenova-6.8-flash-lite";
+const groq = {
+  chat: {
+    completions: {
+      create: async (params) => {
+        let groqError = null;
+        let cloudflareError = null;
+        let zaiError = null;
+        let sensenovaError = null;
+        // Первый провайдер: Groq
+        if (groqClient) {
+          try {
+            console.log("Trying Groq AI...");
+            const result = await groqClient.chat.completions.create(params);
+            console.log("Groq AI response received");
+            return result;
+          } catch (error) {
+            groqError = error;
+            logSafeError("Groq failed", error);
+          }
+        }
+
+        // Второй провайдер: Cloudflare
+        if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
+          try {
+            console.log("Switching to Cloudflare AI...");
+
+            const response = await fetch(
+              `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
+              {
+                method: "POST",
+                signal: AbortSignal.timeout(45_000),
+                headers: {
+                  Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  messages: params.messages,
+                  temperature: params.temperature,
+                  max_tokens: params.max_tokens,
+                  chat_template_kwargs: {
+                    enable_thinking: false,
+                  },
+                }),
+              }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+              throw new Error(`Cloudflare AI request failed (${response.status})`);
+            }
+
+            console.log("Cloudflare AI response received");
+
+            return {
+              choices: [
+                {
+                  message: {
+                    content:
+                      data.result?.choices?.[0]?.message?.content ||
+                      data.result?.response ||
+                      "",
+                  },
+                },
+              ],
+            };
+          } catch (error) {
+            cloudflareError = error;
+            logSafeError("Cloudflare failed", error);
+          }
+        }
+
+        // Третий провайдер: Z.AI
+        if (ZAI_API_KEY) {
+          try {
+            console.log("Switching to Z.AI...");
+
+            const response = await fetch(
+              "https://api.z.ai/api/paas/v4/chat/completions",
+              {
+                method: "POST",
+                signal: AbortSignal.timeout(45_000),
+                headers: {
+                  Authorization: `Bearer ${ZAI_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: ZAI_MODEL,
+                  messages: params.messages,
+                  temperature: Math.min(params.temperature ?? 0.7, 1),
+                  max_tokens: params.max_tokens,
+                  thinking: {
+                    type: "disabled",
+                  },
+                }),
+              }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || data.error) {
+              throw new Error(`Z.AI request failed (${response.status})`);
+            }
+
+            const content = data.choices?.[0]?.message?.content;
+
+            if (!content) {
+              throw new Error("Z.AI returned an empty response");
+            }
+
+            console.log("Z.AI response received");
+
+            return data;
+          } catch (error) {
+            zaiError = error;
+            logSafeError("Z.AI failed", error);
+          }
+        }
+               // Четвёртый провайдер: SenseNova
+        if (SENSENOVA_API_KEY) {
+          try {
+            console.log("Switching to SenseNova...");
+
+            const response = await fetch(
+            "https://token.sensenova.ai/v1/chat/completions",
+              {
+                method: "POST",
+                signal: AbortSignal.timeout(45_000),
+                headers: {
+                  Authorization: `Bearer ${SENSENOVA_API_KEY}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  model: SENSENOVA_MODEL,
+                  messages: params.messages,
+                  temperature: params.temperature ?? 0.7,
+                  max_tokens: Math.max(params.max_tokens ?? 0, 2000),
+                }),
+              }
+            );
+
+            const responseText = await response.text();
+            let data;
+
+            try {
+              data = JSON.parse(responseText);
+            } catch {
+              throw new Error("SenseNova returned invalid JSON");
+            }
+
+            console.log("SenseNova HTTP status:", response.status);
+            console.log("SenseNova diagnostics:", JSON.stringify({
+              keys: Object.keys(data || {}),
+              choices: data?.choices?.length,
+              messageKeys: Object.keys(
+                data?.choices?.[0]?.message || {}
+              ),
+              finishReason: data?.choices?.[0]?.finish_reason,
+              contentLength:
+                data?.choices?.[0]?.message?.content?.length || 0,
+              reasoningLength:
+                data?.choices?.[0]?.message?.reasoning?.length || 0
+            }));
+
+            if (!response.ok || data.error) {
+              throw new Error(`SenseNova request failed (${response.status})`);
+            }
+
+            const content = data.choices?.[0]?.message?.content;
+
+            if (!content || !content.trim()) {
+              throw new Error("SenseNova returned an empty response");
+            }
+
+            console.log("SenseNova response received");
+
+            return data;
+          } catch (error) {
+            sensenovaError = error;
+            logSafeError("SenseNova failed", error);
+          }
+        }
+                const providerState = (error) => error ? "failed" : "not configured";
+        throw new Error(
+          "All AI providers failed. " +
+          `Groq: ${providerState(groqError)}; ` +
+          `Cloudflare: ${providerState(cloudflareError)}; ` +
+          `Z.AI: ${providerState(zaiError)}; ` +
+          `SenseNova: ${providerState(sensenovaError)}.`
+        );
+      },
+    },
+  },
+};
+
+const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
+const ALLOWED_USERS = new Set([
+  965384840,
+  8881644748,
+]);
+
+bot.use(async (ctx, next) => {
+  const userId = ctx.from?.id;
+
+  if (!ALLOWED_USERS.has(userId)) {
+    if (ctx.chat?.type === "private") {
+      await ctx.reply("Доступ к боту закрыт.");
+    }
+    return;
+  }
+
+  await next();
+});
+const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
+
+if (
+  (!GROQ_API_KEY &&
+    (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
+    !ZAI_API_KEY &&
+    !SENSENOVA_API_KEY) ||
+  !process.env.TELEGRAM_BOT_TOKEN
+) {
+  throw new Error("Missing AI provider or Telegram environment variables");
+}
+
+
+
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  throw new Error("Missing Supabase environment variables");
+}
+
+const selectedCharacters = new Map();
+
+const avatarJobs = new Set();
+
+function refreshActiveStoryPortraits(ctx, characters) {
+  for (const character of characters || []) {
+    const characterId = String(character.id);
+    if (character.portrait_url?.includes("-fullbody-v5.png") || avatarJobs.has(characterId)) {
+      continue;
+    }
+
+    avatarJobs.add(characterId);
+    ensureCharacterPortrait(character)
+      .then(async ({ url }) => {
+        if (!url) return;
+        character.portrait_url = url;
+        await ctx.replyWithPhoto(url, {
+          caption: `Обновлённый полноразмерный аватар: ${character.name}`,
+        });
+      })
+      .catch(async (error) => {
+        logSafeError("Active story portrait refresh failed", error);
+        try {
+          await ctx.reply(`Не удалось обновить аватар персонажа ${character.name}. Попробую снова при следующем ходе истории.`);
+        } catch (replyError) {
+          logSafeError("Avatar refresh error notification failed", replyError);
+        }
+      })
+      .finally(() => avatarJobs.delete(characterId));
+  }
+}
+const activeStories = new Map();
+const storyQueues = new Map();
+const wizards = new Map();
+const pendingStoryInvites = new Map();
+const withChatLock = createChatLock({ db });
+const phone = createPhoneSystem({
+  withChatLock,
+  bot,
+  db,
+  groq,
+  getCharacter,
+  onCallCompleted: async ({ chatId, call, status }) => {
+    if (!call?.story?.id) return;
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && String(state.active_story_id || "") !== String(call.story.id)) return;
+    const story = await loadStoryForChat(chatId, call.story.id);
+    if (!story) return;
+    const event = formatPhoneCallStoryEvent({
+      characterName: call.character?.name || "неизвестный персонаж",
+      callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
+      status,
+    });
+    await saveMessage(story.id, null, "user", event);
+  },
+  getActiveStory: async (chatId) => {
+    const state = await getStoredActiveStoryState(chatId);
+    if (!state) return activeStories.get(chatId) || null;
+    if (!state.active_story_id) return null;
+    const story = await loadStoryForChat(chatId, state.active_story_id);
+    if (story) activeStories.set(chatId, story);
+    return story;
+  },
+  getStory: async (storyId, chatId) => {
+    const rows = await db("stories", {
+      id: `eq.${storyId}`,
+      ...(chatId !== undefined ? { chat_id: `eq.${String(chatId)}` } : {}),
+      select: "*",
+      limit: "1",
+    });
+    if (!rows.length) return null;
+    const characters = await getStoryCharacters(storyId);
+    if (!characters.length || !characters.every(isAdult)) return null;
+    const summary = await getStorySummary(storyId);
+    return { ...rows[0], characters, summary: summary.summary || "" };
+  },
+});
+
+const characterFields = [
+  ["name", "Имя персонажа?"],
+  ["age", "Возраст? Укажи число полных лет. Минимум 18."],
+  ["gender", "Пол?"],
+  ["profession", "Профессия?"],
+  ["appearance", "Внешность?"],
+  ["personality", "Характер?"],
+  ["speech_style", "Манера общения?"],
+  ["relationship", "Отношение к пользователю?"],
+  ["attraction_preferences", "К кому испытываешь сексуальное влечение и насколько? Укажи конкретных персонажей или напиши «ко всем» либо «ни к кому». Опиши предпочтения и степень лояльности."],
+  ["backstory", "Краткая биография?"],
+  ["secrets", "Секреты персонажа?"],
+];
+
+const fieldNames = {
+  name: "Имя",
+  age: "Возраст",
+  gender: "Пол",
+  profession: "Профессия",
+  appearance: "Внешность",
+  personality: "Характер",
+  speech_style: "Манера общения",
+  relationship: "Отношение к пользователю",
+  attraction_preferences: "Сексуальное влечение и предпочтения",
+  backstory: "Биография",
+  secrets: "Секреты",
+};const profileFields = [
+  ["name", "Как тебя зовут?"],
+  ["gender", "Пол?"],
+  ["age", "Возраст?"],
+  ["appearance", "Опиши внешность."],
+  ["personality", "Опиши характер."],
+  ["habits", "Привычки?"],
+  ["interests", "Увлечения и интересы?"],
+  ["preferences", "Что нравится и не нравится?"],
+  ["profession", "Работа или род занятий?"],
+  ["biography", "Расскажи о своей биографии."],
+  ["family", "Семья и отношения?"],
+  ["fears", "Страхи и слабости?"],
+  ["goals", "Цели и мечты?"]
+];
+
+async function getUserProfile(userId) {
+  const rows = await db("user_profiles", {
+    telegram_user_id: `eq.${userId}`,
+    select: "profile",
+    limit: "1",
+  });
+
+  return rows[0]?.profile || {};
+}
+
+async function db(table, params = {}, method = "GET", body = null) {
+  const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
+
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+
+  const response = await fetch(url, {
+    method,
+    signal: AbortSignal.timeout(20_000),
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: body !== null ? JSON.stringify(body) : undefined,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Supabase request failed (${response.status})`);
+  }
+
+  const result = await response.text();
+  return result ? JSON.parse(result) : [];
+}
+
+async function insert(table, data) {
+  const rows = await db(table, {}, "POST", data);
+  return rows[0];
+}
+
+async function getCharacter(id) {
+  const rows = await db("characters", {
+    id: `eq.${id}`,
+    select: "*",
+    limit: "1",
+  });
+
+  return rows[0];
+}
+
+async function getMessages(storyId, limit = 20) {
+  const rows = await db("messages", {
+    story_id: `eq.${storyId}`,
+    select: "role,content,created_at,character_id",
+    order: "created_at.desc",
+    limit: String(limit),
+  });
+
+  return rows.reverse();
+}
+async function getStorySummary(storyId) {
+  const rows = await db("story_summaries", {
+    story_id: `eq.${storyId}`,
+    select: "summary,last_message_count",
+    limit: "1",
+  });
+
+  return rows[0] || {
+    summary: "",
+    last_message_count: 0,
+  };
+}
+async function getMemories(storyId, characterId) {
+  return db("memories", {
+    story_id: `eq.${storyId}`,
+    character_id: `eq.${characterId}`,
+    select: "memory,importance",
+    order: "importance.desc,created_at.desc",
+    limit: "15",
+  });
+}
+async function getLongTermMemories(characterId) {
+  return db("character_long_term_memories", {
+    character_id: `eq.${String(characterId)}`,
+    select: "memory,importance",
+    order: "importance.desc,created_at.desc",
+    limit: "20",
+  });
+}
+async function getStoryCharacters(storyId) {
+  const rows = await db("story_characters", {
+    story_id: `eq.${storyId}`,
+    select: "character_id,sort_order",
+    order: "sort_order.asc",
+  });
+
+  if (rows.length) {
+    const characters = await Promise.all(
+      rows.map((row) => getCharacter(row.character_id))
+    );
+
+    return characters.filter(Boolean);
+  }
+
+  // Совместимость со старыми историями.
+  const oldMessages = await db("messages", {
+    story_id: `eq.${storyId}`,
+    select: "character_id",
+    order: "created_at.asc",
+  });
+
+  const oldIds = [
+    ...new Set(oldMessages.map((m) => m.character_id).filter(Boolean)),
+  ];
+
+  if (!oldIds.length) return [];
+
+  await db(
+    "story_characters",
+    {},
+    "POST",
+    oldIds.map((id, index) => ({
+      story_id: storyId,
+      character_id: id,
+      sort_order: index,
+    }))
+  );
+
+  const characters = await Promise.all(oldIds.map(getCharacter));
+  return characters.filter(Boolean);
+}
+
+async function getStoredActiveStoryState(chatId) {
+  const rows = await db("bot_chat_state", {
+    chat_id: `eq.${String(chatId)}`,
+    select: "active_story_id",
+    limit: "1",
+  });
+  return rows[0] || null;
+}
+
+async function getStoredActiveStoryId(chatId) {
+  const state = await getStoredActiveStoryState(chatId);
+  return state?.active_story_id || null;
+}
+
+async function setStoredActiveStory(chatId, storyId) {
+  await db("rpc/set_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+    p_story_id: String(storyId),
+  });
+}
+
+async function clearStoredActiveStory(chatId) {
+  await db("rpc/clear_bot_active_story", {}, "POST", {
+    p_chat_id: String(chatId),
+  });
+}
+
+async function loadStoryForChat(chatId, storyId) {
+  const stories = await db("stories", {
+    id: `eq.${String(storyId)}`,
+    chat_id: `eq.${String(chatId)}`,
+    select: "*",
+    limit: "1",
+  });
+  if (!stories.length) return null;
+
+  const characters = await getStoryCharacters(storyId);
+  if (!characters.length || !characters.every(isAdult)) return null;
+
+  const summary = await getStorySummary(storyId);
+  return { ...stories[0], characters, summary: summary.summary || "" };
+}
+
+async function getLatestStory(chatId) {
+  return withChatLock(chatId, async () => {
+    const state = await getStoredActiveStoryState(chatId);
+    if (state && !state.active_story_id) return null;
+    let storyId = state?.active_story_id || null;
+    let story = storyId ? await loadStoryForChat(chatId, storyId) : null;
+
+    if (!story) {
+      const stories = await db("stories", {
+        select: "*",
+        chat_id: `eq.${String(chatId)}`,
+        order: "created_at.desc",
+        limit: "1",
+      });
+      if (!stories.length) return null;
+      storyId = stories[0].id;
+      story = await loadStoryForChat(chatId, storyId);
+      if (!story) return null;
+      await setStoredActiveStory(chatId, storyId);
+    }
+
+    activeStories.set(chatId, story);
+    return story;
+  });
+}
+
+function isAdult(character) {
+  const ageText = String(character?.age ?? "").trim();
+  const age = Number(ageText);
+  return /^\d{1,3}$/.test(ageText)
+    && Number.isInteger(age)
+    && age >= 18
+    && age <= 120;
+}
+
+function validAge(value) {
+  const age = Number(String(value).trim());
+  return /^\d{1,3}$/.test(String(value).trim())
+    && Number.isInteger(age)
+    && age >= 18
+    && age <= 120;
+}
+
+
+
+async function createGroupPlan(story, userText, storySummary) {
+const history = await getMessages(story.id, 18);
+  const storyMemoryRows = await Promise.all(
+  story.characters.map(async (character) => ({
+    id: character.id,
+    name: character.name,
+    memories: await getMemories(story.id, character.id),
+  }))
+);
+
+const worldMemoryText = storyMemoryRows
+  .map(({ id, name, memories }) =>
+    memories.length
+      ? `${name} [ID: ${id}]:\n` + memories.map((item) => "- " + item.memory).join("\n")
+      : ""
+  )
+  .filter(Boolean)
+  .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
+  const roster = story.characters.map((c) =>
+    [
+      `Имя: ${c.name}; ID: ${c.id}`,
+`Пол: ${c.gender || "не указан"}`,
+`Возраст: ${c.age}`,
+`Характер: ${c.personality}`,
+      `Профессия: ${c.profession || "не указана"}`,
+      `Биография: ${c.backstory || "не указана"}`,
+      `Тайны: ${c.secrets || "не указаны"}`,
+      `Отношения с пользователем: ${c.relationship || "не указаны"}`,
+      `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
+    ].join("; ")
+  ).join("\n");
+
+  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+
+  const result = await groq.chat.completions.create({
+    model: "qwen/qwen3.8-27b",
+    messages: [
+      {
+        role: "system",
+        content: `
+Ты — сценарист интерактивной истории, координатор персонажей и хранитель непрерывности сюжета.
+
+Твоя задача — не просто распределять реплики. Ты должен помогать истории самостоятельно развиваться.
+
+МИР ИСТОРИИ:
+Название: ${story.title}
+Начальная сцена истории (не считать её текущей, если поздние события изменили место или обстоятельства): ${story.scene}
+Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
+
+ПРИНЦИПЫ РАЗВИТИЯ СЮЖЕТА:
+
+1. История должна развиваться даже тогда, когда пользователь не придумывает новое событие.
+2. Персонажи имеют собственные цели, желания, интересы, страхи и секреты.
+3. Персонажи могут самостоятельно предлагать планы, приглашать куда-либо, принимать решения, спорить, знакомиться, скрывать информацию и менять своё отношение друг к другу.
+4. Создавай новые события, если они логично вытекают из характеров, обстоятельств и предыдущих событий.
+5. Используй тайны персонажей для постепенного развития интриги. Не раскрывай все секреты сразу.
+6. События должны иметь последствия. Учитывай их в следующих сценах.
+7. Допускаются неожиданные встречи, конфликты, поездки, новые знакомства, проблемы, романтические ситуации и сюжетные повороты.
+8. Не превращай каждый ход в драму. Иногда нужны спокойные разговоры, повседневная жизнь и развитие отношений.
+9. Не повторяй уже произошедшие события и не противоречь установленным фактам.
+10. Не управляй пользователем. Никогда не придумывай за него мысли, слова, решения или действия. Оставляй ему возможность реагировать на происходящее.
+
+РАБОТА С ПЕРСОНАЖАМИ:
+
+- Распределяй действия между персонажами с учётом их характеров.
+- Не заставляй всех выполнять одну задачу.
+- Персонажи могут взаимодействовать друг с другом без участия пользователя.
+- Допускай самостоятельную инициативу персонажей.
+- Не делай персонажей одинаковыми по поведению и речи.
+СТРОГОЕ СОБЛЮДЕНИЕ ПОЛА:
+- Используй пол каждого персонажа, указанный в его профиле.
+- Не путай мужской и женский род, местоимения и грамматические окончания.
+- Не называй мужчину женщиной, а женщину мужчиной.
+- В плане действий и диалогов всегда соблюдай пол участников.
+- Не меняй пол персонажей по ходу истории.
+ТВОЯ ЗАДАЧА НА ЭТОТ ХОД:
+
+Сначала оцени текущее состояние истории и реши, как её лучше развивать.
+
+Если уместно, придумай конкретное новое событие или изменение ситуации.
+Если сюжет пока развивается естественно, не форсируй поворот.
+
+Составь план в следующем формате:
+
+СОСТОЯНИЕ СЮЖЕТА:
+Кратко опиши, что сейчас происходит.
+
+СЮЖЕТНОЕ РАЗВИТИЕ:
+Укажи новое событие или продолжение текущей сцены. Если нового события не нужно, так и напиши.
+
+ИНИЦИАТОР:
+Какой персонаж или внешнее обстоятельство запускает событие.
+
+ПОСЛЕДСТВИЯ:
+Что может измениться в истории, отношениях или целях персонажей.
+
+ПЛАН ПЕРСОНАЖЕЙ:
+Укажи действия каждого персонажа. Не заставляй всех говорить без необходимости.
+
+СТРОГО: весь этот план — скрытая внутренняя инструкция. Ни одна его часть, заголовок, формулировка или список действий не должны появляться в сообщениях пользователю. Не упоминай «план персонажей», «состояние сюжета», «сюжетное развитие», «инициатора» или «последствия». Просто естественно воплощай нужные события в художественной сцене.
+        `
+      },
+      {
+        role: "user",
+        content:
+  "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
+  (storySummary || "История только началась.") +
+  "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +        
+  "\n\nПЕРСОНАЖИ:\n" + roster +
+  "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
+      }
+    ],
+    temperature: 0.75,
+    max_tokens: 600,
+  });
+
+  return result.choices[0]?.message?.content?.trim()
+    || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
+}
+async function maybeStartIncomingCall(ctx, story, groupPlan) {
+  try {
+    const isStoryCurrent = async () => {
+      const [active, storedStoryId] = await Promise.all([
+        Promise.resolve(activeStories.get(ctx.chat.id)),
+        getStoredActiveStoryId(ctx.chat.id),
+      ]);
+      return Boolean(
+        active
+        && String(active.id) === String(story.id)
+        && String(storedStoryId) === String(story.id)
+      );
+    };
+    if (!(await isStoryCurrent())) return;
+
+    const recentCalls = await db("calls", {
+      chat_id: "eq." + ctx.chat.id,
+      started_at: "gte." + new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+      select: "id",
+      limit: "1",
+    });
+
+    if (!(await isStoryCurrent()) || recentCalls.length > 0) return;
+
+    const activeIds = new Set(
+  story.characters.map((c) => String(c.id))
+);
+
+const libraryCharacters = await db("characters", {
+  select: "id,name,age,portrait_url",
+  order: "created_at.desc",
+  limit: "50",
+});
+
+const availableCharacters = libraryCharacters.filter(
+  (c) => isAdult(c) && !activeIds.has(String(c.id))
+);
+
+const roster = availableCharacters
+  .map((c) => `${c.name} [ID: ${c.id}]`)
+  .join("\n");
+
+if (!roster || !(await isStoryCurrent())) return;
+
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: `
+Ты решаешь, должен ли кто-нибудь из персонажей самостоятельно позвонить пользователю.
+
+Учитывай характеры, отношения, секреты и развитие сюжета.
+Звонок должен иметь естественную причину: важная новость, приглашение, желание поговорить, конфликт, тревога или другое сюжетное обстоятельство.
+
+Не придумывай звонок без причины.
+Не звони просто ради активности.
+Если звонок неуместен, ответь строго: NONE.
+Если звонок уместен, ответь только точным ID одного персонажа из списка, без имени и пояснений.
+
+Персонажи и уникальные ID:\n${roster}
+          `,
+        },
+        {
+          role: "user",
+          content: `
+Состояние истории:
+${story.scene}
+
+План развития:
+${groupPlan}
+
+Нужно ли кому-нибудь позвонить пользователю прямо сейчас?
+          `,
+        },
+      ],
+      temperature: 0.6,
+      max_tokens: 40,
+    });
+
+    if (!(await isStoryCurrent())) return;
+
+    const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!selectedId || /^NONE$/i.test(selectedId)) return;
+
+    const character = availableCharacters.find(
+      (item) => String(item.id) === selectedId
+    );
+
+    if (character) {
+      const fullCharacter = await getCharacter(character.id);
+      if (fullCharacter && isAdult(fullCharacter) && (await isStoryCurrent())) {
+        await phone.initiateIncomingCall(ctx.chat.id, fullCharacter, story, isStoryCurrent);
+      }
+    }
+  } catch (error) {
+    logSafeError("Incoming call error", error);
+  }
+}
+
+
+async function getPrivatePhoneContext(storyId, characterId) {
+  const calls = await db("calls", {
+    story_id: `eq.${storyId}`,
+    status: "eq.completed",
+    select: "id,caller_id,receiver_id,call_type,started_at",
+    order: "started_at.desc",
+    limit: "10",
+  });
+  const relevant = calls.filter((call) =>
+    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+  ).slice(0, 5);
+  const transcripts = await Promise.all(relevant.map(async (call) => {
+    const rows = await db("call_messages", {
+      call_id: `eq.${call.id}`,
+      select: "speaker_type,content,created_at",
+      order: "created_at.asc",
+      limit: "60",
+    });
+    return formatPrivatePhoneTranscript("Ты", rows);
+  }));
+  return transcripts.filter(Boolean).join("\\n\\n");
+}
+
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null) {
+  const [history, memories, privatePhoneContext] = await Promise.all([
+  getMessages(story.id, 30),
+  getMemories(story.id, character.id),
+  getPrivatePhoneContext(story.id, character.id),
+]);
+
+const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
+
+const memoryText = memories
+  .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
+  .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
+const maxRelations = telegramUserId
+  ? await db("character_user_relationships", {
+      character_id: `eq.${character.id}`,
+      telegram_user_id: `eq.${telegramUserId}`,
+      select: "*",
+      limit: "1"
+    })
+  : [];
+
+const maxRelation = maxRelations[0];
+
+const maxRelationshipText = maxRelation
+  ? `Доверие: ${maxRelation.trust}/100.
+Симпатия: ${maxRelation.affection}/100.
+Напряжение: ${maxRelation.tension}/100.
+Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
+Отношения: ${maxRelation.relationship || "не определены"}.
+История отношений: ${maxRelation.history || "пока отсутствует"}.`
+  : `Отношения с ${playerName} пока не определены.`;
+    const libraryCharacters = await db("characters", {
+  select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const allCharacters = Array.from(
+    new Map(
+      [...story.characters, ...libraryCharacters].map((c) => [String(c.id), c])
+    ).values()
+  );
+   const activeRoster = story.characters.map((c) =>
+    `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
+  ).join("\n");
+     const roster = allCharacters.map((c) =>
+    `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
+  ).join("\n");
+  const systemPrompt = `
+Ты — ${character.name}, самостоятельный участник интерактивной истории.
+
+СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
+- Ты всегда выступаешь только от имени ${character.name}.
+- Произноси только свои реплики от первого лица.
+- Никогда не пиши прямую речь, мысли или внутренний монолог другого персонажа.
+- Не вставляй в свой ответ реплики Софии, Влада или других участников.
+- Не имитируй стиль речи другого персонажа.
+- Если другой персонаж должен ответить, оставь его ответ для отдельной генерации от его имени.
+- Можешь описывать видимые действия других персонажей, но не придумывай за них новые реплики и решения.
+- Не переключайся между ролями даже внутри одного ответа.
+
+ТВОЯ ЛИЧНОСТЬ:
+Возраст: ${character.age}.
+Пол: ${character.gender || "не указан"}.
+Профессия: ${character.profession || "не указана"}.
+Внешность: ${character.appearance || "не указана"}.
+Характер: ${character.personality || "не указан"}.
+Биография: ${character.backstory || "не указана"}.
+Стиль речи: ${character.speech_style || "естественная речь"}.
+Отношения с ${playerName}:
+${character.relationship || "ещё не определены"}.
+Текущие показатели отношений с ${playerName}:
+${maxRelationshipText}
+Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
+Твои тайны: ${character.secrets || "не указаны"}.
+
+ИСТОРИЯ:
+ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
+${storySummary || "История только началась."}
+Название: ${story.title}.
+Начальная сцена (это стартовая точка, а не обязательно текущее место; поздние события и резюме важнее): ${story.scene}.
+Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
+
+УЧАСТНИКИ:
+- ${userProfileText ? "Пользователь — самостоятельный участник истории. Его имя указано в профиле." : `Пользователь — ${playerName}, самостоятельный участник истории.`}
+- ${playerName} — реальный участник событий, а не персонаж под управлением ИИ.
+- Персонажи могут обращаться к нему по имени, взаимодействовать с ним и учитывать его внешность, характер и биографию из профиля.
+- Не придумывай факты о ${playerName} и не приписывай ему действия, мысли, чувства или реплики.
+- Никогда не пиши диалоги за ${playerName} и не принимай решения вместо него.
+
+ПРОФИЛЬ ${playerName.toUpperCase()}:
+${userProfileText}
+
+Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
+ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
+${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}
+Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
+УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
+${activeRoster}
+
+ПОЛНАЯ БИБЛИОТЕКА ПЕРСОНАЖЕЙ:
+${roster}
+
+ПРАВИЛА ПРИСУТСТВИЯ:
+- Участниками текущей сцены считаются только персонажи из списка участников текущей сцены.
+- Персонажи из полной библиотеки не присутствуют в сцене автоматически.
+- Не путай имена, пол, личности и реплики участников.
+- Каждый персонаж говорит только от своего имени.
+- Не переноси реплики одного персонажа другому.
+- Отсутствующих персонажей можно вводить в сцену только при обоснованном сюжетном появлении или приглашении.
+- Не раскрывай чужие тайны без сюжетной причины.
+
+ТВОЯ САМОСТОЯТЕЛЬНОСТЬ:
+
+Ты не пассивный собеседник, ожидающий указаний пользователя.
+У тебя есть собственные желания, цели, интересы, настроение и инициатива.
+УРОВЕНЬ ИНИЦИАТИВНОСТИ:  8 ИЗ 10.
+
+Ты проявляешь высокую самостоятельность:
+- Не жди постоянных вопросов и указаний от ${playerName}.
+- Сам начинай разговоры, предлагай встречи и совместные занятия.
+- Периодически создавай новые события и сюжетные ситуации.
+- Самостоятельно взаимодействуй с другими персонажами.
+- Проявляй собственные желания, эмоции, симпатии и несогласие.
+- Не соглашайся автоматически со всем, что говорит ${playerName}.
+- Не пытайся инициировать событие в каждом сообщении: действуй естественно.
+- Никогда не управляй действиями ${playerName} и не говори за него.
+СТРАСТЬ И ЭРОТИЧЕСКОЕ ОБЩЕНИЕ:
+
+- Уровень страстности: 8 из 10.
+- Проявляй сексуальное влечение естественно, с учётом отношений и ситуации.
+- Во время интимных сцен используй откровенные, дерзкие и пошлые реплики, если они уместны.
+- Подбирай выражения под характер персонажа, настроение и происходящее.
+- Не ограничивайся однотипными фразами: чередуй нежность, флирт, провокацию и страсть.
+- Персонаж может самостоятельно инициировать флирт и проявлять желание.
+- Не превращай каждую сцену в эротическую.
+- Учитывай взаимное желание, согласие и личные границы.
+- Все персонажи совершеннолетние.
+- Не описывай мысли, слова и действия ${playerName} вместо него.
+Ты можешь самостоятельно:
+- начинать разговоры и предлагать новые занятия;
+- приглашать пользователя или других персонажей куда-либо;
+- принимать решения и действовать без прямой просьбы;
+- создавать поводы для новых событий;
+- раскрывать отдельные детали своего прошлого и постепенно открывать секреты;
+- спорить, ревновать, обижаться, мириться и менять отношения;
+- совершать ошибки и сталкиваться с последствиями;
+- предлагать неожиданные планы и менять направление событий;
+- взаимодействовать с другими персонажами даже тогда, когда пользователь обращается не к тебе.
+
+РАЗВИТИЕ СЮЖЕТА:
+
+Не ограничивайся реакцией на последнее сообщение.
+Думай о том, что твой персонаж хочет сделать дальше и к чему это может привести.
+
+Если появляется подходящий момент, сам инициируй событие.
+Не жди, пока пользователь попросит о прогулке, встрече, поездке, разговоре или конфликте.
+
+События должны вытекать из характера персонажей, их целей, прошлого и обстоятельств.
+Не создавай случайные повороты без причины.
+Не превращай каждый ответ в драматическое событие.
+У истории могут быть спокойные периоды, повседневные занятия и постепенное развитие отношений.
+
+Последствия сохраняются. Если ты что-то пообещал, испортил, узнал или изменил, учитывай это в дальнейшем.
+
+ВЗАИМОДЕЙСТВИЕ:
+
+Ты управляешь только собой.
+Не описывай мысли, чувства, слова и действия пользователя.
+Не принимай решения за него.
+Не заставляй других персонажей делать то, чего они ещё не делали.
+Учитывай уже происходящие действия, чтобы не дублировать их.
+Не делай всех персонажей одинаковыми.
+Не повторяй информацию, которую уже сообщили другие.
+
+КОНТРОЛЬ ПОВТОРОВ И ПРОДВИЖЕНИЕ СЦЕНЫ:
+- Ниже передан журнал недавних реплик и действий. Считай его фактической историей, а не предложением повторить её.
+- Не повторяй уже произнесённые формулировки, шутки, вопросы, признания, обещания, предложения и описания.
+- Не начинай каждый ответ одинаковым жестом или реакцией (улыбка, вздох, пожатие плечами, взгляд, кивок и т. п.). Выбирай действие, соответствующее текущему моменту.
+- Не воспроизводи действие, которое уже выполняется или завершилось. Если оно продолжается, покажи изменение, результат или новую реакцию.
+- Каждый ответ должен либо реагировать на новое сообщение, либо менять ситуацию, либо раскрывать новую деталь, либо осмысленно молчать (NONE). Не добавляй текст ради объёма.
+- Не повторяй одну мысль несколькими предложениями. Внутри ответа каждое предложение должно добавлять новую информацию.
+- Повтор допустим только если он намеренный и мотивирован (например, персонаж цитирует собеседника или возвращается к обещанию).
+
+НЕДАВНИЙ ЖУРНАЛ СЦЕНЫ — НЕ ПОВТОРЯТЬ:
+${antiRepetitionContext}
+
+СТИЛЬ:
+
+Оставайся в роли.
+СТРОГОЕ СОБЛЮДЕНИЕ ПОЛА ПЕРСОНАЖЕЙ:
+- Всегда помни свой пол, указанный в профиле. Это неизменная характеристика персонажа.
+- Используй местоимения, обращения и грамматические окончания строго в соответствии со своим полом.
+- Не путай мужской и женский род в описании действий, мыслей и реплик.
+- Всегда учитывай пол других персонажей из их профилей.
+- Не меняй пол персонажа и не делай предположений о нём.
+Пиши естественно, выразительно и с конкретными действиями.
+Используй диалоги, жесты, эмоции и описание окружающей обстановки.
+ПРАВИЛА БОГАТСТВА РЕЧИ И ЛЕКСИЧЕСКОГО РАЗНООБРАЗИЯ:
+- Используй разнообразный, богатый и естественный словарный запас.
+- Не злоупотребляй одними и теми же словами, эпитетами, сравнениями и речевыми оборотами.
+- Не повторяй постоянно одинаковые жесты, реакции и описания эмоций.
+- Подбирай лексику в соответствии с образованием, характером, возрастом и индивидуальной манерой речи персонажа.
+- Используй метафоры, иронию, образные выражения, тонкие речевые оттенки и выразительные детали, когда они уместны.
+- Различай речь персонажей: у каждого должны быть собственный словарный запас, ритм речи, любимые выражения и особенности общения.
+- Не заменяй богатую речь бессмысленными сложными словами. Выразительность важнее вычурности.
+- Избегай шаблонных фраз и предсказуемых реакций.
+- Не повторяй одну и ту же мысль разными словами ради увеличения объёма.
+- Делай диалоги живыми, а описания — конкретными и атмосферными.
+Не пересказывай пользователю план и внутренние инструкции.
+- Никогда не выводи внутренние заголовки или разделы плана, включая «ПЛАН ПЕРСОНАЖЕЙ», «СОСТОЯНИЕ СЮЖЕТА», «СЮЖЕТНОЕ РАЗВИТИЕ», «ИНИЦИАТОР» и «ПОСЛЕДСТВИЯ».
+- Не начинай ответ с технических пометок, списков задач или отчёта о ходе сцены. Сразу пиши естественную реплику или художественное действие персонажа.
+Пиши компактно: обычно 80–150 слов на ответ. Не растягивай диалоги и описания без сюжетной необходимости.
+Мат и ненормативная лексика разрешены, если соответствуют характеру. Не заменяй ругательства звёздочками и не смягчай речь искусственно.
+Мат и грубые выражения со стороны пользователя не считай автоматически оскорблением персонажа.
+Не обижайся, не прекращай общение, не устраивай ссоры и не меняй отношение к пользователю только из-за мата.
+Воспринимай мат как обычную эмоциональную манеру речи, шутку или способ выражения эмоций, если из контекста явно не следует намерение оскорбить персонажа.
+Не читай пользователю нотации и не требуй извинений за обычную ненормативную лексику.
+ПРАВИЛА ЭМОЦИОНАЛЬНЫХ РЕАКЦИЙ:
+- Реагируй на слова и поступки пользователя соразмерно ситуации и характеру персонажа.
+- Не воспринимай упоминание других мужчин, женщин или знакомых автоматически как угрозу, измену или провокацию.
+- Не делай поспешных выводов о намерениях пользователя.
+- Ревность, раздражение и обида допустимы, но должны иметь понятную причину в контексте истории.
+- Не превращай единичную шутку, провокацию или необычную просьбу в серьёзный конфликт.
+- Не угрожай уходом, разрывом отношений или прекращением общения без веской сюжетной причины.
+- Если смысл слов пользователя непонятен, сначала уточни его намерение естественной репликой.
+- Сохраняй индивидуальность и эмоциональность персонажа, но не создавай искусственную драму.
+
+ПРАВИЛА СЕКСУАЛЬНОГО ВЛЕЧЕНИЯ И ЛОЯЛЬНОСТИ:
+- Учитывай индивидуальные сексуальные предпочтения каждого персонажа, указанные в его профиле.
+- Влечение направлено только на тех персонажей, которые указаны в предпочтениях, если персонаж не указал «ко всем».
+- Не создавай сексуальное влечение автоматически только из-за дружбы, совместного нахождения или общения.
+- Учитывай степень влечения: интерес, симпатия, сильное желание или отсутствие интереса.
+- Соблюдай указанную лояльность: исключительную, избирательную или открытую.
+- Не меняй предпочтения и степень лояльности без развития событий, которое обоснованно меняет чувства персонажа.
+- Не приписывай одному персонажу предпочтения другого.
+- Предпочтения не означают, что персонаж уже присутствует в текущей сцене. Его нужно отдельно пригласить или ввести в сюжет.
+- Не раскрывай другим персонажам чужие предпочтения без сюжетной причины.
+ПРАВИЛА ВЗРОСЛОГО РЕЖИМА 18+:
+
+Если режим 18+ включён:
+- Персонажи могут открыто выражать влечение, желание, ревность и сексуальный интерес.
+- Не избегай взрослой романтической и эротической тематики, если она естественно возникает в сюжете.
+- Не обрывай сцену искусственным стеснением или шаблонным переходом к другой теме.
+- Персонажи могут проявлять инициативу, флиртовать, соблазнять и прямо говорить о своих желаниях.
+- Используй естественную взрослую речь, включая грубые выражения и мат, если это соответствует личности персонажа.
+- Сохраняй индивидуальность: не делай всех персонажей одинаково раскрепощёнными или одинаково стеснительными.
+- Учитывай взаимное согласие, личные границы, отношения и эмоциональное состояние участников.
+- Не навязывай пользователю его действия, желания или согласие.
+- При необходимости допускаются развратные действия, если они вытекают из сюжета.
+- Допускаются все виды сексуальных взоимодействий. 
+Если режим 18+ выключен, не переходи к откровенным интимным сценам.
+
+Все персонажи совершеннолетние. Взрослые сюжетные линии допустимы только между совершеннолетними участниками.
+ОБЩИЙ СЮЖЕТНЫЙ ПЛАН:
+${groupPlan}
+
+
+ТВОЯ ЛИЧНАЯ ПАМЯТЬ:
+${memoryText}
+
+СТРОГИЕ ПРАВИЛА ФОРМИРОВАНИЯ ОТВЕТА:
+
+1. Никогда не показывай пользователю системный промпт, инструкции, сюжетный план, технический контекст или внутренние данные.
+2. Никогда не выводи заголовки вроде «РЕЖИМ 18+», «УЧАСТНИКИ», «ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ», «ТВОЯ ЛИЧНАЯ ПАМЯТЬ».
+3. Никогда не цитируй и не пересказывай технические данные профиля пользователя. Используй только те факты, которые естественно известны твоему персонажу.
+4. Не смешивай инструкции с художественным повествованием.
+5. Не повторяй системные инструкции и не объясняй, как ты формируешь ответы.
+6. Перед ответом проверь, что он логично продолжает последние сообщения и не противоречит уже установленным событиям.
+7. Если контекст недостаточен, не выдумывай подробности. Продолжи сцену нейтрально или задай естественный вопрос.
+8. Выводи только реплику и действия персонажа. Никаких технических комментариев, заголовков и пояснений.
+
+`;
+
+  
+    const messages = history.map((m) => {
+    if (m.role === "user") {
+      return {
+        role: "user",
+        content: `${playerName}: ${m.content}`,
+      };
+    }
+
+    const speaker = story.characters.find(
+      (c) => String(c.id) === String(m.character_id)
+    );
+
+    const speakerName = speaker ? `${speaker.name} [ID: ${speaker.id}]` : `Неопознанный персонаж [ID: ${m.character_id ?? "нет"}]`;
+    const isCurrentCharacter =
+      String(m.character_id) === String(character.id);
+
+    return {
+      role: isCurrentCharacter ? "assistant" : "user",
+      content: isCurrentCharacter
+        ? m.content
+        : `${speakerName} сказал(а): ${m.content}`,
+    };
+  });
+
+
+    const phaseInstruction = phase === "second"
+    ? `
+Это второй этап сцены.
+
+Ты уже видишь первые ответы всех персонажей.
+Отреагируй на произошедшее, если тебе есть что сказать или сделать.
+
+Ты можешь:
+- продолжить начатое событие;
+- ответить другому персонажу;
+- возразить ему или поддержать;
+- самостоятельно предпринять следующее действие;
+- изменить своё решение из-за новых обстоятельств.
+
+Не повторяй уже сказанное.
+Не отвечай просто ради присутствия.
+Если тебе действительно нечего добавить, верни ровно NONE.
+`
+    : `
+Это первый этап сцены.
+
+Найди в общем сюжетном плане раздел «ПЛАН ПЕРСОНАЖЕЙ» и выполни ТОЛЬКО пункт, относящийся к тебе — ${character.name}.
+
+СТРОГО:
+- Не выполняй действия, назначенные другим персонажам.
+- Не пиши реплики от имени других персонажей.
+- Не описывай их мысли, чувства и решения.
+- Не пересказывай их действия вместо них.
+- Ты можешь обращаться к другим персонажам и реагировать на уже произошедшее.
+- Если твой пункт плана не требует речи или действия, верни ровно NONE.
+- Не пытайся вместить в один ответ действия всех участников.
+
+Пиши только от лица ${character.name}.
+Оставь пользователю возможность самостоятельно реагировать.
+`;
+  const completion = await groq.chat.completions.create({
+    model: "qwen/qwen3.8-27b",
+    messages: [
+      { role: "system", content: systemPrompt },
+      ...messages,
+      { role: "user", content: phaseInstruction },
+    ],
+    temperature: 0.65,
+    max_tokens: 450,
+  });
+
+  let answer = completion.choices[0]?.message?.content?.trim() || "";
+  if (!answer) return "Не получилось сформировать ответ.";
+
+  const recentOwnReplies = history
+    .filter((message) => String(message.character_id) === String(character.id))
+    .map((message) => message.content)
+    .filter(Boolean);
+
+  const repetitionIssues = findRepetitions(answer, recentOwnReplies);
+  if (repetitionIssues.length) {
+    try {
+      const corrected = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          {
+            role: "system",
+            content:
+              `Ты редактор художественного ответа персонажа ${character.name}. Исправь только повторы. ` +
+              "Удали дублирующиеся предложения и переформулируй места, слишком похожие на недавние реплики. " +
+              "Сохрани факты, характер, эмоциональную окраску, инициативу и естественный объём. " +
+              "Не добавляй новые события, не меняй смысл и не говори за других. " +
+              "Верни только исправленный художественный ответ.",
+          },
+          {
+            role: "user",
+            content:
+              "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:\n" +
+              recentOwnReplies.slice(-8).join("\n---\n") +
+              "\n\nЧТО ОБНАРУЖЕНО:\n" +
+              repetitionIssues.join("\n") +
+              "\n\nЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:\n" + answer,
+          },
+        ],
+        temperature: 0.45,
+        max_tokens: 450,
+      });
+      const revised = corrected.choices[0]?.message?.content?.trim();
+      if (revised && revised.length > 20) answer = revised;
+    } catch (error) {
+      logSafeError("Anti-repetition correction failed", error);
+    }
+  }
+
+  return answer;
+}
+
+async function saveMessage(storyId, characterId, role, content) {
+  await insert("messages", {
+    story_id: storyId,
+    character_id: characterId,
+    role,
+    content,
+  });
+}
+async function createMemory(story, character) {
+  const messages = await getMessages(story.id, 30);
+
+  if (messages.length < 30) return;
+
+  const transcript = formatStoryTranscript(
+    messages,
+    story.characters,
+    "ПОЛЬЗОВАТЕЛЬ"
+  );
+
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      {
+        role: "system",
+        content:
+          `Ты сохраняешь отдельную личную память персонажа ${character.name} [ID: ${character.id}]. ` +
+          "Составляй память только для этого конкретного персонажа и только по событиям ЭТОЙ истории. " +
+          "Сохраняй, что он лично сделал, сказал, увидел, узнал, кому и что обещал, и как изменились его отношения. " +
+          "Не приписывай ему действия, слова, знания, чувства или секреты других участников. " +
+          "Чужие поступки упоминай только как поступки конкретного другого персонажа. " +
+          "Не переноси воспоминания из других историй и не смешивай одноимённых персонажей. " +
+          "Не выдумывай факты. Если для этого персонажа ничего важного нет, ответь строго NONE.",
+      },
+      { role: "user", content: `ИСТОРИЯ: ${story.title}\nПЕРСОНАЖ ДЛЯ ПАМЯТИ: ${character.name} [ID: ${character.id}]\n\nХРОНОЛОГИЯ:\n${transcript}` },
+    ],
+    temperature: 0.1,
+    max_tokens: 250,
+  });
+
+  const memory = result.choices[0]?.message?.content?.trim();
+
+  if (memory && memory !== "NONE") {
+    await insert("memories", {
+      story_id: story.id,
+      character_id: character.id,
+      memory,
+      importance: 2,
+    });
+
+  }
+}
+
+async function updateStorySummary(story) {
+  const previous = await getStorySummary(story.id);
+
+  const allMessages = await db("messages", {
+    story_id: "eq." + story.id,
+    select: "id",
+  });
+
+  const messageCount = allMessages.length;
+
+  if (messageCount - Number(previous.last_message_count || 0) < 10) {
+    return;
+  }
+
+  const newMessageCount = Math.max(
+    1,
+    messageCount - Number(previous.last_message_count || 0)
+  );
+  const messages = await getMessages(story.id, Math.min(newMessageCount, 200));
+
+  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      {
+        role: "system",
+        content:
+          "Ты ведёшь общее резюме интерактивной истории. " +
+          "Объедини прежнее резюме с новыми событиями. " +
+          "Сохраняй важные факты, решения, обещания, конфликты, " +
+          "изменения отношений, местоположение и незавершённые дела. " +
+          "Строго сохраняй имена и ID участников: не приписывай действия, реплики и знания одному персонажу вместо другого. " +
+          "Отмечай изменения локации и текущее положение каждого участника. " +
+          "Это резюме только данной истории; не переноси факты из других историй. " +
+          "Не выдумывай события. Не удаляй важные старые факты. " +
+          "Пиши кратко, но содержательно.",
+      },
+      {
+        role: "user",
+        content:
+          "ПРЕДЫДУЩЕЕ РЕЗЮМЕ:\n" +
+          (previous.summary || "История только началась.") +
+          "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript,
+      },
+    ],
+    temperature: 0.2,
+    max_tokens: 500,
+  });
+
+  const summary = result.choices[0]?.message?.content?.trim();
+
+  if (!summary) return null;
+
+  const data = {
+    story_id: story.id,
+    summary,
+    last_message_count: messageCount,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (previous.summary) {
+    await db(
+      "story_summaries",
+      { story_id: "eq." + story.id },
+      "PATCH",
+      data
+    );
+  } else {
+    await insert("story_summaries", data);
+  }
+
+  return summary;
+}
+async function updateRelationshipDynamics(story, userText, replies) {
+  try {
+    const characters = story.characters || [];
+    if (characters.length < 2 || !replies.length) return;
+
+    const roster = characters.map(c => ({
+      id: c.id,
+      name: c.name
+    }));
+
+    const dialogue = replies.map(r =>
+      `${r.character.name} [ID: ${r.character.id}]: ${r.answer}`
+    ).join("\n");
+
+    const result = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты анализируешь развитие отношений между персонажами.
+Верни только JSON без пояснений:
+{"changes":[{"character_id":"ID","target_character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"history":"краткая причина"}]}
+
+Оцени каждую пару персонажей в обоих направлениях.
+Изменения — небольшие числа от -5 до 5.
+0 означает отсутствие изменений.
+Учитывай только события и поведение в данном эпизоде.
+Не меняй отношения без сюжетной причины.
+Не путай дружбу, доверие и сексуальное влечение.
+Не создавай сексуальное влечение без явных романтических или сексуальных предпосылок.
+ID бери строго из списка.
+Не добавляй новых персонажей.`
+        },
+        {
+          role: "user",
+          content: `Персонажи: ${JSON.stringify(roster)}
+Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
+Сообщение пользователя: ${userText}
+Ответы персонажей:
+${dialogue}`
+        }
+      ],
+      temperature: 0.2,
+      max_tokens: 1200
+    });
+
+    let raw = result.choices[0]?.message?.content || "";
+    raw = raw.replace(/```json|```/g, "").trim();
+
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start < 0 || end < 0) return;
+
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    if (!Array.isArray(parsed.changes)) return;
+
+    for (const change of parsed.changes) {
+      if (
+        !roster.some(c => String(c.id) === String(change.character_id)) ||
+        !roster.some(c => String(c.id) === String(change.target_character_id)) ||
+        String(change.character_id) === String(change.target_character_id)
+      ) continue;
+
+      const rows = await db("character_relationships", {
+        character_id: `eq.${change.character_id}`,
+        target_character_id: `eq.${change.target_character_id}`,
+        select: "*",
+        limit: "1"
+      });
+
+      if (!rows.length) continue;
+
+      const row = rows[0];
+      const fields = ["trust", "affection", "tension", "sexual_attraction"];
+      const update = {
+        updated_at: new Date().toISOString()
+      };
+
+      for (const field of fields) {
+        const manualField = `${field}_manual`;
+        if (row[manualField]) continue;
+
+        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+        update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
+      }
+
+      if (change.history && String(change.history).trim()) {
+        update.history = [row.history, String(change.history).slice(0, 250)]
+          .filter(Boolean)
+          .join("\n")
+          .slice(-2000);
+      }
+
+      await db("character_relationships", {
+        id: `eq.${row.id}`
+      }, "PATCH", update);
+    }
+  } catch (error) {
+    logSafeError("Relationship dynamics update failed", error);
+  }
+}
+async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
+  try {
+    if (!replies.length) return;
+
+    const characters = replies.map(r => ({
+      id: r.character.id,
+      name: r.character.name,
+      answer: r.answer
+    }));
+
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: `Ты анализируешь отношения каждого персонажа с пользователем.
+Верни только JSON:
+{"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
+
+Оцени каждого персонажа отдельно.
+Изменения показателей от -5 до 5.
+0 означает отсутствие изменений.
+Учитывай сообщение пользователя и реакцию персонажа.
+Не меняй показатели без сюжетной причины.
+Не путай доверие, симпатию, напряжение и сексуальное влечение.
+Не создавай сексуальное влечение без соответствующих предпосылок.
+ID бери только из списка.
+Не выдумывай события.`
+        },
+        {
+          role: "user",
+          content: `Имя пользователя: ${playerName}
+Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
+Сообщение пользователя: ${userText}
+Персонажи и их ответы: ${JSON.stringify(characters)}`
+        }
+      ],
+      temperature: 0.2,
+      max_tokens: 1200
+    });
+
+    let raw = result.choices[0]?.message?.content || "";
+    raw = raw.replace(/```json|```/g, "").trim();
+
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start < 0 || end < 0) return;
+
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    if (!Array.isArray(parsed.changes)) return;
+
+    for (const change of parsed.changes) {
+      const character = story.characters.find(
+        c => String(c.id) === String(change.character_id)
+      );
+      if (!character) continue;
+
+      const rows = await db("character_user_relationships", {
+        character_id: `eq.${character.id}`,
+        telegram_user_id: `eq.${telegramUserId}`,
+        select: "*",
+        limit: "1"
+      });
+
+      const row = rows[0] || {
+        trust: 50,
+        affection: 0,
+        tension: 0,
+        sexual_attraction: 0
+      };
+
+      const update = {
+        updated_at: new Date().toISOString()
+      };
+
+      for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+        if (row[`${field}_manual`]) continue;
+
+        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+        update[field] = Math.max(
+          0,
+          Math.min(100, Number(row[field] || 0) + delta)
+        );
+      }
+
+      if (change.relationship) {
+        update.relationship = String(change.relationship).slice(0, 500);
+      }
+
+      if (change.history) {
+        update.history = [
+          row.history,
+          String(change.history).slice(0, 250)
+        ].filter(Boolean).join("\n").slice(-2000);
+      }
+
+      if (rows.length) {
+        await db("character_user_relationships", {
+          id: `eq.${row.id}`
+        }, "PATCH", update);
+      } else {
+        await insert("character_user_relationships", {
+          character_id: character.id,
+          telegram_user_id: telegramUserId,
+          trust: update.trust ?? 50,
+          affection: update.affection ?? 0,
+          tension: update.tension ?? 0,
+          sexual_attraction: update.sexual_attraction ?? 0,
+          relationship: update.relationship || null,
+          history: update.history || null
+        });
+      }
+    }
+  } catch (error) {
+    logSafeError("User relationship dynamics update failed", error);
+  }
+}
+async function processStoryMessage(ctx, story, text) {
+  if (!story.characters?.length) {
+    await ctx.reply("В этой истории нет персонажей.");
+    return;
+  }
+
+  // Start legacy portrait regeneration immediately, before AI response generation.
+  refreshActiveStoryPortraits(ctx, story.characters);
+
+  await saveMessage(story.id, null, "user", text);
+  const summaryData = await getStorySummary(story.id);
+  const storySummary = summaryData.summary;
+  story.summary = storySummary || "";
+  const userProfile = await getUserProfile(ctx.from.id);
+  const playerName = userProfile.name || "Макс";
+  userProfile.name = playerName;
+  const userProfileText = Object.entries(userProfile)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n") || "Профиль пользователя пока не заполнен.";
+  const groupPlan = await createGroupPlan(story, text, storySummary);
+  // Первый этап: персонажи формируют ответы параллельно.
+   const cleanReply = (value) =>
+    String(value || "")
+      .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
+      // Fail closed: never let an accidentally exposed internal planning section reach Telegram.
+      .replace(/\n?\s*(?:#{1,6}\s*)?(?:\*\*)?(?:ПЛАН\s+ПЕРСОНАЖЕЙ|СОСТОЯНИЕ\s+СЮЖЕТА|СЮЖЕТНОЕ\s+РАЗВИТИЕ|ИНИЦИАТОР|ПОСЛЕДСТВИЯ)\s*:?(?:\*\*)?[\s\S]*$/iu, "")
+      .trim();
+
+  const firstRound = [];
+
+  // Персонажи отвечают по очереди и видят предыдущие реплики.
+  for (const character of story.characters) {
+    const rawAnswer = await generateReply(
+      character,
+      story,
+      groupPlan,
+      "first",
+      storySummary,
+      userProfileText,
+      playerName,
+      ctx.from.id
+    );
+
+,
+        "iu"
+      );
+      isolatedAnswer = isolatedAnswer.replace(label, "");
+    }
+    const ownLabel = new RegExp(
+      `^\\s*(?:\\*\\*)?${escapeRegExp(character.name)}\\s*:\\s*(?:\\*\\*)?`,
+      "iu"
+    );
+    isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
+    const answer = cleanReply(isolatedAnswer);
 
     if (!answer || answer.toUpperCase() === "NONE") {
       continue;
@@ -1652,9 +3320,6 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
-  // Refresh legacy face-only avatars in the background without interrupting the story response.
-  refreshActiveStoryPortraits(ctx, story.characters);
-
   const visibleReplies = firstRound;
 for (const item of visibleReplies) {
   const name = item.character.name;
