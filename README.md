@@ -23,9 +23,13 @@ Set these in Railway or your local environment. Never commit real values to Git.
 | `CLOUDFLARE_API_TOKEN` | Optional | Cloudflare Workers AI token. |
 | `ZAI_API_KEY` | Optional | Z.AI fallback provider. |
 | `SENSENOVA_API_KEY` | Optional | SenseNova fallback provider. |
+| `GEMINI_API_KEY` | Optional | Google Gemini API key; uses `gemini-2.5-flash` by default. |
+| `GEMINI_MODEL` | Optional | Overrides the Gemini model. |
+| `NVIDIA_API_KEY` | Optional | NVIDIA NIM API key for hosted endpoints. |
+| `NVIDIA_MODEL` | Optional | Overrides the NVIDIA model; default is `nvidia/nemotron-3.5-lightning-30b-a3b`. |
 | `AI_HORDE_API_KEY` | Required for character avatars | AI Horde image-generation API key. |
 
-The AI provider order is Groq, Cloudflare, Z.AI, then SenseNova. Configure only providers you intend to use. Provider quotas and model availability are controlled by those services.
+The AI provider order is Groq, Cloudflare, Z.AI, SenseNova, Gemini, then NVIDIA NIM. Configure only providers you intend to use. Provider quotas, model availability, and eligibility are controlled by those services. Gemini free-tier limits vary by model and account; on the free tier, Google may use submitted content to improve its products. NVIDIA hosted free endpoints are intended for prototyping, development, and testing, not production use. Check the provider terms before enabling them for real users.
 
 ## Access control
 
@@ -79,7 +83,7 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 
 ## Current limitations
 
-- Story turns and phone operations use Supabase-backed per-chat locks, so separate Railway replicas coordinate rather than relying only on process-local queues. Lock acquisition waits up to two minutes; leases are renewed while work is running and expire automatically after a process crash.
+- Story turns and phone operations use Supabase-backed per-chat locks, so separate Railway replicas coordinate rather than relying only on process-local queues. Lock acquisition waits up to four minutes; leases are renewed while work is running and expire automatically after a process crash.
 - The current Telegram integration uses long polling. Run only one active Railway replica per bot token; Telegram long polling does not support multiple concurrent pollers. The database lock protects state during restarts/failover and is ready for a future webhook-based multi-replica deployment.
 - The selected active story is persisted in Supabase and refreshed across replicas. In-progress multi-step setup flows (for example, creating a character or story) are still held in process memory and restart from the beginning if the service restarts.
 - Active and ringing phone calls are restored from Supabase after a process restart. Abandoned ringing calls expire after two minutes; active calls older than 24 hours are closed during recovery.

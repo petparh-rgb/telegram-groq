@@ -102,6 +102,100 @@ const ZAI_API_KEY = process.env.ZAI_API_KEY;
 const ZAI_MODEL = "glm-4.7-flash";
 const SENSENOVA_API_KEY = process.env.SENSENOVA_API_KEY;
 const SENSENOVA_MODEL = "sensenova-6.8-flash-lite";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+let geminiCooldownUntil = 0;
+
+const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
+const NVIDIA_MODEL = process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
+let nvidiaCooldownUntil = 0;
+
+async function requestOpenAICompatibleProvider({ provider, url, apiKey, model, params }) {
+  const response = await fetch(url, {
+    method: "POST",
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: params.messages,
+      temperature: params.temperature ?? 0.7,
+      max_tokens: params.max_tokens,
+    }),
+  });
+  const responseText = await response.text();
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    throw makeProviderHttpError(provider, response, responseText || "Invalid JSON response");
+  }
+  if (!response.ok || data.error) {
+    throw makeProviderHttpError(provider, response, JSON.stringify(data.error || data));
+  }
+  const content = data.choices?.[0]?.message?.content;
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error(`${provider} returned an empty response`);
+  }
+  return data;
+}
+
+async function requestGemini(params) {
+  const systemText = params.messages
+    .filter((message) => message.role === "system")
+    .map((message) => message.content)
+    .filter((content) => typeof content === "string" && content.trim())
+    .join("\n\n");
+  const contents = params.messages
+    .filter((message) => message.role !== "system")
+    .map((message) => ({
+      role: message.role === "assistant" ? "model" : "user",
+      parts: [{ text: String(message.content ?? "") }],
+    }));
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        "x-goog-api-key": GEMINI_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+        contents,
+        generationConfig: {
+          temperature: params.temperature ?? 0.7,
+          maxOutputTokens: params.max_tokens,
+        },
+      }),
+    }
+  );
+  const responseText = await response.text();
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    throw makeProviderHttpError("Gemini", response, responseText || "Invalid JSON response");
+  }
+  if (!response.ok || data.error) {
+    throw makeProviderHttpError("Gemini", response, JSON.stringify(data.error || data));
+  }
+  const content = data.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text || "")
+    .join("");
+  if (typeof content !== "string" || !content.trim()) {
+    throw new Error("Gemini returned an empty response");
+  }
+  return {
+    choices: [{ message: { content }, finish_reason: data.candidates?.[0]?.finishReason }],
+    usage: data.usageMetadata,
+    model: GEMINI_MODEL,
+  };
+}
+
 const groq = {
   chat: {
     completions: {
@@ -110,6 +204,8 @@ const groq = {
         let cloudflareError = null;
         let zaiError = null;
         let sensenovaError = null;
+        let geminiError = null;
+        let nvidiaError = null;
         // Первый провайдер: Groq
         if (groqClient && Date.now() < groqCooldownUntil) {
           groqError = new Error("Groq rate-limit cooldown is active");
@@ -353,7 +449,64 @@ const groq = {
             logSafeError("SenseNova failed", error);
           }
         }
-                const providerState = (error) => {
+        
+        // Fifth provider: Google Gemini (free-tier model, subject to Google quotas).
+        if (GEMINI_API_KEY && Date.now() < geminiCooldownUntil) {
+          geminiError = new Error("Gemini rate-limit cooldown is active");
+          geminiError.retryAfterMs = geminiCooldownUntil - Date.now();
+          console.log("Gemini skipped during rate-limit cooldown", {
+            retryAfterMs: geminiError.retryAfterMs,
+          });
+        } else if (GEMINI_API_KEY) {
+          try {
+            console.log("Switching to Gemini...");
+            const result = await requestGemini(params);
+            geminiCooldownUntil = 0;
+            console.log("Gemini response received");
+            return result;
+          } catch (error) {
+            geminiError = error;
+            if (Number(error?.status) === 429) {
+              const cooldownMs = parseRetryAfterMs(error?.headers);
+              geminiCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+            }
+            logSafeError("Gemini failed", error);
+          }
+        }
+
+        // Sixth provider: NVIDIA hosted NIM endpoint (free endpoint access is for development/testing).
+        if (NVIDIA_API_KEY && Date.now() < nvidiaCooldownUntil) {
+          nvidiaError = new Error("NVIDIA NIM rate-limit cooldown is active");
+          nvidiaError.retryAfterMs = nvidiaCooldownUntil - Date.now();
+          console.log("NVIDIA NIM skipped during rate-limit cooldown", {
+            retryAfterMs: nvidiaError.retryAfterMs,
+          });
+        } else if (NVIDIA_API_KEY) {
+          try {
+            console.log("Switching to NVIDIA NIM...");
+            const result = await requestOpenAICompatibleProvider({
+              provider: "NVIDIA NIM",
+              url: "https://integrate.api.nvidia.com/v1/chat/completions",
+              apiKey: NVIDIA_API_KEY,
+              model: NVIDIA_MODEL,
+              params,
+            });
+            nvidiaCooldownUntil = 0;
+            console.log("NVIDIA NIM response received");
+            return result;
+          } catch (error) {
+            nvidiaError = error;
+            if (Number(error?.status) === 429) {
+              const cooldownMs = parseRetryAfterMs(error?.headers);
+              nvidiaCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+            }
+            logSafeError("NVIDIA NIM failed", error);
+          }
+        }
+
+        const providerState = (error) => {
           if (!error) return "not configured";
           if (error.message?.includes("cooldown")) return "rate-limit cooldown";
           return "failed";
@@ -363,7 +516,9 @@ const groq = {
           `Groq: ${providerState(groqError)}; ` +
           `Cloudflare: ${providerState(cloudflareError)}; ` +
           `Z.AI: ${providerState(zaiError)}; ` +
-          `SenseNova: ${providerState(sensenovaError)}.`
+          `SenseNova: ${providerState(sensenovaError)}; ` +
+          `Gemini: ${providerState(geminiError)}; ` +
+          `NVIDIA NIM: ${providerState(nvidiaError)}.`
         );
       },
     },
@@ -402,7 +557,9 @@ if (
   (!GROQ_API_KEY &&
     (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) &&
     !ZAI_API_KEY &&
-    !SENSENOVA_API_KEY) ||
+    !SENSENOVA_API_KEY &&
+    !GEMINI_API_KEY &&
+    !NVIDIA_API_KEY) ||
   !process.env.TELEGRAM_BOT_TOKEN
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
