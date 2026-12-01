@@ -71,7 +71,7 @@ test("detects identical short replies that contain no long sentence", () => {
 
 test("detects near-identical full replies across multiple sentences", () => {
   const previous = "Я подхожу к окну и смотрю на улицу. Мне хочется понять, что там происходит.";
-  const current = "Я подхожу к окну и смотрю на улицу. Мне хочется понять, что там происходит.";
+  const current = "Я подхожу к окну, смотрю на улицу и хочу понять, что там происходит.";
   assert.ok(findRepetitions(current, [previous]).length > 0);
 });
 
