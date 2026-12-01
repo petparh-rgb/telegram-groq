@@ -1671,31 +1671,34 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
   const previous = storyQueues.get(chatId) || Promise.resolve();
   const current = previous.catch(() => {}).then(() =>
     withChatLock(chatId, async () => {
-      let active = activeStories.get(chatId);
+      const localActive = activeStories.get(chatId);
       const storedStoryId = await getStoredActiveStoryId(chatId);
 
-      if (!storedStoryId && active && String(active.id) === String(story.id)) {
+      if (!storedStoryId) {
+        if (!localActive || String(localActive.id) !== String(story.id)) {
+          await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+          return;
+        }
         await setStoredActiveStory(chatId, story.id);
       } else if (String(storedStoryId) !== String(story.id)) {
-        if (storedStoryId) {
-          const latestActive = await loadStoryForChat(chatId, storedStoryId);
-          if (latestActive) activeStories.set(chatId, latestActive);
-        } else {
-          activeStories.delete(chatId);
-        }
+        const latestActive = await loadStoryForChat(chatId, storedStoryId);
+        if (latestActive) activeStories.set(chatId, latestActive);
+        else activeStories.delete(chatId);
         await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
         return;
-      } else if (!active || String(active.id) !== String(story.id)) {
-        active = await loadStoryForChat(chatId, story.id);
-        if (active) activeStories.set(chatId, active);
       }
 
-      if (!active || String(active.id) !== String(story.id)) {
-        await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+      const active = await loadStoryForChat(chatId, story.id);
+      if (!active) {
+        activeStories.delete(chatId);
+        await clearStoredActiveStory(chatId);
+        await ctx.reply("История больше недоступна. Открой её заново через /stories.");
         return;
       }
-      if (beforeProcess && !(await beforeProcess())) return;
-      await processStoryMessage(ctx, story, text);
+      activeStories.set(chatId, active);
+
+      if (beforeProcess && !(await beforeProcess(active))) return;
+      await processStoryMessage(ctx, active, text);
     })
   );
 
@@ -2761,8 +2764,8 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
   return { status: "added", name: character.name };
 }
-    await replyInStory(ctx, story, text, async () => {
-      const inviteResult = await inviteCharacterToStory(story, text);
+    await replyInStory(ctx, story, text, async (currentStory) => {
+      const inviteResult = await inviteCharacterToStory(currentStory, text);
       if (inviteResult?.status === "added") {
         await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
       } else if (inviteResult?.status === "not_found") {
