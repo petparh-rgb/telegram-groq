@@ -95,3 +95,28 @@ export function buildAntiRepetitionContext(messages, characters = [], currentCha
     return `${label}${own}: ${String(message.content || "").slice(0, 700)}`;
   }).join("\n");
 }
+
+
+export function formatSceneContinuityContext({
+  story = {},
+  characters = [],
+  previousState = "",
+  transcript = "",
+  latestEvent = "",
+} = {}) {
+  const roster = characters.map((character) =>
+    `- ${character.name || "Без имени"} [ID: ${character.id ?? "неизвестен"}]`
+  ).join("\n") || "Список персонажей недоступен.";
+
+  return [
+    "ИСТОРИЯ: " + (story.title || "Без названия"),
+    "НАЧАЛЬНАЯ СЦЕНА (только исходная точка): " + (story.scene || "Не указана"),
+    "СПИСОК УЧАСТНИКОВ И ИХ ID:\n" + roster,
+    "ПРЕДЫДУЩИЙ СНИМОК (может быть устаревшим):\n" + (previousState || "Нет."),
+    "ХРОНОЛОГИЯ ПОСЛЕДНИХ СОБЫТИЙ ОТ СТАРЫХ К НОВЫМ:\n" + (transcript || "Сообщений пока нет."),
+    latestEvent
+      ? "ПОСЛЕДНЯЯ СОХРАНЁННАЯ РЕПЛИКА (она также присутствует в хронологии; использовать как контрольную точку):\n" + latestEvent
+      : "",
+    "ЗАДАЧА: пересобери состояние после учёта всей хронологии. Не копируй устаревшие факты из снимка, если поздние сообщения их изменили.",
+  ].filter(Boolean).join("\n\n");
+}
