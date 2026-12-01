@@ -1725,6 +1725,16 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
+  if (firstRound.length === 0) {
+    console.warn("Story generation produced no visible character replies", {
+      storyId: story.id,
+      characterCount: story.characters.length,
+    });
+    await ctx.reply(
+      "В этот раз персонажи не сформировали текстовый ответ. Кнопки действий доступны, но сама сцена не была продолжена. Отправь последнее сообщение ещё раз."
+    );
+  }
+
   const visibleReplies = firstRound;
 for (const item of visibleReplies) {
   const name = item.character.name;
