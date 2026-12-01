@@ -141,3 +141,28 @@ export function formatSceneContinuityContext({
     "ЗАДАЧА: пересобери состояние после учёта всей хронологии. Не копируй устаревшие факты из снимка, если поздние сообщения их изменили.",
   ].filter(Boolean).join("\n\n");
 }
+
+
+const SILENCE_META_PATTERNS = [
+  /не\s+стану\s+повторять/i,
+  /не\s+буду\s+повторять/i,
+  /не\s+хочу\s+повторяться/i,
+  /не\s+стану\s+вмешиваться/i,
+  /не\s+буду\s+вмешиваться/i,
+  /пока\s+(?:внимательно\s+)?(?:наблюдаю|слежу\s+за\s+происходящим)/i,
+  /жду\s+(?:подходящего|удобного)\s+момента/i,
+  /остаюсь\s+в\s+стороне/i,
+  /пока\s+(?:просто\s+)?молчу/i,
+  /мне\s+нечего\s+(?:добавить|сказать)/i,
+  /пока\s+не\s+буду\s+(?:говорить|вмешиваться)/i,
+];
+
+/**
+ * Detects generated narration whose only purpose is to explain why a character
+ * is staying silent. Such meta-commentary is not an in-world contribution.
+ */
+export function isSilenceMetaComment(value) {
+  const text = String(value || "").trim();
+  if (!text || text.split(/\\s+/).length > 65) return false;
+  return SILENCE_META_PATTERNS.some((pattern) => pattern.test(text));
+}
