@@ -9,6 +9,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   withChatLock,
+  onCallCompleted,
 }) {
   const activeCalls = new Map();
   const ringingCalls = new Map();
@@ -58,6 +59,15 @@ export function createPhoneSystem({
       status: status === "ringing" ? "missed" : "completed",
       ended_at: new Date().toISOString(),
     });
+    if (typeof onCallCompleted === "function" && status === "active") {
+      const transcript = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      });
+      await onCallCompleted({ chatId, call, transcript, status: "completed" });
+    }
     calls.delete(chatId);
   }
 
@@ -345,6 +355,14 @@ const characters = uniqueCharacters;
       status: "declined",
       ended_at: new Date().toISOString(),
     });
+    if (typeof onCallCompleted === "function") {
+      await onCallCompleted({
+        chatId: ctx.chat.id,
+        call,
+        transcript: [],
+        status: "declined",
+      });
+    }
 
     ringingCalls.delete(ctx.chat.id);
 
@@ -472,6 +490,20 @@ const characters = uniqueCharacters;
       status: "completed",
       ended_at: new Date().toISOString(),
     });
+    if (typeof onCallCompleted === "function") {
+      const transcript = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      });
+      await onCallCompleted({
+        chatId: ctx.chat.id,
+        call,
+        transcript,
+        status: "completed",
+      });
+    }
 
     activeCalls.delete(ctx.chat.id);
 
@@ -504,7 +536,15 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => hangupNow(ctx));
   }
 
+  async function isCallActive(chatId) {
+    if (activeCalls.has(chatId)) return true;
+    const restored = await restoreCall(chatId, "active");
+    if (restored) activeCalls.set(chatId, restored);
+    return Boolean(restored);
+  }
+
   return {
+    isCallActive,
     sendPhoneMenu,
     startCall,
     initiateIncomingCall,
