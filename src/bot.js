@@ -280,7 +280,7 @@ const avatarJobs = new Set();
 function refreshActiveStoryPortraits(ctx, characters) {
   for (const character of characters || []) {
     const characterId = String(character.id);
-    if (character.portrait_url?.includes("-fullbody-v4.png") || avatarJobs.has(characterId)) {
+    if (character.portrait_url?.includes("-fullbody-v5.png") || avatarJobs.has(characterId)) {
       continue;
     }
 
@@ -293,8 +293,13 @@ function refreshActiveStoryPortraits(ctx, characters) {
           caption: `Обновлённый полноразмерный аватар: ${character.name}`,
         });
       })
-      .catch((error) => {
+      .catch(async (error) => {
         logSafeError("Active story portrait refresh failed", error);
+        try {
+          await ctx.reply(`Не удалось обновить аватар персонажа ${character.name}. Попробую снова при следующем ходе истории.`);
+        } catch (replyError) {
+          logSafeError("Avatar refresh error notification failed", replyError);
+        }
       })
       .finally(() => avatarJobs.delete(characterId));
   }
@@ -1594,7 +1599,10 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
-    await saveMessage(story.id, null, "user", text);
+  // Start portrait regeneration before generating the next story replies.
+  refreshActiveStoryPortraits(ctx, story.characters);
+
+  await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -1628,7 +1636,32 @@ async function processStoryMessage(ctx, story, text) {
       ctx.from.id
     );
 
-    const answer = cleanReply(rawAnswer);
+    const escapeRegExp = (value) =>
+      Array.from(String(value), (char) =>
+        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
+      ).join("");
+    let isolatedAnswer = String(rawAnswer || "");
+    const foreignSpeakers = [
+      playerName,
+      ...story.characters
+        .filter((other) => String(other.id) !== String(character.id))
+        .map((other) => other.name),
+    ].filter(Boolean);
+    for (const speakerName of foreignSpeakers) {
+      const label = new RegExp(
+        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\\s*:\\s*(?:\\*\\*)?[\\s\\S]*$",
+        "iu"
+      );
+      isolatedAnswer = isolatedAnswer.replace(label, "");
+    }
+    const ownLabel = new RegExp(
+      "^\\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
+      "\\s*:\\s*(?:\\*\\*)?",
+      "iu"
+    );
+    isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
+    const answer = cleanReply(isolatedAnswer);
 
     if (!answer || answer.toUpperCase() === "NONE") {
       continue;
@@ -1652,9 +1685,6 @@ await updateCharacterRelationsWithMax(
   ctx.from.id,
   playerName
 );
-  // Refresh legacy face-only avatars in the background without interrupting the story response.
-  refreshActiveStoryPortraits(ctx, story.characters);
-
   const visibleReplies = firstRound;
 for (const item of visibleReplies) {
   const name = item.character.name;
