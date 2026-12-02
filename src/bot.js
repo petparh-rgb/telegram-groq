@@ -779,6 +779,7 @@ const withTelegramPollingLock = createChatLock({
   db,
   leaseSeconds: 180,
   heartbeatMs: 45_000,
+  retryDelayMs: 30_000,
   acquireTimeoutMs: 24 * 60 * 60 * 1000,
 });
 let worldLife = null;
