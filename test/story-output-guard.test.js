@@ -51,7 +51,7 @@ test("rejects unexpected English fragments in Russian story output", async () =>
 test("rejects actions invented for the player", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   assert.deepEqual(
-    getStoryOutputViolation("София улыбнулась, как он обнимает её.", {
+    getStoryOutputViolation("София улыбнулась, когда Макс обнял её.", {
       playerName: "Макс",
       scene: "София и Макс находятся вдвоём в кафе."
     }),
