@@ -15,7 +15,7 @@ const LEVELS = Object.freeze({
   },
   strong: {
     label: "жёсткий",
-    words: [...dictionary.categories.strong, ...dictionary.categories.emotional_phrases],
+    words: [...dictionary.categories.strong, ...dictionary.categories.extreme, ...dictionary.categories.emotional_phrases],
   },
 });
 
