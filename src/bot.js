@@ -3494,6 +3494,7 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+       "/relationships — настройки отношений Макса и Софии\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
