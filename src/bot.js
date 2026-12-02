@@ -11,6 +11,7 @@ import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
+import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
 function safeErrorMessage(error) {
