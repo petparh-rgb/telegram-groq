@@ -3249,7 +3249,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
       },
     ],
     temperature: 0,
-    max_tokens: 120,
+    max_tokens: 256,
   });
   assertCompletionNotFiltered(result, "groupSceneVerification");
   const verdict = (result.choices[0]?.message?.content?.trim().toUpperCase() || "").replace(/[.!]+$/, "");
