@@ -143,7 +143,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   });
 }
 
-export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scene = "", userInstruction = "") {
+export function getPlayerAgencyViolationRules(answer, playerName = "Макс", scene = "", userInstruction = "") {
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
@@ -175,7 +175,19 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   ).test(text);
   const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
-  return (namedPlayerAction || playerSpeechAttribution || namedPlayerParticiple || namedPlayerDialogue || unsupportedPlayerRelationship || unsupportedPlayerState) && !authored;
+  if (authored) return [];
+  return [
+    namedPlayerAction && "named_player_action",
+    playerSpeechAttribution && "player_speech_attribution",
+    namedPlayerParticiple && "named_player_participle",
+    namedPlayerDialogue && "named_player_dialogue",
+    unsupportedPlayerRelationship && "unsupported_player_relationship",
+    unsupportedPlayerState && "unsupported_player_state",
+  ].filter(Boolean);
+}
+
+export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scene = "", userInstruction = "") {
+  return getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction).length > 0;
 }
 
 export function getStoryOutputViolation(answer, {
@@ -189,6 +201,7 @@ export function getStoryOutputViolation(answer, {
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };
-  if (hasUnsupportedPlayerAction(answer, playerName, scene, userInstruction)) return { type: "player_agency" };
+  const playerAgencyRules = getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction);
+  if (playerAgencyRules.length) return { type: "player_agency", rules: playerAgencyRules };
   return null;
 }
