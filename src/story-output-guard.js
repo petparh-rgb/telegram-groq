@@ -93,22 +93,54 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   const instruction = normalizeSceneText(userInstruction);
   const normalizedName = normalizeSceneText(playerName);
   if (!text || !normalizedName) return false;
+
   const name = escapeRegExp(normalizedName);
-  const sentences = text.split(/(?<=[.!?])\s+|\n+/u);
-  const instructionSentences = instruction.split(/(?<=[.!?])\s+|\n+/u);
-  const statePattern = new RegExp(PLAYER_STATE_TERMS, "u");
-  const possessiveStatePattern = /(?:его|ему|ним|него)\s+(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|обида|интерес)/u;
-  const directPattern = new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])[^.!?]{0,65}?" + PLAYER_STATE_TERMS, "u");
+  const sentences = text.split(/(?<=[.!?])\\s+|\\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
+
+  // Only treat a state as the player's when the player is the grammatical
+  // subject of that state. Do not scan the rest of a sentence: it may describe
+  // another character's feelings after mentioning Max.
+  const subjectStatePattern = new RegExp(
+    "(?:^|[^а-я])" + name
+      + "(?:\\s*,?\\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
+      + "\\s+(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?"
+      + PLAYER_STATE_TERMS,
+    "u"
+  );
+
+  // Possessive references are ambiguous in multi-character scenes. Attribute
+  // them to Max only when his name is immediately tied to the possessive phrase.
+  const possessivePlayerStatePattern = new RegExp(
+    "(?:^|[^а-я])" + name + "(?:а|у|ом|е)?[^.!?]{0,22}"
+      + "(?:его|ему|ним|него)\\s+"
+      + "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)",
+    "u"
+  );
+
+  // Explicit genitive constructions are unambiguous ("ревность Макса",
+  // "Макса охватила ревность") and remain blocked.
+  const genitiveStatePattern = new RegExp(
+    "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)\\s+(?:макса|"
+      + name + "(?:а|у|ом|е)?)"
+      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\\s+(?:охватил|охватила|переполнял|переполняла|испытывал|испытывала)\\s+"
+      + "(?:ревность|обида|злость|страх|радость|волнение|раздражение)",
+    "u"
+  );
+
   const authoredState = instructionSentences.some((sentence) =>
-    directPattern.test(sentence) || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
+    subjectStatePattern.test(sentence)
+      || possessivePlayerStatePattern.test(sentence)
+      || genitiveStatePattern.test(sentence)
   );
   if (authoredState) return false;
+
   return sentences.some((sentence) => {
     // A direct question asks the player instead of deciding their state.
-    if (/\?\s*$/u.test(sentence)) return false;
-    return directPattern.test(sentence)
-      || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
-      || (sentence.includes(normalizedName) && /(?:чувствуя|замечая|видя|понимая|зная)\s+(?:его|ему|ним|него)\\s+(?:ревность|обиду|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение)/u.test(sentence));
+    if (/\\?\\s*$/u.test(sentence)) return false;
+    return subjectStatePattern.test(sentence)
+      || possessivePlayerStatePattern.test(sentence)
+      || genitiveStatePattern.test(sentence);
   });
 }
 
@@ -116,7 +148,9 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
-    "(?:^|[^а-я])" + name + "(?:\\s*[:,—-]\\s*|\\s+)[^.!?]{0,55}?" + PLAYER_ACTION_VERBS,
+    "(?:^|[^а-я])" + name
+      + "(?:\\s+(?:сам|сама|тихо|медленно|быстро|сразу|вдруг|осторожно|неожиданно)){0,3}"
+      + "\\s+" + PLAYER_ACTION_VERBS,
     "u"
   ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
