@@ -59,14 +59,21 @@ export function createPhoneSystem({
       status: status === "ringing" ? "missed" : "completed",
       ended_at: new Date().toISOString(),
     });
-    if (typeof onCallCompleted === "function" && status === "active") {
-      const transcript = await db("call_messages", {
-        call_id: `eq.${call.id}`,
-        select: "speaker_type,character_id,content,created_at",
-        order: "created_at.asc",
-        limit: "100",
+    if (typeof onCallCompleted === "function") {
+      const transcript = status === "active"
+        ? await db("call_messages", {
+            call_id: `eq.${call.id}`,
+            select: "speaker_type,character_id,content,created_at",
+            order: "created_at.asc",
+            limit: "100",
+          })
+        : [];
+      await onCallCompleted({
+        chatId,
+        call,
+        transcript,
+        status: status === "ringing" ? "missed" : "completed",
       });
-      await onCallCompleted({ chatId, call, transcript, status: "completed" });
     }
     calls.delete(chatId);
   }
@@ -75,7 +82,7 @@ export function createPhoneSystem({
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type,started_at",
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context",
       order: "started_at.desc",
       limit: "1",
     };
@@ -112,6 +119,7 @@ export function createPhoneSystem({
       startedAt: row.started_at,
       character,
       callType: row.call_type,
+      callContext: row.context || "",
       story: row.story_id && getStory
         ? await getStory(row.story_id, chatId)
         : await getActiveStory(chatId),
@@ -223,7 +231,7 @@ const characters = uniqueCharacters;
 });
   }
 
-  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null) {
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
     const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
     if (!(await storyIsCurrent())) return false;
     await expireLocalCall(chatId, "active");
@@ -254,6 +262,7 @@ const characters = uniqueCharacters;
       receiver_id: null,
       chat_id: chatId,
       call_type: "incoming",
+      context: String(callContext || "").slice(0, 500),
       status: "ringing",
     });
 
@@ -275,6 +284,7 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "incoming",
+      callContext: String(callContext || "").slice(0, 500),
       story,
     });
 
@@ -328,7 +338,8 @@ const characters = uniqueCharacters;
     const greeting = await generateCharacterReplySafely(
       call.character,
       call.story,
-      []
+      [],
+      call.callContext || ""
     );
 
     await saveCallMessage(call.id, call.character, greeting);
@@ -388,7 +399,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript) {
+  async function generateCharacterReply(character, story, transcript, callContext = "") {
     const history = transcript.map((m) => ({
       role: m.speaker_type === "user" ? "user" : "assistant",
       content: m.speaker_type === "user"
@@ -410,6 +421,7 @@ const characters = uniqueCharacters;
             "Ты разговариваешь с пользователем по телефону и физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
             "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
+            (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             "Отвечай только репликой персонажа, естественно и в его манере.",
         },
@@ -429,9 +441,9 @@ const characters = uniqueCharacters;
       || "Алло? Я тебя слушаю.";
   }
 
-  async function generateCharacterReplySafely(character, story, transcript) {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "") {
     try {
-      return await generateCharacterReply(character, story, transcript);
+      return await generateCharacterReply(character, story, transcript, callContext);
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
@@ -523,8 +535,8 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
   }
 
-  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null) {
-    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent));
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext));
   }
 
   async function acceptIncomingCall(ctx, callId) {

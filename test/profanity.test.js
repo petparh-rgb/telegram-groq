@@ -29,7 +29,7 @@ test("expressive level includes stronger vocabulary", () => {
   const prompt = buildProfanityContext({ personality: "спокойная" }, true, "expressive");
   assert.match(prompt, /уровень ненормативной лексики: выраженный/);
   assert.match(prompt, /пиздец/);
-  assert.match(prompt, /индивидуальную манеру речи/);
+  assert.match(prompt, /Индивидуальный стиль персонажа/);
 });
 
 test("strong level includes strong and emotional phrases", () => {

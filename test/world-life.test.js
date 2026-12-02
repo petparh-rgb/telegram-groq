@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeWorldSimulation } from "../src/world-life.js";
+
+const characters = [
+  { id: "sofia", name: "София" },
+  { id: "anna", name: "Анна" },
+];
+
+test("world simulation keeps only events and knowledge belonging to story characters", () => {
+  const result = normalizeWorldSimulation({
+    world_summary: "София встретилась с Анной.",
+    per_character: {
+      sofia: { current_activity: "В кафе", current_mood: "Воодушевлена", private_notes: "Секрет" },
+      stranger: { current_activity: "Неизвестно" },
+    },
+    events: [{
+      hours_ago: 2,
+      description: "София и Анна встретились в кафе.",
+      participant_ids: ["sofia", "anna", "unknown"],
+      known_by: ["sofia", "unknown"],
+      importance: 3,
+    }],
+    incoming_call: { character_id: "sofia", reason: "Хочет рассказать о встрече." },
+  }, characters, 6);
+
+  assert.equal(result.world_summary, "София встретилась с Анной.");
+  assert.deepEqual(result.events[0].participant_ids, ["sofia", "anna"]);
+  assert.deepEqual(result.events[0].known_by, ["sofia"]);
+  assert.equal(result.per_character.sofia.current_activity, "В кафе");
+  assert.equal(result.per_character.stranger, undefined);
+  assert.equal(result.incoming_call.character_id, "sofia");
+});
+
+test("world simulation clamps elapsed time, importance and relationship deltas", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      hours_ago: 100,
+      description: "Событие",
+      participant_ids: ["anna"],
+      known_by: ["anna"],
+      importance: 99,
+    }],
+    relationship_changes: [{
+      character_id: "anna",
+      target_character_id: "sofia",
+      trust: 40,
+      affection: -40,
+      tension: 2,
+      sexual_attraction: 0,
+    }],
+    incoming_call: { character_id: "not-a-character", reason: "bad id" },
+  }, characters, 8);
+
+  assert.equal(result.events[0].hours_ago, 8);
+  assert.equal(result.events[0].importance, 5);
+  assert.equal(result.relationship_changes[0].trust, 5);
+  assert.equal(result.relationship_changes[0].affection, -5);
+  assert.equal(result.incoming_call.character_id, null);
+});
+
+test("empty or invalid simulation is rejected", () => {
+  assert.equal(normalizeWorldSimulation(null, characters, 6), null);
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "Событие без участников",
+      participant_ids: ["unknown"],
+      known_by: [],
+    }],
+  }, characters, 6);
+  assert.deepEqual(result.events, []);
+});

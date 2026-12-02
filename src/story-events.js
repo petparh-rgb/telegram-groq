@@ -1,4 +1,4 @@
-export function formatPhoneCallStoryEvent({ characterName, callType, status = "completed" }) {
+export function formatPhoneCallStoryEvent({ characterName, callType, status = "completed", reason = "" }) {
   const direction = callType === "incoming"
     ? "Персонаж позвонил пользователю"
     : "Пользователь позвонил персонажу";
@@ -11,6 +11,7 @@ export function formatPhoneCallStoryEvent({ characterName, callType, status = "c
     "СЮЖЕТНОЕ СОБЫТИЕ — ТЕЛЕФОННЫЙ ЗВОНОК",
     `${direction}: ${characterName}.`,
     outcome,
+    reason ? `Повод звонка: ${String(reason).slice(0, 500)}` : "",
     "Сам факт звонка является частью хронологии истории.",
     "Содержание разговора известно только пользователю и этому персонажу. Остальные участники не знают сказанного, если не слышали разговор или им о нём не рассказали.",
     "Учитывай последствия звонка и договорённости в дальнейшем. Не делай вид, что звонка не было."

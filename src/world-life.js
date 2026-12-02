@@ -1,0 +1,426 @@
+const SIMULATION_INTERVAL_MS = 15 * 60_000;
+const MIN_SIMULATION_GAP_MS = 6 * 60 * 60_000;
+const MAX_SIMULATED_GAP_HOURS = 72;
+const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
+
+function parseJsonObject(value) {
+  const raw = String(value || "").replace(/```json|\`\`\`/gi, "").trim();
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function clampText(value, max = 700) {
+  return String(value || "").trim().slice(0, max);
+}
+
+export function normalizeWorldSimulation(result, characters, elapsedHours) {
+  if (!result || typeof result !== "object") return null;
+  const ids = new Set((characters || []).map((character) => String(character.id)));
+  const events = (Array.isArray(result.events) ? result.events : [])
+    .slice(0, 4)
+    .map((event) => {
+      const participantIds = [...new Set(
+        (Array.isArray(event.participant_ids) ? event.participant_ids : [])
+          .map(String)
+          .filter((id) => ids.has(id))
+      )];
+      const knownBy = [...new Set(
+        (Array.isArray(event.known_by) ? event.known_by : participantIds)
+          .map(String)
+          .filter((id) => ids.has(id))
+      )];
+      const description = clampText(event.description, 700);
+      if (!description || !participantIds.length) return null;
+      const hoursAgo = Math.max(0, Math.min(
+        Number(elapsedHours) || 0,
+        Number(event.hours_ago) || 0
+      ));
+      return {
+        description,
+        participant_ids: participantIds,
+        known_by: knownBy,
+        importance: Math.max(1, Math.min(5, Math.round(Number(event.importance) || 2))),
+        hours_ago: hoursAgo,
+      };
+    })
+    .filter(Boolean);
+
+  const perCharacter = {};
+  if (result.per_character && typeof result.per_character === "object" && !Array.isArray(result.per_character)) {
+    for (const [id, value] of Object.entries(result.per_character)) {
+      if (!ids.has(String(id)) || !value || typeof value !== "object") continue;
+      perCharacter[String(id)] = {
+        current_activity: clampText(value.current_activity, 300),
+        current_mood: clampText(value.current_mood, 180),
+        current_goal: clampText(value.current_goal, 300),
+        location: clampText(value.location, 180),
+        private_notes: clampText(value.private_notes, 500),
+      };
+    }
+  }
+
+  return {
+    world_summary: clampText(result.world_summary, 2500),
+    per_character: perCharacter,
+    events,
+    relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
+      .slice(0, 20)
+      .map((change) => ({
+        character_id: String(change.character_id || ""),
+        target_character_id: String(change.target_character_id || ""),
+        trust: Math.max(-5, Math.min(5, Number(change.trust) || 0)),
+        affection: Math.max(-5, Math.min(5, Number(change.affection) || 0)),
+        tension: Math.max(-5, Math.min(5, Number(change.tension) || 0)),
+        sexual_attraction: Math.max(-5, Math.min(5, Number(change.sexual_attraction) || 0)),
+        reason: clampText(change.reason, 250),
+      }))
+      .filter((change) => ids.has(change.character_id) && ids.has(change.target_character_id) && change.character_id !== change.target_character_id),
+    incoming_call: result.incoming_call && typeof result.incoming_call === "object"
+      ? {
+          character_id: ids.has(String(result.incoming_call.character_id))
+            ? String(result.incoming_call.character_id)
+            : null,
+          reason: clampText(result.incoming_call.reason, 500),
+        }
+      : null,
+  };
+}
+
+export function createWorldLifeSystem({
+  db,
+  groq,
+  withChatLock,
+  loadStoryForChat,
+  phone,
+  logger = console,
+}) {
+  let timer = null;
+  let running = false;
+  const contextCache = new Map();
+
+  async function simulateStory(chatId, storyId) {
+    const pendingContact = await withChatLock(chatId, async () => {
+      const story = await loadStoryForChat(chatId, storyId);
+      if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
+
+      let rows = await db("story_world_states", {
+        story_id: `eq.${String(storyId)}`,
+        select: "*",
+        limit: "1",
+      });
+      if (!rows.length) {
+        try {
+          await db("story_world_states", {}, "POST", {
+            story_id: String(storyId),
+            chat_id: String(chatId),
+            last_simulated_at: new Date().toISOString(),
+            world_state: {},
+          });
+        } catch (error) {
+          // A concurrent replica may have initialized this story first.
+          logger.warn("World-life state initialization raced", { storyId: String(storyId) });
+        }
+        rows = await db("story_world_states", {
+          story_id: `eq.${String(storyId)}`,
+          select: "*",
+          limit: "1",
+        });
+        if (!rows.length) return;
+      }
+
+      const stateRow = rows[0];
+      const lastAt = Date.parse(stateRow.last_simulated_at || stateRow.created_at || "");
+      const now = Date.now();
+      if (Number.isFinite(lastAt) && now - lastAt < MIN_SIMULATION_GAP_MS) return;
+
+      const elapsedHours = Math.max(1, Math.min(
+        MAX_SIMULATED_GAP_HOURS,
+        (now - (Number.isFinite(lastAt) ? lastAt : now)) / 3_600_000
+      ));
+      const previousState = stateRow.world_state && typeof stateRow.world_state === "object"
+        ? stateRow.world_state
+        : {};
+      const recentEvents = await db("story_world_events", {
+        story_id: `eq.${String(storyId)}`,
+        select: "description,participant_ids,known_by,occurred_at",
+        order: "occurred_at.desc",
+        limit: "16",
+      });
+      const transcript = await db("messages", {
+        story_id: `eq.${String(storyId)}`,
+        select: "role,content,character_id,created_at",
+        order: "created_at.desc",
+        limit: "16",
+      });
+
+      const roster = story.characters.map((character) => ({
+        id: String(character.id),
+        name: character.name,
+        age: character.age,
+        profession: character.profession,
+        personality: character.personality,
+        biography: character.backstory,
+        secrets: character.secrets,
+        relationships: character.relationship,
+      }));
+
+      const completion = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          {
+            role: "system",
+            content: [
+              "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
+              "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
+              "Макс не обязан присутствовать в событиях за кадром и не является центром каждого события. Если последняя сцена показывает, что персонаж находится рядом с Максом, не отменяй это задним числом: учитывай прошедшее время и естественно развивай ситуацию. Не отправляй Максу отчёты.",
+              "Персонажи продолжают работу, отдых, встречи, отношения, конфликты, личные планы и обычные дела.",
+              "Не меняй факты уже состоявшихся событий. Не создавай события, которые противоречат хронологии. Не дублируй события из предыдущего состояния и журнала; создавай только новые последствия за прошедший период.",
+              "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
+              "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
+              "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Могут происходить встречи между персонажами, которые не находятся рядом с Максом.",
+              "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
+              "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
+              "Верни только валидный JSON без Markdown:",
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
+              "private_notes — только личное знание конкретного персонажа; не делай его общим знанием остальных.",
+              "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
+            ].join("\n"),
+          },
+          {
+            role: "user",
+            content: [
+              `ИСТОРИЯ: ${story.title}`,
+              `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
+              `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
+              `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
+              `ПОСЛЕДНИЕ СОБЫТИЯ: ${JSON.stringify(recentEvents)}`,
+              `ПОСЛЕДНЯЯ ХРОНОЛОГИЯ ИСТОРИИ: ${transcript.reverse().map((item) => `${item.role === "user" ? "Макс" : (roster.find((c) => c.id === String(item.character_id))?.name || "Персонаж")}: ${item.content}`).join("\n")}`,
+            ].join("\n\n"),
+          },
+        ],
+        temperature: 0.75,
+        max_tokens: 1500,
+      });
+
+      const parsed = parseJsonObject(completion.choices?.[0]?.message?.content);
+      const simulation = normalizeWorldSimulation(parsed, story.characters, elapsedHours);
+      if (!simulation) {
+        throw new Error("World-life simulator returned invalid JSON");
+      }
+
+      const simulatedAt = new Date(now).toISOString();
+      contextCache.delete(String(storyId));
+      const eventRows = simulation.events.map((event) => ({
+        story_id: String(storyId),
+        chat_id: String(chatId),
+        occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
+        description: event.description,
+        participant_ids: event.participant_ids,
+        known_by: event.known_by,
+        importance: event.importance,
+      }));
+      if (eventRows.length) {
+        await db("story_world_events", {}, "POST", eventRows);
+      }
+
+      const nextState = {
+        ...previousState,
+        world_summary: simulation.world_summary || previousState.world_summary || "",
+        per_character: { ...(previousState.per_character || {}), ...simulation.per_character },
+        last_contact_at: previousState.last_contact_at || null,
+      };
+      await db("story_world_states", {
+        story_id: `eq.${String(storyId)}`,
+      }, "PATCH", {
+        world_state: nextState,
+        last_simulated_at: simulatedAt,
+        updated_at: simulatedAt,
+      });
+
+      for (const change of simulation.relationship_changes) {
+        const rows = await db("character_relationships", {
+          character_id: `eq.${change.character_id}`,
+          target_character_id: `eq.${change.target_character_id}`,
+          select: "*",
+          limit: "1",
+        });
+        const row = rows[0];
+        if (!row) continue;
+        const update = { updated_at: simulatedAt };
+        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+          if (row[`${field}_manual`]) continue;
+          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
+        }
+        if (change.reason) {
+          update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
+        }
+        await db("character_relationships", {
+          id: `eq.${row.id}`,
+        }, "PATCH", update);
+      }
+
+      const contact = simulation.incoming_call;
+      const lastContactAt = Date.parse(nextState.last_contact_at || "");
+      const canContact = contact?.character_id
+        && contact.reason
+        && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS);
+      const caller = canContact
+        ? story.characters.find((character) => String(character.id) === contact.character_id)
+        : null;
+
+      logger.log("Background character life advanced", {
+        storyId: String(story.id),
+        elapsedHours: Number(elapsedHours.toFixed(1)),
+        eventCount: eventRows.length,
+        incomingCall: Boolean(caller),
+      });
+      return caller ? {
+        caller,
+        story,
+        reason: contact.reason,
+        simulatedAt,
+        storyId: String(storyId),
+      } : null;
+    });
+
+    // Release the distributed chat lock before entering the phone subsystem,
+    // which acquires the same lock for call state transitions.
+    if (!pendingContact || !phone?.initiateIncomingCall) return;
+    const started = await phone.initiateIncomingCall(
+      chatId,
+      pendingContact.caller,
+      pendingContact.story,
+      async () => {
+        const active = await db("bot_chat_state", {
+          chat_id: `eq.${String(chatId)}`,
+          select: "active_story_id",
+          limit: "1",
+        });
+        return String(active[0]?.active_story_id || "") === pendingContact.storyId;
+      },
+      pendingContact.reason
+    );
+    if (started) {
+      const stateRows = await db("story_world_states", {
+        story_id: `eq.${pendingContact.storyId}`,
+        select: "world_state",
+        limit: "1",
+      });
+      const state = stateRows[0]?.world_state || {};
+      state.last_contact_at = pendingContact.simulatedAt;
+      await db("story_world_states", {
+        story_id: `eq.${pendingContact.storyId}`,
+      }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
+    }
+  }
+
+  async function tick() {
+    if (running) return;
+    running = true;
+    try {
+      const active = await db("bot_chat_state", {
+        active_story_id: "not.is.null",
+        select: "chat_id,active_story_id",
+        limit: "100",
+      });
+      for (const row of active) {
+        if (!row?.chat_id || !row?.active_story_id) continue;
+        try {
+          await simulateStory(String(row.chat_id), String(row.active_story_id));
+        } catch (error) {
+          logger.error("Background character life tick failed", {
+            storyId: String(row.active_story_id),
+            message: String(error?.message || error).slice(0, 300),
+          });
+        }
+      }
+    } catch (error) {
+      logger.error("Background character life scan failed", {
+        message: String(error?.message || error).slice(0, 300),
+      });
+    } finally {
+      running = false;
+    }
+  }
+
+  async function getCharacterContext(storyId, characterId) {
+    try {
+      const key = String(storyId);
+      let cached = contextCache.get(key);
+      if (!cached || cached.expiresAt <= Date.now()) {
+        const [stateRows, eventRows] = await Promise.all([
+          db("story_world_states", {
+            story_id: `eq.${key}`,
+            select: "world_state",
+            limit: "1",
+          }),
+          db("story_world_events", {
+            story_id: `eq.${key}`,
+            select: "description,participant_ids,known_by,occurred_at,importance",
+            order: "occurred_at.desc",
+            limit: "30",
+          }),
+        ]);
+        cached = {
+          state: stateRows[0]?.world_state || {},
+          events: eventRows,
+          expiresAt: Date.now() + 60_000,
+        };
+        contextCache.set(key, cached);
+        if (contextCache.size > 100) {
+          const oldestKey = contextCache.keys().next().value;
+          if (oldestKey !== undefined) contextCache.delete(oldestKey);
+        }
+      }
+
+      const characterState = cached.state.per_character?.[String(characterId)] || null;
+      const knownEvents = cached.events
+        .filter((event) => Array.isArray(event.known_by)
+          && event.known_by.map(String).includes(String(characterId)))
+        .slice(0, 12)
+        .reverse();
+      if (!characterState && !knownEvents.length) return "";
+      return [
+        "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
+        knownEvents.length
+          ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
+              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
+            ).join("\n")
+          : "",
+        "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
+      ].filter(Boolean).join("\n");
+    } catch (error) {
+      logger.warn("Could not load background character life context", {
+        storyId: String(storyId),
+        message: String(error?.message || error).slice(0, 200),
+      });
+      return "";
+    }
+  }
+
+  function start() {
+    if (timer) return;
+    timer = setInterval(() => { void tick(); }, SIMULATION_INTERVAL_MS);
+    timer.unref?.();
+    void tick();
+  }
+
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  return { start, stop, tick, getCharacterContext };
+}
