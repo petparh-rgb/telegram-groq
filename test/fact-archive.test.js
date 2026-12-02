@@ -39,6 +39,13 @@ test("the author of a source message is included in their own knowledge boundary
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
+test("allows a character to know a fact they were told without being an event participant", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia"], known_by: ["sofia", "anna"] },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia", "anna"]);
+});
+
 test("does not grant knowledge to characters outside the story roster", () => {
   const facts = normalizeArchivedFacts([
     { fact: "София пообещала приехать в субботу.", source_message_ids: ["m2"], known_by: ["sofia", "intruder"] },
