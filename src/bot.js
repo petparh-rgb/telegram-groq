@@ -1080,7 +1080,7 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
 
     const sourceIds = [...new Set(relevant.flatMap((item) =>
       Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : []
-    ))].slice(0, 12);
+    ))].slice(0, 6);
     if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\\n"), directEvidence: "" };
 
     const sourceRows = await db("messages", {
@@ -1099,13 +1099,12 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
           : (roster.get(String(row.character_id))
             || (String(row.character_id) === String(characterId) ? options.characterName : "")
             || "Другой участник");
-        return `[${row.id}] ${speaker}: ${String(row.content || "").slice(0, 1400)}`;
+        return `[${row.id}] ${speaker}: ${String(row.content || "").slice(0, 900)}`;
       });
     const context = [
-      "ФАКТЫ ИЗ ДОЛГОСРОЧНОГО АРХИВА (это навигационные подсказки; не добавляй деталей сверх первоисточников):",
+      "ФАКТЫ ИЗ ДОЛГОСРОЧНОГО АРХИВА (навигационные подсказки; сверяй детали с прямыми сообщениями):",
       ...relevant.map((item) => `- ${item.fact}`),
-      lines.length ? "ПЕРВОИСТОЧНИКИ АРХИВНЫХ ФАКТОВ (дословные сообщения):\\n" + lines.join("\\n") : "",
-    ].filter(Boolean).join("\\n");
+    ].join("\\n");
     return {
       context,
       directEvidence: lines.join("\\n"),
@@ -1761,7 +1760,9 @@ ${privatePhoneContext || "Нет завершённых телефонных р�
 
 ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
 ${archivedFactContext.context || "Пока нет подходящих архивных фактов."}
-Проверяй конкретные детали по приведённым первоисточникам; не додумывай отсутствующие подробности.
+ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА (первичные источники, доступные тебе):
+${archivedFactContext.directEvidence || "Подходящих исходных сообщений нет."}
+Проверяй конкретные детали по прямым сообщениям; сводки архива сами по себе не доказывают событие.
 
 ${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
