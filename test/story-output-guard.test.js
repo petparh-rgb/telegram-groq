@@ -55,7 +55,7 @@ test("rejects actions invented for the player", async () => {
       playerName: "Макс",
       scene: "София и Макс находятся вдвоём в кафе."
     }),
-    { type: "player_agency" }
+    { type: "player_agency", rules: ["named_player_action"] }
   );
 });
 
@@ -69,9 +69,9 @@ test("rejects invented player actions, thoughts, dialogue, and relationship labe
     "Макс: Отлично, друзья!",
     "Его роль кукольного любовника была только временной."
   ]) {
-    assert.deepEqual(
-      getStoryOutputViolation(answer, { scene, playerName: "Макс" }),
-      { type: "player_agency" },
+    assert.equal(
+      getStoryOutputViolation(answer, { scene, playerName: "Макс" })?.type,
+      "player_agency",
       answer
     );
   }
@@ -112,9 +112,9 @@ test("rejects feelings and consent invented for the player through indirect pron
     "Макс ревнует Софию к Артёму.",
     "София понимает, что Макс хочет, чтобы она осталась с Артёмом."
   ]) {
-    assert.deepEqual(
-      getStoryOutputViolation(answer, { playerName: "Макс" }),
-      { type: "player_agency" },
+    assert.equal(
+      getStoryOutputViolation(answer, { playerName: "Макс" })?.type,
+      "player_agency",
       answer
     );
   }
@@ -171,8 +171,8 @@ test("rejects inline dialogue, speech attributions, and participial actions inve
     getStoryOutputViolation(sample, {
       playerName: "Макс",
       scene: "София, Артём и Макс находятся в комнате."
-    }),
-    { type: "player_agency" }
+    })?.type,
+    "player_agency"
   );
   for (const answer of [
     "Артём отвечает Максу и спрашивает, готов ли тот.",
@@ -191,6 +191,23 @@ test("still rejects a clearly attributed indirect player feeling", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   assert.deepEqual(
     getStoryOutputViolation("София успокаивает Макса, чувствуя его ревность.", { playerName: "Макс" }),
-    { type: "player_agency" }
+    { type: "player_agency", rules: ["unsupported_player_state"] }
+  );
+});
+
+
+test("reports the exact deterministic player-agency rule without weakening the guard", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.deepEqual(
+    getStoryOutputViolation("Макс: Я согласен.", { playerName: "Макс" }),
+    { type: "player_agency", rules: ["named_player_dialogue"] }
+  );
+  assert.deepEqual(
+    getStoryOutputViolation("Макс понимает её решение.", { playerName: "Макс" }),
+    { type: "player_agency", rules: ["unsupported_player_state"] }
+  );
+  assert.equal(
+    getStoryOutputViolation("София спрашивает Макса, согласен ли он.", { playerName: "Макс" }),
+    null
   );
 });
