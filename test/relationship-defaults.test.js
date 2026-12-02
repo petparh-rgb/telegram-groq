@@ -8,6 +8,14 @@ test("global relationship context defaults to the current open relationship agre
   assert.match(context, /во всех историях, телефонных разговорах/);
 });
 
+test("open relationships allow other partners without silently ending Max and Sofia's relationship", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  assert.match(context, /может испытывать чувства к другим/);
+  assert.match(context, /не отменяет и не заменяет её отношения с Максом/);
+  assert.match(context, /Не навязывай Софии верность или исключительность/);
+  assert.match(context, /не превращай её связь с другим персонажем в автоматический разрыв/);
+});
+
 test("monogamous mode is explicit and does not invent past events", () => {
   const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" });
   assert.match(context, /Моногамные отношения/);
@@ -34,6 +42,8 @@ test("Sofia remains Max's girlfriend without inventing specific shared events", 
   const context = getDefaultRelationshipContext("София");
   assert.match(context, /девушка Макса/);
   assert.match(context, /Не выдумывай конкретные прошлые свидания/);
+  assert.match(context, /свободно испытывать чувства и строить отношения с другими/);
+  assert.match(context, /не прекращает твою пару с Максом/);
 });
 
 test("other characters do not inherit Sofia's default girlfriend role", () => {
