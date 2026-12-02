@@ -500,7 +500,7 @@ test("phone reply instruction prioritizes the latest user question and forbids r
     { speaker_type: "user", content: "Ты хочешь Артёма?" },
   ]);
   assert.match(instruction, /Последняя реплика Макса: «Ты хочешь Артёма\?»/);
-  assert.match(instruction, /предыдущий ответ уже был отправлен и не должен повторяться/);
+  assert.match(instruction, /Не копируй предыдущий ответ целиком/);
   assert.match(instruction, /дай прямой ответ/);
   assert.match(instruction, /сохранив исходный смысл/);
   assert.match(instruction, /Последняя реплика Макса/);
