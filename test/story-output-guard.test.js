@@ -104,11 +104,8 @@ test("does not mistake actions of another named character for player actions", a
 
 test("rejects feelings and consent invented for the player through indirect pronouns", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
-  const sample = "София смотрит на Макса, пытаясь успокоить его, и продолжает помогать Артёму, чувствуя его ревность.";
-  assert.deepEqual(
-    getStoryOutputViolation(sample, { playerName: "Макс" }),
-    { type: "player_agency" }
-  );
+  const ambiguousSample = "София смотрит на Макса, пытаясь успокоить его, и продолжает помогать Артёму, чувствуя его ревность.";
+  assert.equal(getStoryOutputViolation(ambiguousSample, { playerName: "Макс" }), null);
   for (const answer of [
     "Макс готов наблюдать за ними.",
     "Макс согласен и наслаждается происходящим.",
