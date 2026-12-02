@@ -477,8 +477,8 @@ test("includes direct current-story messages in phone generation and keeps role-
     characters: [{ id: "char-1", name: "Алина" }],
   };
   const storyMessages = [
-    { role: "user", content: "Артём сегодня не приходил.", character_id: null, created_at: "2026-12-01T10:00:00Z" },
-    { role: "assistant", content: "Я не видела Артёма.", character_id: "char-1", created_at: "2026-12-01T10:01:00Z" },
+    { story_id: "story-1", role: "user", content: "Артём сегодня не приходил.", character_id: null, created_at: "2026-12-01T10:00:00Z" },
+    { story_id: "story-1", role: "assistant", content: "Я не видела Артёма.", character_id: "char-1", created_at: "2026-12-01T10:01:00Z" },
   ];
   const { phone, ctx, requests } = makeHarness({ story, storyMessages });
   await phone.startCall(ctx, "char-1");
