@@ -38,13 +38,28 @@ export function findExplicitlyAbsentCharacters(scene, characters = []) {
   }).map((character) => String(character.name));
 }
 
-export function findAbsentCharacterMentions(answer, scene, characters = []) {
+export function findAbsentCharacterPresence(answer, scene, characters = []) {
   const normalizedAnswer = normalizeSceneText(answer);
   return findExplicitlyAbsentCharacters(scene, characters).filter((name) => {
     const firstName = normalizeSceneText(name).trim().split(/\\s+/)[0];
     const stem = escapeRegExp(firstName.replace(/[аяь]$/, ""));
-    return new RegExp("(?:^|[^а-я])" + stem + "(?:а|у|ом|е|ы|и|ой|ем)?(?:$|[^а-я])", "u")
-      .test(normalizedAnswer);
+    const inflectedName = stem + "(?:а|у|ом|е|ы|и|ой|ем)?";
+    const appearsAsActor = new RegExp(
+      "(?:^|[^а-я])" + inflectedName
+      + "(?:$|[^а-я])\\s+(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит|обнимает|целует|говорит|сказал|сказала|произнес|произнесла)(?:$|[^а-я])",
+      "u"
+    );
+    const appearsAtEnd = new RegExp(
+      "(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит)\\s+(?:к ним|рядом|сюда|в кафе|в комнату|в зал)?[^.!?]{0,30}?(?:^|[^а-я])" + inflectedName + "(?:$|[^а-я])",
+      "u"
+    );
+    const speaksAsCharacter = new RegExp(
+      "(?:^|\\n)\\s*"+inflectedName+"\\s*:",
+      "u"
+    );
+    return appearsAsActor.test(normalizedAnswer)
+      || appearsAtEnd.test(normalizedAnswer)
+      || speaksAsCharacter.test(normalizedAnswer);
   });
 }
 
@@ -72,8 +87,8 @@ export function getStoryOutputViolation(answer, {
   referenceText = "",
   playerName = "Макс",
 } = {}) {
-  const absentMentions = findAbsentCharacterMentions(answer, scene, characters);
-  if (absentMentions.length) return { type: "absent_character", names: absentMentions };
+  const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
+  if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };
   if (hasUnsupportedPlayerAction(answer, playerName, scene)) return { type: "player_agency" };
