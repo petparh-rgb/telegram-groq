@@ -1491,7 +1491,8 @@ ${relationshipSettingsContext}
 
 МИР ИСТОРИИ:
 Название: ${story.title}
-СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:\n${buildSceneInstructionContext({ scene: story.scene, latestUserMessage: userText })}
+СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:
+${buildSceneInstructionContext({ scene: story.scene, latestUserMessage: userText })}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
 
 ${story.adult_mode ? `
@@ -1792,8 +1793,8 @@ const maxRelationshipText = defaultSofiaRelationship
     `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
-   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
-   const systemPrompt = `
+  const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
+  const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
 \n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
