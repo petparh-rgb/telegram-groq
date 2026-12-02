@@ -9,7 +9,7 @@ import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
-import { selectStoryResponders } from "./story-turn.js";
+import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
@@ -3125,46 +3125,60 @@ async function processStoryMessage(ctx, story, text) {
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
     const character = respondingCharacters[characterIndex];
-    let rawAnswer = "";
-    let contentFiltered = false;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        rawAnswer = await generateReply(
-          character,
-          story,
-          groupPlan,
-          "first",
-          storySummary,
-          userProfileText,
-          playerName,
-          ctx.from.id,
-          sceneState,
-          attempt > 0,
-          ctx.chat.id
-        );
-      } catch (error) {
-        if (error?.code === "CONTENT_FILTERED") {
-          contentFiltered = true;
-          console.warn("Character response stopped by provider content filter", {
-            characterName: String(character.name || "").slice(0, 80),
-          });
-          break;
+    if (characterIndex % 2 === 0) {
+      const batchCharacters = respondingCharacters.slice(characterIndex, characterIndex + 2);
+      console.log("Generating character replies in bounded batch", {
+        storyId: String(story.id),
+        batchSize: batchCharacters.length,
+        firstCharacterIndex: characterIndex,
+      });
+      initialGenerationBatch = await mapInBatches(batchCharacters, 2, async (batchCharacter) => {
+        let batchRawAnswer = "";
+        let batchContentFiltered = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            batchRawAnswer = await generateReply(
+              batchCharacter,
+              story,
+              groupPlan,
+              "first",
+              storySummary,
+              userProfileText,
+              playerName,
+              ctx.from.id,
+              sceneState,
+              attempt > 0,
+              ctx.chat.id
+            );
+          } catch (error) {
+            if (error?.code === "CONTENT_FILTERED") {
+              batchContentFiltered = true;
+              console.warn("Character response stopped by provider content filter", {
+                characterName: String(batchCharacter.name || "").slice(0, 80),
+              });
+              break;
+            }
+            logSafeError("Character turn generation failed", error);
+            batchRawAnswer = "";
+          }
+          if (String(batchRawAnswer || "").trim() && String(batchRawAnswer).trim().toUpperCase() !== "NONE") {
+            if (hasCorruptedUnicode(batchRawAnswer)) {
+              console.warn("Character response rejected due to mixed-script or foreign-script corruption", {
+                characterName: String(batchCharacter.name || "").slice(0, 80),
+                attempt: attempt + 1,
+              });
+              batchRawAnswer = "";
+              continue;
+            }
+            break;
+          }
         }
-        logSafeError("Character turn generation failed", error);
-        rawAnswer = "";
-      }
-      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") {
-        if (hasCorruptedUnicode(rawAnswer)) {
-          console.warn("Character response rejected due to mixed-script or foreign-script corruption", {
-            characterName: String(character.name || "").slice(0, 80),
-            attempt: attempt + 1,
-          });
-          rawAnswer = "";
-          continue;
-        }
-        break;
-      }
+        return { rawAnswer: batchRawAnswer, contentFiltered: batchContentFiltered };
+      });
     }
+    const generated = initialGenerationBatch[characterIndex % 2] || { rawAnswer: "", contentFiltered: false };
+    let rawAnswer = generated.rawAnswer;
+    let contentFiltered = generated.contentFiltered;
     if (contentFiltered) {
       missingCharacters.push(character);
       console.error("Character turn skipped after content_filter", {
