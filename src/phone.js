@@ -1,6 +1,12 @@
 
 import { InlineKeyboard } from "grammy";
 
+const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
+
+export function containsForbiddenFamilyRole(text) {
+  return FAMILY_ROLE_PATTERN.test(String(text || ""));
+}
+
 export function createPhoneSystem({
   bot,
   db,
@@ -432,7 +438,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "") {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false) {
     const history = transcript.map((m) => ({
       role: m.speaker_type === "user" ? "user" : "assistant",
       content: m.speaker_type === "user"
@@ -451,7 +457,8 @@ const characters = uniqueCharacters;
             "Биография: " + (character.backstory || "не указана") + ". " +
             "Манера речи: " + (character.speech_style || "естественная") + ". " +
             "Тайны: " + (character.secrets || "не указаны") + ". " +
-            "Ты разговариваешь по телефону с Максом — это пользователь, а не твой отец и не твой ребёнок. Никогда не называй его «папа», «отец», «батя» и подобными словами, если только сам пользователь явно не установил именно такие семейные отношения в этой истории. Не выдумывай родственные связи. " +
+            "Ты разговариваешь по телефону с Максом. Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
+            (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
             "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
@@ -480,7 +487,22 @@ const characters = uniqueCharacters;
 
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "") {
     try {
-      return await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
+      const firstReply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
+      if (!containsForbiddenFamilyRole(firstReply)) return firstReply;
+
+      console.warn("Phone reply contained a forbidden family role; retrying with strict guard");
+      const correctedReply = await generateCharacterReply(
+        character,
+        story,
+        transcript,
+        callContext,
+        characterMemoryContext,
+        true
+      );
+      if (!containsForbiddenFamilyRole(correctedReply)) return correctedReply;
+
+      console.warn("Phone reply still contained a forbidden family role; using safe fallback");
+      return "Макс, я задумалась и сбилась. Давай начнём эту мысль заново.";
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
