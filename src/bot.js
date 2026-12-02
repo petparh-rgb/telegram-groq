@@ -3085,6 +3085,7 @@ async function processStoryMessage(ctx, story, text) {
 
   const firstRound = [];
   const missingCharacters = [];
+  let initialGenerationBatch = [];
 
   // Deliver each character as soon as its reply is saved. This prevents a slow
   // later character/provider from hiding replies that are already ready.
