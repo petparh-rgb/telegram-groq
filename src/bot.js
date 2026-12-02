@@ -2271,6 +2271,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
       const retry = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         messages: [
+          { role: "system", content: protectedUserSettings },
           { role: "system", content: systemPrompt },
           ...messages,
           {
