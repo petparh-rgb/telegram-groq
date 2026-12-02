@@ -1480,14 +1480,20 @@ const maxRelations = telegramUserId
 
 const maxRelation = maxRelations[0];
 
-const maxRelationshipText = maxRelation
-  ? `Доверие: ${maxRelation.trust}/100.
+const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
+const maxRelationshipText = defaultSofiaRelationship
+  ? defaultSofiaRelationship + (maxRelation
+      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
+  : maxRelation
+    ? `Доверие: ${maxRelation.trust}/100.
 Симпатия: ${maxRelation.affection}/100.
 Напряжение: ${maxRelation.tension}/100.
 Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
 Отношения: ${maxRelation.relationship || "не определены"}.
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
-  : `Отношения с ${playerName} пока не определены.`;
+    : `Отношения с ${playerName} пока не определены.`;
+
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
