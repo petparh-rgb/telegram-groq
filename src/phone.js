@@ -7,19 +7,27 @@ export function containsForbiddenFamilyRole(text) {
   return FAMILY_ROLE_PATTERN.test(String(text || ""));
 }
 
-const PHONE_FORMAT_PATTERN = /(?:^|\\n)\\s*(?:София|Макс|Пользователь)\\s*:\\s*|(?:^|\\n)\\s*[—–-]\\s*(?:Макс|Пользователь)\\b|(?:ответил|сказал|подтвердил|согласился|добавил)\\s+Макс\\b|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала)\\b/iu;
+const PHONE_FORMAT_PATTERN = /(?:^|\n)\s*(?:София|Макс|Пользователь)\s*:\s*|(?:^|\n)\s*[—–-]\s*(?:Макс|Пользователь)\b|(?:ответил|сказал|подтвердил|согласился|добавил)\s+Макс\b|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала)\b/iu;
 
 export function containsForbiddenPhoneFormat(text) {
   return PHONE_FORMAT_PATTERN.test(String(text || ""));
 }
 
 function stripPhoneSpeakerLabels(text, characterName) {
-  const escapedName = String(characterName || "").replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\export function containsForbiddenFamilyRole(text) {
-  return FAMILY_ROLE_PATTERN.test(String(text || ""));
-}
-");
-  const label = new RegExp("^(?:(?:" + escapedName + "|София)\\\\s*:\\\\s*)+", "iu");
-  return String(text || "").trim().replace(label, "").trim();
+  let result = String(text || "").trim();
+  const labels = [String(characterName || "") + ":", "София:"]
+    .filter((label) => label.length > 1);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const label of labels) {
+      if (result.toLocaleLowerCase("ru").startsWith(label.toLocaleLowerCase("ru"))) {
+        result = result.slice(label.length).trim();
+        changed = true;
+      }
+    }
+  }
+  return result;
 }
 
 export function createPhoneSystem({
