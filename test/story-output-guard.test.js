@@ -100,3 +100,52 @@ test("does not mistake actions of another named character for player actions", a
     null
   );
 });
+
+
+test("rejects feelings and consent invented for the player through indirect pronouns", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const sample = "София смотрит на Макса, пытаясь успокоить его, и продолжает помогать Артёму, чувствуя его ревность.";
+  assert.deepEqual(
+    getStoryOutputViolation(sample, { playerName: "Макс" }),
+    { type: "player_agency" }
+  );
+  for (const answer of [
+    "Макс готов наблюдать за ними.",
+    "Макс согласен и наслаждается происходящим.",
+    "Макс ревнует Софию к Артёму.",
+    "София понимает, что Макс хочет, чтобы она осталась с Артёмом."
+  ]) {
+    assert.deepEqual(
+      getStoryOutputViolation(answer, { playerName: "Макс" }),
+      { type: "player_agency" },
+      answer
+    );
+  }
+});
+
+test("allows characters to ask the player about feelings or consent without deciding for him", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  for (const answer of [
+    "Артём спрашивает Макса: «Ты ревнуешь?»",
+    "София смотрит на Макса: «Ты согласен, если я проведу вечер с Артёмом?»",
+    "Артём усмехается: «Ты готов наблюдать или предпочитаешь уйти?»"
+  ]) {
+    assert.equal(
+      getStoryOutputViolation(answer, { playerName: "Макс" }),
+      null,
+      answer
+    );
+  }
+});
+
+test("allows player feelings and actions explicitly stated by the user", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const instruction = "Макс сказал, что ревнует, но согласен остаться.";
+  assert.equal(
+    getStoryOutputViolation("Макс ревнует, но остаётся рядом.", {
+      playerName: "Макс",
+      userInstruction: instruction
+    }),
+    null
+  );
+});
