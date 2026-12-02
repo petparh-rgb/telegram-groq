@@ -25,7 +25,7 @@ export function buildPhoneReplyInstruction(transcript = []) {
     "Последняя реплика Макса: «" + latestText + "».",
     previousText ? "Твой предыдущий ответ уже был отправлен и не должен повторяться или пересказываться: «" + previousText + "»." : "",
     "Скажи новую, конкретную реплику по существу последнего вопроса. Если вопрос о желании, чувствах или выборе — дай прямой ответ. Если фактов не знаешь, честно скажи об этом. Не копируй предыдущий ответ."
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
 }
 
 export function formatPhoneStoryJournal(rows = [], story = null, maxChars = 12000) {
