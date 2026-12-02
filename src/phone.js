@@ -7,7 +7,7 @@ export function containsForbiddenFamilyRole(text) {
   return FAMILY_ROLE_PATTERN.test(String(text || ""));
 }
 
-const PHONE_FORMAT_PATTERN = /(?:^|\\n)\\s*(?:София|Макс|Пользователь)\\s*:\\s*|(?:^|\\n)\\s*[—–-]\\s*(?:Макс|Пользователь)\\b|(?:^|[—–]\\s*)[^\\n]{0,180}\\b(?:ответил|сказал|подтвердил|согласился|добавил)\\s+Макс\\b|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала)\\b/iu;
+const PHONE_FORMAT_PATTERN = /(?:^|\n)\s*(?:София|Макс|Пользователь)\s*:\s*|(?:^|\n)\s*[—–-]\s*(?:Макс|Пользователь)\b|(?:^|[—–]\s*)[^\n]{0,180}\b(?:ответил|сказал|подтвердил|согласился|добавил)\s+Макс\b|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала)\b/iu;
 
 export function containsForbiddenPhoneFormat(text) {
   return PHONE_FORMAT_PATTERN.test(String(text || ""));
