@@ -95,7 +95,7 @@ export function createWorldLifeSystem({
   let running = false;
 
   async function simulateStory(chatId, storyId) {
-    return withChatLock(chatId, async () => {
+    const pendingContact = await withChatLock(chatId, async () => {
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
 
@@ -238,41 +238,54 @@ export function createWorldLifeSystem({
       const canContact = contact?.character_id
         && contact.reason
         && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS);
-      if (canContact && phone?.initiateIncomingCall) {
-        const caller = story.characters.find((character) =>
-          String(character.id) === contact.character_id
-        );
-        if (caller) {
-          const started = await phone.initiateIncomingCall(
-            chatId,
-            caller,
-            story,
-            async () => {
-              const active = await db("bot_chat_state", {
-                chat_id: `eq.${String(chatId)}`,
-                select: "active_story_id",
-                limit: "1",
-              });
-              return String(active[0]?.active_story_id || "") === String(storyId);
-            },
-            contact.reason
-          );
-          if (started) {
-            nextState.last_contact_at = simulatedAt;
-            await db("story_world_states", {
-              story_id: `eq.${String(storyId)}`,
-            }, "PATCH", { world_state: nextState, updated_at: new Date().toISOString() });
-          }
-        }
-      }
+      const caller = canContact
+        ? story.characters.find((character) => String(character.id) === contact.character_id)
+        : null;
 
       logger.log("Background character life advanced", {
-        storyId: String(storyId),
+        storyId: String(story.id),
         elapsedHours: Number(elapsedHours.toFixed(1)),
         eventCount: eventRows.length,
-        incomingCall: Boolean(canContact),
+        incomingCall: Boolean(caller),
       });
+      return caller ? {
+        caller,
+        story,
+        reason: contact.reason,
+        simulatedAt,
+        storyId: String(storyId),
+      } : null;
     });
+
+    // Release the distributed chat lock before entering the phone subsystem,
+    // which acquires the same lock for call state transitions.
+    if (!pendingContact || !phone?.initiateIncomingCall) return;
+    const started = await phone.initiateIncomingCall(
+      chatId,
+      pendingContact.caller,
+      pendingContact.story,
+      async () => {
+        const active = await db("bot_chat_state", {
+          chat_id: `eq.${String(chatId)}`,
+          select: "active_story_id",
+          limit: "1",
+        });
+        return String(active[0]?.active_story_id || "") === pendingContact.storyId;
+      },
+      pendingContact.reason
+    );
+    if (started) {
+      const stateRows = await db("story_world_states", {
+        story_id: `eq.${pendingContact.storyId}`,
+        select: "world_state",
+        limit: "1",
+      });
+      const state = stateRows[0]?.world_state || {};
+      state.last_contact_at = pendingContact.simulatedAt;
+      await db("story_world_states", {
+        story_id: `eq.${pendingContact.storyId}`,
+      }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
+    }
   }
 
   async function tick() {
