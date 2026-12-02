@@ -33,7 +33,7 @@ function normalizePhoneText(value) {
 export function hasPhoneLanguageArtifacts(text) {
   const value = String(text || "");
   return /\b[A-Za-z]{2,}\b/u.test(value)
-    || /\b[А-ЯЁ]{9,}\b/u.test(value);
+    || /(?<![\p{L}])[А-ЯЁ]{9,}(?![\p{L}])/u.test(value);
 }
 
 export function formatPhoneHistory(transcript = []) {
