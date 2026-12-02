@@ -72,6 +72,18 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
     world_summary: clampText(result.world_summary, 2500),
     per_character: perCharacter,
     events,
+    relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
+      .slice(0, 20)
+      .map((change) => ({
+        character_id: String(change.character_id || ""),
+        target_character_id: String(change.target_character_id || ""),
+        trust: Math.max(-5, Math.min(5, Number(change.trust) || 0)),
+        affection: Math.max(-5, Math.min(5, Number(change.affection) || 0)),
+        tension: Math.max(-5, Math.min(5, Number(change.tension) || 0)),
+        sexual_attraction: Math.max(-5, Math.min(5, Number(change.sexual_attraction) || 0)),
+        reason: clampText(change.reason, 250),
+      }))
+      .filter((change) => ids.has(change.character_id) && ids.has(change.target_character_id) && change.character_id !== change.target_character_id),
     incoming_call: result.incoming_call && typeof result.incoming_call === "object"
       ? {
           character_id: ids.has(String(result.incoming_call.character_id))
@@ -178,9 +190,10 @@ export function createWorldLifeSystem({
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
               "private_notes — только личное знание конкретного персонажа; не делай его общим знанием остальных.",
+              "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
             ].join("\n"),
           },
           {
@@ -232,6 +245,28 @@ export function createWorldLifeSystem({
         last_simulated_at: simulatedAt,
         updated_at: simulatedAt,
       });
+
+      for (const change of simulation.relationship_changes) {
+        const rows = await db("character_relationships", {
+          character_id: `eq.${change.character_id}`,
+          target_character_id: `eq.${change.target_character_id}`,
+          select: "*",
+          limit: "1",
+        });
+        const row = rows[0];
+        if (!row) continue;
+        const update = { updated_at: simulatedAt };
+        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+          if (row[`${field}_manual`]) continue;
+          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
+        }
+        if (change.reason) {
+          update.history = [row.history, change.reason].filter(Boolean).join("\\n").slice(-2000);
+        }
+        await db("character_relationships", {
+          id: `eq.${row.id}`,
+        }, "PATCH", update);
+      }
 
       const contact = simulation.incoming_call;
       const lastContactAt = Date.parse(nextState.last_contact_at || "");
@@ -318,37 +353,45 @@ export function createWorldLifeSystem({
   }
 
   async function getCharacterContext(storyId, characterId) {
-    const [stateRows, eventRows] = await Promise.all([
-      db("story_world_states", {
-        story_id: `eq.${String(storyId)}`,
-        select: "world_state",
-        limit: "1",
-      }),
-      db("story_world_events", {
-        story_id: `eq.${String(storyId)}`,
-        select: "description,participant_ids,known_by,occurred_at,importance",
-        order: "occurred_at.desc",
-        limit: "30",
-      }),
-    ]);
-    const state = stateRows[0]?.world_state || {};
-    const characterState = state.per_character?.[String(characterId)] || null;
-    const knownEvents = eventRows
-      .filter((event) => Array.isArray(event.known_by)
-        && event.known_by.map(String).includes(String(characterId)))
-      .slice(0, 12)
-      .reverse();
-    if (!characterState && !knownEvents.length) return "";
-    return [
-      "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
-      characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
-      knownEvents.length
-        ? "События, о которых ты лично знаешь:\n" + knownEvents.map((event) =>
-            `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
-          ).join("\n")
-        : "",
-      "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
-    ].filter(Boolean).join("\n");
+    try {
+      const [stateRows, eventRows] = await Promise.all([
+        db("story_world_states", {
+          story_id: `eq.${String(storyId)}`,
+          select: "world_state",
+          limit: "1",
+        }),
+        db("story_world_events", {
+          story_id: `eq.${String(storyId)}`,
+          select: "description,participant_ids,known_by,occurred_at,importance",
+          order: "occurred_at.desc",
+          limit: "30",
+        }),
+      ]);
+      const state = stateRows[0]?.world_state || {};
+      const characterState = state.per_character?.[String(characterId)] || null;
+      const knownEvents = eventRows
+        .filter((event) => Array.isArray(event.known_by)
+          && event.known_by.map(String).includes(String(characterId)))
+        .slice(0, 12)
+        .reverse();
+      if (!characterState && !knownEvents.length) return "";
+      return [
+        "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
+        knownEvents.length
+          ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
+              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
+            ).join("\\n")
+          : "",
+        "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
+      ].filter(Boolean).join("\\n");
+    } catch (error) {
+      logger.warn("Could not load background character life context", {
+        storyId: String(storyId),
+        message: String(error?.message || error).slice(0, 200),
+      });
+      return "";
+    }
   }
 
   function start() {
