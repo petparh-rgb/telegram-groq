@@ -3366,7 +3366,12 @@ async function processStoryMessage(ctx, story, text) {
         await saveMessage(story.id, item.character.id, "assistant", item.answer);
       }
       groupModeSucceeded = true;
-      await deliverGroupSceneReply(ctx, groupItems);
+      try {
+        await deliverGroupSceneReply(ctx, groupItems);
+      } catch (deliveryError) {
+        logSafeError("Unified group scene delivery failed after persistence", deliveryError);
+        await ctx.reply("Общая сцена сохранена в истории, но Telegram не смог доставить единое сообщение. Продолжение истории не потеряно.");
+      }
       console.log("Group scene delivered", {
         storyId: String(story.id),
         characterCount: groupItems.length,
