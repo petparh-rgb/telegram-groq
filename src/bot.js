@@ -12,6 +12,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
 function safeErrorMessage(error) {
@@ -835,6 +836,11 @@ const phone = createPhoneSystem({
       .filter(Boolean)
       .join("\n");
     const phoneHistory = phoneTranscripts.filter(Boolean).join("\n\n");
+    const archivedFacts = await getArchivedFactContext(null, characterId, "", {
+      chatId,
+      characterName: memoryCharacter?.name || "Персонаж",
+      limit: 4,
+    });
     const adultMode = Boolean(memoryStory?.adult_mode);
     const profanityLevel = memoryStory?.profanity_level || "moderate";
     const phoneAdultContext = adultMode
@@ -848,6 +854,8 @@ const phone = createPhoneSystem({
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
+      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только то, что известно лично тебе):\n" + archivedFacts.context : "",
+      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + archivedFacts.directEvidence : "",
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
     ].filter(Boolean).join("\n\n");
   },
@@ -1052,6 +1060,173 @@ async function getMessages(storyId, limit = 20) {
   });
 
   return rows.reverse();
+}
+const factArchiveJobs = new Set();
+
+async function getArchivedFactContext(storyId, characterId, queryText = "", options = {}) {
+  try {
+    const params = {
+      select: "fact,source_message_ids,participant_ids,known_by,importance,occurred_at",
+      order: "importance.desc,occurred_at.desc",
+      limit: storyId ? "120" : "160",
+    };
+    if (storyId) params.story_id = `eq.${String(storyId)}`;
+    else if (options.chatId !== undefined && options.chatId !== null) params.chat_id = `eq.${String(options.chatId)}`;
+    else return { context: "", directEvidence: "" };
+
+    const rows = await db("story_fact_archive", params);
+    const relevant = rankRelevantArchivedFacts(rows, characterId, queryText, options.limit || 8);
+    if (!relevant.length) return { context: "", directEvidence: "" };
+
+    const sourceIds = [...new Set(relevant.flatMap((item) =>
+      Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : []
+    ))].slice(0, 4);
+    if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\n"), directEvidence: "" };
+
+    const sourceRows = await db("messages", {
+      id: `in.(${sourceIds.join(",")})`,
+      select: "id,story_id,role,content,created_at,character_id",
+      order: "created_at.asc",
+      limit: String(sourceIds.length),
+    });
+    const allowed = new Set(sourceIds);
+    const roster = new Map((options.characters || []).map((item) => [String(item.id), item.name]));
+    const lines = sourceRows
+      .filter((row) => allowed.has(String(row.id)))
+      .map((row) => {
+        const speaker = row.role === "user"
+          ? "Макс"
+          : (roster.get(String(row.character_id))
+            || (String(row.character_id) === String(characterId) ? options.characterName : "")
+            || "Другой участник");
+        return `[${row.id}] ${speaker}: ${String(row.content || "").slice(0, 600)}`;
+      });
+    const context = [
+      "ФАКТЫ ИЗ ДОЛГОСРОЧНОГО АРХИВА (навигационные подсказки; сверяй детали с прямыми сообщениями):",
+      ...relevant.map((item) => `- ${item.fact}`),
+    ].join("\n");
+    return {
+      context,
+      directEvidence: lines.join("\n"),
+    };
+  } catch (error) {
+    logSafeError("Archived fact retrieval failed", error);
+    return { context: "", directEvidence: "" };
+  }
+}
+
+async function archiveStoryFacts(story) {
+  const storyId = String(story?.id || "");
+  if (!storyId || factArchiveJobs.has(storyId)) return;
+  factArchiveJobs.add(storyId);
+  try {
+    const stateRows = await db("story_fact_archive_state", {
+      story_id: `eq.${storyId}`,
+      select: "last_processed_created_at,last_processed_message_id",
+      limit: "1",
+    });
+    const cursor = stateRows[0] || null;
+    const messageParams = {
+      story_id: `eq.${storyId}`,
+      select: "id,role,content,created_at,character_id",
+      order: "created_at.asc,id.asc",
+      limit: "200",
+    };
+    if (cursor?.last_processed_created_at) {
+      messageParams.created_at = `gte.${cursor.last_processed_created_at}`;
+    }
+    const loadedMessages = await db("messages", messageParams);
+    const cursorTime = Date.parse(cursor?.last_processed_created_at || "");
+    const cursorId = String(cursor?.last_processed_message_id || "");
+    const pending = loadedMessages
+      .filter((message) => {
+        if (!cursor || !Number.isFinite(cursorTime)) return true;
+        const time = Date.parse(message.created_at || "");
+        return Number.isFinite(time)
+          && (time > cursorTime || (time === cursorTime && String(message.id) > cursorId));
+      })
+      .filter((message) => message.id && String(message.content || "").trim())
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
+        || String(a.id).localeCompare(String(b.id)));
+    if (pending.length < FACT_ARCHIVE_BATCH_SIZE) return;
+
+    const batch = pending.slice(0, FACT_ARCHIVE_BATCH_SIZE);
+    const roster = (story.characters || []).map((character) => ({
+      id: String(character.id),
+      name: character.name,
+    }));
+    const transcript = batch.map((message) => {
+      const character = roster.find((item) => item.id === String(message.character_id));
+      const speaker = message.role === "user" ? "Макс" : (character?.name || "Неизвестный участник");
+      return {
+        id: String(message.id),
+        role: message.role,
+        character_id: message.character_id ? String(message.character_id) : null,
+        speaker,
+        created_at: message.created_at,
+        content: String(message.content || "").slice(0, 900),
+      };
+    });
+
+    const completion = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
+            "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
+            "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
+            "Сохраняй события, встречи, места, решения, обещания, отказы, договорённости, важные предпочтения, изменения отношений и незавершённые планы. Не сохраняй пустяковые жесты, повторения и обычные фразы.",
+            "Не превращай намерение или предложение в свершившееся событие. Отличай факт, план, гипотезу и желание.",
+            "participant_ids — только персонажи, прямо участвовавшие в факте или явно присутствовавшие свидетели. known_by — только участники/свидетели из participant_ids или персонажи, которым факт явно сообщили в исходных сообщениях. Не делай знание общим для всего состава.",
+            "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
+            "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
+            "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
+'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
+          ].join("\n"),
+        },
+        {
+          role: "user",
+          content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
+        },
+      ],
+      temperature: 0.1,
+      max_tokens: 1100,
+    });
+    const raw = completion.choices[0]?.message?.content || "";
+    const extracted = parseFactArchiveResponse(raw);
+    if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
+
+    const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
+    const storyChatRows = story.chat_id || story.chatId
+      ? []
+      : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
+    const chatId = story.chat_id ?? story.chatId ?? storyChatRows[0]?.chat_id ?? "";
+    if (!chatId) throw new Error("Cannot determine chat ID for fact archive");
+    if (normalized.length) {
+      await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
+        normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
+        "resolution=merge-duplicates,return=minimal"
+      );
+    }
+    const last = batch[batch.length - 1];
+    await db("story_fact_archive_state", { on_conflict: "story_id" }, "POST", {
+      story_id: storyId,
+      last_processed_created_at: last.created_at,
+      last_processed_message_id: String(last.id),
+      updated_at: new Date().toISOString(),
+    }, "resolution=merge-duplicates,return=minimal");
+    console.log("Batched story fact archive updated", {
+      storyId,
+      processedMessages: batch.length,
+      savedFacts: normalized.length,
+    });
+  } catch (error) {
+    logSafeError("Batched story fact archive failed", error);
+  } finally {
+    factArchiveJobs.delete(storyId);
+  }
 }
 async function getStorySummary(storyId) {
   const rows = await db("story_summaries", {
@@ -1428,7 +1603,7 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
   }
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations] = await Promise.all([
+  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
   getLongTermMemories(character.id),
@@ -1443,6 +1618,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     target_character_id: `eq.${character.id}`,
     select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
     limit: "100",
+  }),
+  getArchivedFactContext(story.id, character.id, groupPlan, {
+    characters: story.characters,
+    characterName: character.name,
+    limit: 4,
   }),
 ]);
 
@@ -1576,6 +1756,10 @@ ${userProfileText}
 ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
 ${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}
 Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
+
+ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
+${archivedFactContext.context || "Пока нет подходящих архивных фактов."}
+Используй архив как краткую подсказку о важных прошлых событиях. Не выдумывай подробности, которых нет в текущем журнале или в проверяемых источниках.
 
 ${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
@@ -2061,9 +2245,12 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   }
 
   const directRecallEvidence = [
+    archivedFactContext.directEvidence
+      ? "ПЕРВОИСТОЧНИКИ ИЗ ДОЛГОСРОЧНОГО АРХИВА:\n" + archivedFactContext.directEvidence
+      : "",
     "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName),
     "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):\n" + (privatePhoneContext || "Нет записей."),
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
   const recallContextHints = [
     "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):\n" + (sceneState || "Нет сохранённого снимка."),
     "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):\n" + memoryText,
@@ -2915,8 +3102,8 @@ await updateCharacterRelationsWithMax(
   } catch (error) {
     logSafeError("Memory and summary update error", error);
   }
-   
-  
+  // One background extraction per 20-message batch; does not delay the Telegram reply.
+  void archiveStoryFacts(story);
 }
 
 
