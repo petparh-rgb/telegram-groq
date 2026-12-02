@@ -3141,7 +3141,6 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
-    skipAiHorde: true,
     messages: [
       {
         role: "system",
