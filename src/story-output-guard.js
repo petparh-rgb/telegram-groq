@@ -94,10 +94,10 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   const normalizedName = normalizeSceneText(playerName);
   if (!text || !normalizedName) return false;
   const name = escapeRegExp(normalizedName);
-  const sentences = text.split(/(?<=[.!?])\\s+|\\n+/u);
-  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\s+|\n+/u);
   const statePattern = new RegExp(PLAYER_STATE_TERMS, "u");
-  const possessiveStatePattern = /(?:его|ему|ним|него)\\s+(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|обида|интерес)/u;
+  const possessiveStatePattern = /(?:его|ему|ним|него)\s+(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|обида|интерес)/u;
   const directPattern = new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])[^.!?]{0,65}?" + PLAYER_STATE_TERMS, "u");
   const authoredState = instructionSentences.some((sentence) =>
     directPattern.test(sentence) || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
@@ -105,10 +105,10 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   if (authoredState) return false;
   return sentences.some((sentence) => {
     // A direct question asks the player instead of deciding their state.
-    if (/\\?\\s*$/u.test(sentence)) return false;
+    if (/\?\s*$/u.test(sentence)) return false;
     return directPattern.test(sentence)
       || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
-      || (sentence.includes(normalizedName) && /(?:чувствуя|замечая|видя|понимая|зная)\\s+(?:его|ему|ним|него)\\s+(?:ревность|обиду|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение)/u.test(sentence));
+      || (sentence.includes(normalizedName) && /(?:чувствуя|замечая|видя|понимая|зная)\s+(?:его|ему|ним|него)\\s+(?:ревность|обиду|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение)/u.test(sentence));
   });
 }
 
