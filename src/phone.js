@@ -4,6 +4,25 @@ import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
+export function formatPhoneHistory(transcript = []) {
+  return (Array.isArray(transcript) ? transcript : []).slice(-30).map((message) => ({
+    role: message.speaker_type === "user" ? "user" : "assistant",
+    content: String(message.content || "").trim(),
+  })).filter((message) => message.content);
+}
+
+export function formatPhoneStoryJournal(rows = [], story = null, maxChars = 12000) {
+  const names = new Map((story?.characters || []).map((character) => [String(character.id), character.name]));
+  const lines = (Array.isArray(rows) ? rows : []).map((row) => {
+    const speaker = row.role === "user"
+      ? "Макс"
+      : (names.get(String(row.character_id)) || "Персонаж");
+    const content = String(row.content || "").trim();
+    return content ? speaker + ": " + content : "";
+  }).filter(Boolean);
+  return lines.join("\n").slice(-maxChars);
+}
+
 export function containsForbiddenFamilyRole(text) {
   return FAMILY_ROLE_PATTERN.test(String(text || ""));
 }
@@ -502,12 +521,26 @@ const characters = uniqueCharacters;
   }
 
   async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false) {
-    const history = transcript.map((m) => ({
-      role: m.speaker_type === "user" ? "user" : "assistant",
-      content: m.speaker_type === "user"
-        ? "Пользователь по телефону: " + m.content
-        : character.name + ": " + m.content,
-    }));
+    // The role already identifies the speaker. Do not duplicate names inside
+    // assistant messages: doing so teaches the model to emit speaker labels.
+    const history = formatPhoneHistory(transcript);
+    let storyJournal = "";
+    if (story?.id) {
+      try {
+        const rows = await db("messages", {
+          story_id: `eq.${String(story.id)}`,
+          select: "role,content,created_at,character_id",
+          order: "created_at.desc",
+          limit: "40",
+        });
+        storyJournal = formatPhoneStoryJournal(rows.reverse(), story);
+      } catch (error) {
+        console.warn("Phone direct story context unavailable", {
+          name: error?.name || "Error",
+          status: Number.isInteger(error?.status) ? error.status : undefined,
+        });
+      }
+    }
 
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
@@ -526,14 +559,15 @@ const characters = uniqueCharacters;
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
-            "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
+            "Краткая справка истории (вторичный контекст, не доказательство конкретных событий): " + String(story?.summary || story?.scene || "нет активной истории").slice(0, 1200) + ". " +
+            (storyJournal ? "ПРЯМАЯ ХРОНОЛОГИЯ ТЕКУЩЕЙ ИСТОРИИ (основной источник того, что действительно происходило):\n" + storyJournal + "\nНе добавляй к этим записям придуманные встречи, разговоры, обещания или отношения с третьими лицами. Если точного факта нет, честно скажи, что не знаешь или не помнишь. " : "") +
             (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             (characterMemoryContext
               ? "ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ И ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ:\n" + characterMemoryContext + "\nОпирайся на эти воспоминания естественно, как на собственный прошлый опыт. Не перечисляй память без повода. Не утверждай, что помнишь то, чего в ней нет. Разделяй личные воспоминания и сведения, которые тебе сообщили. " 
               : "Долгосрочная память для этого звонка не загружена. Не выдумывай общее прошлое с пользователем. ") +
             (characterMemoryContext.includes("ТЕЛЕФОННЫЙ РАЗГОВОР ПРОДОЛЖАЕТ ОПЫТ ИСТОРИИ 18+") ? "ВЗРОСЛЫЙ РЕЖИМ ЭТОГО ЗВОНКА: вы оба совершеннолетние. Не делай разговор стерильным, робким или формальным. Если тема, настроение и ваши прошлые события располагают к этому, " + character.name + " может свободно флиртовать, говорить о взаимном влечении, желаниях и интимном опыте прямым взрослым языком. Сохраняй индивидуальный характер и эмоциональную непрерывность прошлых событий. Не своди каждую реплику к сексу и не выдумывай интимные события, которых не было в памяти. " : "") +
-            "ФОРМАТ ТЕЛЕФОННОГО РАЗГОВОРА — ОБЯЗАТЕЛЕН: это живой личный диалог только между тобой и Максом. Пиши исключительно СВОИ слова, как если бы говорила вслух в телефон. Никогда не сочиняй, не цитируй и не дописывай реплики, мысли, действия или реакции Макса. Не пиши за него даже для связности. Не используй имена и метки говорящих (включая «София:» и «Макс:»), сценарные тире, ремарки в скобках, авторское повествование, описание жестов, мимики, обстановки или голоса. Не переходи в третье лицо и не пиши «ответил Макс», «я ответила» и подобные конструкции. Не пересказывай сцену из истории как сценарий: можно коротко и естественно вспомнить событие от первого лица, как участница разговора. Ответ — только одна естественная устная реплика Софии, обычно 1–4 предложения. Закончи мысль полностью и задай вопрос только если он действительно уместен. " +
+            "ФОРМАТ ТЕЛЕФОННОГО РАЗГОВОРА — ОБЯЗАТЕЛЕН: это живой личный диалог только между тобой и Максом. Пиши исключительно СВОИ слова, как если бы говорила вслух в телефон. Никогда не сочиняй, не цитируй и не дописывай реплики, мысли, действия или реакции Макса. Не пиши за него даже для связности. Не используй имена и метки говорящих (включая «София:» и «Макс:»), сценарные тире, ремарки в скобках, авторское повествование, описание жестов, мимики, обстановки или голоса. Не переходи в третье лицо и не пиши «ответил Макс», «я ответила» и подобные конструкции. Не пересказывай сцену из истории как сценарий: можно коротко и естественно вспомнить событие от первого лица, как участница разговора. Ответ — только одна естественная устная реплика от первого лица персонажа " + character.name + ", обычно 1–4 предложения. Закончи мысль полностью и задай вопрос только если он действительно уместен. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Отвечай только своими словами, без заголовка и без имени перед репликой.",
         },
@@ -545,8 +579,8 @@ const characters = uniqueCharacters;
             : "Ты ответила на звонок. Поздоровайся и начни разговор.",
         },
       ],
-      temperature: 0.65,
-      max_tokens: 500,
+      temperature: 0.45,
+      max_tokens: 700,
     });
 
     return stripPhoneSpeakerLabels(
