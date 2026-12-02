@@ -81,3 +81,10 @@ test("does not inject unrelated archive facts into a story turn", () => {
   ];
   assert.deepEqual(rankRelevantArchivedFacts(facts, "sofia", "Как погода сегодня?", 4), []);
 });
+
+test("does not grant archive knowledge to a character outside the explicit participants or witnesses", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia"], known_by: ["sofia", "anna"] },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
