@@ -1115,117 +1115,167 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
   }
 }
 
-async function archiveStoryFacts(story) {
-  const storyId = String(story?.id || "");
-  if (!storyId || factArchiveJobs.has(storyId)) return;
-  factArchiveJobs.add(storyId);
+async function archiveStoryFacts(activeStory) {
+  const activeStoryId = String(activeStory?.id || "");
+  if (!activeStoryId || factArchiveJobs.has(activeStoryId)) return;
+  factArchiveJobs.add(activeStoryId);
   try {
-    const stateRows = await db("story_fact_archive_state", {
-      story_id: `eq.${storyId}`,
-      select: "last_processed_created_at,last_processed_message_id",
-      limit: "1",
-    });
-    const cursor = stateRows[0] || null;
-    const messageParams = {
-      story_id: `eq.${storyId}`,
-      select: "id,role,content,created_at,character_id",
-      order: "created_at.asc,id.asc",
-      limit: "200",
-    };
-    if (cursor?.last_processed_created_at) {
-      messageParams.created_at = `gte.${cursor.last_processed_created_at}`;
+    let chatId = activeStory.chat_id ?? activeStory.chatId ?? "";
+    if (!chatId) {
+      const activeRows = await db("stories", {
+        id: `eq.${activeStoryId}`,
+        select: "chat_id",
+        limit: "1",
+      });
+      chatId = activeRows[0]?.chat_id ?? "";
     }
-    const loadedMessages = await db("messages", messageParams);
-    const cursorTime = Date.parse(cursor?.last_processed_created_at || "");
-    const cursorId = String(cursor?.last_processed_message_id || "");
-    const pending = loadedMessages
-      .filter((message) => {
-        if (!cursor || !Number.isFinite(cursorTime)) return true;
-        const time = Date.parse(message.created_at || "");
-        return Number.isFinite(time)
-          && (time > cursorTime || (time === cursorTime && String(message.id) > cursorId));
-      })
-      .filter((message) => message.id && String(message.content || "").trim())
-      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
-        || String(a.id).localeCompare(String(b.id)));
-    if (pending.length < FACT_ARCHIVE_BATCH_SIZE) return;
-
-    const batch = pending.slice(0, FACT_ARCHIVE_BATCH_SIZE);
-    const roster = (story.characters || []).map((character) => ({
-      id: String(character.id),
-      name: character.name,
-    }));
-    const transcript = batch.map((message) => {
-      const character = roster.find((item) => item.id === String(message.character_id));
-      const speaker = message.role === "user" ? "Макс" : (character?.name || "Неизвестный участник");
-      return {
-        id: String(message.id),
-        role: message.role,
-        character_id: message.character_id ? String(message.character_id) : null,
-        speaker,
-        created_at: message.created_at,
-        content: String(message.content || "").slice(0, 1800),
-      };
-    });
-
-    const completion = await groq.chat.completions.create({
-      model: "qwen/qwen3.8-27b",
-      messages: [
-        {
-          role: "system",
-          content: [
-            "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
-            "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
-            "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
-            "Сохраняй события, встречи, места, решения, обещания, отказы, договорённости, важные предпочтения, изменения отношений и незавершённые планы. Не сохраняй пустяковые жесты, повторения и обычные фразы.",
-            "Не превращай намерение или предложение в свершившееся событие. Отличай факт, план, гипотезу и желание.",
-            "participant_ids — только персонажи, прямо участвовавшие в факте. known_by — только персонажи, которые прямо участвовали, были явно присутствующими свидетелями или которым факт явно сообщили в исходных сообщениях. Не делай знание общим для всего состава.",
-            "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
-            "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
-            "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
-            'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
-          ].join("\n"),
-        },
-        {
-          role: "user",
-          content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
-        },
-      ],
-      temperature: 0.1,
-      max_tokens: 1100,
-    });
-    const raw = completion.choices[0]?.message?.content || "";
-    const extracted = parseFactArchiveResponse(raw);
-    if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
-
-    const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
-    const storyChatRows = story.chat_id || story.chatId
-      ? []
-      : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
-    const chatId = story.chat_id ?? story.chatId ?? storyChatRows[0]?.chat_id ?? "";
     if (!chatId) throw new Error("Cannot determine chat ID for fact archive");
-    if (normalized.length) {
-      await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
-        normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
-        "resolution=merge-duplicates,return=minimal"
-      );
-    }
-    const last = batch[batch.length - 1];
-    await db("story_fact_archive_state", { on_conflict: "story_id" }, "POST", {
-      story_id: storyId,
-      last_processed_created_at: last.created_at,
-      last_processed_message_id: String(last.id),
-      updated_at: new Date().toISOString(),
-    }, "resolution=merge-duplicates,return=minimal");
-    console.log("Batched story fact archive updated", {
-      storyId,
-      processedMessages: batch.length,
-      savedFacts: normalized.length,
+
+    // Backfill older stories in this chat first. One small batch is processed per user turn.
+    const storyRows = await db("stories", {
+      chat_id: `eq.${String(chatId)}`,
+      select: "id,title,scene,adult_mode,profanity_level,chat_id,created_at",
+      order: "created_at.asc",
+      limit: "100",
     });
+    const candidates = storyRows.map((row) => String(row.id) === activeStoryId
+      ? { ...row, ...activeStory, chat_id: String(chatId) }
+      : row);
+    if (!candidates.some((row) => String(row.id) === activeStoryId)) {
+      candidates.push({ ...activeStory, chat_id: String(chatId) });
+    }
+    candidates.sort((a, b) => {
+      if (String(a.id) === activeStoryId) return 1;
+      if (String(b.id) === activeStoryId) return -1;
+      return Date.parse(a.created_at || 0) - Date.parse(b.created_at || 0);
+    });
+
+    for (const candidate of candidates) {
+      const storyId = String(candidate.id);
+      const isActiveStory = storyId === activeStoryId;
+      const characters = isActiveStory
+        ? (activeStory.characters || [])
+        : await getStoryCharacters(storyId);
+      const archiveStory = { ...candidate, characters };
+      const stateRows = await db("story_fact_archive_state", {
+        story_id: `eq.${storyId}`,
+        select: "last_processed_created_at,last_processed_message_id,is_complete",
+        limit: "1",
+      });
+      const cursor = stateRows[0] || null;
+      if (!isActiveStory && cursor?.is_complete) continue;
+
+      const messageParams = {
+        story_id: `eq.${storyId}`,
+        select: "id,role,content,created_at,character_id",
+        order: "created_at.asc,id.asc",
+        limit: "200",
+      };
+      if (cursor?.last_processed_created_at) {
+        messageParams.created_at = `gte.${cursor.last_processed_created_at}`;
+      }
+      const loadedMessages = await db("messages", messageParams);
+      const cursorTime = Date.parse(cursor?.last_processed_created_at || "");
+      const cursorId = String(cursor?.last_processed_message_id || "");
+      const pending = loadedMessages
+        .filter((message) => {
+          if (!cursor || !Number.isFinite(cursorTime)) return true;
+          const time = Date.parse(message.created_at || "");
+          return Number.isFinite(time)
+            && (time > cursorTime || (time === cursorTime && String(message.id) > cursorId));
+        })
+        .filter((message) => message.id && String(message.content || "").trim())
+        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
+          || String(a.id).localeCompare(String(b.id)));
+
+      if (!isActiveStory && pending.length === 0) {
+        await db("story_fact_archive_state", { on_conflict: "story_id" }, "POST", {
+          story_id: storyId,
+          is_complete: true,
+          updated_at: new Date().toISOString(),
+        }, "resolution=merge-duplicates,return=minimal");
+        continue;
+      }
+      if (isActiveStory && pending.length < FACT_ARCHIVE_BATCH_SIZE) continue;
+
+      const batch = pending.slice(0, FACT_ARCHIVE_BATCH_SIZE);
+      if (!batch.length) continue;
+      const roster = characters.map((character) => ({
+        id: String(character.id),
+        name: character.name,
+      }));
+      const transcript = batch.map((message) => {
+        const character = roster.find((item) => item.id === String(message.character_id));
+        const speaker = message.role === "user" ? "Макс" : (character?.name || "Неизвестный участник");
+        return {
+          id: String(message.id),
+          role: message.role,
+          character_id: message.character_id ? String(message.character_id) : null,
+          speaker,
+          created_at: message.created_at,
+          content: String(message.content || "").slice(0, 1800),
+        };
+      });
+
+      const completion = await groq.chat.completions.create({
+        model: "qwen/qwen3.8-27b",
+        messages: [
+          {
+            role: "system",
+            content: [
+              "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
+              "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
+              "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
+              "Сохраняй события, встречи, места, решения, обещания, отказы, договорённости, важные предпочтения, изменения отношений и незавершённые планы. Не сохраняй пустяковые жесты, повторения и обычные фразы.",
+              "Не превращай намерение или предложение в свершившееся событие. Отличай факт, план, гипотезу и желание.",
+              "participant_ids — только персонажи, прямо участвовавшие в факте или явно присутствовавшие свидетели. known_by — только участники/свидетели из participant_ids или персонажи, которым факт явно сообщили в исходных сообщениях. Не делай знание общим для всего состава.",
+              "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
+              "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
+              "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
+              'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
+            ].join("\n"),
+          },
+          {
+            role: "user",
+            content: `История: ${String(archiveStory.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
+          },
+        ],
+        temperature: 0.1,
+        max_tokens: 1100,
+      });
+      const raw = completion.choices[0]?.message?.content || "";
+      const extracted = parseFactArchiveResponse(raw);
+      if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
+
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
+      if (normalized.length) {
+        await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
+          normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
+          "resolution=merge-duplicates,return=minimal"
+        );
+      }
+      const last = batch[batch.length - 1];
+      const isFinalHistoricalBatch = !isActiveStory && pending.length <= batch.length;
+      await db("story_fact_archive_state", { on_conflict: "story_id" }, "POST", {
+        story_id: storyId,
+        last_processed_created_at: last.created_at,
+        last_processed_message_id: String(last.id),
+        is_complete: isFinalHistoricalBatch,
+        updated_at: new Date().toISOString(),
+      }, "resolution=merge-duplicates,return=minimal");
+      console.log("Batched story fact archive updated", {
+        storyId,
+        historicalBackfill: !isActiveStory,
+        processedMessages: batch.length,
+        savedFacts: normalized.length,
+        isComplete: isFinalHistoricalBatch,
+      });
+      return;
+    }
   } catch (error) {
     logSafeError("Batched story fact archive failed", error);
   } finally {
-    factArchiveJobs.delete(storyId);
+    factArchiveJobs.delete(activeStoryId);
   }
 }
 
