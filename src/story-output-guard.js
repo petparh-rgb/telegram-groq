@@ -128,10 +128,9 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
     "u"
   );
 
+  const authoredStatePattern = new RegExp(PLAYER_STATE_TERMS, "u");
   const authoredState = instructionSentences.some((sentence) =>
-    subjectStatePattern.test(sentence)
-      || possessivePlayerStatePattern.test(sentence)
-      || genitiveStatePattern.test(sentence)
+    sentence.includes(normalizedName) && authoredStatePattern.test(sentence)
   );
   if (authoredState) return false;
 
