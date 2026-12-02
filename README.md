@@ -80,6 +80,17 @@ The migration creates lease-based per-chat locks and persists the selected story
 
 For cross-story character memory, also apply `supabase/migrations/20261202020000_character_long_term_memories.sql` in the SQL Editor. It creates the character-specific memory table and index, enables row-level security, and grants access only to `service_role`. Confirm that `public.character_long_term_memories` exists before deploying the roleplay/memory revision. The migration is safe to run when the table already exists.
 
+## Autonomous character life
+
+Active stories have an off-screen world simulation. Every six hours of elapsed real time, the bot advances the characters' independent activities, locations, moods, goals, meetings, and relationships. Events are stored with participant and knowledge boundaries, so a character receives only information they personally experienced or learned. On the next conversation, characters can naturally mention relevant news when Max asks or when it fits the discussion. The bot does not send routine event summaries; a motivated character may place an incoming call, limited to one autonomous call per twelve hours.
+
+Apply both migrations before deploying this feature:
+
+- `supabase/migrations/20261202040000_background_character_lives.sql`
+- `supabase/migrations/20261202041000_incoming_call_context.sql`
+
+The first creates persistent world state and event history. The second stores the in-world reason for an incoming call so the character can explain why they called when Max answers. No new Railway environment variables are required. The simulation runs inside the existing Railway process and uses the configured AI provider; it does not run if the bot service is stopped.
+
 ## Railway deployment
 
 Connect the GitHub repository to a Railway service, set the environment variables above in the service, and use:
