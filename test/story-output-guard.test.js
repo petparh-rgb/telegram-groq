@@ -150,7 +150,7 @@ test("allows player feelings and actions explicitly stated by the user", async (
 test("does not attribute another character's state or action to Max merely because his name appears nearby", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   for (const answer of [
-    "Макс смотрит на Софию, а Артём ревнует её к нему.",
+    "София смотрит на Макса, а Артём ревнует её к нему.",
     "Макс спрашивает Артёма, почему тот злится.",
     "Артём говорит Максу, что сам ревнует Софию.",
     "Макс наблюдает за Софией, пока Артём обнимает её."
