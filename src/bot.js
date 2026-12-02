@@ -2487,6 +2487,7 @@ ${rejectedText ? `ПРЕДЫДУЩИЙ НЕПОДХОДЯЩИЙ ОТВЕТ (НЕ
 ${rejectedText}` : ""}
 `;
 
+  let lastRejectedAnswer = String(rejectedText || "").slice(0, 1800);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const result = await groq.chat.completions.create({
@@ -2503,7 +2504,12 @@ ${rejectedText}` : ""}
             ].join("\n\n")
           },
           { role: "system", content: sceneInstructionContext },
-          { role: "system", content: prompt }
+          {
+            role: "system",
+            content: attempt === 0 || !lastRejectedAnswer
+              ? prompt
+              : prompt + "\n\nПРЕДЫДУЩАЯ ПОПЫТКА БЫЛА ОТКЛОНЕНА ПРОВЕРКОЙ. Не повторяй её и не описывай никаких действий, слов, мыслей, чувств или решений Макса. Говори только о собственных действиях и репликах персонажа " + character.name + ". Предыдущий отклонённый вариант:\n" + lastRejectedAnswer
+          }
         ],
         temperature: attempt === 0 ? 0.8 : 0.95,
         max_tokens: 300,
@@ -2518,8 +2524,17 @@ ${rejectedText}` : ""}
           "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
         ].join("\n\n");
         const factChecked = await verifyCharacterRecall(character, answer, sources);
-        return await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript, latestUserInstruction);
+        const verifiedAnswer = await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript, latestUserInstruction);
+        if (verifiedAnswer) return verifiedAnswer;
+        lastRejectedAnswer = String(factChecked || answer).slice(0, 1800);
+        console.warn("Mandatory character response rejected by output integrity guard; retrying", {
+          characterName: String(character.name || "").slice(0, 80),
+          attempt: attempt + 1,
+          rejectedLength: lastRejectedAnswer.length,
+        });
+        continue;
       }
+      lastRejectedAnswer = String(answer || lastRejectedAnswer).slice(0, 1800);
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
       logSafeError("Mandatory character response fallback failed", error);
