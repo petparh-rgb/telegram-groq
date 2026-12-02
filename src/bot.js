@@ -1033,17 +1033,21 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
 
 async function getChatRelationshipSettings(chatId) {
   const fallback = { relationship_mode: "open", custom_rules: "" };
-  if (chatId === null || chatId === undefined) return fallback;
+  if (chatId === null || chatId === undefined) {
+    throw new Error("Cannot load relationship settings without a chat ID");
+  }
   try {
     const rows = await db("chat_relationship_settings", {
       chat_id: `eq.${String(chatId)}`,
       select: "relationship_mode,custom_rules",
       limit: "1",
     });
+    // Defaults apply only when no settings row exists. A database/network error
+    // must never silently replace the user's saved choices with defaults.
     return rows[0] || fallback;
   } catch (error) {
-    logSafeError("Could not load global relationship settings", error);
-    return fallback;
+    logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
+    throw new Error("Не удалось загрузить сохранённые настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
   }
 }
 
@@ -2185,7 +2189,17 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Не описывай то, чего ты не мог видеть или слышать.
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
+  const protectedUserSettings = [
+    "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
+    relationshipSettingsContext,
+    userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
+    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
+    `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
+    "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
+  ].join("\n\n");
   const replyMessages = [
+    { role: "system", content: protectedUserSettings },
+    { role: "system", content: sceneInstructionContext },
     { role: "system", content: systemPrompt },
     ...messages,
     { role: "user", content: phaseInstruction },
@@ -2258,6 +2272,8 @@ ${sceneState || "Состояние ещё не сформировано. Вос
       const retry = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         messages: [
+          { role: "system", content: protectedUserSettings },
+          { role: "system", content: sceneInstructionContext },
           { role: "system", content: systemPrompt },
           ...messages,
           {
@@ -2468,7 +2484,20 @@ ${rejectedText}` : ""}
     try {
       const result = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
-        messages: [{ role: "system", content: prompt }],
+        messages: [
+          {
+            role: "system",
+            content: [
+              "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
+              relationshipSettingsContext,
+              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
+              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
+              "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
+            ].join("\n\n")
+          },
+          { role: "system", content: sceneInstructionContext },
+          { role: "system", content: prompt }
+        ],
         temperature: attempt === 0 ? 0.8 : 0.95,
         max_tokens: 300,
       });
