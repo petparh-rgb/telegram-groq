@@ -4774,7 +4774,9 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
 
     await ctx.reply(
       `Продолжаем историю «${story.title}».\n` +
-      `Участники: ${characters.map((c) => c.name).join(", ")}.`
+      `Участники: ${characters.map((c) => c.name).join(", ")}.\n` +
+      "Режим генерации: " + (story.generation_mode === "group" ? "общая сцена" : "раздельная генерация") + ".\n" +
+      "Изменить можно в меню действий."
     );
   } catch (error) {
     logSafeError("Opening story failed", error);
