@@ -13,6 +13,7 @@ import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
+import { hasCorruptedUnicode } from "./story-output-guard.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
@@ -1758,6 +1759,10 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - Если другой персонаж должен ответить, оставь его ответ для отдельной генерации от его имени.
 - Можешь описывать видимые действия других персонажей, но не придумывай за них новые реплики и решения.
 - Не переключайся между ролями даже внутри одного ответа.
+- Макс (${playerName}) — единственный пользователь-человек; он не является персонажем ИИ. Другие имена из списка участников — отдельные персонажи, не псевдонимы Макса.
+- Перед каждой репликой точно определи адресата по последнему сообщению и текущей сцене. Если пользователь явно обращается к Артёму, обращайся к Артёму, а не к Максу; не подменяй адресата именем пользователя.
+- В повествовании от первого лица используй только собственное «я» (${character.name}). Не описывай тело или действия другого персонажа как свои.
+- Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
 ТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
@@ -2941,7 +2946,17 @@ async function processStoryMessage(ctx, story, text) {
         logSafeError("Character turn generation failed", error);
         rawAnswer = "";
       }
-      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") break;
+      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") {
+        if (hasCorruptedUnicode(rawAnswer)) {
+          console.warn("Character response rejected due to mixed-script or foreign-script corruption", {
+            characterName: String(character.name || "").slice(0, 80),
+            attempt: attempt + 1,
+          });
+          rawAnswer = "";
+          continue;
+        }
+        break;
+      }
     }
     if (contentFiltered) {
       missingCharacters.push(character);
@@ -3059,6 +3074,15 @@ async function processStoryMessage(ctx, story, text) {
         });
         continue;
       }
+    }
+    if (hasCorruptedUnicode(finalAnswer)) {
+      missingCharacters.push(character);
+      console.error("Character response withheld due to persistent text corruption", {
+        storyId: String(story.id),
+        characterId: String(character.id),
+        characterName: String(character.name || "").slice(0, 80),
+      });
+      continue;
     }
     const answer = finalAnswer;
 
