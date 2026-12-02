@@ -49,3 +49,19 @@ test("Sofia remains Max's girlfriend without inventing specific shared events", 
 test("other characters do not inherit Sofia's default girlfriend role", () => {
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
+
+
+test("open relationship context preserves Sofia's autonomy without inventing Max's consent or feelings", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  assert.match(context, /София вправе сама выбирать/);
+  assert.match(context, /не приписывай Максу согласие, отказ, ревность, обиду/);
+  assert.match(context, /оставляй его реакцию открытой/);
+  assert.match(context, /не устанавливает взаимный статус пары/);
+});
+
+test("Sofia may express interest in Artem without automatically replacing Max", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  assert.match(context, /называет Софию любимой/);
+  assert.match(context, /не прекращает отношения Софии с Максом/);
+  assert.match(context, /не устанавливает автоматически эксклюзивный статус/);
+});
