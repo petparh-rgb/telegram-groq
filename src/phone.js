@@ -4,6 +4,25 @@ import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
+export function formatPhoneHistory(transcript = []) {
+  return (Array.isArray(transcript) ? transcript : []).slice(-30).map((message) => ({
+    role: message.speaker_type === "user" ? "user" : "assistant",
+    content: String(message.content || "").trim(),
+  })).filter((message) => message.content);
+}
+
+export function formatPhoneStoryJournal(rows = [], story = null, maxChars = 12000) {
+  const names = new Map((story?.characters || []).map((character) => [String(character.id), character.name]));
+  const lines = (Array.isArray(rows) ? rows : []).map((row) => {
+    const speaker = row.role === "user"
+      ? "Макс"
+      : (names.get(String(row.character_id)) || "Персонаж");
+    const content = String(row.content || "").trim();
+    return content ? speaker + ": " + content : "";
+  }).filter(Boolean);
+  return lines.join("\n").slice(-maxChars);
+}
+
 export function containsForbiddenFamilyRole(text) {
   return FAMILY_ROLE_PATTERN.test(String(text || ""));
 }
@@ -502,12 +521,26 @@ const characters = uniqueCharacters;
   }
 
   async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false) {
-    const history = transcript.map((m) => ({
-      role: m.speaker_type === "user" ? "user" : "assistant",
-      content: m.speaker_type === "user"
-        ? "Пользователь по телефону: " + m.content
-        : character.name + ": " + m.content,
-    }));
+    // The role already identifies the speaker. Do not duplicate names inside
+    // assistant messages: doing so teaches the model to emit speaker labels.
+    const history = formatPhoneHistory(transcript);
+    let storyJournal = "";
+    if (story?.id) {
+      try {
+        const rows = await db("messages", {
+          story_id: `eq.${String(story.id)}`,
+          select: "role,content,created_at,character_id",
+          order: "created_at.desc",
+          limit: "40",
+        });
+        storyJournal = formatPhoneStoryJournal(rows.reverse(), story);
+      } catch (error) {
+        console.warn("Phone direct story context unavailable", {
+          name: error?.name || "Error",
+          status: Number.isInteger(error?.status) ? error.status : undefined,
+        });
+      }
+    }
 
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
@@ -526,7 +559,8 @@ const characters = uniqueCharacters;
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
-            "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
+            "Краткая справка истории (вторичный контекст, не доказательство конкретных событий): " + String(story?.summary || story?.scene || "нет активной истории").slice(0, 1200) + ". " +
+            (storyJournal ? "ПРЯМАЯ ХРОНОЛОГИЯ ТЕКУЩЕЙ ИСТОРИИ (основной источник того, что действительно происходило):\\n" + storyJournal + "\\nНе добавляй к этим записям придуманные встречи, разговоры, обещания или отношения с третьими лицами. Если точного факта нет, честно скажи, что не знаешь или не помнишь. " : "") +
             (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             (characterMemoryContext
