@@ -95,8 +95,8 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   if (!text || !normalizedName) return false;
 
   const name = escapeRegExp(normalizedName);
-  const sentences = text.split(/(?<=[.!?])\\s+|\\n+/u);
-  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\s+|\n+/u);
 
   // Only treat a state as the player's when the player is the grammatical
   // subject of that state. Do not scan the rest of a sentence: it may describe
@@ -137,7 +137,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
 
   return sentences.some((sentence) => {
     // A direct question asks the player instead of deciding their state.
-    if (/\\?\\s*$/u.test(sentence)) return false;
+    if (/\?\s*$/u.test(sentence)) return false;
     return subjectStatePattern.test(sentence)
       || possessivePlayerStatePattern.test(sentence)
       || genitiveStatePattern.test(sentence);
