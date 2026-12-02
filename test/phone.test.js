@@ -504,6 +504,11 @@ test("phone reply instruction prioritizes the latest user question and forbids r
   assert.match(instruction, /дай прямой ответ/);
   assert.match(instruction, /сохранив исходный смысл/);
   assert.match(instruction, /Последняя реплика Макса/);
+  const otherCharacterInstruction = buildPhoneReplyInstruction([
+    { speaker_type: "character", content: "Я говорила о своей фантазии." },
+    { speaker_type: "user", content: "Что ты имела в виду?" },
+  ], "Алина");
+  assert.match(otherCharacterInstruction, /Предыдущая реплика персонажа Алина/);
   assert.doesNotMatch(instruction, /Мы с тобой пара/);
 });
 
