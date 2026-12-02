@@ -56,3 +56,12 @@ test("strips the author's own label and rejects another character's label", () =
     { character_id: "b2", text: "Я улыбаюсь." },
   ] }), characters), /Foreign character dialogue/);
 });
+
+
+test("group scene prompt enforces character-specific knowledge boundaries", async () => {
+  const { buildGroupSceneKnowledgeRules } = await import("../src/group-scene.js");
+  const rules = buildGroupSceneKnowledgeRules();
+  assert.match(rules, /только для соответствующего персонажа/);
+  assert.match(rules, /Не раскрывай секрет персонажа/);
+  assert.match(rules, /Не делай из общего контекста всеведущее знание/);
+});
