@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole } from "../src/phone.js";
+import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -355,4 +355,18 @@ test("detects forbidden family roles in phone replies", () => {
     assert.equal(containsForbiddenFamilyRole(text), true, text);
   }
   assert.equal(containsForbiddenFamilyRole("Макс, я рада твоему звонку."), false);
+});
+
+
+test("detects narration and invented Max lines in phone replies", () => {
+  for (const text of [
+    "София: София: — Ах, ты имеешь в виду вчерашний эксперимент?",
+    "— Да, — ответил Макс, и в его голосе звучала удовлетворённость.",
+    "Макс: Я тоже это помню.",
+    "— Макс, ты просто феномен!",
+  ]) {
+    assert.equal(containsForbiddenPhoneFormat(text), true, text);
+  }
+  assert.equal(containsForbiddenPhoneFormat("Макс, я рада твоему звонку."), false);
+  assert.equal(containsForbiddenPhoneFormat("Я отлично помню наш разговор и хочу продолжить."), false);
 });
