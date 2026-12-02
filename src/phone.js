@@ -7,6 +7,29 @@ export function containsForbiddenFamilyRole(text) {
   return FAMILY_ROLE_PATTERN.test(String(text || ""));
 }
 
+const PHONE_FORMAT_PATTERN = /(?:^|\n)\s*(?:София|Макс|Пользователь)\s*:\s*|(?:^|\n)\s*[—–-]\s*(?:Макс|Пользователь)(?:\s|[,.:!?—–-]|$)|(?:ответил|сказал|подтвердил|согласился|добавил)\s+Макс(?:\s|[,.:!?—–-]|$)|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала|ответила я|признала я|сказала я)/iu;
+
+export function containsForbiddenPhoneFormat(text) {
+  return PHONE_FORMAT_PATTERN.test(String(text || ""));
+}
+
+function stripPhoneSpeakerLabels(text, characterName) {
+  let result = String(text || "").trim();
+  const labels = [String(characterName || "") + ":", "София:"]
+    .filter((label) => label.length > 1);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const label of labels) {
+      if (result.toLocaleLowerCase("ru").startsWith(label.toLocaleLowerCase("ru"))) {
+        result = result.slice(label.length).trim();
+        changed = true;
+      }
+    }
+  }
+  return result;
+}
+
 export function createPhoneSystem({
   bot,
   db,
@@ -467,7 +490,10 @@ const characters = uniqueCharacters;
             (characterMemoryContext
               ? "ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ И ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ:\n" + characterMemoryContext + "\nОпирайся на эти воспоминания естественно, как на собственный прошлый опыт. Не перечисляй память без повода. Не утверждай, что помнишь то, чего в ней нет. Разделяй личные воспоминания и сведения, которые тебе сообщили. " 
               : "Долгосрочная память для этого звонка не загружена. Не выдумывай общее прошлое с пользователем. ") +
-            "Отвечай только репликой персонажа, естественно и в его манере.",
+            (characterMemoryContext.includes("ТЕЛЕФОННЫЙ РАЗГОВОР ПРОДОЛЖАЕТ ОПЫТ ИСТОРИИ 18+") ? "ВЗРОСЛЫЙ РЕЖИМ ЭТОГО ЗВОНКА: вы оба совершеннолетние. Не делай разговор стерильным, робким или формальным. Если тема, настроение и ваши прошлые события располагают к этому, София может свободно флиртовать, говорить о взаимном влечении, желаниях, возбуждении, интимном опыте и фантазиях прямым взрослым языком, без эвфемизмов и искусственного смягчения. Сохраняй индивидуальный характер Софии и эмоциональную непрерывность прошлых событий. Не своди каждую реплику к сексу: реагируй на слова Макса, развивай живой разговор, сама проявляй инициативу и интерес. Не выдумывай интимные события, которых не было в памяти. " : "") +
+            "ФОРМАТ ТЕЛЕФОННОГО РАЗГОВОРА — ОБЯЗАТЕЛЕН: это живой личный диалог только между тобой и Максом. Пиши исключительно СВОИ слова, как если бы говорила вслух в телефон. Никогда не сочиняй, не цитируй и не дописывай реплики, мысли, действия или реакции Макса. Не пиши за него даже для связности. Не используй имена и метки говорящих (включая «София:» и «Макс:»), сценарные тире, ремарки в скобках, авторское повествование, описание жестов, мимики, обстановки или голоса. Не переходи в третье лицо и не пиши «ответил Макс», «я ответила» и подобные конструкции. Не пересказывай сцену из истории как сценарий: можно коротко и естественно вспомнить событие от первого лица, как участница разговора. Ответ — только одна естественная устная реплика Софии, обычно 1–4 предложения. Закончи мысль полностью и задай вопрос только если он действительно уместен. " +
+            (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
+            "Отвечай только своими словами, без заголовка и без имени перед репликой.",
         },
         ...history,
         {
@@ -478,19 +504,21 @@ const characters = uniqueCharacters;
         },
       ],
       temperature: 0.8,
-      max_tokens: 700,
+      max_tokens: 500,
     });
 
-    return completion.choices[0]?.message?.content?.trim()
-      || "Алло? Я тебя слушаю.";
+    return stripPhoneSpeakerLabels(
+      completion.choices[0]?.message?.content || "Алло? Я тебя слушаю.",
+      character.name
+    );
   }
 
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "") {
     try {
       const firstReply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
-      if (!containsForbiddenFamilyRole(firstReply)) return firstReply;
+      if (!containsForbiddenFamilyRole(firstReply) && !containsForbiddenPhoneFormat(firstReply)) return firstReply;
 
-      console.warn("Phone reply contained a forbidden family role; retrying with strict guard");
+      console.warn("Phone reply violated family-role or dialogue-format rules; retrying with strict guard");
       const correctedReply = await generateCharacterReply(
         character,
         story,
@@ -499,10 +527,10 @@ const characters = uniqueCharacters;
         characterMemoryContext,
         true
       );
-      if (!containsForbiddenFamilyRole(correctedReply)) return correctedReply;
+      if (!containsForbiddenFamilyRole(correctedReply) && !containsForbiddenPhoneFormat(correctedReply)) return correctedReply;
 
-      console.warn("Phone reply still contained a forbidden family role; using safe fallback");
-      return "Макс, я задумалась и сбилась. Давай начнём эту мысль заново.";
+      console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
+      return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
