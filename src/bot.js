@@ -836,6 +836,11 @@ const phone = createPhoneSystem({
       .filter(Boolean)
       .join("\n");
     const phoneHistory = phoneTranscripts.filter(Boolean).join("\n\n");
+    const archivedFacts = await getArchivedFactContext(null, characterId, "", {
+      chatId,
+      characterName: memoryCharacter?.name || "Персонаж",
+      limit: 4,
+    });
     const adultMode = Boolean(memoryStory?.adult_mode);
     const profanityLevel = memoryStory?.profanity_level || "moderate";
     const phoneAdultContext = adultMode
@@ -849,6 +854,8 @@ const phone = createPhoneSystem({
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
+      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только то, что известно лично тебе):\n" + archivedFacts.context : "",
+      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + archivedFacts.directEvidence : "",
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
     ].filter(Boolean).join("\n\n");
   },
@@ -1193,7 +1200,11 @@ async function archiveStoryFacts(story) {
     if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
 
     const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
-    const chatId = story.chat_id ?? story.chatId ?? "";
+    const storyChatRows = story.chat_id || story.chatId
+      ? []
+      : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
+    const chatId = story.chat_id ?? story.chatId ?? storyChatRows[0]?.chat_id ?? "";
+    if (!chatId) throw new Error("Cannot determine chat ID for fact archive");
     if (normalized.length) {
       await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
         normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
@@ -1594,7 +1605,7 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
   }
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations] = await Promise.all([
+  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
   getLongTermMemories(character.id),
@@ -1609,6 +1620,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     target_character_id: `eq.${character.id}`,
     select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
     limit: "100",
+  }),
+  getArchivedFactContext(story.id, character.id, groupPlan, {
+    characters: story.characters,
+    characterName: character.name,
+    limit: 6,
   }),
 ]);
 
@@ -1742,6 +1758,10 @@ ${userProfileText}
 ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
 ${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}
 Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
+
+ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
+${archivedFactContext.context || "Пока нет подходящих архивных фактов."}
+Проверяй конкретные детали по приведённым первоисточникам; не додумывай отсутствующие подробности.
 
 ${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
@@ -2227,9 +2247,12 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   }
 
   const directRecallEvidence = [
+    archivedFactContext.directEvidence
+      ? "ПЕРВОИСТОЧНИКИ ИЗ ДОЛГОСРОЧНОГО АРХИВА:\n" + archivedFactContext.directEvidence
+      : "",
     "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName),
     "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):\n" + (privatePhoneContext || "Нет записей."),
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
   const recallContextHints = [
     "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):\n" + (sceneState || "Нет сохранённого снимка."),
     "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):\n" + memoryText,
@@ -3032,6 +3055,8 @@ async function processStoryMessage(ctx, story, text) {
 
 // Save the completed scene after every user turn, independently of the slower general summary.
 await updateSceneContinuityState(story, sceneState, text);
+// Archive 20-message batches asynchronously; this never blocks character replies.
+void archiveStoryFacts(story);
 
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
