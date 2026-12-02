@@ -58,9 +58,9 @@ export function parseGroupSceneOutput(raw, characters = []) {
   }
 
   if (seen.size !== expected.size) throw new Error("A character contribution is missing");
-  return characters.map((character) =>
-    contributions.find((item) => item.character_id === String(character.id))
-  );
+  // Keep the model's contribution order: it is the chronology of the unified scene.
+  // The set/duplicate checks above already guarantee exactly one entry per active character.
+  return contributions;
 }
 
 export function formatGroupSceneReply(items = []) {
