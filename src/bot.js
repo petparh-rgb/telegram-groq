@@ -768,12 +768,53 @@ const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
 const withChatLock = createChatLock({ db });
+let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
   bot,
   db,
   groq,
   getCharacter,
+  getCharacterMemoryContext: async (characterId, chatId, activeStory) => {
+    const memories = await getLongTermMemories(characterId);
+    let memoryStory = activeStory || null;
+
+    // After a story is finished there is no active story, so recover the
+    // latest story this character participated in for this Telegram chat.
+    if (!memoryStory?.id) {
+      const memberships = await db("story_characters", {
+        character_id: `eq.${String(characterId)}`,
+        select: "story_id",
+        limit: "50",
+      });
+      const storyIds = [...new Set(memberships.map((row) => String(row.story_id)).filter(Boolean))];
+      if (storyIds.length) {
+        const candidates = await db("stories", {
+          id: `in.(${storyIds.join(",")})`,
+          chat_id: `eq.${String(chatId)}`,
+          select: "id,title,scene",
+          order: "created_at.desc",
+          limit: "1",
+        });
+        if (candidates[0]) {
+          const loaded = await loadStoryForChat(chatId, candidates[0].id);
+          memoryStory = loaded || candidates[0];
+        }
+      }
+    }
+
+    const worldContext = memoryStory?.id && worldLife
+      ? await worldLife.getCharacterContext(memoryStory.id, characterId)
+      : "";
+    const memoryText = memories
+      .map((item) => String(item.memory || "").trim())
+      .filter(Boolean)
+      .join("\\n");
+    return [
+      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\\n" + memoryText : "",
+      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\\n" + worldContext : "",
+    ].filter(Boolean).join("\\n\\n");
+  },
   onCallCompleted: async ({ chatId, call, status }) => {
     if (!call?.story?.id) return;
     const state = await getStoredActiveStoryState(chatId);
@@ -811,7 +852,7 @@ const phone = createPhoneSystem({
   },
 });
 
-const worldLife = createWorldLifeSystem({
+worldLife = createWorldLifeSystem({
   db,
   groq,
   withChatLock,
