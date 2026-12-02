@@ -18,7 +18,7 @@ test("fact archive uses small batches instead of one extraction per reply", () =
 
 test("parses a JSON fact extraction response, including fenced JSON", () => {
   assert.deepEqual(parseFactArchiveResponse('```json\n{"facts":[{"fact":"Обещание"}]}\n```'), [{ fact: "Обещание" }]);
-  assert.deepEqual(parseFactArchiveResponse("not json"), []);
+  assert.equal(parseFactArchiveResponse("not json"), null);
 });
 
 test("keeps only facts linked to actual source message IDs", () => {
