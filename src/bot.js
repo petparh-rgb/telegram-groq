@@ -4130,13 +4130,83 @@ bot.callbackQuery("story_actions", async (ctx) => {
     .text("🎲 Случайное событие", "story_action_random")
     .row()
     .text("📸 Иллюстрация", "story_action_image")
-    .text("📞 Телефон", "story_action_phone");
+    .text("📞 Телефон", "story_action_phone")
+    .row()
+    .text("⚙️ Режим генерации", "story_generation_settings");
   if (story?.adult_mode) {
     keyboard.row().text("⚙️ Уровень 18+", "story_profanity_settings");
   }
   keyboard.row().text("🏁 Завершить историю", "finish_story");
 
   await ctx.reply("🎮 Выбери действие:", { reply_markup: keyboard });
+});
+
+bot.callbackQuery("story_generation_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    const story = await getLatestStory(ctx.chat.id);
+    if (!story) {
+      await ctx.reply("Сначала открой активную историю.");
+      return;
+    }
+    const mode = await getStoryGenerationMode(story.id);
+    const keyboard = new InlineKeyboard()
+      .text((mode === "individual" ? "✓ " : "") + "Раздельная генерация", "story_generation_individual")
+      .row()
+      .text((mode === "group" ? "✓ " : "") + "Общая сцена", "story_generation_group");
+    await ctx.reply(
+      "Режим генерации для истории «" + story.title + "».\n" +
+      "Раздельная — каждый персонаж генерируется отдельно.\n" +
+      "Общая сцена — один запрос формирует общий эпизод и реплики всех участников.\n\n" +
+      "Изменение применяется со следующего сообщения и не сбрасывает сюжет или память.",
+      { reply_markup: keyboard }
+    );
+  } catch (error) {
+    logSafeError("Could not open story generation settings", error);
+    await ctx.reply("Не удалось открыть настройки режима генерации.");
+  }
+});
+
+bot.callbackQuery(/^story_generation_(individual|group)$/, async (ctx) => {
+  const mode = ctx.match[1];
+  await ctx.answerCallbackQuery();
+  await waitForStoryQueue(ctx.chat.id);
+
+  let updatedStory = null;
+  try {
+    await withChatLock(ctx.chat.id, async () => {
+      const storedState = await getStoredActiveStoryState(ctx.chat.id);
+      const storyId = storedState
+        ? storedState.active_story_id
+        : activeStories.get(ctx.chat.id)?.id;
+      if (!storyId) return;
+
+      const story = await loadStoryForChat(ctx.chat.id, storyId);
+      if (!story) return;
+
+      await saveStoryGenerationMode(story.id, ctx.chat.id, mode);
+      story.generation_mode = mode;
+      activeStories.set(ctx.chat.id, story);
+      updatedStory = story;
+    });
+  } catch (error) {
+    logSafeError("Could not save story generation mode", error);
+    await ctx.reply(
+      "Не удалось сохранить режим. Перед использованием функции выполни SQL-миграцию supabase/migrations/202612030001_story_generation_modes.sql в Supabase."
+    );
+    return;
+  }
+
+  if (!updatedStory) {
+    await ctx.reply("Активная история не найдена. Открой её заново через /stories.");
+    return;
+  }
+
+  await ctx.reply(
+    "Для истории «" + updatedStory.title + "» установлен режим: " +
+    (mode === "group" ? "общая сцена" : "раздельная генерация") +
+    ". Он начнёт действовать со следующего сообщения."
+  );
 });
 
 bot.callbackQuery("story_profanity_settings", async (ctx) => {
