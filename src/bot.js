@@ -2192,6 +2192,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   const protectedUserSettings = [
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
+    userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
     `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
     "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
