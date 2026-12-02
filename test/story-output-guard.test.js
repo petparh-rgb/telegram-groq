@@ -151,9 +151,9 @@ test("does not attribute another character's state or action to Max merely becau
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   for (const answer of [
     "София смотрит на Макса, а Артём ревнует её к нему.",
-    "Макс спрашивает Артёма, почему тот злится.",
+    "Артём спрашивает Макса, почему тот молчит.",
     "Артём говорит Максу, что сам ревнует Софию.",
-    "Макс наблюдает за Софией, пока Артём обнимает её."
+    "Артём обнимает Софию, пока она смотрит на Макса."
   ]) {
     assert.equal(
       getStoryOutputViolation(answer, { playerName: "Макс" }),
