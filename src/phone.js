@@ -25,15 +25,15 @@ export function isPhoneReplyRepetition(reply, transcript = []) {
 function normalizePhoneText(value) {
   return String(value || "")
     .toLocaleLowerCase("ru")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 }
 
 export function hasPhoneLanguageArtifacts(text) {
   const value = String(text || "");
-  return /\\b[A-Za-z]{2,}\\b/u.test(value)
-    || /\\b[А-ЯЁ]{9,}\\b/u.test(value);
+  return /\b[A-Za-z]{2,}\b/u.test(value)
+    || /\b[А-ЯЁ]{9,}\b/u.test(value);
 }
 
 export function formatPhoneHistory(transcript = []) {
