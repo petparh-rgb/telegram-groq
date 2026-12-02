@@ -1868,8 +1868,8 @@ const relationshipSettings = await getChatRelationshipSettings(chatId);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
-      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
-      : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
+      ? `\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      : "\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
   : maxRelation
     ? `Доверие: ${maxRelation.trust}/100.
 Симпатия: ${maxRelation.affection}/100.
