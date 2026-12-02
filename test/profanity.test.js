@@ -41,6 +41,19 @@ test("strong level includes strong and emotional phrases", () => {
   assert.match(prompt, /не смягчай обсценную лексику/);
 });
 
+test("Sofia gets a bolder, more vulgar voice without overriding the selected level", () => {
+  const sofia = buildProfanityContext({ name: "София", personality: "сдержанная и интеллигентная" }, true, "strong");
+  assert.match(sofia, /ОСОБЕННОСТЬ РЕЧИ СОФИИ/);
+  assert.match(sofia, /не изображай постоянно скромную/);
+  assert.match(sofia, /не опускай речь ниже него/);
+  const mild = buildProfanityContext({ name: "София" }, true, "mild");
+  assert.match(mild, /уровень ненормативной лексики: мягкий/);
+  assert.match(mild, /не превышай его/);
+  assert.doesNotMatch(mild, /пиздец/);
+  const other = buildProfanityContext({ name: "Анна" }, true, "strong");
+  assert.doesNotMatch(other, /ОСОБЕННОСТЬ РЕЧИ СОФИИ/);
+});
+
 test("unknown level safely falls back to moderate", () => {
   const prompt = buildProfanityContext({}, true, "unknown");
   assert.match(prompt, /уровень ненормативной лексики: умеренный/);
