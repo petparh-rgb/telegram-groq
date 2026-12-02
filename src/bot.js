@@ -148,7 +148,7 @@ const YANDEX_MODEL_NAME = process.env.YANDEX_MODEL || "yandexgpt-5.1";
 const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
-const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
+const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED !== "false";
 const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
@@ -809,11 +809,11 @@ const phone = createPhoneSystem({
     const memoryText = memories
       .map((item) => String(item.memory || "").trim())
       .filter(Boolean)
-      .join("\\n");
+      .join("\n");
     return [
-      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\\n" + memoryText : "",
-      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\\n" + worldContext : "",
-    ].filter(Boolean).join("\\n\\n");
+      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
+      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
+    ].filter(Boolean).join("\n\n");
   },
   onCallCompleted: async ({ chatId, call, status }) => {
     if (!call?.story?.id) return;
@@ -1306,7 +1306,7 @@ async function getPrivatePhoneContext(storyId, characterId) {
     });
     return formatPrivatePhoneTranscript("Ты", rows);
   }));
-  return transcripts.filter(Boolean).join("\\n\\n");
+  return transcripts.filter(Boolean).join("\n\n");
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
@@ -1343,7 +1343,7 @@ const relationLines = [
   }),
 ].filter(Boolean);
 const characterRelationsText = relationLines.length
-  ? relationLines.join("\\n")
+  ? relationLines.join("\n")
   : "Отдельные показатели отношений между персонажами пока не сохранены. Выводи отношение только из реально произошедших событий.";
 
 const memoryText = memories
@@ -2586,16 +2586,16 @@ async function processStoryMessage(ctx, story, text) {
       // Remove any explicitly labelled foreign-speaker line, even when the
       // model accidentally places it after prose on the same line.
       const label = new RegExp(
-        "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\s*:\s*(?:\\*\\*)?[^\\n]*",
+        "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\s*:\s*(?:\\*\\*)?[^\n]*",
         "giu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
     // A user is never allowed to speak through a character response.
     const userLabel = new RegExp(
-      "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\s*:\s*(?:\\*\\*)?[^\\n]*",
+      "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
+      "\s*:\s*(?:\\*\\*)?[^\n]*",
       "giu"
     );
     isolatedAnswer = isolatedAnswer.replace(userLabel, "");
@@ -2794,8 +2794,8 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   });
   const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
   if (!available.length) return;
-  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\\n");
-  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\\n");
+  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\n");
+  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\n");
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -2805,7 +2805,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
       },
       {
         role: "user",
-        content: `Контекст истории: ${story.summary || story.scene}\\nРеплики с инициативой приглашения:\\n${source}\\nДоступные персонажи:\\n${candidates}`,
+        content: `Контекст истории: ${story.summary || story.scene}\nРеплики с инициативой приглашения:\n${source}\nДоступные персонажи:\n${candidates}`,
       },
     ],
     temperature: 0.1,
