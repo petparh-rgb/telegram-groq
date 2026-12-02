@@ -1081,7 +1081,7 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
     const sourceIds = [...new Set(relevant.flatMap((item) =>
       Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : []
     ))].slice(0, 6);
-    if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\\n"), directEvidence: "" };
+    if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\n"), directEvidence: "" };
 
     const sourceRows = await db("messages", {
       id: `in.(${sourceIds.join(",")})`,
@@ -1104,10 +1104,10 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
     const context = [
       "ФАКТЫ ИЗ ДОЛГОСРОЧНОГО АРХИВА (навигационные подсказки; сверяй детали с прямыми сообщениями):",
       ...relevant.map((item) => `- ${item.fact}`),
-    ].join("\\n");
+    ].join("\n");
     return {
       context,
-      directEvidence: lines.join("\\n"),
+      directEvidence: lines.join("\n"),
     };
   } catch (error) {
     logSafeError("Archived fact retrieval failed", error);
@@ -1184,11 +1184,11 @@ async function archiveStoryFacts(story) {
             "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
             "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
             "Верни только JSON: {\\"facts\\":[{\\"fact\\":\\"краткий проверяемый факт\\",\\"source_message_ids\\":[\\"ID сообщения\\],\\"participant_ids\\":[\\"ID персонажа\\],\\"known_by\\":[\\"ID персонажа\\],\\"importance\\":1}]}. importance от 1 до 5."
-          ].join("\\n"),
+          ].join("\n"),
         },
         {
           role: "user",
-          content: `История: ${String(story.title || "Без названия")}\\nСостав: ${JSON.stringify(roster)}\\nПакет сообщений (хронология):\\n${JSON.stringify(transcript)}`,
+          content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
         },
       ],
       temperature: 0.1,
