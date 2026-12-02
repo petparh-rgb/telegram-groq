@@ -13,7 +13,7 @@ import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
-import { hasCorruptedUnicode } from "./story-output-guard.js";
+import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
@@ -1651,6 +1651,22 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   const draft = String(answer || "").trim();
   if (!draft) return "";
   if (hasCorruptedUnicode(draft)) return "";
+  const sceneGuardOptions = {
+    scene: story?.scene || "",
+    characters: story?.characters || [],
+    referenceText: [story?.scene || "", currentUserInstruction || "", transcript || ""].join("\\n"),
+    playerName,
+  };
+  const initialViolation = getStoryOutputViolation(draft, sceneGuardOptions);
+  if (initialViolation) {
+    console.warn("Story output rejected by deterministic scene guard", {
+      characterName: String(character.name || "").slice(0, 80),
+      violationType: initialViolation.type,
+      names: initialViolation.names,
+      words: initialViolation.words,
+    });
+    return "";
+  }
   try {
     const roster = (story?.characters || [])
       .map((item) => String(item.name || "") + " (" + String(item.gender || "пол не указан") + ")")
@@ -1691,6 +1707,14 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
     const checked = result.choices[0]?.message?.content?.trim() || "";
     if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
     if (hasCorruptedUnicode(checked)) return "";
+    const checkedViolation = getStoryOutputViolation(checked, sceneGuardOptions);
+    if (checkedViolation) {
+      console.warn("Story output verifier result rejected by deterministic scene guard", {
+        characterName: String(character.name || "").slice(0, 80),
+        violationType: checkedViolation.type,
+      });
+      return "";
+    }
     return checked;
   } catch (error) {
     logSafeError("Character output integrity verification failed", error);
