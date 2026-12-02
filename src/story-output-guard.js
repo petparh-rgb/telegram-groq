@@ -54,11 +54,16 @@ export function findUnexpectedLatinWords(answer, referenceText = "") {
     .filter((word) => !reference.includes(word.toLowerCase()) && !/^[A-Z]{2,5}$/.test(word));
 }
 
-export function hasUnsupportedPlayerAction(answer, playerName = "Макс") {
+export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scene = "") {
   const text = normalizeSceneText(answer);
+  const normalizedScene = normalizeSceneText(scene);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const actions = "(?:обнимает|обнял|обняла|целует|поцеловал|поцеловала|сказал|сказала|ответил|ответила|подошел|подошла|взял|взяла|прикоснулся|прикоснулась|улыбнулся|улыбнулась|почувствовал|почувствовала)";
-  return new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])\\s+" + actions, "u").test(text);
+  const namedPlayerAction = new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])\\s+" + actions, "u").test(text);
+  const exclusivePair = normalizedScene.includes(name.replace(/\\\\/g, ""))
+    && /вдвоем|только\\s+(?:они|софия|макс)|находятся\\s+вдвоем|остались\\s+вдвоем/.test(normalizedScene);
+  const impliedPlayerAction = exclusivePair && new RegExp("как\\s+он\\s+" + actions, "u").test(text);
+  return namedPlayerAction || impliedPlayerAction;
 }
 
 export function getStoryOutputViolation(answer, {
@@ -71,6 +76,6 @@ export function getStoryOutputViolation(answer, {
   if (absentMentions.length) return { type: "absent_character", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };
-  if (hasUnsupportedPlayerAction(answer, playerName)) return { type: "player_agency" };
+  if (hasUnsupportedPlayerAction(answer, playerName, scene)) return { type: "player_agency" };
   return null;
 }
