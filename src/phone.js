@@ -59,14 +59,21 @@ export function createPhoneSystem({
       status: status === "ringing" ? "missed" : "completed",
       ended_at: new Date().toISOString(),
     });
-    if (typeof onCallCompleted === "function" && status === "active") {
-      const transcript = await db("call_messages", {
-        call_id: `eq.${call.id}`,
-        select: "speaker_type,character_id,content,created_at",
-        order: "created_at.asc",
-        limit: "100",
+    if (typeof onCallCompleted === "function") {
+      const transcript = status === "active"
+        ? await db("call_messages", {
+            call_id: `eq.${call.id}`,
+            select: "speaker_type,character_id,content,created_at",
+            order: "created_at.asc",
+            limit: "100",
+          })
+        : [];
+      await onCallCompleted({
+        chatId,
+        call,
+        transcript,
+        status: status === "ringing" ? "missed" : "completed",
       });
-      await onCallCompleted({ chatId, call, transcript, status: "completed" });
     }
     calls.delete(chatId);
   }
