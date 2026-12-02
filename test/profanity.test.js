@@ -41,6 +41,28 @@ test("strong level includes strong and emotional phrases", () => {
   assert.match(prompt, /не смягчай обсценную лексику/);
 });
 
+test("Artem and Dmitry always use maximum profanity in adult mode", () => {
+  for (const name of ["Артём", "Дмитрий", "артем", "ДМИТРИЙ"]) {
+    const prompt = buildProfanityContext({ name, personality: "сдержанный и интеллигентный" }, true, "mild");
+    assert.match(prompt, /уровень ненормативной лексики: жёсткий/);
+    assert.match(prompt, /ОСОБЕННОСТЬ РЕЧИ/);
+    assert.match(prompt, /максимально грубый, матерный и вульгарный стиль/);
+    assert.match(prompt, /не позволяй прежнему описанию его сдержанности/);
+    assert.match(prompt, /пиздец/);
+  }
+});
+
+test("Artem and Dmitry maximum profanity remains adult-mode only", () => {
+  assert.equal(buildProfanityContext({ name: "Артём" }, false, "strong"), "");
+  assert.equal(buildProfanityContext({ name: "Дмитрий" }, false, "strong"), "");
+});
+
+test("maximum character profile does not change profanity level for other characters", () => {
+  const prompt = buildProfanityContext({ name: "Влад" }, true, "mild");
+  assert.match(prompt, /уровень ненормативной лексики: мягкий/);
+  assert.doesNotMatch(prompt, /ОСОБЕННОСТЬ РЕЧИ/);
+});
+
 test("unknown level safely falls back to moderate", () => {
   const prompt = buildProfanityContext({}, true, "unknown");
   assert.match(prompt, /уровень ненормативной лексики: умеренный/);
