@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification } from "../src/phone.js";
+import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -8,15 +8,18 @@ function makeHarness({
   story = { id: "story-1", title: "Тест", scene: "Кафе" },
   providerFails = false,
   providerDelayMs = 0,
+  storyMessages = [],
 } = {}) {
   const tables = {
     calls: calls.map((row) => ({ ...row })),
     call_messages: [],
+    messages: storyMessages.map((row) => ({ ...row })),
   };
   let nextId = 1;
   const replies = [];
   const sentMessages = [];
   const editedReplyMarkup = [];
+  const requests = [];
   let nextMessageId = 100;
 
   async function db(table, params = {}, method = "GET", body = null) {
@@ -71,7 +74,8 @@ function makeHarness({
   const groq = {
     chat: {
       completions: {
-        create: async () => {
+        create: async (request) => {
+          requests.push(request);
           if (providerDelayMs) {
             await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
           }
@@ -110,7 +114,7 @@ function makeHarness({
     editMessageText: async (message) => replies.push({ edited: message }),
   };
 
-  return { phone, tables, ctx, replies, sentMessages, editedReplyMarkup };
+  return { phone, tables, ctx, replies, sentMessages, editedReplyMarkup, requests };
 }
 
 test("restores and accepts an incoming call after process restart", async () => {
@@ -437,4 +441,52 @@ test("accepts direct answers about present relationship status", () => {
     choosePhoneReplyAfterVerification(draft, "Да, Макс, мы пара. Я твоя девушка.", "София"),
     draft
   );
+});
+
+
+test("formats phone history as role-based messages without duplicated speaker labels", () => {
+  const history = formatPhoneHistory([
+    { speaker_type: "user", content: "Мы виделись вчера?" },
+    { speaker_type: "character", content: "Да, помню." },
+  ]);
+  assert.deepEqual(history, [
+    { role: "user", content: "Мы виделись вчера?" },
+    { role: "assistant", content: "Да, помню." },
+  ]);
+});
+
+test("formats direct story journal with the correct speakers and newest facts", () => {
+  const story = {
+    characters: [{ id: "sofia", name: "София" }, { id: "artem", name: "Артём" }],
+  };
+  const journal = formatPhoneStoryJournal([
+    { role: "user", content: "Я видел Артёма в кафе." },
+    { role: "assistant", character_id: "sofia", content: "Я его там не встречала." },
+    { role: "assistant", character_id: "artem", content: "Я был один." },
+  ], story);
+  assert.match(journal, /Макс: Я видел Артёма в кафе\./);
+  assert.match(journal, /София: Я его там не встречала\./);
+  assert.match(journal, /Артём: Я был один\./);
+});
+
+test("includes direct current-story messages in phone generation and keeps role-based call history clean", async () => {
+  const story = {
+    id: "story-1",
+    title: "Тест",
+    summary: "Краткое описание",
+    characters: [{ id: "char-1", name: "Алина" }],
+  };
+  const storyMessages = [
+    { role: "user", content: "Артём сегодня не приходил.", character_id: null, created_at: "2026-12-01T10:00:00Z" },
+    { role: "assistant", content: "Я не видела Артёма.", character_id: "char-1", created_at: "2026-12-01T10:01:00Z" },
+  ];
+  const { phone, ctx, requests } = makeHarness({ story, storyMessages });
+  await phone.startCall(ctx, "char-1");
+  await phone.handleCallMessage(ctx, "Ты помнишь, приходил ли Артём?");
+  const generation = requests[1];
+  const systemPrompt = generation.messages.find((item) => item.role === "system").content;
+  assert.match(systemPrompt, /Артём сегодня не приходил/);
+  const assistantHistory = generation.messages.filter((item) => item.role === "assistant");
+  assert.ok(assistantHistory.some((item) => item.content === "Привет, я тебя слышу."));
+  assert.ok(assistantHistory.every((item) => !item.content.startsWith("Алина:")));
 });
