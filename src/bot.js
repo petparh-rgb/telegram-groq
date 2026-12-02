@@ -3355,6 +3355,7 @@ async function processStoryMessage(ctx, story, text) {
 
   let groupModeSucceeded = false;
   let groupPersistenceIncomplete = false;
+  let groupSaveAttempted = false;
   if (generationMode === "group") {
     try {
       const generatedContributions = await generateGroupSceneContributions(
@@ -3388,6 +3389,10 @@ async function processStoryMessage(ctx, story, text) {
       });
 
       for (const item of groupItems) {
+        // A timeout can happen after Supabase committed the insert but before
+        // the client received confirmation. Once a write is attempted, never
+        // fall back to another generation that could duplicate persisted text.
+        groupSaveAttempted = true;
         await saveMessage(story.id, item.character.id, "assistant", item.answer);
         firstRound.push(item);
       }
@@ -3405,12 +3410,12 @@ async function processStoryMessage(ctx, story, text) {
       });
     } catch (error) {
       logSafeError("Group scene generation or verification failed", error);
-      if (firstRound.length > 0 || /save|persist|database|supabase/i.test(String(error?.message || ""))) {
+      if (groupSaveAttempted || firstRound.length > 0 || /save|persist|database|supabase/i.test(String(error?.message || ""))) {
         groupModeSucceeded = true;
         groupPersistenceIncomplete = true;
         await ctx.reply(
-          "Общая сцена сохранена не полностью (" + firstRound.length + " из " + respondingCharacters.length +
-          " реплик). Чтобы не дублировать уже записанные ответы, повторная генерация не запускается. Отправь следующее сообщение после проверки соединения с базой данных."
+          "Не удалось подтвердить полное сохранение общей сцены (" + firstRound.length + " из " + respondingCharacters.length +
+          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
         );
       } else {
         await ctx.reply(
