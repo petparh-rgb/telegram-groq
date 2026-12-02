@@ -779,8 +779,7 @@ const phone = createPhoneSystem({
     const memories = await getLongTermMemories(characterId);
     let memoryStory = activeStory || null;
 
-    // After a story is finished there is no active story, so recover the
-    // latest story this character participated in for this Telegram chat.
+    // Restore the latest story this character participated in when no story is active.
     if (!memoryStory?.id) {
       const memberships = await db("story_characters", {
         character_id: `eq.${String(characterId)}`,
@@ -803,6 +802,28 @@ const phone = createPhoneSystem({
       }
     }
 
+    // Phone conversations are part of this character's continuous personal memory,
+    // even when the call happened outside the currently active story.
+    const calls = await db("calls", {
+      chat_id: `eq.${String(chatId)}`,
+      status: "eq.completed",
+      select: "id,caller_id,receiver_id,call_type,started_at",
+      order: "started_at.desc",
+      limit: "30",
+    });
+    const relevantCalls = calls.filter((call) =>
+      String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+    ).slice(0, 8);
+    const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
+      const rows = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,content,created_at",
+        order: "created_at.asc",
+        limit: "60",
+      });
+      return formatPrivatePhoneTranscript("Макс и " + (memoryStory?.characters?.find((item) => String(item.id) === String(characterId))?.name || "персонаж"), rows);
+    }));
+
     const worldContext = memoryStory?.id && worldLife
       ? await worldLife.getCharacterContext(memoryStory.id, characterId)
       : "";
@@ -810,6 +831,7 @@ const phone = createPhoneSystem({
       .map((item) => String(item.memory || "").trim())
       .filter(Boolean)
       .join("\n");
+    const phoneHistory = phoneTranscripts.filter(Boolean).join("\n\n");
     const adultMode = Boolean(memoryStory?.adult_mode);
     const profanityLevel = memoryStory?.profanity_level || "moderate";
     const phoneAdultContext = adultMode
@@ -822,22 +844,56 @@ const phone = createPhoneSystem({
     return [
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
+      phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
     ].filter(Boolean).join("\n\n");
   },
-  onCallCompleted: async ({ chatId, call, status }) => {
-    if (!call?.story?.id) return;
-    const state = await getStoredActiveStoryState(chatId);
-    if (state && String(state.active_story_id || "") !== String(call.story.id)) return;
-    const story = await loadStoryForChat(chatId, call.story.id);
-    if (!story) return;
-    const event = formatPhoneCallStoryEvent({
-      characterName: call.character?.name || "неизвестный персонаж",
-      callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
-      status,
-      reason: call.callContext || "",
+  onCallCompleted: async ({ chatId, call, transcript, status }) => {
+    if (status !== "completed" || !call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
+
+    const marker = `phone_call_id:${String(call.id)}`;
+    const existing = await db("character_long_term_memories", {
+      character_id: `eq.${String(call.character.id)}`,
+      select: "memory",
+      order: "created_at.desc",
+      limit: "100",
     });
-    await saveMessage(story.id, null, "user", event);
+    if (existing.some((item) => String(item.memory || "").includes(marker))) return;
+
+    const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
+    if (!privateTranscript) return;
+
+    // Persist the exact dialogue as this character's own memory across stories.
+    await db("character_long_term_memories", {}, "POST", {
+      character_id: String(call.character.id),
+      memory: `${marker} Личный телефонный разговор с Максом. Это знание только ${call.character.name || "персонажа"}.\n${privateTranscript.slice(0, 6500)}`,
+      importance: 4,
+    });
+
+    // In the active story timeline, make the call discoverable to the world simulator
+    // but visible only to the character who participated in it.
+    if (call.story?.id) {
+      const event = formatPhoneCallStoryEvent({
+        characterName: call.character.name || "персонаж",
+        callType: call.callType || "outgoing",
+        status,
+        reason: call.callContext || "",
+      });
+      await db("story_world_events", {}, "POST", {
+        story_id: String(call.story.id),
+        chat_id: String(chatId),
+        occurred_at: call.startedAt || new Date().toISOString(),
+        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 6500)}`,
+        participant_ids: [String(call.character.id)],
+        known_by: [String(call.character.id)],
+        importance: 4,
+      });
+    }
+    console.log("Shared phone-story memory saved", {
+      characterId: String(call.character.id),
+      storyId: call.story?.id ? String(call.story.id) : null,
+      transcriptMessages: transcript.length,
+    });
   },
   getActiveStory: async (chatId) => {
     const state = await getStoredActiveStoryState(chatId);
