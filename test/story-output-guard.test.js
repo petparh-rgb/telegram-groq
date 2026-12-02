@@ -104,11 +104,8 @@ test("does not mistake actions of another named character for player actions", a
 
 test("rejects feelings and consent invented for the player through indirect pronouns", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
-  const sample = "София смотрит на Макса, пытаясь успокоить его, и продолжает помогать Артёму, чувствуя его ревность.";
-  assert.deepEqual(
-    getStoryOutputViolation(sample, { playerName: "Макс" }),
-    { type: "player_agency" }
-  );
+  const ambiguousSample = "София смотрит на Макса, пытаясь успокоить его, и продолжает помогать Артёму, чувствуя его ревность.";
+  assert.equal(getStoryOutputViolation(ambiguousSample, { playerName: "Макс" }), null);
   for (const answer of [
     "Макс готов наблюдать за ними.",
     "Макс согласен и наслаждается происходящим.",
@@ -147,5 +144,29 @@ test("allows player feelings and actions explicitly stated by the user", async (
       userInstruction: instruction
     }),
     null
+  );
+});
+
+test("does not attribute another character's state or action to Max merely because his name appears nearby", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  for (const answer of [
+    "Макс смотрит на Софию, а Артём ревнует её к нему.",
+    "Макс спрашивает Артёма, почему тот злится.",
+    "Артём говорит Максу, что сам ревнует Софию.",
+    "Макс наблюдает за Софией, пока Артём обнимает её."
+  ]) {
+    assert.equal(
+      getStoryOutputViolation(answer, { playerName: "Макс" }),
+      null,
+      answer
+    );
+  }
+});
+
+test("still rejects a clearly attributed indirect player feeling", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.deepEqual(
+    getStoryOutputViolation("София успокаивает Макса, чувствуя его ревность.", { playerName: "Макс" }),
+    { type: "player_agency" }
   );
 });
