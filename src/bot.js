@@ -4416,6 +4416,22 @@ bot.on("message:text", async (ctx) => {
   if (text.startsWith("/")) return;
 
   const wizard = wizards.get(chatId);
+  if (wizard?.type === "relationship_rules") {
+    if (text.length > 3000) {
+      await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
+      return;
+    }
+    try {
+      await saveChatRelationshipSettings(chatId, { custom_rules: text === "—" || text === "-" ? "" : text });
+      wizards.delete(chatId);
+      await ctx.reply("Ручные правила отношений сохранены. Они будут учитываться в новых ответах, звонках и фоновых событиях.");
+      await showRelationshipSettings(ctx);
+    } catch (error) {
+      logSafeError("Could not save custom relationship rules", error);
+      await ctx.reply("Не удалось сохранить правила. Проверь, что SQL-миграция chat_relationship_settings применена в Supabase.");
+    }
+    return;
+  }
 if (wizard?.type === "attraction") {
   if (wizard.step === 1) {
     const first = wizard.characters.find(
