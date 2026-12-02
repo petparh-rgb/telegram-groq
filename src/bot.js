@@ -1681,6 +1681,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
     console.warn("Story output rejected by deterministic scene guard", {
       characterName: String(character.name || "").slice(0, 80),
       violationType: initialViolation.type,
+      rules: initialViolation.rules,
       names: initialViolation.names,
       words: initialViolation.words,
     });
@@ -1737,6 +1738,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
       console.warn("Story output verifier result rejected by deterministic scene guard", {
         characterName: String(character.name || "").slice(0, 80),
         violationType: checkedViolation.type,
+        rules: checkedViolation.rules,
       });
       return "";
     }
