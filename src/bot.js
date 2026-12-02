@@ -2190,15 +2190,15 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
   const protectedUserSettings = [
-    "ПОЛЬЗОВАТЕЛЬСКИЕ НАСТРОЙКИ И ПРОФИЛЬ ПЕРСОНАЖА — СОХРАНЯТЬ БЕЗ ИЗМЕНЕНИЙ:",
-    sceneInstructionContext,
+    "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
-    "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
+    "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
   ].join("\n\n");
   const replyMessages = [
     { role: "system", content: protectedUserSettings },
+    { role: "system", content: sceneInstructionContext },
     { role: "system", content: systemPrompt },
     ...messages,
     { role: "user", content: phaseInstruction },
@@ -2272,6 +2272,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
         model: "qwen/qwen3.8-27b",
         messages: [
           { role: "system", content: protectedUserSettings },
+          { role: "system", content: sceneInstructionContext },
           { role: "system", content: systemPrompt },
           ...messages,
           {
@@ -2486,14 +2487,14 @@ ${rejectedText}` : ""}
           {
             role: "system",
             content: [
-              "ПОЛЬЗОВАТЕЛЬСКИЕ НАСТРОЙКИ И ПРОФИЛЬ ПЕРСОНАЖА — СОХРАНЯТЬ БЕЗ ИЗМЕНЕНИЙ:",
-              sceneInstructionContext,
+              "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
               `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
               `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
           },
+          { role: "system", content: sceneInstructionContext },
           { role: "system", content: prompt }
         ],
         temperature: attempt === 0 ? 0.8 : 0.95,
