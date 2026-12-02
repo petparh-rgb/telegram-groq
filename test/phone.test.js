@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal } from "../src/phone.js";
+import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -489,4 +489,21 @@ test("includes direct current-story messages in phone generation and keeps role-
   const assistantHistory = generation.messages.filter((item) => item.role === "assistant");
   assert.ok(assistantHistory.some((item) => item.content === "Привет, я тебя слышу."));
   assert.ok(assistantHistory.every((item) => !item.content.startsWith("Алина:")));
+});
+
+
+test("phone reply instruction prioritizes the latest user question and forbids repeating the previous answer", () => {
+  const instruction = buildPhoneReplyInstruction([
+    { speaker_type: "user", content: "Мы с тобой пара?" },
+    { speaker_type: "character", content: "Конечно, мы пара. Я очень дорожу тобой." },
+    { speaker_type: "user", content: "Ты хочешь Артёма?" },
+  ]);
+  assert.match(instruction, /Последняя реплика Макса: «Ты хочешь Артёма\?»/);
+  assert.match(instruction, /предыдущий ответ уже был отправлен и не должен повторяться/);
+  assert.match(instruction, /дай прямой ответ/);
+  assert.doesNotMatch(instruction, /Мы с тобой пара/);
+});
+
+test("phone greeting instruction is used when there is no user message yet", () => {
+  assert.match(buildPhoneReplyInstruction([]), /Поздоровайся и начни разговор/);
 });
