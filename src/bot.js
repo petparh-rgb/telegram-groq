@@ -3052,7 +3052,15 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
 
 bot.callbackQuery("story_actions", async (ctx) => {
   await ctx.answerCallbackQuery();
-  const story = activeStories.get(ctx.chat.id);
+  // Refresh from Supabase so the actions menu works after a process restart
+  // or when this update is handled by a different Railway replica.
+  let story = null;
+  try {
+    story = await getLatestStory(ctx.chat.id);
+  } catch (error) {
+    logSafeError("Could not refresh active story for actions menu", error);
+    story = activeStories.get(ctx.chat.id) || null;
+  }
   const keyboard = new InlineKeyboard()
     .text("💬 Поговорить", "story_action_talk")
     .text("❤️ Взаимодействие", "story_action_interact")
