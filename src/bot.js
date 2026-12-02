@@ -3052,23 +3052,67 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
 
 bot.callbackQuery("story_actions", async (ctx) => {
   await ctx.answerCallbackQuery();
+  const story = activeStories.get(ctx.chat.id);
+  const keyboard = new InlineKeyboard()
+    .text("💬 Поговорить", "story_action_talk")
+    .text("❤️ Взаимодействие", "story_action_interact")
+    .row()
+    .text("🚶 Переместиться", "story_action_move")
+    .text("🔍 Осмотреться", "story_action_look")
+    .row()
+    .text("⏳ Перемотать время", "story_action_time")
+    .text("🎲 Случайное событие", "story_action_random")
+    .row()
+    .text("📸 Иллюстрация", "story_action_image")
+    .text("📞 Телефон", "story_action_phone");
+  if (story?.adult_mode) {
+    keyboard.row().text("⚙️ Уровень 18+", "story_profanity_settings");
+  }
+  keyboard.row().text("🏁 Завершить историю", "finish_story");
 
-  await ctx.reply("🎮 Выбери действие:", {
-    reply_markup: new InlineKeyboard()
-      .text("💬 Поговорить", "story_action_talk")
-      .text("❤️ Взаимодействие", "story_action_interact")
-      .row()
-      .text("🚶 Переместиться", "story_action_move")
-      .text("🔍 Осмотреться", "story_action_look")
-      .row()
-      .text("⏳ Перемотать время", "story_action_time")
-      .text("🎲 Случайное событие", "story_action_random")
-      .row()
-      .text("📸 Иллюстрация", "story_action_image")
-      .text("📞 Телефон", "story_action_phone")
-      .row()
-      .text("🏁 Завершить историю", "finish_story"),
-  });
+  await ctx.reply("🎮 Выбери действие:", { reply_markup: keyboard });
+});
+
+bot.callbackQuery("story_profanity_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const story = activeStories.get(ctx.chat.id);
+  if (!story || !story.adult_mode) {
+    await ctx.reply("Настройка доступна только в активной истории с включённым режимом 18+.");
+    return;
+  }
+  const keyboard = new InlineKeyboard()
+    .text("Мягкий", "story_profanity_mild")
+    .text("Умеренный", "story_profanity_moderate")
+    .row()
+    .text("Выраженный", "story_profanity_expressive")
+    .text("Жёсткий", "story_profanity_strong");
+  await ctx.reply(
+    `Текущий уровень: ${({ mild: "мягкий", moderate: "умеренный", expressive: "выраженный", strong: "жёсткий" })[story.profanity_level] || "умеренный"}. Выбери новый уровень. Он начнёт действовать со следующих ответов.`,
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^story_profanity_(mild|moderate|expressive|strong)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const story = activeStories.get(ctx.chat.id);
+  if (!story || !story.adult_mode) {
+    await ctx.reply("Активная история 18+ не найдена.");
+    return;
+  }
+
+  const level = ctx.match[1];
+  try {
+    await db("stories", { id: `eq.${story.id}` }, "PATCH", {
+      profanity_level: level,
+    });
+    story.profanity_level = level;
+    activeStories.set(ctx.chat.id, story);
+    const labels = { mild: "мягкий", moderate: "умеренный", expressive: "выраженный", strong: "жёсткий" };
+    await ctx.reply(`Уровень ненормативной лексики изменён на «${labels[level]}». Настройка действует со следующих ответов персонажей.`);
+  } catch (error) {
+    logSafeError("Failed to update story profanity level", error);
+    await ctx.reply("Не удалось изменить уровень. Попробуй ещё раз.");
+  }
 });
 bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
