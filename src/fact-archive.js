@@ -10,7 +10,7 @@ function cleanJsonText(value) {
 export function parseFactArchiveResponse(value) {
   try {
     const parsed = JSON.parse(cleanJsonText(value));
-    return Array.isArray(parsed?.facts) ? parsed.facts : [];
+    return Array.isArray(parsed?.facts) ? parsed.facts : null;
   } catch {
     return [];
   }
