@@ -483,7 +483,7 @@ test("includes direct current-story messages in phone generation and keeps role-
   const { phone, ctx, requests } = makeHarness({ story, storyMessages });
   await phone.startCall(ctx, "char-1");
   await phone.handleCallMessage(ctx, "Ты помнишь, приходил ли Артём?");
-  const generation = requests[1];
+  const generation = requests.filter((request) => request.model === "qwen/qwen3.8-27b")[1];
   const systemPrompt = generation.messages.find((item) => item.role === "system").content;
   assert.match(systemPrompt, /Артём сегодня не приходил/);
   const assistantHistory = generation.messages.filter((item) => item.role === "assistant");
