@@ -25,7 +25,7 @@ test("adult scene rules allow a coherent scene beat without taking control from 
   });
   assert.match(rules, /1–3 абзацах/);
   assert.match(rules, /несколько логически связанных действий/);
-  assert.match(rules, /Не выдумывай новые действия, мысли, ощущения, реплики или согласие Макса/);
+  assert.match(rules, /Не выдумывай новые действия, мысли, ощущения, реплики или согласие пользователя/);
   assert.match(rules, /согласие и границы всех участников/);
 });
 
@@ -37,7 +37,7 @@ test("adult scene turn instruction distinguishes an ongoing scene from a new esc
   });
   assert.match(instruction, /цельный художественный эпизод/);
   assert.match(instruction, /не превращай обычный разговор в эротический автоматически/);
-  assert.match(instruction, /Не описывай действия, мысли, чувства, слова или согласие Макс/);
+  assert.match(instruction, /Не описывай действия, мысли, чувства, слова или согласие пользователя/);
 });
 
 test("mandatory adult contribution cannot silently disappear", () => {
