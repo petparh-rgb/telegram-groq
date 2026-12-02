@@ -78,3 +78,11 @@ test("does not grant archive knowledge to a non-participant just because the mod
   ], messages, ["sofia", "anna"]);
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
+
+test("does not inject unrelated archive facts into a story turn", () => {
+  const facts = [
+    { fact: "София купила кофе в кафе.", known_by: ["sofia"], importance: 5 },
+    { fact: "София обещала приехать в субботу.", known_by: ["sofia"], importance: 4 },
+  ];
+  assert.deepEqual(rankRelevantArchivedFacts(facts, "sofia", "Как погода сегодня?", 4), []);
+});
