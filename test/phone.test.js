@@ -406,3 +406,18 @@ test("uses a clean verified phone reply after removing a character label", () =>
     "Я тебя слушаю, Макс."
   );
 });
+
+
+test("preserves the generated reply when recall verification says it is uncertain", () => {
+  const draft = "Да, Макс, мы пара. Я воспринимаю наши отношения именно так.";
+  assert.equal(choosePhoneReplyAfterVerification(draft, "НЕ УВЕРЕНА", "София"), draft);
+  assert.equal(choosePhoneReplyAfterVerification(draft, "", "София"), draft);
+});
+
+test("accepts direct answers about present relationship status", () => {
+  const draft = "Да, Макс, мы пара. Я твоя девушка.";
+  assert.equal(
+    choosePhoneReplyAfterVerification(draft, "Да, Макс, мы пара. Я твоя девушка.", "София"),
+    draft
+  );
+});
