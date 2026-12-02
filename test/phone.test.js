@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction } from "../src/phone.js";
+import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -506,4 +506,25 @@ test("phone reply instruction prioritizes the latest user question and forbids r
 
 test("phone greeting instruction is used when there is no user message yet", () => {
   assert.match(buildPhoneReplyInstruction([]), /Поздоровайся и начни разговор/);
+});
+
+
+test("detects an almost identical repeated phone reply", () => {
+  const previous = "Макс, конечно, мы пара. Мы с тобой вместе уже так долго, и я для тебя очень важна. Ты для меня тоже очень значишься.";
+  assert.equal(isPhoneReplyRepetition(previous, [
+    { speaker_type: "user", content: "Ты хочешь Артёма?" },
+    { speaker_type: "character", content: previous },
+  ]), true);
+});
+
+test("does not flag a new concise answer as repetition", () => {
+  assert.equal(isPhoneReplyRepetition("Нет, Макс, я не хочу Артёма. Я хочу быть с тобой.", [
+    { speaker_type: "character", content: "Макс, конечно, мы пара. Я очень дорожу тобой." },
+  ]), false);
+});
+
+test("detects obvious foreign and corrupted uppercase words in Russian phone replies", () => {
+  assert.equal(hasPhoneLanguageArtifacts("Как Wich дать знать о чувствах?"), true);
+  assert.equal(hasPhoneLanguageArtifacts("Ты для меня ОНЕКОВЕРНЫЙ."), true);
+  assert.equal(hasPhoneLanguageArtifacts("Нет, Макс, я хочу быть с тобой."), false);
 });
