@@ -20,3 +20,34 @@ test("handles empty and non-string values safely", () => {
   assert.equal(hasCorruptedUnicode(""), false);
   assert.equal(hasCorruptedUnicode(null), false);
 });
+
+
+test("rejects mentions of a character explicitly absent from the scene", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const scene = "София и Макс находятся вдвоём в кафе. Артёма в этой сцене нет.";
+  const characters = [{ name: "София" }, { name: "Артём" }];
+  assert.deepEqual(
+    getStoryOutputViolation("София говорит Максу об Артёме.", { scene, characters }),
+    { type: "absent_character", names: ["Артём"] }
+  );
+  assert.equal(
+    getStoryOutputViolation("София улыбается Максу.", { scene, characters }),
+    null
+  );
+});
+
+test("rejects unexpected English fragments in Russian story output", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.deepEqual(
+    getStoryOutputViolation("Она чувствует его tighter.", { referenceText: "София и Макс в кафе" }),
+    { type: "unexpected_latin", words: ["tighter"] }
+  );
+});
+
+test("rejects actions invented for the player", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.deepEqual(
+    getStoryOutputViolation("София улыбнулась, как он обнимает её.", { playerName: "Макс" }),
+    { type: "player_agency" }
+  );
+});
