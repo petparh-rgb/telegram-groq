@@ -35,7 +35,7 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
   const normalized = [];
 
   for (const raw of Array.isArray(rawFacts) ? rawFacts : []) {
-    const fact = String(raw?.fact || "").trim().slice(0, 900);
+    const fact = String(raw?.fact || "").trim().slice(0, 350);
     if (fact.length < 12) continue;
 
     const sourceMessageIds = [...new Set(
@@ -45,28 +45,28 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
     )];
     if (!sourceMessageIds.length) continue;
 
-    const participantIds = [...new Set(
+    const participantIds = new Set(
       (Array.isArray(raw.participant_ids) ? raw.participant_ids : [])
         .map(String)
         .filter((id) => allowedCharacterIds.has(id))
-    )];
-    const knownBy = new Set(
-      (Array.isArray(raw.known_by) ? raw.known_by : [])
-        .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
     );
-
+    const authorIds = new Set();
     for (const id of sourceMessageIds) {
       const message = messageById.get(id);
       if (message?.role === "assistant" && message.character_id) {
         const authorId = String(message.character_id);
         if (allowedCharacterIds.has(authorId)) {
-          knownBy.add(authorId);
-          if (!participantIds.includes(authorId)) participantIds.push(authorId);
+          authorIds.add(authorId);
+          participantIds.add(authorId);
         }
       }
     }
-
+    const knownBy = new Set(
+      (Array.isArray(raw.known_by) ? raw.known_by : [])
+        .map(String)
+        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
+    );
+    for (const id of authorIds) knownBy.add(id);
     if (!knownBy.size) continue;
     const factKey = normalizeFactKey(fact);
     if (!factKey || seen.has(factKey)) continue;
@@ -79,7 +79,7 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
       fact,
       fact_key: factKey,
       source_message_ids: sourceMessageIds,
-      participant_ids: participantIds,
+      participant_ids: [...participantIds],
       known_by: [...knownBy],
       importance: Math.max(1, Math.min(5, Math.round(Number(raw.importance) || 2))),
       occurred_at: sourceTimes.length
