@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildAdultSceneTurnInstruction,
+  buildAdultSceneWritingRules,
+  getCharacterGenerationBatchSize,
+} from "../src/adult-scene.js";
+
+test("adult scenes generate character turns sequentially to preserve shared chronology", () => {
+  assert.equal(getCharacterGenerationBatchSize(true), 1);
+  assert.equal(getCharacterGenerationBatchSize(false), 2);
+});
+
+test("adult scene writing rules are absent when adult mode is disabled", () => {
+  assert.equal(buildAdultSceneWritingRules({ adultMode: false }), "");
+  assert.equal(buildAdultSceneTurnInstruction({ adultMode: false }), "");
+});
+
+test("adult scene rules allow a coherent scene beat without taking control from the player", () => {
+  const rules = buildAdultSceneWritingRules({
+    adultMode: true,
+    characterName: "София",
+    playerName: "Макс",
+  });
+  assert.match(rules, /1–3 абзацах/);
+  assert.match(rules, /несколько логически связанных действий/);
+  assert.match(rules, /Не выдумывай новые действия, мысли, ощущения, реплики или согласие Макса/);
+  assert.match(rules, /согласие и границы всех участников/);
+});
+
+test("adult scene turn instruction distinguishes an ongoing scene from a new escalation", () => {
+  const instruction = buildAdultSceneTurnInstruction({
+    adultMode: true,
+    characterName: "София",
+    playerName: "Макс",
+  });
+  assert.match(instruction, /цельный художественный эпизод/);
+  assert.match(instruction, /не превращай обычный разговор в эротический автоматически/);
+  assert.match(instruction, /Не описывай действия, мысли, чувства, слова или согласие Макс/);
+});
+
+test("mandatory adult contribution cannot silently disappear", () => {
+  const instruction = buildAdultSceneTurnInstruction({
+    adultMode: true,
+    characterName: "Анна",
+    playerName: "Макс",
+    forceContribution: true,
+  });
+  assert.match(instruction, /обязательный самостоятельный вклад/);
+  assert.match(instruction, /Не возвращай NONE/);
+});
