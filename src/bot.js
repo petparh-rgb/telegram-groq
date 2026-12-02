@@ -2067,7 +2067,14 @@ ${rejectedText}` : ""}
       logModelOutput(`mandatoryCharacterFallback attempt ${attempt + 1}`, result);
       assertCompletionNotFiltered(result, "mandatoryCharacterFallback");
       const answer = result.choices[0]?.message?.content?.trim() || "";
-      if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) return answer;
+      if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) {
+        const sources = [
+          "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:\n" + transcript,
+          "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
+          "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
+        ].join("\n\n");
+        return await verifyCharacterRecall(character, answer, sources);
+      }
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
       logSafeError("Mandatory character response fallback failed", error);
