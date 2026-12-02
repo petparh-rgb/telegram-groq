@@ -815,14 +815,14 @@ const phone = createPhoneSystem({
     });
     const relevantCalls = calls.filter((call) =>
       String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
-    ).slice(0, 8);
+    ).slice(0, 4);
     const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
       const rows = await db("call_messages", {
         call_id: `eq.${call.id}`,
         select: "speaker_type,content,created_at",
         order: "created_at.asc",
-        limit: "60",
+        limit: "24",
       });
       return formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
         .replaceAll("Пользователь:", "Макс:");
@@ -832,10 +832,13 @@ const phone = createPhoneSystem({
       ? await worldLife.getCharacterContext(memoryStory.id, characterId)
       : "";
     const memoryText = memories
-      .map((item) => String(item.memory || "").trim())
+      .slice(0, 12)
+      .map((item) => String(item.memory || "").trim().slice(0, 700))
       .filter(Boolean)
-      .join("\n");
-    const phoneHistory = phoneTranscripts.filter(Boolean).join("\n\n");
+      .join("\n")
+      .slice(0, 5000);
+    // Keep a few recent calls in chronological order and avoid flooding the phone prompt.
+    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-7000);
     const archivedFacts = await getArchivedFactContext(null, characterId, "", {
       chatId,
       characterName: memoryCharacter?.name || "Персонаж",
@@ -852,11 +855,11 @@ const phone = createPhoneSystem({
       : "";
     return [
       phoneAdultContext,
-      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
+      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
-      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только то, что известно лично тебе):\n" + archivedFacts.context : "",
-      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + archivedFacts.directEvidence : "",
-      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
+      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1800) : "",
+      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + String(archivedFacts.directEvidence).slice(-3500) : "",
+      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
     ].filter(Boolean).join("\n\n");
   },
   onCallCompleted: async ({ chatId, call, transcript, status }) => {
