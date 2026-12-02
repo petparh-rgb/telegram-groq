@@ -116,6 +116,6 @@ export function rankRelevantArchivedFacts(facts, characterId, query, limit = 8) 
       };
     })
     .sort((a, b) => b.score - a.score)
-    .filter((item, index, list) => queryTokens.size === 0 || item.relevance > 0 || index < Math.min(3, list.length))
+    .filter((item) => queryTokens.size === 0 || item.relevance > 0)
     .slice(0, Math.max(1, limit));
 }
