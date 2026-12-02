@@ -6,42 +6,31 @@ const cast = [
   { id: "sofia-1", name: "София" },
   { id: "anna-2", name: "Анна" },
   { id: "max-3", name: "Макс" },
+  { id: "dmitry-4", name: "Дмитрий" },
+  { id: "vlad-5", name: "Влад" },
 ];
 
-test("directly addressed character overrides planner selection", () => {
+test("all active story characters participate regardless of planner subset", () => {
   assert.deepEqual(
     selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "София, что думаешь?").map((c) => c.id),
-    ["sofia-1"],
+    cast.map((c) => c.id),
   );
 });
 
-test("planner can select a small relevant subset", () => {
-  assert.deepEqual(
-    selectStoryResponders("ОТВЕЧАЮТ: anna-2, sofia-1", cast, "Что будете делать?").map((c) => c.id),
-    ["anna-2", "sofia-1"],
-  );
+test("ALL marker is not capped to three speakers", () => {
+  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast, "Все, ответьте!").length, cast.length);
 });
 
-test("all marker is capped to three speakers", () => {
-  assert.equal(selectStoryResponders("ОТВЕЧАЮТ: ВСЕ", cast, "Все, ответьте!").length, 3);
+test("NONE or malformed planner output cannot exclude active participants", () => {
+  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
+  assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
 });
 
-test("NONE is a valid silent turn and does not force a random speaker", () => {
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем"), []);
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: НИКТО", cast, "Продолжаем"), []);
+test("empty cast returns no responders", () => {
+  assert.deepEqual(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", [], "Продолжаем"), []);
 });
 
-test("malformed or missing planner output falls back to one character", () => {
-  assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), ["sofia-1"]);
-});
-
-test("unknown IDs are ignored and never create imaginary speakers", () => {
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: unknown", cast, "Продолжаем").map((c) => c.id), ["sofia-1"]);
-});
-
-test("the player persona is never selected as an AI character", () => {
-  assert.deepEqual(
-    selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "Макс, я обращаюсь ко всем", 2, "Макс").map((c) => c.id),
-    ["anna-2"],
-  );
+test("the player remains excluded because only attached AI characters are supplied", () => {
+  const aiCast = cast.filter((c) => c.name !== "Макс");
+  assert.deepEqual(selectStoryResponders("", aiCast).map((c) => c.id), ["sofia-1", "anna-2", "dmitry-4", "vlad-5"]);
 });
