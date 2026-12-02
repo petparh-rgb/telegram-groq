@@ -11,6 +11,23 @@ export function formatPhoneHistory(transcript = []) {
   })).filter((message) => message.content);
 }
 
+export function buildPhoneReplyInstruction(transcript = []) {
+  const messages = Array.isArray(transcript) ? transcript : [];
+  const lastUser = [...messages].reverse().find((message) => message.speaker_type === "user");
+  const previousCharacter = [...messages].reverse().find((message) => message.speaker_type !== "user");
+  if (!lastUser) {
+    return "Ты ответила на звонок. Поздоровайся и начни разговор естественно.";
+  }
+  const latestText = String(lastUser.content || "").trim().slice(0, 1200);
+  const previousText = String(previousCharacter?.content || "").trim().slice(0, 700);
+  return [
+    "ОБЯЗАТЕЛЬНО ОТВЕТЬ ИМЕННО НА ПОСЛЕДНЮЮ РЕПЛИКУ МАКСА, А НЕ НА ПРЕДЫДУЩИЕ ТЕМЫ.",
+    "Последняя реплика Макса: «" + latestText + "».",
+    previousText ? "Твой предыдущий ответ уже был отправлен и не должен повторяться или пересказываться: «" + previousText + "»." : "",
+    "Скажи новую, конкретную реплику по существу последнего вопроса. Если вопрос о желании, чувствах или выборе — дай прямой ответ. Если фактов не знаешь, честно скажи об этом. Не копируй предыдущий ответ."
+  ].filter(Boolean).join("\n");
+}
+
 export function formatPhoneStoryJournal(rows = [], story = null, maxChars = 12000) {
   const names = new Map((story?.characters || []).map((character) => [String(character.id), character.name]));
   const lines = (Array.isArray(rows) ? rows : []).map((row) => {
@@ -574,9 +591,7 @@ const characters = uniqueCharacters;
         ...history,
         {
           role: "user",
-          content: history.length
-            ? "Продолжи телефонный разговор."
-            : "Ты ответила на звонок. Поздоровайся и начни разговор.",
+          content: buildPhoneReplyInstruction(transcript),
         },
       ],
       temperature: 0.45,
