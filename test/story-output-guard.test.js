@@ -51,10 +51,52 @@ test("rejects unexpected English fragments in Russian story output", async () =>
 test("rejects actions invented for the player", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   assert.deepEqual(
-    getStoryOutputViolation("София улыбнулась, как он обнимает её.", {
+    getStoryOutputViolation("София улыбнулась, когда Макс обнял её.", {
       playerName: "Макс",
       scene: "София и Макс находятся вдвоём в кафе."
     }),
     { type: "player_agency" }
+  );
+});
+
+
+test("rejects invented player actions, thoughts, dialogue, and relationship labels", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const scene = "София, Артём и Макс находятся в отеле.";
+  for (const answer of [
+    "Макс улыбнулся, наблюдая за ними.",
+    "Макс понимал, что София любит Артёма.",
+    "Макс: Отлично, друзья!",
+    "Его роль кукольного любовника была только временной."
+  ]) {
+    assert.deepEqual(
+      getStoryOutputViolation(answer, { scene, playerName: "Макс" }),
+      { type: "player_agency" },
+      answer
+    );
+  }
+});
+
+test("allows a player action explicitly supplied in the latest user message", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const instruction = "Макс поднял стакан и предложил тост.";
+  assert.equal(
+    getStoryOutputViolation("Макс поднял стакан и улыбнулся.", {
+      scene: "София и Макс в отеле.",
+      playerName: "Макс",
+      userInstruction: instruction
+    }),
+    null
+  );
+});
+
+test("does not mistake actions of another named character for player actions", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.equal(
+    getStoryOutputViolation("Артём обнял Софию и тихо ответил ей.", {
+      scene: "София, Артём и Макс находятся в отеле.",
+      playerName: "Макс"
+    }),
+    null
   );
 });

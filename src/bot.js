@@ -1666,6 +1666,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
     characters: story?.characters || [],
     referenceText: [story?.scene || "", currentUserInstruction || "", transcript || ""].join("\n"),
     playerName,
+    userInstruction: currentUserInstruction,
   };
   const initialViolation = getStoryOutputViolation(draft, sceneGuardOptions);
   if (initialViolation) {
