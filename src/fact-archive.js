@@ -12,7 +12,7 @@ export function parseFactArchiveResponse(value) {
     const parsed = JSON.parse(cleanJsonText(value));
     return Array.isArray(parsed?.facts) ? parsed.facts : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
