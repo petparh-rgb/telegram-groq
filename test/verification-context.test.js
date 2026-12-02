@@ -31,13 +31,13 @@ test("verification evidence clearly separates proof from contextual hints", () =
 });
 
 test("verification evidence is bounded and keeps the newest source material", () => {
-  const directEvidence = "OLD_DIRECT".repeat(500) + "LATEST";
-  const contextHints = "OLD_HINT".repeat(100) + "LATEST_HINT";
+  const directEvidence = "VERY_OLD_DIRECT_BEGIN" + "x".repeat(4_000) + "LATEST";
+  const contextHints = "VERY_OLD_HINT_BEGIN" + "y".repeat(1_000) + "LATEST_HINT";
   const formatted = formatCharacterVerificationEvidence({ directEvidence, contextHints });
   assert.ok(formatted.includes("LATEST"));
   assert.ok(formatted.includes("LATEST_HINT"));
-  assert.ok(!formatted.includes("OLD_DIRECT".repeat(20)));
-  assert.ok(!formatted.includes("OLD_HINT".repeat(20)));
+  assert.ok(!formatted.includes("VERY_OLD_DIRECT_BEGIN"));
+  assert.ok(!formatted.includes("VERY_OLD_HINT_BEGIN"));
   assert.ok(formatted.length < 5_000);
 });
 
