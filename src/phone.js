@@ -126,7 +126,7 @@ export function createPhoneSystem({
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context",
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context,controls_message_id",
       order: "started_at.desc",
       limit: "1",
     };
@@ -176,6 +176,7 @@ export function createPhoneSystem({
       character,
       callType: row.call_type,
       callContext: row.context || "",
+      controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
       story,
     };
@@ -201,12 +202,18 @@ export function createPhoneSystem({
       });
     }
     call.controlsMessageId = null;
+    await db("calls", { id: "eq." + call.id, chat_id: "eq." + String(chatId) }, "PATCH", {
+      controls_message_id: null,
+    });
   }
 
   async function sendCallReply(ctx, call, text) {
     await removePreviousCallKeyboard(ctx.chat.id, call);
     const sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
     call.controlsMessageId = sent.message_id;
+    await db("calls", { id: "eq." + call.id, chat_id: "eq." + String(ctx.chat.id) }, "PATCH", {
+      controls_message_id: sent.message_id,
+    });
     return sent;
   }
 
