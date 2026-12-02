@@ -14,6 +14,16 @@ export function buildPhoneAdultContext(character = {}, requestedLevel = "strong"
     buildProfanityContext(character, true, requestedLevel),
   ].filter(Boolean).join("\n");
 }
+
+export function buildPhoneRelationshipContext(settingsContext = "") {
+  const rules = String(settingsContext || "").trim();
+  if (!rules) return "";
+  return [
+    "АКТУАЛЬНЫЕ ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ — ОБЯЗАТЕЛЬНЫЙ ПРИОРИТЕТНЫЙ КОНТЕКСТ ЭТОГО ЗВОНКА:",
+    rules,
+    "Считай эти настройки действующими правилами ваших отношений прямо сейчас. Они имеют приоритет над старыми расшифровками звонков, прежними репликами, воспоминаниями, сводками и общими шаблонами характера. Если ручные правила заданы, соблюдай их выше общего режима. Не возвращайся к прежнему режиму отношений, если Макс явно не изменил настройки."
+  ].join("\n");
+}
 export function isPhoneReplyRepetition(reply, transcript = []) {
   const candidate = normalizePhoneText(reply);
   if (candidate.length < 35) return false;
@@ -132,6 +142,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   getCharacterMemoryContext,
+  getRelationshipSettingsContext,
   withChatLock,
   onCallCompleted,
 }) {
@@ -399,7 +410,7 @@ const characters = uniqueCharacters;
 
     await ctx.reply("📞 Соединение с " + character.name + "...");
 
-    const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext);
+    const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext, ctx.chat.id);
 
     await saveCallMessage(call.id, character, greeting);
 
@@ -526,7 +537,8 @@ const characters = uniqueCharacters;
       call.story,
       [],
       call.callContext || "",
-      call.characterMemoryContext || ""
+      call.characterMemoryContext || "",
+      ctx.chat.id
     );
 
     await saveCallMessage(call.id, call.character, greeting);
@@ -581,7 +593,20 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false) {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null) {
+    // Refresh relationship settings for every generated phone reply, rather than
+    // reusing the snapshot captured when the call started.
+    let relationshipSettingsContext = "";
+    try {
+      relationshipSettingsContext = getRelationshipSettingsContext
+        ? await getRelationshipSettingsContext(chatId)
+        : "";
+    } catch (error) {
+      console.warn("Phone relationship settings unavailable", {
+        name: error?.name || "Error",
+      });
+    }
+
     // The role already identifies the speaker. Do not duplicate names inside
     // assistant messages: doing so teaches the model to emit speaker labels.
     const history = formatPhoneHistory(transcript);
@@ -617,6 +642,7 @@ const characters = uniqueCharacters;
             "Ты разговариваешь по телефону с Максом. " +
             buildConversationContinuityRules() + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
+            buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +
             " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
@@ -732,9 +758,9 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "") {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null) {
     try {
-      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId);
       if (
         containsForbiddenFamilyRole(reply)
         || containsForbiddenPhoneFormat(reply)
@@ -745,7 +771,7 @@ const characters = uniqueCharacters;
           repeated: isPhoneReplyRepetition(reply, transcript),
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
         });
-        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true);
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId);
       }
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply)) {
         console.warn("Phone reply still failed quality checks after focused retry; using safe fallback");
@@ -799,7 +825,8 @@ const characters = uniqueCharacters;
         content: message,
       }]),
       "",
-      call.characterMemoryContext || ""
+      call.characterMemoryContext || "",
+      ctx.chat.id
     );
 
     await saveCallMessage(call.id, call.character, reply);

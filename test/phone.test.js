@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, buildPhoneAdultContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { createPhoneSystem, buildPhoneAdultContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
@@ -11,6 +11,7 @@ function makeHarness({
   providerFails = false,
   providerDelayMs = 0,
   storyMessages = [],
+  getRelationshipSettingsContext = async () => "",
 } = {}) {
   const tables = {
     calls: calls.map((row) => ({ ...row })),
@@ -100,6 +101,7 @@ function makeHarness({
     getCharacter,
     getActiveStory,
     getStory,
+    getRelationshipSettingsContext,
   });
   const ctx = {
     chat: { id: 123 },
@@ -544,6 +546,36 @@ test("phone calls default to the strongest profanity level when no story level i
   assert.match(context, /полноценный русский мат/);
 });
 
+
+test("phone relationship context gives current global rules priority over call memories", () => {
+  const context = buildPhoneRelationshipContext(
+    "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ: Моногамные отношения. Ручные правила: сообщать о новых партнёрах."
+  );
+  assert.match(context, /ПРИОРИТЕТНЫЙ КОНТЕКСТ/);
+  assert.match(context, /Моногамные отношения/);
+  assert.match(context, /Ручные правила/);
+  assert.match(context, /приоритет над старыми расшифровками звонков/);
+  assert.equal(buildPhoneRelationshipContext(""), "");
+});
+
+test("phone replies refresh global relationship settings on every turn", async () => {
+  let currentSettings = "Свободные отношения";
+  const { phone, ctx, requests } = makeHarness({
+    getRelationshipSettingsContext: async () => currentSettings,
+  });
+
+  await phone.startCall(ctx, "char-1");
+  currentSettings = "Моногамные отношения: сексуальная исключительность";
+  await phone.handleCallMessage(ctx, "Какие у нас сейчас договорённости?");
+
+  const generations = requests.filter((request) => request.model === "qwen/qwen3.8-27b");
+  assert.equal(generations.length, 2);
+  const firstPrompt = generations[0].messages.find((message) => message.role === "system").content;
+  const secondPrompt = generations[1].messages.find((message) => message.role === "system").content;
+  assert.match(firstPrompt, /Свободные отношения/);
+  assert.match(secondPrompt, /Моногамные отношения: сексуальная исключительность/);
+  assert.match(secondPrompt, /ПРИОРИТЕТНЫЙ КОНТЕКСТ ЭТОГО ЗВОНКА/);
+});
 
 test("global relationship settings support open, monogamous, and manual rules", () => {
   const open = buildRelationshipSettingsContext({ relationship_mode: "open" });
