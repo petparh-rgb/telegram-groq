@@ -4,7 +4,7 @@ import { getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
 test("Sofia is Max's default girlfriend in every story and phone conversation", () => {
   const context = getDefaultRelationshipContext("София", "Макс");
-  assert.match(context, /девушка Макс/);
+  assert.match(context, /девушка Макса/);
   assert.match(context, /во всех историях и телефонных разговорах/);
   assert.match(context, /не является разрешением выдумывать конкретные прошлые/);
   assert.match(context, /взаимное согласие/);
