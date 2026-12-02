@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildAdultSceneMemoryRules,
   buildAdultSceneTurnInstruction,
   buildAdultSceneWritingRules,
   getCharacterGenerationBatchSize,
@@ -48,4 +49,14 @@ test("mandatory adult contribution cannot silently disappear", () => {
   });
   assert.match(instruction, /обязательный самостоятельный вклад/);
   assert.match(instruction, /Не возвращай NONE/);
+});
+
+
+test("adult scene memory tracks participants, consent, completed actions, and the handoff point", () => {
+  const rules = buildAdultSceneMemoryRules(true);
+  assert.match(rules, /фактических участников/);
+  assert.match(rules, /желание, фантазию, предложение, вопрос, согласие, отказ/);
+  assert.match(rules, /на каком конкретном моменте остановилась сцена/);
+  assert.match(rules, /Не выводи согласие, удовольствие, возбуждение, намерение или действие Макса/);
+  assert.equal(buildAdultSceneMemoryRules(false), "");
 });

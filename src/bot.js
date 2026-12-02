@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
-import { buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
+import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
@@ -3021,6 +3021,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
 Сохраняй хронологию ключевых событий с указанием, КТО именно что сделал или сказал, в какой последовательности и чем это закончилось.
 Отдельно фиксируй для каждого участника по ID: текущее местоположение, присутствие, положение тела, действия, эмоции, намерения и незавершённые действия.
 Фиксируй важные реплики Макса и ответы персонажей, договорённости, обещания, отказы, согласие, конфликты, прикосновения и изменения близости — без смешивания участников.
+${buildAdultSceneMemoryRules(story.adult_mode)}
 Отслеживай предметы и их владельцев, передачи, изменения обстановки и незавершённые события.
 Не превращай намерение, предложение, гипотезу или пункт сюжетного плана в свершившийся факт.
 Если персонаж явно вышел, считай его отсутствующим до явного возвращения. Если предмет передан, не оставляй его у прежнего владельца.
