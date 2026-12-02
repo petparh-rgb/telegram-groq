@@ -22,6 +22,7 @@ test("manual rules are included with priority over the selected mode", () => {
   assert.match(context, /РУЧНЫЕ ПРАВИЛА/);
   assert.match(context, /Не обсуждать бывших партнёров/);
   assert.match(context, /имеют приоритет/);
+  assert.ok(buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) }).includes("x".repeat(3000)));
 });
 
 test("manual rules are limited to 3000 characters", () => {
