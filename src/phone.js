@@ -513,24 +513,87 @@ const characters = uniqueCharacters;
     );
   }
 
+  async function verifyPhoneRecall(character, story, transcript, draft) {
+    const safeFallback = "Не хочу придумывать то, чего не было. Напомни, пожалуйста, как всё происходило?";
+    try {
+      const storyRows = story?.id
+        ? await db("messages", {
+            story_id: `eq.${String(story.id)}`,
+            select: "role,content,created_at,character_id",
+            order: "created_at.desc",
+            limit: "100",
+          })
+        : [];
+      const orderedStoryRows = storyRows.reverse();
+      const names = new Map((story?.characters || []).map((item) => [String(item.id), item.name]));
+      const storyJournal = orderedStoryRows.map((row) => {
+        const speaker = row.role === "user"
+          ? "Макс"
+          : (names.get(String(row.character_id)) || "Персонаж");
+        return speaker + ": " + String(row.content || "");
+      }).join("\n");
+      const callJournal = (transcript || []).map((row) =>
+        (row.speaker_type === "user" ? "Макс" : character.name) + ": " + String(row.content || "")
+      ).join("\n");
+      const primarySources = [
+        storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
+        callJournal ? "ПРЯМОЙ ЖУРНАЛ ЭТОГО ЗВОНКА:\n" + callJournal : "",
+      ].filter(Boolean).join("\n\n");
+      const result = await groq.chat.completions.create({
+        model: "openai/gpt-oss-20b",
+        messages: [
+          { role: "system", content: [
+            "Ты — строгий проверяющий факты телефонной реплики персонажа " + character.name + ".",
+            "Не улучшай стиль. Удали каждое утверждение о прошлом, которое не подтверждено прямыми журналами сообщений.",
+            "Единственные доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории или звонка, переданные ниже.",
+            "Биография, сводки, долгосрочная память, заметки ИИ и правдоподобные догадки не являются доказательством события.",
+            "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
+            "Если прямого подтверждения нет или его нельзя уверенно найти, удали утверждение либо верни ровно НЕ УВЕРЕНА.",
+            "Не добавляй фактов. Сохрани естественный разговорный стиль и настоящее время. Верни только исправленную реплику."
+          ].join("\n") },
+          { role: "user", content: "ПРЯМЫЕ ЖУРНАЛЫ (единственные источники фактов):\n" + (primarySources || "Прямых журналов нет.") + "\n\nЧЕРНОВИК:\n" + String(draft || "") }
+        ],
+        temperature: 0,
+        max_tokens: 500,
+      });
+      const checked = result.choices[0]?.message?.content?.trim();
+      if (!checked || checked === "НЕ УВЕРЕНА" || checked.length <= 8 || checked.length > Math.max(1800, String(draft || "").length * 2)) {
+        console.warn("Phone recall verification blocked an uncertain reply");
+        return safeFallback;
+      }
+      console.log("Phone recall verification completed", {
+        characterName: String(character.name || "").slice(0, 80),
+        changed: checked !== String(draft || "").trim(),
+        storyJournalMessages: orderedStoryRows.length,
+        callJournalMessages: (transcript || []).length,
+      });
+      return checked;
+    } catch (error) {
+      console.warn("Phone recall verification failed; using safe fallback", {
+        name: error?.name || "Error",
+        status: Number.isInteger(error?.status) ? error.status : undefined,
+        code: typeof error?.code === "string" ? error.code : undefined,
+      });
+      return safeFallback;
+    }
+  }
+
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "") {
     try {
-      const firstReply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
-      if (!containsForbiddenFamilyRole(firstReply) && !containsForbiddenPhoneFormat(firstReply)) return firstReply;
-
-      console.warn("Phone reply violated family-role or dialogue-format rules; retrying with strict guard");
-      const correctedReply = await generateCharacterReply(
-        character,
-        story,
-        transcript,
-        callContext,
-        characterMemoryContext,
-        true
-      );
-      if (!containsForbiddenFamilyRole(correctedReply) && !containsForbiddenPhoneFormat(correctedReply)) return correctedReply;
-
-      console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
-      return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
+      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply)) {
+        console.warn("Phone reply violated family-role or dialogue-format rules; retrying with strict guard");
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true);
+      }
+      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply)) {
+        console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
+        return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
+      }
+      const verified = await verifyPhoneRecall(character, story, transcript, reply);
+      if (containsForbiddenFamilyRole(verified) || containsForbiddenPhoneFormat(verified)) {
+        return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
+      }
+      return verified;
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
