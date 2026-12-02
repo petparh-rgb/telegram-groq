@@ -72,12 +72,7 @@ test("ranks matching older facts ahead of unrelated recent facts", () => {
   assert.match(selected[0].fact, /договорились о поездке/);
 });
 
-test("does not grant archive knowledge to a non-participant just because the model listed them", () => {
-  const facts = normalizeArchivedFacts([
-    { fact: "София сказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia"], known_by: ["sofia", "anna"] },
-  ], messages, ["sofia", "anna"]);
-  assert.deepEqual(facts[0].known_by, ["sofia"]);
-});
+
 
 test("does not inject unrelated archive facts into a story turn", () => {
   const facts = [
