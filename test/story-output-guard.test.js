@@ -67,7 +67,7 @@ test("rejects invented player actions, thoughts, dialogue, and relationship labe
     "Макс улыбнулся, наблюдая за ними.",
     "Макс понимал, что София любит Артёма.",
     "Макс: Отлично, друзья!",
-    "Его роль кукольного любовника была только временной."
+    "Роль Макса как любовника была только временной."
   ]) {
     assert.equal(
       getStoryOutputViolation(answer, { scene, playerName: "Макс" })?.type,
@@ -75,6 +75,14 @@ test("rejects invented player actions, thoughts, dialogue, and relationship labe
       answer
     );
   }
+  assert.equal(
+    getStoryOutputViolation("Его роль кукольного любовника была только временной.", {
+      scene,
+      playerName: "Макс"
+    }),
+    null,
+    "An ambiguous possessive pronoun must not be assumed to refer to the player."
+  );
 });
 
 test("allows a player action explicitly supplied in the latest user message", async () => {
