@@ -779,8 +779,7 @@ const phone = createPhoneSystem({
     const memories = await getLongTermMemories(characterId);
     let memoryStory = activeStory || null;
 
-    // After a story is finished there is no active story, so recover the
-    // latest story this character participated in for this Telegram chat.
+    // Restore the latest story this character participated in when no story is active.
     if (!memoryStory?.id) {
       const memberships = await db("story_characters", {
         character_id: `eq.${String(characterId)}`,
@@ -803,6 +802,30 @@ const phone = createPhoneSystem({
       }
     }
 
+    // Phone conversations are part of this character's continuous personal memory,
+    // even when the call happened outside the currently active story.
+    const calls = await db("calls", {
+      chat_id: `eq.${String(chatId)}`,
+      status: "eq.completed",
+      select: "id,caller_id,receiver_id,call_type,started_at",
+      order: "started_at.desc",
+      limit: "30",
+    });
+    const relevantCalls = calls.filter((call) =>
+      String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+    ).slice(0, 8);
+    const memoryCharacter = await getCharacter(characterId);
+    const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
+      const rows = await db("call_messages", {
+        call_id: `eq.${call.id}`,
+        select: "speaker_type,content,created_at",
+        order: "created_at.asc",
+        limit: "60",
+      });
+      return formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
+        .replaceAll("Пользователь:", "Макс:");
+    }));
+
     const worldContext = memoryStory?.id && worldLife
       ? await worldLife.getCharacterContext(memoryStory.id, characterId)
       : "";
@@ -810,6 +833,7 @@ const phone = createPhoneSystem({
       .map((item) => String(item.memory || "").trim())
       .filter(Boolean)
       .join("\n");
+    const phoneHistory = phoneTranscripts.filter(Boolean).join("\n\n");
     const adultMode = Boolean(memoryStory?.adult_mode);
     const profanityLevel = memoryStory?.profanity_level || "moderate";
     const phoneAdultContext = adultMode
@@ -822,22 +846,48 @@ const phone = createPhoneSystem({
     return [
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
+      phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
     ].filter(Boolean).join("\n\n");
   },
-  onCallCompleted: async ({ chatId, call, status }) => {
-    if (!call?.story?.id) return;
-    const state = await getStoredActiveStoryState(chatId);
-    if (state && String(state.active_story_id || "") !== String(call.story.id)) return;
-    const story = await loadStoryForChat(chatId, call.story.id);
-    if (!story) return;
-    const event = formatPhoneCallStoryEvent({
-      characterName: call.character?.name || "неизвестный персонаж",
-      callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
-      status,
-      reason: call.callContext || "",
+  onCallCompleted: async ({ chatId, call, transcript, status }) => {
+    if (status !== "completed" || !call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
+
+    const marker = `phone_call_id:${String(call.id)}`;
+    const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
+    if (!privateTranscript) return;
+
+    // Keep the original transcript in call_messages as the canonical source.
+    // The story event is only a private pointer/context for the world simulator.
+    if (call.story?.id) {
+      const existingEvents = await db("story_world_events", {
+        story_id: `eq.${String(call.story.id)}`,
+        description: `like.*${marker}*`,
+        select: "id",
+        limit: "1",
+      });
+      if (existingEvents.length) return;
+      const event = formatPhoneCallStoryEvent({
+        characterName: call.character.name || "персонаж",
+        callType: call.callType || "outgoing",
+        status,
+        reason: call.callContext || "",
+      });
+      await db("story_world_events", {}, "POST", {
+        story_id: String(call.story.id),
+        chat_id: String(chatId),
+        occurred_at: call.startedAt || new Date().toISOString(),
+        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 2500)}`,
+        participant_ids: [String(call.character.id)],
+        known_by: [String(call.character.id)],
+        importance: 4,
+      });
+    }
+    console.log("Shared phone-story memory saved", {
+      characterId: String(call.character.id),
+      storyId: call.story?.id ? String(call.story.id) : null,
+      transcriptMessages: transcript.length,
     });
-    await saveMessage(story.id, null, "user", event);
   },
   getActiveStory: async (chatId) => {
     const state = await getStoredActiveStoryState(chatId);
@@ -1311,14 +1361,17 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
-async function getPrivatePhoneContext(storyId, characterId) {
-  const calls = await db("calls", {
-    story_id: `eq.${storyId}`,
+async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
+  const callFilters = {
+    ...(chatId !== null && chatId !== undefined
+      ? { chat_id: `eq.${String(chatId)}` }
+      : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
     select: "id,caller_id,receiver_id,call_type,started_at",
     order: "started_at.desc",
-    limit: "10",
-  });
+    limit: "30",
+  };
+  const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
     String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
   ).slice(0, 5);
@@ -1345,10 +1398,10 @@ async function verifyCharacterRecall(character, answer, sources) {
         { role: "system", content: [
           "Ты — строгий проверяющий факты перед отправкой реплики персонажа " + character.name + ".",
           "Твоя задача — не улучшать текст, а не допустить ни одного выдуманного воспоминания или утверждения о прошлом.",
-          "ЕДИНСТВЕННЫЙ надёжный первичный источник — прямые сообщения пользователя и персонажей в ЖУРНАЛЕ ТЕКУЩЕЙ ИСТОРИИ.",
-          "Снимки сцены, резюме, долгосрочная память, телефонные конспекты и заметки мира созданы ИИ и могут содержать ошибки. Они помогают найти контекст, но САМИ ПО СЕБЕ НЕ ДОКАЗЫВАЮТ, что событие действительно произошло.",
+          "Надёжные первичные источники — прямые сообщения пользователя и персонажей в ЖУРНАЛЕ ТЕКУЩЕЙ ИСТОРИИ, а также дословные записи телефонных разговоров из call_messages, если они явно помечены как прямые телефонные записи.",
+          "Для воспоминаний о звонках используй только прямые записи телефонных разговоров. Снимки сцены, резюме, долгосрочные пересказы, телефонные конспекты и заметки мира созданы ИИ и сами по себе не доказывают, что событие действительно произошло.",
           "Проверяй каждое утверждение о прошлом: встречались ли люди, где были, что делали, говорили, обещали, видели, слышали, чувствовали, какие события происходили.",
-          "Оставляй утверждение о прошлом только если оно прямо подтверждается журналом сообщений. Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
+          "Оставляй утверждение о прошлом только если оно прямо подтверждается журналом истории или соответствующей прямой записью телефонного разговора. Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
           "Не считай правдоподобие, биографию, характер, отношения, планы, предложения, фантазии или выводы доказательством события.",
           "Не превращай предположения в воспоминания. Не переноси опыт одного персонажа на другого. Не добавляй деталей, имён, мест, дат или действий.",
           "Новые реплики и действия в настоящем времени можно сохранить, если они не подразумевают выдуманное прошлое.",
@@ -1372,12 +1425,12 @@ async function verifyCharacterRecall(character, answer, sources) {
     return safeFallback;
   }
 }
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
   getLongTermMemories(character.id),
-  getPrivatePhoneContext(story.id, character.id),
+  getPrivatePhoneContext(story.id, character.id, chatId),
   worldLife.getCharacterContext(story.id, character.id),
   db("character_relationships", {
     character_id: `eq.${character.id}`,
@@ -2622,7 +2675,8 @@ async function processStoryMessage(ctx, story, text) {
           playerName,
           ctx.from.id,
           sceneState,
-          attempt > 0
+          attempt > 0,
+          ctx.chat.id
         );
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") {

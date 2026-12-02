@@ -513,7 +513,7 @@ const characters = uniqueCharacters;
     );
   }
 
-  async function verifyPhoneRecall(character, story, transcript, draft) {
+  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "") {
     const safeFallback = "Не хочу придумывать то, чего не было. Напомни, пожалуйста, как всё происходило?";
     try {
       const storyRows = story?.id
@@ -545,8 +545,8 @@ const characters = uniqueCharacters;
           { role: "system", content: [
             "Ты — строгий проверяющий факты телефонной реплики персонажа " + character.name + ".",
             "Не улучшай стиль. Удали каждое утверждение о прошлом, которое не подтверждено прямыми журналами сообщений.",
-            "Единственные доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории или звонка, переданные ниже.",
-            "Биография, сводки, долгосрочная память, заметки ИИ и правдоподобные догадки не являются доказательством события.",
+            "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка и в блоке прямых записей предыдущих телефонных разговоров.",
+            "В дополнительном контексте памяти используй только раздел «ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ». Долгосрочные пересказы, биография, сводки, заметки ИИ и правдоподобные догадки не являются доказательством события.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
             "Если прямого подтверждения нет или его нельзя уверенно найти, удали утверждение либо верни ровно НЕ УВЕРЕНА.",
             "Не добавляй фактов. Сохрани естественный разговорный стиль и настоящее время. Верни только исправленную реплику."
@@ -589,7 +589,7 @@ const characters = uniqueCharacters;
         console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
         return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
       }
-      const verified = await verifyPhoneRecall(character, story, transcript, reply);
+      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
       if (containsForbiddenFamilyRole(verified) || containsForbiddenPhoneFormat(verified)) {
         return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
       }
