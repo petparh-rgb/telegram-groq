@@ -772,6 +772,16 @@ const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
 const withChatLock = createChatLock({ db });
+// Long-lived lease: exactly one Railway replica may own Telegram long polling.
+// Standby replicas wait here and take over after the active poller releases or
+// its lease expires; per-chat locks continue to coordinate story operations.
+const withTelegramPollingLock = createChatLock({
+  db,
+  leaseSeconds: 180,
+  heartbeatMs: 45_000,
+  retryDelayMs: 30_000,
+  acquireTimeoutMs: 24 * 60 * 60 * 1000,
+});
 let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
@@ -4902,7 +4912,10 @@ function logPollingError(error) {
   });
 }
 
-bot.start().catch((error) => {
+withTelegramPollingLock("__telegram_polling_singleton__", async () => {
+  console.log("Telegram polling lock acquired; starting the single active poller");
+  await bot.start();
+}).catch((error) => {
   logPollingError(error);
   process.exitCode = 1;
 });
