@@ -27,7 +27,7 @@ test("manual rules are included with priority over the selected mode", () => {
 
 test("manual rules are limited to 3000 characters", () => {
   const context = buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) });
-  assert.ok(context.length < 4000);
+  assert.equal((context.match(/x/g) || []).length, 3000);
 });
 
 test("Sofia remains Max's girlfriend without inventing specific shared events", () => {
