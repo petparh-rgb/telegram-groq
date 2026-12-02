@@ -17,6 +17,7 @@ import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./c
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
+import { formatCharacterVerificationEvidence, getProviderContextLimit } from "./verification-context.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -310,8 +311,8 @@ function normalizeZaiMessages(messages) {
 }
 const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
 
-function limitProviderMessagesWithDiagnostics(messages) {
-  const limited = limitProviderMessages(messages, MAX_PROVIDER_CONTEXT_CHARS);
+function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_CONTEXT_CHARS) {
+  const limited = limitProviderMessages(messages, maxChars);
   if (!Array.isArray(messages) || !Array.isArray(limited)) return limited;
   if (limited.length < messages.length || limited.some((message, index) => message.role !== messages[index]?.role || message.content !== messages[index]?.content)) {
     const chars = (items) => items.reduce((sum, message) =>
@@ -322,6 +323,7 @@ function limitProviderMessagesWithDiagnostics(messages) {
       sentMessages: limited.length,
       originalChars: chars(messages),
       sentChars: chars(limited),
+      contextLimitChars: maxChars,
       preservedLatestUserInstruction: Boolean(limited.length && limited[limited.length - 1]?.role === "user"),
     });
   }
@@ -335,7 +337,8 @@ const groq = {
         const skipAiHorde = params.skipAiHorde === true;
         params = { ...params };
         delete params.skipAiHorde;
-        params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages) };
+        const contextLimit = getProviderContextLimit(params.model);
+        params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit) };
         let aiHordeError = null;
         let groqError = null;
         let cloudflareError = null;
@@ -1721,7 +1724,7 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
     return safeFallback;
   }
 }
-async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "") {
+async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "", verificationSources = {}) {
   const draft = String(answer || "").trim();
   if (!draft) return "";
   if (hasCorruptedUnicode(draft)) return "";
@@ -1769,8 +1772,14 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
-            "Если текст нельзя исправить без выдумывания новых фактов, верни ровно НЕ УВЕРЕНА. Иначе верни только исправленный текст."
+            "ПРОВЕРКА ПАМЯТИ В ЭТОЙ ЖЕ ПРОВЕРКЕ: каждое утверждение о прошлом (встречи, места, действия, слова, обещания, чувства и события) должно подтверждаться только прямыми источниками в следующем системном сообщении. Контекстные подсказки не доказывают, что событие произошло. Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
+            "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, верни ровно НЕ УВЕРЕНА.",
+            "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного. Иначе верни только исправленный текст."
           ].join("\n")
+        },
+        {
+          role: "system",
+          content: formatCharacterVerificationEvidence(verificationSources),
         },
         {
           role: "user",
@@ -2490,8 +2499,16 @@ ${adultSceneWritingRules}
     "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА (контекст, НЕ доказательство):\n" + longTermMemoryText,
     "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
   ].join("\n\n");
-  answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
-  answer = await verifyCharacterOutputIntegrity(character, answer, story, playerName, sceneState, formatStoryTranscript(history, story.characters, playerName), latestUserInstruction);
+  answer = await verifyCharacterOutputIntegrity(
+    character,
+    answer,
+    story,
+    playerName,
+    sceneState,
+    formatStoryTranscript(history, story.characters, playerName),
+    latestUserInstruction,
+    { directEvidence: directRecallEvidence, contextHints: recallContextHints }
+  );
   return answer;
 }
 
@@ -2584,13 +2601,22 @@ ${rejectedText}` : ""}
       assertCompletionNotFiltered(result, "mandatoryCharacterFallback");
       const answer = result.choices[0]?.message?.content?.trim() || "";
       if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) {
-        const sources = [
-          "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:\n" + transcript,
-          "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
-          "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
-        ].join("\n\n");
-        const factChecked = await verifyCharacterRecall(character, answer, { directEvidence: sources, contextHints: "" });
-        const verifiedAnswer = await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript, latestUserInstruction);
+        const verifiedAnswer = await verifyCharacterOutputIntegrity(
+          character,
+          answer,
+          story,
+          playerName,
+          sceneState,
+          transcript,
+          latestUserInstruction,
+          {
+            directEvidence: transcript,
+            contextHints: [
+              "СНИМОК ТЕКУЩЕЙ СЦЕНЫ: " + (sceneState || "Нет сохранённого снимка."),
+              "СОБЫТИЯ ЗА КАДРОМ: " + (worldLifeContext || "Нет подтверждённых событий."),
+            ].join("\n"),
+          }
+        );
         if (verifiedAnswer) return verifiedAnswer;
         lastRejectedAnswer = String(factChecked || answer).slice(0, 1800);
         console.warn("Mandatory character response rejected by output integrity guard; retrying", {
