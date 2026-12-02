@@ -43,3 +43,16 @@ test("normalizes unknown and missing generation modes to individual", () => {
   assert.equal(normalizeStoryGenerationMode("unknown"), "individual");
   assert.equal(normalizeStoryGenerationMode(undefined), "individual");
 });
+
+test("strips the author's own label and rejects another character's label", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "София: Я отвечаю." },
+    { character_id: "b2", text: "Анна: Я улыбаюсь." },
+  ] }), characters);
+  assert.deepEqual(result.map((item) => item.text), ["Я отвечаю.", "Я улыбаюсь."]);
+
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "Анна: Я отвечаю за неё." },
+    { character_id: "b2", text: "Я улыбаюсь." },
+  ] }), characters), /Foreign character dialogue/);
+});
