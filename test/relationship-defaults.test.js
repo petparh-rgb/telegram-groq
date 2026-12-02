@@ -7,6 +7,10 @@ test("Sofia is Max's default girlfriend in every story and phone conversation", 
   assert.match(context, /девушка Макса/);
   assert.match(context, /во всех историях и телефонных разговорах/);
   assert.match(context, /не разрешение выдумывать конкретные прошлые/);
+  assert.match(context, /свободные и открытые/);
+  assert.match(context, /без сексуальной исключительности/);
+  assert.match(context, /вправе по взаимному пониманию/);
+  assert.match(context, /не считается изменой/);
   assert.match(context, /взаимное согласие/);
 });
 
