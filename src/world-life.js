@@ -105,6 +105,7 @@ export function createWorldLifeSystem({
 }) {
   let timer = null;
   let running = false;
+  const contextCache = new Map();
 
   async function simulateStory(chatId, storyId) {
     const pendingContact = await withChatLock(chatId, async () => {
@@ -180,9 +181,9 @@ export function createWorldLifeSystem({
             content: [
               "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
               "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
-              "Макс в это время отсутствовал. Не делай его центром каждого события и не отправляй ему отчёты.",
+              "Макс не обязан присутствовать в событиях за кадром и не является центром каждого события. Если последняя сцена показывает, что персонаж находится рядом с Максом, не отменяй это задним числом: учитывай прошедшее время и естественно развивай ситуацию. Не отправляй Максу отчёты.",
               "Персонажи продолжают работу, отдых, встречи, отношения, конфликты, личные планы и обычные дела.",
-              "Не меняй факты уже состоявшихся событий. Не создавай события, которые противоречат хронологии.",
+              "Не меняй факты уже состоявшихся событий. Не создавай события, которые противоречат хронологии. Не дублируй события из предыдущего состояния и журнала; создавай только новые последствия за прошедший период.",
               "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
@@ -219,6 +220,7 @@ export function createWorldLifeSystem({
       }
 
       const simulatedAt = new Date(now).toISOString();
+      contextCache.delete(String(storyId));
       const eventRows = simulation.events.map((event) => ({
         story_id: String(storyId),
         chat_id: String(chatId),
@@ -354,22 +356,36 @@ export function createWorldLifeSystem({
 
   async function getCharacterContext(storyId, characterId) {
     try {
-      const [stateRows, eventRows] = await Promise.all([
-        db("story_world_states", {
-          story_id: `eq.${String(storyId)}`,
-          select: "world_state",
-          limit: "1",
-        }),
-        db("story_world_events", {
-          story_id: `eq.${String(storyId)}`,
-          select: "description,participant_ids,known_by,occurred_at,importance",
-          order: "occurred_at.desc",
-          limit: "30",
-        }),
-      ]);
-      const state = stateRows[0]?.world_state || {};
-      const characterState = state.per_character?.[String(characterId)] || null;
-      const knownEvents = eventRows
+      const key = String(storyId);
+      let cached = contextCache.get(key);
+      if (!cached || cached.expiresAt <= Date.now()) {
+        const [stateRows, eventRows] = await Promise.all([
+          db("story_world_states", {
+            story_id: `eq.${key}`,
+            select: "world_state",
+            limit: "1",
+          }),
+          db("story_world_events", {
+            story_id: `eq.${key}`,
+            select: "description,participant_ids,known_by,occurred_at,importance",
+            order: "occurred_at.desc",
+            limit: "30",
+          }),
+        ]);
+        cached = {
+          state: stateRows[0]?.world_state || {},
+          events: eventRows,
+          expiresAt: Date.now() + 60_000,
+        };
+        contextCache.set(key, cached);
+        if (contextCache.size > 100) {
+          const oldestKey = contextCache.keys().next().value;
+          if (oldestKey !== undefined) contextCache.delete(oldestKey);
+        }
+      }
+
+      const characterState = cached.state.per_character?.[String(characterId)] || null;
+      const knownEvents = cached.events
         .filter((event) => Array.isArray(event.known_by)
           && event.known_by.map(String).includes(String(characterId)))
         .slice(0, 12)
@@ -379,7 +395,7 @@ export function createWorldLifeSystem({
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
-          ? "События, о которых ты лично знаешь:\n" + knownEvents.map((event) =>
+          ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
             ).join("\n")
           : "",
