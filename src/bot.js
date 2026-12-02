@@ -1970,7 +1970,7 @@ function isModelRefusal(value) {
   return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
 }
 
-async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "") {
+async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "") {
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
@@ -2000,6 +2000,8 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
+НАКОПЛЕННАЯ ПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ:
+${sceneState || "Снимок ещё не создан; используй только факты из журнала."}
 Последняя хронология:
 ${transcript}
 
@@ -2451,7 +2453,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
         { role: "user", content: continuityContext }
       ],
       temperature: 0.1,
-      max_tokens: 650,
+      max_tokens: 1000,
     });
     const state = result.choices[0]?.message?.content?.trim();
     if (!state || state.length <= 20) return previousState;
@@ -2494,8 +2496,7 @@ async function processStoryMessage(ctx, story, text) {
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
-  // The group plan and each character's prompt already include the saved transcript.
-  // Avoid a separate scene-state model call; it duplicates the same history analysis.
+  // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
   const groupPlan = await createGroupPlan(story, text, storySummary, sceneState);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
@@ -2600,7 +2601,7 @@ async function processStoryMessage(ctx, story, text) {
     };
     if (!String(rawAnswer || "").trim() || String(rawAnswer).trim().toUpperCase() === "NONE") {
       try {
-        rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound);
+        rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound, "", sceneState);
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
         else logSafeError("Mandatory character response fallback failed", error);
@@ -2664,7 +2665,8 @@ async function processStoryMessage(ctx, story, text) {
       try {
         const fallback = await generateRequiredCharacterReply(
           character, story, playerName, firstRound,
-          isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || "")
+          isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || ""),
+          sceneState
         );
         finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
       } catch (error) {
