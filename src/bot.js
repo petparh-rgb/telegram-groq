@@ -17,7 +17,7 @@ import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./c
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
-import { formatCharacterVerificationEvidence, getProviderContextLimit } from "./verification-context.js";
+import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -311,8 +311,10 @@ function normalizeZaiMessages(messages) {
 }
 const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
 
-function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_CONTEXT_CHARS) {
-  const limited = limitProviderMessages(messages, maxChars);
+function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_CONTEXT_CHARS, systemBudgetChars = null) {
+  const limited = limitProviderMessages(messages, maxChars, systemBudgetChars
+    ? { systemBudgetChars }
+    : undefined);
   if (!Array.isArray(messages) || !Array.isArray(limited)) return limited;
   if (limited.length < messages.length || limited.some((message, index) => message.role !== messages[index]?.role || message.content !== messages[index]?.content)) {
     const chars = (items) => items.reduce((sum, message) =>
@@ -338,7 +340,8 @@ const groq = {
         params = { ...params };
         delete params.skipAiHorde;
         const contextLimit = getProviderContextLimit(params.model);
-        params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit) };
+        const systemContextLimit = getProviderSystemContextLimit(params.model);
+        params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
         let aiHordeError = null;
         let groqError = null;
         let cloudflareError = null;
