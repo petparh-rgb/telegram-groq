@@ -3379,10 +3379,15 @@ async function processStoryMessage(ctx, story, text) {
         generationMode,
       });
     } catch (error) {
-      logSafeError("Group scene generation or verification failed; using individual mode for this turn", error);
-      await ctx.reply(
-        "Общая сцена не прошла проверку. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
-      );
+      logSafeError("Group scene generation or verification failed", error);
+      if (firstRound.length > 0) {
+        groupModeSucceeded = true;
+        await ctx.reply("Общая сцена частично сохранена, но завершить её не удалось. Чтобы не дублировать уже записанные реплики, повторная раздельная генерация для этого хода не запускается.");
+      } else {
+        await ctx.reply(
+          "Общая сцена не прошла проверку. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+        );
+      }
     }
   }
 
