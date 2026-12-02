@@ -1646,6 +1646,50 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
     return safeFallback;
   }
 }
+async function verifyCharacterOutputIntegrity(character, answer, story) {
+  const draft = String(answer || "").trim();
+  if (!draft) return "";
+  if (hasCorruptedUnicode(draft)) return "";
+  try {
+    const roster = (story?.characters || [])
+      .map((item) => String(item.name || "") + " (" + String(item.gender || "пол не указан") + ")")
+      .join(", ");
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Ты — редактор контроля целостности реплик интерактивной истории.",
+            "Проверь, что ответ написан только от лица персонажа " + character.name + " и не присваивает ему чужую личность, тело, голос или действия.",
+            "Макс — пользователь-человек, не персонаж ИИ. Другие имена в составе участников — самостоятельные персонажи.",
+            "Не допускай внезапной смены рассказчика, перехода от «я» одного участника к «я» другого, прямых реплик или внутренних мыслей от имени других персонажей.",
+            "Допускается кратко описывать только наблюдаемые действия других участников, если это не подменяет рассказчика и не придумывает их решения.",
+            "Исправь смешение ролей, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри слова.",
+            "Сохрани исходный смысл, факты, эмоциональный тон и выбранную пользователем степень откровенности. Не добавляй новых событий, отношений, обещаний или действий.",
+            "Если текст нельзя исправить без выдумывания, верни ровно НЕ УВЕРЕНА. Иначе верни только исправленный текст."
+          ].join("\n")
+        },
+        {
+          role: "user",
+          content: "АВТОР ОТВЕТА: " + character.name +
+            "\nДРУГИЕ УЧАСТНИКИ: " + (roster || "не указаны") +
+            "\n\nЧЕРНОВИК:\n" + draft
+        }
+      ],
+      temperature: 0,
+      max_tokens: 700,
+    });
+    const checked = result.choices[0]?.message?.content?.trim() || "";
+    if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
+    if (hasCorruptedUnicode(checked)) return "";
+    return checked;
+  } catch (error) {
+    logSafeError("Character output integrity verification failed", error);
+    return "";
+  }
+}
+
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
   getMessages(story.id, 30),
@@ -2312,6 +2356,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
   ].join("\n\n");
   answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
+  answer = await verifyCharacterOutputIntegrity(character, answer, story);
   return answer;
 }
 
@@ -2385,7 +2430,8 @@ ${rejectedText}` : ""}
           "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
           "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
         ].join("\n\n");
-        return await verifyCharacterRecall(character, answer, sources);
+        const factChecked = await verifyCharacterRecall(character, answer, sources);
+        return await verifyCharacterOutputIntegrity(character, factChecked, story);
       }
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
