@@ -3,6 +3,7 @@ create table if not exists public.story_fact_archive_state (
   story_id uuid primary key references public.stories(id) on delete cascade,
   last_processed_created_at timestamptz,
   last_processed_message_id text,
+  is_complete boolean not null default false,
   updated_at timestamptz not null default now()
 );
 
