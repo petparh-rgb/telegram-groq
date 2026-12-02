@@ -1014,6 +1014,20 @@ async function getStorySummary(storyId) {
     last_message_count: 0,
   };
 }
+
+async function getSceneContinuityState(storyId) {
+  try {
+    const rows = await db("story_scene_states", {
+      story_id: `eq.${String(storyId)}`,
+      select: "state",
+      limit: "1",
+    });
+    return String(rows[0]?.state || "");
+  } catch (error) {
+    logSafeError("Scene continuity state load failed", error);
+    return "";
+  }
+}
 async function getMemories(storyId, characterId) {
   return db("memories", {
     story_id: `eq.${storyId}`,
@@ -1162,7 +1176,7 @@ function validAge(value) {
 
 
 
-async function createGroupPlan(story, userText, storySummary) {
+async function createGroupPlan(story, userText, storySummary, sceneState = "") {
 const history = await getMessages(story.id, 18);
   const storyMemoryRows = await Promise.all(
   story.characters.map(async (character) => ({
@@ -1284,7 +1298,8 @@ ${story.adult_mode ? `
         content:
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
-  "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +        
+  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (sceneState || "Снимок ещё не создан; восстанови состояние по хронологии.") +
+  "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
       }
@@ -1401,6 +1416,10 @@ const maxRelationshipText = maxRelation
   ).join("\n");
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
+\n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
+\n${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}
+\nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
+
 
 СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
 - Ты всегда выступаешь только от имени ${character.name}.
@@ -2399,7 +2418,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
   try {
     // Always rebuild from recent messages after saving a reply. A state update
     // based only on the latest line can discard earlier actions in this turn.
-    const history = await getMessages(story.id, 30);
+    const history = await getMessages(story.id, 60);
     const transcript = history.length
       ? formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ")
       : "";
@@ -2418,12 +2437,16 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
           content: `Ты — редактор непрерывности интерактивной сцены. Обнови компактное фактическое состояние на русском языке.
 Восстанови текущее состояние по всей хронологии, а не только по последнему событию.
 Считай сообщения упорядоченными от старых к новым. Более позднее явно описанное действие отменяет несовместимое старое состояние.
-Отслеживай для каждого участника по ID: местоположение, присутствие в комнате, положение тела, перемещение, завершённые и продолжающиеся действия.
+Веди непрерывную фактическую память сцены, а не литературное резюме.
+Сохраняй хронологию ключевых событий с указанием, КТО именно что сделал или сказал, в какой последовательности и чем это закончилось.
+Отдельно фиксируй для каждого участника по ID: текущее местоположение, присутствие, положение тела, действия, эмоции, намерения и незавершённые действия.
+Фиксируй важные реплики Макса и ответы персонажей, договорённости, обещания, отказы, согласие, конфликты, прикосновения и изменения близости — без смешивания участников.
 Отслеживай предметы и их владельцев, передачи, изменения обстановки и незавершённые события.
 Не превращай намерение, предложение, гипотезу или пункт сюжетного плана в свершившийся факт.
 Если персонаж явно вышел, считай его отсутствующим до явного возвращения. Если предмет передан, не оставляй его у прежнего владельца.
+Не удаляй из снимка важные факты только потому, что они не повторяются в последних сообщениях. Обновляй лишь те факты, которые изменились; добавляй новые значимые события в короткую хронологию.
 Не додумывай неизвестные факты. При противоречии между старым снимком и поздними сообщениями доверяй поздним сообщениям.
-Выводи только актуальное состояние, кратко и структурированно. Не добавляй художественные реплики.`
+Выводи структурированный, достаточно подробный снимок, позволяющий продолжить сцену после потери старых сообщений из контекстного окна. Не добавляй художественные реплики.`
         },
         { role: "user", content: continuityContext }
       ],
@@ -2431,7 +2454,25 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
       max_tokens: 650,
     });
     const state = result.choices[0]?.message?.content?.trim();
-    return state && state.length > 20 ? state.slice(0, 5000) : previousState;
+    if (!state || state.length <= 20) return previousState;
+    const savedState = state.slice(0, 9000);
+    await db(
+      "story_scene_states",
+      { on_conflict: "story_id" },
+      "POST",
+      {
+        story_id: String(story.id),
+        state: savedState,
+        updated_at: new Date().toISOString(),
+      },
+      "resolution=merge-duplicates,return=representation"
+    );
+    console.log("Scene continuity state saved", {
+      storyId: String(story.id),
+      stateLength: savedState.length,
+      transcriptMessages: history.length,
+    });
+    return savedState;
   } catch (error) {
     logSafeError("Scene continuity state update failed", error);
     return previousState;
@@ -2455,13 +2496,13 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // The group plan and each character's prompt already include the saved transcript.
   // Avoid a separate scene-state model call; it duplicates the same history analysis.
-  const groupPlan = await createGroupPlan(story, text, storySummary);
+  const sceneState = await getSceneContinuityState(story.id);
+  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
   });
-  const sceneState = "";
   // Every active story participant receives an individual turn on every user message.
    const cleanReply = (value) =>
     String(value || "")
@@ -2701,6 +2742,9 @@ async function processStoryMessage(ctx, story, text) {
       "Не удалось получить ответ от: " + missingCharacters.map((character) => character.name).join(", ") + ". Остальные персонажи ответили."
     );
   }
+
+// Save the completed scene after every user turn, independently of the slower general summary.
+await updateSceneContinuityState(story, sceneState, text);
 
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
