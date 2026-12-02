@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  FACT_ARCHIVE_BATCH_SIZE,
+  normalizeArchivedFacts,
+  parseFactArchiveResponse,
+  rankRelevantArchivedFacts,
+} from "../src/fact-archive.js";
+
+const messages = [
+  { id: "m1", role: "user", content: "София обещает приехать в субботу.", created_at: "2026-12-01T10:00:00Z" },
+  { id: "m2", role: "assistant", character_id: "sofia", content: "Я обещаю приехать в субботу.", created_at: "2026-12-01T10:00:01Z" },
+];
+
+test("fact archive uses small batches instead of one extraction per reply", () => {
+  assert.equal(FACT_ARCHIVE_BATCH_SIZE, 20);
+});
+
+test("parses a JSON fact extraction response, including fenced JSON", () => {
+  assert.deepEqual(parseFactArchiveResponse('```json\n{"facts":[{"fact":"Обещание"}]}\n```'), [{ fact: "Обещание" }]);
+  assert.deepEqual(parseFactArchiveResponse("not json"), []);
+});
+
+test("keeps only facts linked to actual source message IDs", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София пообещала приехать в субботу.", source_message_ids: ["m1", "m2", "fake"], participant_ids: ["sofia"], known_by: ["sofia"], importance: 5 },
+    { fact: "Выдуманный факт без источника.", source_message_ids: ["fake"], known_by: ["sofia"] },
+  ], messages, ["sofia", "anna"]);
+  assert.equal(facts.length, 1);
+  assert.deepEqual(facts[0].source_message_ids, ["m1", "m2"]);
+  assert.ok(facts[0].known_by.includes("sofia"));
+  assert.equal(facts[0].importance, 5);
+});
+
+test("the author of a source message is included in their own knowledge boundary", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София сказала, что устала после работы.", source_message_ids: ["m2"], known_by: [], participant_ids: [] },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
+test("does not grant knowledge to characters outside the story roster", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София пообещала приехать в субботу.", source_message_ids: ["m2"], known_by: ["sofia", "intruder"] },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
+test("relevant fact retrieval respects character-specific known_by boundaries", () => {
+  const facts = [
+    { fact: "София обещала приехать в субботу.", known_by: ["sofia"], importance: 5 },
+    { fact: "Анна встречалась с Дмитрием в кафе.", known_by: ["anna"], importance: 5 },
+  ];
+  const selected = rankRelevantArchivedFacts(facts, "sofia", "Напомни про субботу", 5);
+  assert.equal(selected.length, 1);
+  assert.match(selected[0].fact, /София обещала/);
+});
+
+test("ranks matching older facts ahead of unrelated recent facts", () => {
+  const facts = [
+    { fact: "София купила кофе.", known_by: ["sofia"], importance: 5 },
+    { fact: "Макс и София договорились о поездке в субботу.", known_by: ["sofia"], importance: 2 },
+  ];
+  const selected = rankRelevantArchivedFacts(facts, "sofia", "Что мы решили насчёт поездки в субботу?", 5);
+  assert.match(selected[0].fact, /договорились о поездке/);
+});
