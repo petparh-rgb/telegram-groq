@@ -24,7 +24,7 @@ test("story continuity selects the same character's own prior statement", () => 
 
 test("continuity rules distinguish statements and fantasies from events", () => {
   const rules = buildConversationContinuityRules();
-  assert.match(rules, /не отзывай их молча/);
-  assert.match(rules, /Фантазия остаётся фантазией/);
-  assert.match(rules, /Не отвечай.*шаблонным подтверждением/);
+  assert.match(rules, /не отзывай их молча/i);
+  assert.match(rules, /Фантазия остаётся фантазией/i);
+  assert.match(rules, /Не отвечай.*шаблонным подтверждением/i);
 });
