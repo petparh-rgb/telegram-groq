@@ -537,6 +537,12 @@ test("detects obvious foreign and corrupted uppercase words in Russian phone rep
   assert.equal(hasPhoneLanguageArtifacts("Нет, Макс, я хочу быть с тобой."), false);
 });
 
+test("phone calls default to the strongest profanity level when no story level is set", () => {
+  const context = buildPhoneAdultContext({ name: "Алина" });
+  assert.match(context, /жёсткий/);
+  assert.match(context, /полноценный русский мат/);
+});
+
 test("every phone call has an explicit adult-mode context, independent of story mode", () => {
   const context = buildPhoneAdultContext({ name: "Алина", speech_style: "прямая речь" }, "strong");
   assert.match(context, /ВСЕГДА РАБОТАЕТ В РЕЖИМЕ 18\+/);
