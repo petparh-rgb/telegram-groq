@@ -93,5 +93,5 @@ test("AI Horde propagates provider HTTP errors for the normal fallback chain", a
 
 test("AI Horde uses bounded default timeouts", () => {
   assert.equal(AI_HORDE_MODEL_LIST_TIMEOUT_MS, 8_000);
-  assert.equal(AI_HORDE_CHAT_TIMEOUT_MS, 30_000);
+  assert.equal(AI_HORDE_CHAT_TIMEOUT_MS, 8_000);
 });
