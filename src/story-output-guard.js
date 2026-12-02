@@ -86,6 +86,32 @@ function isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName) {
   return pattern.test(text);
 }
 
+const PLAYER_STATE_TERMS = "(?:ревнует|ревновал|ревновала|ревность|обижен|обижена|обиделся|обиделась|злится|злился|злилась|сердится|сердился|сердилась|боится|боялся|боялась|рад|рада|радуется|расстроен|расстроена|расстроился|расстроилась|смущен|смущена|смущается|смущался|смущалась|чувствует|чувствовал|чувствовала|думает|думал|думала|понимает|понимал|понимала|знает|знал|знала|хочет|хотел|хотела|желает|желал|желала|готов|готова|согласен|согласна|согласился|согласилась|наслаждается|наслаждался|наслаждалась|доволен|довольна|испытывает|надеется|надеялся|надеялась|мечтает|мечтал|мечтала)";
+
+function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
+  const text = normalizeSceneText(answer);
+  const instruction = normalizeSceneText(userInstruction);
+  const normalizedName = normalizeSceneText(playerName);
+  if (!text || !normalizedName) return false;
+  const name = escapeRegExp(normalizedName);
+  const sentences = text.split(/(?<=[.!?])\\s+|\\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
+  const statePattern = new RegExp(PLAYER_STATE_TERMS, "u");
+  const possessiveStatePattern = /(?:его|ему|ним|него)\\s+(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|обида|интерес)/u;
+  const directPattern = new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])[^.!?]{0,65}?" + PLAYER_STATE_TERMS, "u");
+  const authoredState = instructionSentences.some((sentence) =>
+    directPattern.test(sentence) || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
+  );
+  if (authoredState) return false;
+  return sentences.some((sentence) => {
+    // A direct question asks the player instead of deciding their state.
+    if (/\\?\\s*$/u.test(sentence)) return false;
+    return directPattern.test(sentence)
+      || (sentence.includes(normalizedName) && possessiveStatePattern.test(sentence))
+      || (sentence.includes(normalizedName) && /(?:чувствуя|замечая|видя|понимая|зная)\\s+(?:его|ему|ним|него)\\s+(?:ревность|обиду|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение)/u.test(sentence));
+  });
+}
+
 export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scene = "", userInstruction = "") {
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
@@ -100,8 +126,9 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
     + "|(?:его|ему|ним|него)\\s+(?:роль|статус)[^.!?]{0,55}(?:любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена))",
     "u"
   ).test(text);
+  const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
-  return (namedPlayerAction || namedPlayerDialogue || unsupportedPlayerRelationship) && !authored;
+  return (namedPlayerAction || namedPlayerDialogue || unsupportedPlayerRelationship || unsupportedPlayerState) && !authored;
 }
 
 export function getStoryOutputViolation(answer, {
