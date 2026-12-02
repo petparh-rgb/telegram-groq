@@ -3258,6 +3258,11 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
+  const generationMode = normalizeStoryGenerationMode(
+    story.generation_mode || await getStoryGenerationMode(story.id)
+  );
+  story.generation_mode = generationMode;
+
   await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
@@ -3324,6 +3329,58 @@ async function processStoryMessage(ctx, story, text) {
     if (remaining) await ctx.reply(remaining);
   };
 
+  let groupModeSucceeded = false;
+  if (generationMode === "group") {
+    try {
+      const generatedContributions = await generateGroupSceneContributions(
+        story,
+        respondingCharacters,
+        groupPlan,
+        text,
+        storySummary,
+        playerName,
+        sceneState
+      );
+      const cleanedContributions = generatedContributions.map((item) => ({
+        ...item,
+        text: cleanReply(item.text),
+      }));
+      const verifiedContributions = await verifyGroupSceneContributions(
+        cleanedContributions,
+        story,
+        playerName,
+        text,
+        sceneState
+      );
+      const groupItems = verifiedContributions.map((item) => {
+        const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
+        const answer = String(item.text || "").trim();
+        if (!character || !answer || answer.toUpperCase() === "NONE") {
+          throw new Error("Group scene contains a missing character reply");
+        }
+        return { character, answer };
+      });
+
+      for (const item of groupItems) {
+        firstRound.push(item);
+        await saveMessage(story.id, item.character.id, "assistant", item.answer);
+      }
+      groupModeSucceeded = true;
+      await deliverGroupSceneReply(ctx, groupItems);
+      console.log("Group scene delivered", {
+        storyId: String(story.id),
+        characterCount: groupItems.length,
+        generationMode,
+      });
+    } catch (error) {
+      logSafeError("Group scene generation or verification failed; using individual mode for this turn", error);
+      await ctx.reply(
+        "Общая сцена не прошла проверку. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+      );
+    }
+  }
+
+  if (!groupModeSucceeded) {
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
@@ -3533,6 +3590,7 @@ async function processStoryMessage(ctx, story, text) {
       logSafeError("Character reply delivery failed", error);
     }
 
+  }
   }
 
   // Не показываем меню действий как будто ход состоялся, если все персонажи
