@@ -1334,6 +1334,41 @@ async function getPrivatePhoneContext(storyId, characterId) {
   return transcripts.filter(Boolean).join("\n\n");
 }
 
+async function verifyCharacterRecall(character, answer, sources) {
+  const draft = String(answer || "").trim();
+  if (!draft) return draft;
+  try {
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        { role: "system", content: [
+          "Ты — независимый редактор фактической достоверности реплики персонажа " + character.name + ".",
+          "Твоя задача — находить выдуманные воспоминания и неподтверждённые утверждения о прошлом, а не переписывать стиль.",
+          "Источником истины являются только переданные журнал сообщений и сохранённые факты.",
+          "Проверяй каждое утверждение о том, что раньше произошло, кто что сказал или сделал, где находился, что обещал, видел, слышал или чувствовал.",
+          "Факт подтверждён только если прямо следует из источников. Правдоподобие, характер, биография и сюжетная логика не доказывают, что событие произошло.",
+          "Не превращай планы, предложения, фантазии, предположения и намерения в произошедшие события.",
+          "Не переноси поступки или воспоминания других персонажей на этого персонажа.",
+          "Свободные творческие реплики, эмоции и новые действия в настоящем моменте сохраняй, если они не выдают выдумку за прошлый факт.",
+          "Неподтверждённую деталь прошлого убери или замени честной неопределённостью/вопросом. Не придумывай замену.",
+          "Не добавляй новых фактов и не делай ответ длиннее. Верни только исправленную реплику без пояснений. Если черновик достоверен, верни его без изменений."
+        ].join("\n") },
+        { role: "user", content: "ПОДТВЕРЖДЁННЫЕ ИСТОЧНИКИ:\n" + String(sources || "").slice(-18000) + "\n\nЧЕРНОВИК ОТВЕТА:\n" + draft + "\n\nИсправь только неподтверждённые утверждения о прошлом. Не выдумывай." }
+      ],
+      temperature: 0.1,
+      max_tokens: 500,
+    });
+    const checked = result.choices[0]?.message?.content?.trim();
+    if (checked && checked.length > 8 && checked.length <= Math.max(1800, draft.length * 2)) {
+      console.log("Character recall verification completed", { characterName: String(character.name || "").slice(0, 80), changed: checked !== draft });
+      return checked;
+    }
+    console.warn("Character recall verification returned unusable output", { characterName: String(character.name || "").slice(0, 80) });
+  } catch (error) {
+    logSafeError("Character recall verification failed", error);
+  }
+  return draft;
+}
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
   const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
@@ -1960,6 +1995,15 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     }
   }
 
+  const recallSources = [
+    "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:\n" + formatStoryTranscript(history, story.characters, playerName),
+    "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
+    "ПАМЯТЬ ЭТОЙ ИСТОРИИ:\n" + memoryText,
+    "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА:\n" + longTermMemoryText,
+    "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
+    "ЛИЧНЫЕ ТЕЛЕФОННЫЕ РАЗГОВОРЫ:\n" + (privatePhoneContext || "Нет записей."),
+  ].join("\n\n");
+  answer = await verifyCharacterRecall(character, answer, recallSources);
   return answer;
 }
 
