@@ -3249,10 +3249,10 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
       },
     ],
     temperature: 0,
-    max_tokens: 12,
+    max_tokens: 120,
   });
   assertCompletionNotFiltered(result, "groupSceneVerification");
-  const verdict = result.choices[0]?.message?.content?.trim().toUpperCase() || "";
+  const verdict = (result.choices[0]?.message?.content?.trim().toUpperCase() || "").replace(/[.!]+$/, "");
   if (verdict !== "ACCEPT") {
     throw new Error("Group scene failed character-agency verification");
   }
@@ -3309,7 +3309,7 @@ async function processStoryMessage(ctx, story, text) {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
   });
-  // Every active story participant receives an individual turn on every user message.
+  // Every active participant receives a turn using the mode selected for this story.
    const cleanReply = (value) =>
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
