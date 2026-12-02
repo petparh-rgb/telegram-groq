@@ -158,7 +158,7 @@ const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
   : undefined;
-let yandexCooldownUntil = 0;
+let yandexCooldownUntil = 0;\nlet sensenovaCooldownUntil = 0;
 let zaiCooldownUntil = 0;
 let cloudflareCooldownUntil = 0;
 let gigachatCooldownUntil = 0;
@@ -381,8 +381,41 @@ const groq = {
           }
         }
 
-        // Primary provider: SenseNova (previously confirmed successful in production).
-        if (SENSENOVA_API_KEY) {
+        // Third provider: Groq
+        if (groqClient && Date.now() < groqCooldownUntil) {
+          groqError = new Error("Groq rate-limit cooldown is active");
+          groqError.retryAfterMs = groqCooldownUntil - Date.now();
+          console.log("Groq skipped during rate-limit cooldown", {
+            retryAfterMs: groqError.retryAfterMs,
+          });
+        } else if (groqClient) {
+          try {
+            console.log("Trying Groq AI...");
+            const result = await groqClient.chat.completions.create(params);
+            groqCooldownUntil = 0;
+            console.log("Groq AI response received");
+            return result;
+          } catch (error) {
+            groqError = error;
+            if (Number(error?.status) === 429 || Number(error?.status) === 413) {
+              const headers = error?.headers || error?.response?.headers;
+              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(headers);
+              groqCooldownUntil = Date.now() + cooldownMs;
+              error.retryAfterMs = cooldownMs;
+              console.warn("Groq rate limit reached; temporarily bypassing Groq");
+            }
+            logSafeError("Groq failed", error);
+          }
+        }
+
+\n        // Primary provider: SenseNova (previously confirmed successful in production).
+        if (SENSENOVA_API_KEY && Date.now() < sensenovaCooldownUntil) {
+          sensenovaError = new Error("SenseNova cooldown is active");
+          sensenovaError.retryAfterMs = sensenovaCooldownUntil - Date.now();
+          console.log("SenseNova skipped during provider cooldown", {
+            retryAfterMs: sensenovaError.retryAfterMs,
+          });
+        } else if (SENSENOVA_API_KEY) {
           try {
             console.log("Switching to SenseNova...");
 
@@ -492,6 +525,13 @@ const groq = {
             }
           } catch (error) {
             sensenovaError = error;
+            if (Number(error?.status) === 429) {
+              sensenovaCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
+              error.retryAfterMs = sensenovaCooldownUntil - Date.now();
+            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+              sensenovaCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
+            }
             logSafeError("SenseNova failed", error);
           }
         }
@@ -522,35 +562,11 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               yandexCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
+            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+              yandexCooldownUntil = Date.now() + 60_000;
+              error.retryAfterMs = 60_000;
             }
             logSafeError("Yandex AI Studio failed", error);
-          }
-        }
-
-        // Third provider: Groq
-        if (groqClient && Date.now() < groqCooldownUntil) {
-          groqError = new Error("Groq rate-limit cooldown is active");
-          groqError.retryAfterMs = groqCooldownUntil - Date.now();
-          console.log("Groq skipped during rate-limit cooldown", {
-            retryAfterMs: groqError.retryAfterMs,
-          });
-        } else if (groqClient) {
-          try {
-            console.log("Trying Groq AI...");
-            const result = await groqClient.chat.completions.create(params);
-            groqCooldownUntil = 0;
-            console.log("Groq AI response received");
-            return result;
-          } catch (error) {
-            groqError = error;
-            if (Number(error?.status) === 429 || Number(error?.status) === 413) {
-              const headers = error?.headers || error?.response?.headers;
-              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(headers);
-              groqCooldownUntil = Date.now() + cooldownMs;
-              error.retryAfterMs = cooldownMs;
-              console.warn("Groq rate limit reached; temporarily bypassing Groq");
-            }
-            logSafeError("Groq failed", error);
           }
         }
 
