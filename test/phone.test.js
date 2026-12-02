@@ -16,6 +16,8 @@ function makeHarness({
   let nextId = 1;
   const replies = [];
   const sentMessages = [];
+  const editedReplyMarkup = [];
+  let nextMessageId = 100;
 
   async function db(table, params = {}, method = "GET", body = null) {
     const rows = tables[table] || (tables[table] = []);
@@ -59,6 +61,11 @@ function makeHarness({
   const bot = {
     api: {
       sendMessage: async (...args) => sentMessages.push(args),
+      editMessageReplyMarkup: async (...args) => editedReplyMarkup.push({
+        chatId: args[0],
+        messageId: args[1],
+        options: args[2],
+      }),
     },
   };
   const groq = {
@@ -91,12 +98,19 @@ function makeHarness({
   const ctx = {
     chat: { id: 123 },
     replies,
-    reply: async (message, options) => replies.push({ message, options }),
+    reply: async (message, options) => {
+      const sent = { message, options, message_id: nextMessageId++ };
+      replies.push(sent);
+      return sent;
+    },
+    editMessageReplyMarkup: async (chatId, messageId, options) => {
+      editedReplyMarkup.push({ chatId, messageId, options });
+    },
     answerCallbackQuery: async (options) => replies.push({ callback: options }),
     editMessageText: async (message) => replies.push({ edited: message }),
   };
 
-  return { phone, tables, ctx, replies, sentMessages };
+  return { phone, tables, ctx, replies, sentMessages, editedReplyMarkup };
 }
 
 test("restores and accepts an incoming call after process restart", async () => {
@@ -255,12 +269,10 @@ test("keeps a call active and returns a fallback when AI providers fail", async 
   ));
   assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Звонок начат/);
   const controlMessages = ctx.replies.filter((item) => item.options?.reply_markup?.inline_keyboard);
-  assert.ok(controlMessages.length >= 2, "outgoing call greeting and status should both expose controls");
-  for (const item of controlMessages) {
-    const callbacks = item.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
-    assert.ok(callbacks.includes("phone_hangup"));
-    assert.ok(callbacks.includes("phone_invite_menu"));
-  }
+  assert.equal(controlMessages.length, 1, "only the latest character reply should expose controls");
+  const callbacks = controlMessages[0].options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+  assert.ok(callbacks.includes("phone_hangup"));
+  assert.ok(callbacks.includes("phone_invite_menu"));
 });
 
 
@@ -274,8 +286,9 @@ test("serializes concurrent phone messages so transcript order stays user/charac
     call_type: "outgoing",
     status: "active",
     started_at: new Date().toISOString(),
+    controls_message_id: 99,
   };
-  const { phone, tables, ctx } = makeHarness({
+  const { phone, tables, ctx, editedReplyMarkup } = makeHarness({
     calls: [call],
     providerDelayMs: 20,
   });
@@ -294,6 +307,10 @@ test("serializes concurrent phone messages so transcript order stays user/charac
       ["character", "Привет, я тебя слышу."],
     ]
   );
+  assert.equal(editedReplyMarkup.length, 2, "each earlier reply keyboard should be removed before the next reply");
+  const characterReplies = ctx.replies.filter((item) => item.options?.reply_markup?.inline_keyboard);
+  assert.equal(characterReplies.length, 2);
+  assert.ok(characterReplies.at(-1).options.reply_markup.inline_keyboard.length);
 });
 
 

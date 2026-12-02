@@ -126,7 +126,7 @@ export function createPhoneSystem({
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context",
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context,controls_message_id",
       order: "started_at.desc",
       limit: "1",
     };
@@ -176,6 +176,7 @@ export function createPhoneSystem({
       character,
       callType: row.call_type,
       callContext: row.context || "",
+      controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
       story,
     };
@@ -186,6 +187,34 @@ export function createPhoneSystem({
       .text("❌ Отмена звонка", "phone_hangup")
       .row()
       .text("👥 Пригласить в сюжет", "phone_invite_menu");
+  }
+
+  async function removePreviousCallKeyboard(chatId, call) {
+    if (!call?.controlsMessageId) return;
+    try {
+      await bot.api.editMessageReplyMarkup(chatId, call.controlsMessageId, {
+        reply_markup: { inline_keyboard: [] },
+      });
+    } catch (error) {
+      console.warn("Could not remove previous phone controls", {
+        chatId: String(chatId),
+        messageId: call.controlsMessageId,
+      });
+    }
+    call.controlsMessageId = null;
+    await db("calls", { id: "eq." + call.id, chat_id: "eq." + String(chatId) }, "PATCH", {
+      controls_message_id: null,
+    });
+  }
+
+  async function sendCallReply(ctx, call, text) {
+    await removePreviousCallKeyboard(ctx.chat.id, call);
+    const sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+    call.controlsMessageId = sent.message_id;
+    await db("calls", { id: "eq." + call.id, chat_id: "eq." + String(ctx.chat.id) }, "PATCH", {
+      controls_message_id: sent.message_id,
+    });
+    return sent;
   }
 
   async function sendPhoneMenu(ctx) {
@@ -294,12 +323,8 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, character, greeting);
 
-    await ctx.reply(character.name + ": " + greeting, {
-      reply_markup: activeCallKeyboard(),
-    });
-    await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
+    await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
@@ -426,12 +451,8 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, greeting);
 
-    await ctx.reply(call.character.name + ": " + greeting, {
-      reply_markup: activeCallKeyboard(),
-    });
-    await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, call, call.character.name + ": " + greeting);
+    await ctx.reply("Разговор начат. Пиши сообщения как обычно.");
   }
 
   async function declineIncomingCallNow(ctx, callId) {
@@ -675,9 +696,7 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, reply);
 
-    await ctx.reply(call.character.name + ": " + reply, {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, call, call.character.name + ": " + reply);
 
     return true;
   }
@@ -715,6 +734,7 @@ const characters = uniqueCharacters;
       });
     }
 
+    await removePreviousCallKeyboard(ctx.chat.id, call);
     activeCalls.delete(ctx.chat.id);
 
     await ctx.reply(
