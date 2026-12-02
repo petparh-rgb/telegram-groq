@@ -1682,48 +1682,6 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   return transcripts.filter(Boolean).join("\n\n");
 }
 
-async function verifyCharacterRecall(character, answer, sources = {}) {
-  const draft = String(answer || "").trim();
-  if (!draft) return draft;
-  const safeFallback = "Не хочу придумывать то, чего не было. Напомни, пожалуйста, как всё происходило?";
-  try {
-    const directEvidence = String(sources.directEvidence || "").slice(-18_000);
-    const contextHints = String(sources.contextHints || "").slice(-6_000);
-    const result = await groq.chat.completions.create({
-      model: "openai/gpt-oss-20b",
-      skipAiHorde: true,
-      messages: [
-        { role: "system", content: [
-          "Ты — строгий проверяющий факты и смысловую последовательность перед отправкой реплики персонажа " + character.name + ".",
-          "Предыдущие реплики персонажа в прямом журнале доказывают, что именно он уже сказал. Если пользователь уточняет сказанное, не исправляй ответ на противоположный смысл и не стирай прежнюю позицию; помоги сохранить и объяснить её. Высказанная фантазия или желание — факт высказывания, но не доказательство реального события.",
-          "Твоя задача — не улучшать текст, а не допустить выдуманных воспоминаний или утверждений о прошлом.",
-          "Сохраняй автора реплики и распределение ролей без изменений. Никогда не добавляй и не переписывай действия, слова, мысли, чувства, согласие, решения или намерения Макса (пользователя), даже косвенно через местоимения. Не меняй субъект предложения и не превращай действия персонажа в действия Макса. Если нельзя удалить неподтверждённое прошлое без изменения настоящего действия, удали только спорное утверждение или верни НЕ УВЕРЕНА.",
-          "ЕДИНСТВЕННЫЕ ДОКАЗАТЕЛЬСТВА — дословные сообщения в разделе ПРЯМЫЕ ИСТОЧНИКИ. Контекстные подсказки не являются доказательствами даже если звучат уверенно.",
-          "Снимки сцены, резюме, долгосрочные пересказы, заметки мира, отношения и выводы ИИ могут помочь понять контекст, но ЗАПРЕЩЕНО использовать их для подтверждения факта.",
-          "Проверяй каждое утверждение о прошлом: встречи, места, действия, слова, обещания, чувства и события.",
-          "Оставляй утверждение о прошлом только если оно прямо подтверждается первичным сообщением, относящимся к этому персонажу. Не переноси опыт одного персонажа на другого.",
-          "Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
-          "Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
-          "Новые реплики и действия в настоящем времени можно сохранить, если они не подразумевают выдуманное прошлое.",
-          "Верни только исправленную реплику, без пояснений. Не делай её длиннее исходной. Если безопасно исправить невозможно, верни ровно: НЕ УВЕРЕНА."
-        ].join("\n") },
-        { role: "user", content: "ПРЯМЫЕ ИСТОЧНИКИ — ЕДИНСТВЕННОЕ ДОКАЗАТЕЛЬСТВО:\n" + (directEvidence || "Прямых сообщений нет.") + "\n\nКОНТЕКСТНЫЕ ПОДСКАЗКИ — НЕ ДОКАЗАТЕЛЬСТВО:\n" + (contextHints || "Нет.") + "\n\nЧЕРНОВИК ОТВЕТА:\n" + draft + "\n\nУдали только неподтверждённые утверждения о прошлом. Не добавляй и не переписывай действия, реплики, мысли, чувства или решения Макса; не меняй субъект и автора реплики. Сохрани настоящее время и последовательность событий. Не выдумывай." }
-      ],
-      temperature: 0,
-      max_tokens: 500,
-    });
-    const checked = result.choices[0]?.message?.content?.trim();
-    if (checked && checked !== "НЕ УВЕРЕНА" && checked.length > 8 && checked.length <= Math.max(1800, draft.length * 2)) {
-      console.log("Character recall verification completed", { characterName: String(character.name || "").slice(0, 80), changed: checked !== draft });
-      return checked;
-    }
-    console.warn("Character recall verification blocked an uncertain reply", { characterName: String(character.name || "").slice(0, 80) });
-    return safeFallback;
-  } catch (error) {
-    logSafeError("Character recall verification failed; using safe fallback", error);
-    return safeFallback;
-  }
-}
 async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "", verificationSources = {}) {
   const draft = String(answer || "").trim();
   if (!draft) return "";
