@@ -1,3 +1,7 @@
+export function normalizeStoryGenerationMode(value) {
+  return value === "group" ? "group" : "individual";
+}
+
 export function parseGroupSceneOutput(raw, characters = []) {
   const text = String(raw || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   const start = text.indexOf("{");
