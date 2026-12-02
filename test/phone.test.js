@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPhoneSystem, buildPhoneAdultContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -499,8 +500,15 @@ test("phone reply instruction prioritizes the latest user question and forbids r
     { speaker_type: "user", content: "Ты хочешь Артёма?" },
   ]);
   assert.match(instruction, /Последняя реплика Макса: «Ты хочешь Артёма\?»/);
-  assert.match(instruction, /предыдущий ответ уже был отправлен и не должен повторяться/);
+  assert.match(instruction, /Не копируй предыдущий ответ целиком/);
   assert.match(instruction, /дай прямой ответ/);
+  assert.match(instruction, /сохранив исходный смысл/);
+  assert.match(instruction, /Последняя реплика Макса/);
+  const otherCharacterInstruction = buildPhoneReplyInstruction([
+    { speaker_type: "character", content: "Я говорила о своей фантазии." },
+    { speaker_type: "user", content: "Что ты имела в виду?" },
+  ], "Алина");
+  assert.match(otherCharacterInstruction, /Предыдущая реплика персонажа Алина/);
   assert.doesNotMatch(instruction, /Мы с тобой пара/);
 });
 
@@ -536,4 +544,29 @@ test("every phone call has an explicit adult-mode context, independent of story 
   assert.match(context, /прямой взрослый разговор о сексе/);
   assert.match(context, /жёсткий/);
   assert.match(context, /согласие/);
+});
+
+test("preserves the meaning of a character's previous fantasy when the user asks a short clarification", () => {
+  const previous = "В моей фантазии ты и Артём вместе, а я наблюдаю за вами.";
+  const context = buildFollowUpContinuityContext({
+    latestUserMessage: "Я с ним? Это как?",
+    previousCharacterMessage: previous,
+    characterName: "София",
+  });
+  assert.match(context, /ты и Артём вместе, а я наблюдаю/);
+  assert.match(context, /сохранив исходный смысл/);
+  assert.match(buildConversationContinuityRules(), /Не отзывай их молча/);
+  assert.match(buildConversationContinuityRules(), /Не меняй субъект, объект/);
+});
+
+test("story follow-up context uses the character's own previous statement, not another speaker", () => {
+  const history = [
+    { role: "assistant", character_id: "sofia", content: "Я предложила необычную фантазию." },
+    { role: "assistant", character_id: "artem", content: "Я ничего об этом не знаю." },
+    { role: "user", content: "Что ты имела в виду?" },
+  ];
+  const context = buildStoryFollowUpContext(history, { id: "sofia", name: "София" });
+  assert.match(context, /Я предложила необычную фантазию/);
+  assert.match(context, /Что ты имела в виду/);
+  assert.doesNotMatch(context, /Я ничего об этом не знаю/);
 });
