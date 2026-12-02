@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { createPhoneSystem, buildPhoneAdultContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -527,4 +527,13 @@ test("detects obvious foreign and corrupted uppercase words in Russian phone rep
   assert.equal(hasPhoneLanguageArtifacts("Как Wich дать знать о чувствах?"), true);
   assert.equal(hasPhoneLanguageArtifacts("Ты для меня ОНЕКОВЕРНЫЙ."), true);
   assert.equal(hasPhoneLanguageArtifacts("Нет, Макс, я хочу быть с тобой."), false);
+});
+
+test("every phone call has an explicit adult-mode context, independent of story mode", () => {
+  const context = buildPhoneAdultContext({ name: "Алина", speech_style: "прямая речь" }, "strong");
+  assert.match(context, /ВСЕГДА РАБОТАЕТ В РЕЖИМЕ 18\+/);
+  assert.match(context, /совершеннолетними/);
+  assert.match(context, /прямой взрослый разговор о сексе/);
+  assert.match(context, /жёсткий/);
+  assert.match(context, /согласие/);
 });
