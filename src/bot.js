@@ -1183,8 +1183,7 @@ async function archiveStoryFacts(story) {
             "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
             "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
             "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
-Верни только JSON:
-{"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
+'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
           ].join("\n"),
         },
         {
@@ -2620,7 +2619,7 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
         {
           role: "system",
           content: `Ты анализируешь отношения каждого персонажа с пользователем.
-            'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
+Верни только JSON:
 {"changes":[{"character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"relationship":"описание","history":"причина изменения"}]}
 
 Оцени каждого персонажа отдельно.
