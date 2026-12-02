@@ -246,3 +246,23 @@ export function limitProviderMessages(messages, maxChars = 18_000) {
 
   return [...keptSystem, ...keptConversation];
 }
+
+
+/**
+ * Keeps the user's authored scene premise distinct from the evolving scene state.
+ * The premise remains canon unless the user explicitly changes it; the latest
+ * user turn is the immediate instruction for the current response.
+ */
+export function buildSceneInstructionContext({ scene = "", latestUserMessage = "" } = {}) {
+  const premise = String(scene || "").trim();
+  const instruction = String(latestUserMessage || "").trim();
+  return [
+    "ОБЯЗАТЕЛЬНАЯ СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:",
+    premise || "Пользователь не задавал отдельную вводную сцену.",
+    "Это авторская основа истории, а не необязательная подсказка. Сохраняй заданные обстоятельства, роли, отношения, место, присутствующих участников и исходную ситуацию. Не переворачивай их смысл и не заменяй противоположным сценарием.",
+    "Сценарную вводную можно менять только в той части, которую пользователь явно изменил более поздним сообщением или подтверждённым событием. Остальные условия продолжают действовать.",
+    "ПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:",
+    instruction || "Отдельное указание на текущий ход не передано.",
+    "Сначала точно выполни смысл последнего сообщения пользователя. Не игнорируй его, не спорь с заданной ситуацией и не подменяй действие пользователя противоположным. Если указание описывает действие или событие, считай его уже совершённым в рамках истории и покажи логичную реакцию персонажа. Не придумывай за пользователя следующий шаг."
+  ].join("\n");
+}

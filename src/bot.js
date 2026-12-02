@@ -4,7 +4,7 @@ import { Bot, InlineKeyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
@@ -1491,7 +1491,8 @@ ${relationshipSettingsContext}
 
 МИР ИСТОРИИ:
 Название: ${story.title}
-Начальная сцена истории (не считать её текущей, если поздние события изменили место или обстоятельства): ${story.scene}
+СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:
+${buildSceneInstructionContext({ scene: story.scene, latestUserMessage: userText })}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
 
 ${story.adult_mode ? `
@@ -1646,7 +1647,7 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
     return safeFallback;
   }
 }
-async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "") {
+async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "") {
   const draft = String(answer || "").trim();
   if (!draft) return "";
   if (hasCorruptedUnicode(draft)) return "";
@@ -1668,6 +1669,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Не запрещай присутствие нескольких персонажей в одной сцене: корректно описывай взаимодействие между ними, если оно уже следует из контекста. Не выдумывай за других участников новые решения, согласие, реплики или действия.",
             "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
+            "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
             "Если текст нельзя исправить без выдумывания новых фактов, верни ровно НЕ УВЕРЕНА. Иначе верни только исправленный текст."
           ].join("\n")
         },
@@ -1676,6 +1678,8 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
           content: "АВТОР ТЕКУЩЕЙ РЕПЛИКИ: " + character.name +
             "\nПОЛЬЗОВАТЕЛЬ/ИГРОК: " + playerName +
             "\nВСЕ ПЕРСОНАЖИ ИСТОРИИ: " + (roster || "не указаны") +
+            "\n\nСЦЕНАРНАЯ ВВОДНАЯ:\n" + String(story?.scene || "Не задана.") +
+            "\n\nПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:\n" + String(currentUserInstruction || "Не передано.") +
             "\n\nТЕКУЩАЯ СЦЕНА:\n" + String(sceneState || "Снимок сцены не сохранён.") +
             "\n\nПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "Хронология не передана.") +
             "\n\nЧЕРНОВИК РЕПЛИКИ:\n" + draft
@@ -1788,8 +1792,11 @@ const maxRelationshipText = defaultSofiaRelationship
      const roster = allCharacters.map((c) =>
     `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
+  const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
+  const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
+\n\n${sceneInstructionContext}
 \n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
 \n${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
@@ -2360,7 +2367,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
   ].join("\n\n");
   answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
-  answer = await verifyCharacterOutputIntegrity(character, answer, story, playerName, sceneState, formatStoryTranscript(history, story.characters, playerName));
+  answer = await verifyCharacterOutputIntegrity(character, answer, story, playerName, sceneState, formatStoryTranscript(history, story.characters, playerName), latestUserInstruction);
   return answer;
 }
 
@@ -2380,12 +2387,15 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
+  const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
+  const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
   const otherReplies = sameTurnReplies
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
+${sceneInstructionContext}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
@@ -2435,7 +2445,7 @@ ${rejectedText}` : ""}
           "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
         ].join("\n\n");
         const factChecked = await verifyCharacterRecall(character, answer, sources);
-        return await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript);
+        return await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript, latestUserInstruction);
       }
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
