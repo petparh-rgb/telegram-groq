@@ -3,36 +3,36 @@ import { readFileSync } from "node:fs";
 const dictionaryUrl = new URL("../data/profanity-dictionary-ru.json", import.meta.url);
 const dictionary = JSON.parse(readFileSync(dictionaryUrl, "utf8"));
 
-const RESERVED_LEVELS = Object.freeze({ restrained: 0, natural: 1, expressive: 2, rough: 3 });
+const LEVELS = Object.freeze({
+  mild: { label: "мягкий", words: dictionary.categories.mild },
+  moderate: {
+    label: "умеренный",
+    words: [...dictionary.categories.mild, ...dictionary.categories.colloquial],
+  },
+  expressive: {
+    label: "выраженный",
+    words: [...dictionary.categories.colloquial, ...dictionary.categories.strong],
+  },
+  strong: {
+    label: "жёсткий",
+    words: [...dictionary.categories.strong, ...dictionary.categories.emotional_phrases],
+  },
+});
 
-function inferLevel(character = {}) {
-  const voice = [character.speech_style, character.personality].filter(Boolean).join(" ").toLowerCase();
-  if (/сдержан|интеллигент|формальн|вежлив|спокойн/.test(voice)) return RESERVED_LEVELS.restrained;
-  if (/груб|резк|дерз|вспыльчив|агрессив|матер|нецензур/.test(voice)) return RESERVED_LEVELS.rough;
-  if (/раскован|эмоционал|прямолин|уличн|развязн/.test(voice)) return RESERVED_LEVELS.expressive;
-  return RESERVED_LEVELS.natural;
-}
-
-export function buildProfanityContext(character = {}, adultMode = false) {
+export function buildProfanityContext(character = {}, adultMode = false, requestedLevel = "moderate") {
   if (!adultMode) return "";
-  const level = inferLevel(character);
-  const levelName = Object.keys(RESERVED_LEVELS).find((key) => RESERVED_LEVELS[key] === level);
-  const selected = level === 0
-    ? dictionary.categories.mild
-    : level === 1
-      ? [...dictionary.categories.mild, ...dictionary.categories.colloquial]
-      : level === 2
-        ? [...dictionary.categories.colloquial, ...dictionary.categories.strong]
-        : [...dictionary.categories.strong, ...dictionary.categories.emotional_phrases];
+  const level = LEVELS[requestedLevel] ? requestedLevel : "moderate";
+  const selected = LEVELS[level];
+  const voice = [character.speech_style, character.personality].filter(Boolean).join(" ");
   return [
-    "ИНДИВИДУАЛЬНАЯ РЕЧЬ И ненормативная ЛЕКСИКА (ТОЛЬКО РЕЖИМ 18+):",
-    `Уровень экспрессии: ${levelName}.`,
-    `Подходящий словарь-подсказка: ${selected.join("; ")}.`,
-    "Используй эти слова только если они естественны для характера, эмоции и конкретной реплики. Это примеры, а не обязательные вставки.",
-    "Не добавляй мат в каждое предложение, не повторяй одни и те же ругательства и не превращай речь в бессвязный поток брани.",
-    "Различай эмоциональную брань, дружескую грубоватость и адресное оскорбление. Не унижай собеседника без причины, заложенной в характере и ситуации.",
-    "Сдержанный персонаж может вообще не материться; грубый персонаж может выражаться резко, но сохраняет собственную лексику и индивидуальный ритм речи."
+    "ИНДИВИДУАЛЬНАЯ РЕЧЬ И НЕНормативНАЯ ЛЕКСИКА (ТОЛЬКО РЕЖИМ 18+):",
+    `Выбранный пользователем уровень ненормативной лексики: ${selected.label}.`,
+    `Словарь-подсказка соответствующего уровня: ${selected.words.join("; ")}.`,
+    `Индивидуальный стиль персонажа: ${voice || "естественная разговорная речь"}.`,
+    "Соблюдай выбранный пользователем уровень как общий ориентир для интенсивности брани, но сохраняй индивидуальную манеру речи персонажа.",
+    "Используй ненормативную лексику естественно, когда это соответствует эмоции и ситуации. Не вставляй мат механически в каждую реплику и не повторяй одни и те же выражения.",
+    "Сдержанный или интеллигентный персонаж может выражаться реже и выбирать более характерные ему слова; грубый персонаж может использовать более резкую лексику в пределах выбранного уровня."
   ].join("\\n");
 }
 
-export { dictionary as profanityDictionary };
+export { dictionary as profanityDictionary, LEVELS as profanityLevels };
