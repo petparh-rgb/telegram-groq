@@ -1,7 +1,7 @@
 const AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1";
 
 export const AI_HORDE_MODEL_LIST_TIMEOUT_MS = 8_000;
-export const AI_HORDE_CHAT_TIMEOUT_MS = 30_000;
+export const AI_HORDE_CHAT_TIMEOUT_MS = 8_000;
 
 export const DEFAULT_AI_HORDE_MODELS = Object.freeze([
   "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
