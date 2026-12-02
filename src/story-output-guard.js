@@ -96,7 +96,8 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const unsupportedPlayerRelationship = new RegExp(
     "(?:(?:роль|статус|отношения|чувства|любовь|любовник|любовница|партнер|партнёр|парень|девушка|муж|жена)[^.!?]{0,70}" + name
-    + "|" + name + "[^.!?]{0,70}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена|бывш(?:ий|ая)|влюблен|влюблена))",
+    + "|" + name + "[^.!?]{0,70}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена|бывш(?:ий|ая)|влюблен|влюблена)"
+    + "|(?:его|ему|ним|него)\\s+(?:роль|статус)[^.!?]{0,55}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена))",
     "u"
   ).test(text);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
