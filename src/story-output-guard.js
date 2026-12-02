@@ -90,14 +90,14 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
-    "(?:^|[^а-я])" + name + "(?:$|[^а-я])(?:\\s*[:,—-]\\s*|\\s+)[^.!?]{0,55}?" + PLAYER_ACTION_VERBS,
+    "(?:^|[^а-я])" + name + "(?:\\s*[:,—-]\\s*|\\s+)[^.!?]{0,55}?" + PLAYER_ACTION_VERBS,
     "u"
   ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const unsupportedPlayerRelationship = new RegExp(
-    "(?:(?:роль|статус|отношения|чувства|любовь|любовник|любовница|партнер|партнёр|парень|девушка|муж|жена)[^.!?]{0,70}" + name
+    "(?:(?:роль|статус|отношения|чувства|любовь|любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена)[^.!?]{0,70}" + name
     + "|" + name + "[^.!?]{0,70}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена|бывш(?:ий|ая)|влюблен|влюблена)"
-    + "|(?:его|ему|ним|него)\\s+(?:роль|статус)[^.!?]{0,55}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена))",
+    + "|(?:его|ему|ним|него)\\s+(?:роль|статус)[^.!?]{0,55}(?:любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена))",
     "u"
   ).test(text);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
