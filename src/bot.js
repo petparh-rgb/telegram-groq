@@ -1901,7 +1901,10 @@ function isModelRefusal(value) {
 }
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "") {
-  const history = await getMessages(story.id, 16);
+  const [history, worldLifeContext] = await Promise.all([
+    getMessages(story.id, 16),
+    worldLife.getCharacterContext(story.id, character.id),
+  ]);
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
