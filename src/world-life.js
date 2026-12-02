@@ -381,7 +381,7 @@ export function createWorldLifeSystem({
         knownEvents.length
           ? "События, о которых ты лично знаешь:\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
-            ).join("\\n")
+            ).join("\n")
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
       ].filter(Boolean).join("\n");
