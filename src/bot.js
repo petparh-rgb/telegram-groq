@@ -3104,8 +3104,6 @@ async function processStoryMessage(ctx, story, text) {
 
 // Save the completed scene after every user turn, independently of the slower general summary.
 await updateSceneContinuityState(story, sceneState, text);
-// Archive 20-message batches asynchronously; this never blocks character replies.
-void archiveStoryFacts(story);
 
 await updateRelationshipDynamics(story, text, firstRound);  
 await updateCharacterRelationsWithMax(
@@ -3155,8 +3153,8 @@ await updateCharacterRelationsWithMax(
   } catch (error) {
     logSafeError("Memory and summary update error", error);
   }
-   
-  
+  // One background extraction per 20-message batch; does not delay the Telegram reply.
+  void archiveStoryFacts(story);
 }
 
 
