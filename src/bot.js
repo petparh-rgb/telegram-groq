@@ -1623,7 +1623,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   getArchivedFactContext(story.id, character.id, groupPlan, {
     characters: story.characters,
     characterName: character.name,
-    limit: 6,
+    limit: 4,
   }),
 ]);
 
