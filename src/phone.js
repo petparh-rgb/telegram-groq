@@ -8,6 +8,7 @@ export function createPhoneSystem({
   getCharacter,
   getActiveStory,
   getStory,
+  getCharacterMemoryContext,
   withChatLock,
   onCallCompleted,
 }) {
@@ -114,15 +115,26 @@ export function createPhoneSystem({
       return null;
     }
 
+    const story = row.story_id && getStory
+      ? await getStory(row.story_id, chatId)
+      : await getActiveStory(chatId);
+    let characterMemoryContext = "";
+    try {
+      characterMemoryContext = getCharacterMemoryContext
+        ? await getCharacterMemoryContext(character.id, chatId, story)
+        : "";
+    } catch (error) {
+      console.warn("Phone character memory context unavailable");
+    }
+
     return {
       id: row.id,
       startedAt: row.started_at,
       character,
       callType: row.call_type,
       callContext: row.context || "",
-      story: row.story_id && getStory
-        ? await getStory(row.story_id, chatId)
-        : await getActiveStory(chatId),
+      characterMemoryContext,
+      story,
     };
   }
 
@@ -197,6 +209,15 @@ const characters = uniqueCharacters;
 
     const story = await getActiveStory(ctx.chat.id);
 
+    let characterMemoryContext = "";
+    try {
+      characterMemoryContext = getCharacterMemoryContext
+        ? await getCharacterMemoryContext(character.id, ctx.chat.id, story)
+        : "";
+    } catch (error) {
+      console.warn("Phone character memory context unavailable");
+    }
+
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
       caller_id: null,
@@ -213,12 +234,13 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "outgoing",
+      characterMemoryContext,
       story,
     });
 
     await ctx.reply("📞 Соединение с " + character.name + "...");
 
-    const greeting = await generateCharacterReplySafely(character, story, []);
+    const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext);
 
     await saveCallMessage(call.id, character, greeting);
 
@@ -279,12 +301,22 @@ const characters = uniqueCharacters;
       return false;
     }
 
+    let characterMemoryContext = "";
+    try {
+      characterMemoryContext = getCharacterMemoryContext
+        ? await getCharacterMemoryContext(character.id, chatId, story)
+        : "";
+    } catch (error) {
+      console.warn("Phone character memory context unavailable");
+    }
+
     ringingCalls.set(chatId, {
       id: call.id,
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "incoming",
       callContext: String(callContext || "").slice(0, 500),
+      characterMemoryContext,
       story,
     });
 
@@ -339,7 +371,8 @@ const characters = uniqueCharacters;
       call.character,
       call.story,
       [],
-      call.callContext || ""
+      call.callContext || "",
+      call.characterMemoryContext || ""
     );
 
     await saveCallMessage(call.id, call.character, greeting);
@@ -399,7 +432,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "") {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "") {
     const history = transcript.map((m) => ({
       role: m.speaker_type === "user" ? "user" : "assistant",
       content: m.speaker_type === "user"
@@ -423,6 +456,9 @@ const characters = uniqueCharacters;
             "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
             (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
+            (characterMemoryContext
+              ? "ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ И ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ:\n" + characterMemoryContext + "\nОпирайся на эти воспоминания естественно, как на собственный прошлый опыт. Не перечисляй память без повода. Не утверждай, что помнишь то, чего в ней нет. Разделяй личные воспоминания и сведения, которые тебе сообщили. " 
+              : "Долгосрочная память для этого звонка не загружена. Не выдумывай общее прошлое с пользователем. ") +
             "Отвечай только репликой персонажа, естественно и в его манере.",
         },
         ...history,
@@ -441,9 +477,9 @@ const characters = uniqueCharacters;
       || "Алло? Я тебя слушаю.";
   }
 
-  async function generateCharacterReplySafely(character, story, transcript, callContext = "") {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "") {
     try {
-      return await generateCharacterReply(character, story, transcript, callContext);
+      return await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext);
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
@@ -481,7 +517,9 @@ const characters = uniqueCharacters;
       rows.concat([{
         speaker_type: "user",
         content: message,
-      }])
+      }]),
+      "",
+      call.characterMemoryContext || ""
     );
 
     await saveCallMessage(call.id, call.character, reply);

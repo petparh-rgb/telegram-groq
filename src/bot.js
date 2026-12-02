@@ -148,7 +148,7 @@ const YANDEX_MODEL_NAME = process.env.YANDEX_MODEL || "yandexgpt-5.1";
 const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
-const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\\n/g, "\n");
+const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED !== "false";
 const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
@@ -768,12 +768,53 @@ const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
 const withChatLock = createChatLock({ db });
+let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
   bot,
   db,
   groq,
   getCharacter,
+  getCharacterMemoryContext: async (characterId, chatId, activeStory) => {
+    const memories = await getLongTermMemories(characterId);
+    let memoryStory = activeStory || null;
+
+    // After a story is finished there is no active story, so recover the
+    // latest story this character participated in for this Telegram chat.
+    if (!memoryStory?.id) {
+      const memberships = await db("story_characters", {
+        character_id: `eq.${String(characterId)}`,
+        select: "story_id",
+        limit: "50",
+      });
+      const storyIds = [...new Set(memberships.map((row) => String(row.story_id)).filter(Boolean))];
+      if (storyIds.length) {
+        const candidates = await db("stories", {
+          id: `in.(${storyIds.join(",")})`,
+          chat_id: `eq.${String(chatId)}`,
+          select: "id,title,scene",
+          order: "created_at.desc",
+          limit: "1",
+        });
+        if (candidates[0]) {
+          const loaded = await loadStoryForChat(chatId, candidates[0].id);
+          memoryStory = loaded || candidates[0];
+        }
+      }
+    }
+
+    const worldContext = memoryStory?.id && worldLife
+      ? await worldLife.getCharacterContext(memoryStory.id, characterId)
+      : "";
+    const memoryText = memories
+      .map((item) => String(item.memory || "").trim())
+      .filter(Boolean)
+      .join("\n");
+    return [
+      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
+      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
+    ].filter(Boolean).join("\n\n");
+  },
   onCallCompleted: async ({ chatId, call, status }) => {
     if (!call?.story?.id) return;
     const state = await getStoredActiveStoryState(chatId);
@@ -811,7 +852,7 @@ const phone = createPhoneSystem({
   },
 });
 
-const worldLife = createWorldLifeSystem({
+worldLife = createWorldLifeSystem({
   db,
   groq,
   withChatLock,
@@ -1265,7 +1306,7 @@ async function getPrivatePhoneContext(storyId, characterId) {
     });
     return formatPrivatePhoneTranscript("Ты", rows);
   }));
-  return transcripts.filter(Boolean).join("\\n\\n");
+  return transcripts.filter(Boolean).join("\n\n");
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
@@ -1302,7 +1343,7 @@ const relationLines = [
   }),
 ].filter(Boolean);
 const characterRelationsText = relationLines.length
-  ? relationLines.join("\\n")
+  ? relationLines.join("\n")
   : "Отдельные показатели отношений между персонажами пока не сохранены. Выводи отношение только из реально произошедших событий.";
 
 const memoryText = memories
@@ -2545,16 +2586,16 @@ async function processStoryMessage(ctx, story, text) {
       // Remove any explicitly labelled foreign-speaker line, even when the
       // model accidentally places it after prose on the same line.
       const label = new RegExp(
-        "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\s*:\s*(?:\\*\\*)?[^\\n]*",
+        "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\s*:\s*(?:\\*\\*)?[^\n]*",
         "giu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
     // A user is never allowed to speak through a character response.
     const userLabel = new RegExp(
-      "(?:^|\\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\s*:\s*(?:\\*\\*)?[^\\n]*",
+      "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
+      "\s*:\s*(?:\\*\\*)?[^\n]*",
       "giu"
     );
     isolatedAnswer = isolatedAnswer.replace(userLabel, "");
@@ -2753,8 +2794,8 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   });
   const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
   if (!available.length) return;
-  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\\n");
-  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\\n");
+  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\n");
+  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\n");
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -2764,7 +2805,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
       },
       {
         role: "user",
-        content: `Контекст истории: ${story.summary || story.scene}\\nРеплики с инициативой приглашения:\\n${source}\\nДоступные персонажи:\\n${candidates}`,
+        content: `Контекст истории: ${story.summary || story.scene}\nРеплики с инициативой приглашения:\n${source}\nДоступные персонажи:\n${candidates}`,
       },
     ],
     temperature: 0.1,
