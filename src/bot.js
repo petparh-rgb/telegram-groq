@@ -784,6 +784,7 @@ const phone = createPhoneSystem({
       characterName: call.character?.name || "неизвестный персонаж",
       callType: call.callType || (call.character?.id === call.story?.characters?.[0]?.id ? "incoming" : "outgoing"),
       status,
+      reason: call.callContext || "",
     });
     await saveMessage(story.id, null, "user", event);
   },
