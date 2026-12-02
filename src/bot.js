@@ -11,6 +11,7 @@ import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
+import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
 function safeErrorMessage(error) {
@@ -1387,28 +1388,29 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   return transcripts.filter(Boolean).join("\n\n");
 }
 
-async function verifyCharacterRecall(character, answer, sources) {
+async function verifyCharacterRecall(character, answer, sources = {}) {
   const draft = String(answer || "").trim();
   if (!draft) return draft;
   const safeFallback = "Не хочу придумывать то, чего не было. Напомни, пожалуйста, как всё происходило?";
   try {
+    const directEvidence = String(sources.directEvidence || "").slice(-18_000);
+    const contextHints = String(sources.contextHints || "").slice(-6_000);
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
       messages: [
         { role: "system", content: [
           "Ты — строгий проверяющий факты перед отправкой реплики персонажа " + character.name + ".",
-          "Твоя задача — не улучшать текст, а не допустить ни одного выдуманного воспоминания или утверждения о прошлом.",
-          "Надёжные первичные источники — прямые сообщения пользователя и персонажей в ЖУРНАЛЕ ТЕКУЩЕЙ ИСТОРИИ, а также дословные записи телефонных разговоров из call_messages, если они явно помечены как прямые телефонные записи.",
-          "Для воспоминаний о звонках используй только прямые записи телефонных разговоров. Снимки сцены, резюме, долгосрочные пересказы, телефонные конспекты и заметки мира созданы ИИ и сами по себе не доказывают, что событие действительно произошло.",
-          "Проверяй каждое утверждение о прошлом: встречались ли люди, где были, что делали, говорили, обещали, видели, слышали, чувствовали, какие события происходили.",
-          "Оставляй утверждение о прошлом только если оно прямо подтверждается журналом истории или соответствующей прямой записью телефонного разговора. Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
-          "Не считай правдоподобие, биографию, характер, отношения, планы, предложения, фантазии или выводы доказательством события.",
-          "Не превращай предположения в воспоминания. Не переноси опыт одного персонажа на другого. Не добавляй деталей, имён, мест, дат или действий.",
+          "Твоя задача — не улучшать текст, а не допустить выдуманных воспоминаний или утверждений о прошлом.",
+          "ЕДИНСТВЕННЫЕ ДОКАЗАТЕЛЬСТВА — дословные сообщения в разделе ПРЯМЫЕ ИСТОЧНИКИ. Контекстные подсказки не являются доказательствами даже если звучат уверенно.",
+          "Снимки сцены, резюме, долгосрочные пересказы, заметки мира, отношения и выводы ИИ могут помочь понять контекст, но ЗАПРЕЩЕНО использовать их для подтверждения факта.",
+          "Проверяй каждое утверждение о прошлом: встречи, места, действия, слова, обещания, чувства и события.",
+          "Оставляй утверждение о прошлом только если оно прямо подтверждается первичным сообщением, относящимся к этому персонажу. Не переноси опыт одного персонажа на другого.",
+          "Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
+          "Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
           "Новые реплики и действия в настоящем времени можно сохранить, если они не подразумевают выдуманное прошлое.",
-          "Если не можешь уверенно проверить утверждение — считай его неподтверждённым и убери.",
           "Верни только исправленную реплику, без пояснений. Не делай её длиннее исходной. Если безопасно исправить невозможно, верни ровно: НЕ УВЕРЕНА."
         ].join("\n") },
-        { role: "user", content: "ИСТОЧНИКИ ДЛЯ ПРОВЕРКИ (первичный журнал помечен отдельно; остальные заметки не являются доказательством):\n" + String(sources || "").slice(-24000) + "\n\nЧЕРНОВИК ОТВЕТА:\n" + draft + "\n\nУдали все неподтверждённые утверждения о прошлом. Не выдумывай." }
+        { role: "user", content: "ПРЯМЫЕ ИСТОЧНИКИ — ЕДИНСТВЕННОЕ ДОКАЗАТЕЛЬСТВО:\n" + (directEvidence || "Прямых сообщений нет.") + "\n\nКОНТЕКСТНЫЕ ПОДСКАЗКИ — НЕ ДОКАЗАТЕЛЬСТВО:\n" + (contextHints || "Нет.") + "\n\nЧЕРНОВИК ОТВЕТА:\n" + draft + "\n\nУдали все неподтверждённые утверждения о прошлом. Не выдумывай." }
       ],
       temperature: 0,
       max_tokens: 500,
@@ -1479,14 +1481,20 @@ const maxRelations = telegramUserId
 
 const maxRelation = maxRelations[0];
 
-const maxRelationshipText = maxRelation
-  ? `Доверие: ${maxRelation.trust}/100.
+const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
+const maxRelationshipText = defaultSofiaRelationship
+  ? defaultSofiaRelationship + (maxRelation
+      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
+  : maxRelation
+    ? `Доверие: ${maxRelation.trust}/100.
 Симпатия: ${maxRelation.affection}/100.
 Напряжение: ${maxRelation.tension}/100.
 Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
 Отношения: ${maxRelation.relationship || "не определены"}.
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
-  : `Отношения с ${playerName} пока не определены.`;
+    : `Отношения с ${playerName} пока не определены.`;
+
     const libraryCharacters = await db("characters", {
   select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
     order: "created_at.desc",
@@ -1533,7 +1541,8 @@ const maxRelationshipText = maxRelation
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
 ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
-${character.relationship || "ещё не определены"}.
+${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
+${getDefaultRelationshipContext(character.name, playerName)}
 Текущие показатели отношений с ${playerName}:
 ${maxRelationshipText}
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
@@ -2051,15 +2060,17 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     }
   }
 
-  const recallSources = [
-    "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:\n" + formatStoryTranscript(history, story.characters, playerName),
-    "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
-    "ПАМЯТЬ ЭТОЙ ИСТОРИИ:\n" + memoryText,
-    "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА:\n" + longTermMemoryText,
-    "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
-    "ЛИЧНЫЕ ТЕЛЕФОННЫЕ РАЗГОВОРЫ:\n" + (privatePhoneContext || "Нет записей."),
+  const directRecallEvidence = [
+    "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName),
+    "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):\n" + (privatePhoneContext || "Нет записей."),
   ].join("\n\n");
-  answer = await verifyCharacterRecall(character, answer, recallSources);
+  const recallContextHints = [
+    "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):\n" + (sceneState || "Нет сохранённого снимка."),
+    "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):\n" + memoryText,
+    "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА (контекст, НЕ доказательство):\n" + longTermMemoryText,
+    "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
+  ].join("\n\n");
+  answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
   return answer;
 }
 
