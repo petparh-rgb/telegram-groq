@@ -814,6 +814,7 @@ const phone = createPhoneSystem({
     const relevantCalls = calls.filter((call) =>
       String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
     ).slice(0, 8);
+    const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
       const rows = await db("call_messages", {
         call_id: `eq.${call.id}`,
@@ -821,7 +822,8 @@ const phone = createPhoneSystem({
         order: "created_at.asc",
         limit: "60",
       });
-      return formatPrivatePhoneTranscript("Макс и " + (memoryStory?.characters?.find((item) => String(item.id) === String(characterId))?.name || "персонаж"), rows);
+      return formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
+        .replaceAll("Пользователь:", "Макс:");
     }));
 
     const worldContext = memoryStory?.id && worldLife
