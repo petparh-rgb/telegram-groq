@@ -543,8 +543,10 @@ const characters = uniqueCharacters;
       const callJournal = (transcript || []).map((row) =>
         (row.speaker_type === "user" ? "Макс" : character.name) + ": " + String(row.content || "")
       ).join("\n");
-      const previousPhoneJournal = characterMemoryContext.includes("ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ")
-        ? characterMemoryContext.slice(characterMemoryContext.indexOf("ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ"))
+      const phoneHistoryStart = characterMemoryContext.indexOf("ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ");
+      const phoneHistoryEnd = characterMemoryContext.indexOf("\\n\\nИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:", phoneHistoryStart);
+      const previousPhoneJournal = phoneHistoryStart >= 0
+        ? characterMemoryContext.slice(phoneHistoryStart, phoneHistoryEnd >= 0 ? phoneHistoryEnd : undefined)
         : "";
       const primarySources = [
         storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
