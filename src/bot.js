@@ -3431,9 +3431,36 @@ bot.command("profile", async (ctx) => {
       : question
   );
 });
+async function showRelationshipSettings(ctx) {
+  const settings = await getChatRelationshipSettings(ctx.chat.id);
+  const modeLabels = {
+    open: "Свободные отношения",
+    monogamous: "Моногамные отношения",
+    custom: "Индивидуальные правила",
+  };
+  const keyboard = new InlineKeyboard()
+    .text("🕊 Свободные", "relationship_mode_open")
+    .text("🔒 Моногамия", "relationship_mode_monogamous")
+    .row()
+    .text("✍️ Свои правила", "relationship_mode_custom")
+    .row()
+    .text("📝 Изменить ручные правила", "relationship_rules_edit")
+    .text("🧹 Очистить ручные правила", "relationship_rules_clear");
+  const rules = String(settings.custom_rules || "").trim();
+  await ctx.reply(
+    "❤️ Глобальные отношения Макса и Софии\n\n" +
+    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n\n" +
+    "Ручные правила:\n" + (rules || "Не заданы") +
+    "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
+    { reply_markup: keyboard }
+  );
+}
+
 async function showMainMenu(ctx) {
   const keyboard = new InlineKeyboard()
-    .text("📞 Телефон", "open_phone");
+    .text("📞 Телефон", "open_phone")
+    .row()
+    .text("❤️ Настройки отношений", "relationship_settings");
 
   await ctx.reply(
     "Добро пожаловать в Memory AI!\n\n" +
@@ -3445,6 +3472,7 @@ async function showMainMenu(ctx) {
     "/newstory — начать новую историю\n" +
     "/stories — продолжить историю\n" +
     "/phone — открыть телефон\n" +
+    "/relationships — настройки отношений Макса и Софии\n" +
     "/hangup — завершить звонок\n" +
     "/cancel — отменить текущее действие\n" +
     "/help — помощь",
@@ -3472,6 +3500,53 @@ bot.command("help", async (ctx) => {
 });
 bot.command("phone", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
+});
+
+bot.command("relationships", async (ctx) => {
+  await showRelationshipSettings(ctx);
+});
+
+bot.callbackQuery("relationship_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await showRelationshipSettings(ctx);
+});
+
+bot.callbackQuery(/^relationship_mode_(open|monogamous|custom)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const mode = ctx.match[1];
+  try {
+    await saveChatRelationshipSettings(ctx.chat.id, { relationship_mode: mode });
+    if (mode === "custom") {
+      wizards.set(ctx.chat.id, { type: "relationship_rules" });
+      await ctx.reply("Введи свои правила отношений Макса и Софии одним сообщением (до 3000 символов). Укажи, что разрешено, что запрещено, границы, отношение к другим партнёрам и ревности. Для отмены — /cancel.");
+      return;
+    }
+    await ctx.reply(mode === "open"
+      ? "Установлен режим свободных отношений."
+      : "Установлен режим моногамных отношений.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not save relationship mode", error);
+    await ctx.reply("Не удалось сохранить настройки. Проверь, что SQL-миграция chat_relationship_settings применена в Supabase.");
+  }
+});
+
+bot.callbackQuery("relationship_rules_edit", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  wizards.set(ctx.chat.id, { type: "relationship_rules" });
+  await ctx.reply("Отправь свои правила отношений Макса и Софии одним сообщением, до 3000 символов. Они будут действовать во всех историях, звонках и фоновой жизни. Для отмены — /cancel. Чтобы очистить правила, отправь —.");
+});
+
+bot.callbackQuery("relationship_rules_clear", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    await saveChatRelationshipSettings(ctx.chat.id, { custom_rules: "" });
+    await ctx.reply("Ручные правила очищены. Выбранный режим сохранён.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not clear relationship rules", error);
+    await ctx.reply("Не удалось очистить правила. Проверь SQL-миграцию в Supabase.");
+  }
 });
 
 bot.command("hangup", async (ctx) => {
