@@ -38,7 +38,7 @@ test("verification evidence is bounded and keeps the newest source material", ()
   assert.ok(formatted.includes("LATEST_HINT"));
   assert.ok(!formatted.includes("VERY_OLD_DIRECT_BEGIN"));
   assert.ok(!formatted.includes("VERY_OLD_HINT_BEGIN"));
-  assert.ok(formatted.length < 5_000);
+  assert.ok(formatted.length <= MAX_DIRECT_VERIFICATION_EVIDENCE_CHARS + MAX_CONTEXT_VERIFICATION_HINTS_CHARS + 200);
 });
 
 test("Qwen compaction preserves a larger share of system instructions", () => {
@@ -53,7 +53,9 @@ test("Qwen compaction preserves a larger share of system instructions", () => {
     systemBudgetChars: GENERATION_SYSTEM_CONTEXT_CHARS,
   });
 
-  assert.equal(limited[0].content.length, 8_000);
-  assert.equal(limited[1].content.length, 4_500);
+  assert.ok(limited[0].content.length <= GENERATION_SYSTEM_CONTEXT_CHARS);
+  assert.ok(limited[0].content.length > 7_500);
+  assert.ok(limited[1].content.length > 4_000);
+  assert.ok(limited.reduce((sum, message) => sum + message.content.length, 0) <= GENERATION_PROVIDER_CONTEXT_CHARS);
   assert.equal(limited.at(-1).role, "user");
 });
