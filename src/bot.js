@@ -2579,7 +2579,7 @@ ${rejectedText}` : ""}
           }
         );
         if (verifiedAnswer) return verifiedAnswer;
-        lastRejectedAnswer = String(factChecked || answer).slice(0, 1800);
+        lastRejectedAnswer = String(answer).slice(0, 1800);
         console.warn("Mandatory character response rejected by output integrity guard; retrying", {
           characterName: String(character.name || "").slice(0, 80),
           attempt: attempt + 1,
