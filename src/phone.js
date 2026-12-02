@@ -89,6 +89,7 @@ export function choosePhoneReplyAfterVerification(draft, verified, characterName
     || /^НЕ УВЕРЕНА[.!]?$/iu.test(cleaned)
     || containsForbiddenFamilyRole(cleaned)
     || containsForbiddenPhoneFormat(cleaned)
+    || hasPhoneLanguageArtifacts(cleaned)
   ) {
     return String(draft || "").trim();
   }
@@ -620,7 +621,7 @@ const characters = uniqueCharacters;
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             (focusedRetry ? "ПОВТОРНАЯ ПОПЫТКА ПОСЛЕ НЕУДАЧНОГО ОТВЕТА: предыдущий ответ повторял старую реплику или был испорчен. Игнорируй старый ответ как шаблон. Сосредоточься только на последнем сообщении Макса. Ответь коротко, прямо и по существу в 1–2 предложениях. Не пересказывай прошлое и не повторяй ни одной фразы из предыдущего ответа. Если вопрос «Ты хочешь Артёма?», ответь прямо, хочешь ли ты Артёма, и не придумывай факты о ваших встречах. " : "") +\n            "Отвечай только своими словами, без заголовка и без имени перед репликой.",
         },
-        ...history,
+        ...(focusedRetry ? [] : history),
         {
           role: "user",
           content: buildPhoneReplyInstruction(transcript),
@@ -731,8 +732,8 @@ const characters = uniqueCharacters;
         });
         reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true);
       }
-      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply)) {
-        console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
+      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply)) {
+        console.warn("Phone reply still failed quality checks after focused retry; using safe fallback");
         return "Подожди секунду, я хочу нормально сформулировать мысль.";
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
