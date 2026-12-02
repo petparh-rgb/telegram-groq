@@ -22,17 +22,21 @@ test("handles empty and non-string values safely", () => {
 });
 
 
-test("rejects mentions of a character explicitly absent from the scene", async () => {
+test("allows off-scene character mentions but rejects their physical entrance", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   const scene = "София и Макс находятся вдвоём в кафе. Артёма в этой сцене нет.";
   const characters = [{ name: "София" }, { name: "Артём" }];
-  assert.deepEqual(
-    getStoryOutputViolation("София говорит Максу об Артёме.", { scene, characters }),
-    { type: "absent_character", names: ["Артём"] }
-  );
   assert.equal(
-    getStoryOutputViolation("София улыбается Максу.", { scene, characters }),
+    getStoryOutputViolation("София говорит Максу об Артёме. Они иногда видятся.", { scene, characters }),
     null
+  );
+  assert.deepEqual(
+    getStoryOutputViolation("В кафе вошёл Артём и сел рядом с ними.", { scene, characters }),
+    { type: "absent_character_presence", names: ["Артём"] }
+  );
+  assert.deepEqual(
+    getStoryOutputViolation("Артём: Привет, ребята.", { scene, characters }),
+    { type: "absent_character_presence", names: ["Артём"] }
   );
 });
 
