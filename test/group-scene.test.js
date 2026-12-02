@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatGroupSceneReply, parseGroupSceneOutput } from "../src/group-scene.js";
+import { formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -36,4 +36,10 @@ test("formats contributions as one unified message", () => {
     { character: characters[0], answer: "София." },
     { character: characters[1], answer: "Анна." },
   ]), "София:\nСофия.\n\nАнна:\nАнна.");
+});
+test("normalizes unknown and missing generation modes to individual", () => {
+  assert.equal(normalizeStoryGenerationMode("group"), "group");
+  assert.equal(normalizeStoryGenerationMode("individual"), "individual");
+  assert.equal(normalizeStoryGenerationMode("unknown"), "individual");
+  assert.equal(normalizeStoryGenerationMode(undefined), "individual");
 });
