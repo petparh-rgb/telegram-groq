@@ -168,7 +168,7 @@ export function isSilenceMetaComment(value) {
 }
 
 
-export function limitProviderMessages(messages, maxChars = 18_000) {
+export function limitProviderMessages(messages, maxChars = 18_000, options = {}) {
   if (!Array.isArray(messages)) return messages;
 
   const systemMessages = messages.filter((message) =>
@@ -191,7 +191,11 @@ export function limitProviderMessages(messages, maxChars = 18_000) {
 
   // System prompts can be large, but must never consume the entire budget.
   // Reserve room for the newest user instruction and recent dialogue.
-  let systemRemaining = Math.min(9_000, Math.floor(maxChars * 0.5));
+  const requestedSystemBudget = Number(options?.systemBudgetChars);
+  const defaultSystemBudget = Math.floor(maxChars * 0.5);
+  let systemRemaining = Math.min(9_000, Math.max(0,
+    Number.isFinite(requestedSystemBudget) ? requestedSystemBudget : defaultSystemBudget
+  ));
   const keptSystem = [];
   for (const message of systemMessages) {
     if (systemRemaining <= 0) break;
