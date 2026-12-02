@@ -3093,8 +3093,27 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
   }
 }
 
-async function generateGroupSceneContributions(story, characters, groupPlan, userText, storySummary, playerName, sceneState) {
-  const roster = characters.map((character) => [
+async function generateGroupSceneContributions(story, characters, userText, storySummary, playerName, userProfileText, sceneState, chatId) {
+  const [history, relationshipSettings, characterContexts] = await Promise.all([
+    getMessages(story.id, 30),
+    getChatRelationshipSettings(chatId),
+    Promise.all(characters.map(async (character) => {
+      const [memories, longTermMemories, worldContext] = await Promise.all([
+        getMemories(story.id, character.id),
+        getLongTermMemories(character.id),
+        worldLife.getCharacterContext(story.id, character.id),
+      ]);
+      return {
+        character,
+        memories: memories.slice(0, 8).map((item) => String(item.memory || "").slice(0, 500)),
+        longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
+        worldContext: String(worldContext || "").slice(-1200),
+      };
+    })),
+  ]);
+
+  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  const roster = characterContexts.map(({ character, memories, longTermMemories, worldContext }) => [
     "ID: " + character.id,
     "Имя: " + character.name,
     "Возраст: " + (character.age ?? "не указан"),
@@ -3106,8 +3125,12 @@ async function generateGroupSceneContributions(story, characters, groupPlan, use
     "Отношения с Максом: " + (character.relationship || "не определены"),
     "Предпочтения и лояльность: " + (character.attraction_preferences || "не указаны"),
     "Тайны: " + (character.secrets || "не указаны"),
+    "Личная память этой истории:\n" + (memories.join("\n") || "Нет записей."),
+    "Долговременная память персонажа:\n" + (longTermMemories.join("\n") || "Нет записей."),
+    "Известные персонажу события за кадром:\n" + (worldContext || "Нет подтверждённых событий."),
   ].join("\n")).join("\n\n");
 
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
     ? buildAdultSceneWritingRules({
         adultMode: true,
@@ -3133,6 +3156,7 @@ async function generateGroupSceneContributions(story, characters, groupPlan, use
           "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
           "Сначала определи естественный ход сцены, затем распределяй реплики и действия так, чтобы вклады персонажей образовывали одну сцену, а не набор несвязанных монологов.",
           "Верни строго JSON-объект вида {\"contributions\":[{\"character_id\":\"точный ID\",\"text\":\"текст только этого персонажа\"}]}. Включи ровно по одному непустому элементу для каждого ID, в любом порядке. Не используй имена вместо ID.",
+          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
           adultRules,
           buildAdultSceneMemoryRules(story.adult_mode),
         ].filter(Boolean).join("\n\n"),
@@ -3142,10 +3166,11 @@ async function generateGroupSceneContributions(story, characters, groupPlan, use
         content: [
           "ИСТОРИЯ: " + story.title,
           "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
+          "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен."),
           "ОБЩЕЕ РЕЗЮМЕ:\n" + (storySummary || "История только началась."),
           "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию."),
-          "ПЛАН И РАСПРЕДЕЛЕНИЕ СЦЕНЫ:\n" + String(groupPlan || "Продолжи сцену естественно."),
-          "АКТИВНЫЕ ПЕРСОНАЖИ:\n" + roster,
+          "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + (transcript || "В истории пока нет предыдущих реплик."),
+          "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
           "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\n" + userText,
           "Сформируй один связный ход для всех активных персонажей. Не повторяй сообщение пользователя и не пиши за него.",
         ].join("\n\n"),
@@ -3276,7 +3301,9 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+  const groupPlan = generationMode === "group"
+    ? ""
+    : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
@@ -3336,11 +3363,12 @@ async function processStoryMessage(ctx, story, text) {
       const generatedContributions = await generateGroupSceneContributions(
         story,
         respondingCharacters,
-        groupPlan,
         text,
         storySummary,
         playerName,
-        sceneState
+        userProfileText,
+        sceneState,
+        ctx.chat.id
       );
       const cleanedContributions = generatedContributions.map((item) => ({
         ...item,
