@@ -188,6 +188,28 @@ export function createPhoneSystem({
       .text("👥 Пригласить в сюжет", "phone_invite_menu");
   }
 
+  async function removePreviousCallKeyboard(chatId, call) {
+    if (!call?.controlsMessageId) return;
+    try {
+      await bot.api.editMessageReplyMarkup(chatId, call.controlsMessageId, {
+        reply_markup: { inline_keyboard: [] },
+      });
+    } catch (error) {
+      console.warn("Could not remove previous phone controls", {
+        chatId: String(chatId),
+        messageId: call.controlsMessageId,
+      });
+    }
+    call.controlsMessageId = null;
+  }
+
+  async function sendCallReply(ctx, call, text) {
+    await removePreviousCallKeyboard(ctx.chat.id, call);
+    const sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+    call.controlsMessageId = sent.message_id;
+    return sent;
+  }
+
   async function sendPhoneMenu(ctx) {
  const story = await getActiveStory(ctx.chat.id);
 
@@ -294,12 +316,8 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, character, greeting);
 
-    await ctx.reply(character.name + ": " + greeting, {
-      reply_markup: activeCallKeyboard(),
-    });
-    await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
+    await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
@@ -426,12 +444,8 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, greeting);
 
-    await ctx.reply(call.character.name + ": " + greeting, {
-      reply_markup: activeCallKeyboard(),
-    });
-    await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, call, call.character.name + ": " + greeting);
+    await ctx.reply("Разговор начат. Пиши сообщения как обычно.");
   }
 
   async function declineIncomingCallNow(ctx, callId) {
@@ -675,9 +689,7 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, reply);
 
-    await ctx.reply(call.character.name + ": " + reply, {
-      reply_markup: activeCallKeyboard(),
-    });
+    await sendCallReply(ctx, call, call.character.name + ": " + reply);
 
     return true;
   }
@@ -715,6 +727,7 @@ const characters = uniqueCharacters;
       });
     }
 
+    await removePreviousCallKeyboard(ctx.chat.id, call);
     activeCalls.delete(ctx.chat.id);
 
     await ctx.reply(
