@@ -338,8 +338,10 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        // Open roleplay model pool is enabled by default; set AI_HORDE_CHAT_ENABLED=false to disable.
-        if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
+        // Verification uses direct providers; reserve AI Horde for creative roleplay generation.
+        if (params.skipAiHorde) {
+          console.log("AI Horde skipped for latency-sensitive verification");
+        } else if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
           aiHordeError = new Error("AI Horde cooldown is active");
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
           console.log("AI Horde skipped during cooldown", { retryAfterMs: aiHordeError.retryAfterMs });
@@ -368,6 +370,9 @@ const groq = {
             } else if (Number(error?.status) === 403 || Number(error?.status) === 400) {
               aiHordeCooldownUntil = Date.now() + 5 * 60_000;
               error.retryAfterMs = 5 * 60_000;
+            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+              aiHordeCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
             }
             logSafeError("AI Horde failed", error);
           }
@@ -1633,6 +1638,7 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
     const contextHints = String(sources.contextHints || "").slice(-6_000);
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
+      skipAiHorde: true,
       messages: [
         { role: "system", content: [
           "Ты — строгий проверяющий факты и смысловую последовательность перед отправкой реплики персонажа " + character.name + ".",
@@ -1693,6 +1699,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
       .join(", ");
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
+      skipAiHorde: true,
       messages: [
         {
           role: "system",
