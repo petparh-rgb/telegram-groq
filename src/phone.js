@@ -223,7 +223,7 @@ const characters = uniqueCharacters;
 });
   }
 
-  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null) {
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
     const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
     if (!(await storyIsCurrent())) return false;
     await expireLocalCall(chatId, "active");
@@ -388,7 +388,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript) {
+  async function generateCharacterReply(character, story, transcript, callContext = "") {
     const history = transcript.map((m) => ({
       role: m.speaker_type === "user" ? "user" : "assistant",
       content: m.speaker_type === "user"
@@ -410,6 +410,7 @@ const characters = uniqueCharacters;
             "Ты разговариваешь с пользователем по телефону и физически находишься в другом месте. " +
             "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
             "Учитывай контекст текущей истории: " + (story?.summary || story?.scene || "нет активной истории") + ". " +
+            (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             "Отвечай только репликой персонажа, естественно и в его манере.",
         },
@@ -429,9 +430,9 @@ const characters = uniqueCharacters;
       || "Алло? Я тебя слушаю.";
   }
 
-  async function generateCharacterReplySafely(character, story, transcript) {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "") {
     try {
-      return await generateCharacterReply(character, story, transcript);
+      return await generateCharacterReply(character, story, transcript, callContext);
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
@@ -523,8 +524,8 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
   }
 
-  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null) {
-    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent));
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext));
   }
 
   async function acceptIncomingCall(ctx, callId) {
