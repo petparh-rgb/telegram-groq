@@ -13,6 +13,7 @@ import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
+import { hasCorruptedUnicode } from "./story-output-guard.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 
@@ -1645,6 +1646,54 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
     return safeFallback;
   }
 }
+async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "") {
+  const draft = String(answer || "").trim();
+  if (!draft) return "";
+  if (hasCorruptedUnicode(draft)) return "";
+  try {
+    const roster = (story?.characters || [])
+      .map((item) => String(item.name || "") + " (" + String(item.gender || "пол не указан") + ")")
+      .join(", ");
+    const result = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Ты — редактор контроля качества реплик МНОГОПЕРСОНАЖНОЙ СЮЖЕТНОЙ ИСТОРИИ, не телефонного разговора.",
+            "Текущий автор ответа — персонаж " + character.name + ". Он/она пишет свою очередную реплику внутри общей сцены, где могут одновременно присутствовать Макс и другие персонажи.",
+            "Макс (" + playerName + ") — реальный пользователь и участник истории, но не управляемый ИИ персонаж. Не пиши его реплики, мысли, решения, чувства или согласие.",
+            "Другие персонажи из списка участников — самостоятельные действующие лица со своими именами, телами, голосами и действиями. Не смешивай их с автором ответа.",
+            "Сохраняй повествование строго с точки зрения текущего автора. Персонаж может описывать наблюдаемые действия других участников от третьего лица, но не должен внезапно переходить в их первое лицо, говорить их прямыми репликами или присваивать себе их тело, голос, мысли и действия.",
+            "Не запрещай присутствие нескольких персонажей в одной сцене: корректно описывай взаимодействие между ними, если оно уже следует из контекста. Не выдумывай за других участников новые решения, согласие, реплики или действия.",
+            "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
+            "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
+            "Если текст нельзя исправить без выдумывания новых фактов, верни ровно НЕ УВЕРЕНА. Иначе верни только исправленный текст."
+          ].join("\n")
+        },
+        {
+          role: "user",
+          content: "АВТОР ТЕКУЩЕЙ РЕПЛИКИ: " + character.name +
+            "\nПОЛЬЗОВАТЕЛЬ/ИГРОК: " + playerName +
+            "\nВСЕ ПЕРСОНАЖИ ИСТОРИИ: " + (roster || "не указаны") +
+            "\n\nТЕКУЩАЯ СЦЕНА:\n" + String(sceneState || "Снимок сцены не сохранён.") +
+            "\n\nПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "Хронология не передана.") +
+            "\n\nЧЕРНОВИК РЕПЛИКИ:\n" + draft
+        }
+      ],
+      temperature: 0,
+      max_tokens: 700,
+    });
+    const checked = result.choices[0]?.message?.content?.trim() || "";
+    if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
+    if (hasCorruptedUnicode(checked)) return "";
+    return checked;
+  } catch (error) {
+    logSafeError("Character output integrity verification failed", error);
+    return "";
+  }
+}
+
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
   getMessages(story.id, 30),
@@ -1758,6 +1807,10 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - Если другой персонаж должен ответить, оставь его ответ для отдельной генерации от его имени.
 - Можешь описывать видимые действия других персонажей, но не придумывай за них новые реплики и решения.
 - Не переключайся между ролями даже внутри одного ответа.
+- Макс (${playerName}) — единственный пользователь-человек; он не является персонажем ИИ. Другие имена из списка участников — отдельные персонажи, не псевдонимы Макса.
+- Перед каждой репликой точно определи адресата по последнему сообщению и текущей сцене. Если пользователь явно обращается к Артёму, обращайся к Артёму, а не к Максу; не подменяй адресата именем пользователя.
+- В повествовании от первого лица используй только собственное «я» (${character.name}). Не описывай тело или действия другого персонажа как свои.
+- Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
 ТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
@@ -2307,6 +2360,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
   ].join("\n\n");
   answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
+  answer = await verifyCharacterOutputIntegrity(character, answer, story, playerName, sceneState, formatStoryTranscript(history, story.characters, playerName));
   return answer;
 }
 
@@ -2380,7 +2434,8 @@ ${rejectedText}` : ""}
           "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
           "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
         ].join("\n\n");
-        return await verifyCharacterRecall(character, answer, sources);
+        const factChecked = await verifyCharacterRecall(character, answer, sources);
+        return await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript);
       }
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
@@ -2941,7 +2996,17 @@ async function processStoryMessage(ctx, story, text) {
         logSafeError("Character turn generation failed", error);
         rawAnswer = "";
       }
-      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") break;
+      if (String(rawAnswer || "").trim() && String(rawAnswer).trim().toUpperCase() !== "NONE") {
+        if (hasCorruptedUnicode(rawAnswer)) {
+          console.warn("Character response rejected due to mixed-script or foreign-script corruption", {
+            characterName: String(character.name || "").slice(0, 80),
+            attempt: attempt + 1,
+          });
+          rawAnswer = "";
+          continue;
+        }
+        break;
+      }
     }
     if (contentFiltered) {
       missingCharacters.push(character);
@@ -3059,6 +3124,15 @@ async function processStoryMessage(ctx, story, text) {
         });
         continue;
       }
+    }
+    if (hasCorruptedUnicode(finalAnswer)) {
+      missingCharacters.push(character);
+      console.error("Character response withheld due to persistent text corruption", {
+        storyId: String(story.id),
+        characterId: String(character.id),
+        characterName: String(character.name || "").slice(0, 80),
+      });
+      continue;
     }
     const answer = finalAnswer;
 
