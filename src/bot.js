@@ -3354,6 +3354,7 @@ async function processStoryMessage(ctx, story, text) {
   };
 
   let groupModeSucceeded = false;
+  let groupPersistenceIncomplete = false;
   if (generationMode === "group") {
     try {
       const generatedContributions = await generateGroupSceneContributions(
@@ -3387,8 +3388,8 @@ async function processStoryMessage(ctx, story, text) {
       });
 
       for (const item of groupItems) {
-        firstRound.push(item);
         await saveMessage(story.id, item.character.id, "assistant", item.answer);
+        firstRound.push(item);
       }
       groupModeSucceeded = true;
       try {
@@ -3404,9 +3405,13 @@ async function processStoryMessage(ctx, story, text) {
       });
     } catch (error) {
       logSafeError("Group scene generation or verification failed", error);
-      if (firstRound.length > 0) {
+      if (firstRound.length > 0 || /save|persist|database|supabase/i.test(String(error?.message || ""))) {
         groupModeSucceeded = true;
-        await ctx.reply("Общая сцена частично сохранена, но завершить её не удалось. Чтобы не дублировать уже записанные реплики, повторная раздельная генерация для этого хода не запускается.");
+        groupPersistenceIncomplete = true;
+        await ctx.reply(
+          "Общая сцена сохранена не полностью (" + firstRound.length + " из " + respondingCharacters.length +
+          " реплик). Чтобы не дублировать уже записанные ответы, повторная генерация не запускается. Отправь следующее сообщение после проверки соединения с базой данных."
+        );
       } else {
         await ctx.reply(
           "Общая сцена не прошла проверку. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
@@ -3626,6 +3631,17 @@ async function processStoryMessage(ctx, story, text) {
     }
 
   }
+  }
+
+  // A partially persisted unified scene is not a completed turn. Do not
+  // advance continuity, relationships, invitations, summaries, or memory.
+  if (groupPersistenceIncomplete) {
+    console.error("Unified group scene persistence incomplete; post-turn state updates skipped", {
+      storyId: String(story.id),
+      persistedCharacterCount: firstRound.length,
+      expectedCharacterCount: respondingCharacters.length,
+    });
+    return;
   }
 
   // Не показываем меню действий как будто ход состоялся, если все персонажи
@@ -4186,9 +4202,9 @@ bot.callbackQuery("story_generation_settings", async (ctx) => {
     }
     const mode = await getStoryGenerationMode(story.id);
     const keyboard = new InlineKeyboard()
-      .text((mode === "individual" ? "✓ " : "") + "Раздельная генерация", "story_generation_individual")
+      .text((mode === "individual" ? "✓ " : "") + "Раздельная генерация", "story_generation_individual_" + story.id)
       .row()
-      .text((mode === "group" ? "✓ " : "") + "Общая сцена", "story_generation_group");
+      .text((mode === "group" ? "✓ " : "") + "Общая сцена", "story_generation_group_" + story.id);
     await ctx.reply(
       "Режим генерации для истории «" + story.title + "».\n" +
       "Раздельная — каждый персонаж генерируется отдельно.\n" +
@@ -4202,8 +4218,9 @@ bot.callbackQuery("story_generation_settings", async (ctx) => {
   }
 });
 
-bot.callbackQuery(/^story_generation_(individual|group)$/, async (ctx) => {
+bot.callbackQuery(/^story_generation_(individual|group)_([0-9a-f-]{36})$/i, async (ctx) => {
   const mode = ctx.match[1];
+  const expectedStoryId = ctx.match[2];
   await ctx.answerCallbackQuery();
   await waitForStoryQueue(ctx.chat.id);
 
@@ -4214,10 +4231,10 @@ bot.callbackQuery(/^story_generation_(individual|group)$/, async (ctx) => {
       const storyId = storedState
         ? storedState.active_story_id
         : activeStories.get(ctx.chat.id)?.id;
-      if (!storyId) return;
+      if (!storyId || String(storyId) !== expectedStoryId) return;
 
       const story = await loadStoryForChat(ctx.chat.id, storyId);
-      if (!story) return;
+      if (!story || String(story.id) !== expectedStoryId) return;
 
       await saveStoryGenerationMode(story.id, ctx.chat.id, mode);
       story.generation_mode = mode;
@@ -4233,7 +4250,7 @@ bot.callbackQuery(/^story_generation_(individual|group)$/, async (ctx) => {
   }
 
   if (!updatedStory) {
-    await ctx.reply("Активная история не найдена. Открой её заново через /stories.");
+    await ctx.reply("Эта кнопка относится к другой или уже завершённой истории. Открой настройки режима из текущей истории.");
     return;
   }
 
