@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
+import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
@@ -1901,6 +1902,7 @@ const maxRelationshipText = defaultSofiaRelationship
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
@@ -1953,7 +1955,7 @@ ${storySummary || "История только началась."}
 
 ${story.adult_mode ? `
 ТВОЯ ИНИЦИАТИВА В РЕЖИМЕ 18+:
-Ты не пассивный собеседник: можешь проявлять инициативу, флиртовать, прямо выражать желание, возражать или предлагать следующий шаг. Но инициатива ограничена текущим ответом: одно действие или предложение, затем остановись и дай Максу возможность ответить. Не перематывай время, не описывай продолжение интимной сцены без нового сообщения пользователя и не придумывай согласие за других участников. Не повторяй одно и то же желание словами несколько ходов подряд.
+Ты не пассивный собеседник: можешь проявлять инициативу, флиртовать, прямо выражать желание, возражать или предлагать следующий шаг. Но не своди продолжающуюся интимную сцену к одному приглашению или жесту: в пределах текущего ответа можешь написать один цельный художественный эпизод с несколькими связанными реакциями и действиями собственного персонажа. Остановись перед моментом, который требует нового решения или согласия Макса либо другого участника. Не перематывай время и не придумывай согласие за других участников. Не повторяй одно и то же желание словами несколько ходов подряд.
 ` : ""}
 
 УЧАСТНИКИ:
@@ -2049,7 +2051,7 @@ ${characterRelationsText}
 РАЗВИТИЕ СЮЖЕТА:
 
 Реагируй на последнее сообщение пользователя и на фактическую хронологию. Не запускай сюжет самостоятельно между сообщениями.
-Внутри одного ответа допускается один естественный шаг: реплика, эмоциональная реакция, предложение или одно действие. Не разыгрывай ответ пользователя и не описывай несколько будущих шагов подряд.
+${story.adult_mode ? "Внутри одного ответа допускается один цельный эпизод: несколько связанных реплик, реакций и действий самого персонажа в рамках текущего момента. Не перескакивай через решения других участников и не описывай будущие события." : "Внутри одного ответа допускается один естественный шаг: реплика, эмоциональная реакция, предложение или одно действие. Не разыгрывай ответ пользователя и не описывай несколько будущих шагов подряд."}
 Если для развития требуется решение Макса, остановись на вопросе, предложении или моменте выбора.
 Если пользователь уже дал действие, которое может продвинуть активную сюжетную линию, покажи одно конкретное изменение или последствие вместо очередного повторного обсуждения. Не добавляй несвязанные случайные события.
 События и последствия сохраняются только после того, как они действительно произошли в диалоге.
@@ -2175,6 +2177,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Не повторяй завершённое действие и не возвращай предмет прежнему владельцу после подтверждённой передачи.
 - Если снимок и журнал расходятся, доверяй хронологии сообщений. Если действие неоднозначно, не додумывай его завершение.
 
+${adultSceneWritingRules}
 `;
 
   
@@ -2205,7 +2208,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 
     const phaseInstruction = forceContribution
     ? story.adult_mode
-      ? `Ты — ${character.name}. В этой истории 18+ твой ответ должен содержать один уместный и содержательный вклад: реплику, предложение или одно действие. Выбери его по характеру, предпочтениям, отношениям и текущей сцене. Не повторяй спор и не пересказывай уже сказанное. После этого сюжет останавливается и ждёт Макса: не перематывай время, не описывай последующие события и не придумывай согласие, мысли или действия других участников. Не возвращай NONE.`
+      ? buildAdultSceneTurnInstruction({ adultMode: true, characterName: character.name, playerName, forceContribution: true })
       : `Ты — ${character.name}. Подготовь короткий обязательный вклад в текущую сцену. Если тебе нечего сказать, неуместно вмешиваться или ты не хочешь перетягивать внимание, вместо реплики покажи одну естественную невербальную реакцию или небольшое действие именно своего персонажа. Опирайся на фактическую хронологию и текущую обстановку. Не возвращай NONE. Не говори и не действуй за пользователя или других персонажей.`
     : phase === "second"
     ? `
@@ -2233,6 +2236,8 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 Не отвечай просто ради присутствия.
 Если тебе действительно нечего добавить, верни ровно NONE.
 `
+    : story.adult_mode
+    ? buildAdultSceneTurnInstruction({ adultMode: true, characterName: character.name, playerName })
     : `
 Это твой ответ на последнее сообщение пользователя. Ты был выбран координатором как один из наиболее уместных участников.
 
@@ -2276,7 +2281,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
-    max_tokens: 900,
+    max_tokens: story.adult_mode ? 1400 : 900,
   });
   logModelOutput("generateReply", completion);
   assertCompletionNotFiltered(completion, "generateReply");
@@ -2301,7 +2306,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
           },
         ],
         temperature: 0.55,
-        max_tokens: 900,
+        max_tokens: story.adult_mode ? 1400 : 900,
       });
       logModelOutput(`generateReply continuation ${continuation + 1}`, continued);
       assertCompletionNotFiltered(continued, "generateReply continuation");
@@ -2498,6 +2503,7 @@ function isModelRefusal(value) {
 }
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName });
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
@@ -2525,6 +2531,7 @@ ${sceneInstructionContext}
 Не пиши за пользователя или других персонажей, не выдумывай их согласие и решения.
 Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
 Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ. Сформируй только один сюжетный такт взаимодействия с Максом и остановись. Не продолжай эту сцену после ответа; отдельная жизнь персонажей за кадром продолжается независимо.
+${adultSceneWritingRules}
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
@@ -2571,7 +2578,7 @@ ${rejectedText}` : ""}
           }
         ],
         temperature: attempt === 0 ? 0.8 : 0.95,
-        max_tokens: 300,
+        max_tokens: story.adult_mode ? 700 : 300,
       });
       logModelOutput(`mandatoryCharacterFallback attempt ${attempt + 1}`, result);
       assertCompletionNotFiltered(result, "mandatoryCharacterFallback");
@@ -3014,6 +3021,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
 Сохраняй хронологию ключевых событий с указанием, КТО именно что сделал или сказал, в какой последовательности и чем это закончилось.
 Отдельно фиксируй для каждого участника по ID: текущее местоположение, присутствие, положение тела, действия, эмоции, намерения и незавершённые действия.
 Фиксируй важные реплики Макса и ответы персонажей, договорённости, обещания, отказы, согласие, конфликты, прикосновения и изменения близости — без смешивания участников.
+${buildAdultSceneMemoryRules(story.adult_mode)}
 Отслеживай предметы и их владельцев, передачи, изменения обстановки и незавершённые события.
 Не превращай намерение, предложение, гипотезу или пункт сюжетного плана в свершившийся факт.
 Если персонаж явно вышел, считай его отсутствующим до явного возвращения. Если предмет передан, не оставляй его у прежнего владельца.
@@ -3086,6 +3094,7 @@ async function processStoryMessage(ctx, story, text) {
   const firstRound = [];
   const missingCharacters = [];
   let initialGenerationBatch = [];
+  const generationBatchSize = getCharacterGenerationBatchSize(story.adult_mode);
 
   // Deliver each character as soon as its reply is saved. This prevents a slow
   // later character/provider from hiding replies that are already ready.
@@ -3126,14 +3135,15 @@ async function processStoryMessage(ctx, story, text) {
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
     const character = respondingCharacters[characterIndex];
-    if (characterIndex % 2 === 0) {
-      const batchCharacters = respondingCharacters.slice(characterIndex, characterIndex + 2);
+    if (characterIndex % generationBatchSize === 0) {
+      const batchCharacters = respondingCharacters.slice(characterIndex, characterIndex + generationBatchSize);
       console.log("Generating character replies in bounded batch", {
         storyId: String(story.id),
         batchSize: batchCharacters.length,
+        generationBatchSize,
         firstCharacterIndex: characterIndex,
       });
-      initialGenerationBatch = await mapInBatches(batchCharacters, 2, async (batchCharacter) => {
+      initialGenerationBatch = await mapInBatches(batchCharacters, generationBatchSize, async (batchCharacter) => {
         let batchRawAnswer = "";
         let batchContentFiltered = false;
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -3177,7 +3187,7 @@ async function processStoryMessage(ctx, story, text) {
         return { rawAnswer: batchRawAnswer, contentFiltered: batchContentFiltered };
       });
     }
-    const generated = initialGenerationBatch[characterIndex % 2] || { rawAnswer: "", contentFiltered: false };
+    const generated = initialGenerationBatch[characterIndex % generationBatchSize] || { rawAnswer: "", contentFiltered: false };
     let rawAnswer = generated.rawAnswer;
     let contentFiltered = generated.contentFiltered;
     if (contentFiltered) {
