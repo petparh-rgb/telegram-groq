@@ -73,7 +73,7 @@ export function findUnexpectedLatinWords(answer, referenceText = "") {
     .filter((word) => !reference.includes(word.toLowerCase()) && !/^[A-Z]{2,5}$/.test(word));
 }
 
-const PLAYER_ACTION_VERBS = "(?:обнимает|обнял|обняла|обняли|целует|поцеловал|поцеловала|поцеловали|сказал|сказала|сказали|ответил|ответила|ответили|подошел|подошла|подошли|взял|взяла|взяли|прикоснулся|прикоснулась|улыбнулся|улыбнулась|улыбнулись|почувствовал|почувствовала|понимал|понял|подумал|решил|согласился|согласилась|поднял|подняла|кивнул|кивнула|обернулся|обернулась|посмотрел|посмотрела|почувствовал|почувствовала|знал|знала|считал|считала|хотел|хотела|любил|любила|ревновал|ревновала|вспомнил|вспомнила|прошептал|прошептала|произнес|произнесла|улыбаясь|смеясь)";
+const PLAYER_ACTION_VERBS = "(?:обнимает|обнял|обняла|обняли|целует|поцеловал|поцеловала|поцеловали|сказал|сказала|сказали|говорит|говорил|говорила|ответил|ответила|ответили|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула|подошел|подошла|подошли|взял|взяла|взяли|прикоснулся|прикоснулась|улыбнулся|улыбнулась|улыбнулись|улыбается|чувствует|почувствовал|почувствовала|понимал|понял|подумал|решил|согласился|согласилась|поднял|подняла|кивнул|кивнула|обернулся|обернулась|посмотрел|посмотрела|смотрит|знал|знала|считал|считала|хотел|хотела|любил|любила|ревновал|ревновала|вспомнил|вспомнила|отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)";
 
 function isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName) {
   const normalizedInstruction = normalizeSceneText(userInstruction);
@@ -152,6 +152,20 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
       + "\\s+" + PLAYER_ACTION_VERBS,
     "u"
   ).test(text);
+  // Catch player-authored dialogue embedded in prose, e.g. "— ... — отвечает Макс"
+  // and explicit speech attributions such as "Макс спрашивает" / "Макс добавляет".
+  const playerSpeechAttribution = new RegExp(
+    "(?:^|[^а-я])" + name
+      + "(?:\\s*,?\\s*(?:который|которая|сам|сама)){0,1}"
+      + "\\s+(?:говорит|говорил|говорила|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула)",
+    "u"
+  ).test(text);
+  // Participial actions are also authored actions when Max is their subject.
+  const namedPlayerParticiple = new RegExp(
+    "(?:^|[^а-я])" + name
+      + "\\s*,?\\s+(?:не\\s+)?(?:отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)\\b",
+    "u"
+  ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const unsupportedPlayerRelationship = new RegExp(
     "(?:(?:роль|статус|отношения|чувства|любовь|любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена)[^.!?]{0,70}" + name
@@ -161,7 +175,7 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   ).test(text);
   const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
-  return (namedPlayerAction || namedPlayerDialogue || unsupportedPlayerRelationship || unsupportedPlayerState) && !authored;
+  return (namedPlayerAction || playerSpeechAttribution || namedPlayerParticiple || namedPlayerDialogue || unsupportedPlayerRelationship || unsupportedPlayerState) && !authored;
 }
 
 export function getStoryOutputViolation(answer, {
