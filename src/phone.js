@@ -544,9 +544,10 @@ const characters = uniqueCharacters;
         (row.speaker_type === "user" ? "Макс" : character.name) + ": " + String(row.content || "")
       ).join("\n");
       const phoneHistoryStart = characterMemoryContext.indexOf("ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ");
+      const archiveFactsStart = characterMemoryContext.indexOf("ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ");
       const archiveJournalStart = characterMemoryContext.indexOf("ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ");
       const worldContextStart = characterMemoryContext.indexOf("ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:");
-      const previousPhoneEndCandidates = [archiveJournalStart, worldContextStart].filter((value) => value >= 0);
+      const previousPhoneEndCandidates = [archiveFactsStart, archiveJournalStart, worldContextStart].filter((value) => value >= 0);
       const phoneHistoryEnd = previousPhoneEndCandidates.length ? Math.min(...previousPhoneEndCandidates) : -1;
       const previousPhoneJournal = phoneHistoryStart >= 0
         ? characterMemoryContext.slice(phoneHistoryStart, phoneHistoryEnd >= 0 ? phoneHistoryEnd : undefined)
@@ -568,7 +569,7 @@ const characters = uniqueCharacters;
             "Ты — строгий проверяющий факты телефонной реплики персонажа " + character.name + ".",
             "Не улучшай стиль. Удали каждое утверждение о прошлом, которое не подтверждено прямыми журналами сообщений.",
             "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка, предыдущих телефонных разговоров и прямых сообщениях из архива историй, если они доступны этому персонажу.",
-            "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
+            "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов из архива, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
             "Если прямого подтверждения нет или его нельзя уверенно найти, удали утверждение либо верни ровно НЕ УВЕРЕНА.",
             "Не добавляй фактов. Сохрани естественный разговорный стиль и настоящее время. Верни только исправленную реплику."
