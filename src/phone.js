@@ -6,7 +6,7 @@ import { buildConversationContinuityRules, buildFollowUpContinuityContext } from
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
-export function buildPhoneAdultContext(character = {}, requestedLevel = "moderate") {
+export function buildPhoneAdultContext(character = {}, requestedLevel = "strong") {
   return [
     "ТЕЛЕФОННЫЙ ЗВОНОК ВСЕГДА РАБОТАЕТ В РЕЖИМЕ 18+, независимо от того, включён ли взрослый режим в связанной истории.",
     "Все участники телефонного разговора должны быть совершеннолетними. Допустимы прямой взрослый разговор о сексе, флирте, взаимном влечении, желаниях и фантазиях, если это естественно для темы и отношений.",
@@ -617,7 +617,7 @@ const characters = uniqueCharacters;
             "Ты разговариваешь по телефону с Максом. " +
             buildConversationContinuityRules() + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
-            buildPhoneAdultContext(character, story?.profanity_level || "moderate") + " " +
+            buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +
             " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
