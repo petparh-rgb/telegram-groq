@@ -152,9 +152,7 @@ const YANDEX_MODEL_NAME = process.env.YANDEX_MODEL || "yandexgpt-5.1";
 const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
-const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/
-/g, "
-");
+const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED !== "false";
 const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
@@ -301,9 +299,7 @@ function normalizeZaiMessages(messages) {
     const content = message.content.trim();
     const previous = normalized[normalized.length - 1];
     // Merge adjacent same-role messages; Z.AI validates message sequences strictly.
-    if (previous?.role === message.role) previous.content += "
-
-" + content;
+    if (previous?.role === message.role) previous.content += "\n\n" + content;
     else normalized.push({ role: message.role, content });
   }
   if (!normalized.some((message) => message.role === "user")) {
@@ -905,13 +901,10 @@ const phone = createPhoneSystem({
       .slice(0, 12)
       .map((item) => String(item.memory || "").trim().slice(0, 700))
       .filter(Boolean)
-      .join("
-")
+      .join("\n")
       .slice(0, 5000);
     // Keep a few recent calls in chronological order and avoid flooding the phone prompt.
-    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("
-
-").slice(-7000);
+    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-7000);
     const archivedFacts = await getArchivedFactContext(null, characterId, "", {
       chatId,
       characterName: memoryCharacter?.name || "Персонаж",
@@ -925,26 +918,17 @@ const phone = createPhoneSystem({
           "ТЕЛЕФОННЫЙ РАЗГОВОР ПРОДОЛЖАЕТ ОПЫТ ИСТОРИИ 18+. Не стерилизуй взрослую атмосферу и близость, если они уместны в разговоре. Сохраняй согласие, характер персонажа и непрерывность уже произошедших событий.",
           buildProfanityContext({}, true, profanityLevel),
           buildNarrationProfanityContext(true, profanityLevel),
-        ].filter(Boolean).join("
-")
+        ].filter(Boolean).join("\n")
       : "";
     return [
-      "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):
-" + relationshipSettingsContext,
+      "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       phoneAdultContext,
-      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):
-" + memoryText : "",
-      phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):
-" + phoneHistory : "",
-      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):
-" + String(archivedFacts.context).slice(0, 1800) : "",
-      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):
-" + String(archivedFacts.directEvidence).slice(-3500) : "",
-      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:
-" + String(worldContext).slice(-2500) : "",
-    ].filter(Boolean).join("
-
-");
+      memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
+      phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
+      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1800) : "",
+      archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + String(archivedFacts.directEvidence).slice(-3500) : "",
+      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
+    ].filter(Boolean).join("\n\n");
   },
   getRelationshipSettingsContext: async (chatId) =>
     buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
@@ -975,10 +959,7 @@ const phone = createPhoneSystem({
         story_id: String(call.story.id),
         chat_id: String(chatId),
         occurred_at: call.startedAt || new Date().toISOString(),
-        description: `${marker}
-${event}
-ЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):
-${privateTranscript.slice(0, 2500)}`,
+        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 2500)}`,
         participant_ids: [String(call.character.id)],
         known_by: [String(call.character.id)],
         importance: 4,
@@ -1207,8 +1188,7 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
     const sourceIds = [...new Set(relevant.flatMap((item) =>
       Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : []
     ))].slice(0, 4);
-    if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("
-"), directEvidence: "" };
+    if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\n"), directEvidence: "" };
 
     const sourceRows = await db("messages", {
       id: `in.(${sourceIds.join(",")})`,
@@ -1231,12 +1211,10 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
     const context = [
       "ФАКТЫ ИЗ ДОЛГОСРОЧНОГО АРХИВА (навигационные подсказки; сверяй детали с прямыми сообщениями):",
       ...relevant.map((item) => `- ${item.fact}`),
-    ].join("
-");
+    ].join("\n");
     return {
       context,
-      directEvidence: lines.join("
-"),
+      directEvidence: lines.join("\n"),
     };
   } catch (error) {
     logSafeError("Archived fact retrieval failed", error);
@@ -1313,15 +1291,11 @@ async function archiveStoryFacts(story) {
             "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
             "На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.",
 'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
-          ].join("
-"),
+          ].join("\n"),
         },
         {
           role: "user",
-          content: `История: ${String(story.title || "Без названия")}
-Состав: ${JSON.stringify(roster)}
-Пакет сообщений (хронология):
-${JSON.stringify(transcript)}`,
+          content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
         },
       ],
       temperature: 0.1,
@@ -1549,15 +1523,11 @@ const history = await getMessages(story.id, 18);
 const worldMemoryText = storyMemoryRows
   .map(({ id, name, memories }) =>
     memories.length
-      ? `${name} [ID: ${id}]:
-` + memories.map((item) => "- " + item.memory).join("
-")
+      ? `${name} [ID: ${id}]:\n` + memories.map((item) => "- " + item.memory).join("\n")
       : ""
   )
   .filter(Boolean)
-  .join("
-
-") || "В этой истории пока нет отдельных воспоминаний персонажей.";
+  .join("\n\n") || "В этой истории пока нет отдельных воспоминаний персонажей.";
   const roster = story.characters.map((c) =>
     [
       `Имя: ${c.name}; ID: ${c.id}`,
@@ -1570,8 +1540,7 @@ const worldMemoryText = storyMemoryRows
       `Отношения с пользователем: ${c.relationship || "не указаны"}`,
       `Сексуальное влечение и лояльность: ${c.attraction_preferences || "не указаны"}`
     ].join("; ")
-  ).join("
-");
+  ).join("\n");
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
@@ -1668,25 +1637,12 @@ ${story.adult_mode ? `
       {
         role: "user",
         content:
-  "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
-" +
+  "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
-  "
-
-АКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:
-" + (sceneState || "Снимок ещё не создан; восстанови состояние по хронологии.") +
-  "
-
-ПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:
-" + worldMemoryText +
-  "
-
-ПЕРСОНАЖИ:
-" + roster +
-  "
-
-ПОСЛЕДНИЕ СОБЫТИЯ:
-" + transcript
+  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (sceneState || "Снимок ещё не создан; восстанови состояние по хронологии.") +
+  "\n\nПАМЯТЬ ПЕРСОНАЖЕЙ В РАМКАХ ЭТОЙ ИСТОРИИ:\n" + worldMemoryText +
+  "\n\nПЕРСОНАЖИ:\n" + roster +
+  "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
       }
     ],
     temperature: 0.75,
@@ -1719,9 +1675,7 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
     });
     return formatPrivatePhoneTranscript("Ты", rows);
   }));
-  return transcripts.filter(Boolean).join("
-
-");
+  return transcripts.filter(Boolean).join("\n\n");
 }
 
 async function verifyCharacterRecall(character, answer, sources = {}) {
@@ -1748,18 +1702,8 @@ async function verifyCharacterRecall(character, answer, sources = {}) {
           "Если прямого подтверждения нет — удали утверждение или замени его короткой честной неопределённостью/вопросом.",
           "Новые реплики и действия в настоящем времени можно сохранить, если они не подразумевают выдуманное прошлое.",
           "Верни только исправленную реплику, без пояснений. Не делай её длиннее исходной. Если безопасно исправить невозможно, верни ровно: НЕ УВЕРЕНА."
-        ].join("
-") },
-        { role: "user", content: "ПРЯМЫЕ ИСТОЧНИКИ — ЕДИНСТВЕННОЕ ДОКАЗАТЕЛЬСТВО:
-" + (directEvidence || "Прямых сообщений нет.") + "
-
-КОНТЕКСТНЫЕ ПОДСКАЗКИ — НЕ ДОКАЗАТЕЛЬСТВО:
-" + (contextHints || "Нет.") + "
-
-ЧЕРНОВИК ОТВЕТА:
-" + draft + "
-
-Удали только неподтверждённые утверждения о прошлом. Не добавляй и не переписывай действия, реплики, мысли, чувства или решения Макса; не меняй субъект и автора реплики. Сохрани настоящее время и последовательность событий. Не выдумывай." }
+        ].join("\n") },
+        { role: "user", content: "ПРЯМЫЕ ИСТОЧНИКИ — ЕДИНСТВЕННОЕ ДОКАЗАТЕЛЬСТВО:\n" + (directEvidence || "Прямых сообщений нет.") + "\n\nКОНТЕКСТНЫЕ ПОДСКАЗКИ — НЕ ДОКАЗАТЕЛЬСТВО:\n" + (contextHints || "Нет.") + "\n\nЧЕРНОВИК ОТВЕТА:\n" + draft + "\n\nУдали только неподтверждённые утверждения о прошлом. Не добавляй и не переписывай действия, реплики, мысли, чувства или решения Макса; не меняй субъект и автора реплики. Сохрани настоящее время и последовательность событий. Не выдумывай." }
       ],
       temperature: 0,
       max_tokens: 500,
@@ -1783,8 +1727,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   const sceneGuardOptions = {
     scene: story?.scene || "",
     characters: story?.characters || [],
-    referenceText: [story?.scene || "", currentUserInstruction || "", transcript || ""].join("
-"),
+    referenceText: [story?.scene || "", currentUserInstruction || "", transcript || ""].join("\n"),
     playerName,
     userInstruction: currentUserInstruction,
   };
@@ -1826,36 +1769,18 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
             "Если текст нельзя исправить без выдумывания новых фактов, верни ровно НЕ УВЕРЕНА. Иначе верни только исправленный текст."
-          ].join("
-")
+          ].join("\n")
         },
         {
           role: "user",
           content: "АВТОР ТЕКУЩЕЙ РЕПЛИКИ: " + character.name +
-            "
-ПОЛЬЗОВАТЕЛЬ/ИГРОК: " + playerName +
-            "
-ВСЕ ПЕРСОНАЖИ ИСТОРИИ: " + (roster || "не указаны") +
-            "
-
-СЦЕНАРНАЯ ВВОДНАЯ:
-" + String(story?.scene || "Не задана.") +
-            "
-
-ПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:
-" + String(currentUserInstruction || "Не передано.") +
-            "
-
-ТЕКУЩАЯ СЦЕНА:
-" + String(sceneState || "Снимок сцены не сохранён.") +
-            "
-
-ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:
-" + String(transcript || "Хронология не передана.") +
-            "
-
-ЧЕРНОВИК РЕПЛИКИ:
-" + draft
+            "\nПОЛЬЗОВАТЕЛЬ/ИГРОК: " + playerName +
+            "\nВСЕ ПЕРСОНАЖИ ИСТОРИИ: " + (roster || "не указаны") +
+            "\n\nСЦЕНАРНАЯ ВВОДНАЯ:\n" + String(story?.scene || "Не задана.") +
+            "\n\nПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:\n" + String(currentUserInstruction || "Не передано.") +
+            "\n\nТЕКУЩАЯ СЦЕНА:\n" + String(sceneState || "Снимок сцены не сохранён.") +
+            "\n\nПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "Хронология не передана.") +
+            "\n\nЧЕРНОВИК РЕПЛИКИ:\n" + draft
         }
       ],
       temperature: 0,
@@ -1920,18 +1845,15 @@ const relationLines = [
   }),
 ].filter(Boolean);
 const characterRelationsText = relationLines.length
-  ? relationLines.join("
-")
+  ? relationLines.join("\n")
   : "Отдельные показатели отношений между персонажами пока не сохранены. Выводи отношение только из реально произошедших событий.";
 
 const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
-  .join("
-") || "В этой истории пока нет сохранённых личных воспоминаний.";
+  .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
 const longTermMemoryText = longTermMemories
   .map((m) => "- [Личный опыт из прошлой истории] " + m.memory)
-  .join("
-") || "Личных воспоминаний из прошлых историй пока нет.";
+  .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
       character_id: `eq.${character.id}`,
@@ -1948,11 +1870,8 @@ const relationshipSettings = await getChatRelationshipSettings(chatId);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
-      ? `
-Доверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.
-История отношений: ${maxRelation.history || "пока отсутствует"}.`
-      : "
-Показатели отношений пока не заполнены; не придумывай числовые значения.")
+      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
   : maxRelation
     ? `Доверие: ${maxRelation.trust}/100.
 Симпатия: ${maxRelation.affection}/100.
@@ -1976,31 +1895,22 @@ const maxRelationshipText = defaultSofiaRelationship
   );
    const activeRoster = story.characters.map((c) =>
     `Имя: ${c.name}; ID: ${c.id}; Пол: ${c.gender || "не указан"}`
-  ).join("
-");
+  ).join("\n");
      const roster = allCharacters.map((c) =>
     `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
-  ).join("
-");
+  ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
-
-
-${sceneInstructionContext}
-
-
-ПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
-
-${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}
-
-Это накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
+\n\n${sceneInstructionContext}
+\n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
+\n${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}
+\nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
 ${buildConversationContinuityRules()}
 ${relationshipSettingsContext}
-${followUpContinuityContext ? "
-" + followUpContinuityContext : ""}
+${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
 СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
 - Ты всегда выступаешь только от имени ${character.name}.
@@ -2348,14 +2258,11 @@ ${sceneState || "Состояние ещё не сформировано. Вос
   const protectedUserSettings = [
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
-    userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:
-" + userProfileText : "",
+    userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
     `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
     "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
-  ].join("
-
-");
+  ].join("\n\n");
   const replyMessages = [
     { role: "system", content: protectedUserSettings },
     { role: "system", content: sceneInstructionContext },
@@ -2493,28 +2400,13 @@ ${sceneState || "Состояние ещё не сформировано. Вос
           {
             role: "user",
             content:
-              "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:
-" +
-              recentOwnReplies.slice(-6).join("
----
-") +
-              "
-
-УЖЕ ПРОЗВУЧАВШИЕ ОТВЕТЫ ДРУГИХ ПЕРСОНАЖЕЙ:
-" +
-              recentOtherCharacterReplies.slice(-8).join("
----
-") +
-              "
-
-ЧТО ОБНАРУЖЕНО:
-" +
-              repetitionIssues.join("
-") +
-              "
-
-ЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:
-" + answer,
+              "НЕДАВНИЕ ОТВЕТЫ ЭТОГО ПЕРСОНАЖА:\n" +
+              recentOwnReplies.slice(-6).join("\n---\n") +
+              "\n\nУЖЕ ПРОЗВУЧАВШИЕ ОТВЕТЫ ДРУГИХ ПЕРСОНАЖЕЙ:\n" +
+              recentOtherCharacterReplies.slice(-8).join("\n---\n") +
+              "\n\nЧТО ОБНАРУЖЕНО:\n" +
+              repetitionIssues.join("\n") +
+              "\n\nЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:\n" + answer,
           },
         ],
         temperature: 0.45,
@@ -2543,19 +2435,10 @@ ${sceneState || "Состояние ещё не сформировано. Вос
                 {
                   role: "user",
                   content:
-                    "УЖЕ СКАЗАНО ДРУГИМИ И ЭТИМ ПЕРСОНАЖАМИ:
-" +
-                    repetitionReference.slice(-10).join("
----
-") +
-                    "
-
-ОТВЕТ, КОТОРЫЙ НЕЛЬЗЯ ПОВТОРЯТЬ:
-" + answer +
-                    "
-
-ВАРИАНТ, КОТОРЫЙ ТОЖЕ НЕ ПРОШЁЛ ПРОВЕРКУ:
-" + revised,
+                    "УЖЕ СКАЗАНО ДРУГИМИ И ЭТИМ ПЕРСОНАЖАМИ:\n" +
+                    repetitionReference.slice(-10).join("\n---\n") +
+                    "\n\nОТВЕТ, КОТОРЫЙ НЕЛЬЗЯ ПОВТОРЯТЬ:\n" + answer +
+                    "\n\nВАРИАНТ, КОТОРЫЙ ТОЖЕ НЕ ПРОШЁЛ ПРОВЕРКУ:\n" + revised,
                 },
               ],
               temperature: 0.9,
@@ -2591,28 +2474,17 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 
   const directRecallEvidence = [
     archivedFactContext.directEvidence
-      ? "ПЕРВОИСТОЧНИКИ ИЗ ДОЛГОСРОЧНОГО АРХИВА:
-" + archivedFactContext.directEvidence
+      ? "ПЕРВОИСТОЧНИКИ ИЗ ДОЛГОСРОЧНОГО АРХИВА:\n" + archivedFactContext.directEvidence
       : "",
-    "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):
-" + formatStoryTranscript(history, story.characters, playerName),
-    "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):
-" + (privatePhoneContext || "Нет записей."),
-  ].filter(Boolean).join("
-
-");
+    "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName),
+    "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):\n" + (privatePhoneContext || "Нет записей."),
+  ].filter(Boolean).join("\n\n");
   const recallContextHints = [
-    "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):
-" + (sceneState || "Нет сохранённого снимка."),
-    "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):
-" + memoryText,
-    "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА (контекст, НЕ доказательство):
-" + longTermMemoryText,
-    "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):
-" + (worldLifeContext || "Нет подтверждённых событий."),
-  ].join("
-
-");
+    "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):\n" + (sceneState || "Нет сохранённого снимка."),
+    "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):\n" + memoryText,
+    "ДОЛГОСРОЧНАЯ ПАМЯТЬ ПЕРСОНАЖА (контекст, НЕ доказательство):\n" + longTermMemoryText,
+    "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ (контекст, НЕ доказательство):\n" + (worldLifeContext || "Нет подтверждённых событий."),
+  ].join("\n\n");
   answer = await verifyCharacterRecall(character, answer, { directEvidence: directRecallEvidence, contextHints: recallContextHints });
   answer = await verifyCharacterOutputIntegrity(character, answer, story, playerName, sceneState, formatStoryTranscript(history, story.characters, playerName), latestUserInstruction);
   return answer;
@@ -2638,8 +2510,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
   const otherReplies = sameTurnReplies
     .map((item) => `${item.character.name}: ${item.answer}`)
-    .join("
-") || "В этом ходу другие персонажи ещё не ответили.";
+    .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
@@ -2689,19 +2560,14 @@ ${rejectedText}` : ""}
               `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
               `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
-            ].join("
-
-")
+            ].join("\n\n")
           },
           { role: "system", content: sceneInstructionContext },
           {
             role: "system",
             content: attempt === 0 || !lastRejectedAnswer
               ? prompt
-              : prompt + "
-
-ПРЕДЫДУЩАЯ ПОПЫТКА БЫЛА ОТКЛОНЕНА ПРОВЕРКОЙ. Не повторяй её и не описывай никаких действий, слов, мыслей, чувств или решений Макса. Говори только о собственных действиях и репликах персонажа " + character.name + ". Предыдущий отклонённый вариант:
-" + lastRejectedAnswer
+              : prompt + "\n\nПРЕДЫДУЩАЯ ПОПЫТКА БЫЛА ОТКЛОНЕНА ПРОВЕРКОЙ. Не повторяй её и не описывай никаких действий, слов, мыслей, чувств или решений Макса. Говори только о собственных действиях и репликах персонажа " + character.name + ". Предыдущий отклонённый вариант:\n" + lastRejectedAnswer
           }
         ],
         temperature: attempt === 0 ? 0.8 : 0.95,
@@ -2712,15 +2578,10 @@ ${rejectedText}` : ""}
       const answer = result.choices[0]?.message?.content?.trim() || "";
       if (answer && !/^NONE$/i.test(answer) && answer.length > 12 && !isModelRefusal(answer)) {
         const sources = [
-          "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:
-" + transcript,
-          "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:
-" + (sceneState || "Нет сохранённого снимка."),
-          "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:
-" + (worldLifeContext || "Нет подтверждённых событий."),
-        ].join("
-
-");
+          "ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ:\n" + transcript,
+          "СНИМОК ТЕКУЩЕЙ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
+          "ИЗВЕСТНЫЕ ПЕРСОНАЖУ СОБЫТИЯ:\n" + (worldLifeContext || "Нет подтверждённых событий."),
+        ].join("\n\n");
         const factChecked = await verifyCharacterRecall(character, answer, { directEvidence: sources, contextHints: "" });
         const verifiedAnswer = await verifyCharacterOutputIntegrity(character, factChecked, story, playerName, sceneState, transcript, latestUserInstruction);
         if (verifiedAnswer) return verifiedAnswer;
@@ -2775,11 +2636,7 @@ async function createMemory(story, character) {
           "Не переноси воспоминания из других историй и не смешивай одноимённых персонажей. " +
           "Не выдумывай факты. Не превращай фантазии, желания или ролевые сценарии в произошедшие события; сохраняй их только как высказанные конкретным персонажем фантазии или предпочтения, если это важно для будущего. Не меняй субъектов и роли участников. Если для этого персонажа ничего важного нет, ответь строго NONE.",
       },
-      { role: "user", content: `ИСТОРИЯ: ${story.title}
-ПЕРСОНАЖ ДЛЯ ПАМЯТИ: ${character.name} [ID: ${character.id}]
-
-ХРОНОЛОГИЯ:
-${transcript}` },
+      { role: "user", content: `ИСТОРИЯ: ${story.title}\nПЕРСОНАЖ ДЛЯ ПАМЯТИ: ${character.name} [ID: ${character.id}]\n\nХРОНОЛОГИЯ:\n${transcript}` },
     ],
     temperature: 0.1,
     max_tokens: 250,
@@ -2821,10 +2678,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}
-РЕЗЮМЕ: ${summary.summary || "нет"}
-ХРОНОЛОГИЯ:
-${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nХРОНОЛОГИЯ:\n${transcript}`,
       },
     ],
     temperature: 0.1,
@@ -2881,13 +2735,9 @@ async function updateStorySummary(story) {
       {
         role: "user",
         content:
-          "ПРЕДЫДУЩЕЕ РЕЗЮМЕ:
-" +
+          "ПРЕДЫДУЩЕЕ РЕЗЮМЕ:\n" +
           (previous.summary || "История только началась.") +
-          "
-
-ПОСЛЕДНИЕ СОБЫТИЯ:
-" + transcript,
+          "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript,
       },
     ],
     temperature: 0.2,
@@ -2930,8 +2780,7 @@ async function updateRelationshipDynamics(story, userText, replies) {
 
     const dialogue = replies.map(r =>
       `${r.character.name} [ID: ${r.character.id}]: ${r.answer}`
-    ).join("
-");
+    ).join("\n");
 
     const result = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
@@ -3008,8 +2857,7 @@ ${dialogue}`
       if (change.history && String(change.history).trim()) {
         update.history = [row.history, String(change.history).slice(0, 250)]
           .filter(Boolean)
-          .join("
-")
+          .join("\n")
           .slice(-2000);
       }
 
@@ -3114,8 +2962,7 @@ ID бери только из списка.
         update.history = [
           row.history,
           String(change.history).slice(0, 250)
-        ].filter(Boolean).join("
-").slice(-2000);
+        ].filter(Boolean).join("\n").slice(-2000);
       }
 
       if (rows.length) {
@@ -3219,8 +3066,7 @@ async function processStoryMessage(ctx, story, text) {
   userProfile.name = playerName;
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
-    .join("
-") || "Профиль пользователя пока не заполнен.";
+    .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
   const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
@@ -3234,8 +3080,7 @@ async function processStoryMessage(ctx, story, text) {
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
       // Fail closed: never let an accidentally exposed internal planning section reach Telegram.
-      .replace(/
-?\s*(?:#{1,6}\s*)?(?:\*\*)?(?:ПЛАН\s+ПЕРСОНАЖЕЙ|СОСТОЯНИЕ\s+СЮЖЕТА|СЮЖЕТНОЕ\s+РАЗВИТИЕ|ИНИЦИАТОР|ПОСЛЕДСТВИЯ)\s*:?(?:\*\*)?[\s\S]*$/iu, "")
+      .replace(/\n?\s*(?:#{1,6}\s*)?(?:\*\*)?(?:ПЛАН\s+ПЕРСОНАЖЕЙ|СОСТОЯНИЕ\s+СЮЖЕТА|СЮЖЕТНОЕ\s+РАЗВИТИЕ|ИНИЦИАТОР|ПОСЛЕДСТВИЯ)\s*:?(?:\*\*)?[\s\S]*$/iu, "")
       .trim();
 
   const firstRound = [];
@@ -3253,28 +3098,21 @@ async function processStoryMessage(ctx, story, text) {
     if (portrait) {
       try {
         await ctx.replyWithPhoto(portrait, {
-          caption: canFitCaption ? `${name}
-
-${answer}` : name,
+          caption: canFitCaption ? `${name}\n\n${answer}` : name,
         });
       } catch (error) {
         logSafeError("Portrait delivery failed", error);
-        await ctx.reply(canFitCaption ? `${name}
-
-${answer}` : name);
+        await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
       }
     } else {
-      await ctx.reply(canFitCaption ? `${name}
-
-${answer}` : name);
+      await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
     }
 
     if (canFitCaption) return;
 
     let remaining = answer;
     while (remaining.length > 3500) {
-      let splitAt = remaining.lastIndexOf("
-", 3500);
+      let splitAt = remaining.lastIndexOf("\n", 3500);
       if (splitAt < 2100) splitAt = remaining.lastIndexOf(" ", 3500);
       if (splitAt < 2100) splitAt = 3500;
       await ctx.reply(remaining.slice(0, splitAt).trim());
@@ -3382,20 +3220,16 @@ ${answer}` : name);
       // Remove any explicitly labelled foreign-speaker line, even when the
       // model accidentally places it after prose on the same line.
       const label = new RegExp(
-        "(?:^|
-)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\s*:\s*(?:\\*\\*)?[^
-]*",
+        "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
+        "\s*:\s*(?:\\*\\*)?[^\n]*",
         "giu"
       );
       isolatedAnswer = isolatedAnswer.replace(label, "");
     }
     // A user is never allowed to speak through a character response.
     const userLabel = new RegExp(
-      "(?:^|
-)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\s*:\s*(?:\\*\\*)?[^
-]*",
+      "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
+      "\s*:\s*(?:\\*\\*)?[^\n]*",
       "giu"
     );
     isolatedAnswer = isolatedAnswer.replace(userLabel, "");
@@ -3608,10 +3442,8 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   });
   const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
   if (!available.length) return;
-  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("
-");
-  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("
-");
+  const candidates = available.map((item) => `${item.id} | ${item.name} | ${item.gender || "пол не указан"} | ${item.personality || ""}`).join("\n");
+  const source = invitationReplies.map((item) => `${item.character.name}: ${item.answer}`).join("\n");
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -3621,11 +3453,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
       },
       {
         role: "user",
-        content: `Контекст истории: ${story.summary || story.scene}
-Реплики с инициативой приглашения:
-${source}
-Доступные персонажи:
-${candidates}`,
+        content: `Контекст истории: ${story.summary || story.scene}\nРеплики с инициативой приглашения:\n${source}\nДоступные персонажи:\n${candidates}`,
       },
     ],
     temperature: 0.1,
@@ -3765,10 +3593,8 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   wizards.delete(ctx.chat.id);
 
   await ctx.reply(
-    `История «${story.title}» создана.
-` +
-    `Участники: ${validCharacters.map((c) => c.name).join(", ")}
-` +
+    `История «${story.title}» создана.\n` +
+    `Участники: ${validCharacters.map((c) => c.name).join(", ")}\n` +
     `Режим 18+: ${adultMode ? "включён" : "выключен"}`
   );
 
@@ -3834,9 +3660,7 @@ bot.command("profile", async (ctx) => {
 
   await ctx.reply(
     currentValue
-      ? `${question}
-Текущее значение: ${currentValue}
-Отправь новое или напиши —, чтобы оставить без изменений.`
+      ? `${question}\nТекущее значение: ${currentValue}\nОтправь новое или напиши —, чтобы оставить без изменений.`
       : question
   );
 });
@@ -3857,17 +3681,10 @@ async function showRelationshipSettings(ctx) {
     .text("🧹 Очистить ручные правила", "relationship_rules_clear");
   const rules = String(settings.custom_rules || "").trim();
   await ctx.reply(
-    "❤️ Глобальные отношения Макса и Софии
-
-" +
-    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "
-
-" +
-    "Ручные правила:
-" + (rules || "Не заданы") +
-    "
-
-Режим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
+    "❤️ Глобальные отношения Макса и Софии\n\n" +
+    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n\n" +
+    "Ручные правила:\n" + (rules || "Не заданы") +
+    "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
   );
 }
@@ -3879,31 +3696,18 @@ async function showMainMenu(ctx) {
     .text("❤️ Настройки отношений", "relationship_settings");
 
   await ctx.reply(
-    "Добро пожаловать в Memory AI!
-
-" +
-    "/newcharacter — создать персонажа
-" +
-    "/characters — выбрать персонажей
-" +
-    "/editcharacter — редактировать персонажа
-" +
-    "/setportrait — загрузить обычную или 18+ аватарку
-" +
-    "/deletecharacter — удалить персонажа
-" +
-    "/newstory — начать новую историю
-" +
-    "/stories — продолжить историю
-" +
-    "/phone — открыть телефон
-" +
-    "/relationships — настройки отношений Макса и Софии
-" +
-    "/hangup — завершить звонок
-" +
-    "/cancel — отменить текущее действие
-" +
+    "Добро пожаловать в Memory AI!\n\n" +
+    "/newcharacter — создать персонажа\n" +
+    "/characters — выбрать персонажей\n" +
+    "/editcharacter — редактировать персонажа\n" +
+    "/setportrait — загрузить обычную или 18+ аватарку\n" +
+    "/deletecharacter — удалить персонажа\n" +
+    "/newstory — начать новую историю\n" +
+    "/stories — продолжить историю\n" +
+    "/phone — открыть телефон\n" +
+    "/relationships — настройки отношений Макса и Софии\n" +
+    "/hangup — завершить звонок\n" +
+    "/cancel — отменить текущее действие\n" +
     "/help — помощь",
     { reply_markup: keyboard }
   );
@@ -3915,28 +3719,16 @@ bot.command("start", async (ctx) => {
 
 bot.command("help", async (ctx) => {
   await ctx.reply(
-    "Команды Memory AI:
-
-" +
-    "/newcharacter — создание персонажа
-" +
-    "/characters — выбрать участников истории
-" +
-    "/editcharacter — редактировать персонажа
-" +
-    "/setportrait — загрузить обычную или 18+ аватарку
-" +
-    "/deletecharacter — удалить персонажа
-" +
-    "/newstory — новая история
-" +
-    "/stories — список сохранённых историй
-" +
-       "/relationships — настройки отношений Макса и Софии
-" +
-       "/cancel — отменить текущее действие
-
-" +
+    "Команды Memory AI:\n\n" +
+    "/newcharacter — создание персонажа\n" +
+    "/characters — выбрать участников истории\n" +
+    "/editcharacter — редактировать персонажа\n" +
+    "/setportrait — загрузить обычную или 18+ аватарку\n" +
+    "/deletecharacter — удалить персонажа\n" +
+    "/newstory — новая история\n" +
+    "/stories — список сохранённых историй\n" +
+       "/relationships — настройки отношений Макса и Софии\n" +
+       "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
 });
@@ -4260,8 +4052,7 @@ bot.command("attraction", async (ctx) => {
     });
 
     await ctx.reply(
-      "Кто будет первым персонажем?
-" +
+      "Кто будет первым персонажем?\n" +
       characters.map((c) => c.name).join(", ")
     );
   } catch (error) {
@@ -4494,11 +4285,8 @@ bot.callbackQuery(/^ef_([^_]+)_(\d+)$/, async (ctx) => {
     await ctx.answerCallbackQuery();
 
     await ctx.reply(
-      `Текущее значение поля «${fieldNames[field]}»:
-` +
-      `${character[field] || "Не указано"}
-
-` +
+      `Текущее значение поля «${fieldNames[field]}»:\n` +
+      `${character[field] || "Не указано"}\n\n` +
       `Отправь новое значение.`
     );
   } catch (error) {
@@ -4582,8 +4370,7 @@ bot.callbackQuery("chars_done", async (ctx) => {
   }
 
   await ctx.reply(
-    `Выбрано персонажей: ${selected.size}.
-Теперь используй /newstory.`
+    `Выбрано персонажей: ${selected.size}.\nТеперь используй /newstory.`
   );
 });
 
@@ -4635,8 +4422,7 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
     await ctx.answerCallbackQuery({ text: "История открыта." });
 
     await ctx.reply(
-      `Продолжаем историю «${story.title}».
-` +
+      `Продолжаем историю «${story.title}».\n` +
       `Участники: ${characters.map((c) => c.name).join(", ")}.`
     );
   } catch (error) {
@@ -4856,8 +4642,7 @@ bot.on("message:text", async (ctx) => {
   });
 
   await ctx.reply(
-    "Кто будет первым персонажем?
-" +
+    "Кто будет первым персонажем?\n" +
     characters.map(c => c.name).join(", ")
   );
   return;
@@ -4896,8 +4681,7 @@ if (wizard?.type === "attraction") {
     wizard.step = 2;
 
     await ctx.reply(
-      "Выбери второго персонажа:
-" +
+      "Выбери второго персонажа:\n" +
       wizard.characters
         .filter(c => c.id !== first.id)
         .map(c => c.name)
@@ -4971,9 +4755,7 @@ if (wizard?.type === "attraction") {
 
         await ctx.reply(
           currentValue
-            ? `${question}
-Текущее значение: ${currentValue}
-Отправь новое или напиши —, чтобы оставить без изменений.`
+            ? `${question}\nТекущее значение: ${currentValue}\nОтправь новое или напиши —, чтобы оставить без изменений.`
             : question
         );
         return;
@@ -5036,8 +4818,7 @@ if (wizard?.type === "attraction") {
       wizards.delete(chatId);
 
       await ctx.reply(
-        `Персонаж ${character.name} создан и добавлен в выбор.
-` +
+        `Персонаж ${character.name} создан и добавлен в выбор.\n` +
         "Можешь создать ещё персонажей или начать историю через /newstory."
       );
 
