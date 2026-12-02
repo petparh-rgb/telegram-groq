@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat } from "../src/phone.js";
+import { createPhoneSystem, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification } from "../src/phone.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -385,4 +385,24 @@ test("detects narration and invented Max lines in phone replies", () => {
   }
   assert.equal(containsForbiddenPhoneFormat("Макс, я рада твоему звонку."), false);
   assert.equal(containsForbiddenPhoneFormat("Я отлично помню наш разговор и хочу продолжить."), false);
+});
+
+
+test("preserves a valid phone reply when the recall verifier adds forbidden formatting", () => {
+  const draft = "Я помню наш разговор. Мне важно, что ты тогда сказал.";
+  assert.equal(
+    choosePhoneReplyAfterVerification(draft, "София: София: " + draft, "София"),
+    draft
+  );
+  assert.equal(
+    choosePhoneReplyAfterVerification(draft, "— Макс, я согласна, — ответила София.", "София"),
+    draft
+  );
+});
+
+test("uses a clean verified phone reply after removing a character label", () => {
+  assert.equal(
+    choosePhoneReplyAfterVerification("Черновик без фактов.", "София: Я тебя слушаю, Макс.", "София"),
+    "Я тебя слушаю, Макс."
+  );
 });

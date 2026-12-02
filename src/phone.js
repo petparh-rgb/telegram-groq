@@ -14,6 +14,18 @@ export function containsForbiddenPhoneFormat(text) {
   return PHONE_FORMAT_PATTERN.test(String(text || ""));
 }
 
+export function choosePhoneReplyAfterVerification(draft, verified, characterName) {
+  const cleaned = stripPhoneSpeakerLabels(verified, characterName);
+  if (
+    !cleaned
+    || containsForbiddenFamilyRole(cleaned)
+    || containsForbiddenPhoneFormat(cleaned)
+  ) {
+    return String(draft || "").trim();
+  }
+  return cleaned;
+}
+
 function stripPhoneSpeakerLabels(text, characterName) {
   let result = String(text || "").trim();
   const labels = [String(characterName || "") + ":", "София:"]
@@ -613,10 +625,11 @@ const characters = uniqueCharacters;
         return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
-      if (containsForbiddenFamilyRole(verified) || containsForbiddenPhoneFormat(verified)) {
-        return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
+      const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
+      if (finalReply === reply) {
+        console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
       }
-      return verified;
+      return finalReply;
     } catch {
       console.warn("Phone AI reply failed");
       return "Связь немного прерывается. Повтори, пожалуйста.";
