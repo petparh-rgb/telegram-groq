@@ -36,6 +36,9 @@ test("strong level includes strong and emotional phrases", () => {
   const prompt = buildProfanityContext({ speech_style: "вежливая речь" }, true, "strong");
   assert.match(prompt, /уровень ненормативной лексики: жёсткий/);
   assert.match(prompt, /заебало/);
+  assert.match(prompt, /хуесос/);
+  assert.match(prompt, /ебанутый/);
+  assert.match(prompt, /не смягчай обсценную лексику/);
 });
 
 test("unknown level safely falls back to moderate", () => {
@@ -64,5 +67,6 @@ test("dictionary has separate lexical categories", () => {
   assert.ok(profanityDictionary.categories.mild.length > 0);
   assert.ok(profanityDictionary.categories.colloquial.length > 0);
   assert.ok(profanityDictionary.categories.strong.length > 0);
+  assert.ok(profanityDictionary.categories.extreme.length > 0);
   assert.equal(profanityDictionary.usage.adult_mode_only, true);
 });
