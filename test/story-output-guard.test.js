@@ -150,10 +150,34 @@ test("allows player feelings and actions explicitly stated by the user", async (
 test("does not attribute another character's state or action to Max merely because his name appears nearby", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   for (const answer of [
-    "Макс смотрит на Софию, а Артём ревнует её к нему.",
-    "Макс спрашивает Артёма, почему тот злится.",
+    "София смотрит на Макса, а Артём ревнует её к нему.",
+    "Артём спрашивает Макса, почему тот молчит.",
     "Артём говорит Максу, что сам ревнует Софию.",
-    "Макс наблюдает за Софией, пока Артём обнимает её."
+    "Артём обнимает Софию, пока она смотрит на Макса."
+  ]) {
+    assert.equal(
+      getStoryOutputViolation(answer, { playerName: "Макс" }),
+      null,
+      answer
+    );
+  }
+});
+
+
+test("rejects inline dialogue, speech attributions, and participial actions invented for the player", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const sample = "— Я не против, — отвечает Макс, не отводя взгляд от Софии. — Артём, ты уверен, что сможешь удовлетворить Софию? — Макс спрашивает, не отводя взгляд от Софии. Макс говорит это с улыбкой. Макс добавляет, чувствуя, как София сжимает его руку. Макс подчеркивает это, глядя на Артёма.";
+  assert.deepEqual(
+    getStoryOutputViolation(sample, {
+      playerName: "Макс",
+      scene: "София, Артём и Макс находятся в комнате."
+    }),
+    { type: "player_agency" }
+  );
+  for (const answer of [
+    "Артём отвечает Максу и спрашивает, готов ли тот.",
+    "София говорит, что Макс может сам решить.",
+    "Артём смотрит на Макса, не отводя взгляда."
   ]) {
     assert.equal(
       getStoryOutputViolation(answer, { playerName: "Макс" }),
