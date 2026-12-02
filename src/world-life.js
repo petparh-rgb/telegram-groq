@@ -101,6 +101,7 @@ export function createWorldLifeSystem({
   withChatLock,
   loadStoryForChat,
   phone,
+  getRelationshipSettingsContext,
   logger = console,
 }) {
   let timer = null;
@@ -111,6 +112,9 @@ export function createWorldLifeSystem({
     const pendingContact = await withChatLock(chatId, async () => {
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
+      const relationshipSettingsContext = typeof getRelationshipSettingsContext === "function"
+        ? await getRelationshipSettingsContext(chatId)
+        : "";
 
       let rows = await db("story_world_states", {
         story_id: `eq.${String(storyId)}`,
@@ -180,6 +184,8 @@ export function createWorldLifeSystem({
             role: "system",
             content: [
               "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
+              relationshipSettingsContext,
+
               "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
               "Макс не обязан присутствовать в событиях за кадром и не является центром каждого события. Если последняя сцена показывает, что персонаж находится рядом с Максом, не отменяй это задним числом: учитывай прошедшее время и естественно развивай ситуацию. Не отправляй Максу отчёты.",
               "Персонажи продолжают работу, отдых, встречи, отношения, конфликты, личные планы и обычные дела.",

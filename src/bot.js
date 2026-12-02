@@ -11,7 +11,7 @@ import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { selectStoryResponders } from "./story-turn.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
-import { getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
@@ -845,6 +845,7 @@ const phone = createPhoneSystem({
       characterName: memoryCharacter?.name || "Персонаж",
       limit: 4,
     });
+    const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
     const adultMode = Boolean(memoryStory?.adult_mode);
     const profanityLevel = memoryStory?.profanity_level || "moderate";
     const phoneAdultContext = adultMode
@@ -855,6 +856,7 @@ const phone = createPhoneSystem({
         ].filter(Boolean).join("\n")
       : "";
     return [
+      "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
@@ -931,6 +933,8 @@ worldLife = createWorldLifeSystem({
   withChatLock,
   loadStoryForChat,
   phone,
+  getRelationshipSettingsContext: async (chatId) =>
+    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
 });
 worldLife.start();
 
@@ -1012,6 +1016,34 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
 
   const result = await response.text();
   return result ? JSON.parse(result) : [];
+}
+
+async function getChatRelationshipSettings(chatId) {
+  const fallback = { relationship_mode: "open", custom_rules: "" };
+  if (chatId === null || chatId === undefined) return fallback;
+  try {
+    const rows = await db("chat_relationship_settings", {
+      chat_id: `eq.${String(chatId)}`,
+      select: "relationship_mode,custom_rules",
+      limit: "1",
+    });
+    return rows[0] || fallback;
+  } catch (error) {
+    logSafeError("Could not load global relationship settings", error);
+    return fallback;
+  }
+}
+
+async function saveChatRelationshipSettings(chatId, settings) {
+  const current = await getChatRelationshipSettings(chatId);
+  const next = {
+    chat_id: String(chatId),
+    relationship_mode: settings.relationship_mode || current.relationship_mode || "open",
+    custom_rules: String(settings.custom_rules ?? current.custom_rules ?? "").trim().slice(0, 3000),
+    updated_at: new Date().toISOString(),
+  };
+  await db("chat_relationship_settings", {}, "POST", next, "resolution=merge-duplicates,return=representation");
+  return next;
 }
 
 async function setPendingPortraitUpload(chatId, { characterId, mode }) {
@@ -1406,7 +1438,8 @@ function validAge(value) {
 
 
 
-async function createGroupPlan(story, userText, storySummary, sceneState = "") {
+async function createGroupPlan(story, userText, storySummary, sceneState = "", chatId = null) {
+const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
 const history = await getMessages(story.id, 18);
   const storyMemoryRows = await Promise.all(
   story.characters.map(async (character) => ({
@@ -1449,6 +1482,9 @@ const worldMemoryText = storyMemoryRows
 Ты — координатор групповой ролевой сцены и хранитель непрерывности сюжета. Ты обеспечиваешь участие всего активного состава персонажей в каждом пользовательском ходе. Самостоятельная жизнь персонажей за кадром моделируется отдельной системой; здесь учитывай её последствия, не останавливая мир.
 
 Твоя задача — распределить участие МЕЖДУ ВСЕМИ персонажами текущей истории на этот пользовательский ход. Каждый персонаж из активного списка должен получить собственный ход генерации и внести вклад в сцену: реплику, реакцию, осмысленное действие или явно показанное присутствие. Никто не исключается координатором и не пропускает ход по причине того, что пользователь обратился не лично к нему. Ты не продолжаешь сцену взаимодействия с Максом после завершения этого хода. Это не означает, что жизнь персонажей за кадром останавливается.
+
+ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:
+${relationshipSettingsContext}
 
 МИР ИСТОРИИ:
 Название: ${story.title}
@@ -1667,6 +1703,8 @@ const maxRelations = telegramUserId
 
 const maxRelation = maxRelations[0];
 
+const relationshipSettings = await getChatRelationshipSettings(chatId);
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
@@ -1706,6 +1744,7 @@ const maxRelationshipText = defaultSofiaRelationship
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
 ${buildConversationContinuityRules()}
+${relationshipSettingsContext}
 ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
 СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
@@ -2276,11 +2315,12 @@ function isModelRefusal(value) {
   return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
 }
 
-async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "") {
+async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
   ]);
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
@@ -2303,6 +2343,9 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
+
+ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:
+${relationshipSettingsContext}
 
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
@@ -2812,7 +2855,7 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState);
+  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
@@ -2916,7 +2959,7 @@ async function processStoryMessage(ctx, story, text) {
     };
     if (!String(rawAnswer || "").trim() || String(rawAnswer).trim().toUpperCase() === "NONE") {
       try {
-        rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound, "", sceneState);
+        rawAnswer = await generateRequiredCharacterReply(character, story, playerName, firstRound, "", sceneState, ctx.chat.id);
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
         else logSafeError("Mandatory character response fallback failed", error);
@@ -2981,7 +3024,8 @@ async function processStoryMessage(ctx, story, text) {
         const fallback = await generateRequiredCharacterReply(
           character, story, playerName, firstRound,
           isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || ""),
-          sceneState
+          sceneState,
+          ctx.chat.id
         );
         finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
       } catch (error) {
@@ -3387,9 +3431,36 @@ bot.command("profile", async (ctx) => {
       : question
   );
 });
+async function showRelationshipSettings(ctx) {
+  const settings = await getChatRelationshipSettings(ctx.chat.id);
+  const modeLabels = {
+    open: "Свободные отношения",
+    monogamous: "Моногамные отношения",
+    custom: "Индивидуальные правила",
+  };
+  const keyboard = new InlineKeyboard()
+    .text("🕊 Свободные", "relationship_mode_open")
+    .text("🔒 Моногамия", "relationship_mode_monogamous")
+    .row()
+    .text("✍️ Свои правила", "relationship_mode_custom")
+    .row()
+    .text("📝 Изменить ручные правила", "relationship_rules_edit")
+    .text("🧹 Очистить ручные правила", "relationship_rules_clear");
+  const rules = String(settings.custom_rules || "").trim();
+  await ctx.reply(
+    "❤️ Глобальные отношения Макса и Софии\n\n" +
+    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n\n" +
+    "Ручные правила:\n" + (rules || "Не заданы") +
+    "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
+    { reply_markup: keyboard }
+  );
+}
+
 async function showMainMenu(ctx) {
   const keyboard = new InlineKeyboard()
-    .text("📞 Телефон", "open_phone");
+    .text("📞 Телефон", "open_phone")
+    .row()
+    .text("❤️ Настройки отношений", "relationship_settings");
 
   await ctx.reply(
     "Добро пожаловать в Memory AI!\n\n" +
@@ -3401,6 +3472,7 @@ async function showMainMenu(ctx) {
     "/newstory — начать новую историю\n" +
     "/stories — продолжить историю\n" +
     "/phone — открыть телефон\n" +
+    "/relationships — настройки отношений Макса и Софии\n" +
     "/hangup — завершить звонок\n" +
     "/cancel — отменить текущее действие\n" +
     "/help — помощь",
@@ -3422,12 +3494,60 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+       "/relationships — настройки отношений Макса и Софии\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
 });
 bot.command("phone", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
+});
+
+bot.command("relationships", async (ctx) => {
+  await showRelationshipSettings(ctx);
+});
+
+bot.callbackQuery("relationship_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await showRelationshipSettings(ctx);
+});
+
+bot.callbackQuery(/^relationship_mode_(open|monogamous|custom)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const mode = ctx.match[1];
+  try {
+    await saveChatRelationshipSettings(ctx.chat.id, { relationship_mode: mode });
+    if (mode === "custom") {
+      wizards.set(ctx.chat.id, { type: "relationship_rules" });
+      await ctx.reply("Введи свои правила отношений Макса и Софии одним сообщением (до 3000 символов). Укажи, что разрешено, что запрещено, границы, отношение к другим партнёрам и ревности. Для отмены — /cancel.");
+      return;
+    }
+    await ctx.reply(mode === "open"
+      ? "Установлен режим свободных отношений."
+      : "Установлен режим моногамных отношений.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not save relationship mode", error);
+    await ctx.reply("Не удалось сохранить настройки. Проверь, что SQL-миграция chat_relationship_settings применена в Supabase.");
+  }
+});
+
+bot.callbackQuery("relationship_rules_edit", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  wizards.set(ctx.chat.id, { type: "relationship_rules" });
+  await ctx.reply("Отправь свои правила отношений Макса и Софии одним сообщением, до 3000 символов. Они будут действовать во всех историях, звонках и фоновой жизни. Для отмены — /cancel. Чтобы очистить правила, отправь —.");
+});
+
+bot.callbackQuery("relationship_rules_clear", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    await saveChatRelationshipSettings(ctx.chat.id, { custom_rules: "" });
+    await ctx.reply("Ручные правила очищены. Выбранный режим сохранён.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not clear relationship rules", error);
+    await ctx.reply("Не удалось очистить правила. Проверь SQL-миграцию в Supabase.");
+  }
 });
 
 bot.command("hangup", async (ctx) => {
@@ -4297,6 +4417,22 @@ bot.on("message:text", async (ctx) => {
   if (text.startsWith("/")) return;
 
   const wizard = wizards.get(chatId);
+  if (wizard?.type === "relationship_rules") {
+    if (text.length > 3000) {
+      await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
+      return;
+    }
+    try {
+      await saveChatRelationshipSettings(chatId, { custom_rules: text === "—" || text === "-" ? "" : text });
+      wizards.delete(chatId);
+      await ctx.reply("Ручные правила отношений сохранены. Они будут учитываться в новых ответах, звонках и фоновых событиях.");
+      await showRelationshipSettings(ctx);
+    } catch (error) {
+      logSafeError("Could not save custom relationship rules", error);
+      await ctx.reply("Не удалось сохранить правила. Проверь, что SQL-миграция chat_relationship_settings применена в Supabase.");
+    }
+    return;
+  }
 if (wizard?.type === "attraction") {
   if (wizard.step === 1) {
     const first = wizard.characters.find(

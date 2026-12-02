@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPhoneSystem, buildPhoneAdultContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
+import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -541,6 +542,27 @@ test("phone calls default to the strongest profanity level when no story level i
   const context = buildPhoneAdultContext({ name: "Алина" });
   assert.match(context, /жёсткий/);
   assert.match(context, /полноценный русский мат/);
+});
+
+
+test("global relationship settings support open, monogamous, and manual rules", () => {
+  const open = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  assert.match(open, /Свободные отношения/);
+  const monogamous = buildRelationshipSettingsContext({ relationship_mode: "monogamous" });
+  assert.match(monogamous, /сексуальной исключительности/);
+  const custom = buildRelationshipSettingsContext({
+    relationship_mode: "custom",
+    custom_rules: "Оба заранее сообщают друг другу о новых партнёрах.",
+  });
+  assert.match(custom, /Индивидуальные отношения/);
+  assert.match(custom, /Оба заранее сообщают друг другу/);
+  assert.match(custom, /во всех историях, телефонных разговорах/);
+});
+
+test("Sofia's girlfriend status is separate from the configurable relationship agreement", () => {
+  assert.match(getDefaultRelationshipContext("София"), /девушка Макса/);
+  assert.doesNotMatch(getDefaultRelationshipContext("София"), /Свободные отношения/);
+  assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
 
 test("every phone call has an explicit adult-mode context, independent of story mode", () => {
