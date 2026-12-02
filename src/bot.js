@@ -1360,7 +1360,7 @@ const maxRelationshipText = maxRelation
 Характер: ${character.personality || "не указан"}.
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
-${buildProfanityContext(character, story.adult_mode)}
+${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${character.relationship || "ещё не определены"}.
 Текущие показатели отношений с ${playerName}:
@@ -2835,7 +2835,7 @@ async function waitForStoryQueue(chatId) {
   }
 }
 
-async function finishStory(ctx, wizard, adultMode) {
+async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   const characters = await Promise.all(
     wizard.characterIds.map(getCharacter)
   );
@@ -2859,6 +2859,7 @@ async function finishStory(ctx, wizard, adultMode) {
   title: wizard.data.title,
   scene: wizard.data.scene,
   adult_mode: adultMode,
+  profanity_level: adultMode ? (profanityLevel || "moderate") : null,
   chat_id: String(ctx.chat.id),
 });
 
@@ -3599,19 +3600,41 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
 
 bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
   const wizard = wizards.get(ctx.chat.id);
-  
+
   if (!wizard || wizard.type !== "story") {
-    await ctx.answerCallbackQuery({
-      text: "Создание истории не найдено.",
-    });
+    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
     return;
   }
 
-  const adultMode = ctx.match[1] === "yes";
-
   await ctx.answerCallbackQuery();
 
-  await finishStory(ctx, wizard, adultMode);
+  if (ctx.match[1] === "no") {
+    await finishStory(ctx, wizard, false);
+    return;
+  }
+
+  const keyboard = new InlineKeyboard()
+    .text("Мягкий", "adult_level_mild")
+    .text("Умеренный", "adult_level_moderate")
+    .row()
+    .text("Выраженный", "adult_level_expressive")
+    .text("Жёсткий", "adult_level_strong");
+
+  await ctx.reply(
+    "Выбери уровень ненормативной лексики для всей истории. Персонажи сохранят индивидуальную манеру речи.",
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^adult_level_(mild|moderate|expressive|strong)$/, async (ctx) => {
+  const wizard = wizards.get(ctx.chat.id);
+  if (!wizard || wizard.type !== "story") {
+    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
+    return;
+  }
+
+  await ctx.answerCallbackQuery();
+  await finishStory(ctx, wizard, true, ctx.match[1]);
 });
 
 
