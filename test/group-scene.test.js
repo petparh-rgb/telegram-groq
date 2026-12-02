@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatGroupSceneReply, parseGroupSceneOutput } from "../src/group-scene.js";
+
+const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
+
+test("parses a shared scene and preserves active cast order", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "b2", text: "Анна отвечает Софии." },
+    { character_id: "a1", text: "София улыбается." },
+  ] }), characters);
+  assert.deepEqual(result.map((item) => item.character_id), ["a1", "b2"]);
+});
+
+test("rejects missing, duplicate and unknown character contributions", () => {
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters), /missing/);
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "Первое." }, { character_id: "a1", text: "Второе." }, { character_id: "b2", text: "Анна." },
+  ] }), characters), /Duplicate/);
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "София." }, { character_id: "x9", text: "Чужой." },
+  ] }), characters), /Unknown/);
+});
+
+test("rejects player dialogue labels and empty contributions", () => {
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "Макс: Я согласен." }, { character_id: "b2", text: "Анна." },
+  ] }), characters), /Player dialogue/);
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: " " }, { character_id: "b2", text: "Анна." },
+  ] }), characters), /Empty/);
+});
+
+test("formats contributions as one unified message", () => {
+  assert.equal(formatGroupSceneReply([
+    { character: characters[0], answer: "София." },
+    { character: characters[1], answer: "Анна." },
+  ]), "София:\nСофия.\n\nАнна:\nАнна.");
+});
