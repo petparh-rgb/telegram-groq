@@ -117,6 +117,11 @@ test("restores and accepts an incoming call after process restart", async () => 
   assert.equal(tables.calls[0].status, "active");
   assert.equal(tables.call_messages.length, 1);
   assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Алина/);
+  const controlMessage = ctx.replies.find((item) => item.options?.reply_markup?.inline_keyboard);
+  assert.ok(controlMessage, "accepted call should show persistent controls");
+  const callbacks = controlMessage.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+  assert.ok(callbacks.includes("phone_hangup"));
+  assert.ok(callbacks.includes("phone_invite_menu"));
 });
 
 test("restores and declines a ringing call after process restart", async () => {
@@ -156,6 +161,10 @@ test("restores an active call, handles a message, and hangs up", async () => {
     tables.call_messages.map((message) => message.speaker_type),
     ["user", "character"]
   );
+  const latestReply = ctx.replies.at(-1);
+  const callbacks = latestReply.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+  assert.ok(callbacks.includes("phone_hangup"));
+  assert.ok(callbacks.includes("phone_invite_menu"));
 
   await phone.hangup(ctx);
   assert.equal(tables.calls[0].status, "completed");
@@ -245,6 +254,13 @@ test("keeps a call active and returns a fallback when AI providers fail", async 
     message.content.includes("Связь немного прерывается")
   ));
   assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Звонок начат/);
+  const controlMessages = ctx.replies.filter((item) => item.options?.reply_markup?.inline_keyboard);
+  assert.ok(controlMessages.length >= 2, "outgoing call greeting and status should both expose controls");
+  for (const item of controlMessages) {
+    const callbacks = item.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+    assert.ok(callbacks.includes("phone_hangup"));
+    assert.ok(callbacks.includes("phone_invite_menu"));
+  }
 });
 
 

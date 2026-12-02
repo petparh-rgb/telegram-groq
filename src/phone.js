@@ -167,6 +167,13 @@ export function createPhoneSystem({
     };
   }
 
+  function activeCallKeyboard() {
+    return new InlineKeyboard()
+      .text("❌ Отмена звонка", "phone_hangup")
+      .row()
+      .text("👥 Пригласить в сюжет", "phone_invite_menu");
+  }
+
   async function sendPhoneMenu(ctx) {
  const story = await getActiveStory(ctx.chat.id);
 
@@ -273,13 +280,12 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, character, greeting);
 
-    await ctx.reply(character.name + ": " + greeting);
-  await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
-  reply_markup: new InlineKeyboard()
-    .text("🔴 Завершить звонок", "phone_hangup")
-    .row()
-    .text("👥 Пригласить в сюжет", "phone_invite_menu"),
-});
+    await ctx.reply(character.name + ": " + greeting, {
+      reply_markup: activeCallKeyboard(),
+    });
+    await ctx.reply("Звонок начат. Пиши сообщения как обычно.", {
+      reply_markup: activeCallKeyboard(),
+    });
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
@@ -406,12 +412,11 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, greeting);
 
-    await ctx.reply(call.character.name + ": " + greeting);
-        await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
-      reply_markup: new InlineKeyboard()
-        .text("🔴 Завершить звонок", "phone_hangup")
-        .row()
-        .text("👥 Пригласить в сюжет", "phone_invite_menu"),
+    await ctx.reply(call.character.name + ": " + greeting, {
+      reply_markup: activeCallKeyboard(),
+    });
+    await ctx.reply("Разговор начат. Пиши сообщения как обычно.", {
+      reply_markup: activeCallKeyboard(),
     });
   }
 
@@ -638,7 +643,9 @@ const characters = uniqueCharacters;
 
     await saveCallMessage(call.id, call.character, reply);
 
-    await ctx.reply(call.character.name + ": " + reply);
+    await ctx.reply(call.character.name + ": " + reply, {
+      reply_markup: activeCallKeyboard(),
+    });
 
     return true;
   }
