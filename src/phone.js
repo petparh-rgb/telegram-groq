@@ -75,7 +75,7 @@ export function createPhoneSystem({
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type,started_at",
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context",
       order: "started_at.desc",
       limit: "1",
     };
@@ -112,6 +112,7 @@ export function createPhoneSystem({
       startedAt: row.started_at,
       character,
       callType: row.call_type,
+      callContext: row.context || "",
       story: row.story_id && getStory
         ? await getStory(row.story_id, chatId)
         : await getActiveStory(chatId),
@@ -254,6 +255,7 @@ const characters = uniqueCharacters;
       receiver_id: null,
       chat_id: chatId,
       call_type: "incoming",
+      context: String(callContext || "").slice(0, 500),
       status: "ringing",
     });
 
@@ -275,6 +277,7 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "incoming",
+      callContext: String(callContext || "").slice(0, 500),
       story,
     });
 
@@ -328,7 +331,8 @@ const characters = uniqueCharacters;
     const greeting = await generateCharacterReplySafely(
       call.character,
       call.story,
-      []
+      [],
+      call.callContext || ""
     );
 
     await saveCallMessage(call.id, call.character, greeting);
