@@ -3191,15 +3191,12 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 }
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState) {
-  const sceneText = formatGroupSceneReply(contributions.map((item) => ({
-    character: story.characters.find((character) => String(character.id) === String(item.character_id)),
-    answer: item.text,
-  })));
   const referenceText = [
+    story.title || "",
     story.scene || "",
     sceneState || "",
     userText || "",
-    sceneText,
+    (story.characters || []).map((character) => character.name || "").join(" "),
   ].join("\n\n");
 
   for (const item of contributions) {
