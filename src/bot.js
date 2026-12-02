@@ -330,6 +330,9 @@ const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        const skipAiHorde = params.skipAiHorde === true;
+        params = { ...params };
+        delete params.skipAiHorde;
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages) };
         let aiHordeError = null;
         let groqError = null;
@@ -339,7 +342,7 @@ const groq = {
         let yandexError = null;
         let gigachatError = null;
         // Verification uses direct providers; reserve AI Horde for creative roleplay generation.
-        if (params.skipAiHorde) {
+        if (skipAiHorde) {
           console.log("AI Horde skipped for latency-sensitive verification");
         } else if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
           aiHordeError = new Error("AI Horde cooldown is active");
