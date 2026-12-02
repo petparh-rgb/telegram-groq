@@ -865,6 +865,8 @@ const phone = createPhoneSystem({
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
     ].filter(Boolean).join("\n\n");
   },
+  getRelationshipSettingsContext: async (chatId) =>
+    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
   onCallCompleted: async ({ chatId, call, transcript, status }) => {
     if (status !== "completed" || !call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
 
