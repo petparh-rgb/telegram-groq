@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { requestAiHorde } from "../src/ai-horde.js";
+import { AI_HORDE_CHAT_TIMEOUT_MS, AI_HORDE_MODEL_LIST_TIMEOUT_MS, requestAiHorde } from "../src/ai-horde.js";
 
 function jsonResponse(data, status = 200) {
   return {
@@ -88,4 +88,10 @@ test("AI Horde propagates provider HTTP errors for the normal fallback chain", a
     }),
     (error) => error.status === 503 && error.code === "QUEUE_UNAVAILABLE"
   );
+});
+
+
+test("AI Horde uses bounded default timeouts", () => {
+  assert.equal(AI_HORDE_MODEL_LIST_TIMEOUT_MS, 8_000);
+  assert.equal(AI_HORDE_CHAT_TIMEOUT_MS, 30_000);
 });
