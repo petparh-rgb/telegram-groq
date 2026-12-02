@@ -792,7 +792,7 @@ const phone = createPhoneSystem({
         const candidates = await db("stories", {
           id: `in.(${storyIds.join(",")})`,
           chat_id: `eq.${String(chatId)}`,
-          select: "id,title,scene",
+          select: "id,title,scene,adult_mode,profanity_level",
           order: "created_at.desc",
           limit: "1",
         });
@@ -810,7 +810,17 @@ const phone = createPhoneSystem({
       .map((item) => String(item.memory || "").trim())
       .filter(Boolean)
       .join("\n");
+    const adultMode = Boolean(memoryStory?.adult_mode);
+    const profanityLevel = memoryStory?.profanity_level || "moderate";
+    const phoneAdultContext = adultMode
+      ? [
+          "ТЕЛЕФОННЫЙ РАЗГОВОР ПРОДОЛЖАЕТ ОПЫТ ИСТОРИИ 18+. Не стерилизуй взрослую атмосферу и близость, если они уместны в разговоре. Сохраняй согласие, характер персонажа и непрерывность уже произошедших событий.",
+          buildProfanityContext({}, true, profanityLevel),
+          buildNarrationProfanityContext(true, profanityLevel),
+        ].filter(Boolean).join("\n")
+      : "";
     return [
+      phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ:\n" + memoryText : "",
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldContext : "",
     ].filter(Boolean).join("\n\n");
