@@ -58,7 +58,7 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс") {
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const actions = "(?:обнимает|обнял|обняла|целует|поцеловал|поцеловала|сказал|сказала|ответил|ответила|подошел|подошла|взял|взяла|прикоснулся|прикоснулась|улыбнулся|улыбнулась|почувствовал|почувствовала)";
-  return new RegExp("(?:\\b" + name + "\\b|как\\s+он)\\s+" + actions, "u").test(text);
+  return new RegExp("(?:^|[^а-я])" + name + "(?:$|[^а-я])\\s+" + actions, "u").test(text);
 }
 
 export function getStoryOutputViolation(answer, {
