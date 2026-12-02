@@ -235,7 +235,7 @@ export function createWorldLifeSystem({
       const nextState = {
         ...previousState,
         world_summary: simulation.world_summary || previousState.world_summary || "",
-        per_character: simulation.per_character,
+        per_character: { ...(previousState.per_character || {}), ...simulation.per_character },
         last_contact_at: previousState.last_contact_at || null,
       };
       await db("story_world_states", {
@@ -261,7 +261,7 @@ export function createWorldLifeSystem({
           update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
         }
         if (change.reason) {
-          update.history = [row.history, change.reason].filter(Boolean).join("\\n").slice(-2000);
+          update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
         }
         await db("character_relationships", {
           id: `eq.${row.id}`,
@@ -379,12 +379,12 @@ export function createWorldLifeSystem({
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
-          ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
+          ? "События, о которых ты лично знаешь:\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
             ).join("\\n")
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
-      ].filter(Boolean).join("\\n");
+      ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {
         storyId: String(storyId),
