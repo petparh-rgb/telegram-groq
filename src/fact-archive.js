@@ -48,7 +48,7 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
     const participantIds = new Set(
       (Array.isArray(raw.participant_ids) ? raw.participant_ids : [])
         .map(String)
-        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
+        .filter((id) => allowedCharacterIds.has(id))
     );
     const authorIds = new Set();
     for (const id of sourceMessageIds) {
@@ -64,7 +64,7 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
     const knownBy = new Set(
       (Array.isArray(raw.known_by) ? raw.known_by : [])
         .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
+        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
     );
     for (const id of authorIds) knownBy.add(id);
     if (!knownBy.size) continue;
