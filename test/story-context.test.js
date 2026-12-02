@@ -176,3 +176,18 @@ test("scene instruction context handles an unset premise without inventing one",
   assert.match(context, /Пользователь не задавал отдельную вводную сцену/);
   assert.match(context, /Отдельное указание на текущий ход не передано/);
 });
+
+
+test("provider context keeps separately supplied user settings ahead of oversized general prompts", async () => {
+  const { limitProviderMessages } = await import("../src/story-context.js");
+  const messages = [
+    { role: "system", content: "USER-SAVED-SETTINGS: relationship=custom; speech_style=direct; profanity=strong" },
+    { role: "system", content: "GENERAL-PROMPT " + "общие инструкции ".repeat(1200) },
+    { role: "user", content: "CURRENT-USER-TURN: сделай то, что я указал." },
+  ];
+  const limited = limitProviderMessages(messages, 5_000);
+  assert.equal(limited[0].content, messages[0].content);
+  assert.ok(limited.some((item) => item.content.includes("USER-SAVED-SETTINGS")));
+  assert.ok(limited.some((item) => item.content.includes("CURRENT-USER-TURN")));
+  assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 5_000);
+});
