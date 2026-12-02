@@ -155,3 +155,24 @@ test("provider context preserves the tail of an oversized latest instruction", a
   assert.equal(limited[limited.length - 1].role, "user");
   assert.ok(limited[limited.length - 1].content.endsWith("END-OF-TURN-INSTRUCTION"));
 });
+
+
+test("scene instruction context preserves the user's premise and current turn as binding", async () => {
+  const { buildSceneInstructionContext } = await import("../src/story-context.js");
+  const context = buildSceneInstructionContext({
+    scene: "София и Макс уже находятся в гостиничном номере. Артём остался внизу.",
+    latestUserMessage: "Я говорю Софии, что мы уезжаем прямо сейчас."
+  });
+  assert.match(context, /София и Макс уже находятся в гостиничном номере/);
+  assert.match(context, /Артём остался внизу/);
+  assert.match(context, /мы уезжаем прямо сейчас/);
+  assert.match(context, /Не переворачивай их смысл/);
+  assert.match(context, /считай его уже совершённым/);
+});
+
+test("scene instruction context handles an unset premise without inventing one", async () => {
+  const { buildSceneInstructionContext } = await import("../src/story-context.js");
+  const context = buildSceneInstructionContext({});
+  assert.match(context, /Пользователь не задавал отдельную вводную сцену/);
+  assert.match(context, /Отдельное указание на текущий ход не передано/);
+});
