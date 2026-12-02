@@ -1,5 +1,8 @@
 const AI_HORDE_BASE_URL = "https://oai.aihorde.net/v1";
 
+export const AI_HORDE_MODEL_LIST_TIMEOUT_MS = 8_000;
+export const AI_HORDE_CHAT_TIMEOUT_MS = 30_000;
+
 export const DEFAULT_AI_HORDE_MODELS = Object.freeze([
   "koboldcpp/G4-MeroMero-26B-A4B-it-uncensored-heretic",
   "koboldcpp/L3-8B-Stheno-v3.2",
@@ -49,7 +52,7 @@ async function getAvailableModels({ apiKey, candidates, fetchImpl, cacheMs }) {
 
   const response = await fetchImpl(`${AI_HORDE_BASE_URL}/models`, {
     method: "GET",
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(AI_HORDE_MODEL_LIST_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "X-Title": "Memory Atlas Telegram Bot",
@@ -78,7 +81,7 @@ export async function requestAiHorde(params, options = {}) {
     models = DEFAULT_AI_HORDE_MODELS,
     fetchImpl = globalThis.fetch,
     cacheMs = 5 * 60_000,
-    timeoutMs = 75_000,
+    timeoutMs = AI_HORDE_CHAT_TIMEOUT_MS,
   } = options;
 
   if (typeof fetchImpl !== "function") {
