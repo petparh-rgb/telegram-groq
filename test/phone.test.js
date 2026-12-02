@@ -307,7 +307,7 @@ test("serializes concurrent phone messages so transcript order stays user/charac
       ["character", "Привет, я тебя слышу."],
     ]
   );
-  assert.equal(editedReplyMarkup.length, 1, "the previous reply keyboard should be removed");
+  assert.equal(editedReplyMarkup.length, 2, "each earlier reply keyboard should be removed before the next reply");
   const characterReplies = ctx.replies.filter((item) => item.options?.reply_markup?.inline_keyboard);
   assert.equal(characterReplies.length, 2);
   assert.ok(characterReplies.at(-1).options.reply_markup.inline_keyboard.length);
