@@ -774,12 +774,15 @@ const characters = uniqueCharacters;
 
     if (!call) return false;
 
-    const rows = await db("call_messages", {
+    // PostgREST applies limit before returning rows. Fetch newest messages
+    // first, then reverse them so the model sees the latest dialogue in order.
+    const recentRows = await db("call_messages", {
       call_id: "eq." + call.id,
       select: "speaker_type,content,created_at",
-      order: "created_at.asc",
-      limit: "30",
+      order: "created_at.desc",
+      limit: "60",
     });
+    const rows = recentRows.reverse();
 
     await db("call_messages", {}, "POST", {
       call_id: call.id,
