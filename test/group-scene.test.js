@@ -4,12 +4,12 @@ import { formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOut
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
-test("parses a shared scene and preserves active cast order", () => {
+test("parses a shared scene and preserves generated chronology", () => {
   const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
-    { character_id: "b2", text: "Анна отвечает Софии." },
-    { character_id: "a1", text: "София улыбается." },
+    { character_id: "b2", text: "Анна начинает разговор." },
+    { character_id: "a1", text: "София отвечает Анне." },
   ] }), characters);
-  assert.deepEqual(result.map((item) => item.character_id), ["a1", "b2"]);
+  assert.deepEqual(result.map((item) => item.character_id), ["b2", "a1"]);
 });
 
 test("rejects missing, duplicate and unknown character contributions", () => {
