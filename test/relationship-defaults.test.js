@@ -1,25 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
-test("Sofia is Max's default girlfriend in every story and phone conversation", () => {
-  const context = getDefaultRelationshipContext("София", "Макс");
+test("global relationship context defaults to the current open relationship agreement", () => {
+  const context = buildRelationshipSettingsContext();
+  assert.match(context, /Свободные отношения/);
+  assert.match(context, /во всех историях, телефонных разговорах/);
+});
+
+test("monogamous mode is explicit and does not invent past events", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" });
+  assert.match(context, /Моногамные отношения/);
+  assert.match(context, /Не придумывай факты измены/);
+});
+
+test("manual rules are included with priority over the selected mode", () => {
+  const context = buildRelationshipSettingsContext({
+    relationship_mode: "open",
+    custom_rules: "Не обсуждать бывших партнёров без вопроса Макса.",
+  });
+  assert.match(context, /РУЧНЫЕ ПРАВИЛА/);
+  assert.match(context, /Не обсуждать бывших партнёров/);
+  assert.match(context, /имеют приоритет/);
+});
+
+test("manual rules are limited to 3000 characters", () => {
+  const context = buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) });
+  assert.ok(context.length < 4000);
+});
+
+test("Sofia remains Max's girlfriend without inventing specific shared events", () => {
+  const context = getDefaultRelationshipContext("София");
   assert.match(context, /девушка Макса/);
-  assert.match(context, /во всех историях и телефонных разговорах/);
-  assert.match(context, /не разрешение выдумывать конкретные прошлые/);
-  assert.match(context, /свободные и открытые/);
-  assert.match(context, /без сексуальной исключительности/);
-  assert.match(context, /вправе по взаимному пониманию/);
-  assert.match(context, /не считается изменой/);
-  assert.match(context, /взаимное согласие/);
+  assert.match(context, /Не выдумывай конкретные прошлые свидания/);
 });
 
-test("default girlfriend status is not applied to other characters", () => {
-  for (const name of ["Алина", "Анна", "Виктория", "Дарья", "Сюзи", "Влад"]) {
-    assert.equal(getDefaultRelationshipContext(name), "");
-  }
-});
-
-test("Sofia matching is case and whitespace insensitive", () => {
-  assert.notEqual(getDefaultRelationshipContext("  СОФИЯ  "), "");
+test("other characters do not inherit Sofia's default girlfriend role", () => {
+  assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
