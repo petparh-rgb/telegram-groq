@@ -61,6 +61,11 @@ function makeHarness({
   const bot = {
     api: {
       sendMessage: async (...args) => sentMessages.push(args),
+      editMessageReplyMarkup: async (...args) => editedReplyMarkup.push({
+        chatId: args[0],
+        messageId: args[1],
+        options: args[2],
+      }),
     },
   };
   const groq = {
@@ -281,6 +286,7 @@ test("serializes concurrent phone messages so transcript order stays user/charac
     call_type: "outgoing",
     status: "active",
     started_at: new Date().toISOString(),
+    controls_message_id: 99,
   };
   const { phone, tables, ctx, editedReplyMarkup } = makeHarness({
     calls: [call],
