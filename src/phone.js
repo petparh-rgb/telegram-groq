@@ -18,6 +18,7 @@ export function choosePhoneReplyAfterVerification(draft, verified, characterName
   const cleaned = stripPhoneSpeakerLabels(verified, characterName);
   if (
     !cleaned
+    || /^НЕ УВЕРЕНА[.!]?$/iu.test(cleaned)
     || containsForbiddenFamilyRole(cleaned)
     || containsForbiddenPhoneFormat(cleaned)
   ) {
@@ -534,7 +535,6 @@ const characters = uniqueCharacters;
   }
 
   async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "") {
-    const safeFallback = "Не хочу придумывать то, чего не было. Напомни, пожалуйста, как всё происходило?";
     try {
       const storyRows = story?.id
         ? await db("messages", {
@@ -579,11 +579,12 @@ const characters = uniqueCharacters;
         messages: [
           { role: "system", content: [
             "Ты — строгий проверяющий факты телефонной реплики персонажа " + character.name + ".",
-            "Не улучшай стиль. Удали каждое утверждение о прошлом, которое не подтверждено прямыми журналами сообщений.",
+            "Проверяй только конкретные утверждения о прошлых событиях: встречах, действиях, обещаниях и точных деталях истории. Не проверяй и не блокируй ответ на текущий вопрос пользователя, настоящее состояние отношений, текущие чувства, желания, мнение или намерение персонажа.",
+            "Если черновик отвечает на текущую реплику Макса и не содержит неподтверждённого утверждения о конкретном прошлом событии, верни черновик без изменений. В частности, не требуй доказательств из журнала для ответа на вопрос «мы пара?»: статус отношений задаётся системным контекстом персонажа.",
             "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка, предыдущих телефонных разговоров и прямых сообщениях из архива историй, если они доступны этому персонажу.",
             "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов из архива, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
-            "Если прямого подтверждения нет или его нельзя уверенно найти, удали утверждение либо верни ровно НЕ УВЕРЕНА.",
+            "Если отдельное утверждение о прошлом не подтверждено, удали только это утверждение и сохрани остальную реплику, включая прямой ответ на текущий вопрос. Не возвращай НЕ УВЕРЕНА вместо всей реплики. Никогда не заменяй весь ответ нейтральной фразой из-за отсутствия записи о прошлом.",
             "Не добавляй фактов. Сохрани естественный разговорный стиль и настоящее время. Верни только исправленную реплику."
           ].join("\n") },
           { role: "user", content: "ПРЯМЫЕ ЖУРНАЛЫ (единственные источники фактов):\n" + (primarySources || "Прямых журналов нет.") + "\n\nЧЕРНОВИК:\n" + String(draft || "") }
@@ -593,8 +594,8 @@ const characters = uniqueCharacters;
       });
       const checked = result.choices[0]?.message?.content?.trim();
       if (!checked || checked === "НЕ УВЕРЕНА" || checked.length <= 8 || checked.length > Math.max(1800, String(draft || "").length * 2)) {
-        console.warn("Phone recall verification blocked an uncertain reply");
-        return safeFallback;
+        console.warn("Phone recall verification returned no usable correction; preserving the generated reply");
+        return String(draft || "").trim();
       }
       console.log("Phone recall verification completed", {
         characterName: String(character.name || "").slice(0, 80),
@@ -604,12 +605,12 @@ const characters = uniqueCharacters;
       });
       return checked;
     } catch (error) {
-      console.warn("Phone recall verification failed; using safe fallback", {
+      console.warn("Phone recall verification failed; preserving generated reply", {
         name: error?.name || "Error",
         status: Number.isInteger(error?.status) ? error.status : undefined,
         code: typeof error?.code === "string" ? error.code : undefined,
       });
-      return safeFallback;
+      return String(draft || "").trim();
     }
   }
 
@@ -622,7 +623,7 @@ const characters = uniqueCharacters;
       }
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply)) {
         console.warn("Phone reply still violated phone dialogue rules; using safe fallback");
-        return "Макс, я немного сбилась с мысли. Давай продолжим — о чём ты хотел меня спросить?";
+        return "Подожди секунду, я хочу нормально сформулировать мысль.";
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
