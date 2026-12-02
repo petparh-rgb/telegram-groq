@@ -1,9 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildProfanityContext, profanityDictionary } from "../src/profanity.js";
+import {
+  buildNarrationProfanityContext,
+  buildProfanityContext,
+  profanityDictionary,
+} from "../src/profanity.js";
 
 test("profanity guidance is absent outside adult mode", () => {
   assert.equal(buildProfanityContext({ speech_style: "грубая речь" }, false, "strong"), "");
+  assert.equal(buildNarrationProfanityContext(false, "strong"), "");
 });
 
 test("mild level supplies only mild vocabulary", () => {
@@ -35,6 +40,23 @@ test("strong level includes strong and emotional phrases", () => {
 
 test("unknown level safely falls back to moderate", () => {
   const prompt = buildProfanityContext({}, true, "unknown");
+  assert.match(prompt, /уровень ненормативной лексики: умеренный/);
+});
+
+test("narration uses the selected level independently of character voice", () => {
+  const mild = buildNarrationProfanityContext(true, "mild");
+  const strong = buildNarrationProfanityContext(true, "strong");
+  assert.match(mild, /уровень ненормативной лексики: мягкий/);
+  assert.match(mild, /блин/);
+  assert.doesNotMatch(mild, /пиздец/);
+  assert.match(strong, /уровень ненормативной лексики: жёсткий/);
+  assert.match(strong, /пиздец/);
+  assert.match(strong, /без исключений/);
+  assert.match(strong, /НЕ зависит от характера/);
+});
+
+test("unknown narration level safely falls back to moderate", () => {
+  const prompt = buildNarrationProfanityContext(true, "unknown");
   assert.match(prompt, /уровень ненормативной лексики: умеренный/);
 });
 

@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { selectStoryResponders } from "./story-turn.js";
-import { buildProfanityContext } from "./profanity.js";
+import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -1361,6 +1361,7 @@ const maxRelationshipText = maxRelation
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
+${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${character.relationship || "ещё не определены"}.
 Текущие показатели отношений с ${playerName}:
