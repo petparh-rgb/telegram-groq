@@ -854,27 +854,19 @@ const phone = createPhoneSystem({
     if (status !== "completed" || !call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
 
     const marker = `phone_call_id:${String(call.id)}`;
-    const existing = await db("character_long_term_memories", {
-      character_id: `eq.${String(call.character.id)}`,
-      select: "memory",
-      order: "created_at.desc",
-      limit: "100",
-    });
-    if (existing.some((item) => String(item.memory || "").includes(marker))) return;
-
     const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
     if (!privateTranscript) return;
 
-    // Persist the exact dialogue as this character's own memory across stories.
-    await db("character_long_term_memories", {}, "POST", {
-      character_id: String(call.character.id),
-      memory: `${marker} Личный телефонный разговор с Максом. Это знание только ${call.character.name || "персонажа"}.\n${privateTranscript.slice(0, 6500)}`,
-      importance: 4,
-    });
-
-    // In the active story timeline, make the call discoverable to the world simulator
-    // but visible only to the character who participated in it.
+    // Keep the original transcript in call_messages as the canonical source.
+    // The story event is only a private pointer/context for the world simulator.
     if (call.story?.id) {
+      const existingEvents = await db("story_world_events", {
+        story_id: `eq.${String(call.story.id)}`,
+        description: `like.*${marker}*`,
+        select: "id",
+        limit: "1",
+      });
+      if (existingEvents.length) return;
       const event = formatPhoneCallStoryEvent({
         characterName: call.character.name || "персонаж",
         callType: call.callType || "outgoing",
@@ -885,7 +877,7 @@ const phone = createPhoneSystem({
         story_id: String(call.story.id),
         chat_id: String(chatId),
         occurred_at: call.startedAt || new Date().toISOString(),
-        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 6500)}`,
+        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 2500)}`,
         participant_ids: [String(call.character.id)],
         known_by: [String(call.character.id)],
         importance: 4,
@@ -1369,14 +1361,17 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
-async function getPrivatePhoneContext(storyId, characterId) {
-  const calls = await db("calls", {
-    story_id: `eq.${storyId}`,
+async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
+  const callFilters = {
+    ...(chatId !== null && chatId !== undefined
+      ? { chat_id: `eq.${String(chatId)}` }
+      : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
     select: "id,caller_id,receiver_id,call_type,started_at",
     order: "started_at.desc",
-    limit: "10",
-  });
+    limit: "30",
+  };
+  const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
     String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
   ).slice(0, 5);
@@ -1430,12 +1425,12 @@ async function verifyCharacterRecall(character, answer, sources) {
     return safeFallback;
   }
 }
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations] = await Promise.all([
   getMessages(story.id, 30),
   getMemories(story.id, character.id),
   getLongTermMemories(character.id),
-  getPrivatePhoneContext(story.id, character.id),
+  getPrivatePhoneContext(story.id, character.id, chatId),
   worldLife.getCharacterContext(story.id, character.id),
   db("character_relationships", {
     character_id: `eq.${character.id}`,
@@ -2680,7 +2675,8 @@ async function processStoryMessage(ctx, story, text) {
           playerName,
           ctx.from.id,
           sceneState,
-          attempt > 0
+          attempt > 0,
+          ctx.chat.id
         );
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") {
