@@ -170,7 +170,7 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   const unsupportedPlayerRelationship = new RegExp(
     "(?:(?:роль|статус|отношения|чувства|любовь|любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена)[^.!?]{0,70}" + name
     + "|" + name + "[^.!?]{0,70}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена|бывш(?:ий|ая)|влюблен|влюблена)"
-    + "|(?:его|ему|ним|него)\\s+(?:роль|статус)[^.!?]{0,55}(?:любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена))",
+    + ")",
     "u"
   ).test(text);
   const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
