@@ -733,6 +733,34 @@ const ALLOWED_USERS = new Set([
 ]);
 
 bot.use(async (ctx, next) => {
+  if (ctx.callbackQuery) {
+    // Telegram requires callback queries to be acknowledged promptly. Some
+    // handlers intentionally wait for queued work or remote AI providers.
+    // Acknowledge once here, before any handler can perform slow operations.
+    const answerCallbackQuery = ctx.answerCallbackQuery.bind(ctx);
+    let acknowledged = false;
+    ctx.answerCallbackQuery = async (...args) => {
+      if (acknowledged) return true;
+      acknowledged = true;
+      try {
+        return await answerCallbackQuery(...args);
+      } catch (error) {
+        const message = String(error?.message || "");
+        if (/query is too old|response timeout expired|query ID is invalid|query is already answered/i.test(message)) {
+          console.warn("Telegram callback acknowledgement expired", {
+            callbackData: String(ctx.callbackQuery?.data || "").slice(0, 100),
+          });
+          return false;
+        }
+        throw error;
+      }
+    };
+    await ctx.answerCallbackQuery();
+  }
+  await next();
+});
+
+bot.use(async (ctx, next) => {
   const updateType = ctx.message?.photo ? "message:photo"
     : ctx.message?.document?.mime_type?.startsWith("image/") ? "message:image_document"
     : ctx.message?.text ? "message:text"
