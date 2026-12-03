@@ -123,7 +123,6 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "Биография: " + (character?.backstory || "не указана"),
       "Профессия: " + (character?.profession || "не указана"),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
-      "Правила лексики и индивидуальной манеры речи:\\n" + (profanityContext || "Соблюдай стиль речи из профиля; не добавляй искусственную цензуру."),
       "Отношения с Максом: " + (character?.relationship || "не определены"),
       "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
       "Тайны (строго личные сведения): " + (character?.secrets || "не указаны"),
@@ -133,6 +132,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "Факты из долгосрочного архива, известные этому персонажу (подсказки, не первоисточник):\n" + (archivedFacts || "Нет подходящих архивных фактов."),
       "Направленные отношения с другими персонажами (первый блок — твоё отношение, второй — их отношение к тебе):\n" + (relationships.join("\n") || "Нет отдельных записей."),
       "Частные телефонные разговоры (известны только участникам разговора):\n" + (privatePhoneContext || "Нет завершённых частных разговоров."),
+      "Правила лексики и индивидуальной манеры речи:\\n" + (profanityContext || "Соблюдай стиль речи из профиля; не добавляй искусственную цензуру."),
     ].join("\n");
     const bodyBudget = Math.max(0, blockBudget - header.length - footer.length - 2);
     return header + "\n" + clip(body, bodyBudget) + "\n" + footer;
