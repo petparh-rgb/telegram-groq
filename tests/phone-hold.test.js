@@ -1,21 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneHoldManager } from "../src/phone-hold.js";
+import { createPhoneHoldManager, isPhoneCallExpired } from "../src/phone-hold.js";
 
 function makeDb(seed = []) {
   const calls = seed.map((row) => ({ ...row }));
   const db = async (table, params = {}, method = "GET", body = null) => {
     assert.equal(table, "calls");
     let rows = calls.filter((row) => Object.entries(params).every(([key, value]) => {
-      if (key === "select" || key === "order" || key === "limit") return true;
-      if (key === "id" || key === "chat_id" || key === "status") {
+      if (["select", "order", "limit"].includes(key)) return true;
+      if (["id", "chat_id", "status"].includes(key)) {
         return String(row[key]) === String(value).replace(/^eq\./, "");
       }
       return true;
     }));
-    if (method === "PATCH") {
-      rows.forEach((row) => Object.assign(row, body));
-    }
+    if (method === "PATCH") rows.forEach((row) => Object.assign(row, body));
     if (params.limit) rows = rows.slice(0, Number(params.limit));
     return rows.map((row) => ({ ...row }));
   };
@@ -34,7 +32,7 @@ const baseCall = {
   context: "initial context",
 };
 
-test("hold preserves the original call row and returns it as held", async () => {
+test("hold preserves the same call, story, participants and transcript reference", async () => {
   const { db, calls } = makeDb([baseCall]);
   const manager = createPhoneHoldManager({ db });
   const result = await manager.holdCall({ chatId: "chat-1", callId: "call-1" });
@@ -45,10 +43,11 @@ test("hold preserves the original call row and returns it as held", async () => 
   assert.equal(calls[0].story_id, "story-1");
   assert.equal(calls[0].started_at, baseCall.started_at);
   assert.equal(calls[0].context, "initial context");
+  assert.ok(calls[0].held_at);
 });
 
-test("resume reactivates the exact held call", async () => {
-  const { db, calls } = makeDb([{ ...baseCall, status: "held" }]);
+test("resume reactivates the exact held call and records a resume timestamp", async () => {
+  const { db, calls } = makeDb([{ ...baseCall, status: "held", held_at: "2026-12-02T10:00:00.000Z" }]);
   const manager = createPhoneHoldManager({ db });
   const result = await manager.resumeCall({ chatId: "chat-1", callId: "call-1" });
 
@@ -56,6 +55,7 @@ test("resume reactivates the exact held call", async () => {
   assert.equal(result.call.id, "call-1");
   assert.equal(calls[0].status, "active");
   assert.equal(calls[0].started_at, baseCall.started_at);
+  assert.ok(calls[0].last_resumed_at);
 });
 
 test("resume refuses to replace another active call", async () => {
@@ -70,6 +70,18 @@ test("resume refuses to replace another active call", async () => {
   assert.equal(calls.find((row) => row.id === "held-call").status, "held");
 });
 
+test("resume waits until an incoming call is answered or declined", async () => {
+  const { db, calls } = makeDb([
+    { ...baseCall, id: "ringing-call", status: "ringing" },
+    { ...baseCall, id: "held-call", status: "held" },
+  ]);
+  const manager = createPhoneHoldManager({ db });
+  const result = await manager.resumeCall({ chatId: "chat-1", callId: "held-call" });
+
+  assert.deepEqual(result, { ok: false, reason: "incoming_call_is_ringing" });
+  assert.equal(calls.find((row) => row.id === "held-call").status, "held");
+});
+
 test("held calls are listed only for their own chat", async () => {
   const { db } = makeDb([
     { ...baseCall, status: "held" },
@@ -79,6 +91,24 @@ test("held calls are listed only for their own chat", async () => {
   const rows = await manager.listHeldCalls("chat-1");
 
   assert.deepEqual(rows.map((row) => row.id), ["call-1"]);
+});
+
+test("held calls do not expire while active calls expire from last resume time", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  assert.equal(isPhoneCallExpired({ started_at: "2026-11-01T00:00:00.000Z" }, "held", now), false);
+  assert.equal(isPhoneCallExpired({
+    started_at: "2026-11-01T00:00:00.000Z",
+    last_resumed_at: "2026-12-04T11:00:00.000Z",
+  }, "active", now), false);
+  assert.equal(isPhoneCallExpired({
+    started_at: "2026-11-01T00:00:00.000Z",
+    last_resumed_at: "2026-12-03T11:00:00.000Z",
+  }, "active", now), true);
+});
+
+test("held calls are not confused with ringing timeout", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  assert.equal(isPhoneCallExpired({ started_at: "2026-12-04T11:00:00.000Z" }, "ringing", now), true);
 });
 
 test("hold and resume reject missing identifiers without touching storage", async () => {
