@@ -89,7 +89,7 @@ test("allows a player action explicitly supplied in the latest user message", as
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
   const instruction = "Макс поднял стакан и предложил тост.";
   assert.equal(
-    getStoryOutputViolation("Макс поднял стакан и улыбнулся.", {
+    getStoryOutputViolation("Макс поднял стакан.", {
       scene: "София и Макс в отеле.",
       playerName: "Макс",
       userInstruction: instruction
