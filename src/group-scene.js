@@ -8,6 +8,13 @@ export function normalizeStoryGenerationMode(value) {
   return value === "group" ? "group" : "individual";
 }
 
+export function formatGroupSceneAllowedCharacterRoster(characters = []) {
+  return JSON.stringify(characters.map((character) => ({
+    character_id: String(character.id),
+    name: String(character.name || "Персонаж"),
+  })));
+}
+
 export function parseGroupSceneOutput(raw, characters = []) {
   const fence = String.fromCharCode(96).repeat(3);
   const text = String(raw || "").trim().split(fence).join("").replace(/^json\s*/i, "").trim();
