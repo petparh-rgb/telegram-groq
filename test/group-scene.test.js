@@ -88,3 +88,17 @@ test("formats each character's private context inside explicit ID-scoped boundar
   assert.match(formatted, /Секрет Анны/);
   assert.match(formatted, /только персонажу с этим ID/);
 });
+
+
+test("bounds multi-character private context while preserving every block boundary", () => {
+  const contexts = Array.from({ length: 4 }, (_, index) => ({
+    character: { id: "id-" + index, name: "Персонаж " + index, personality: "Х".repeat(900) },
+    memories: ["Память ".repeat(100)],
+  }));
+  const formatted = formatGroupSceneCharacterContexts(contexts, 1200);
+  assert.ok(formatted.length <= 1206, "context should remain within the shared character budget");
+  for (let index = 0; index < contexts.length; index += 1) {
+    assert.ok(formatted.includes("НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Персонаж " + index));
+    assert.ok(formatted.includes("КОНЕЦ ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Персонаж " + index));
+  }
+});
