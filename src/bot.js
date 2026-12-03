@@ -20,7 +20,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
-import { createProviderDiagnostic, formatProviderDiagnostics } from "./provider-diagnostics.js";
+import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -164,7 +164,7 @@ const GIGACHAT_AUTH_KEY = process.env.GIGACHAT_AUTH_KEY;
 const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
-const AI_HORDE_CHAT_ENABLED = process.env.AI_HORDE_CHAT_ENABLED !== "false";
+const AI_HORDE_CHAT_ENABLED = String(process.env.AI_HORDE_CHAT_ENABLED || "").toLowerCase() === "true";
 const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
@@ -209,7 +209,7 @@ async function requestYandex(params) {
   }
   if (typeof data.choices?.[0]?.message?.content !== "string"
       || !data.choices[0].message.content.trim()) {
-    throw new Error("Yandex AI Studio returned an empty response");
+    const error = new Error("Yandex AI Studio returned an empty response"); error.code = "YANDEX_EMPTY_RESPONSE"; throw error;
   }
   return data;
 }
@@ -296,7 +296,7 @@ async function requestGigaChat(params) {
   });
   if (typeof data.choices?.[0]?.message?.content !== "string"
       || !data.choices[0].message.content.trim()) {
-    throw new Error("GigaChat returned an empty response");
+    const error = new Error("GigaChat returned an empty response"); error.code = "GIGACHAT_EMPTY_RESPONSE"; throw error;
   }
   return data;
 }
@@ -378,11 +378,13 @@ const groq = {
             error.providerDurationMs = Date.now() - providerStartedAt;
             groqError = error;
             if (Number(error?.status) === 429 || Number(error?.status) === 413) {
-              const headers = error?.headers || error?.response?.headers;
-              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(headers);
+              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(error?.headers || error?.response?.headers);
               groqCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
-              console.warn("Groq rate limit reached; temporarily bypassing Groq");
+              console.warn("Groq rate limit or request-size cooldown; temporarily bypassing Groq");
+            } else if (isTransientProviderFailure(error)) {
+              groqCooldownUntil = Date.now() + 60_000;
+              error.retryAfterMs = 60_000;
             }
             logSafeError("Groq failed", error);
           }
@@ -537,7 +539,7 @@ const groq = {
             }
 
             if (!content || !content.trim()) {
-              throw new Error("SenseNova returned an empty response");
+              const emptyError = new Error("SenseNova returned an empty response"); emptyError.code = "SENSENOVA_EMPTY_RESPONSE"; throw emptyError;
             }
 
             if (choice?.finish_reason === "content_filter") {
@@ -555,7 +557,7 @@ const groq = {
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
               error.retryAfterMs = sensenovaCooldownUntil - Date.now();
-            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+            } else if (isTransientProviderFailure(error)) {
               sensenovaCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -592,15 +594,15 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               yandexCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
-            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-              yandexCooldownUntil = Date.now() + 60_000;
-              error.retryAfterMs = 60_000;
+            } else if (isTransientProviderFailure(error)) {
+              yandexCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
             }
             logSafeError("Yandex AI Studio failed", error);
           }
         }
 
-        // Fourth provider: Z.AI (short timeout and temporary cooldown after overload)
+        // Fourth provider: Z.AI (bounded timeout and cooldown after transient failures)
         if (ZAI_API_KEY && Date.now() < zaiCooldownUntil) {
           zaiError = new Error("Z.AI overload cooldown is active");
           zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
@@ -614,7 +616,7 @@ const groq = {
               "https://api.z.ai/api/paas/v4/chat/completions",
               {
                 method: "POST",
-                signal: AbortSignal.timeout(12_000),
+                signal: AbortSignal.timeout(30_000),
                 headers: {
                   Authorization: `Bearer ${ZAI_API_KEY}`,
                   "Content-Type": "application/json",
@@ -645,8 +647,8 @@ const groq = {
 
             const content = data.choices?.[0]?.message?.content;
 
-            if (!content) {
-              throw new Error("Z.AI returned an empty response");
+            if (typeof content !== "string" || !content.trim()) {
+              const emptyError = new Error("Z.AI returned an empty response"); emptyError.code = "ZAI_EMPTY_RESPONSE"; throw emptyError;
             }
 
             console.log("Z.AI response received");
@@ -655,14 +657,17 @@ const groq = {
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
             zaiError = error;
-            if (Number(error?.status) === 429 || error?.name === "TimeoutError" || error?.name === "AbortError") {
-              zaiCooldownUntil = Date.now() + 120_000;
-              error.retryAfterMs = 120_000;
+            if (Number(error?.status) === 429) {
+              zaiCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
+              error.retryAfterMs = zaiCooldownUntil - Date.now();
+            } else if (isTransientProviderFailure(error)) {
+              zaiCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
             }
             logSafeError("Z.AI failed", error);
           }
         }
-        // Fifth provider: Cloudflare (short timeout and cooldown after quota errors)
+        // Fifth provider: Cloudflare (bounded timeout and cooldown after quota/transient failures)
         if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN && Date.now() < cloudflareCooldownUntil) {
           cloudflareError = new Error("Cloudflare quota cooldown is active");
           cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
@@ -676,7 +681,7 @@ const groq = {
               `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
               {
                 method: "POST",
-                signal: AbortSignal.timeout(12_000),
+                signal: AbortSignal.timeout(30_000),
                 headers: {
                   Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
                   "Content-Type": "application/json",
@@ -706,17 +711,21 @@ const groq = {
 
             console.log("Cloudflare AI response received");
 
+            const choice = data.result?.choices?.[0];
+            const content = choice?.message?.content || data.result?.response || "";
+            if (typeof content !== "string" || !content.trim()) {
+              const emptyError = new Error("Cloudflare AI returned an empty response");
+              emptyError.code = "CLOUDFLARE_EMPTY_RESPONSE";
+              throw emptyError;
+            }
             return {
-              choices: [
-                {
-                  message: {
-                    content:
-                      data.result?.choices?.[0]?.message?.content ||
-                      data.result?.response ||
-                      "",
-                  },
-                },
-              ],
+              id: data.result?.id,
+              model: data.result?.model || CLOUDFLARE_MODEL,
+              choices: [{
+                message: { role: "assistant", content },
+                finish_reason: choice?.finish_reason,
+              }],
+              ...(data.result?.usage ? { usage: data.result.usage } : {}),
             };
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
@@ -726,6 +735,9 @@ const groq = {
               const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
               cloudflareCooldownUntil = Date.now() + (quotaExhausted ? 6 * 60 * 60_000 : 120_000);
               error.retryAfterMs = cloudflareCooldownUntil - Date.now();
+            } else if (isTransientProviderFailure(error)) {
+              cloudflareCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
             }
             logSafeError("Cloudflare failed", error);
           }
@@ -754,6 +766,9 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               gigachatCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
+            } else if (isTransientProviderFailure(error)) {
+              gigachatCooldownUntil = Date.now() + 90_000;
+              error.retryAfterMs = 90_000;
             }
             logSafeError("GigaChat failed", error);
           }
@@ -761,7 +776,7 @@ const groq = {
 
         const providerDiagnostics = [
           createProviderDiagnostic("groq", groqError),
-          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde }),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, disabled: !AI_HORDE_CHAT_ENABLED }),
           createProviderDiagnostic("sensenova", sensenovaError),
           createProviderDiagnostic("yandex", yandexError),
           createProviderDiagnostic("zai", zaiError),
@@ -3727,7 +3742,7 @@ async function processStoryMessage(ctx, story, text) {
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           parseDetails +
           verificationDetails +
-          " Раздельная генерация не запускалась: режим истории сохранён. Повтори сообщение, когда AI-провайдеры будут доступны."
+          (failureStage === "provider" ? " Раздельная генерация не запускалась: режим истории сохранён. Причины указаны в диагностике; cooldown и timeout обычно временные, а authentication, invalid_request или provider_error требуют проверки настройки или ответа сервиса." : " Раздельная генерация не запускалась: режим истории сохранён. После устранения причины можно повторить сообщение.")
         );
       }
     }
@@ -5430,7 +5445,7 @@ bot.on("message", async (ctx, next) => {
     stage = "download_from_telegram";
     const download = await fetch(
       `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`,
-      { signal: AbortSignal.timeout(30_000) }
+      { signal: AbortSignal.timeout(12_000) }
     );
     if (!download.ok) throw new Error("Telegram image download failed");
     const bytes = new Uint8Array(await download.arrayBuffer());
@@ -5447,7 +5462,7 @@ bot.on("message", async (ctx, next) => {
       `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
       {
         method: "POST",
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(12_000),
         headers: {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,

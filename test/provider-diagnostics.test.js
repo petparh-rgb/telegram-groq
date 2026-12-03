@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyProviderError,
+  isTransientProviderFailure,
   createProviderDiagnostic,
   formatProviderDiagnostics,
 } from "../src/provider-diagnostics.js";
@@ -11,6 +12,7 @@ test("classifies common provider HTTP failures", () => {
   assert.equal(classifyProviderError({ status: 429 }), "rate_limited");
   assert.equal(classifyProviderError({ status: 413 }), "request_too_large");
   assert.equal(classifyProviderError({ status: 503 }), "upstream_error");
+  assert.equal(classifyProviderError({ code: "YANDEX_EMPTY_RESPONSE" }), "upstream_error");
 });
 
 test("classifies timeout, network, and cooldown failures", () => {
@@ -39,11 +41,23 @@ test("diagnostics include only safe metadata and timing", () => {
   assert.equal(JSON.stringify(diagnostic).includes("secret prompt"), false);
 });
 
-test("reports unconfigured providers and omits intentionally skipped providers", () => {
+test("reports unconfigured, disabled, and intentionally skipped providers", () => {
   const diagnostics = [
     createProviderDiagnostic("groq", null),
     createProviderDiagnostic("ai_horde", null, { skipped: true }),
+    createProviderDiagnostic("gigachat", null, { disabled: true }),
     createProviderDiagnostic("sensenova", { status: 401 }),
   ];
-  assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; sensenova: HTTP 401, authentication");
+  assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; ai_horde: пропущен для этой задачи; gigachat: отключён настройкой; sensenova: HTTP 401, authentication");
+  assert.equal(formatProviderDiagnostics([createProviderDiagnostic("yandex", { code: "YANDEX_EMPTY_RESPONSE", message: "empty" })]), "yandex: upstream_error (YANDEX_EMPTY_RESPONSE)");
+});
+
+test("marks upstream, network, and timeout failures as transient but not configuration errors", () => {
+  assert.equal(isTransientProviderFailure({ status: 503 }), true);
+  assert.equal(isTransientProviderFailure({ code: "YANDEX_EMPTY_RESPONSE" }), true);
+  assert.equal(isTransientProviderFailure({ name: "TimeoutError" }), true);
+  assert.equal(isTransientProviderFailure({ code: "ECONNRESET", message: "socket hang up" }), true);
+  assert.equal(isTransientProviderFailure({ status: 401 }), false);
+  assert.equal(isTransientProviderFailure({ status: 400 }), false);
+  assert.equal(isTransientProviderFailure({ status: 413 }), false);
 });

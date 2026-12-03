@@ -4,6 +4,7 @@ export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
   const status = Number(error?.status ?? error?.response?.status);
   if (message.includes("cooldown")) return "cooldown";
+  if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
   if (status === 401 || status === 403) return "authentication";
   if (status === 408 || status === 504 || error?.name === "TimeoutError" || error?.name === "AbortError"
       || /timed? ?out|timeout|aborted/.test(message)) return "timeout";
@@ -16,8 +17,13 @@ export function classifyProviderError(error) {
   return "provider_error";
 }
 
+export function isTransientProviderFailure(error) {
+  return ["timeout", "network", "upstream_error"].includes(classifyProviderError(error));
+}
+
 export function createProviderDiagnostic(provider, error, options = {}) {
   if (options.skipped) return { provider, outcome: "skipped", category: "skipped" };
+  if (options.disabled) return { provider, outcome: "disabled", category: "disabled" };
   if (!error) return { provider, outcome: "not_configured", category: "not_configured" };
   const statusValue = Number(error?.status ?? error?.response?.status);
   const codeValue = typeof error?.code === "string" && SAFE_PROVIDER_CODE.test(error.code)
@@ -38,12 +44,14 @@ export function createProviderDiagnostic(provider, error, options = {}) {
 
 export function formatProviderDiagnostics(items) {
   return items
-    .filter((item) => item.outcome !== "skipped")
     .map((item) => {
+      if (item.outcome === "skipped") return item.provider + ": пропущен для этой задачи";
+      if (item.outcome === "disabled") return item.provider + ": отключён настройкой";
       if (item.outcome === "not_configured") return item.provider + ": не настроен";
       const status = item.http_status ? "HTTP " + item.http_status + ", " : "";
+      const code = item.error_code ? " (" + item.error_code + ")" : "";
       const duration = Number.isFinite(item.duration_ms) ? ", " + item.duration_ms + " мс" : "";
-      return item.provider + ": " + status + item.category + duration;
+      return item.provider + ": " + status + item.category + code + duration;
     })
     .join("; ")
     .slice(0, 900);
