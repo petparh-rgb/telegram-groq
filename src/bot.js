@@ -3468,8 +3468,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
         ].join("\n\n"),
       },
-    ],
-;
+    ];
   const requestVerification = async (messages, maxTokens) => {
     const completion = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
