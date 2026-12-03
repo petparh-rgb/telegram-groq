@@ -3113,7 +3113,10 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   ]);
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
-  const roster = formatGroupSceneCharacterContexts(characterContexts, 2600);
+  const contextBudgets = story.adult_mode
+    ? { profile: 180, summary: 250, scene: 450, transcript: 650, roster: 1200 }
+    : { profile: 250, summary: 350, scene: 750, transcript: 1000, roster: 2200 };
+  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
@@ -3127,10 +3130,10 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   const boundedContext = [
     "ИСТОРИЯ: " + String(story.title || "").slice(0, 120),
     "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
-    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, 350),
-    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-550),
-    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-1050),
-    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-1450),
+    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, contextBudgets.profile),
+    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-contextBudgets.summary),
+    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-contextBudgets.scene),
+    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-contextBudgets.transcript),
     "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
   ].join("\n\n");
 
