@@ -1,7 +1,8 @@
 const normalizeName = (value) => String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 
-export function getDefaultCharacterPersonaContext(characterName) {
+export function getDefaultCharacterPersonaContext(characterName, { compact = false } = {}) {
   if (normalizeName(characterName) !== "софия") return "";
+  if (compact) return "Софии 27 лет: она раскованная, чувственная и провокационная, любит флирт и внимание, сама проявляет инициативу; вне режима 18+ остаётся кокетливой, но без графических сексуальных описаний.";
 
   return [
     "КАНОНИЧЕСКИЙ ХАРАКТЕР СОФИИ — ДЕЙСТВУЕТ ПО УМОЛЧАНИЮ ВО ВСЕХ ИСТОРИЯХ:",
