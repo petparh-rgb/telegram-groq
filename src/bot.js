@@ -4414,6 +4414,9 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+    "/calls — список отложенных звонков\n" +
+    "/hold — удержать активный звонок\n" +
+    "/hangup — завершить активный звонок\n" +
        "/relationships — настройки отношений Макса и Софии\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
@@ -4421,6 +4424,14 @@ bot.command("help", async (ctx) => {
 });
 bot.command("phone", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
+});
+
+bot.command("calls", async (ctx) => {
+  await phone.showHeldCalls(ctx);
+});
+
+bot.command("hold", async (ctx) => {
+  await phone.holdCall(ctx);
 });
 
 bot.hears("📞 Телефон", async (ctx) => {
@@ -4824,6 +4835,21 @@ bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
   if (pending && String(pending.chatId) === String(ctx.chat.id)) pendingStoryInvites.delete(token);
   await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
   await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
+});
+
+bot.callbackQuery("phone_hold", async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "Удерживаю звонок." });
+  await phone.holdCall(ctx);
+});
+
+bot.callbackQuery("phone_held_list", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await phone.showHeldCalls(ctx);
+});
+
+bot.callbackQuery(/^phone_resume_([0-9a-f-]{36})$/i, async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "Возобновляю сохранённый звонок." });
+  await phone.resumeHeldCall(ctx, ctx.match[1]);
 });
 
 bot.callbackQuery("phone_hangup", async (ctx) => {
