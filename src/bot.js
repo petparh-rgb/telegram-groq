@@ -14,6 +14,7 @@ import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
@@ -2028,7 +2029,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
 Внешность: ${character.appearance || "не указана"}.
-Характер: ${character.personality || "не указан"}.
+Характер: ${character.personality || "не указан"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
