@@ -3319,8 +3319,16 @@ async function generateGroupSceneContributions(story, characters, userText, stor
       contributions = parseGroupSceneOutput(raw, characters);
       console.log("Group scene JSON retry recovered", { outputLength: raw.length });
     } catch (retryParseError) {
+      const parseReason = String(retryParseError?.message || "Invalid output").slice(0, 120);
+      console.error("Group scene JSON retry parse failed", {
+        reason: parseReason,
+        outputLength: raw.length,
+        finishReason: result.choices?.[0]?.finish_reason || null,
+        contentType: typeof result.choices?.[0]?.message?.content,
+      });
       if (retryParseError && typeof retryParseError === "object") {
         retryParseError.groupSceneStage = "parse";
+        retryParseError.groupSceneParseReason = parseReason;
       }
       throw retryParseError;
     }
