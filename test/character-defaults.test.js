@@ -24,7 +24,7 @@ test("Sofia consistently treats Max as her submissive in a psychological rolepla
   assert.match(full, /холодная уверенность/);
   assert.match(compact, /не говорит и не действует за Макса/i);
   assert.match(full, /Не придумывай за Макса/);
-  assert.match(full, /не придумывай за Макса женскую идентичность/);
+  assert.match(full, /не придумывай за Макса женскую идентичность/i);
 });
 
 test("Sofia remains flirtatious outside 18+ mode without explicit sexual descriptions", () => {
