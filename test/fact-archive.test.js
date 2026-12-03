@@ -81,3 +81,24 @@ test("does not inject unrelated archive facts into a story turn", () => {
   ];
   assert.deepEqual(rankRelevantArchivedFacts(facts, "sofia", "Как погода сегодня?", 4), []);
 });
+
+test("cross-story recall can retrieve more than the previous four strongest facts", () => {
+  const facts = Array.from({ length: 12 }, (_, index) => ({
+    fact: `София и Макс обсуждали важную поездку номер ${index + 1}.`,
+    known_by: ["sofia"],
+    importance: index === 0 ? 5 : 3,
+    occurred_at: `2026-11-${String(index + 1).padStart(2, "0")}T10:00:00Z`,
+  }));
+  const selected = rankRelevantArchivedFacts(facts, "sofia", "Что мы обсуждали про поездку?", 10);
+  assert.equal(selected.length, 10);
+  assert.ok(selected.some((item) => item.fact.includes("номер 10")));
+});
+
+test("cross-story recall still excludes private facts Sofia does not know", () => {
+  const facts = [
+    { fact: "София обсуждала поездку с Максом.", known_by: ["sofia"], importance: 4 },
+    { fact: "Анна тайно встречалась с Дмитрием.", known_by: ["anna"], importance: 5 },
+  ];
+  const selected = rankRelevantArchivedFacts(facts, "sofia", "Что происходило с Дмитрием?", 10);
+  assert.equal(selected.length, 0);
+});
