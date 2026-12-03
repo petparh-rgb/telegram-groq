@@ -1616,7 +1616,9 @@ const worldMemoryText = storyMemoryRows
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
-  const result = await groq.chat.completions.create({
+  let result;
+  try {
+    result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     // AI Horde is capped at 1024 output tokens in the shared provider router;
     // that is not enough for a complete multi-character JSON scene.
@@ -3236,14 +3238,24 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     // AI Horde caps output at 1024 tokens; a full multi-character JSON scene needs the dynamic budget above.
     skipAiHorde: true,
     max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
-  });
+    });
+  } catch (error) {
+    if (error && typeof error === "object") error.groupSceneStage = "provider";
+    throw error;
+  }
   logModelOutput("groupSceneGeneration", result);
   assertCompletionNotFiltered(result, "groupSceneGeneration");
   if (result.choices?.[0]?.finish_reason === "length") {
     throw new Error("Group scene generation was truncated by the output token limit");
   }
   const raw = result.choices[0]?.message?.content?.trim() || "";
-  const contributions = parseGroupSceneOutput(raw, characters);
+  let contributions;
+  try {
+    contributions = parseGroupSceneOutput(raw, characters);
+  } catch (error) {
+    if (error && typeof error === "object") error.groupSceneStage = "parse";
+    throw error;
+  }
   console.log("Group scene generation received", {
     storyId: String(story.id),
     contributionCount: contributions.length,
@@ -3488,9 +3500,19 @@ async function processStoryMessage(ctx, story, text) {
         generationMode,
       });
     } catch (error) {
-      trackTelemetry("group_scene_turn", { outcome: "failed", stage: groupSceneStage, participant_count: respondingCharacters.length });
+      const failureStage = error?.groupSceneStage || groupSceneStage;
+      const failureStageLabels = {
+        provider: "запрос к AI-провайдеру",
+        generation: "генерация общей сцены",
+        parse: "разбор ответа модели (JSON)",
+        normalization: "подготовка текста",
+        verification: "проверка безопасности и авторства",
+        persistence: "сохранение в истории",
+        delivery: "отправка в Telegram",
+      };
+      trackTelemetry("group_scene_turn", { outcome: "failed", stage: failureStage, participant_count: respondingCharacters.length });
       console.error("Group scene failure stage", {
-        stage: groupSceneStage,
+        stage: failureStage,
         storyId: String(story.id),
         characterCount: respondingCharacters.length,
       });
@@ -3503,8 +3525,10 @@ async function processStoryMessage(ctx, story, text) {
           " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
         );
       } else {
+        const stageLabel = failureStageLabels[failureStage] || "неизвестный этап";
         await ctx.reply(
-          "Не удалось сформировать или проверить общую сцену. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+          "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel +
+          ". Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
         );
       }
     }
