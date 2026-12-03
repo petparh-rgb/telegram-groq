@@ -1862,9 +1862,9 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
           content: [
             formatCharacterVerificationEvidence(verificationSources),
             verificationSources.relationshipRules
-              ? "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ (авторитетный источник базового статуса):\\n" + verificationSources.relationshipRules
+              ? "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ (авторитетный источник базового статуса):\n" + verificationSources.relationshipRules
               : "",
-          ].filter(Boolean).join("\\n\\n"),
+          ].filter(Boolean).join("\n\n"),
         },
         {
           role: "user",
