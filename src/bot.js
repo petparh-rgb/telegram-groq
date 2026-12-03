@@ -5121,7 +5121,7 @@ bot.callbackQuery("chars_done", async (ctx) => {
 
 // Истории
 
-bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
+bot.callbackQuery(/^story_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i, async (ctx) => {
   try {
     const storyId = ctx.match[1];
 
