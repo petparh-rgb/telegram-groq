@@ -20,6 +20,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { createProviderDiagnostic, formatProviderDiagnostics } from "./provider-diagnostics.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -365,6 +366,7 @@ const groq = {
             retryAfterMs: groqError.retryAfterMs,
           });
         } else if (groqClient) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Trying Groq AI...");
             const result = await groqClient.chat.completions.create(params);
@@ -373,6 +375,7 @@ const groq = {
             trackTelemetry("ai_provider_success", { provider: "groq" });
             return result;
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             groqError = error;
             if (Number(error?.status) === 429 || Number(error?.status) === 413) {
               const headers = error?.headers || error?.response?.headers;
@@ -394,6 +397,7 @@ const groq = {
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
           console.log("AI Horde skipped during cooldown", { retryAfterMs: aiHordeError.retryAfterMs });
         } else if (AI_HORDE_CHAT_ENABLED) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Trying AI Horde open-model pool...");
             const result = await requestAiHorde({
@@ -412,6 +416,7 @@ const groq = {
             trackTelemetry("ai_provider_success", { provider: "ai_horde" });
             return result;
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             aiHordeError = error;
             if ([429, 503].includes(Number(error?.status))) {
               aiHordeCooldownUntil = Date.now() + 90_000;
@@ -435,6 +440,7 @@ const groq = {
             retryAfterMs: sensenovaError.retryAfterMs,
           });
         } else if (SENSENOVA_API_KEY) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Switching to SenseNova...");
 
@@ -544,6 +550,7 @@ const groq = {
               return data;
             }
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             sensenovaError = error;
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
@@ -564,6 +571,7 @@ const groq = {
             retryAfterMs: yandexError.retryAfterMs,
           });
         } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Switching to Yandex AI Studio...");
             const result = await requestYandex(params);
@@ -578,6 +586,7 @@ const groq = {
               return result;
             }
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             yandexError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
@@ -597,6 +606,7 @@ const groq = {
           zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
           console.log("Z.AI skipped during overload cooldown", { retryAfterMs: zaiError.retryAfterMs });
         } else if (ZAI_API_KEY) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Switching to Z.AI...");
 
@@ -643,6 +653,7 @@ const groq = {
             trackTelemetry("ai_provider_success", { provider: "zai" });
             return data;
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             zaiError = error;
             if (Number(error?.status) === 429 || error?.name === "TimeoutError" || error?.name === "AbortError") {
               zaiCooldownUntil = Date.now() + 120_000;
@@ -657,6 +668,7 @@ const groq = {
           cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
           console.log("Cloudflare skipped during quota cooldown", { retryAfterMs: cloudflareError.retryAfterMs });
         } else if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Switching to Cloudflare AI...");
 
@@ -707,6 +719,7 @@ const groq = {
               ],
             };
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             cloudflareError = error;
             const detail = safeErrorMessage(error).toLowerCase();
             if (Number(error?.status) === 429) {
@@ -726,6 +739,7 @@ const groq = {
             retryAfterMs: gigachatError.retryAfterMs,
           });
         } else if (GIGACHAT_AUTH_KEY) {
+          const providerStartedAt = Date.now();
           try {
             console.log("Switching to GigaChat...");
             const result = await requestGigaChat(params);
@@ -734,6 +748,7 @@ const groq = {
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
             return result;
           } catch (error) {
+            error.providerDurationMs = Date.now() - providerStartedAt;
             gigachatError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
@@ -744,21 +759,26 @@ const groq = {
           }
         }
 
-        const providerState = (error) => {
-          if (!error) return "not configured";
-          if (error.message?.includes("cooldown")) return "rate-limit cooldown";
-          return "failed";
-        };
-        throw new Error(
-          "All AI providers failed. " +
-          `AI Horde: ${providerState(aiHordeError)}; ` +
-          `Groq: ${providerState(groqError)}; ` +
-          `Cloudflare: ${providerState(cloudflareError)}; ` +
-          `Z.AI: ${providerState(zaiError)}; ` +
-          `SenseNova: ${providerState(sensenovaError)}; ` +
-          `Yandex AI Studio: ${providerState(yandexError)}; ` +
-          `GigaChat: ${providerState(gigachatError)}.`
-        );
+        const providerDiagnostics = [
+          createProviderDiagnostic("groq", groqError),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde }),
+          createProviderDiagnostic("sensenova", sensenovaError),
+          createProviderDiagnostic("yandex", yandexError),
+          createProviderDiagnostic("zai", zaiError),
+          createProviderDiagnostic("cloudflare", cloudflareError),
+          createProviderDiagnostic("gigachat", gigachatError),
+        ];
+        const failedCount = providerDiagnostics.filter((item) => item.outcome === "failed").length;
+        const cooldownCount = providerDiagnostics.filter((item) => item.category === "cooldown").length;
+        console.error("AI provider chain exhausted", { providerDiagnostics });
+        trackTelemetry("ai_provider_chain_failed", {
+          provider_count: providerDiagnostics.filter((item) => item.outcome !== "not_configured" && item.outcome !== "skipped").length,
+          failed_count: failedCount,
+          cooldown_count: cooldownCount,
+        });
+        const error = new Error("All AI providers failed");
+        error.providerDiagnostics = providerDiagnostics;
+        throw error;
       },
     },
   },
@@ -3564,6 +3584,7 @@ async function processStoryMessage(ctx, story, text) {
         stage: failureStage,
         storyId: String(story.id),
         characterCount: respondingCharacters.length,
+        ...(Array.isArray(error?.providerDiagnostics) ? { providerDiagnostics: error.providerDiagnostics } : {}),
       });
       logSafeError("Group scene generation or verification failed", error);
       if (groupSaveAttempted || firstRound.length > 0) {
@@ -3575,8 +3596,12 @@ async function processStoryMessage(ctx, story, text) {
         );
       } else {
         const stageLabel = failureStageLabels[failureStage] || "неизвестный этап";
+        const providerDetails = Array.isArray(error?.providerDiagnostics)
+          ? formatProviderDiagnostics(error.providerDiagnostics)
+          : "";
         await ctx.reply(
           "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel +
+          (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           ". Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
         );
       }
