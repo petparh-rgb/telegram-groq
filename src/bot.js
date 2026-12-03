@@ -3977,8 +3977,16 @@ await updateCharacterRelationsWithMax(
         .text("🎮 Действия", "story_actions")
         .text("📞 Телефон", "open_phone")
         .text("🏁 Завершить", "finish_story"),
-    }).catch((error) => {
+    }).catch(async (error) => {
       logSafeError("Could not attach compact story controls", error);
+      await ctx.reply("🎮 Управление историей", {
+        reply_markup: new InlineKeyboard()
+          .text("🎮 Действия", "story_actions")
+          .text("📞 Телефон", "open_phone")
+          .text("🏁 Завершить", "finish_story"),
+      }).catch((fallbackError) => {
+        logSafeError("Could not send fallback story controls", fallbackError);
+      });
     });
   }
   // No autonomous incoming calls: the story and its characters wait for the user between turns.
@@ -4434,6 +4442,7 @@ bot.command("hangup", async (ctx) => {
 });
 
 bot.callbackQuery("finish_story", async (ctx) => {
+  await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
   await waitForStoryQueue(ctx.chat.id);
   let storyToArchive = activeStories.get(ctx.chat.id) || null;
   try {
