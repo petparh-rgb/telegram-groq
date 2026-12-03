@@ -1,4 +1,4 @@
-import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
+import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
 
 export function getGroupSceneMaxTokens(characterCount, adultMode = false) {
   const count = Number.isInteger(characterCount) ? Math.max(1, characterCount) : 1;
