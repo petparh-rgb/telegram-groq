@@ -126,7 +126,26 @@ test("formats the exact allowed character ID roster as machine-readable JSON", (
     { id: "uuid-anna-456", name: "Анна" },
   ]);
   assert.equal(roster, JSON.stringify([
-    { character_id: "uuid-sofia-123", name: "София" },
-    { character_id: "uuid-anna-456", name: "Анна" },
+    { character_id: "P1", name: "София" },
+    { character_id: "P2", name: "Анна" },
   ]));
+});
+
+
+test("maps short model keys back to canonical character IDs", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "P2", text: "Анна начинает сцену." },
+    { character_id: "P1", text: "София отвечает." },
+  ] }), characters);
+  assert.deepEqual(result, [
+    { character_id: "b2", text: "Анна начинает сцену." },
+    { character_id: "a1", text: "София отвечает." },
+  ]);
+});
+
+test("rejects unknown short keys instead of guessing character ownership", () => {
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "P1", text: "София." },
+    { character_id: "P9", text: "Неизвестный." },
+  ] }), characters), /Unknown character ID/);
 });

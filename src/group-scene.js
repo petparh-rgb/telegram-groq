@@ -9,8 +9,10 @@ export function normalizeStoryGenerationMode(value) {
 }
 
 export function formatGroupSceneAllowedCharacterRoster(characters = []) {
-  return JSON.stringify(characters.map((character) => ({
-    character_id: String(character.id),
+  // Short, ordered keys are much easier for language models to copy reliably than UUIDs.
+  // The parser maps these keys back to canonical database IDs before any persistence.
+  return JSON.stringify(characters.map((character, index) => ({
+    character_id: "P" + (index + 1),
     name: String(character.name || "Персонаж"),
   })));
 }
@@ -32,16 +34,23 @@ export function parseGroupSceneOutput(raw, characters = []) {
   if (!Array.isArray(parsed.contributions)) throw new Error("contributions must be an array");
   const expected = new Set(characters.map((character) => String(character.id)));
   if (!expected.size) throw new Error("No active characters");
+  const shortKeyToId = new Map(characters.map((character, index) => [
+    "P" + (index + 1),
+    String(character.id),
+  ]));
 
   const seen = new Set();
   const contributions = [];
   const escapeRegExp = (value) => String(value).replace(/[.*+?^$|()[\]\\]/g, "\\$&");
 
   for (const item of parsed.contributions) {
-    const id = String(item && item.character_id !== undefined ? item.character_id : "");
+    const suppliedId = String(item && item.character_id !== undefined ? item.character_id : "").trim();
+    // Accept canonical IDs for backward compatibility, or the exact short keys
+    // supplied in the prompt. Never infer ownership from a name or array position.
+    const id = expected.has(suppliedId) ? suppliedId : (shortKeyToId.get(suppliedId) || "");
     let content = String(item && item.text !== undefined ? item.text : "").trim();
 
-    if (!expected.has(id)) throw new Error("Unknown character ID");
+    if (!id) throw new Error("Unknown character ID");
     if (seen.has(id)) throw new Error("Duplicate character contribution");
     if (/^\s*(?:Макс|ПОЛЬЗОВАТЕЛЬ)\s*:/imu.test(content)) {
       throw new Error("Player dialogue label is not allowed");
