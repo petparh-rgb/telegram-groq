@@ -6,7 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -453,7 +453,7 @@ const groq = {
                   temperature: params.temperature ?? 0.7,
                   // SenseNova counts reasoning tokens against max_tokens. Give it
                   // enough room for both internal reasoning and the visible answer.
-                  max_tokens: 4096,
+                  max_tokens: Math.min(8192, Math.max(4096, Number(params.max_tokens) || 4096)),
                 }),
               }
             );
@@ -501,7 +501,7 @@ const groq = {
                     model: SENSENOVA_MODEL,
                     messages: params.messages,
                     temperature: params.temperature ?? 0.7,
-                    max_tokens: 6144,
+                    max_tokens: Math.min(8192, Math.max(6144, Math.ceil((Number(params.max_tokens) || 4096) * 1.25))),
                   }),
                 }
               );
@@ -1618,6 +1618,9 @@ const worldMemoryText = storyMemoryRows
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
+    // AI Horde is capped at 1024 output tokens in the shared provider router;
+    // that is not enough for a complete multi-character JSON scene.
+    skipAiHorde: true,
     messages: [
       {
         role: "system",
@@ -3230,7 +3233,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
       },
     ],
     temperature: 0.78,
-    max_tokens: story.adult_mode ? 4800 : 3600,
+    max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
   });
   logModelOutput("groupSceneGeneration", result);
   assertCompletionNotFiltered(result, "groupSceneGeneration");
