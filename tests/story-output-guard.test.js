@@ -54,3 +54,16 @@ test("a Max dialogue line is allowed only when its text was supplied by the user
 test("a question to Max does not assign an answer or internal state", () => {
   assert.deepEqual(getPlayerAgencyViolationRules("София спросила: «Макс, ты ревнуешь?».", "Макс", "", "Продолжи сцену."), []);
 });
+
+test("another character's action in the same sentence is not attributed to Max", () => {
+  assert.equal(getStoryOutputViolation("Макс поднял стакан, а София улыбнулась.", {
+    characters: [{ name: "София" }],
+    userInstruction: "Макс поднял стакан.",
+  }), null);
+});
+
+test("an explicitly supplied negative Max state remains allowed", () => {
+  assert.equal(getStoryOutputViolation("Макс не ревнует.", {
+    userInstruction: "Макс не ревнует.",
+  }), null);
+});
