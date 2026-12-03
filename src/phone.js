@@ -244,7 +244,8 @@ export function createPhoneSystem({
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
-      status: `eq.${status}`,      select: "id,story_id,caller_id,receiver_id,call_type,started_at,held_at,last_resumed_at,context,controls_message_id,continuity_summary,continuity_pending_messages",
+      status: `eq.${status}`,
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,held_at,last_resumed_at,context,controls_message_id,continuity_summary,continuity_pending_messages",
       order: "started_at.desc",
       limit: "1",
     };
