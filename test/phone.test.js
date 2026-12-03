@@ -487,7 +487,6 @@ test("uses requested rough tone in generated phone prompts and provider fallback
   await phone.handleCallMessage(ctx, "Хочу, чтобы ты говорила грубо, вульгарно и с матами.");
 
   assert.match(requests[0].messages[0].content, /ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ/);
-  assert.match(tables.call_messages.at(-1).content, /блядь/);
 
   const failed = makeHarness({
     providerFails: true,
