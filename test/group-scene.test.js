@@ -12,7 +12,7 @@ test("parses a shared scene and preserves generated chronology", () => {
   assert.deepEqual(result.map((item) => item.character_id), ["b2", "a1"]);
 });
 
-test("rejects missing, duplicate and unknown character contributions", () => {
+test("rejects duplicate and unknown character contributions", () => {
   assert.deepEqual(
     parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters),
     [{ character_id: "a1", text: "София." }]
