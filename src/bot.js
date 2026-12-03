@@ -3411,7 +3411,7 @@ async function processStoryMessage(ctx, story, text) {
       });
     } catch (error) {
       logSafeError("Group scene generation or verification failed", error);
-      if (groupSaveAttempted || firstRound.length > 0 || /save|persist|database|supabase/i.test(String(error?.message || ""))) {
+      if (groupSaveAttempted || firstRound.length > 0) {
         groupModeSucceeded = true;
         groupPersistenceIncomplete = true;
         await ctx.reply(
@@ -3420,7 +3420,7 @@ async function processStoryMessage(ctx, story, text) {
         );
       } else {
         await ctx.reply(
-          "Общая сцена не прошла проверку. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+          "Не удалось сформировать или проверить общую сцену. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
         );
       }
     }
