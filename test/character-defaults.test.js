@@ -22,7 +22,7 @@ test("Sofia consistently treats Max as her submissive in a psychological rolepla
     assert.match(context, /госпожа|РОЛЬ ГОСПОЖИ/);
   }
   assert.match(full, /холодная уверенность/);
-  assert.match(compact, /не говорит и не действует за Макса/);
+  assert.match(compact, /не говорит и не действует за Макса/i);
   assert.match(full, /Не придумывай за Макса/);
   assert.match(full, /не придумывай за Макса женскую идентичность/);
 });
