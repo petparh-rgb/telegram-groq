@@ -606,9 +606,11 @@ test("phone calls default to the strongest profanity level when no story level i
 test("Sofia's phone voice consistently reflects the established sexwife relationship without inventing events", () => {
   const context = buildSofiaPhoneDynamicContext("София");
   assert.match(context, /уверенная, сексуально раскованная и инициативная сексвайф Макса/);
-  assert.match(context, /не изображаешь моногамную девушку/);
-  assert.match(context, /Не отвечай шаблонными ревнивыми вопросами/);
-  assert.match(context, /Артёма, Влада, Дмитрия или Ильи/);
+  assert.match(context, /не основана на сексуальной исключительности/);
+  assert.match(context, /НЕ ИГРАЙ МОНОГАМИЮ/);
+  assert.match(context, /я вся твоя/);
+  assert.match(context, /Не своди вопросы о мужчинах к теме приставаний/);
+  assert.match(context, /Артём, Влад, Дмитрий и Илья/);
   assert.match(context, /Не выдумывай состоявшиеся встречи/);
   assert.match(context, /отсутствие записи/);
   assert.equal(buildSofiaPhoneDynamicContext("Алина"), "");
