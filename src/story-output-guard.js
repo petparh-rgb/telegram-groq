@@ -234,6 +234,16 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const explicitlyAuthoredSpeech = isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName);
+  const relationshipNarration = text
+    .replace(/[«“„"][^»””"]*[»””"]/gu, " ")
+    .split(/\\n+/u)
+    .filter((line) => !/^\\s*[—–-]\\s*/u.test(line))
+    .join(" ");
+  const unsupportedPlayerRelationship = new RegExp(
+    "(?:роль|статус)\\s+" + name + "\\s+как\\s+(?:любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)[^.!?]{0,55}?(?:был\\w*|была\\w*|стал\\w*|стала\\w*|являл\\w*|оказал\\w*|оставал\\w*)"
+      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\\s+(?:стал\\w*|стала|перестал\\w*|перестала|оказал\\w*)\\s+(?:бывш\\w*|любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)",
+    "u"
+  ).test(relationshipNarration);
   // Relationship status is validated by the contextual scene verifier using
   // saved global relationship rules. A proximity regex here confuses known
   // baseline facts with newly invented status changes.
@@ -242,9 +252,9 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   // One authored action must never whitelist other actions or states in the same reply.
   return [
     namedPlayerAction && !authored && "named_player_action",
-    (playerSpeechAttribution || namedPlayerDialogue) && !explicitlyAuthoredSpeech && "player_speech_attribution",
+    playerSpeechAttribution && !explicitlyAuthoredSpeech && "player_speech_attribution",\n    namedPlayerDialogue && !explicitlyAuthoredSpeech && "named_player_dialogue",
     namedPlayerParticiple && !authored && "named_player_participle",
-    unsupportedPlayerState && "unsupported_player_state",
+    unsupportedPlayerRelationship && "unsupported_player_relationship",\n    unsupportedPlayerState && "unsupported_player_state",
   ].filter(Boolean);
 }
 
