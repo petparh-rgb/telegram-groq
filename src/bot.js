@@ -948,6 +948,19 @@ const phone = createPhoneSystem({
       }
     }
 
+    // When the character has not joined a story, use the latest world timeline for this chat.
+    if (!memoryStory?.id) {
+      const latestStories = await db("stories", {
+        chat_id: `eq.${String(chatId)}`,
+        select: "id",
+        order: "created_at.desc",
+        limit: "1",
+      });
+      if (latestStories[0]?.id) {
+        memoryStory = await loadStoryForChat(chatId, latestStories[0].id);
+      }
+    }
+
     // Phone conversations are part of this character's continuous personal memory,
     // even when the call happened outside the currently active story.
     const calls = await db("calls", {
@@ -989,15 +1002,13 @@ const phone = createPhoneSystem({
       limit: 4,
     });
     const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
-    const adultMode = Boolean(memoryStory?.adult_mode);
-    const profanityLevel = memoryStory?.profanity_level || "moderate";
-    const phoneAdultContext = adultMode
-      ? [
-          "ТЕЛЕФОННЫЙ РАЗГОВОР ПРОДОЛЖАЕТ ОПЫТ ИСТОРИИ 18+. Не стерилизуй взрослую атмосферу и близость, если они уместны в разговоре. Сохраняй согласие, характер персонажа и непрерывность уже произошедших событий.",
-          buildProfanityContext({}, true, profanityLevel),
-          buildNarrationProfanityContext(true, profanityLevel),
-        ].filter(Boolean).join("\n")
-      : "";
+    const profanityLevel = memoryStory?.profanity_level || "strong";
+    const phoneAdultContext = [
+      "РЕЖИМ 18+ ДЛЯ ТЕЛЕФОННЫХ РАЗГОВОРОВ ВСЕГДА ВКЛЮЧЁН, независимо от adult_mode связанной истории. Это правило относится только к звонку и не меняет режим обычных сюжетных сообщений.",
+      "Сохраняй взрослую откровенность, если она уместна в вопросе и отношениях; не превращай каждую реплику в сексуальную и соблюдай добровольное согласие участников.",
+      buildProfanityContext({}, true, profanityLevel),
+      buildNarrationProfanityContext(true, profanityLevel),
+    ].filter(Boolean).join("\n");
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       phoneAdultContext,
