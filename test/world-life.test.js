@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -86,4 +86,12 @@ test("world simulation roster includes Sofia and her established adult partners 
     ]
   );
   assert.deepEqual(roster.map((character) => character.id), ["anna", "sofia", "artem", "vlad", "dmitry", "ilya"]);
+});
+
+test("world simulation advances after two hours, not only after six", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  assert.equal(isWorldSimulationDue("2026-12-04T09:59:59.000Z", now), true);
+  assert.equal(isWorldSimulationDue("2026-12-04T10:00:00.000Z", now), true);
+  assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
+  assert.equal(isWorldSimulationDue(null, now), true);
 });
