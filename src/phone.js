@@ -4,6 +4,7 @@ import { createPhoneHoldManager, isPhoneCallExpired } from "./phone-hold.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
+import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
@@ -243,7 +244,8 @@ export function createPhoneSystem({
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
-      status: `eq.${status}`,      select: "id,story_id,caller_id,receiver_id,call_type,started_at,held_at,last_resumed_at,context,controls_message_id",
+      status: `eq.${status}`,
+      select: "id,story_id,caller_id,receiver_id,call_type,started_at,held_at,last_resumed_at,context,controls_message_id,continuity_summary,continuity_pending_messages",
       order: "started_at.desc",
       limit: "1",
     };
@@ -296,6 +298,8 @@ export function createPhoneSystem({
       callContext: row.context || "",
       controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
+      continuitySummary: row.continuity_summary || "",
+      continuityPendingMessages: Number(row.continuity_pending_messages || 0),
       story,
     };
   }
@@ -623,7 +627,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null) {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
     let relationshipSettingsContext = "";
@@ -671,6 +675,7 @@ const characters = uniqueCharacters;
             "Тайны: " + (character.secrets || "не указаны") + ". " +
             "Ты разговариваешь по телефону с Максом. " +
             buildConversationContinuityRules() + " " +
+            buildPhoneContinuityContext(continuitySummary) + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +
@@ -708,7 +713,7 @@ const characters = uniqueCharacters;
     );
   }
 
-  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "") {
+  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "") {
     try {
       const storyRows = story?.id
         ? await db("messages", {
@@ -747,6 +752,7 @@ const characters = uniqueCharacters;
         callJournal ? "ПРЯМОЙ ЖУРНАЛ ЭТОГО ЗВОНКА:\n" + callJournal : "",
         previousPhoneJournal,
         archivedStoryJournal,
+        continuitySummary ? "СОХРАНЁННАЯ НЕПРЕРЫВНАЯ ПАМЯТЬ ЭТОГО ЗВОНКА:\n" + continuitySummary : "",
       ].filter(Boolean).join("\n\n");
       const result = await groq.chat.completions.create({
         model: "openai/gpt-oss-20b",
@@ -790,9 +796,9 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null) {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "") {
     try {
-      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId);
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary);
       if (
         containsForbiddenFamilyRole(reply)
         || containsForbiddenPhoneFormat(reply)
@@ -803,13 +809,13 @@ const characters = uniqueCharacters;
           repeated: isPhoneReplyRepetition(reply, transcript),
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
         });
-        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId);
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary);
       }
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply)) {
         console.warn("Phone reply still failed quality checks after focused retry; using safe fallback");
         return getPhoneStyleFallback(transcript);
       }
-      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
+      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
       if (finalReply === reply) {
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
@@ -820,6 +826,84 @@ const characters = uniqueCharacters;
       return getPhoneRequestedSpeechStyle(transcript) === "rough"
         ? "Да я поняла, блядь. Буду говорить прямо, без всей этой херни."
         : "Связь немного прерывается. Повтори, пожалуйста.";
+    }
+  }
+
+  async function incrementPhoneContinuityPending(call, chatId) {
+    call.continuityPendingMessages = Math.max(0, Number(call.continuityPendingMessages || 0)) + 1;
+    try {
+      await db("calls", {
+        id: "eq." + String(call.id),
+        chat_id: "eq." + String(chatId),
+        status: "eq.active",
+      }, "PATCH", {
+        continuity_pending_messages: call.continuityPendingMessages,
+      });
+    } catch (error) {
+      // Continuity bookkeeping must never interrupt the live phone dialogue.
+      console.warn("Phone continuity counter could not be persisted; raw transcript remains available", {
+        name: error?.name || "Error",
+        status: Number.isInteger(error?.status) ? error.status : undefined,
+        code: typeof error?.code === "string" ? error.code : undefined,
+      });
+    }
+  }
+
+  async function refreshPhoneContinuity(call, chatId) {
+    const pending = Math.max(0, Number(call.continuityPendingMessages || 0));
+    if (pending < PHONE_CONTINUITY_SUMMARY_BATCH_SIZE) return;
+    if (pending > 900) {
+      console.warn("Phone continuity summary deferred because the unsummarized batch is too large", { pending });
+      return;
+    }
+
+    try {
+      const rows = await db("call_messages", {
+        call_id: "eq." + String(call.id),
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.desc",
+        limit: String(pending),
+      });
+      const transcript = rows.reverse();
+      if (!transcript.length) return;
+
+      const completion = await groq.chat.completions.create({
+        model: "openai/gpt-oss-20b",
+        messages: buildPhoneContinuitySummaryMessages({
+          previousSummary: call.continuitySummary || "",
+          transcript,
+          characterName: call.character?.name || "Персонаж",
+        }),
+        temperature: 0.1,
+        max_tokens: 700,
+      });
+      const summary = String(completion.choices?.[0]?.message?.content || "").trim();
+      if (!summary || summary.length > 7000) {
+        console.warn("Phone continuity summarizer returned an unusable summary");
+        return;
+      }
+
+      await db("calls", {
+        id: "eq." + String(call.id),
+        chat_id: "eq." + String(chatId),
+        status: "eq.active",
+      }, "PATCH", {
+        continuity_summary: summary,
+        continuity_pending_messages: 0,
+      });
+      call.continuitySummary = summary;
+      call.continuityPendingMessages = 0;
+      console.log("Phone continuity summary updated", {
+        characterName: String(call.character?.name || "Персонаж").slice(0, 80),
+        summarizedMessages: transcript.length,
+        summaryLength: summary.length,
+      });
+    } catch (error) {
+      console.warn("Phone continuity summary update failed; raw call history retained", {
+        name: error?.name || "Error",
+        status: Number.isInteger(error?.status) ? error.status : undefined,
+        code: typeof error?.code === "string" ? error.code : undefined,
+      });
     }
   }
 
@@ -838,7 +922,7 @@ const characters = uniqueCharacters;
     // first, then reverse them so the model sees the latest dialogue in order.
     const recentRows = await db("call_messages", {
       call_id: "eq." + call.id,
-      select: "speaker_type,content,created_at",
+      select: "speaker_type,character_id,content,created_at",
       order: "created_at.desc",
       limit: "60",
     });
@@ -850,6 +934,7 @@ const characters = uniqueCharacters;
       character_id: null,
       content: message,
     });
+    await incrementPhoneContinuityPending(call, ctx.chat.id);
 
     const reply = await generateCharacterReplySafely(
       call.character,
@@ -860,10 +945,13 @@ const characters = uniqueCharacters;
       }]),
       "",
       call.characterMemoryContext || "",
-      ctx.chat.id
+      ctx.chat.id,
+      call.continuitySummary || ""
     );
 
     await saveCallMessage(call.id, call.character, reply);
+    await incrementPhoneContinuityPending(call, ctx.chat.id);
+    await refreshPhoneContinuity(call, ctx.chat.id);
 
     await sendCallReply(ctx, call, call.character.name + ": " + reply);
 
