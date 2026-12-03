@@ -255,7 +255,8 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
     playerSpeechAttribution && !explicitlyAuthoredSpeech && "player_speech_attribution",
     namedPlayerDialogue && !explicitlyAuthoredSpeech && "named_player_dialogue",
     namedPlayerParticiple && !authored && "named_player_participle",
-    unsupportedPlayerRelationship && "unsupported_player_relationship",\n    unsupportedPlayerState && "unsupported_player_state",
+    unsupportedPlayerRelationship && "unsupported_player_relationship",
+    unsupportedPlayerState && "unsupported_player_state",
   ].filter(Boolean);
 }
 
