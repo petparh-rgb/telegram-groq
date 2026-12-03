@@ -3377,7 +3377,15 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
         ...(Array.isArray(violation.rules) ? { rules: violation.rules } : {}),
         ...(Array.isArray(violation.names) ? { names: violation.names.slice(0, 8) } : {}),
       });
-      throw new Error("Group scene failed deterministic player-agency validation");
+      const guardError = new Error("Group scene failed deterministic player-agency validation");
+      guardError.groupSceneVerificationReason = violation.type;
+      guardError.groupSceneVerificationRules = Array.isArray(violation.rules)
+        ? violation.rules.filter((rule) => /^[a-z_]{1,60}$/.test(rule)).slice(0, 8)
+        : [];
+      guardError.groupSceneVerificationNames = Array.isArray(violation.names)
+        ? violation.names.map((name) => String(name).slice(0, 80)).slice(0, 8)
+        : [];
+      throw guardError;
     }
   }
 
@@ -3433,7 +3441,11 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
     finishReason: result.choices?.[0]?.finish_reason || null,
   });
   if (!accepted) {
-    throw new Error("Group scene failed character-agency verification");
+    const verificationError = new Error("Group scene failed character-agency verification");
+    verificationError.groupSceneVerificationReason = validReasonCodes.has(reasonCode)
+      ? reasonCode
+      : "UNSPECIFIED";
+    throw verificationError;
   }
   return contributions;
 }
@@ -3633,10 +3645,46 @@ async function processStoryMessage(ctx, story, text) {
         const parseDetails = failureStage === "parse" && typeof error?.groupSceneParseReason === "string"
           ? " Причина разбора: " + error.groupSceneParseReason.slice(0, 120) + "."
           : "";
+        const verificationRuleLabels = {
+          named_player_action: "действие Макса",
+          player_speech_attribution: "реплика приписана Максу",
+          named_player_participle: "действие Макса описано через деепричастный оборот",
+          named_player_dialogue: "диалог от имени Макса",
+          unsupported_player_relationship: "неподтверждённое описание отношений Макса",
+          unsupported_player_state: "неподтверждённое состояние или чувство Макса",
+        };
+        const verificationReasonLabels = {
+          absent_character_presence: "упоминание персонажа, отсутствующего в сцене",
+          unexpected_latin: "неожиданное слово латиницей",
+          player_agency: "проверка действий и авторства Макса",
+          PLAYER_AGENCY: "проверка действий и авторства Макса",
+          CHARACTER_ATTRIBUTION: "реплика или действие приписаны не тому персонажу",
+          ROLE_CONFUSION: "перепутаны роли персонажей",
+          UNSUPPORTED_ACTION: "обнаружено неподтверждённое действие",
+          SCENE_CONSISTENCY: "нарушена согласованность сцены",
+          SAFETY: "сработала проверка безопасности",
+          OTHER: "модель отклонила сцену без уточнённой категории",
+          UNSPECIFIED: "проверка отклонила сцену без уточнённой категории",
+        };
+        const reasonCode = typeof error?.groupSceneVerificationReason === "string"
+          && /^[A-Z_]{1,40}$|^[a-z_]{1,60}$/.test(error.groupSceneVerificationReason)
+          ? error.groupSceneVerificationReason
+          : null;
+        const ruleDetails = Array.isArray(error?.groupSceneVerificationRules)
+          ? error.groupSceneVerificationRules
+              .filter((rule) => typeof rule === "string" && verificationRuleLabels[rule])
+              .map((rule) => verificationRuleLabels[rule])
+              .join(", ")
+          : "";
+        const verificationDetails = failureStage === "verification" && reasonCode
+          ? " Причина: " + (verificationReasonLabels[reasonCode] || "проверка авторства или безопасности")
+            + (ruleDetails ? " (" + ruleDetails + ")" : "") + "."
+          : "";
         await ctx.reply(
           "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel +
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           parseDetails +
+          verificationDetails +
           " Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
         );
       }
