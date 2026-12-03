@@ -50,15 +50,15 @@ export function findAbsentCharacterPresence(answer, scene, characters = []) {
       "u"
     );
     const appearsAtEnd = new RegExp(
-      "(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит)\s+(?:к ним|рядом|сюда|в кафе|в комнату|в зал)?[^.!?]{0,30}?(?:^|[^а-я])" + inflectedName + "(?:$|[^а-я])",
+      "(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит)\\s+(?:к ним|рядом|сюда|в кафе|в комнату|в зал)?[^.!?]{0,30}?(?:^|[^а-я])" + inflectedName + "(?:$|[^а-я])",
       "u"
     );
     const entersBeforeName = new RegExp(
-      "(?:^|[^а-я])(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась)\s+(?:в кафе\s+|в комнату\s+|в зал\s+)?" + inflectedName + "(?:$|[^а-я])",
+      "(?:^|[^а-я])(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась)\\s+(?:в кафе\\s+|в комнату\\s+|в зал\\s+)?" + inflectedName + "(?:$|[^а-я])",
       "u"
     );
     const speaksAsCharacter = new RegExp(
-      "(?:^|\n)\s*"+inflectedName+"\s*:",
+      "(?:^|\\n)\\s*"+inflectedName+"\\s*:",
       "u"
     );
     return appearsAsActor.test(normalizedAnswer)
@@ -80,7 +80,7 @@ function isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName) {
   const output = normalizeSceneText(answer);
   const instruction = normalizeSceneText(userInstruction);
   if (!name || !output || !instruction) return false;
-  const labelledLines = [...output.matchAll(new RegExp("(?:^|\n)\s*" + name + "\s*:\s*([^\n]{1,300})", "gu"))]
+  const labelledLines = [...output.matchAll(new RegExp("(?:^|\\n)\\s*" + name + "\\s*:\\s*([^\\n]{1,300})", "gu"))]
     .map((match) => match[1].trim());
   if (labelledLines.length) return labelledLines.every((line) => instruction.includes(line));
   const quotedSpeech = [...output.matchAll(new RegExp(
@@ -158,7 +158,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // another character's feelings after mentioning Max.
   const subjectStatePattern = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s*,?\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
+      + "(?:\\s*,?\\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
       + "\\s+(?:не\\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?",
       + PLAYER_STATE_TERMS,
     "u"
@@ -171,9 +171,9 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // Explicit genitive constructions are unambiguous ("ревность Макса",
   // "Макса охватила ревность") and remain blocked.
   const genitiveStatePattern = new RegExp(
-    "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)\s+(?:макса|"
+    "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)\\s+(?:макса|"
       + name + "(?:а|у|ом|е)?)"
-      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\s+(?:охватил|охватила|переполнял|переполняла|испытывал|испытывала)\s+"
+      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\\s+(?:охватил|охватила|переполнял|переполняла|испытывал|испытывала)\\s+"
       + "(?:ревность|обида|злость|страх|радость|волнение|раздражение)",
     "u"
   );
@@ -214,25 +214,25 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s+(?:сам|сама|тихо|медленно|быстро|сразу|вдруг|осторожно|неожиданно)){0,3}"
-      + "\s+" + PLAYER_ACTION_VERBS,
+      + "(?:\\s+(?:сам|сама|тихо|медленно|быстро|сразу|вдруг|осторожно|неожиданно)){0,3}"
+      + "\\s+" + PLAYER_ACTION_VERBS,
     "u"
   ).test(text);
   // Catch player-authored dialogue embedded in prose, e.g. "— ... — отвечает Макс"
   // and explicit speech attributions such as "Макс спрашивает" / "Макс добавляет".
   const playerSpeechAttribution = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s*,?\s*(?:который|которая|сам|сама)){0,1}"
-      + "\s+(?:говорит|говорил|говорила|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула)",
+      + "(?:\\s*,?\\s*(?:который|которая|сам|сама)){0,1}"
+      + "\\s+(?:говорит|говорил|говорила|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула)",
     "u"
   ).test(text);
   // Participial actions are also authored actions when Max is their subject.
   const namedPlayerParticiple = new RegExp(
     "(?:^|[^а-я])" + name
-      + "\s*,?\s+(?:не\s+)?(?:отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)\\b",
+      + "\\s*,?\\s+(?:не\\s+)?(?:отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)\\b",
     "u"
   ).test(text);
-  const namedPlayerDialogue = new RegExp("(?:^|\n)\s*" + name + "\s*:", "u").test(text);
+  const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const explicitlyAuthoredSpeech = isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName);
   // Relationship status is validated by the contextual scene verifier using
   // saved global relationship rules. A proximity regex here confuses known
