@@ -6,6 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
+import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -1368,6 +1369,50 @@ async function getSceneContinuityState(storyId) {
     return "";
   }
 }
+
+let storyGenerationModeSchemaWarningLogged = false;
+
+async function getStoryGenerationMode(storyId) {
+  try {
+    const rows = await db("story_generation_modes", {
+      story_id: "eq." + String(storyId),
+      select: "mode",
+      limit: "1",
+    });
+    return normalizeStoryGenerationMode(rows[0]?.mode);
+  } catch (error) {
+    const message = String(error?.message || "");
+    // A missing migration is the only condition that may safely use the legacy default.
+    // Network, permission, and other database failures must not silently change the story mode.
+    if (/Supabase request failed \(404\):.*PGRST205/is.test(message)) {
+      if (!storyGenerationModeSchemaWarningLogged) {
+        storyGenerationModeSchemaWarningLogged = true;
+        logSafeError("Story generation mode table is missing; using individual mode until migration is applied", error);
+      }
+      return "individual";
+    }
+    logSafeError("Could not load saved story generation mode", error);
+    throw new Error("Не удалось загрузить сохранённый режим генерации истории. Проверь соединение с базой данных и повтори попытку.", { cause: error });
+  }
+}
+
+async function saveStoryGenerationMode(storyId, chatId, mode) {
+  const normalizedMode = normalizeStoryGenerationMode(mode);
+  await db(
+    "story_generation_modes",
+    { on_conflict: "story_id" },
+    "POST",
+    {
+      story_id: String(storyId),
+      chat_id: String(chatId),
+      mode: normalizedMode,
+      updated_at: new Date().toISOString(),
+    },
+    "resolution=merge-duplicates,return=representation"
+  );
+  return normalizedMode;
+}
+
 async function getMemories(storyId, characterId) {
   return db("memories", {
     story_id: `eq.${storyId}`,
@@ -1467,8 +1512,16 @@ async function loadStoryForChat(chatId, storyId) {
   const characters = await getStoryCharacters(storyId);
   if (!characters.length || !characters.every(isAdult)) return null;
 
-  const summary = await getStorySummary(storyId);
-  return { ...stories[0], characters, summary: summary.summary || "" };
+  const [summary, generationMode] = await Promise.all([
+    getStorySummary(storyId),
+    getStoryGenerationMode(storyId),
+  ]);
+  return {
+    ...stories[0],
+    characters,
+    summary: summary.summary || "",
+    generation_mode: generationMode,
+  };
 }
 
 async function getLatestStory(chatId) {
@@ -3046,11 +3099,234 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
     return previousState;
   }
 }
+
+async function generateGroupSceneContributions(story, characters, userText, storySummary, playerName, userProfileText, sceneState, chatId) {
+  const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
+  const [history, relationshipSettings, characterContexts] = await Promise.all([
+    getMessages(story.id, 30),
+    getChatRelationshipSettings(chatId),
+    mapInBatches(characters, 3, async (character) => {
+      const [
+        memories,
+        longTermMemories,
+        privatePhoneContext,
+        worldContext,
+        archivedFactContext,
+        outgoingRelations,
+        incomingRelations,
+      ] = await Promise.all([
+        getMemories(story.id, character.id),
+        getLongTermMemories(character.id),
+        getPrivatePhoneContext(story.id, character.id, chatId),
+        worldLife.getCharacterContext(story.id, character.id),
+        getArchivedFactContext(story.id, character.id, userText, {
+          characters: story.characters,
+          characterName: character.name,
+          limit: 4,
+        }),
+        db("character_relationships", {
+          character_id: `eq.${character.id}`,
+          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+          limit: "100",
+        }),
+        db("character_relationships", {
+          target_character_id: `eq.${character.id}`,
+          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+          limit: "100",
+        }),
+      ]);
+      const relationships = [
+        ...outgoingRelations.map((row) => {
+          const target = characterById.get(String(row.target_character_id));
+          return target
+            ? `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
+            : "";
+        }),
+        ...incomingRelations.map((row) => {
+          const source = characterById.get(String(row.character_id));
+          return source
+            ? `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
+            : "";
+        }),
+      ].filter(Boolean);
+      return {
+        character,
+        memories: memories.slice(0, 8).map((item) => String(item.memory || "").slice(0, 500)),
+        longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
+        privatePhoneContext: String(privatePhoneContext || "").slice(-900),
+        worldContext: String(worldContext || "").slice(-1200),
+        archivedFacts: String(archivedFactContext?.context || "").slice(-650),
+        relationships,
+      };
+    }),
+  ]);
+
+  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  const contextBudgets = story.adult_mode
+    ? { profile: 120, summary: 200, scene: 350, transcript: 500, roster: 1800 }
+    : { profile: 200, summary: 300, scene: 650, transcript: 850, roster: 3200 };
+  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
+
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
+  const adultRules = story.adult_mode
+    ? buildAdultSceneWritingRules({
+        adultMode: true,
+        characterName: "все участники сцены",
+        playerName,
+      })
+    : "";
+
+  const boundedContext = [
+    "ИСТОРИЯ: " + String(story.title || "").slice(0, 120),
+    "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
+    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, contextBudgets.profile),
+    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-contextBudgets.summary),
+    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-contextBudgets.scene),
+    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-contextBudgets.transcript),
+    "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
+  ].join("\n\n");
+
+  const result = await groq.chat.completions.create({
+    model: "qwen/qwen3.8-27b",
+    messages: [
+      {
+        role: "system",
+        content: [
+          "Ты — единый сценарист многоперсонажной интерактивной сцены. За один ход создай цельное, последовательное продолжение с участием каждого указанного персонажа.",
+          "Каждый персонаж сохраняет собственную личность, манеру речи, желания и точку зрения. Персонажи могут обращаться друг к другу, спорить, реагировать и взаимодействовать в рамках одной общей сцены.",
+          "Для каждого ID создай отдельный вклад, содержащий только слова, действия, реакции и внутренние переживания именно этого персонажа. Не смешивай авторство, тела, голоса и мысли участников.",
+          buildGroupSceneKnowledgeRules(),
+          "Макс (" + playerName + ") — реальный пользователь, а не персонаж ИИ. Никогда не придумывай за него реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его действия даже косвенно. Оставляй ему пространство для следующего ответа.",
+          "Не назначай Максу роль и не превращай предложения персонажей в состоявшееся согласие или действие. Персонажи могут обращаться к нему, задавать вопросы и делать предложения.",
+          "Не придумывай за одного персонажа прямую речь, мысли, решения или согласие другого. Можно описывать наблюдаемые реакции других только если они уже установлены контекстом или явно представлены в их собственном вкладе этой же сцены.",
+          "Не добавляй реплику или строку с именем Макса. Не добавляй заголовки, комментарии, план, Markdown или текст вне JSON.",
+          "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
+          "Сначала определи естественный ход сцены, затем распределяй реплики и действия так, чтобы вклады персонажей образовывали одну сцену, а не набор несвязанных монологов.",
+          'Верни строго JSON-объект вида {"contributions":[{"character_id":"точный ID","text":"текст только этого персонажа"}]}. Включи ровно по одному непустому элементу для каждого ID, в любом порядке. Не используй имена вместо ID.',
+          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
+          adultRules,
+          buildAdultSceneMemoryRules(story.adult_mode),
+        ].filter(Boolean).join("\n\n"),
+      },
+      { role: "system", content: boundedContext },
+      {
+        role: "user",
+        content: [
+          "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\n" + String(userText || "").slice(-1800),
+          "Сформируй один связный ход для всех активных персонажей. Не повторяй сообщение пользователя и не пиши за него.",
+        ].join("\n\n"),
+      },
+    ],
+    temperature: 0.78,
+    max_tokens: story.adult_mode ? 2600 : 1800,
+  });
+  assertCompletionNotFiltered(result, "groupSceneGeneration");
+  const raw = result.choices[0]?.message?.content?.trim() || "";
+  const contributions = parseGroupSceneOutput(raw, characters);
+  console.log("Group scene generation received", {
+    storyId: String(story.id),
+    contributionCount: contributions.length,
+    outputLength: raw.length,
+  });
+  return contributions;
+}
+
+async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState) {
+  const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
+  const referenceText = [
+    story.title || "",
+    story.scene || "",
+    sceneState || "",
+    userText || "",
+    (story.characters || []).map((character) => character.name || "").join(" "),
+  ].join("\n\n");
+
+  for (const item of contributions) {
+    const character = story.characters.find((entry) => String(entry.id) === String(item.character_id));
+    if (!character || hasCorruptedUnicode(item.text)) {
+      throw new Error("Group scene contains an invalid character contribution");
+    }
+    const violation = getStoryOutputViolation(item.text, {
+      scene: currentSceneReference,
+      characters: story.characters || [],
+      referenceText,
+      playerName,
+      userInstruction: userText,
+    });
+    if (violation) {
+      console.warn("Group scene rejected by deterministic scene guard", {
+        characterName: String(character.name || "").slice(0, 80),
+        violationType: violation.type,
+      });
+      throw new Error("Group scene failed deterministic player-agency validation");
+    }
+  }
+
+  const result = await groq.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    skipAiHorde: true,
+    messages: [
+      {
+        role: "system",
+        content: [
+          "Ты — строгий редактор безопасности многоперсонажной интерактивной сцены.",
+          "Проверь весь JSON целиком. Каждый вклад должен принадлежать только персонажу с указанным character_id.",
+          "Отклони сцену, если ИИ придумал за Макса (пользователя) слова, действия, решения, мысли, чувства, физические реакции, согласие или отказ; если персонажи присвоили чужую прямую речь, мысли или решения; если перепутаны имена, тела или роли.",
+          "Разрешены взаимодействия персонажей друг с другом, если авторство каждого действия и реплики однозначно и подтверждено другим вкладом этой же сцены или предыдущей хронологией.",
+          "Не отклоняй сцену только за упоминание Макса, обращение к нему, вопрос или предложение ему.",
+          "Ответь строго одним словом ACCEPT или REJECT. Не исправляй и не переписывай сцену.",
+        ].join("\n"),
+      },
+      {
+        role: "user",
+        content: [
+          "ИМЕНА И ID ПЕРСОНАЖЕЙ:\n" + story.characters.map((character) => character.name + " = " + character.id).join("\n"),
+          "ПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText,
+          "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
+          "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
+        ].join("\n\n"),
+      },
+    ],
+    temperature: 0,
+    max_tokens: 256,
+  });
+  assertCompletionNotFiltered(result, "groupSceneVerification");
+  const verdict = (result.choices[0]?.message?.content?.trim().toUpperCase() || "").replace(/[.!]+$/, "");
+  if (verdict !== "ACCEPT") {
+    throw new Error("Group scene failed character-agency verification");
+  }
+  return contributions;
+}
+
+async function deliverGroupSceneReply(ctx, items) {
+  const message = formatGroupSceneReply(items.map((item) => ({
+    character: item.character,
+    answer: item.answer,
+  })));
+  if (!message) throw new Error("Group scene has no deliverable text");
+
+  let remaining = message;
+  while (remaining.length > 3900) {
+    let splitAt = remaining.lastIndexOf("\n\n", 3900);
+    if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
+    if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
+    if (splitAt < 1800) splitAt = 3900;
+    await ctx.reply(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+  if (remaining) await ctx.reply(remaining);
+}
+
 async function processStoryMessage(ctx, story, text) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
   }
+
+  const generationMode = normalizeStoryGenerationMode(
+    story.generation_mode || await getStoryGenerationMode(story.id)
+  );
+  story.generation_mode = generationMode;
 
   await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
@@ -3064,13 +3340,15 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+  const groupPlan = generationMode === "group"
+    ? ""
+    : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
   });
-  // Every active story participant receives an individual turn on every user message.
+  // Every active participant receives a turn using the mode selected for this story.
    const cleanReply = (value) =>
     String(value || "")
       .replace(/^\s*\[(?:УЧАСТНИК:[^\]]*|Это сообщение принадлежит именно[^\]]*)\]\s*/gim, "")
@@ -3118,6 +3396,79 @@ async function processStoryMessage(ctx, story, text) {
     if (remaining) await ctx.reply(remaining);
   };
 
+  let groupModeSucceeded = false;
+  let groupPersistenceIncomplete = false;
+  let groupSaveAttempted = false;
+  if (generationMode === "group") {
+    try {
+      const generatedContributions = await generateGroupSceneContributions(
+        story,
+        respondingCharacters,
+        text,
+        storySummary,
+        playerName,
+        userProfileText,
+        sceneState,
+        ctx.chat.id
+      );
+      const cleanedContributions = generatedContributions.map((item) => ({
+        ...item,
+        text: cleanReply(item.text),
+      }));
+      const verifiedContributions = await verifyGroupSceneContributions(
+        cleanedContributions,
+        story,
+        playerName,
+        text,
+        sceneState
+      );
+      const groupItems = verifiedContributions.map((item) => {
+        const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
+        const answer = String(item.text || "").trim();
+        if (!character || !answer || answer.toUpperCase() === "NONE") {
+          throw new Error("Group scene contains a missing character reply");
+        }
+        return { character, answer };
+      });
+
+      for (const item of groupItems) {
+        // A timeout can happen after Supabase committed the insert but before
+        // the client received confirmation. Once a write is attempted, never
+        // fall back to another generation that could duplicate persisted text.
+        groupSaveAttempted = true;
+        await saveMessage(story.id, item.character.id, "assistant", item.answer);
+        firstRound.push(item);
+      }
+      groupModeSucceeded = true;
+      try {
+        await deliverGroupSceneReply(ctx, groupItems);
+      } catch (deliveryError) {
+        logSafeError("Unified group scene delivery failed after persistence", deliveryError);
+        await ctx.reply("Общая сцена сохранена в истории, но Telegram не смог доставить единое сообщение. Продолжение истории не потеряно.");
+      }
+      console.log("Group scene delivered", {
+        storyId: String(story.id),
+        characterCount: groupItems.length,
+        generationMode,
+      });
+    } catch (error) {
+      logSafeError("Group scene generation or verification failed", error);
+      if (groupSaveAttempted || firstRound.length > 0) {
+        groupModeSucceeded = true;
+        groupPersistenceIncomplete = true;
+        await ctx.reply(
+          "Не удалось подтвердить полное сохранение общей сцены (" + firstRound.length + " из " + respondingCharacters.length +
+          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
+        );
+      } else {
+        await ctx.reply(
+          "Не удалось сформировать или проверить общую сцену. Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+        );
+      }
+    }
+  }
+
+  if (!groupModeSucceeded) {
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
   for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
@@ -3327,6 +3678,18 @@ async function processStoryMessage(ctx, story, text) {
       logSafeError("Character reply delivery failed", error);
     }
 
+  }
+  }
+
+  // A partially persisted unified scene is not a completed turn. Do not
+  // advance continuity, relationships, invitations, summaries, or memory.
+  if (groupPersistenceIncomplete) {
+    console.error("Unified group scene persistence incomplete; post-turn state updates skipped", {
+      storyId: String(story.id),
+      persistedCharacterCount: firstRound.length,
+      expectedCharacterCount: respondingCharacters.length,
+    });
+    return;
   }
 
   // Не показываем меню действий как будто ход состоялся, если все персонажи
@@ -3595,6 +3958,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
     ...story,
     characters: validCharacters,
     summary: "",
+    generation_mode: "individual",
   };
 
   await waitForStoryQueue(ctx.chat.id);
@@ -3865,13 +4229,84 @@ bot.callbackQuery("story_actions", async (ctx) => {
     .text("🎲 Случайное событие", "story_action_random")
     .row()
     .text("📸 Иллюстрация", "story_action_image")
-    .text("📞 Телефон", "story_action_phone");
+    .text("📞 Телефон", "story_action_phone")
+    .row()
+    .text("⚙️ Режим генерации", "story_generation_settings");
   if (story?.adult_mode) {
     keyboard.row().text("⚙️ Уровень 18+", "story_profanity_settings");
   }
   keyboard.row().text("🏁 Завершить историю", "finish_story");
 
   await ctx.reply("🎮 Выбери действие:", { reply_markup: keyboard });
+});
+
+bot.callbackQuery("story_generation_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    const story = await getLatestStory(ctx.chat.id);
+    if (!story) {
+      await ctx.reply("Сначала открой активную историю.");
+      return;
+    }
+    const mode = await getStoryGenerationMode(story.id);
+    const keyboard = new InlineKeyboard()
+      .text((mode === "individual" ? "✓ " : "") + "Раздельная генерация", "story_generation_individual_" + story.id)
+      .row()
+      .text((mode === "group" ? "✓ " : "") + "Общая сцена", "story_generation_group_" + story.id);
+    await ctx.reply(
+      "Режим генерации для истории «" + story.title + "».\n" +
+      "Раздельная — каждый персонаж генерируется отдельно.\n" +
+      "Общая сцена — один запрос формирует общий эпизод и реплики всех участников.\n\n" +
+      "Изменение применяется со следующего сообщения и не сбрасывает сюжет или память.",
+      { reply_markup: keyboard }
+    );
+  } catch (error) {
+    logSafeError("Could not open story generation settings", error);
+    await ctx.reply("Не удалось открыть настройки режима генерации.");
+  }
+});
+
+bot.callbackQuery(/^story_generation_(individual|group)_([0-9a-f-]{36})$/i, async (ctx) => {
+  const mode = ctx.match[1];
+  const expectedStoryId = ctx.match[2];
+  await ctx.answerCallbackQuery();
+  await waitForStoryQueue(ctx.chat.id);
+
+  let updatedStory = null;
+  try {
+    await withChatLock(ctx.chat.id, async () => {
+      const storedState = await getStoredActiveStoryState(ctx.chat.id);
+      const storyId = storedState
+        ? storedState.active_story_id
+        : activeStories.get(ctx.chat.id)?.id;
+      if (!storyId || String(storyId) !== expectedStoryId) return;
+
+      const story = await loadStoryForChat(ctx.chat.id, storyId);
+      if (!story || String(story.id) !== expectedStoryId) return;
+
+      await saveStoryGenerationMode(story.id, ctx.chat.id, mode);
+      story.generation_mode = mode;
+      activeStories.set(ctx.chat.id, story);
+      updatedStory = story;
+    });
+  } catch (error) {
+    logSafeError("Could not save story generation mode", error);
+    await ctx.reply(
+      "Не удалось сохранить режим. Проверь, что SQL-миграция режима генерации применена в Supabase и соединение с базой данных работает."
+    );
+    return;
+  }
+
+  if (!updatedStory) {
+    await ctx.reply("Эта кнопка относится к другой или уже завершённой истории. Открой настройки режима из текущей истории.");
+    return;
+  }
+
+  await ctx.reply(
+    "Для истории «" + updatedStory.title + "» установлен режим: " +
+    (mode === "group" ? "общая сцена" : "раздельная генерация") +
+    ". Он начнёт действовать со следующего сообщения."
+  );
 });
 
 bot.callbackQuery("story_profanity_settings", async (ctx) => {
@@ -4413,11 +4848,15 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       return;
     }
 
-    const summary = await getStorySummary(storyId);
+    const [summary, generationMode] = await Promise.all([
+      getStorySummary(storyId),
+      getStoryGenerationMode(storyId),
+    ]);
     const story = {
       ...rows[0],
       characters,
       summary: summary.summary || "",
+      generation_mode: generationMode,
     };
 
     await waitForStoryQueue(ctx.chat.id);
@@ -4435,7 +4874,9 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
 
     await ctx.reply(
       `Продолжаем историю «${story.title}».\n` +
-      `Участники: ${characters.map((c) => c.name).join(", ")}.`
+      `Участники: ${characters.map((c) => c.name).join(", ")}.\n` +
+      "Режим генерации: " + (story.generation_mode === "group" ? "общая сцена" : "раздельная генерация") + ".\n" +
+      "Изменить можно в меню действий."
     );
   } catch (error) {
     logSafeError("Opening story failed", error);

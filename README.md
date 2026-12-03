@@ -80,6 +80,8 @@ The migration creates lease-based per-chat locks and persists the selected story
 
 For cross-story character memory, also apply `supabase/migrations/20261202020000_character_long_term_memories.sql` in the SQL Editor. It creates the character-specific memory table and index, enables row-level security, and grants access only to `service_role`. Confirm that `public.character_long_term_memories` exists before deploying the roleplay/memory revision. The migration is safe to run when the table already exists.
 
+For per-story generation mode switching, apply `supabase/migrations/202612030001_story_generation_modes.sql` in the SQL Editor before deploying this revision. It creates `public.story_generation_modes`, which stores either `individual` (the default) or `group` mode per story. The table is restricted to `service_role`; existing stories continue in individual mode until changed from the story actions menu.
+
 ## Autonomous character life
 
 Active stories have an off-screen world simulation. Every six hours of elapsed real time, the bot advances the characters' independent activities, locations, moods, goals, meetings, and relationships. Events are stored with participant and knowledge boundaries, so a character receives only information they personally experienced or learned. On the next conversation, characters can naturally mention relevant news when Max asks or when it fits the discussion. The bot does not send routine event summaries; a motivated character may place an incoming call, limited to one autonomous call per twelve hours.
