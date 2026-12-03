@@ -811,7 +811,9 @@ const characters = uniqueCharacters;
       return finalReply;
     } catch {
       console.warn("Phone AI reply failed");
-      return "Связь немного прерывается. Повтори, пожалуйста.";
+      return getPhoneRequestedSpeechStyle(transcript) === "rough"
+        ? "Да я поняла, блядь. Буду говорить прямо, без всей этой херни."
+        : "Связь немного прерывается. Повтори, пожалуйста.";
     }
   }
 
