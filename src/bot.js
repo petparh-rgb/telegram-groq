@@ -377,11 +377,15 @@ const groq = {
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
             groqError = error;
-            if (Number(error?.status) === 429) {
-              const cooldownMs = parseRetryAfterMs(error?.headers || error?.response?.headers);
+            if (Number(error?.status) === 429 || Number(error?.status) === 413) {
+              const cooldownMs = Number(error?.status) === 413 ? 60_000 : parseRetryAfterMs(error?.headers || error?.response?.headers);
               groqCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
-              console.warn("Groq rate limit reached; temporarily bypassing Groq");
+              console.warn("Groq rate limit or request-size cooldown; temporarily bypassing Groq");
+            } else if (isTransientProviderFailure(error)) {
+              groqCooldownUntil = Date.now() + 60_000;
+              error.retryAfterMs = 60_000;
+            }
             } else if (isTransientProviderFailure(error)) {
               groqCooldownUntil = Date.now() + 60_000;
               error.retryAfterMs = 60_000;
