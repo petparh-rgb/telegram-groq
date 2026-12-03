@@ -607,7 +607,7 @@ test("Sofia's phone voice consistently reflects the established sexwife relation
   const context = buildSofiaPhoneDynamicContext("София");
   assert.match(context, /уверенная, сексуально раскованная и инициативная сексвайф Макса/);
   assert.match(context, /не изображаешь моногамную девушку/);
-  assert.match(context, /не отвечай шаблонными ревнивыми вопросами/);
+  assert.match(context, /Не отвечай шаблонными ревнивыми вопросами/);
   assert.match(context, /Артёма, Влада, Дмитрия или Ильи/);
   assert.match(context, /Не выдумывай состоявшиеся встречи/);
   assert.match(context, /отсутствие записи/);
