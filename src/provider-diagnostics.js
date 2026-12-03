@@ -4,6 +4,7 @@ export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
   const status = Number(error?.status ?? error?.response?.status);
   if (message.includes("cooldown")) return "cooldown";
+  if (error?.code === "CONTENT_FILTERED") return "content_filtered";
   if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
   if (status === 401 || status === 403) return "authentication";
   if (status === 408 || status === 504 || error?.name === "TimeoutError" || error?.name === "AbortError"
@@ -22,7 +23,7 @@ export function isTransientProviderFailure(error) {
 }
 
 export function createProviderDiagnostic(provider, error, options = {}) {
-  if (options.skipped) return { provider, outcome: "skipped", category: "skipped" };
+  if (options.skipped) return { provider, outcome: "skipped", category: "skipped", ...(options.skipReason ? { reason: String(options.skipReason).slice(0, 120) } : {}) };
   if (options.disabled) return { provider, outcome: "disabled", category: "disabled" };
   if (!error) return { provider, outcome: "not_configured", category: "not_configured" };
   const statusValue = Number(error?.status ?? error?.response?.status);
@@ -45,7 +46,7 @@ export function createProviderDiagnostic(provider, error, options = {}) {
 export function formatProviderDiagnostics(items) {
   return items
     .map((item) => {
-      if (item.outcome === "skipped") return item.provider + ": пропущен для этой задачи";
+      if (item.outcome === "skipped") return item.provider + ": пропущен" + (item.reason ? " (" + item.reason + ")" : " для этой задачи");
       if (item.outcome === "disabled") return item.provider + ": отключён настройкой";
       if (item.outcome === "not_configured") return item.provider + ": не настроен";
       const status = item.http_status ? "HTTP " + item.http_status + ", " : "";
