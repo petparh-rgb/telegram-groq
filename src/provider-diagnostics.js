@@ -22,6 +22,7 @@ export function isTransientProviderFailure(error) {
 
 export function createProviderDiagnostic(provider, error, options = {}) {
   if (options.skipped) return { provider, outcome: "skipped", category: "skipped" };
+  if (options.disabled) return { provider, outcome: "disabled", category: "disabled" };
   if (!error) return { provider, outcome: "not_configured", category: "not_configured" };
   const statusValue = Number(error?.status ?? error?.response?.status);
   const codeValue = typeof error?.code === "string" && SAFE_PROVIDER_CODE.test(error.code)
@@ -42,8 +43,9 @@ export function createProviderDiagnostic(provider, error, options = {}) {
 
 export function formatProviderDiagnostics(items) {
   return items
-    .filter((item) => item.outcome !== "skipped")
     .map((item) => {
+      if (item.outcome === "skipped") return item.provider + ": пропущен для этой задачи";
+      if (item.outcome === "disabled") return item.provider + ": отключён настройкой";
       if (item.outcome === "not_configured") return item.provider + ": не настроен";
       const status = item.http_status ? "HTTP " + item.http_status + ", " : "";
       const code = item.error_code ? " (" + item.error_code + ")" : "";
