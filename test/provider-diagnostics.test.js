@@ -11,6 +11,7 @@ test("classifies common provider HTTP failures", () => {
   assert.equal(classifyProviderError({ status: 401 }), "authentication");
   assert.equal(classifyProviderError({ status: 429 }), "rate_limited");
   assert.equal(classifyProviderError({ status: 413 }), "request_too_large");
+  assert.equal(classifyProviderError({ code: "CONTENT_FILTERED" }), "content_filtered");
   assert.equal(classifyProviderError({ status: 503 }), "upstream_error");
   assert.equal(classifyProviderError({ code: "YANDEX_EMPTY_RESPONSE" }), "upstream_error");
 });
@@ -60,4 +61,12 @@ test("marks upstream, network, and timeout failures as transient but not configu
   assert.equal(isTransientProviderFailure({ status: 401 }), false);
   assert.equal(isTransientProviderFailure({ status: 400 }), false);
   assert.equal(isTransientProviderFailure({ status: 413 }), false);
+});
+
+test("explains why AI Horde is skipped for a long unified scene", () => {
+  const diagnostic = createProviderDiagnostic("ai_horde", null, {
+    skipped: true,
+    skipReason: "лимит вывода 1024 токена недостаточен для общей сцены",
+  });
+  assert.equal(formatProviderDiagnostics([diagnostic]), "ai_horde: пропущен (лимит вывода 1024 токена недостаточен для общей сцены)");
 });
