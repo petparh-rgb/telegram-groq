@@ -22,8 +22,10 @@ test("adult scene rules allow a coherent scene beat without taking control from 
     adultMode: true,
     characterName: "София",
     playerName: "Макс",
+    participantCount: 2,
   });
   assert.match(rules, /1–3 абзацах/);
+  assert.match(rules, /ровно два участника/);
   assert.match(rules, /несколько логически связанных действий/);
   assert.match(rules, /Не выдумывай новые действия, мысли, ощущения, реплики или согласие пользователя/);
   assert.match(rules, /согласие и границы всех участников/);
@@ -59,4 +61,17 @@ test("adult scene memory tracks participants, consent, completed actions, and th
   assert.match(rules, /на каком конкретном моменте остановилась сцена/);
   assert.match(rules, /Не выводи согласие, удовольствие, возбуждение, намерение или действие Макса/);
   assert.equal(buildAdultSceneMemoryRules(false), "");
+});
+
+
+test("adult group scenes with more than two participants use a more vulgar register", () => {
+  const rules = buildAdultSceneWritingRules({
+    adultMode: true,
+    characterName: "София",
+    playerName: "Макс",
+    participantCount: 4,
+  });
+  assert.match(rules, /больше двух участников/);
+  assert.match(rules, /более прямую, раскованную и вульгарную/);
+  assert.match(rules, /не превращай каждую реплику в ругань/);
 });
