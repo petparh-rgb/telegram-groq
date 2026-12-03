@@ -39,7 +39,7 @@ test("diagnostics include only safe metadata and timing", () => {
   assert.equal(JSON.stringify(diagnostic).includes("secret prompt"), false);
 });
 
-test("omits unconfigured and intentionally skipped providers from user summary", () => {
+test("reports unconfigured providers and omits intentionally skipped providers", () => {
   const diagnostics = [
     createProviderDiagnostic("groq", null),
     createProviderDiagnostic("ai_horde", null, { skipped: true }),
