@@ -3218,9 +3218,13 @@ async function generateGroupSceneContributions(story, characters, userText, stor
       },
     ],
     temperature: 0.78,
-    max_tokens: story.adult_mode ? 2600 : 1800,
+    max_tokens: story.adult_mode ? 4800 : 3600,
   });
+  logModelOutput("groupSceneGeneration", result);
   assertCompletionNotFiltered(result, "groupSceneGeneration");
+  if (result.choices?.[0]?.finish_reason === "length") {
+    throw new Error("Group scene generation was truncated by the output token limit");
+  }
   const raw = result.choices[0]?.message?.content?.trim() || "";
   const contributions = parseGroupSceneOutput(raw, characters);
   console.log("Group scene generation received", {
@@ -3290,8 +3294,15 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
     temperature: 0,
     max_tokens: 256,
   });
+  logModelOutput("groupSceneVerification", result);
   assertCompletionNotFiltered(result, "groupSceneVerification");
-  const verdict = (result.choices[0]?.message?.content?.trim().toUpperCase() || "").replace(/[.!]+$/, "");
+  const verificationOutput = result.choices?.[0]?.message?.content?.trim() || "";
+  const verdict = verificationOutput.toUpperCase().replace(/[.!]+$/, "");
+  console.log("Group scene verification verdict", {
+    accepted: verdict === "ACCEPT",
+    outputLength: verificationOutput.length,
+    finishReason: result.choices?.[0]?.finish_reason || null,
+  });
   if (verdict !== "ACCEPT") {
     throw new Error("Group scene failed character-agency verification");
   }
@@ -3400,6 +3411,7 @@ async function processStoryMessage(ctx, story, text) {
   let groupPersistenceIncomplete = false;
   let groupSaveAttempted = false;
   if (generationMode === "group") {
+    let groupSceneStage = "generation";
     try {
       const generatedContributions = await generateGroupSceneContributions(
         story,
@@ -3411,10 +3423,12 @@ async function processStoryMessage(ctx, story, text) {
         sceneState,
         ctx.chat.id
       );
+      groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
         ...item,
         text: cleanReply(item.text),
       }));
+      groupSceneStage = "verification";
       const verifiedContributions = await verifyGroupSceneContributions(
         cleanedContributions,
         story,
@@ -3422,6 +3436,7 @@ async function processStoryMessage(ctx, story, text) {
         text,
         sceneState
       );
+      groupSceneStage = "persistence";
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
         const answer = String(item.text || "").trim();
@@ -3440,6 +3455,7 @@ async function processStoryMessage(ctx, story, text) {
         firstRound.push(item);
       }
       groupModeSucceeded = true;
+      groupSceneStage = "delivery";
       try {
         await deliverGroupSceneReply(ctx, groupItems);
       } catch (deliveryError) {
@@ -3452,6 +3468,11 @@ async function processStoryMessage(ctx, story, text) {
         generationMode,
       });
     } catch (error) {
+      console.error("Group scene failure stage", {
+        stage: groupSceneStage,
+        storyId: String(story.id),
+        characterCount: respondingCharacters.length,
+      });
       logSafeError("Group scene generation or verification failed", error);
       if (groupSaveAttempted || firstRound.length > 0) {
         groupModeSucceeded = true;
