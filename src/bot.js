@@ -647,7 +647,7 @@ const groq = {
 
             const content = data.choices?.[0]?.message?.content;
 
-            if (!content) {
+            if (typeof content !== "string" || !content.trim()) {
               const emptyError = new Error("Z.AI returned an empty response"); emptyError.code = "ZAI_EMPTY_RESPONSE"; throw emptyError;
             }
 
@@ -730,7 +730,6 @@ const groq = {
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
             cloudflareError = error;
-            const detail = safeErrorMessage(error).toLowerCase();
             const detail = safeErrorMessage(error).toLowerCase();
             if (Number(error?.status) === 429) {
               const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
