@@ -1089,9 +1089,16 @@ const fieldNames = {
   ["goals", "Цели и мечты?"]
 ];
 
-async function getUserProfile(userId) {
+// Both authorized Telegram accounts represent one shared player identity and profile.
+const SHARED_PLAYER_TELEGRAM_ID = 965384840;
+
+function getSharedPlayerTelegramId() {
+  return SHARED_PLAYER_TELEGRAM_ID;
+}
+
+async function getUserProfile(_userId) {
   const rows = await db("user_profiles", {
-    telegram_user_id: `eq.${userId}`,
+    telegram_user_id: `eq.${getSharedPlayerTelegramId()}`,
     select: "profile",
     limit: "1",
   });
@@ -3742,7 +3749,7 @@ async function processStoryMessage(ctx, story, text) {
               storySummary,
               userProfileText,
               playerName,
-              ctx.from.id,
+              getSharedPlayerTelegramId(),
               sceneState,
               attempt > 0,
               ctx.chat.id
@@ -3968,7 +3975,7 @@ await updateCharacterRelationsWithMax(
   story,
   text,
   firstRound,
-  ctx.from.id,
+  getSharedPlayerTelegramId(),
   playerName
 );
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
@@ -5621,7 +5628,7 @@ if (wizard?.type === "attraction") {
       }
 
       const existing = await db("user_profiles", {
-        telegram_user_id: `eq.${ctx.from.id}`,
+        telegram_user_id: `eq.${getSharedPlayerTelegramId()}`,
         select: "telegram_user_id",
         limit: "1",
       });
@@ -5632,13 +5639,13 @@ if (wizard?.type === "attraction") {
       if (existing.length) {
         await db(
           "user_profiles",
-          { telegram_user_id: `eq.${ctx.from.id}` },
+          { telegram_user_id: `eq.${getSharedPlayerTelegramId()}` },
           "PATCH",
           { profile, updated_at: updatedAt }
         );
       } else {
         await insert("user_profiles", {
-          telegram_user_id: ctx.from.id,
+          telegram_user_id: getSharedPlayerTelegramId(),
           profile,
           updated_at: updatedAt,
         });
