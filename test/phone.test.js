@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { profanityDictionary } from "../src/profanity.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -600,6 +601,18 @@ test("phone calls default to the strongest profanity level when no story level i
   const context = buildPhoneAdultContext({ name: "Алина" });
   assert.match(context, /жёсткий/);
   assert.match(context, /полноценный русский мат/);
+});
+
+test("strong Russian profanity vocabulary is broad, varied, and available in adult phone calls", () => {
+  const context = buildPhoneAdultContext({ name: "София" });
+  const vocabulary = [
+    "долбоёб", "ебанина", "охуительно", "отъебись",
+    "пиздёж", "выёбываться", "ебать-копать", "Я в полном ахуе",
+  ];
+  assert.ok(profanityDictionary.categories.strong.length >= 80);
+  assert.ok(profanityDictionary.categories.extreme.length >= 80);
+  assert.ok(profanityDictionary.categories.emotional_phrases.length >= 30);
+  for (const word of vocabulary) assert.ok(context.includes(word), `missing vocabulary: ${word}`);
 });
 
 
