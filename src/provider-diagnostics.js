@@ -1,4 +1,4 @@
-const SAFE_PROVIDER_CODE = /^[A-Z0-9_.:-]{1,48}$/;
+const SAFE_PROVIDER_CODE = /^[A-Za-z0-9_.:-]{1,48}$/;
 
 export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
