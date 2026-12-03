@@ -671,7 +671,8 @@ const characters = uniqueCharacters;
             buildConversationContinuityRules() + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
-            buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +\n            buildPhoneRequestedSpeechStyleContext(transcript) + " " +
+            buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +
+            buildPhoneRequestedSpeechStyleContext(transcript) + " " +
             " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
@@ -746,7 +747,8 @@ const characters = uniqueCharacters;
         archivedStoryJournal,
       ].filter(Boolean).join("\n\n");
       const result = await groq.chat.completions.create({
-        model: "openai/gpt-oss-20b",        messages: [
+        model: "openai/gpt-oss-20b",
+        messages: [
           { role: "system", content: [
             "Ты — строгий проверяющий факты и смысловую последовательность телефонной реплики персонажа " + character.name + ".",
             "Предыдущие реплики персонажа в журнале — прямое доказательство того, что именно он уже сказал. Если пользователь задаёт уточняющий вопрос, сохраняй смысл предыдущей реплики и помогай её объяснить; не исправляй её на противоположное утверждение и не делай вид, что персонаж этого не говорил. Предыдущее высказывание о фантазии доказывает, что персонаж высказал эту фантазию, но не доказывает, что событие реально произошло.",
@@ -774,7 +776,8 @@ const characters = uniqueCharacters;
         storyJournalMessages: orderedStoryRows.length,
         callJournalMessages: (transcript || []).length,
       });
-      return checked;    } catch (error) {
+      return checked;
+    } catch (error) {
       console.warn("Phone recall verification failed; preserving generated reply", {
         name: error?.name || "Error",
         status: Number.isInteger(error?.status) ? error.status : undefined,
