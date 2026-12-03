@@ -3201,9 +3201,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
   ].join("\n\n");
 
-  let result;
-  try {
-    result = await groq.chat.completions.create({
+  const generationParams = {
     model: "qwen/qwen3.8-27b",
     messages: [
       {
@@ -3238,7 +3236,10 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     // AI Horde caps output at 1024 tokens; a full multi-character JSON scene needs the dynamic budget above.
     skipAiHorde: true,
     max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
-    });
+  };
+  let result;
+  try {
+    result = await groq.chat.completions.create(generationParams);
   } catch (error) {
     if (error && typeof error === "object") error.groupSceneStage = "provider";
     throw error;
@@ -3248,13 +3249,61 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   if (result.choices?.[0]?.finish_reason === "length") {
     throw new Error("Group scene generation was truncated by the output token limit");
   }
-  const raw = result.choices[0]?.message?.content?.trim() || "";
+  let raw = result.choices[0]?.message?.content?.trim() || "";
   let contributions;
   try {
     contributions = parseGroupSceneOutput(raw, characters);
-  } catch (error) {
-    if (error && typeof error === "object") error.groupSceneStage = "parse";
-    throw error;
+  } catch (firstParseError) {
+    // A single constrained retry handles occasional prose/fence/format drift without
+    // weakening the schema or the later player-agency verification.
+    console.warn("Group scene JSON parse failed; retrying once with stricter JSON instructions", {
+      reason: String(firstParseError?.message || "Invalid output").slice(0, 120),
+      outputLength: raw.length,
+      finishReason: result.choices?.[0]?.finish_reason || null,
+    });
+    const retryMessages = [
+      ...generationParams.messages.slice(0, -1),
+      {
+        role: "system",
+        content: [
+          "ПРЕДЫДУЩАЯ ПОПЫТКА НЕ ПРОШЛА ПРОВЕРКУ ФОРМАТА.",
+          "Повтори генерацию полностью. Верни только один корректный JSON-объект без Markdown, без тройных кавычек, без вступления и без текста после JSON.",
+          "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \\n.",
+          'Структура строго такая: {"contributions":[{"character_id":"точный ID","text":"текст"}]}. Нужен ровно один непустой вклад для каждого активного ID.',
+          "Не меняй правила авторства и никогда не придумывай действия, реплики, мысли, чувства, согласие или отказ за Макса.",
+        ].join("\n"),
+      },
+      generationParams.messages[generationParams.messages.length - 1],
+    ];
+    try {
+      result = await groq.chat.completions.create({
+        ...generationParams,
+        messages: retryMessages,
+        temperature: 0.2,
+      });
+    } catch (retryProviderError) {
+      if (retryProviderError && typeof retryProviderError === "object") {
+        retryProviderError.groupSceneStage = "provider";
+      }
+      throw retryProviderError;
+    }
+    logModelOutput("groupSceneGenerationJsonRetry", result);
+    assertCompletionNotFiltered(result, "groupSceneGenerationJsonRetry");
+    if (result.choices?.[0]?.finish_reason === "length") {
+      const error = new Error("Group scene JSON retry was truncated by the output token limit");
+      error.groupSceneStage = "parse";
+      throw error;
+    }
+    raw = result.choices?.[0]?.message?.content?.trim() || "";
+    try {
+      contributions = parseGroupSceneOutput(raw, characters);
+      console.log("Group scene JSON retry recovered", { outputLength: raw.length });
+    } catch (retryParseError) {
+      if (retryParseError && typeof retryParseError === "object") {
+        retryParseError.groupSceneStage = "parse";
+      }
+      throw retryParseError;
+    }
   }
   console.log("Group scene generation received", {
     storyId: String(story.id),
