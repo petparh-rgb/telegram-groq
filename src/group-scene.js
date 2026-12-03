@@ -121,7 +121,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "ID: " + id,
       "Возраст: " + (character?.age ?? "не указан"),
       "Пол: " + (character?.gender || "не указан"),
-      "Характер: " + (character?.personality || "не указан") + "\n" + getDefaultCharacterPersonaContext(name),
+      "Характер: " + (character?.personality || "не указан") + "\n" + getDefaultCharacterPersonaContext(name, { compact: true }),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
       "Отношения с Максом: " + (character?.relationship || "не определены"),
       "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
