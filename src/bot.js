@@ -374,6 +374,12 @@ const groq = {
             console.log("Trying Groq AI...");
             const result = await groqClient.chat.completions.create(params);
             assertCompletionNotFiltered(result, "groq");
+            const assistantContent = result?.choices?.[0]?.message?.content;
+            if (typeof assistantContent !== "string" || !assistantContent.trim()) {
+              const emptyError = new Error("Groq returned an empty assistant response");
+              emptyError.code = "GROQ_EMPTY_RESPONSE";
+              throw emptyError;
+            }
             groqCooldownUntil = 0;
             console.log("Groq AI response received");
             trackTelemetry("ai_provider_success", { provider: "groq" });
