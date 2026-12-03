@@ -12,6 +12,7 @@ test("classifies common provider HTTP failures", () => {
   assert.equal(classifyProviderError({ status: 429 }), "rate_limited");
   assert.equal(classifyProviderError({ status: 413 }), "request_too_large");
   assert.equal(classifyProviderError({ status: 503 }), "upstream_error");
+  assert.equal(classifyProviderError({ code: "YANDEX_EMPTY_RESPONSE" }), "upstream_error");
 });
 
 test("classifies timeout, network, and cooldown failures", () => {
@@ -53,6 +54,7 @@ test("reports unconfigured providers and omits intentionally skipped providers",
 
 test("marks upstream, network, and timeout failures as transient but not configuration errors", () => {
   assert.equal(isTransientProviderFailure({ status: 503 }), true);
+  assert.equal(isTransientProviderFailure({ code: "YANDEX_EMPTY_RESPONSE" }), true);
   assert.equal(isTransientProviderFailure({ name: "TimeoutError" }), true);
   assert.equal(isTransientProviderFailure({ code: "ECONNRESET", message: "socket hang up" }), true);
   assert.equal(isTransientProviderFailure({ status: 401 }), false);
