@@ -1,3 +1,9 @@
+export function getGroupSceneMaxTokens(characterCount, adultMode = false) {
+  const count = Number.isInteger(characterCount) ? Math.max(1, characterCount) : 1;
+  const baseline = adultMode ? 4800 : 3600;
+  return Math.min(8192, Math.max(baseline, count * 600));
+}
+
 export function normalizeStoryGenerationMode(value) {
   return value === "group" ? "group" : "individual";
 }
