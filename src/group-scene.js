@@ -108,7 +108,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
 
   if (!contexts.length) return "";
   const blockBudget = Math.max(1, Math.floor(maxChars / contexts.length));
-  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "", privatePhoneContext = "", relationships = [], archivedFacts = "" }) => {
+  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "", privatePhoneContext = "", relationships = [], archivedFacts = "", profanityContext = "" }) => {
     const id = String(character?.id ?? "unknown");
     const name = String(character?.name || "Без имени");
     const header = "===== НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: " + name + " [ID: " + id + "] =====";
@@ -120,18 +120,19 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "Возраст: " + (character?.age ?? "не указан"),
       "Пол: " + (character?.gender || "не указан"),
       "Характер: " + (character?.personality || "не указан"),
-      "Биография: " + (character?.backstory || "не указана"),
-      "Профессия: " + (character?.profession || "не указана"),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
       "Отношения с Максом: " + (character?.relationship || "не определены"),
       "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
       "Тайны (строго личные сведения): " + (character?.secrets || "не указаны"),
+      "Биография: " + (character?.backstory || "не указана"),
+      "Профессия: " + (character?.profession || "не указана"),
       "Личная память этой истории (знания только этого персонажа):\n" + (memories.join("\n") || "Нет записей."),
       "Долговременная память (знания только этого персонажа):\n" + (longTermMemories.join("\n") || "Нет записей."),
       "События за кадром, известные только этому персонажу:\n" + (worldContext || "Нет подтверждённых событий."),
       "Факты из долгосрочного архива, известные этому персонажу (подсказки, не первоисточник):\n" + (archivedFacts || "Нет подходящих архивных фактов."),
       "Направленные отношения с другими персонажами (первый блок — твоё отношение, второй — их отношение к тебе):\n" + (relationships.join("\n") || "Нет отдельных записей."),
       "Частные телефонные разговоры (известны только участникам разговора):\n" + (privatePhoneContext || "Нет завершённых частных разговоров."),
+      "Правила лексики и индивидуальной манеры речи:\n" + (profanityContext || "Соблюдай стиль речи из профиля; не добавляй искусственную цензуру."),
     ].join("\n");
     const bodyBudget = Math.max(0, blockBudget - header.length - footer.length - 2);
     return header + "\n" + clip(body, bodyBudget) + "\n" + footer;

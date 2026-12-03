@@ -3228,6 +3228,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         privatePhoneContext: String(privatePhoneContext || "").slice(-900),
         worldContext: String(worldContext || "").slice(-1200),
         archivedFacts: String(archivedFactContext?.context || "").slice(-650),
+        profanityContext: buildProfanityContext(character, story.adult_mode, story.profanity_level || "moderate").slice(0, 560),
         relationships,
       };
     }),
@@ -3235,8 +3236,8 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const contextBudgets = story.adult_mode
-    ? { profile: 120, summary: 200, scene: 350, transcript: 500, roster: 1800 }
-    : { profile: 200, summary: 300, scene: 650, transcript: 850, roster: 3200 };
+    ? { profile: 180, summary: 350, scene: 500, transcript: 900, roster: Math.min(14000, Math.max(3600, characters.length * 1800)) }
+    : { profile: 240, summary: 450, scene: 700, transcript: 1200, roster: Math.min(10000, Math.max(3600, characters.length * 1400)) };
   const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
   // Keep the machine-readable ID contract separate from clipped narrative context.
   // Models must copy these exact IDs; names and profile text are never identifiers.
@@ -3244,12 +3245,16 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
-    ? buildAdultSceneWritingRules({
-        adultMode: true,
-        characterName: "все участники сцены",
-        playerName,
-        sceneStyle: story.adult_scene_style || "auto",
-      })
+    ? [
+        buildAdultSceneWritingRules({
+          adultMode: true,
+          characterName: "все участники сцены",
+          playerName,
+          sceneStyle: story.adult_scene_style || "auto",
+        }),
+        buildNarrationProfanityContext(true, story.profanity_level || "moderate"),
+        "Учитывай индивидуальные ограничения и предпочтения каждого участника. Не переноси желания одного персонажа на другого и не считай отношения или прошлое согласие разрешением на новое действие.",
+      ].filter(Boolean).join("\n\n")
     : "";
 
   const boundedContext = [
@@ -3275,7 +3280,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           "Скопируй короткий character_id (P1, P2 и т. д.) посимвольно из списка. Это ключи текущего хода; бот сам сопоставит их с внутренними ID базы данных. Не создавай и не угадывай ключи. Имя персонажа не является ID.",
           buildGroupSceneKnowledgeRules(),
           "Макс (" + playerName + ") — реальный пользователь, а не персонаж ИИ. Никогда не придумывай за него реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его действия даже косвенно. Оставляй ему пространство для следующего ответа.",
-          "Не назначай Максу роль и не превращай предложения персонажей в состоявшееся согласие или действие. Персонажи могут обращаться к нему, задавать вопросы и делать предложения.",
+          "Не придумывай Максу новую роль, статус или позицию. Если пользователь заранее и прямо установил постоянную роль или статус Макса в глобальных правилах отношений, считай это каноном мира; это не разрешает придумывать его реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Предложения персонажей не становятся согласием или действием Макса.",
           "Не придумывай за одного персонажа прямую речь, мысли, решения или согласие другого. Можно описывать наблюдаемые реакции других только если они уже установлены контекстом или явно представлены в их собственном вкладе этой же сцены.",
           "Не добавляй реплику или строку с именем Макса. Не добавляй заголовки, комментарии, план, Markdown или текст вне JSON.",
           "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
