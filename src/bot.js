@@ -3156,8 +3156,8 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const contextBudgets = story.adult_mode
-    ? { profile: 180, summary: 250, scene: 450, transcript: 650, roster: 1200 }
-    : { profile: 250, summary: 350, scene: 750, transcript: 1000, roster: 2200 };
+    ? { profile: 120, summary: 200, scene: 350, transcript: 500, roster: 1800 }
+    : { profile: 200, summary: 300, scene: 650, transcript: 850, roster: 3200 };
   const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
