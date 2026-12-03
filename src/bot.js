@@ -3127,12 +3127,12 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   const boundedContext = [
     "ИСТОРИЯ: " + String(story.title || "").slice(0, 120),
     "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
-    "ПРОФИЛЬ МАКСА:\\n" + String(userProfileText || "Профиль не заполнен.").slice(0, 350),
-    "ОБЩЕЕ РЕЗЮМЕ:\\n" + String(storySummary || "История только началась.").slice(-550),
-    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-1050),
-    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-1450),
-    "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\\n" + roster,
-  ].join("\\n\\n");
+    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, 350),
+    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-550),
+    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-1050),
+    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-1450),
+    "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
+  ].join("\n\n");
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -3151,18 +3151,18 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
           "Сначала определи естественный ход сцены, затем распределяй реплики и действия так, чтобы вклады персонажей образовывали одну сцену, а не набор несвязанных монологов.",
           "Верни строго JSON-объект вида {\\"contributions\\":[{\\"character_id\\":\\"точный ID\\",\\"text\\":\\"текст только этого персонажа\\"}]}. Включи ровно по одному непустому элементу для каждого ID, в любом порядке. Не используй имена вместо ID.",
-          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\\n" + relationshipSettingsContext,
+          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
           adultRules,
           buildAdultSceneMemoryRules(story.adult_mode),
-        ].filter(Boolean).join("\\n\\n"),
+        ].filter(Boolean).join("\n\n"),
       },
       { role: "system", content: boundedContext },
       {
         role: "user",
         content: [
-          "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\\n" + String(userText || "").slice(-1800),
+          "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\n" + String(userText || "").slice(-1800),
           "Сформируй один связный ход для всех активных персонажей. Не повторяй сообщение пользователя и не пиши за него.",
-        ].join("\\n\\n"),
+        ].join("\n\n"),
       },
     ],
     temperature: 0.78,
