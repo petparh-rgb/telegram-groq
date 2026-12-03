@@ -10,15 +10,27 @@ test("group context retains each character's individual speech and strong profan
     { id: "dmitry", name: "Дмитрий", age: 30, personality: "Напористый", speech_style: "Грубая манера", attraction_preferences: "Собственные предпочтения Дмитрия" },
     { id: "artyom", name: "Артём", age: 31, personality: "Уверенный", speech_style: "Резкий", attraction_preferences: "Собственные предпочтения Артёма" },
   ];
-  const contexts = characters.map((character) => ({
-    character,
-    profanityContext: buildProfanityContext(character, true, "strong"),
+  const additionalCharacters = ["Виктория", "Дарья", "Илья", "Анна"].map((name, index) => ({
+    id: "extra-" + index,
+    name,
+    age: 27,
+    personality: "Самостоятельный характер",
+    speech_style: "Индивидуальная речь",
+    attraction_preferences: "Персональные предпочтения " + name,
   }));
-  const formatted = formatGroupSceneCharacterContexts(contexts, 9000);
-  for (const character of characters) {
-    assert.ok(formatted.includes(character.name));
-    assert.ok(formatted.includes(character.attraction_preferences));
-    assert.ok(formatted.includes("Выбранный пользователем уровень ненормативной лексики: жёсткий."));
+  const allCharacters = [...characters, ...additionalCharacters];
+  const contexts = allCharacters.map((character) => ({
+    character,
+    profanityContext: buildProfanityContext(character, true, "strong").slice(0, 560),
+  }));
+  const formatted = formatGroupSceneCharacterContexts(contexts, 12600);
+  const blocks = formatted.split("===== НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: ").slice(1);
+  assert.equal(blocks.length, 7);
+  for (const character of allCharacters) {
+    const block = blocks.find((item) => item.startsWith(character.name + " [ID: " + character.id + "]"));
+    assert.ok(block, "missing context block for " + character.name);
+    assert.ok(block.includes(character.attraction_preferences), "preferences were clipped for " + character.name);
+    assert.ok(block.includes("Выбранный пользователем уровень ненормативной лексики: жёсткий."), "profanity level was clipped for " + character.name);
   }
   assert.match(formatted, /НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: София/);
   assert.match(formatted, /НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Дмитрий/);
