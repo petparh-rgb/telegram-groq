@@ -6,7 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneKnowledgeRules, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -3113,22 +3113,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   ]);
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
-  const roster = characterContexts.map(({ character, memories, longTermMemories, worldContext }) => [
-    "ID: " + character.id,
-    "Имя: " + character.name,
-    "Возраст: " + (character.age ?? "не указан"),
-    "Пол: " + (character.gender || "не указан"),
-    "Характер: " + (character.personality || "не указан"),
-    "Биография: " + (character.backstory || "не указана"),
-    "Профессия: " + (character.profession || "не указана"),
-    "Стиль речи: " + (character.speech_style || "естественная индивидуальная речь"),
-    "Отношения с Максом: " + (character.relationship || "не определены"),
-    "Предпочтения и лояльность: " + (character.attraction_preferences || "не указаны"),
-    "Тайны: " + (character.secrets || "не указаны"),
-    "Личная память этой истории:\n" + (memories.join("\n") || "Нет записей."),
-    "Долговременная память персонажа:\n" + (longTermMemories.join("\n") || "Нет записей."),
-    "Известные персонажу события за кадром:\n" + (worldContext || "Нет подтверждённых событий."),
-  ].join("\n")).join("\n\n");
+  const roster = formatGroupSceneCharacterContexts(characterContexts);
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
