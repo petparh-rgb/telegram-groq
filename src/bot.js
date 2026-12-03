@@ -1,6 +1,6 @@
 
 
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
@@ -972,8 +972,10 @@ const phone = createPhoneSystem({
   },
   getRelationshipSettingsContext: async (chatId) =>
     buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
-  onCallCompleted: async ({ chatId, call, transcript, status }) => {
-    if (status !== "completed" || !call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
+  onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
+    if (status !== "completed") return;
+    if (!call?.story?.id && ctx) await showMainMenu(ctx);
+    if (!call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
 
     const marker = `phone_call_id:${String(call.id)}`;
     const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
@@ -4291,10 +4293,12 @@ async function showRelationshipSettings(ctx) {
 }
 
 async function showMainMenu(ctx) {
-  const keyboard = new InlineKeyboard()
-    .text("📞 Телефон", "open_phone")
+  const keyboard = new Keyboard()
+    .text("📞 Телефон")
     .row()
-    .text("❤️ Настройки отношений", "relationship_settings");
+    .text("❤️ Настройки отношений")
+    .resized()
+    .persistent();
 
   await ctx.reply(
     "Добро пожаловать в Memory AI!\n\n" +
@@ -4337,7 +4341,15 @@ bot.command("phone", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
 });
 
+bot.hears("📞 Телефон", async (ctx) => {
+  await phone.sendPhoneMenu(ctx);
+});
+
 bot.command("relationships", async (ctx) => {
+  await showRelationshipSettings(ctx);
+});
+
+bot.hears("❤️ Настройки отношений", async (ctx) => {
   await showRelationshipSettings(ctx);
 });
 
@@ -4728,6 +4740,8 @@ bot.callbackQuery(/^phonedecline_(.+)$/, async (ctx) => {
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
   await ctx.reply("Текущее действие отменено.");
+  const activeStoryId = await getStoredActiveStoryId(ctx.chat.id).catch(() => null);
+  if (!activeStoryId && !(await phone.isCallActive(ctx.chat.id))) await showMainMenu(ctx);
 });
 
 bot.command("newcharacter", async (ctx) => {
@@ -4831,7 +4845,7 @@ bot.command("newstory", async (ctx) => {
     characterIds: [...selected],
   });
 
-  await ctx.reply("Как назовём новую историю?");
+  await ctx.reply("Как назовём новую историю?", { reply_markup: { remove_keyboard: true } });
 });
 
 bot.command("stories", async (ctx) => {
@@ -5141,7 +5155,8 @@ bot.callbackQuery(/^story_(.+)$/, async (ctx) => {
       `Продолжаем историю «${story.title}».\n` +
       `Участники: ${characters.map((c) => c.name).join(", ")}.\n` +
       "Режим генерации: " + (story.generation_mode === "group" ? "общая сцена" : "раздельная генерация") + ".\n" +
-      "Изменить можно в меню действий."
+      "Изменить можно в меню действий.",
+      { reply_markup: { remove_keyboard: true } }
     );
   } catch (error) {
     logSafeError("Opening story failed", error);
