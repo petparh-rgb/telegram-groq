@@ -19,6 +19,7 @@ import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-gua
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
+import { trackTelemetry, shutdownTelemetry } from "./telemetry.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -46,6 +47,12 @@ function logSafeError(label, error) {
   const requestId = ["x-request-id", "x-yandex-request-id", "x-cloud-trace-context", "request-id"]
     .map((header) => getHeader(error?.headers, header))
     .find((value) => typeof value === "string" && value.length > 0);
+  trackTelemetry("bot_error", {
+    stage: label.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 70),
+    error_name: name,
+    ...(status !== undefined ? { status } : {}),
+    ...(code ? { code } : {}),
+  });
   console.error(label, {
     name,
     status,
@@ -363,6 +370,7 @@ const groq = {
             const result = await groqClient.chat.completions.create(params);
             groqCooldownUntil = 0;
             console.log("Groq AI response received");
+            trackTelemetry("ai_provider_success", { provider: "groq" });
             return result;
           } catch (error) {
             groqError = error;
@@ -401,6 +409,7 @@ const groq = {
               model: result.model,
               workerId: result.x_horde?.worker_id,
             });
+            trackTelemetry("ai_provider_success", { provider: "ai_horde" });
             return result;
           } catch (error) {
             aiHordeError = error;
@@ -531,6 +540,7 @@ const groq = {
               console.warn("SenseNova content filter triggered; trying next provider");
             } else {
               console.log("SenseNova response received");
+              trackTelemetry("ai_provider_success", { provider: "sensenova" });
               return data;
             }
           } catch (error) {
@@ -564,6 +574,7 @@ const groq = {
               console.warn("Yandex AI Studio content filter triggered; trying next provider");
             } else {
               console.log("Yandex AI Studio response received");
+              trackTelemetry("ai_provider_success", { provider: "yandex" });
               return result;
             }
           } catch (error) {
@@ -629,7 +640,7 @@ const groq = {
             }
 
             console.log("Z.AI response received");
-
+            trackTelemetry("ai_provider_success", { provider: "zai" });
             return data;
           } catch (error) {
             zaiError = error;
@@ -720,6 +731,7 @@ const groq = {
             const result = await requestGigaChat(params);
             gigachatCooldownUntil = 0;
             console.log("GigaChat response received");
+            trackTelemetry("ai_provider_success", { provider: "gigachat" });
             return result;
           } catch (error) {
             gigachatError = error;
@@ -3459,15 +3471,19 @@ async function processStoryMessage(ctx, story, text) {
       try {
         await deliverGroupSceneReply(ctx, groupItems);
       } catch (deliveryError) {
+        trackTelemetry("group_scene_delivery", { outcome: "failed" });
         logSafeError("Unified group scene delivery failed after persistence", deliveryError);
         await ctx.reply("Общая сцена сохранена в истории, но Telegram не смог доставить единое сообщение. Продолжение истории не потеряно.");
       }
+      trackTelemetry("group_scene_delivery", { outcome: "success" });
+      trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
       console.log("Group scene delivered", {
         storyId: String(story.id),
         characterCount: groupItems.length,
         generationMode,
       });
     } catch (error) {
+      trackTelemetry("group_scene_turn", { outcome: "failed", stage: groupSceneStage, participant_count: respondingCharacters.length });
       console.error("Group scene failure stage", {
         stage: groupSceneStage,
         storyId: String(story.id),
@@ -5464,8 +5480,8 @@ bot.catch((error) => {
   logSafeError("Telegram update failed", error?.error || error);
 });
 
-process.once("SIGINT", () => bot.stop());
-process.once("SIGTERM", () => bot.stop());
+process.once("SIGINT", () => { bot.stop(); void shutdownTelemetry(); });
+process.once("SIGTERM", () => { bot.stop(); void shutdownTelemetry(); });
 
 function safePollingErrorValue(value) {
   if (typeof value !== "string") return undefined;
