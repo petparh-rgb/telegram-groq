@@ -109,14 +109,9 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
     "u"
   );
 
-  // Possessive references are ambiguous in multi-character scenes. Attribute
-  // them to Max only when his name is immediately tied to the possessive phrase.
-  const possessivePlayerStatePattern = new RegExp(
-    "(?:^|[^а-я])" + name + "(?:а|у|ом|е)?[^.!?]{0,22}"
-      + "(?:его|ему|ним|него)\\s+"
-      + "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)",
-    "u"
-  );
+  // A character may interpret or guess Max's feelings ("чувствуя его ревность").
+  // Such indirect possessive phrasing is not an objective narrator assertion and
+  // must not be treated as Max's confirmed state. Direct subject/genitive forms below remain blocked.
 
   // Explicit genitive constructions are unambiguous ("ревность Макса",
   // "Макса охватила ревность") and remain blocked.
@@ -138,7 +133,6 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
     // A direct question asks the player instead of deciding their state.
     if (/\?\s*$/u.test(sentence)) return false;
     return subjectStatePattern.test(sentence)
-      || possessivePlayerStatePattern.test(sentence)
       || genitiveStatePattern.test(sentence);
   });
 }
