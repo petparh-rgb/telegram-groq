@@ -16,6 +16,10 @@ export function classifyProviderError(error) {
   return "provider_error";
 }
 
+export function isTransientProviderFailure(error) {
+  return ["timeout", "network", "upstream_error"].includes(classifyProviderError(error));
+}
+
 export function createProviderDiagnostic(provider, error, options = {}) {
   if (options.skipped) return { provider, outcome: "skipped", category: "skipped" };
   if (!error) return { provider, outcome: "not_configured", category: "not_configured" };
@@ -42,8 +46,9 @@ export function formatProviderDiagnostics(items) {
     .map((item) => {
       if (item.outcome === "not_configured") return item.provider + ": не настроен";
       const status = item.http_status ? "HTTP " + item.http_status + ", " : "";
+      const code = item.error_code ? " (" + item.error_code + ")" : "";
       const duration = Number.isFinite(item.duration_ms) ? ", " + item.duration_ms + " мс" : "";
-      return item.provider + ": " + status + item.category + duration;
+      return item.provider + ": " + status + item.category + code + duration;
     })
     .join("; ")
     .slice(0, 900);
