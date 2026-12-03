@@ -108,7 +108,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
 
   if (!contexts.length) return "";
   const blockBudget = Math.max(1, Math.floor(maxChars / contexts.length));
-  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "", privatePhoneContext = "", relationships = [], archivedFacts = "" }) => {
+  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "", privatePhoneContext = "", relationships = [], archivedFacts = "", profanityContext = "" }) => {
     const id = String(character?.id ?? "unknown");
     const name = String(character?.name || "Без имени");
     const header = "===== НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: " + name + " [ID: " + id + "] =====";
@@ -123,6 +123,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "Биография: " + (character?.backstory || "не указана"),
       "Профессия: " + (character?.profession || "не указана"),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
+      "Правила лексики и индивидуальной манеры речи:\\n" + (profanityContext || "Соблюдай стиль речи из профиля; не добавляй искусственную цензуру."),
       "Отношения с Максом: " + (character?.relationship || "не определены"),
       "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
       "Тайны (строго личные сведения): " + (character?.secrets || "не указаны"),
