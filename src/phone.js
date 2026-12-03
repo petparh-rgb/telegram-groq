@@ -1,5 +1,6 @@
 
 import { InlineKeyboard } from "grammy";
+import { createPhoneHoldManager, isPhoneCallExpired } from "./phone-hold.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
@@ -181,6 +182,7 @@ export function createPhoneSystem({
   const activeCalls = new Map();
   const ringingCalls = new Map();
   const callQueues = new Map();
+  const callHoldManager = createPhoneHoldManager({ db });
 
   async function enqueueCall(chatId, task) {
     const previous = callQueues.get(chatId) || Promise.resolve();
@@ -207,14 +209,7 @@ export function createPhoneSystem({
   }
 
   function isExpiredCall(call, status) {
-    const startedAt = Date.parse(call?.startedAt || "");
-    const ageMs = Number.isFinite(startedAt)
-      ? Date.now() - startedAt
-      : Number.POSITIVE_INFINITY;
-    const maxAgeMs = status === "ringing"
-      ? 2 * 60 * 1000
-      : 24 * 60 * 60 * 1000;
-    return ageMs > maxAgeMs || ageMs < 0;
+    return isPhoneCallExpired(call, status);
   }
 
   async function expireLocalCall(chatId, status) {
@@ -248,7 +243,7 @@ export function createPhoneSystem({
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
-      status: `eq.${status}`,      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context,controls_message_id",
+      status: `eq.${status}`,      select: "id,story_id,caller_id,receiver_id,call_type,started_at,held_at,last_resumed_at,context,controls_message_id",
       order: "started_at.desc",
       limit: "1",
     };
@@ -259,7 +254,7 @@ export function createPhoneSystem({
     const row = rows[0];
     if (!row) return null;
 
-    if (isExpiredCall({ startedAt: row.started_at }, status)) {
+    if (isExpiredCall({ startedAt: row.started_at, lastResumedAt: row.last_resumed_at }, status)) {
       await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
         status: status === "ringing" ? "missed" : "completed",
         ended_at: new Date().toISOString(),
@@ -293,7 +288,9 @@ export function createPhoneSystem({
 
     return {
       id: row.id,
-      startedAt: row.started_at,
+      startedAt: row.last_resumed_at || row.started_at,
+      originalStartedAt: row.started_at,
+      heldAt: row.held_at || null,
       character,
       callType: row.call_type,
       callContext: row.context || "",
@@ -305,7 +302,8 @@ export function createPhoneSystem({
 
   function activeCallKeyboard() {
     return new InlineKeyboard()
-      .text("❌ Отмена звонка", "phone_hangup")
+      .text("⏸ Удержать звонок", "phone_hold")
+      .text("❌ Завершить", "phone_hangup")
       .row()
       .text("👥 Пригласить в сюжет", "phone_invite_menu");
   }
@@ -366,6 +364,10 @@ const characters = uniqueCharacters;
     }
 
     const keyboard = new InlineKeyboard();
+    const heldCalls = await callHoldManager.listHeldCalls(ctx.chat.id);
+    if (heldCalls.length) {
+      keyboard.text("↩️ Отложенные звонки (" + heldCalls.length + ")", "phone_held_list").row();
+    }
 
     for (const character of adults) {
       keyboard.text("📞 " + character.name, "phonecall_" + character.id).row();
@@ -868,6 +870,107 @@ const characters = uniqueCharacters;
     return true;
   }
 
+  async function showHeldCallsNow(ctx) {
+    const heldCalls = await callHoldManager.listHeldCalls(ctx.chat.id);
+    if (!heldCalls.length) {
+      await ctx.reply("Отложенных звонков пока нет. Удержать текущий разговор можно кнопкой «⏸ Удержать звонок».");
+      return;
+    }
+
+    const keyboard = new InlineKeyboard();
+    for (const row of heldCalls) {
+      const characterId = row.call_type === "incoming" ? row.caller_id : row.receiver_id;
+      let character = null;
+      try {
+        character = characterId ? await getCharacter(characterId) : null;
+      } catch {
+        // Keep the saved call resumable even if a character lookup is temporarily unavailable.
+      }
+      const name = character?.name || "Персонаж";
+      keyboard.text("↩️ " + name, "phone_resume_" + row.id).row();
+    }
+
+    await ctx.reply(
+      "Отложенные звонки. Выбери разговор, чтобы продолжить его с сохранённой переписки:",
+      { reply_markup: keyboard }
+    );
+  }
+
+  async function holdCallNow(ctx) {
+    await expireLocalCall(ctx.chat.id, "active");
+    let call = activeCalls.get(ctx.chat.id);
+    if (!call) {
+      call = await restoreCall(ctx.chat.id, "active");
+      if (call) activeCalls.set(ctx.chat.id, call);
+    }
+    if (!call) {
+      await ctx.reply("Сейчас нет активного звонка, который можно удержать.");
+      return;
+    }
+
+    const result = await callHoldManager.holdCall({ chatId: ctx.chat.id, callId: call.id });
+    if (!result.ok) {
+      await ctx.reply(result.reason === "active_call_not_found"
+        ? "Этот звонок уже не активен."
+        : "Не удалось удержать звонок. Он остался в текущем состоянии.");
+      return;
+    }
+
+    await removePreviousCallKeyboard(ctx.chat.id, call);
+    activeCalls.delete(ctx.chat.id);
+    await ctx.reply(
+      "⏸ Звонок с " + call.character.name + " удержан. Разговор и его история сохранены. Позже вернуться можно через /calls."
+    );
+    await showHeldCallsNow(ctx);
+  }
+
+  async function resumeHeldCallNow(ctx, callId) {
+    await expireLocalCall(ctx.chat.id, "active");
+    let active = activeCalls.get(ctx.chat.id);
+    if (!active) {
+      active = await restoreCall(ctx.chat.id, "active");
+      if (active) activeCalls.set(ctx.chat.id, active);
+    }
+    if (active) {
+      await ctx.reply("Сначала заверши или удержи текущий звонок.");
+      return;
+    }
+
+    let ringing = ringingCalls.get(ctx.chat.id);
+    if (!ringing) {
+      ringing = await restoreCall(ctx.chat.id, "ringing");
+      if (ringing) ringingCalls.set(ctx.chat.id, ringing);
+    }
+    if (ringing) {
+      await ctx.reply("Сначала ответь на входящий звонок или отклони его.");
+      return;
+    }
+
+    const result = await callHoldManager.resumeCall({ chatId: ctx.chat.id, callId });
+    if (!result.ok) {
+      const messages = {
+        another_call_is_active: "Сначала заверши или удержи текущий звонок.",
+        incoming_call_is_ringing: "Сначала ответь на входящий звонок или отклони его.",
+        held_call_not_found: "Этот отложенный звонок не найден или уже завершён.",
+      };
+      await ctx.reply(messages[result.reason] || "Не удалось возобновить звонок. Попробуй открыть /calls ещё раз.");
+      return;
+    }
+
+    const call = await restoreCall(ctx.chat.id, "active", callId);
+    if (!call) {
+      await ctx.reply("Не удалось восстановить участников звонка. Сам разговор сохранён в истории звонков.");
+      return;
+    }
+
+    activeCalls.set(ctx.chat.id, call);
+    await sendCallReply(
+      ctx,
+      call,
+      "↩️ Звонок с " + call.character.name + " возобновлён. Продолжаем с того же места."
+    );
+  }
+
   async function hangupNow(ctx) {
     await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
@@ -934,6 +1037,18 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => hangupNow(ctx));
   }
 
+  async function holdCall(ctx) {
+    return enqueueCall(ctx.chat.id, () => holdCallNow(ctx));
+  }
+
+  async function resumeHeldCall(ctx, callId) {
+    return enqueueCall(ctx.chat.id, () => resumeHeldCallNow(ctx, callId));
+  }
+
+  async function showHeldCalls(ctx) {
+    return enqueueCall(ctx.chat.id, () => showHeldCallsNow(ctx));
+  }
+
   async function isCallActive(chatId) {
     if (activeCalls.has(chatId)) return true;
     const restored = await restoreCall(chatId, "active");
@@ -954,6 +1069,9 @@ const characters = uniqueCharacters;
     getActiveCallStoryId,
     isCallActive,
     sendPhoneMenu,
+    showHeldCalls,
+    holdCall,
+    resumeHeldCall,
     startCall,
     initiateIncomingCall,
     acceptIncomingCall,
