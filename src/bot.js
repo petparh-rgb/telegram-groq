@@ -386,10 +386,6 @@ const groq = {
               groqCooldownUntil = Date.now() + 60_000;
               error.retryAfterMs = 60_000;
             }
-            } else if (isTransientProviderFailure(error)) {
-              groqCooldownUntil = Date.now() + 60_000;
-              error.retryAfterMs = 60_000;
-            }
             logSafeError("Groq failed", error);
           }
         }
