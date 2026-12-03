@@ -925,7 +925,21 @@ const phone = createPhoneSystem({
     const memories = await getLongTermMemories(characterId);
     let memoryStory = activeStory || null;
 
-    // Restore the latest story this character participated in when no story is active.
+    // Use the latest story timeline for this chat when no story is currently active.
+    // The background world simulation continues on that timeline after the user exits a story.
+    if (!memoryStory?.id) {
+      const latestStories = await db("stories", {
+        chat_id: `eq.${String(chatId)}`,
+        select: "id",
+        order: "created_at.desc",
+        limit: "1",
+      });
+      if (latestStories[0]?.id) {
+        memoryStory = await loadStoryForChat(chatId, latestStories[0].id);
+      }
+    }
+
+    // Fall back to a story membership only if the chat has no loadable latest timeline.
     if (!memoryStory?.id) {
       const memberships = await db("story_characters", {
         character_id: `eq.${String(characterId)}`,
@@ -945,19 +959,6 @@ const phone = createPhoneSystem({
           const loaded = await loadStoryForChat(chatId, candidates[0].id);
           memoryStory = loaded || candidates[0];
         }
-      }
-    }
-
-    // When the character has not joined a story, use the latest world timeline for this chat.
-    if (!memoryStory?.id) {
-      const latestStories = await db("stories", {
-        chat_id: `eq.${String(chatId)}`,
-        select: "id",
-        order: "created_at.desc",
-        limit: "1",
-      });
-      if (latestStories[0]?.id) {
-        memoryStory = await loadStoryForChat(chatId, latestStories[0].id);
       }
     }
 
