@@ -3232,6 +3232,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
 }
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState) {
+  const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
     story.scene || "",
@@ -3246,7 +3247,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
       throw new Error("Group scene contains an invalid character contribution");
     }
     const violation = getStoryOutputViolation(item.text, {
-      scene: story.scene || "",
+      scene: currentSceneReference,
       characters: story.characters || [],
       referenceText,
       playerName,
