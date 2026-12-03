@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
+import { formatGroupSceneCharacterContexts, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -64,4 +64,27 @@ test("group scene prompt enforces character-specific knowledge boundaries", asyn
   assert.match(rules, /только для соответствующего персонажа/);
   assert.match(rules, /Не раскрывай секрет персонажа/);
   assert.match(rules, /Не делай из общего контекста всеведущее знание/);
+});
+
+
+test("formats each character's private context inside explicit ID-scoped boundaries", () => {
+  const formatted = formatGroupSceneCharacterContexts([
+    {
+      character: { id: "a1", name: "София", secrets: "Секрет Софии" },
+      memories: ["Память Софии"],
+      longTermMemories: ["Долгая память Софии"],
+      worldContext: "Событие за кадром Софии",
+    },
+    {
+      character: { id: "b2", name: "Анна", secrets: "Секрет Анны" },
+      memories: ["Память Анны"],
+    },
+  ]);
+
+  assert.match(formatted, /НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: София \[ID: a1\]/);
+  assert.match(formatted, /КОНЕЦ ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: София \[ID: a1\]/);
+  assert.match(formatted, /НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Анна \[ID: b2\]/);
+  assert.match(formatted, /Секрет Софии/);
+  assert.match(formatted, /Секрет Анны/);
+  assert.match(formatted, /только персонажу с этим ID/);
 });
