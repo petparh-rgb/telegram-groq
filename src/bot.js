@@ -1381,11 +1381,18 @@ async function getStoryGenerationMode(storyId) {
     });
     return normalizeStoryGenerationMode(rows[0]?.mode);
   } catch (error) {
-    if (!storyGenerationModeSchemaWarningLogged) {
-      storyGenerationModeSchemaWarningLogged = true;
-      logSafeError("Story generation mode storage unavailable; using individual mode", error);
+    const message = String(error?.message || "");
+    // A missing migration is the only condition that may safely use the legacy default.
+    // Network, permission, and other database failures must not silently change the story mode.
+    if (/Supabase request failed \\(404\\):.*PGRST205/is.test(message)) {
+      if (!storyGenerationModeSchemaWarningLogged) {
+        storyGenerationModeSchemaWarningLogged = true;
+        logSafeError("Story generation mode table is missing; using individual mode until migration is applied", error);
+      }
+      return "individual";
     }
-    return "individual";
+    logSafeError("Could not load saved story generation mode", error);
+    throw new Error("Не удалось загрузить сохранённый режим генерации истории. Проверь соединение с базой данных и повтори попытку.", { cause: error });
   }
 }
 
@@ -4284,7 +4291,7 @@ bot.callbackQuery(/^story_generation_(individual|group)_([0-9a-f-]{36})$/i, asyn
   } catch (error) {
     logSafeError("Could not save story generation mode", error);
     await ctx.reply(
-      "Не удалось сохранить режим. Перед использованием функции выполни SQL-миграцию supabase/migrations/202612030001_story_generation_modes.sql в Supabase."
+      "Не удалось сохранить режим. Проверь, что SQL-миграция режима генерации применена в Supabase и соединение с базой данных работает."
     );
     return;
   }
