@@ -3098,16 +3098,51 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     getMessages(story.id, 30),
     getChatRelationshipSettings(chatId),
     Promise.all(characters.map(async (character) => {
-      const [memories, longTermMemories, worldContext] = await Promise.all([
+      const [
+        memories,
+        longTermMemories,
+        privatePhoneContext,
+        worldContext,
+        outgoingRelations,
+        incomingRelations,
+      ] = await Promise.all([
         getMemories(story.id, character.id),
         getLongTermMemories(character.id),
+        getPrivatePhoneContext(story.id, character.id, chatId),
         worldLife.getCharacterContext(story.id, character.id),
+        db("character_relationships", {
+          character_id: `eq.${character.id}`,
+          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+          limit: "100",
+        }),
+        db("character_relationships", {
+          target_character_id: `eq.${character.id}`,
+          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+          limit: "100",
+        }),
       ]);
+      const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
+      const relationships = [
+        ...outgoingRelations.map((row) => {
+          const target = characterById.get(String(row.target_character_id));
+          return target
+            ? `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
+            : "";
+        }),
+        ...incomingRelations.map((row) => {
+          const source = characterById.get(String(row.character_id));
+          return source
+            ? `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
+            : "";
+        }),
+      ].filter(Boolean);
       return {
         character,
         memories: memories.slice(0, 8).map((item) => String(item.memory || "").slice(0, 500)),
         longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
+        privatePhoneContext: String(privatePhoneContext || "").slice(-900),
         worldContext: String(worldContext || "").slice(-1200),
+        relationships,
       };
     })),
   ]);
