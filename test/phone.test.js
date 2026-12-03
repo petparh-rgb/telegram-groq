@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
@@ -602,6 +602,17 @@ test("phone calls default to the strongest profanity level when no story level i
   assert.match(context, /полноценный русский мат/);
 });
 
+
+test("Sofia's phone voice consistently reflects the established sexwife relationship without inventing events", () => {
+  const context = buildSofiaPhoneDynamicContext("София");
+  assert.match(context, /уверенная, сексуально раскованная и инициативная сексвайф Макса/);
+  assert.match(context, /не изображаешь моногамную девушку/);
+  assert.match(context, /Не отвечай шаблонными ревнивыми вопросами/);
+  assert.match(context, /Артёма, Влада, Дмитрия или Ильи/);
+  assert.match(context, /Не выдумывай состоявшиеся встречи/);
+  assert.match(context, /отсутствие записи/);
+  assert.equal(buildSofiaPhoneDynamicContext("Алина"), "");
+});
 
 test("phone relationship context gives current global rules priority over call memories", () => {
   const context = buildPhoneRelationshipContext(
