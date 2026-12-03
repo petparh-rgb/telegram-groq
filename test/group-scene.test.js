@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatGroupSceneCharacterContexts, formatGroupSceneReply, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
+import { formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -108,4 +108,13 @@ test("bounds multi-character private context while preserving every block bounda
     assert.ok(formatted.includes("НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Персонаж " + index));
     assert.ok(formatted.includes("КОНЕЦ ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: Персонаж " + index));
   }
+});
+
+
+test("scales group-scene output budget with cast size and caps it safely", () => {
+  assert.equal(getGroupSceneMaxTokens(2, false), 3600);
+  assert.equal(getGroupSceneMaxTokens(8, false), 4800);
+  assert.equal(getGroupSceneMaxTokens(10, true), 6000);
+  assert.equal(getGroupSceneMaxTokens(30, false), 8192);
+  assert.equal(getGroupSceneMaxTokens(0, false), 3600);
 });
