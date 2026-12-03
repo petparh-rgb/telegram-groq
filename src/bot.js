@@ -3374,6 +3374,8 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
       console.warn("Group scene rejected by deterministic scene guard", {
         characterName: String(character.name || "").slice(0, 80),
         violationType: violation.type,
+        ...(Array.isArray(violation.rules) ? { rules: violation.rules } : {}),
+        ...(Array.isArray(violation.names) ? { names: violation.names.slice(0, 8) } : {}),
       });
       throw new Error("Group scene failed deterministic player-agency validation");
     }
@@ -3391,7 +3393,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "Отклони сцену, если ИИ придумал за Макса (пользователя) слова, действия, решения, мысли, чувства, физические реакции, согласие или отказ; если персонажи присвоили чужую прямую речь, мысли или решения; если перепутаны имена, тела или роли.",
           "Разрешены взаимодействия персонажей друг с другом, если авторство каждого действия и реплики однозначно и подтверждено другим вкладом этой же сцены или предыдущей хронологией.",
           "Не отклоняй сцену только за упоминание Макса, обращение к нему, вопрос или предложение ему.",
-          "Ответь строго одним словом ACCEPT или REJECT. Не исправляй и не переписывай сцену.",
+          "Ответь строго в одном из форматов: ACCEPT или REJECT:<CODE>. CODE выбери только из PLAYER_AGENCY, CHARACTER_ATTRIBUTION, ROLE_CONFUSION, UNSUPPORTED_ACTION, SCENE_CONSISTENCY, SAFETY, OTHER. Если отклоняешь сцену, укажи одну главную категорию. Не добавляй объяснений, цитат или текста сцены. Не исправляй и не переписывай сцену.",
         ].join("\n"),
       },
       {
@@ -3411,12 +3413,26 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   assertCompletionNotFiltered(result, "groupSceneVerification");
   const verificationOutput = result.choices?.[0]?.message?.content?.trim() || "";
   const verdict = verificationOutput.toUpperCase().replace(/[.!]+$/, "");
+  const rejectionMatch = verdict.match(/^REJECT(?::([A-Z_]+))?$/);
+  const reasonCode = rejectionMatch?.[1] || null;
+  const validReasonCodes = new Set([
+    "PLAYER_AGENCY",
+    "CHARACTER_ATTRIBUTION",
+    "ROLE_CONFUSION",
+    "UNSUPPORTED_ACTION",
+    "SCENE_CONSISTENCY",
+    "SAFETY",
+    "OTHER",
+  ]);
+  const accepted = verdict === "ACCEPT";
   console.log("Group scene verification verdict", {
-    accepted: verdict === "ACCEPT",
+    accepted,
+    reasonCode: !accepted && validReasonCodes.has(reasonCode) ? reasonCode : "UNSPECIFIED",
+    responseFormatValid: accepted || Boolean(rejectionMatch),
     outputLength: verificationOutput.length,
     finishReason: result.choices?.[0]?.finish_reason || null,
   });
-  if (verdict !== "ACCEPT") {
+  if (!accepted) {
     throw new Error("Group scene failed character-agency verification");
   }
   return contributions;
