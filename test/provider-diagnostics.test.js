@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyProviderError,
+  isTransientProviderFailure,
   createProviderDiagnostic,
   formatProviderDiagnostics,
 } from "../src/provider-diagnostics.js";
@@ -46,4 +47,14 @@ test("reports unconfigured providers and omits intentionally skipped providers",
     createProviderDiagnostic("sensenova", { status: 401 }),
   ];
   assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; sensenova: HTTP 401, authentication");
+  assert.equal(formatProviderDiagnostics([createProviderDiagnostic("yandex", { code: "YANDEX_EMPTY_RESPONSE", message: "empty" })]), "yandex: provider_error (YANDEX_EMPTY_RESPONSE)");
+});
+
+test("marks upstream, network, and timeout failures as transient but not configuration errors", () => {
+  assert.equal(isTransientProviderFailure({ status: 503 }), true);
+  assert.equal(isTransientProviderFailure({ name: "TimeoutError" }), true);
+  assert.equal(isTransientProviderFailure({ code: "ECONNRESET", message: "socket hang up" }), true);
+  assert.equal(isTransientProviderFailure({ status: 401 }), false);
+  assert.equal(isTransientProviderFailure({ status: 400 }), false);
+  assert.equal(isTransientProviderFailure({ status: 413 }), false);
 });
