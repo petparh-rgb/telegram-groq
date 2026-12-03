@@ -159,7 +159,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   const subjectStatePattern = new RegExp(
     "(?:^|[^а-я])" + name
       + "(?:\s*,?\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
-      + "\s+(?:(?:был|была|стал|стала|оказался|оказалась)\s+)?"
+      + "\\s+(?:не\\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?",
       + PLAYER_STATE_TERMS,
     "u"
   );
