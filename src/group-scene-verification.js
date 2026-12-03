@@ -13,7 +13,9 @@ export function parseGroupSceneVerificationResponse(output) {
   const normalized = raw
     .trim()
     .replace(/^﻿/, "")
-    .replace(/^\x60{3}(?:text|plaintext)?\s*/i, "")
+    .replace(/^\x60{3}[a-z0-9_-]*\s*/i, "")
+    .replace(/^\*{1,2}([\s\S]*?)\*{1,2}$/, "$1")
+    .replace(/^\x60([^\x60]+)\x60$/, "$1")
     .replace(/\s*\x60{3}\s*$/, "")
     .replace(/\r\n?/g, "\n")
     .split("\n")
