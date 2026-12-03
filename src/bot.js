@@ -19,7 +19,7 @@ import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-gua
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
-import { trackTelemetry, shutdownTelemetry } from "./telemetry.js";
+import { trackTelemetry } from "./telemetry.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -5480,8 +5480,8 @@ bot.catch((error) => {
   logSafeError("Telegram update failed", error?.error || error);
 });
 
-process.once("SIGINT", () => { bot.stop(); void shutdownTelemetry(); });
-process.once("SIGTERM", () => { bot.stop(); void shutdownTelemetry(); });
+process.once("SIGINT", () => bot.stop());
+process.once("SIGTERM", () => bot.stop());
 
 function safePollingErrorValue(value) {
   if (typeof value !== "string") return undefined;
