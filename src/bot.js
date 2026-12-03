@@ -1859,7 +1859,12 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
         },
         {
           role: "system",
-          content: formatCharacterVerificationEvidence(verificationSources),
+          content: [
+            formatCharacterVerificationEvidence(verificationSources),
+            verificationSources.relationshipRules
+              ? "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ (авторитетный источник базового статуса):\\n" + verificationSources.relationshipRules
+              : "",
+          ].filter(Boolean).join("\\n\\n"),
         },
         {
           role: "user",
@@ -2587,7 +2592,7 @@ ${adultSceneWritingRules}
     sceneState,
     formatStoryTranscript(history, story.characters, playerName),
     latestUserInstruction,
-    { directEvidence: directRecallEvidence, contextHints: recallContextHints }
+    { directEvidence: directRecallEvidence, contextHints: recallContextHints, relationshipRules: relationshipSettingsContext }
   );
   return answer;
 }
@@ -2695,6 +2700,7 @@ ${rejectedText}` : ""}
               "СНИМОК ТЕКУЩЕЙ СЦЕНЫ: " + (sceneState || "Нет сохранённого снимка."),
               "СОБЫТИЯ ЗА КАДРОМ: " + (worldLifeContext || "Нет подтверждённых событий."),
             ].join("\n"),
+            relationshipRules: relationshipSettingsContext,
           }
         );
         if (verifiedAnswer) return verifiedAnswer;
@@ -3444,6 +3450,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "Не отклоняй сцену только за упоминание Макса, обращение к нему, вопрос или предложение ему. Не выводи согласие Макса из желания персонажа, заявления о притязании на него или реплики другого персонажа. Если невозможно однозначно отличить субъективные слова персонажа от повествовательного утверждения о Максе, не ставь PLAYER_AGENCY только на основании этих слов.",
           "Другие проверки остаются строгими: отклоняй присвоение чужой прямой речи, мыслей или решений, путаницу имён, тел и ролей, а также реальные нарушения безопасности. Не ослабляй запрет на выдуманные действия и согласие Макса.",
           "Не считай упоминание Макса рядом со словами «отношения», «девушка», «парень», «пара» или «любовь» нарушением само по себе. Проверяй, утверждает ли повествование именно новый неподтверждённый факт, а не воспроизводит известный статус или субъективную реплику персонажа.",
+          "Сохранённые глобальные договорённости отношений имеют приоритет при проверке базового статуса пары. Они не подтверждают конкретные новые события, встречи, обещания или интимные действия.",
           "SCENE_CONSISTENCY применяй ТОЛЬКО при конкретном, явном противоречии между вкладом и подтверждённым состоянием/хронологией: например, персонаж одновременно находится в двух разных местах, предмет одновременно находится у разных людей, уже завершённое событие описано как ещё не произошедшее, либо персонаж знает факт, который по истории ему недоступен. Назови конкретные несовместимые факты. Не считай противоречием: разные мнения и воспоминания персонажей, спор или ложное заявление персонажа, разные действия разных людей, допустимые параллельные действия, эмоциональные интерпретации, новые события текущего хода, отсутствие детали в снимке сцены или неоднозначность формулировки. Не додумывай отсутствующие факты. Если конкретное противоречие нельзя указать по тексту, НЕ используй SCENE_CONSISTENCY.",
           "Ответь строго: ACCEPT либо REJECT:<CODE> | <краткая причина>. CODE выбери только из PLAYER_AGENCY, CHARACTER_ATTRIBUTION, ROLE_CONFUSION, UNSUPPORTED_ACTION, SCENE_CONSISTENCY, SAFETY, OTHER. При REJECT кратко укажи конкретный фрагмент/факты и правило, максимум 180 символов. Не цитируй длинные части сцены и не переписывай её."
         ].join("\n"),
