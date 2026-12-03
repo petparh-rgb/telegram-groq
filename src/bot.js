@@ -3254,7 +3254,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         }),
         buildNarrationProfanityContext(true, story.profanity_level || "moderate"),
         "Учитывай индивидуальные ограничения и предпочтения каждого участника. Не переноси желания одного персонажа на другого и не считай отношения или прошлое согласие разрешением на новое действие.",
-      ].filter(Boolean).join("\\n\\n")
+      ].filter(Boolean).join("\n\n")
     : "";
 
   const boundedContext = [
