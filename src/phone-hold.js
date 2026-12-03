@@ -78,7 +78,7 @@ export function createPhoneHoldManager({ db, withChatLock } = {}) {
         id: "eq." + String(callId),
         chat_id: "eq." + String(chatId),
         status: "eq.held",
-      }, "PATCH", { status: "active" });
+      }, "PATCH", { status: "active", last_resumed_at: new Date().toISOString() });
 
       if (!Array.isArray(updated) || !updated.length) {
         return { ok: false, reason: "resume_conflict" };
