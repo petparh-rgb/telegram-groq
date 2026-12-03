@@ -3531,6 +3531,7 @@ async function processStoryMessage(ctx, story, text) {
 
   // Deliver each character as soon as its reply is saved. This prevents a slow
   // later character/provider from hiding replies that are already ready.
+  let lastStoryReplyMessage = null;
   const deliverCharacterReply = async ({ character, answer }) => {
     const name = character.name;
     const portrait = story.adult_mode
@@ -3538,30 +3539,32 @@ async function processStoryMessage(ctx, story, text) {
       : character.portrait_url;
     const canFitCaption = answer.length + name.length + 2 <= 1024;
 
+    let lastMessage;
     if (portrait) {
       try {
-        await ctx.replyWithPhoto(portrait, {
+        lastMessage = await ctx.replyWithPhoto(portrait, {
           caption: canFitCaption ? `${name}\n\n${answer}` : name,
         });
       } catch (error) {
         logSafeError("Portrait delivery failed", error);
-        await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
+        lastMessage = await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
       }
     } else {
-      await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
+      lastMessage = await ctx.reply(canFitCaption ? `${name}\n\n${answer}` : name);
     }
 
-    if (canFitCaption) return;
+    if (canFitCaption) return lastMessage;
 
     let remaining = answer;
     while (remaining.length > 3500) {
       let splitAt = remaining.lastIndexOf("\n", 3500);
       if (splitAt < 2100) splitAt = remaining.lastIndexOf(" ", 3500);
       if (splitAt < 2100) splitAt = 3500;
-      await ctx.reply(remaining.slice(0, splitAt).trim());
+      lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
       remaining = remaining.slice(splitAt).trim();
     }
-    if (remaining) await ctx.reply(remaining);
+    if (remaining) lastMessage = await ctx.reply(remaining);
+    return lastMessage;
   };
 
   let groupModeSucceeded = false;
@@ -3909,7 +3912,7 @@ async function processStoryMessage(ctx, story, text) {
     );
 
     try {
-      await deliverCharacterReply(item);
+      lastStoryReplyMessage = await deliverCharacterReply(item);
       console.log("Character reply delivered", {
         storyId: String(story.id),
         characterId: String(character.id),
@@ -3968,13 +3971,24 @@ await updateCharacterRelationsWithMax(
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
-  await ctx.reply("🎮 Меню действий", {
-    reply_markup: new InlineKeyboard()
-      .text("🎮 Открыть действия", "story_actions")
-      .text("📞 Телефон", "open_phone")
-      .row()
-      .text("🏁 Завершить историю", "finish_story"),
-  });
+  if (lastStoryReplyMessage?.message_id) {
+    await ctx.api.editMessageReplyMarkup(ctx.chat.id, lastStoryReplyMessage.message_id, {
+      reply_markup: new InlineKeyboard()
+        .text("🎮 Действия", "story_actions")
+        .text("📞 Телефон", "open_phone")
+        .text("🏁 Завершить", "finish_story"),
+    }).catch(async (error) => {
+      logSafeError("Could not attach compact story controls", error);
+      await ctx.reply("🎮 Управление историей", {
+        reply_markup: new InlineKeyboard()
+          .text("🎮 Действия", "story_actions")
+          .text("📞 Телефон", "open_phone")
+          .text("🏁 Завершить", "finish_story"),
+      }).catch((fallbackError) => {
+        logSafeError("Could not send fallback story controls", fallbackError);
+      });
+    });
+  }
   // No autonomous incoming calls: the story and its characters wait for the user between turns.
   try {
     const allMessages = await db("messages", {
@@ -4428,6 +4442,7 @@ bot.command("hangup", async (ctx) => {
 });
 
 bot.callbackQuery("finish_story", async (ctx) => {
+  await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
   await waitForStoryQueue(ctx.chat.id);
   let storyToArchive = activeStories.get(ctx.chat.id) || null;
   try {
@@ -4473,8 +4488,7 @@ bot.callbackQuery(/^phonecall_(.+)$/, async (ctx) => {
 
 bot.callbackQuery("story_actions", async (ctx) => {
   await ctx.answerCallbackQuery();
-  // Refresh from Supabase so the actions menu works after a process restart
-  // or when this update is handled by a different Railway replica.
+  // Expand controls on the latest character reply instead of sending a new message.
   let story = null;
   try {
     story = await getLatestStory(ctx.chat.id);
@@ -4499,9 +4513,21 @@ bot.callbackQuery("story_actions", async (ctx) => {
   if (story?.adult_mode) {
     keyboard.row().text("⚙️ Уровень 18+", "story_profanity_settings");
   }
-  keyboard.row().text("🏁 Завершить историю", "finish_story");
+  keyboard.row()
+    .text("🏁 Завершить", "finish_story")
+    .text("↩️ Свернуть", "story_actions_collapse");
 
-  await ctx.reply("🎮 Выбери действие:", { reply_markup: keyboard });
+  await ctx.editMessageReplyMarkup({ reply_markup: keyboard });
+});
+
+bot.callbackQuery("story_actions_collapse", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageReplyMarkup({
+    reply_markup: new InlineKeyboard()
+      .text("🎮 Действия", "story_actions")
+      .text("📞 Телефон", "open_phone")
+      .text("🏁 Завершить", "finish_story"),
+  });
 });
 
 bot.callbackQuery("story_generation_settings", async (ctx) => {
@@ -4665,6 +4691,12 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
   }
 
   const action = ctx.match[1];
+  await ctx.editMessageReplyMarkup({
+    reply_markup: new InlineKeyboard()
+      .text("🎮 Действия", "story_actions")
+      .text("📞 Телефон", "open_phone")
+      .text("🏁 Завершить", "finish_story"),
+  }).catch(() => {});
 
   if (action === "phone") {
     await phone.sendPhoneMenu(ctx);
