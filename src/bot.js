@@ -3233,6 +3233,8 @@ async function generateGroupSceneContributions(story, characters, userText, stor
       },
     ],
     temperature: 0.78,
+    // AI Horde caps output at 1024 tokens; a full multi-character JSON scene needs the dynamic budget above.
+    skipAiHorde: true,
     max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
   });
   logModelOutput("groupSceneGeneration", result);
