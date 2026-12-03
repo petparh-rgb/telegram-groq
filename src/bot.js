@@ -602,7 +602,7 @@ const groq = {
           }
         }
 
-        // Fourth provider: Z.AI (short timeout and temporary cooldown after overload)
+        // Fourth provider: Z.AI (bounded timeout and cooldown after transient failures)
         if (ZAI_API_KEY && Date.now() < zaiCooldownUntil) {
           zaiError = new Error("Z.AI overload cooldown is active");
           zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
@@ -667,7 +667,7 @@ const groq = {
             logSafeError("Z.AI failed", error);
           }
         }
-        // Fifth provider: Cloudflare (short timeout and cooldown after quota errors)
+        // Fifth provider: Cloudflare (bounded timeout and cooldown after quota/transient failures)
         if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN && Date.now() < cloudflareCooldownUntil) {
           cloudflareError = new Error("Cloudflare quota cooldown is active");
           cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
