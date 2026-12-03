@@ -3482,6 +3482,11 @@ async function processStoryMessage(ctx, story, text) {
     story.generation_mode || await getStoryGenerationMode(story.id)
   );
   story.generation_mode = generationMode;
+  console.log("Story generation mode resolved", {
+    storyId: String(story.id),
+    generationMode,
+    characterCount: story.characters.length,
+  });
 
   await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
@@ -3615,6 +3620,9 @@ async function processStoryMessage(ctx, story, text) {
         generationMode,
       });
     } catch (error) {
+      // Never silently downgrade a story configured for unified group scenes.
+      // Keep this turn handled and let the user retry after providers recover.
+      groupModeSucceeded = true;
       const failureStage = error?.groupSceneStage || groupSceneStage;
       const failureStageLabels = {
         provider: "запрос к AI-провайдеру",
@@ -3688,7 +3696,7 @@ async function processStoryMessage(ctx, story, text) {
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           parseDetails +
           verificationDetails +
-          " Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+          " Раздельная генерация не запускалась: режим истории сохранён. Повтори сообщение, когда AI-провайдеры будут доступны."
         );
       }
     }
