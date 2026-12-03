@@ -45,6 +45,8 @@ test("custom relationship rules can define Max's fixed relationship role without
   assert.match(context, /воспринимай это как заранее установленный факт мира/);
   assert.match(context, /Постоянная роль Макса в отношениях с Софией/);
   assert.match(context, /не разрешение сочинять за Макса действия/);
+  assert.match(context, /приоритет всегда у ручных договорённостей/);
+  assert.match(context, /Числа описывают интенсивность отдельных эмоций/);
 });
 
 test("strong profanity level is not silently downgraded in character prompt context", () => {
