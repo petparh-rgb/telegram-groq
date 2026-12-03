@@ -1616,9 +1616,7 @@ const worldMemoryText = storyMemoryRows
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
-  let result;
-  try {
-    result = await groq.chat.completions.create({
+  const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     // AI Horde is capped at 1024 output tokens in the shared provider router;
     // that is not enough for a complete multi-character JSON scene.
@@ -3203,7 +3201,9 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
   ].join("\n\n");
 
-  const result = await groq.chat.completions.create({
+  let result;
+  try {
+    result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: [
       {
