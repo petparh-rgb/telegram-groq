@@ -4312,28 +4312,21 @@ async function showRelationshipSettings(ctx) {
 
 async function showMainMenu(ctx) {
   const keyboard = new Keyboard()
-    .text("📞 Телефон")
+    .text("➕ Создать персонажа").text("👥 Выбрать персонажей")
     .row()
-    .text("❤️ Настройки отношений")
+    .text("✏️ Редактировать персонажа").text("🗑 Удалить персонажа")
+    .row()
+    .text("🖼 Загрузить аватарку").text("📖 Новая история")
+    .row()
+    .text("📚 Продолжить историю").text("📞 Телефон")
+    .row()
+    .text("❤️ Настройки отношений").text("📴 Завершить звонок")
+    .row()
+    .text("↩️ Отмена").text("ℹ️ Помощь")
     .resized()
     .persistent();
 
-  await ctx.reply(
-    "Добро пожаловать в Memory AI!\n\n" +
-    "/newcharacter — создать персонажа\n" +
-    "/characters — выбрать персонажей\n" +
-    "/editcharacter — редактировать персонажа\n" +
-    "/setportrait — загрузить обычную или 18+ аватарку\n" +
-    "/deletecharacter — удалить персонажа\n" +
-    "/newstory — начать новую историю\n" +
-    "/stories — продолжить историю\n" +
-    "/phone — открыть телефон\n" +
-    "/relationships — настройки отношений Макса и Софии\n" +
-    "/hangup — завершить звонок\n" +
-    "/cancel — отменить текущее действие\n" +
-    "/help — помощь",
-    { reply_markup: keyboard }
-  );
+  await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
 }
 
 bot.command("start", async (ctx) => {
@@ -4361,6 +4354,40 @@ bot.command("phone", async (ctx) => {
 
 bot.hears("📞 Телефон", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
+});
+
+bot.hears("➕ Создать персонажа", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/newcharacter");
+});
+bot.hears("👥 Выбрать персонажей", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/characters");
+});
+bot.hears("✏️ Редактировать персонажа", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/editcharacter");
+});
+bot.hears("🗑 Удалить персонажа", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/deletecharacter");
+});
+bot.hears("🖼 Загрузить аватарку", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/setportrait");
+});
+bot.hears("📖 Новая история", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/newstory");
+});
+bot.hears("📚 Продолжить историю", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/stories");
+});
+bot.hears("📴 Завершить звонок", async (ctx) => {
+  await phone.hangup(ctx);
+});
+bot.hears("↩️ Отмена", async (ctx) => {
+  wizards.delete(ctx.chat.id);
+  await ctx.reply("Текущее действие отменено.");
+  const activeStoryId = await getStoredActiveStoryId(ctx.chat.id).catch(() => null);
+  if (!activeStoryId && !(await phone.isCallActive(ctx.chat.id))) await showMainMenu(ctx);
+});
+bot.hears("ℹ️ Помощь", async (ctx) => {
+  await ctx.api.sendMessage(ctx.chat.id, "/help");
 });
 
 bot.command("relationships", async (ctx) => {
