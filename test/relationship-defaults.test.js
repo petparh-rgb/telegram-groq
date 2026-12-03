@@ -82,7 +82,7 @@ test("Sofia's phone context distinguishes verified current activity from past ev
   assert.match(context, /Не выдумывай встречу, партнёра, время или подробности/);
 });
 
-\ntest("Sofia is Max's exclusive dominant partner across every bot mode", () => {
+test("Sofia is Max's exclusive dominant partner across every bot mode", () => {
   const globalContext = buildRelationshipSettingsContext({ relationship_mode: "open" });
   const characterContext = getDefaultRelationshipContext("София");
   for (const context of [globalContext, characterContext]) {
