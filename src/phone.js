@@ -15,7 +15,38 @@ export function buildPhoneAdultContext(character = {}, requestedLevel = "strong"
   ].filter(Boolean).join("\n");
 }
 
-export function buildPhoneRelationshipContext(settingsContext = "") {
+
+export function getPhoneRequestedSpeechStyle(transcript = []) {
+  const userMessages = (Array.isArray(transcript) ? transcript : [])
+    .filter((message) => message?.speaker_type === "user")
+    .map((message) => String(message.content || "").toLocaleLowerCase("ru-RU"));
+  let selected = "default";
+  for (const message of userMessages) {
+    if (/(?:без\s+мата|не\s+матерись|не\s+ругайся|говори\s+нормально|без\s+ругательств|спокойн(?:о|ее)\s+и\s+вежливо)/iu.test(message)) {
+      selected = "default";
+    } else if (/(?:груб(?:о|ее|оват)|вульгарн(?:о|ее)|мат(?:ом|ами|ерн\w*)|не\s+стесняйся\s+мата|крепк\w*\s+слов\w*|ругайся|побольше\s+мата)/iu.test(message)) {
+      selected = "rough";
+    }
+  }
+  return selected;
+}
+
+export function buildPhoneRequestedSpeechStyleContext(transcript = []) {
+  if (getPhoneRequestedSpeechStyle(transcript) !== "rough") return "";
+  return [
+    "ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ — ОБЯЗАТЕЛЬНОЕ ПРАВИЛО ЭТОГО ЗВОНКА:",
+    "Макс попросил говорить грубо, вульгарно и с матом. Немедленно соблюдай эту просьбу уже в текущем ответе и сохраняй такую манеру в следующих репликах до тех пор, пока Макс явно не попросит говорить иначе.",
+    "Используй естественный полноценный русский мат и резкие разговорные выражения там, где они подходят по смыслу. Не заменяй их эвфемизмами вроде «блин», «капец» или «хрен». Не нужно вставлять мат в каждое предложение механически, но речь должна явно звучать грубо и вульгарно, а не нейтрально или стерильно.",
+    "Не отвечай фразами о плохой связи, просьбой повторить уже понятную инструкцию или нейтральным подтверждением. Реагируй на просьбу Макса по существу и продолжай живой телефонный разговор в запрошенной манере.",
+  ].join("\\n");
+}
+
+function getPhoneStyleFallback(transcript = []) {
+  return getPhoneRequestedSpeechStyle(transcript) === "rough"
+    ? "Да я поняла, блядь. Буду говорить с тобой прямо, грубо и без этих прилизанных формулировок."
+    : "Подожди секунду, я хочу нормально сформулировать мысль.";
+}
+\nexport function buildPhoneRelationshipContext(settingsContext = "") {
   const rules = String(settingsContext || "").trim();
   if (!rules) return "";
   return [
@@ -248,7 +279,6 @@ export function createPhoneSystem({
       });
       return null;
     }
-
     const story = row.story_id && getStory
       ? await getStory(row.story_id, chatId)
       : await getActiveStory(chatId);
@@ -497,7 +527,6 @@ const characters = uniqueCharacters;
 
     return true;
   }
-
   async function acceptIncomingCallNow(ctx, callId) {
     await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
@@ -643,7 +672,7 @@ const characters = uniqueCharacters;
             buildConversationContinuityRules() + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
-            buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +
+            buildPhoneAdultContext(character, story?.profanity_level || "strong") + " " +\n            buildPhoneRequestedSpeechStyleContext(transcript) + " " +
             " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Ты физически находишься в другом месте. " +
@@ -729,7 +758,7 @@ const characters = uniqueCharacters;
             "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов из архива, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
             "Если отдельное утверждение о прошлом или регулярных встречах не подтверждено, удали только это утверждение и сохрани остальную реплику, включая прямой ответ на текущий вопрос. Не выдумывай частоту встреч, характер дружбы или отсутствие романтических отношений с третьими лицами. Не возвращай НЕ УВЕРЕНА вместо всей реплики. Никогда не заменяй весь ответ нейтральной фразой из-за отсутствия записи о прошлом.",
-            "Не добавляй фактов. Одновременно выступай корректором русского языка: исправь опечатки, случайные иностранные слова, нарушения согласования, бессмысленные или искажённые слова и неестественные конструкции. Не меняй смысл подтверждённых утверждений и не добавляй новых. Сохрани естественный разговорный стиль. Верни только цельную, грамотную реплику на русском языке."
+            "Не добавляй фактов. Сохраняй грубую, вульгарную манеру и обсценную лексику черновика, если Макс запросил её; не смягчай мат и не переписывай реплику в нейтральном стиле. Одновременно выступай корректором русского языка: исправь опечатки, случайные иностранные слова, нарушения согласования, бессмысленные или искажённые слова и неестественные конструкции. Не меняй смысл подтверждённых утверждений и не добавляй новых. Сохрани естественный разговорный стиль. Верни только цельную, грамотную реплику на русском языке."
           ].join("\n") },
           { role: "user", content: "ПРЯМЫЕ ЖУРНАЛЫ (единственные источники фактов и контекст предыдущих реплик):\n" + (primarySources || "Прямых журналов нет.") + "\n\nКОНТЕКСТ УТОЧНЕНИЯ:\n" + buildPhoneReplyInstruction(transcript, character.name) + "\n\nЧЕРНОВИК:\n" + String(draft || "") + "\n\nСохрани смысл предыдущего ответа персонажа, если Макс просит его объяснить." }
         ],
@@ -747,8 +776,7 @@ const characters = uniqueCharacters;
         storyJournalMessages: orderedStoryRows.length,
         callJournalMessages: (transcript || []).length,
       });
-      return checked;
-    } catch (error) {
+      return checked;    } catch (error) {
       console.warn("Phone recall verification failed; preserving generated reply", {
         name: error?.name || "Error",
         status: Number.isInteger(error?.status) ? error.status : undefined,
@@ -775,7 +803,7 @@ const characters = uniqueCharacters;
       }
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply)) {
         console.warn("Phone reply still failed quality checks after focused retry; using safe fallback");
-        return "Подожди секунду, я хочу нормально сформулировать мысль.";
+        return getPhoneStyleFallback(transcript);
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
