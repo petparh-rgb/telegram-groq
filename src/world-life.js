@@ -4,6 +4,29 @@ const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 6 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
 const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
+const SOFIA_WORLD_CAST = new Set(["софия", "артем", "влад", "дмитрий", "илья"]);
+
+function normalizeCharacterName(value) {
+  return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+}
+
+function isAdultCharacter(character) {
+  const age = Number(String(character?.age ?? "").trim());
+  return Number.isInteger(age) && age >= 18 && age <= 120;
+}
+
+export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters = []) {
+  const roster = new Map();
+  for (const character of storyCharacters || []) {
+    if (character?.id != null) roster.set(String(character.id), character);
+  }
+  for (const character of worldCharacters || []) {
+    if (!character?.id || !SOFIA_WORLD_CAST.has(normalizeCharacterName(character.name))) continue;
+    if (!isAdultCharacter(character)) continue;
+    if (!roster.has(String(character.id))) roster.set(String(character.id), character);
+  }
+  return [...roster.values()];
+}
 
 function parseJsonObject(value) {
   const raw = String(value || "").replace(/```json|\`\`\`/gi, "").trim();
@@ -168,7 +191,12 @@ export function createWorldLifeSystem({
         limit: "16",
       });
 
-      const roster = story.characters.map((character) => ({
+      const worldCharacters = await db("characters", {
+        select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+        limit: "100",
+      });
+      const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
+      const roster = simulationCharacters.map((character) => ({
         id: String(character.id),
         name: character.name,
         age: character.age,
@@ -198,7 +226,9 @@ export function createWorldLifeSystem({
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
-              "Могут происходить встречи между персонажами, которые не находятся рядом с Максом.",
+              "Могут происходить встречи между персонажами, которые не находятся рядом с Максом. Состав симуляции включает постоянный круг Софии, даже если эти персонажи не участвуют в текущей сцене.",
+              "Постоянная договорённость Софии и Макса — динамика сексвайф/куколд. В её постоянном круге интимных партнёров — совершеннолетние Артём, Влад, Дмитрий и Илья; у них уже установлены взаимные романтические/сексуальные связи с Софией. Эти связи могут проявляться в повторяющихся добровольных встречах за кадром. Создавай такие события, когда это естественно следует из прошедшего времени, состояния и инициативы персонажей; не генерируй секс автоматически в каждом интервале и не считай числовое влечение согласием на конкретный эпизод.",
+              "Если состоялась интимная встреча Софии с одним из этих партнёров, запиши её как реальное событие с точными participant_ids и known_by, включив Софию и фактического партнёра. Не включай Макса в участники. София лично знает о собственных встречах и может рассказать о них Максу по телефону; остальные персонажи не знают о событии, если не были участниками или не узнали о нём отдельно.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
@@ -225,7 +255,7 @@ export function createWorldLifeSystem({
       });
 
       const parsed = parseJsonObject(completion.choices?.[0]?.message?.content);
-      const simulation = normalizeWorldSimulation(parsed, story.characters, elapsedHours);
+      const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours);
       if (!simulation) {
         throw new Error("World-life simulator returned invalid JSON");
       }
@@ -287,7 +317,7 @@ export function createWorldLifeSystem({
         && contact.reason
         && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS);
       const caller = canContact
-        ? story.characters.find((character) => String(character.id) === contact.character_id)
+        ? simulationCharacters.find((character) => String(character.id) === contact.character_id)
         : null;
 
       logger.log("Background character life advanced", {
@@ -340,18 +370,28 @@ export function createWorldLifeSystem({
     if (running) return;
     running = true;
     try {
-      const active = await db("bot_chat_state", {
-        active_story_id: "not.is.null",
+      const chats = await db("bot_chat_state", {
         select: "chat_id,active_story_id",
         limit: "100",
       });
-      for (const row of active) {
-        if (!row?.chat_id || !row?.active_story_id) continue;
+      for (const row of chats) {
+        if (!row?.chat_id) continue;
         try {
-          await simulateStory(String(row.chat_id), String(row.active_story_id));
+          let storyId = row.active_story_id ? String(row.active_story_id) : "";
+          if (!storyId) {
+            const latestStories = await db("stories", {
+              chat_id: `eq.${String(row.chat_id)}`,
+              select: "id",
+              order: "created_at.desc",
+              limit: "1",
+            });
+            storyId = String(latestStories[0]?.id || "");
+          }
+          if (!storyId) continue;
+          await simulateStory(String(row.chat_id), storyId);
         } catch (error) {
           logger.error("Background character life tick failed", {
-            storyId: String(row.active_story_id),
+            storyId: String(row.active_story_id || "latest"),
             message: String(error?.message || error).slice(0, 300),
           });
         }
@@ -373,7 +413,7 @@ export function createWorldLifeSystem({
         const [stateRows, eventRows] = await Promise.all([
           db("story_world_states", {
             story_id: `eq.${key}`,
-            select: "world_state",
+            select: "world_state,last_simulated_at",
             limit: "1",
           }),
           db("story_world_events", {
@@ -385,6 +425,7 @@ export function createWorldLifeSystem({
         ]);
         cached = {
           state: stateRows[0]?.world_state || {},
+          lastSimulatedAt: stateRows[0]?.last_simulated_at || null,
           events: eventRows,
           expiresAt: Date.now() + 60_000,
         };
@@ -404,7 +445,8 @@ export function createWorldLifeSystem({
       if (!characterState && !knownEvents.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
-        characterState ? `Текущее состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
+        cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
+        characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`

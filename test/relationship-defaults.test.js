@@ -65,3 +65,19 @@ test("Sofia may express interest in Artem without automatically replacing Max", 
   assert.match(context, /не прекращает отношения Софии с Максом/);
   assert.match(context, /не делает их отношения исключительными/);
 });
+
+
+test("Sofia and Max have a permanent consensual sexwife/cuckold relationship agreement", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  assert.match(context, /ПОСТОЯННАЯ ДИНАМИКА ПАРЫ — СЕКСВАЙФ \/ КУКОЛД/);
+  assert.match(context, /Макс в этой договорённости занимает роль куколда/);
+  assert.match(context, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(context, /не является согласием на конкретную встречу/);
+  assert.match(context, /не приписывай Максу согласие, отказ, ревность/);
+});
+
+test("Sofia's phone context distinguishes verified current activity from past events", () => {
+  const context = getDefaultRelationshipContext("София");
+  assert.match(context, /чем занимаешься сейчас или чем занималась/);
+  assert.match(context, /Не выдумывай встречу, партнёра, время или подробности/);
+});
