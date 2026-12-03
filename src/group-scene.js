@@ -86,7 +86,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
 
   if (!contexts.length) return "";
   const blockBudget = Math.max(1, Math.floor(maxChars / contexts.length));
-  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "" }) => {
+  return contexts.map(({ character, memories = [], longTermMemories = [], worldContext = "", privatePhoneContext = "", relationships = [] }) => {
     const id = String(character?.id ?? "unknown");
     const name = String(character?.name || "Без имени");
     const header = "===== НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: " + name + " [ID: " + id + "] =====";
@@ -107,6 +107,8 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "Личная память этой истории (знания только этого персонажа):\n" + (memories.join("\n") || "Нет записей."),
       "Долговременная память (знания только этого персонажа):\n" + (longTermMemories.join("\n") || "Нет записей."),
       "События за кадром, известные только этому персонажу:\n" + (worldContext || "Нет подтверждённых событий."),
+      "Направленные отношения с другими персонажами (первый блок — твоё отношение, второй — их отношение к тебе):\n" + (relationships.join("\n") || "Нет отдельных записей."),
+      "Частные телефонные разговоры (известны только участникам разговора):\n" + (privatePhoneContext || "Нет завершённых частных разговоров."),
     ].join("\n");
     const bodyBudget = Math.max(0, blockBudget - header.length - footer.length - 2);
     return header + "\n" + clip(body, bodyBudget) + "\n" + footer;
