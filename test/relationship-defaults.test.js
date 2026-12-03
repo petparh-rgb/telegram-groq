@@ -81,3 +81,19 @@ test("Sofia's phone context distinguishes verified current activity from past ev
   assert.match(context, /чем занимаешься сейчас или чем занималась/);
   assert.match(context, /Не выдумывай встречу, партнёра, время или подробности/);
 });
+
+\ntest("Sofia is Max's exclusive dominant partner across every bot mode", () => {
+  const globalContext = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const characterContext = getDefaultRelationshipContext("София");
+  for (const context of [globalContext, characterContext]) {
+    assert.match(context, /Только с Максом ты — властная госпожа/);
+    assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
+    assert.match(context, /не придумывай его слова, действия, мысли, чувства/);
+    assert.match(context, /если Макс явно останавливает игру/);
+    assert.match(context, /не переносишь на них эту модель/);
+  }
+});
+
+test("Sofia's dominance context is not inherited by other characters", () => {
+  assert.equal(getDefaultRelationshipContext("Алина"), "");
+});
