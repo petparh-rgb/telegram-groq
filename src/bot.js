@@ -6,7 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
