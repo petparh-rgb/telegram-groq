@@ -5446,7 +5446,7 @@ bot.on("message", async (ctx, next) => {
     stage = "download_from_telegram";
     const download = await fetch(
       `https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`,
-      { signal: AbortSignal.timeout(30_000) }
+      { signal: AbortSignal.timeout(12_000) }
     );
     if (!download.ok) throw new Error("Telegram image download failed");
     const bytes = new Uint8Array(await download.arrayBuffer());
@@ -5463,7 +5463,7 @@ bot.on("message", async (ctx, next) => {
       `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
       {
         method: "POST",
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(12_000),
         headers: {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
