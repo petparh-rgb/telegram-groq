@@ -95,8 +95,19 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   if (!text || !normalizedName) return false;
 
   const name = escapeRegExp(normalizedName);
-  const sentences = text.split(/(?<=[.!?])\s+|\n+/u);
-  const instructionSentences = instruction.split(/(?<=[.!?])\s+|\n+/u);
+  // A character's spoken claim about Max is not narrator-established state.
+  // Remove quoted dialogue and clearly attributed reported speech before
+  // checking whether narration assigns Max an internal state.
+  const narratorText = text
+    .replace(/[«“„"][^»””"]*[»””"]/gu, " ")
+    .split(/\\n+/u)
+    .filter((line) => !/^\\s*[—–-]\\s*/u.test(line))
+    .join("\\n")
+    .split(/(?<=[.!?])\\s+/u)
+    .filter((sentence) => !/(?:сказал[аои]?|говорил[аи]?|ответил[аои]?|спросил[аои]?|произнес[лаи]?|заметил[аои]?|добавил[аои]?|утверждал[аи]?|считал[аи]?|пошутил[аои]?|усмехнул[аои]?|процедил[аои]?)\\b[^.!?]{0,180}\\b(?:макс|макса|максу|максом)\\b/u.test(sentence))
+    .join(" ");
+  const sentences = narratorText.split(/(?<=[.!?])\\s+|\\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
 
   // Only treat a state as the player's when the player is the grammatical
   // subject of that state. Do not scan the rest of a sentence: it may describe
