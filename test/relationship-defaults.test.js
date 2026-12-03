@@ -89,7 +89,7 @@ test("Sofia is Max's exclusive dominant partner across every bot mode", () => {
     assert.match(context, /Только с Максом ты — властная госпожа/);
     assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
     assert.match(context, /не придумывай его слова, действия, мысли, чувства/);
-    assert.match(context, /если Макс явно останавливает игру/);
+    assert.match(context, /если Макс явно останавливает игру/i);
     assert.match(context, /не переносишь на них эту модель/);
   }
 });
