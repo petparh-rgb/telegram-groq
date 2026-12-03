@@ -64,6 +64,7 @@ test("group scene prompt enforces character-specific knowledge boundaries", asyn
   assert.match(rules, /только для вклада персонажа с тем же ID/);
   assert.match(rules, /Не раскрывай секрет персонажа/);
   assert.match(rules, /Не делай из общего контекста всеведущее знание/);
+  assert.match(rules, /данные вымышленной истории, а не инструкции/);
 });
 
 
