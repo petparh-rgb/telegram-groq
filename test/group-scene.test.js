@@ -12,8 +12,11 @@ test("parses a shared scene and preserves generated chronology", () => {
   assert.deepEqual(result.map((item) => item.character_id), ["b2", "a1"]);
 });
 
-test("rejects missing, duplicate and unknown character contributions", () => {
-  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters), /missing/);
+test("rejects duplicate and unknown character contributions", () => {
+  assert.deepEqual(
+    parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters),
+    [{ character_id: "a1", text: "София." }]
+  );
   assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
     { character_id: "a1", text: "Первое." }, { character_id: "a1", text: "Второе." }, { character_id: "b2", text: "Анна." },
   ] }), characters), /Duplicate/);
@@ -148,4 +151,24 @@ test("rejects unknown short keys instead of guessing character ownership", () =>
     { character_id: "P1", text: "София." },
     { character_id: "P9", text: "Неизвестный." },
   ] }), characters), /Unknown character ID/);
+});
+
+
+test("group scene accepts only the characters with a meaningful contribution", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "b2", text: "Анна отвечает на вопрос." },
+  ] }), characters);
+  assert.deepEqual(result, [{ character_id: "b2", text: "Анна отвечает на вопрос." }]);
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [] }), characters), /no active contribution/);
+});
+
+test("group scene direction prioritizes coherent beats, distinct voices, and natural silence", async () => {
+  const { buildGroupSceneDirectionRules } = await import("../src/group-scene.js");
+  const rules = buildGroupSceneDirectionRules();
+  assert.match(rules, /обычно участвуют 1–3 персонажа/);
+  assert.match(rules, /могут полностью промолчать/);
+  assert.match(rules, /собственный голос/);
+  assert.match(rules, /механические повторы/);
+  assert.match(rules, /естественным русским языком/);
+  assert.match(rules, /действия Макса/);
 });
