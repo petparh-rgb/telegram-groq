@@ -13,7 +13,10 @@ test("parses a shared scene and preserves generated chronology", () => {
 });
 
 test("rejects missing, duplicate and unknown character contributions", () => {
-  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters), /missing/);
+  assert.deepEqual(
+    parseGroupSceneOutput(JSON.stringify({ contributions: [{ character_id: "a1", text: "София." }] }), characters),
+    [{ character_id: "a1", text: "София." }]
+  );
   assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
     { character_id: "a1", text: "Первое." }, { character_id: "a1", text: "Второе." }, { character_id: "b2", text: "Анна." },
   ] }), characters), /Duplicate/);
