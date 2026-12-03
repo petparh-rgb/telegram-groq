@@ -370,6 +370,7 @@ const groq = {
           try {
             console.log("Trying Groq AI...");
             const result = await groqClient.chat.completions.create(params);
+            assertCompletionNotFiltered(result, "groq");
             groqCooldownUntil = 0;
             console.log("Groq AI response received");
             trackTelemetry("ai_provider_success", { provider: "groq" });
@@ -647,6 +648,7 @@ const groq = {
 
             const content = data.choices?.[0]?.message?.content;
 
+            assertCompletionNotFiltered(data, "zai");
             if (typeof content !== "string" || !content.trim()) {
               const emptyError = new Error("Z.AI returned an empty response"); emptyError.code = "ZAI_EMPTY_RESPONSE"; throw emptyError;
             }
@@ -681,7 +683,7 @@ const groq = {
               `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
               {
                 method: "POST",
-                signal: AbortSignal.timeout(30_000),
+                signal: AbortSignal.timeout(60_000),
                 headers: {
                   Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
                   "Content-Type": "application/json",
@@ -713,6 +715,9 @@ const groq = {
 
             const choice = data.result?.choices?.[0];
             const content = choice?.message?.content || data.result?.response || "";
+            if (choice?.finish_reason === "content_filter") {
+              throw new ContentFilteredError("cloudflare");
+            }
             if (typeof content !== "string" || !content.trim()) {
               const emptyError = new Error("Cloudflare AI returned an empty response");
               emptyError.code = "CLOUDFLARE_EMPTY_RESPONSE";
@@ -755,6 +760,7 @@ const groq = {
           try {
             console.log("Switching to GigaChat...");
             const result = await requestGigaChat(params);
+            assertCompletionNotFiltered(result, "gigachat");
             gigachatCooldownUntil = 0;
             console.log("GigaChat response received");
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
@@ -776,7 +782,7 @@ const groq = {
 
         const providerDiagnostics = [
           createProviderDiagnostic("groq", groqError),
-          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, disabled: !AI_HORDE_CHAT_ENABLED }),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, skipReason: skipAiHorde ? "лимит вывода 1024 токена недостаточен для общей сцены" : undefined, disabled: !AI_HORDE_CHAT_ENABLED }),
           createProviderDiagnostic("sensenova", sensenovaError),
           createProviderDiagnostic("yandex", yandexError),
           createProviderDiagnostic("zai", zaiError),
@@ -3742,7 +3748,7 @@ async function processStoryMessage(ctx, story, text) {
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           parseDetails +
           verificationDetails +
-          (failureStage === "provider" ? " Раздельная генерация не запускалась: режим истории сохранён. Причины указаны в диагностике; cooldown и timeout обычно временные, а authentication, invalid_request или provider_error требуют проверки настройки или ответа сервиса." : " Раздельная генерация не запускалась: режим истории сохранён. После устранения причины можно повторить сообщение.")
+          (failureStage === "provider" ? " Общая сцена не сохранена, режим истории не изменён. После восстановления доступности провайдеров можно повторить сообщение." : " Общая сцена не сохранена, режим истории не изменён. После устранения причины можно повторить сообщение.")
         );
       }
     }
