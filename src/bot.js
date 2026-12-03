@@ -16,6 +16,7 @@ import { buildNarrationProfanityContext, buildProfanityContext } from "./profani
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
+import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
 import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
@@ -3441,10 +3442,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
     }
   }
 
-  const result = await groq.chat.completions.create({
-    model: "openai/gpt-oss-20b",
-    skipAiHorde: true,
-    messages: [
+  const verificationMessages = [
       {
         role: "system",
         content: [
@@ -3470,46 +3468,65 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
         ].join("\n\n"),
       },
-    ],
-    temperature: 0,
-    max_tokens: 256,
-  });
+    ];
+  const requestVerification = async (messages, maxTokens) => {
+    const completion = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      skipAiHorde: true,
+      messages,
+      temperature: 0,
+      max_tokens: maxTokens,
+    });
+    assertCompletionNotFiltered(completion, "groupSceneVerification");
+    return completion;
+  };
+
+  let result = await requestVerification(verificationMessages, 512);
   logModelOutput("groupSceneVerification", result);
-  assertCompletionNotFiltered(result, "groupSceneVerification");
-  const verificationOutput = result.choices?.[0]?.message?.content?.trim() || "";
-  const verdict = verificationOutput.toUpperCase().replace(/[.!]+$/, "");
-  const rejectionMatch = verificationOutput.match(/^REJECT(?::([A-Z_]+))?(?:\s*[|—-]\s*(.{1,240}))?$/i);
-  const reasonCode = rejectionMatch?.[1]?.toUpperCase() || null;
-  const verificationExplanation = String(rejectionMatch?.[2] || "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim()
-    .slice(0, 240);
-  const validReasonCodes = new Set([
-    "PLAYER_AGENCY",
-    "CHARACTER_ATTRIBUTION",
-    "ROLE_CONFUSION",
-    "UNSUPPORTED_ACTION",
-    "SCENE_CONSISTENCY",
-    "SAFETY",
-    "OTHER",
-  ]);
-  const accepted = verdict === "ACCEPT";
+  let verificationOutput = result.choices?.[0]?.message?.content || "";
+  let parsedVerification = parseGroupSceneVerificationResponse(verificationOutput);
+  let retryAttempted = false;
+
+  if (!parsedVerification.responseFormatValid) {
+    retryAttempted = true;
+    console.warn("Group scene verifier returned an unrecognized response format; retrying once", {
+      outputLength: String(verificationOutput).trim().length,
+      finishReason: result.choices?.[0]?.finish_reason || null,
+    });
+    result = await requestVerification([
+      ...verificationMessages,
+      {
+        role: "user",
+        content: "Твой предыдущий ответ не соответствовал формату. Повтори проверку той же сцены и верни ровно одну строку: ACCEPT либо REJECT:<CODE> | <краткая причина>. Не добавляй Markdown, пояснения до или после ответа. Не меняй вывод проверки по существу.",
+      },
+    ], 384);
+    logModelOutput("groupSceneVerificationFormatRetry", result);
+    verificationOutput = result.choices?.[0]?.message?.content || "";
+    parsedVerification = parseGroupSceneVerificationResponse(verificationOutput);
+  }
+
   console.log("Group scene verification verdict", {
-    accepted,
-    reasonCode: !accepted && validReasonCodes.has(reasonCode) ? reasonCode : "UNSPECIFIED",
-    responseFormatValid: accepted || Boolean(rejectionMatch),
-    outputLength: verificationOutput.length,
-    ...(verificationExplanation ? { explanation: verificationExplanation } : {}),
+    accepted: parsedVerification.accepted,
+    reasonCode: parsedVerification.reasonCode,
+    responseFormatValid: parsedVerification.responseFormatValid,
+    outputLength: String(verificationOutput).trim().length,
+    ...(parsedVerification.explanation ? { explanation: parsedVerification.explanation } : {}),
     finishReason: result.choices?.[0]?.finish_reason || null,
+    retryAttempted,
   });
-  if (!accepted) {
+
+  if (!parsedVerification.responseFormatValid) {
+    const formatError = new Error("Group scene verifier returned an invalid response format");
+    formatError.groupSceneStage = "verification_format";
+    formatError.groupSceneVerificationReason = "UNSPECIFIED";
+    throw formatError;
+  }
+
+  if (!parsedVerification.accepted) {
     const verificationError = new Error("Group scene failed character-agency verification");
-    verificationError.groupSceneVerificationReason = validReasonCodes.has(reasonCode)
-      ? reasonCode
-      : "UNSPECIFIED";
-    if (verificationExplanation) {
-      verificationError.groupSceneVerificationExplanation = verificationExplanation;
+    verificationError.groupSceneVerificationReason = parsedVerification.reasonCode;
+    if (parsedVerification.explanation) {
+      verificationError.groupSceneVerificationExplanation = parsedVerification.explanation;
     }
     throw verificationError;
   }
@@ -3699,6 +3716,7 @@ async function processStoryMessage(ctx, story, text) {
         parse: "разбор ответа модели (JSON)",
         normalization: "подготовка текста",
         verification: "проверка безопасности и авторства",
+        verification_format: "проверка формата ответа проверяющей модели",
         persistence: "сохранение в истории",
         delivery: "отправка в Telegram",
       };
@@ -3743,8 +3761,8 @@ async function processStoryMessage(ctx, story, text) {
           UNSUPPORTED_ACTION: "обнаружено неподтверждённое действие",
           SCENE_CONSISTENCY: "нарушена согласованность сцены",
           SAFETY: "сработала проверка безопасности",
-          OTHER: "модель отклонила сцену без уточнённой категории",
-          UNSPECIFIED: "проверка отклонила сцену без уточнённой категории",
+          OTHER: "модель отклонила сцену с общей категорией OTHER",
+          UNSPECIFIED: "проверяющая модель дважды вернула нераспознанный формат ответа",
         };
         const reasonCode = typeof error?.groupSceneVerificationReason === "string"
           && /^[A-Z_]{1,40}$|^[a-z_]{1,60}$/.test(error.groupSceneVerificationReason)
