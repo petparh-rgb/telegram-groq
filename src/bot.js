@@ -967,23 +967,26 @@ const phone = createPhoneSystem({
     const calls = await db("calls", {
       chat_id: `eq.${String(chatId)}`,
       status: "eq.completed",
-      select: "id,caller_id,receiver_id,call_type,started_at",
+      select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
       order: "started_at.desc",
-      limit: "30",
+      limit: "100",
     });
     const relevantCalls = calls.filter((call) =>
       String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
-    ).slice(0, 4);
+    ).slice(0, 20);
     const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
       const rows = await db("call_messages", {
         call_id: `eq.${call.id}`,
         select: "speaker_type,content,created_at",
         order: "created_at.asc",
-        limit: "24",
+        limit: "80",
       });
-      return formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
+      const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
         .replaceAll("Пользователь:", "Макс:");
+      const summary = String(call.continuity_summary || "").trim();
+      return [summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
+        .filter(Boolean).join("\n\n");
     }));
 
     const worldContext = memoryStory?.id && worldLife
@@ -995,12 +998,14 @@ const phone = createPhoneSystem({
       .filter(Boolean)
       .join("\n")
       .slice(0, 5000);
-    // Keep a few recent calls in chronological order and avoid flooding the phone prompt.
-    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-7000);
+    // Include a broader, chronological window; per-call summaries preserve older details
+    // while raw excerpts remain available for exact wording and source attribution.
+    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-16000);
     const archivedFacts = await getArchivedFactContext(null, characterId, "", {
       chatId,
       characterName: memoryCharacter?.name || "Персонаж",
-      limit: 4,
+      limit: 12,
+      sourceLimit: 12,
     });
     const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
     const profanityLevel = memoryStory?.profanity_level || "strong";
@@ -1276,7 +1281,10 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
       order: "importance.desc,occurred_at.desc",
       limit: storyId ? "120" : "160",
     };
-    if (storyId) params.story_id = `eq.${String(storyId)}`;
+    if (options.includeChatHistory && options.chatId !== undefined && options.chatId !== null) {
+      // Cross-story recall is scoped to this Telegram chat and filtered below by known_by.
+      params.chat_id = `eq.${String(options.chatId)}`;
+    } else if (storyId) params.story_id = `eq.${String(storyId)}`;
     else if (options.chatId !== undefined && options.chatId !== null) params.chat_id = `eq.${String(options.chatId)}`;
     else return { context: "", directEvidence: "" };
 
@@ -1286,7 +1294,7 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
 
     const sourceIds = [...new Set(relevant.flatMap((item) =>
       Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : []
-    ))].slice(0, 4);
+    ))].slice(0, Math.max(4, Math.min(12, Number(options.sourceLimit) || 8)));
     if (!sourceIds.length) return { context: relevant.map((item) => "- " + item.fact).join("\n"), directEvidence: "" };
 
     const sourceRows = await db("messages", {
@@ -1813,24 +1821,27 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
       ? { chat_id: `eq.${String(chatId)}` }
       : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
-    select: "id,caller_id,receiver_id,call_type,started_at",
+    select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
     order: "started_at.desc",
-    limit: "30",
+    limit: "100",
   };
   const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
     String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
-  ).slice(0, 5);
+  ).slice(0, 12);
   const transcripts = await Promise.all(relevant.map(async (call) => {
     const rows = await db("call_messages", {
       call_id: `eq.${call.id}`,
       select: "speaker_type,content,created_at",
       order: "created_at.asc",
-      limit: "60",
+      limit: "100",
     });
-    return formatPrivatePhoneTranscript("Ты", rows);
+    const transcript = formatPrivatePhoneTranscript("Ты", rows);
+    const summary = String(call.continuity_summary || "").trim();
+    return [summary ? "СВОДКА ЗВОНКА (весь разговор):\n" + summary : "", transcript]
+      .filter(Boolean).join("\n\n");
   }));
-  return transcripts.filter(Boolean).join("\n\n");
+  return transcripts.filter(Boolean).join("\n\n").slice(-12000);
 }
 
 async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "", verificationSources = {}) {
@@ -1950,7 +1961,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   getArchivedFactContext(story.id, character.id, groupPlan, {
     characters: story.characters,
     characterName: character.name,
-    limit: 4,
+    chatId,
+    includeChatHistory: true,
+    sourceLimit: 12,
+    limit: 10,
   }),
 ]);
 
@@ -3225,7 +3239,10 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         getArchivedFactContext(story.id, character.id, userText, {
           characters: story.characters,
           characterName: character.name,
-          limit: 4,
+          chatId,
+          includeChatHistory: true,
+          sourceLimit: 12,
+          limit: 10,
         }),
         db("character_relationships", {
           character_id: `eq.${character.id}`,
