@@ -149,3 +149,23 @@ test("rejects unknown short keys instead of guessing character ownership", () =>
     { character_id: "P9", text: "Неизвестный." },
   ] }), characters), /Unknown character ID/);
 });
+
+
+test("group scene accepts only the characters with a meaningful contribution", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "b2", text: "Анна отвечает на вопрос." },
+  ] }), characters);
+  assert.deepEqual(result, [{ character_id: "b2", text: "Анна отвечает на вопрос." }]);
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [] }), characters), /no active contribution/);
+});
+
+test("group scene direction prioritizes coherent beats, distinct voices, and natural silence", async () => {
+  const { buildGroupSceneDirectionRules } = await import("../src/group-scene.js");
+  const rules = buildGroupSceneDirectionRules();
+  assert.match(rules, /обычно участвуют 1–3 персонажа/);
+  assert.match(rules, /могут полностью промолчать/);
+  assert.match(rules, /собственный голос/);
+  assert.match(rules, /механические повторы/);
+  assert.match(rules, /естественным русским языком/);
+  assert.match(rules, /действия Макса/);
+});
