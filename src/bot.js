@@ -1384,7 +1384,7 @@ async function getStoryGenerationMode(storyId) {
     const message = String(error?.message || "");
     // A missing migration is the only condition that may safely use the legacy default.
     // Network, permission, and other database failures must not silently change the story mode.
-    if (/Supabase request failed \\(404\\):.*PGRST205/is.test(message)) {
+    if (/Supabase request failed \(404\):.*PGRST205/is.test(message)) {
       if (!storyGenerationModeSchemaWarningLogged) {
         storyGenerationModeSchemaWarningLogged = true;
         logSafeError("Story generation mode table is missing; using individual mode until migration is applied", error);
