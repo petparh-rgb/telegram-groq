@@ -3502,7 +3502,9 @@ async function processStoryMessage(ctx, story, text) {
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
   const userProfile = await getUserProfile(ctx.from.id);
-  const playerName = userProfile.name || "Макс";
+  // Both authorized Telegram accounts control the same player in the shared world.
+  // Never derive the in-story player identity from the sender's account profile.
+  const playerName = "Макс";
   userProfile.name = playerName;
   const userProfileText = Object.entries(userProfile)
     .map(([key, value]) => `${key}: ${value}`)
