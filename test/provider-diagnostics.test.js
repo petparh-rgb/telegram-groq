@@ -41,7 +41,7 @@ test("diagnostics include only safe metadata and timing", () => {
   assert.equal(JSON.stringify(diagnostic).includes("secret prompt"), false);
 });
 
-test("reports unconfigured providers and omits intentionally skipped providers", () => {
+test("reports unconfigured, disabled, and intentionally skipped providers", () => {
   const diagnostics = [
     createProviderDiagnostic("groq", null),
     createProviderDiagnostic("ai_horde", null, { skipped: true }),
@@ -49,7 +49,7 @@ test("reports unconfigured providers and omits intentionally skipped providers",
     createProviderDiagnostic("sensenova", { status: 401 }),
   ];
   assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; ai_horde: пропущен для этой задачи; gigachat: отключён настройкой; sensenova: HTTP 401, authentication");
-  assert.equal(formatProviderDiagnostics([createProviderDiagnostic("yandex", { code: "YANDEX_EMPTY_RESPONSE", message: "empty" })]), "yandex: provider_error (YANDEX_EMPTY_RESPONSE)");
+  assert.equal(formatProviderDiagnostics([createProviderDiagnostic("yandex", { code: "YANDEX_EMPTY_RESPONSE", message: "empty" })]), "yandex: upstream_error (YANDEX_EMPTY_RESPONSE)");
 });
 
 test("marks upstream, network, and timeout failures as transient but not configuration errors", () => {
