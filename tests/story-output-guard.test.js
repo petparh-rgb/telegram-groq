@@ -48,7 +48,7 @@ test("a character's quoted speculation about Max is not treated as Max's state",
 test("a Max dialogue line is allowed only when its text was supplied by the user", () => {
   assert.deepEqual(getPlayerAgencyViolationRules("Макс: Привет.", "Макс", "", "Макс: Привет."), []);
   assert.ok(getPlayerAgencyViolationRules("Макс: Я согласен.", "Макс", "", "Продолжи сцену.")
-    .includes("player_speech_attribution"));
+    .includes("named_player_dialogue"));
 });
 
 test("a question to Max does not assign an answer or internal state", () => {
