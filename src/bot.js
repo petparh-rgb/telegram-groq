@@ -776,7 +776,7 @@ const groq = {
 
         const providerDiagnostics = [
           createProviderDiagnostic("groq", groqError),
-          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde }),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, disabled: !AI_HORDE_CHAT_ENABLED }),
           createProviderDiagnostic("sensenova", sensenovaError),
           createProviderDiagnostic("yandex", yandexError),
           createProviderDiagnostic("zai", zaiError),
@@ -3742,7 +3742,7 @@ async function processStoryMessage(ctx, story, text) {
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
           parseDetails +
           verificationDetails +
-          " Раздельная генерация не запускалась: режим истории сохранён. Повтори сообщение, когда AI-провайдеры будут доступны."
+          (failureStage === "provider" ? " Раздельная генерация не запускалась: режим истории сохранён. Причины указаны в диагностике; cooldown и timeout обычно временные, а authentication, invalid_request или provider_error требуют проверки настройки или ответа сервиса." : " Раздельная генерация не запускалась: режим истории сохранён. После устранения причины можно повторить сообщение.")
         );
       }
     }
