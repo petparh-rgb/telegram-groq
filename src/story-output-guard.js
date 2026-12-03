@@ -90,11 +90,20 @@ function isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName) {
   return quotedSpeech.length > 0 && quotedSpeech.every((phrase) => instruction.includes(phrase));
 }
 
-function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false) {
+function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false, characters = []) {
   const normalized = normalizeSceneText(text);
   const normalizedName = escapeRegExp(normalizeSceneText(playerName));
   if (!normalized || !normalizedName) return [];
   const verbs = [];
+  const otherCharacterPatterns = characters
+    .filter((character) => normalizeSceneText(character?.name) !== normalizeSceneText(playerName))
+    .map((character) => {
+      const firstName = normalizeSceneText(character?.name).trim().split(/\s+/)[0];
+      if (!firstName || firstName.length < 3) return null;
+      const stem = escapeRegExp(firstName.replace(/[аяь]$/, ""));
+      return new RegExp("(?:^|[^а-я])" + stem + "(?:а|я|у|ю|ом|ем|е|ы|и|ой)?\\s+(?:" + PLAYER_ACTION_VERBS + ")", "u");
+    })
+    .filter(Boolean);
   for (const sentence of normalized.split(/(?<=[.!?])\s+|[;\n]+/u)) {
     const namePattern = new RegExp("(?:^|[^а-я])" + normalizedName + "(?:а|у|ом|е)?(?:$|[^а-я])", "u");
     const named = namePattern.exec(sentence);
@@ -105,15 +114,19 @@ function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false) {
       if (!firstPerson) continue;
       tail = sentence.slice(firstPerson.index + firstPerson[0].length);
     } else continue;
+    let cutAt = tail.length;
+    for (const pattern of otherCharacterPatterns) {
+      const match = pattern.exec(tail);
+      if (match && match.index < cutAt) cutAt = match.index;
+    }
     const matcher = new RegExp(PLAYER_ACTION_VERBS, "gu");
-    for (const match of tail.matchAll(matcher)) verbs.push(match[0]);
+    for (const match of tail.slice(0, cutAt).matchAll(matcher)) verbs.push(match[0]);
   }
   return verbs;
 }
-
-function isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName) {
-  const authored = getNamedPlayerActionVerbs(userInstruction, playerName, true);
-  const generated = getNamedPlayerActionVerbs(text, playerName, false);
+function isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName, characters = []) {
+  const authored = getNamedPlayerActionVerbs(userInstruction, playerName, true, characters);
+  const generated = getNamedPlayerActionVerbs(text, playerName, false, characters);
   return generated.length > 0 && generated.every((verb) => authored.includes(verb));
 }
 
@@ -196,7 +209,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
     return false;
   });}
 
-export function getPlayerAgencyViolationRules(answer, playerName = "Макс", scene = "", userInstruction = "") {
+export function getPlayerAgencyViolationRules(answer, playerName = "Макс", scene = "", userInstruction = "", characters = []) {
   const text = normalizeSceneText(answer);
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
@@ -225,7 +238,7 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   // saved global relationship rules. A proximity regex here confuses known
   // baseline facts with newly invented status changes.
   const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
-  const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
+  const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName, characters);
   // One authored action must never whitelist other actions or states in the same reply.
   return [
     namedPlayerAction && !authored && "named_player_action",
@@ -250,7 +263,7 @@ export function getStoryOutputViolation(answer, {
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };
-  const playerAgencyRules = getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction);
+  const playerAgencyRules = getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction, characters);
   if (playerAgencyRules.length) return { type: "player_agency", rules: playerAgencyRules };
   return null;
 }
