@@ -38,8 +38,9 @@ export function createProviderDiagnostic(provider, error, options = {}) {
 
 export function formatProviderDiagnostics(items) {
   return items
-    .filter((item) => item.outcome !== "not_configured" && item.outcome !== "skipped")
+    .filter((item) => item.outcome !== "skipped")
     .map((item) => {
+      if (item.outcome === "not_configured") return item.provider + ": не настроен";
       const status = item.http_status ? "HTTP " + item.http_status + ", " : "";
       const duration = Number.isFinite(item.duration_ms) ? ", " + item.duration_ms + " мс" : "";
       return item.provider + ": " + status + item.category + duration;
