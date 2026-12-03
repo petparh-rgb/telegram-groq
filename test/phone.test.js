@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, buildPhoneAdultContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { createPhoneSystem, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
@@ -248,7 +248,6 @@ test("closes an active call older than 24 hours after restart", async () => {
   const { phone, tables, ctx } = makeHarness({ calls: [call] });
 
   await phone.hangup(ctx);
-
   assert.equal(tables.calls[0].status, "completed");
   assert.equal(tables.calls.length, 1);
   assert.match(ctx.replies[0].message, /нет активного звонка/i);
@@ -448,6 +447,64 @@ test("accepts direct answers about present relationship status", () => {
 });
 
 
+
+test("remembers a request for rough vulgar phone speech until the user changes it", () => {
+  const transcript = [
+    { speaker_type: "user", content: "Привет, как дела?" },
+    { speaker_type: "character", content: "Нормально." },
+    { speaker_type: "user", content: "Хочу, чтобы ты говорила грубо, вульгарно и с матами." },
+    { speaker_type: "character", content: "Поняла." },
+    { speaker_type: "user", content: "Ну и что ты хотела рассказать?" },
+  ];
+  assert.equal(getPhoneRequestedSpeechStyle(transcript), "rough");
+  assert.match(buildPhoneRequestedSpeechStyleContext(transcript), /Немедленно соблюдай эту просьбу/);
+  assert.match(buildPhoneRequestedSpeechStyleContext(transcript), /полноценный русский мат/);
+});
+
+test("allows a later request to stop using profanity during a phone call", () => {
+  const transcript = [
+    { speaker_type: "user", content: "Говори грубо и с матом." },
+    { speaker_type: "user", content: "Теперь без мата, говори нормально." },
+  ];
+  assert.equal(getPhoneRequestedSpeechStyle(transcript), "default");
+  assert.equal(buildPhoneRequestedSpeechStyleContext(transcript), "");
+});
+
+test("uses requested rough tone in generated phone prompts and provider fallback", async () => {
+  const { phone, tables, ctx, requests } = makeHarness({
+    calls: [{
+      id: "call-rough",
+      chat_id: 123,
+      story_id: "story-1",
+      caller_id: null,
+      receiver_id: "char-1",
+      call_type: "outgoing",
+      status: "active",
+      started_at: new Date().toISOString(),
+    }],
+  });
+
+  await phone.handleCallMessage(ctx, "Хочу, чтобы ты говорила грубо, вульгарно и с матами.");
+
+  assert.match(requests[0].messages[0].content, /ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ/);
+
+  const failed = makeHarness({
+    providerFails: true,
+    calls: [{
+      id: "call-rough-failed",
+      chat_id: 123,
+      story_id: "story-1",
+      caller_id: null,
+      receiver_id: "char-1",
+      call_type: "outgoing",
+      status: "active",
+      started_at: new Date().toISOString(),
+    }],
+  });
+  await failed.phone.handleCallMessage(failed.ctx, "Говори грубо и с матом.");
+  assert.match(failed.tables.call_messages.at(-1).content, /блядь/);
+});
+
 test("formats phone history as role-based messages without duplicated speaker labels", () => {
   const history = formatPhoneHistory([
     { speaker_type: "user", content: "Мы виделись вчера?" },
@@ -497,8 +554,7 @@ test("includes direct current-story messages in phone generation and keeps role-
 
 
 test("phone reply instruction prioritizes the latest user question and forbids repeating the previous answer", () => {
-  const instruction = buildPhoneReplyInstruction([
-    { speaker_type: "user", content: "Мы с тобой пара?" },
+  const instruction = buildPhoneReplyInstruction([    { speaker_type: "user", content: "Мы с тобой пара?" },
     { speaker_type: "character", content: "Конечно, мы пара. Я очень дорожу тобой." },
     { speaker_type: "user", content: "Ты хочешь Артёма?" },
   ]);
