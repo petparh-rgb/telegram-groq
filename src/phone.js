@@ -830,13 +830,22 @@ const characters = uniqueCharacters;
 
   async function incrementPhoneContinuityPending(call, chatId) {
     call.continuityPendingMessages = Math.max(0, Number(call.continuityPendingMessages || 0)) + 1;
-    await db("calls", {
-      id: "eq." + String(call.id),
-      chat_id: "eq." + String(chatId),
-      status: "eq.active",
-    }, "PATCH", {
-      continuity_pending_messages: call.continuityPendingMessages,
-    });
+    try {
+      await db("calls", {
+        id: "eq." + String(call.id),
+        chat_id: "eq." + String(chatId),
+        status: "eq.active",
+      }, "PATCH", {
+        continuity_pending_messages: call.continuityPendingMessages,
+      });
+    } catch (error) {
+      // Continuity bookkeeping must never interrupt the live phone dialogue.
+      console.warn("Phone continuity counter could not be persisted; raw transcript remains available", {
+        name: error?.name || "Error",
+        status: Number.isInteger(error?.status) ? error.status : undefined,
+        code: typeof error?.code === "string" ? error.code : undefined,
+      });
+    }
   }
 
   async function refreshPhoneContinuity(call, chatId) {
