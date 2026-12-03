@@ -4141,6 +4141,20 @@ async function waitForStoryQueue(chatId) {
   }
 }
 
+async function showStoryGenerationModeSelection(ctx, wizard) {
+  const keyboard = new InlineKeyboard()
+    .text("👤 Раздельная генерация", "story_create_generation_individual")
+    .row()
+    .text("👥 Общая сцена", "story_create_generation_group");
+  await ctx.reply(
+    "Как генерировать историю?\\n\\n" +
+    "Раздельная генерация — каждый персонаж отвечает отдельной репликой.\\n" +
+    "Общая сцена — один запрос создаёт общий эпизод и реплики всех участников.\\n\\n" +
+    "Режим можно будет изменить позже в меню действий.",
+    { reply_markup: keyboard }
+  );
+}
+
 async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   const characters = await Promise.all(
     wizard.characterIds.map(getCharacter)
@@ -4181,11 +4195,14 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
     }))
   );
 
+  const generationMode = normalizeStoryGenerationMode(wizard.data.generationMode || "individual");
+  await saveStoryGenerationMode(story.id, ctx.chat.id, generationMode);
+
   const activeStory = {
     ...story,
     characters: validCharacters,
     summary: "",
-    generation_mode: "individual",
+    generation_mode: generationMode,
   };
 
   await waitForStoryQueue(ctx.chat.id);
@@ -4198,7 +4215,8 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   await ctx.reply(
     `История «${story.title}» создана.\n` +
     `Участники: ${validCharacters.map((c) => c.name).join(", ")}\n` +
-    `Режим 18+: ${adultMode ? "включён" : "выключен"}`
+    `Режим 18+: ${adultMode ? "включён" : "выключен"}\\n` +
+    `Генерация: ${generationMode === "group" ? "общая сцена" : "раздельно по персонажам"}`
   );
 
   try {
@@ -5173,9 +5191,12 @@ bot.callbackQuery(/^adult_(yes|no)$/, async (ctx) => {
   }
 
   await ctx.answerCallbackQuery();
+  wizard.data.adultMode = ctx.match[1] === "yes";
 
   if (ctx.match[1] === "no") {
-    await finishStory(ctx, wizard, false);
+    wizard.data.adultSceneStyle = null;
+    wizard.data.profanityLevel = null;
+    await showStoryGenerationModeSelection(ctx, wizard);
     return;
   }
 
@@ -5220,7 +5241,23 @@ bot.callbackQuery(/^adult_scene_style_(auto|natural|bold|vulgar)$/, async (ctx) 
   }
   await ctx.answerCallbackQuery();
   wizard.data.adultSceneStyle = ctx.match[1];
-  await finishStory(ctx, wizard, true, wizard.data.profanityLevel || "moderate");
+  await showStoryGenerationModeSelection(ctx, wizard);
+});
+
+bot.callbackQuery(/^story_create_generation_(individual|group)$/, async (ctx) => {
+  const wizard = wizards.get(ctx.chat.id);
+  if (!wizard || wizard.type !== "story") {
+    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
+    return;
+  }
+  await ctx.answerCallbackQuery();
+  wizard.data.generationMode = ctx.match[1];
+  await finishStory(
+    ctx,
+    wizard,
+    wizard.data.adultMode === true,
+    wizard.data.profanityLevel || null
+  );
 });
 
 
