@@ -3101,10 +3101,11 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
 }
 
 async function generateGroupSceneContributions(story, characters, userText, storySummary, playerName, userProfileText, sceneState, chatId) {
+  const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
   const [history, relationshipSettings, characterContexts] = await Promise.all([
     getMessages(story.id, 30),
     getChatRelationshipSettings(chatId),
-    Promise.all(characters.map(async (character) => {
+    mapInBatches(characters, 3, async (character) => {
       const [
         memories,
         longTermMemories,
@@ -3134,7 +3135,6 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           limit: "100",
         }),
       ]);
-      const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
       const relationships = [
         ...outgoingRelations.map((row) => {
           const target = characterById.get(String(row.target_character_id));
@@ -3158,7 +3158,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         archivedFacts: String(archivedFactContext?.context || "").slice(-650),
         relationships,
       };
-    })),
+    }),
   ]);
 
   const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
