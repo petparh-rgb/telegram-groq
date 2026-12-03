@@ -65,7 +65,7 @@ pnpm test
 
 GitHub Actions runs syntax checks and the test suite for pull requests and pushes to `main`.
 
-Latest PR validation: [GitHub Actions run 73](https://github.com/petparh-rgb/telegram-groq/actions/runs/46634705550) — dependency installation, JavaScript syntax checks, and all 25 regression tests passed. This is automated validation; live Telegram/Railway behavior still requires a deployment test.
+Latest validation before this provider-resilience change: [GitHub Actions run 490](https://github.com/petparh-rgb/telegram-groq/actions/runs/47127295843) — dependency installation, JavaScript syntax checks, and all 159 regression tests passed. This is automated validation; live Telegram/Railway behavior still requires a deployment test.
 
 ## Supabase database migration
 
