@@ -3607,10 +3607,14 @@ async function processStoryMessage(ctx, story, text) {
         const providerDetails = Array.isArray(error?.providerDiagnostics)
           ? formatProviderDiagnostics(error.providerDiagnostics)
           : "";
+        const parseDetails = failureStage === "parse" && typeof error?.groupSceneParseReason === "string"
+          ? " Причина разбора: " + error.groupSceneParseReason.slice(0, 120) + "."
+          : "";
         await ctx.reply(
           "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel +
           (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
-          ". Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
+          parseDetails +
+          " Для этого хода использую раздельные ответы; выбранный режим истории не изменён."
         );
       }
     }
