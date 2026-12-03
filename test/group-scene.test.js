@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
+import { formatGroupSceneAllowedCharacterRoster, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -117,4 +117,16 @@ test("scales group-scene output budget with cast size and caps it safely", () =>
   assert.equal(getGroupSceneMaxTokens(10, true), 6000);
   assert.equal(getGroupSceneMaxTokens(30, false), 8192);
   assert.equal(getGroupSceneMaxTokens(0, false), 3600);
+});
+
+
+test("formats the exact allowed character ID roster as machine-readable JSON", () => {
+  const roster = formatGroupSceneAllowedCharacterRoster([
+    { id: "uuid-sofia-123", name: "София" },
+    { id: "uuid-anna-456", name: "Анна" },
+  ]);
+  assert.equal(roster, JSON.stringify([
+    { character_id: "uuid-sofia-123", name: "София" },
+    { character_id: "uuid-anna-456", name: "Анна" },
+  ]));
 });
