@@ -438,7 +438,7 @@ const characters = uniqueCharacters;
       story,
     });
 
-    await ctx.reply("📞 Соединение с " + character.name + "...");
+    await ctx.reply("📞 Соединение с " + character.name + "...", { reply_markup: { remove_keyboard: true } });
 
     const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext, ctx.chat.id);
 
@@ -898,6 +898,7 @@ const characters = uniqueCharacters;
         call,
         transcript,
         status: "completed",
+        ctx,
       });
     }
 
