@@ -75,6 +75,21 @@ export function findUnexpectedLatinWords(answer, referenceText = "") {
 
 const PLAYER_ACTION_VERBS = "(?:обнимает|обнял|обняла|обняли|целует|поцеловал|поцеловала|поцеловали|сказал|сказала|сказали|говорит|говорил|говорила|ответил|ответила|ответили|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула|подошел|подошла|подошли|взял|взяла|взяли|прикоснулся|прикоснулась|улыбнулся|улыбнулась|улыбнулись|улыбается|чувствует|почувствовал|почувствовала|понимал|понял|подумал|решил|согласился|согласилась|поднял|подняла|кивнул|кивнула|обернулся|обернулась|посмотрел|посмотрела|смотрит|знал|знала|считал|считала|хотел|хотела|любил|любила|ревновал|ревновала|вспомнил|вспомнила|отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)";
 
+function isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName) {
+  const name = escapeRegExp(normalizeSceneText(playerName));
+  const output = normalizeSceneText(answer);
+  const instruction = normalizeSceneText(userInstruction);
+  if (!name || !output || !instruction) return false;
+  const labelledLines = [...output.matchAll(new RegExp("(?:^|\\n)\\s*" + name + "\\s*:\\s*([^\\n]{1,300})", "gu"))]
+    .map((match) => match[1].trim());
+  if (labelledLines.length) return labelledLines.every((line) => instruction.includes(line));
+  const quotedSpeech = [...output.matchAll(new RegExp(
+    "(?:^|[^а-я])" + name + "(?:а|у|ом|е)?[^.!?]{0,40}?(?:сказал|сказала|говорит|говорил|говорила|ответил|ответила|произнес|произнесла|спросил|спросила)[^«“\\\"]{0,12}[«“\\\"]([^»”\\\"]{1,300})[»”\\\"]",
+    "gu"
+  ))].map((match) => match[1].trim());
+  return quotedSpeech.length > 0 && quotedSpeech.every((phrase) => instruction.includes(phrase));
+}
+
 function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false) {
   const normalized = normalizeSceneText(text);
   const normalizedName = escapeRegExp(normalizeSceneText(playerName));
@@ -205,6 +220,7 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
     "u"
   ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
+  const explicitlyAuthoredSpeech = isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName);
   // Relationship status is validated by the contextual scene verifier using
   // saved global relationship rules. A proximity regex here confuses known
   // baseline facts with newly invented status changes.
@@ -213,7 +229,7 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   // One authored action must never whitelist other actions or states in the same reply.
   return [
     namedPlayerAction && !authored && "named_player_action",
-    playerSpeechAttribution && "player_speech_attribution",
+    (playerSpeechAttribution || namedPlayerDialogue) && !explicitlyAuthoredSpeech && "player_speech_attribution",
     namedPlayerParticiple && "named_player_participle",
     namedPlayerDialogue && "named_player_dialogue",
     unsupportedPlayerState && "unsupported_player_state",
