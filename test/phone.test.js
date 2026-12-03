@@ -624,8 +624,12 @@ test("Sofia's phone voice consistently reflects the established sexwife relation
   assert.match(context, /я вся твоя/);
   assert.match(context, /Не своди вопросы о мужчинах к теме приставаний/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(context, /ПОВЫШЕННАЯ ОТКРОВЕННОСТЬ/);
+  assert.match(context, /ПОСТОЯННЫЙ ПРОФИЛЬ ЗВОНКОВ СОФИИ/);
+  assert.match(context, /МАКСИМАЛЬНАЯ ВЗРОСЛАЯ ОТКРОВЕННОСТЬ 18\+/);
+  assert.match(context, /это настройка по умолчанию/);
+  assert.match(context, /Не жди специальной просьбы о мате или сексе/);
   assert.match(context, /полноценный русский мат/);
+  assert.match(context, /не скатывайся обратно в стерильную/);
   assert.match(context, /совместный интимный вечер с Артёмом и Владом/);
   assert.match(context, /совместный интимный вечер с Дмитрием и Ильёй/);
   assert.match(context, /не приписывай Максу участие/);
