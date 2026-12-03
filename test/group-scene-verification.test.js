@@ -14,6 +14,8 @@ test("accepts the exact ACCEPT verdict with surrounding whitespace", () => {
 test("accepts a Markdown-fenced verdict and a spaced rejection code", () => {
   assert.equal(parseGroupSceneVerificationResponse("```text\nREJECT: PLAYER_AGENCY | неподтверждённое действие\n```").reasonCode, "PLAYER_AGENCY");
   assert.equal(parseGroupSceneVerificationResponse("REJECT : SAFETY | причина").reasonCode, "SAFETY");
+  assert.equal(parseGroupSceneVerificationResponse("**ACCEPT**").accepted, true);
+  assert.equal(parseGroupSceneVerificationResponse("`ACCEPT`").accepted, true);
 });
 
 test("normalizes multiline rejection explanations without losing the category", () => {
