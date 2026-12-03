@@ -3228,7 +3228,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         privatePhoneContext: String(privatePhoneContext || "").slice(-900),
         worldContext: String(worldContext || "").slice(-1200),
         archivedFacts: String(archivedFactContext?.context || "").slice(-650),
-        profanityContext: buildProfanityContext(character, story.adult_mode, story.profanity_level || "moderate"),
+        profanityContext: buildProfanityContext(character, story.adult_mode, story.profanity_level || "moderate").slice(0, 560),
         relationships,
       };
     }),
