@@ -44,9 +44,10 @@ test("reports unconfigured providers and omits intentionally skipped providers",
   const diagnostics = [
     createProviderDiagnostic("groq", null),
     createProviderDiagnostic("ai_horde", null, { skipped: true }),
+    createProviderDiagnostic("gigachat", null, { disabled: true }),
     createProviderDiagnostic("sensenova", { status: 401 }),
   ];
-  assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; sensenova: HTTP 401, authentication");
+  assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; ai_horde: пропущен для этой задачи; gigachat: отключён настройкой; sensenova: HTTP 401, authentication");
   assert.equal(formatProviderDiagnostics([createProviderDiagnostic("yandex", { code: "YANDEX_EMPTY_RESPONSE", message: "empty" })]), "yandex: provider_error (YANDEX_EMPTY_RESPONSE)");
 });
 
