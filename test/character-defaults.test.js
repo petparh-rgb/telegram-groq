@@ -44,5 +44,5 @@ test("Sofia's default persona includes two established consensual group memories
   assert.match(context, /интимные групповые встречи/);
   assert.match(context, /Артёмом и Владом/);
   assert.match(context, /Дмитрием и Ильёй/);
-  assert.match(context, /не приписывай Максу присутствие/);
+  assert.match(context, /Не приписывай Максу присутствие/);
 });
