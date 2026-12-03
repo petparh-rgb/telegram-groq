@@ -22,7 +22,7 @@ function escapeRegExp(value) {
 export function findExplicitlyAbsentCharacters(scene, characters = []) {
   const text = normalizeSceneText(scene);
   return characters.filter((character) => {
-    const name = normalizeSceneText(character?.name).trim().split(/\\s+/)[0];
+    const name = normalizeSceneText(character?.name).trim().split(/\s+/)[0];
     if (!name || name.length < 3) return false;
     const stem = escapeRegExp(name.replace(/[аяь]$/, ""));
     const inflectedName = stem + "(?:а|у|ом|е|ы|и|ой|ем)?";
@@ -41,7 +41,7 @@ export function findExplicitlyAbsentCharacters(scene, characters = []) {
 export function findAbsentCharacterPresence(answer, scene, characters = []) {
   const normalizedAnswer = normalizeSceneText(answer);
   return findExplicitlyAbsentCharacters(scene, characters).filter((name) => {
-    const firstName = normalizeSceneText(name).trim().split(/\\s+/)[0];
+    const firstName = normalizeSceneText(name).trim().split(/\s+/)[0];
     const stem = escapeRegExp(firstName.replace(/[аяь]$/, ""));
     const inflectedName = stem + "(?:а|у|ом|е|ы|и|ой|ем)?";
     const appearsAsActor = new RegExp(
@@ -100,14 +100,14 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // checking whether narration assigns Max an internal state.
   const narratorText = text
     .replace(/[«“„"][^»””"]*[»””"]/gu, " ")
-    .split(/\\n+/u)
-    .filter((line) => !/^\\s*[—–-]\\s*/u.test(line))
-    .join("\\n")
-    .split(/(?<=[.!?])\\s+/u)
-    .filter((sentence) => !/(?:сказал[аои]?|говорил[аи]?|ответил[аои]?|спросил[аои]?|произнес[лаи]?|заметил[аои]?|добавил[аои]?|утверждал[аи]?|считал[аи]?|пошутил[аои]?|усмехнул[аои]?|процедил[аои]?)\\b[^.!?]{0,180}\\b(?:макс|макса|максу|максом)\\b/u.test(sentence))
+    .split(/\n+/u)
+    .filter((line) => !/^\s*[—–-]\s*/u.test(line))
+    .join("\n")
+    .split(/(?<=[.!?])\s+/u)
+    .filter((sentence) => !/(?:^|[^а-яё])(?:сказал[аои]?|говорил[аи]?|ответил[аои]?|спросил[аои]?|произнес[лаи]?|заметил[аои]?|добавил[аои]?|утверждал[аи]?|считал[аи]?|пошутил[аои]?|усмехнул[аои]?|процедил[аои]?)(?=$|[^а-яё])[^.!?]{0,180}(?:^|[^а-яё])(?:макс|макса|максу|максом)(?=$|[^а-яё])/u.test(sentence))
     .join(" ");
-  const sentences = narratorText.split(/(?<=[.!?])\\s+|\\n+/u);
-  const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
+  const sentences = narratorText.split(/(?<=[.!?])\s+|\n+/u);
+  const instructionSentences = instruction.split(/(?<=[.!?])\s+|\n+/u);
 
   // Only treat a state as the player's when the player is the grammatical
   // subject of that state. Do not scan the rest of a sentence: it may describe
