@@ -470,6 +470,42 @@ test("allows a later request to stop using profanity during a phone call", () =>
   assert.equal(buildPhoneRequestedSpeechStyleContext(transcript), "");
 });
 
+test("uses requested rough tone in generated phone prompts and provider fallback", async () => {
+  const { phone, tables, ctx, requests } = makeHarness({
+    calls: [{
+      id: "call-rough",
+      chat_id: 123,
+      story_id: "story-1",
+      caller_id: null,
+      receiver_id: "char-1",
+      call_type: "outgoing",
+      status: "active",
+      started_at: new Date().toISOString(),
+    }],
+  });
+
+  await phone.handleCallMessage(ctx, "Хочу, чтобы ты говорила грубо, вульгарно и с матами.");
+
+  assert.match(requests[0].messages[0].content, /ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ/);
+  assert.match(tables.call_messages.at(-1).content, /блядь/);
+
+  const failed = makeHarness({
+    providerFails: true,
+    calls: [{
+      id: "call-rough-failed",
+      chat_id: 123,
+      story_id: "story-1",
+      caller_id: null,
+      receiver_id: "char-1",
+      call_type: "outgoing",
+      status: "active",
+      started_at: new Date().toISOString(),
+    }],
+  });
+  await failed.phone.handleCallMessage(failed.ctx, "Говори грубо и с матом.");
+  assert.match(failed.tables.call_messages.at(-1).content, /блядь/);
+});
+
 test("formats phone history as role-based messages without duplicated speaker labels", () => {
   const history = formatPhoneHistory([
     { speaker_type: "user", content: "Мы виделись вчера?" },
