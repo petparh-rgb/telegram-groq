@@ -2007,6 +2007,7 @@ const maxRelationshipText = defaultSofiaRelationship
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
 ${buildConversationContinuityRules()}
+${buildCharacterInitiativeRules()}
 ${relationshipSettingsContext}
 ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
