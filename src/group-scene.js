@@ -1,3 +1,5 @@
+import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
+
 export function getGroupSceneMaxTokens(characterCount, adultMode = false) {
   const count = Number.isInteger(characterCount) ? Math.max(1, characterCount) : 1;
   const baseline = adultMode ? 4800 : 3600;
@@ -119,7 +121,7 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
       "ID: " + id,
       "Возраст: " + (character?.age ?? "не указан"),
       "Пол: " + (character?.gender || "не указан"),
-      "Характер: " + (character?.personality || "не указан"),
+      "Характер: " + (character?.personality || "не указан") + "\n" + getDefaultCharacterPersonaContext(name, { compact: true }),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
       "Отношения с Максом: " + (character?.relationship || "не определены"),
       "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),

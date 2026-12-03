@@ -14,6 +14,7 @@ import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
@@ -1656,7 +1657,7 @@ const worldMemoryText = storyMemoryRows
       `Имя: ${c.name}; ID: ${c.id}`,
 `Пол: ${c.gender || "не указан"}`,
 `Возраст: ${c.age}`,
-`Характер: ${c.personality}`,
+`Характер: ${c.personality}\n${getDefaultCharacterPersonaContext(c.name)}`,
       `Профессия: ${c.profession || "не указана"}`,
       `Биография: ${c.backstory || "не указана"}`,
       `Тайны: ${c.secrets || "не указаны"}`,
@@ -1696,6 +1697,7 @@ ${story.adult_mode ? `
 
 
 ПРИНЦИПЫ РАЗВИТИЯ СЮЖЕТА:
+${buildCharacterInitiativeRules()}
 
 1. Сцена взаимодействия с Максом развивается только в ответ на его сообщение или явное действие. При этом самостоятельная жизнь персонажей НЕ останавливается: за кадром они продолжают работу, встречи, отношения и личные дела. Учитывай сохранённые события их жизни и раскрывай их Максу только естественным образом — в разговоре, при вопросе «что нового?» или во время звонка.
 2. Персонажи имеют собственные цели, желания, интересы, страхи и секреты.
@@ -2006,6 +2008,7 @@ const maxRelationshipText = defaultSofiaRelationship
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
 ${buildConversationContinuityRules()}
+${buildCharacterInitiativeRules()}
 ${relationshipSettingsContext}
 ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
@@ -2028,7 +2031,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
 Внешность: ${character.appearance || "не указана"}.
-Характер: ${character.personality || "не указан"}.
+Характер: ${character.personality || "не указан"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
@@ -2359,7 +2362,7 @@ ${adultSceneWritingRules}
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
-    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
+    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
     "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
   ].join("\n\n");
@@ -2667,7 +2670,7 @@ ${rejectedText}` : ""}
             content: [
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
-              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.`,
+              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
               `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
@@ -3276,6 +3279,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         content: [
           "Ты — единый сценарист многоперсонажной интерактивной сцены. За один ход создай цельное, последовательное продолжение с участием каждого указанного персонажа.",
           "Каждый персонаж сохраняет собственную личность, манеру речи, желания и точку зрения. Персонажи могут обращаться друг к другу, спорить, реагировать и взаимодействовать в рамках одной общей сцены.",
+          buildCharacterInitiativeRules(),
           "Для каждого ID создай отдельный вклад, содержащий только слова, действия, реакции и внутренние переживания именно этого персонажа. Не смешивай авторство, тела, голоса и мысли участников.",
           "ЕДИНСТВЕННЫЙ ДОПУСТИМЫЙ СПИСОК ID (JSON-массив объектов character_id/name): " + allowedCharacterRosterText,
           "Скопируй короткий character_id (P1, P2 и т. д.) посимвольно из списка. Это ключи текущего хода; бот сам сопоставит их с внутренними ID базы данных. Не создавай и не угадывай ключи. Имя персонажа не является ID.",

@@ -1,3 +1,5 @@
+import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
+
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 6 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
@@ -171,7 +173,7 @@ export function createWorldLifeSystem({
         name: character.name,
         age: character.age,
         profession: character.profession,
-        personality: character.personality,
+        personality: [character.personality, getDefaultCharacterPersonaContext(character.name)].filter(Boolean).join("\n"),
         biography: character.backstory,
         secrets: character.secrets,
         relationships: character.relationship,

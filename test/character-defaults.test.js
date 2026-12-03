@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildCharacterInitiativeRules,
+  getDefaultCharacterPersonaContext,
+} from "../src/character-defaults.js";
+
+test("Sofia has a canonical adult, sexually uninhibited personality by default", () => {
+  const context = getDefaultCharacterPersonaContext("София");
+  assert.match(context, /Софии 27 лет/);
+  assert.match(context, /раскованная/);
+  assert.match(context, /первой начать флирт/);
+  assert.match(context, /устойчивая черта личности/);
+});
+
+test("Sofia remains flirtatious outside 18+ mode without explicit sexual descriptions", () => {
+  const context = getDefaultCharacterPersonaContext("СОФИЯ");
+  assert.match(context, /При выключенном режиме 18\+ сохраняй флирт/);
+  assert.match(context, /не переходи к графическим сексуальным описаниям/);
+  assert.match(context, /При включённом режиме 18\+/);
+});
+
+test("Sofia's initiative does not invent consent or actions for Max or other characters", () => {
+  const context = getDefaultCharacterPersonaContext("София");
+  assert.match(context, /не означает согласия другого участника/);
+  assert.match(context, /Не придумывай за Макса или других персонажей/);
+});
+
+test("other characters do not inherit Sofia's canonical persona", () => {
+  assert.equal(getDefaultCharacterPersonaContext("Алина"), "");
+  assert.equal(getDefaultCharacterPersonaContext(""), "");
+});
+
+test("all characters receive a high but context-sensitive initiative baseline", () => {
+  const rules = buildCharacterInitiativeRules();
+  assert.match(rules, /БАЗОВАЯ НАСТРОЙКА 8\/10/);
+  assert.match(rules, /отличаться у разных персонажей/);
+  assert.match(rules, /не создавай искусственную драму/);
+  assert.match(rules, /не приписывай ему мысли, чувства, реплики, решения, согласие, отказ/);
+});
