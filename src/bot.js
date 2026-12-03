@@ -23,6 +23,7 @@ import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
+import { isStartCommandText } from "./telegram-commands.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -860,6 +861,20 @@ bot.use(async (ctx, next) => {
 
   await next();
 });
+
+
+// Handle /start from raw Telegram text before command and conversation handlers.
+// This also accepts /start@botname and deep-link payloads from Telegram clients.
+bot.on("message:text", async (ctx, next) => {
+  if (!isStartCommandText(ctx.message.text)) return next();
+  try {
+    await showMainMenu(ctx);
+  } catch (error) {
+    logSafeError("Start command failed", error);
+    await ctx.reply("Не удалось открыть главное меню. Попробуй ещё раз: /start");
+  }
+});
+
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY;
 
@@ -4438,10 +4453,6 @@ async function showMainMenu(ctx) {
 
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
 }
-
-bot.command("start", async (ctx) => {
-  await showMainMenu(ctx);
-});
 
 bot.command("help", async (ctx) => {
   await ctx.reply(
