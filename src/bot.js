@@ -6,7 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -3201,6 +3201,9 @@ async function generateGroupSceneContributions(story, characters, userText, stor
     ? { profile: 120, summary: 200, scene: 350, transcript: 500, roster: 1800 }
     : { profile: 200, summary: 300, scene: 650, transcript: 850, roster: 3200 };
   const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
+  // Keep the machine-readable ID contract separate from clipped narrative context.
+  // Models must copy these exact IDs; names and profile text are never identifiers.
+  const allowedCharacterRosterText = formatGroupSceneAllowedCharacterRoster(characters);
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
@@ -3230,6 +3233,8 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           "Ты — единый сценарист многоперсонажной интерактивной сцены. За один ход создай цельное, последовательное продолжение с участием каждого указанного персонажа.",
           "Каждый персонаж сохраняет собственную личность, манеру речи, желания и точку зрения. Персонажи могут обращаться друг к другу, спорить, реагировать и взаимодействовать в рамках одной общей сцены.",
           "Для каждого ID создай отдельный вклад, содержащий только слова, действия, реакции и внутренние переживания именно этого персонажа. Не смешивай авторство, тела, голоса и мысли участников.",
+          "ЕДИНСТВЕННЫЙ ДОПУСТИМЫЙ СПИСОК ID (JSON-массив объектов character_id/name): " + allowedCharacterRosterText,
+          "Скопируй character_id посимвольно из этого списка. Не создавай, не сокращай, не угадывай и не заменяй ID. Имя персонажа не является ID.",
           buildGroupSceneKnowledgeRules(),
           "Макс (" + playerName + ") — реальный пользователь, а не персонаж ИИ. Никогда не придумывай за него реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его действия даже косвенно. Оставляй ему пространство для следующего ответа.",
           "Не назначай Максу роль и не превращай предложения персонажей в состоявшееся согласие или действие. Персонажи могут обращаться к нему, задавать вопросы и делать предложения.",
@@ -3290,6 +3295,8 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           "Повтори генерацию полностью. Верни только один корректный JSON-объект без Markdown, без тройных кавычек, без вступления и без текста после JSON.",
           "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \\n.",
           'Структура строго такая: {"contributions":[{"character_id":"точный ID","text":"текст"}]}. Нужен ровно один непустой вклад для каждого активного ID.',
+          "Разрешённые ID и соответствующие имена (копируй character_id точно, без изменений): " + allowedCharacterRosterText,
+          "Любой ID вне этого списка запрещён. Не используй имя, порядковый номер или выдуманный идентификатор вместо точного character_id.",
           "Не меняй правила авторства и никогда не придумывай действия, реплики, мысли, чувства, согласие или отказ за Макса.",
         ].join("\n"),
       },
