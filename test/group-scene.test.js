@@ -75,6 +75,7 @@ test("formats each character's private context inside explicit ID-scoped boundar
       longTermMemories: ["Долгая память Софии"],
       worldContext: "Событие за кадром Софии",
       privatePhoneContext: "Разговор Софии по телефону",
+      archivedFacts: "Архивный факт Софии",
       relationships: ["Твоё отношение к Анне: доверие 80/100"],
     },
     {
@@ -90,6 +91,7 @@ test("formats each character's private context inside explicit ID-scoped boundar
   assert.match(formatted, /Секрет Анны/);
   assert.match(formatted, /только персонажу с этим ID/);
   assert.match(formatted, /Разговор Софии по телефону/);
+  assert.match(formatted, /Архивный факт Софии/);
   assert.match(formatted, /Твоё отношение к Анне/);
 });
 
