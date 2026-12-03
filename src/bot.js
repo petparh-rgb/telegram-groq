@@ -2026,7 +2026,7 @@ const maxRelationshipText = defaultSofiaRelationship
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto" });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
@@ -2636,7 +2636,7 @@ function isModelRefusal(value) {
 }
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto" });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
@@ -3282,6 +3282,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
           characterName: "все участники сцены",
           playerName,
           sceneStyle: story.adult_scene_style || "auto",
+          profanityLevel: story.profanity_level || "moderate",
         }),
         buildNarrationProfanityContext(true, story.profanity_level || "moderate"),
         "Учитывай индивидуальные ограничения и предпочтения каждого участника. Не переноси желания одного персонажа на другого и не считай отношения или прошлое согласие разрешением на новое действие.",
