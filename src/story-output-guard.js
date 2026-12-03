@@ -75,15 +75,31 @@ export function findUnexpectedLatinWords(answer, referenceText = "") {
 
 const PLAYER_ACTION_VERBS = "(?:обнимает|обнял|обняла|обняли|целует|поцеловал|поцеловала|поцеловали|сказал|сказала|сказали|говорит|говорил|говорила|ответил|ответила|ответили|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула|подошел|подошла|подошли|взял|взяла|взяли|прикоснулся|прикоснулась|улыбнулся|улыбнулась|улыбнулись|улыбается|чувствует|почувствовал|почувствовала|понимал|понял|подумал|решил|согласился|согласилась|поднял|подняла|кивнул|кивнула|обернулся|обернулась|посмотрел|посмотрела|смотрит|знал|знала|считал|считала|хотел|хотела|любил|любила|ревновал|ревновала|вспомнил|вспомнила|отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)";
 
+function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false) {
+  const normalized = normalizeSceneText(text);
+  const normalizedName = escapeRegExp(normalizeSceneText(playerName));
+  if (!normalized || !normalizedName) return [];
+  const verbs = [];
+  for (const sentence of normalized.split(/(?<=[.!?])\\s+|[;\\n]+/u)) {
+    const namePattern = new RegExp("(?:^|[^а-я])" + normalizedName + "(?:а|у|ом|е)?(?:$|[^а-я])", "u");
+    const named = namePattern.exec(sentence);
+    let tail = "";
+    if (named) tail = sentence.slice(named.index + named[0].length);
+    else if (allowFirstPerson) {
+      const firstPerson = /(?:^|[^а-я])(?:я|мной|мне)\\s+/u.exec(sentence);
+      if (!firstPerson) continue;
+      tail = sentence.slice(firstPerson.index + firstPerson[0].length);
+    } else continue;
+    const matcher = new RegExp(PLAYER_ACTION_VERBS, "gu");
+    for (const match of tail.matchAll(matcher)) verbs.push(match[0]);
+  }
+  return verbs;
+}
+
 function isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName) {
-  const normalizedInstruction = normalizeSceneText(userInstruction);
-  const normalizedName = normalizeSceneText(playerName);
-  if (!normalizedInstruction || !normalizedName) return false;
-  const escapedName = escapeRegExp(normalizedName);
-  const pattern = new RegExp("(?:^|[^а-я])" + escapedName + "(?:$|[^а-я])[^.!?]{0,50}?" + PLAYER_ACTION_VERBS, "u");
-  const instructionHasAction = pattern.test(normalizedInstruction);
-  if (!instructionHasAction) return false;
-  return pattern.test(text);
+  const authored = getNamedPlayerActionVerbs(userInstruction, playerName, true);
+  const generated = getNamedPlayerActionVerbs(text, playerName, false);
+  return generated.length > 0 && generated.every((verb) => authored.includes(verb));
 }
 
 const PLAYER_STATE_TERMS = "(?:ревнует|ревновал|ревновала|ревность|обижен|обижена|обиделся|обиделась|злится|злился|злилась|сердится|сердился|сердилась|боится|боялся|боялась|рад|рада|радуется|расстроен|расстроена|расстроился|расстроилась|смущен|смущена|смущается|смущался|смущалась|чувствует|чувствовал|чувствовала|думает|думал|думала|понимает|понимал|понимала|знает|знал|знала|хочет|хотел|хотела|желает|желал|желала|готов|готова|согласен|согласна|согласился|согласилась|наслаждается|наслаждался|наслаждалась|доволен|довольна|испытывает|надеется|надеялся|надеялась|мечтает|мечтал|мечтала)";
@@ -134,19 +150,36 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
     "u"
   );
 
-  const authoredStatePattern = new RegExp(PLAYER_STATE_TERMS, "u");
-  const authoredState = instructionSentences.some((sentence) =>
-    sentence.includes(normalizedName) && authoredStatePattern.test(sentence)
-  );
-  if (authoredState) return false;
+  const getAuthoredStateClaims = (sentencesToCheck) => {
+    const claims = new Set();
+    for (const sentence of sentencesToCheck) {
+      if (!sentence.includes(normalizedName)) continue;
+      const matcher = new RegExp(PLAYER_STATE_TERMS, "gu");
+      for (const match of sentence.matchAll(matcher)) {
+        const prefix = sentence.slice(0, match.index);
+        const negated = /(?:не|никогда не)\\s*$/u.test(prefix);
+        claims.add(match[0] + ":" + (negated ? "negated" : "positive"));
+      }
+    }
+    return claims;
+  };
+  const authoredStateClaims = getAuthoredStateClaims(instructionSentences);
 
   return sentences.some((sentence) => {
-    // A direct question asks the player instead of deciding their state.
-    if (/\?\s*$/u.test(sentence)) return false;
-    return subjectStatePattern.test(sentence)
-      || genitiveStatePattern.test(sentence);
-  });
-}
+    if (/\\?\\s*$/u.test(sentence)) return false;
+    if (!subjectStatePattern.test(sentence) && !genitiveStatePattern.test(sentence)) return false;
+    const matcher = new RegExp(PLAYER_STATE_TERMS, "gu");
+    for (const match of sentence.matchAll(matcher)) {
+      const prefix = sentence.slice(0, match.index);
+      const negated = /(?:не|никогда не)\\s*$/u.test(prefix);
+      if (!authoredStateClaims.has(match[0] + ":" + (negated ? "negated" : "positive"))) return true;
+    }
+    if (genitiveStatePattern.test(sentence)) {
+      const terms = /(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)/gu;
+      for (const match of sentence.matchAll(terms)) if (!instruction.includes(match[0])) return true;
+    }
+    return false;
+  });}
 
 export function getPlayerAgencyViolationRules(answer, playerName = "Макс", scene = "", userInstruction = "") {
   const text = normalizeSceneText(answer);
@@ -172,21 +205,17 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
     "u"
   ).test(text);
   const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
-  const unsupportedPlayerRelationship = new RegExp(
-    "(?:(?:роль|статус|отношения|чувства|любовь|любовник\\w*|любовница\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушка\\w*|муж|жена)[^.!?]{0,70}" + name
-    + "|" + name + "[^.!?]{0,70}(?:любовник|любовница|партнер|партнёр|парень|девушка|муж|жена|бывш(?:ий|ая)|влюблен|влюблена)"
-    + ")",
-    "u"
-  ).test(text);
+  // Relationship status is validated by the contextual scene verifier using
+  // saved global relationship rules. A proximity regex here confuses known
+  // baseline facts with newly invented status changes.
   const unsupportedPlayerState = hasUnsupportedPlayerState(answer, userInstruction, playerName);
   const authored = isExplicitlyAuthoredPlayerAction(text, userInstruction, playerName);
-  if (authored) return [];
+  // One authored action must never whitelist other actions or states in the same reply.
   return [
-    namedPlayerAction && "named_player_action",
+    namedPlayerAction && !authored && "named_player_action",
     playerSpeechAttribution && "player_speech_attribution",
     namedPlayerParticiple && "named_player_participle",
     namedPlayerDialogue && "named_player_dialogue",
-    unsupportedPlayerRelationship && "unsupported_player_relationship",
     unsupportedPlayerState && "unsupported_player_state",
   ].filter(Boolean);
 }
