@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -69,4 +69,21 @@ test("empty or invalid simulation is rejected", () => {
     }],
   }, characters, 6);
   assert.deepEqual(result.events, []);
+});
+
+
+test("world simulation roster includes Sofia and her established adult partners outside the active scene", () => {
+  const roster = buildWorldSimulationRoster(
+    [{ id: "anna", name: "Анна", age: 25 }],
+    [
+      { id: "sofia", name: "София", age: 27 },
+      { id: "artem", name: "Артём", age: 30 },
+      { id: "vlad", name: "Влад", age: 31 },
+      { id: "dmitry", name: "Дмитрий", age: 29 },
+      { id: "ilya", name: "Илья", age: 28 },
+      { id: "minor", name: "Илья", age: 17 },
+      { id: "unrelated", name: "Виктория", age: 26 },
+    ]
+  );
+  assert.deepEqual(roster.map((character) => character.id), ["anna", "sofia", "artem", "vlad", "dmitry", "ilya"]);
 });
