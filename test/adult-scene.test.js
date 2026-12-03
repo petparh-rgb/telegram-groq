@@ -22,8 +22,10 @@ test("adult scene rules allow a coherent scene beat without taking control from 
     adultMode: true,
     characterName: "София",
     playerName: "Макс",
+    sceneStyle: "natural",
   });
   assert.match(rules, /1–3 абзацах/);
+  assert.match(rules, /Режим «Естественный»/);
   assert.match(rules, /несколько логически связанных действий/);
   assert.match(rules, /Не выдумывай новые действия, мысли, ощущения, реплики или согласие пользователя/);
   assert.match(rules, /согласие и границы всех участников/);
@@ -59,4 +61,23 @@ test("adult scene memory tracks participants, consent, completed actions, and th
   assert.match(rules, /на каком конкретном моменте остановилась сцена/);
   assert.match(rules, /Не выводи согласие, удовольствие, возбуждение, намерение или действие Макса/);
   assert.equal(buildAdultSceneMemoryRules(false), "");
+});
+
+
+test("adult scene style can be selected explicitly", () => {
+  const styles = [
+    ["auto", /Режим «Автоматически»/],
+    ["natural", /Режим «Естественный»/],
+    ["bold", /Режим «Раскованный»/],
+    ["vulgar", /Режим «Грубый»/],
+  ];
+  for (const [sceneStyle, expected] of styles) {
+    const rules = buildAdultSceneWritingRules({ adultMode: true, sceneStyle });
+    assert.match(rules, expected);
+  }
+});
+
+test("unknown adult scene style safely falls back to automatic", () => {
+  const rules = buildAdultSceneWritingRules({ adultMode: true, sceneStyle: "unknown" });
+  assert.match(rules, /Режим «Автоматически»/);
 });
