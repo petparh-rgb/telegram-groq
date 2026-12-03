@@ -100,11 +100,11 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // checking whether narration assigns Max an internal state.
   const narratorText = text
     .replace(/[«“„"][^»””"]*[»””"]/gu, " ")
-    .split(/\\n+/u)
-    .filter((line) => !/^\\s*[—–-]\\s*/u.test(line))
-    .join("\\n")
-    .split(/(?<=[.!?])\\s+/u)
-    .filter((sentence) => !/(?:сказал[аои]?|говорил[аи]?|ответил[аои]?|спросил[аои]?|произнес[лаи]?|заметил[аои]?|добавил[аои]?|утверждал[аи]?|считал[аи]?|пошутил[аои]?|усмехнул[аои]?|процедил[аои]?)\\b[^.!?]{0,180}\\b(?:макс|макса|максу|максом)\\b/u.test(sentence))
+    .split(/\n+/u)
+    .filter((line) => !/^\s*[—–-]\s*/u.test(line))
+    .join("\n")
+    .split(/(?<=[.!?])\s+/u)
+    .filter((sentence) => !/(?:сказал[аои]?|говорил[аи]?|ответил[аои]?|спросил[аои]?|произнес[лаи]?|заметил[аои]?|добавил[аои]?|утверждал[аи]?|считал[аи]?|пошутил[аои]?|усмехнул[аои]?|процедил[аои]?)\b[^.!?]{0,180}\b(?:макс|макса|максу|максом)\b/u.test(sentence))
     .join(" ");
   const sentences = narratorText.split(/(?<=[.!?])\\s+|\\n+/u);
   const instructionSentences = instruction.split(/(?<=[.!?])\\s+|\\n+/u);
