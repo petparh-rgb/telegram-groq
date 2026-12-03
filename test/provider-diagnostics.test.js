@@ -14,6 +14,8 @@ test("classifies common provider HTTP failures", () => {
   assert.equal(classifyProviderError({ code: "CONTENT_FILTERED" }), "content_filtered");
   assert.equal(classifyProviderError({ status: 503 }), "upstream_error");
   assert.equal(classifyProviderError({ code: "YANDEX_EMPTY_RESPONSE" }), "upstream_error");
+  assert.equal(classifyProviderError({ code: "GROQ_EMPTY_RESPONSE" }), "upstream_error");
+  assert.equal(isTransientProviderFailure({ code: "GROQ_EMPTY_RESPONSE" }), true);
 });
 
 test("classifies timeout, network, and cooldown failures", () => {
