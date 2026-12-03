@@ -84,7 +84,7 @@ function isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName) {
     .map((match) => match[1].trim());
   if (labelledLines.length) return labelledLines.every((line) => instruction.includes(line));
   const quotedSpeech = [...output.matchAll(new RegExp(
-    "(?:^|[^а-я])" + name + "(?:а|у|ом|е)?[^.!?]{0,40}?(?:сказал|сказала|говорит|говорил|говорила|ответил|ответила|произнес|произнесла|спросил|спросила)[^«“\\\"]{0,12}[«“\\\"]([^»”\\\"]{1,300})[»”\\\"]",
+    "(?:^|[^а-я])" + name + "(?:а|у|ом|е)?[^.!?]{0,40}?(?:сказал|сказала|говорит|говорил|говорила|ответил|ответила|произнес|произнесла|спросил|спросила)[^«“]{0,12}[«“]([^»”]{1,300})[»”]",
     "gu"
   ))].map((match) => match[1].trim());
   return quotedSpeech.length > 0 && quotedSpeech.every((phrase) => instruction.includes(phrase));
@@ -159,7 +159,7 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   const subjectStatePattern = new RegExp(
     "(?:^|[^а-я])" + name
       + "(?:\\s*,?\\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
-      + "\\s+(?:не\\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?",
+      + "\\s+(?:не\\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?"
       + PLAYER_STATE_TERMS,
     "u"
   );
