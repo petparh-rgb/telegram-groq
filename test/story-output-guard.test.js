@@ -223,3 +223,23 @@ test("reports the exact deterministic player-agency rule without weakening the g
     null
   );
 });
+
+
+test("does not treat a character's quoted or attributed claim about Max as narrator state", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  for (const answer of [
+    "София говорит Максу: «Макс ревнует меня к Артёму».",
+    "София сказала, что Макс ревнует её к Артёму.",
+    "— Макс ревнует, — усмехнулась София."
+  ]) {
+    assert.equal(
+      getStoryOutputViolation(answer, { playerName: "Макс" }),
+      null,
+      answer
+    );
+  }
+  assert.deepEqual(
+    getStoryOutputViolation("Макс ревнует Софию к Артёму.", { playerName: "Макс" }),
+    { type: "player_agency", rules: ["unsupported_player_state"] }
+  );
+});
