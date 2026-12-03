@@ -611,8 +611,12 @@ test("Sofia's phone voice consistently reflects the established sexwife relation
   assert.match(context, /я вся твоя/);
   assert.match(context, /Не своди вопросы о мужчинах к теме приставаний/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(context, /Не выдумывай состоявшиеся встречи/);
-  assert.match(context, /отсутствие записи/);
+  assert.match(context, /ПОВЫШЕННАЯ ОТКРОВЕННОСТЬ/);
+  assert.match(context, /полноценный русский мат/);
+  assert.match(context, /совместный интимный вечер с Артёмом и Владом/);
+  assert.match(context, /совместный интимный вечер с Дмитрием и Ильёй/);
+  assert.match(context, /Не приписывай Максу участие/);
+  assert.match(context, /Не добавляй новые встречи/);
   assert.equal(buildSofiaPhoneDynamicContext("Алина"), "");
 });
 
