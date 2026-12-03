@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { createPhoneSystem, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
@@ -685,4 +685,16 @@ test("story follow-up context uses the character's own previous statement, not a
   assert.match(context, /Я предложила необычную фантазию/);
   assert.match(context, /Что ты имела в виду/);
   assert.doesNotMatch(context, /Я ничего об этом не знаю/);
+});
+
+test("phone recall verifier can use Sofia's personally known off-screen events as evidence", () => {
+  const context = [
+    "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ: подсказки",
+    "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:",
+    "События, о которых ты лично знаешь:",
+    "- 04.12.2026, 02:00: София встретилась с Артёмом.",
+  ].join("\n");
+  const evidence = extractPhoneWorldContext(context);
+  assert.match(evidence, /София встретилась с Артёмом/);
+  assert.equal(extractPhoneWorldContext("Нет сохранённых событий."), "");
 });
