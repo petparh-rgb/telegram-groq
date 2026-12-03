@@ -1960,7 +1960,7 @@ const maxRelationshipText = defaultSofiaRelationship
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, participantCount: story.characters.length + 1 });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto" });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
@@ -2569,7 +2569,7 @@ function isModelRefusal(value) {
 }
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, participantCount: story.characters.length + 1 });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto" });
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
@@ -3211,7 +3211,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         adultMode: true,
         characterName: "все участники сцены",
         playerName,
-        participantCount: characters.length + 1,
+        sceneStyle: story.adult_scene_style || "auto",
       })
     : "";
 
@@ -4164,6 +4164,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   scene: wizard.data.scene,
   adult_mode: adultMode,
   profanity_level: adultMode ? (profanityLevel || "moderate") : null,
+  adult_scene_style: adultMode ? (wizard.data.adultSceneStyle || "auto") : null,
   chat_id: String(ctx.chat.id),
 });
 
@@ -4531,6 +4532,46 @@ bot.callbackQuery(/^story_generation_(individual|group)_([0-9a-f-]{36})$/i, asyn
     (mode === "group" ? "общая сцена" : "раздельная генерация") +
     ". Он начнёт действовать со следующего сообщения."
   );
+});
+
+bot.callbackQuery("story_scene_style_settings", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const story = await getLatestStory(ctx.chat.id);
+  if (!story || !story.adult_mode) {
+    await ctx.reply("Выбор стиля сцены доступен только в активной истории 18+.");
+    return;
+  }
+  const labels = { auto: "Автоматически", natural: "Естественный", bold: "Раскованный", vulgar: "Грубый" };
+  const current = story.adult_scene_style || "auto";
+  const keyboard = new InlineKeyboard()
+    .text((current === "auto" ? "✓ " : "") + "Автоматически", "story_scene_style_auto")
+    .row()
+    .text((current === "natural" ? "✓ " : "") + "Естественный", "story_scene_style_natural")
+    .row()
+    .text((current === "bold" ? "✓ " : "") + "Раскованный", "story_scene_style_bold")
+    .row()
+    .text((current === "vulgar" ? "✓ " : "") + "Грубый", "story_scene_style_vulgar");
+  await ctx.reply("Текущий стиль сцены: " + (labels[current] || labels.auto) + ". Выбор применяется к следующим ответам персонажей и не меняет уровень ненормативной лексики.", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^story_scene_style_(auto|natural|bold|vulgar)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const story = await getLatestStory(ctx.chat.id);
+  if (!story || !story.adult_mode) {
+    await ctx.reply("Активная история 18+ не найдена.");
+    return;
+  }
+  const style = ctx.match[1];
+  try {
+    await db("stories", { id: `eq.${story.id}` }, "PATCH", { adult_scene_style: style });
+    story.adult_scene_style = style;
+    activeStories.set(ctx.chat.id, story);
+    const labels = { auto: "Автоматически", natural: "Естественный", bold: "Раскованный", vulgar: "Грубый" };
+    await ctx.reply("Стиль следующих сцен установлен: «" + labels[style] + "».");
+  } catch (error) {
+    logSafeError("Failed to update adult scene style", error);
+    await ctx.reply("Не удалось сохранить стиль сцены. Проверь применение миграции Supabase.");
+  }
 });
 
 bot.callbackQuery("story_profanity_settings", async (ctx) => {
@@ -5144,7 +5185,27 @@ bot.callbackQuery(/^adult_level_(mild|moderate|expressive|strong)$/, async (ctx)
   }
 
   await ctx.answerCallbackQuery();
-  await finishStory(ctx, wizard, true, ctx.match[1]);
+  wizard.data.profanityLevel = ctx.match[1];
+  const keyboard = new InlineKeyboard()
+    .text("Автоматически", "adult_scene_style_auto")
+    .row()
+    .text("Естественный", "adult_scene_style_natural")
+    .row()
+    .text("Раскованный", "adult_scene_style_bold")
+    .row()
+    .text("Грубый", "adult_scene_style_vulgar");
+  await ctx.reply("Выбери стиль взрослой сцены. Его можно будет изменить в меню действий.", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^adult_scene_style_(auto|natural|bold|vulgar)$/, async (ctx) => {
+  const wizard = wizards.get(ctx.chat.id);
+  if (!wizard || wizard.type !== "story") {
+    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
+    return;
+  }
+  await ctx.answerCallbackQuery();
+  wizard.data.adultSceneStyle = ctx.match[1];
+  await finishStory(ctx, wizard, true, wizard.data.profanityLevel || "moderate");
 });
 
 
