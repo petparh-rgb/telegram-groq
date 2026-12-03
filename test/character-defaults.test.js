@@ -38,3 +38,11 @@ test("all characters receive a high but context-sensitive initiative baseline", 
   assert.match(rules, /не создавай искусственную драму/);
   assert.match(rules, /не приписывай ему мысли, чувства, реплики, решения, согласие, отказ/);
 });
+
+test("Sofia's default persona includes two established consensual group memories", () => {
+  const context = getDefaultCharacterPersonaContext("София");
+  assert.match(context, /интимные групповые встречи/);
+  assert.match(context, /Артём и Влад/);
+  assert.match(context, /Дмитрием и Ильёй/);
+  assert.match(context, /не приписывай Максу присутствие/);
+});
