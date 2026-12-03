@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { profanityDictionary } from "../src/profanity.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -602,6 +603,18 @@ test("phone calls default to the strongest profanity level when no story level i
   assert.match(context, /полноценный русский мат/);
 });
 
+test("strong Russian profanity vocabulary is broad, varied, and available in adult phone calls", () => {
+  const context = buildPhoneAdultContext({ name: "София" });
+  const vocabulary = [
+    "долбоёб", "ебанина", "охуительно", "отъебись",
+    "пиздёж", "выёбываться", "ебать-копать", "Я в полном ахуе",
+  ];
+  assert.ok(profanityDictionary.categories.strong.length >= 80);
+  assert.ok(profanityDictionary.categories.extreme.length >= 80);
+  assert.ok(profanityDictionary.categories.emotional_phrases.length >= 30);
+  for (const word of vocabulary) assert.ok(context.includes(word), `missing vocabulary: ${word}`);
+});
+
 
 test("Sofia's phone voice consistently reflects the established sexwife relationship without inventing events", () => {
   const context = buildSofiaPhoneDynamicContext("София");
@@ -611,8 +624,12 @@ test("Sofia's phone voice consistently reflects the established sexwife relation
   assert.match(context, /я вся твоя/);
   assert.match(context, /Не своди вопросы о мужчинах к теме приставаний/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(context, /Не выдумывай состоявшиеся встречи/);
-  assert.match(context, /отсутствие записи/);
+  assert.match(context, /ПОВЫШЕННАЯ ОТКРОВЕННОСТЬ/);
+  assert.match(context, /полноценный русский мат/);
+  assert.match(context, /совместный интимный вечер с Артёмом и Владом/);
+  assert.match(context, /совместный интимный вечер с Дмитрием и Ильёй/);
+  assert.match(context, /не приписывай Максу участие/);
+  assert.match(context, /Не добавляй новые встречи/);
   assert.equal(buildSofiaPhoneDynamicContext("Алина"), "");
 });
 
