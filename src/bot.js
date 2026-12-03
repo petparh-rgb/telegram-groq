@@ -5243,14 +5243,39 @@ bot.callbackQuery(/^story_create_generation_(individual|group)$/, async (ctx) =>
     await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
     return;
   }
-  await ctx.answerCallbackQuery();
-  wizard.data.generationMode = ctx.match[1];
-  await finishStory(
-    ctx,
-    wizard,
-    wizard.data.adultMode === true,
-    wizard.data.profanityLevel || null
+
+  if (wizard.data.generationModeSubmitting) {
+    await ctx.answerCallbackQuery({ text: "Создание истории уже запущено." });
+    return;
+  }
+
+  const generationMode = ctx.match[1];
+  wizard.data.generationMode = generationMode;
+  wizard.data.generationModeSubmitting = true;
+
+  await ctx.answerCallbackQuery({
+    text: generationMode === "group" ? "Выбрана общая сцена" : "Выбрана раздельная генерация",
+  });
+  await ctx.reply(
+    "Режим выбран: " +
+    (generationMode === "group" ? "общая сцена" : "раздельная генерация") +
+    ". Создаю историю и запускаю первую сцену…"
   );
+
+  try {
+    await finishStory(
+      ctx,
+      wizard,
+      wizard.data.adultMode === true,
+      wizard.data.profanityLevel || null
+    );
+  } catch (error) {
+    logSafeError("Story creation failed after generation mode selection", error);
+    await ctx.reply(
+      "Не удалось завершить создание истории. Проверь логи Railway. " +
+      "Чтобы начать заново, используй /cancel, затем /newstory."
+    );
+  }
 });
 
 
