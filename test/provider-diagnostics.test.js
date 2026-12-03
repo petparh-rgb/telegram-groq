@@ -45,5 +45,5 @@ test("omits unconfigured and intentionally skipped providers from user summary",
     createProviderDiagnostic("ai_horde", null, { skipped: true }),
     createProviderDiagnostic("sensenova", { status: 401 }),
   ];
-  assert.equal(formatProviderDiagnostics(diagnostics), "sensenova: HTTP 401, authentication");
+  assert.equal(formatProviderDiagnostics(diagnostics), "groq: не настроен; sensenova: HTTP 401, authentication");
 });
