@@ -4,6 +4,7 @@ export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
   const status = Number(error?.status ?? error?.response?.status);
   if (message.includes("cooldown")) return "cooldown";
+  if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
   if (status === 401 || status === 403) return "authentication";
   if (status === 408 || status === 504 || error?.name === "TimeoutError" || error?.name === "AbortError"
       || /timed? ?out|timeout|aborted/.test(message)) return "timeout";
