@@ -252,7 +252,8 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   // One authored action must never whitelist other actions or states in the same reply.
   return [
     namedPlayerAction && !authored && "named_player_action",
-    playerSpeechAttribution && !explicitlyAuthoredSpeech && "player_speech_attribution",\n    namedPlayerDialogue && !explicitlyAuthoredSpeech && "named_player_dialogue",
+    playerSpeechAttribution && !explicitlyAuthoredSpeech && "player_speech_attribution",
+    namedPlayerDialogue && !explicitlyAuthoredSpeech && "named_player_dialogue",
     namedPlayerParticiple && !authored && "named_player_participle",
     unsupportedPlayerRelationship && "unsupported_player_relationship",\n    unsupportedPlayerState && "unsupported_player_state",
   ].filter(Boolean);
