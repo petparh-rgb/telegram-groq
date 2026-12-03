@@ -195,10 +195,14 @@ test("rejects inline dialogue, speech attributions, and participial actions inve
   }
 });
 
-test("still rejects a clearly attributed indirect player feeling", async () => {
+test("allows a character's interpretation of Max's feelings but rejects direct narrator attribution", async () => {
   const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
-  assert.deepEqual(
+  assert.equal(
     getStoryOutputViolation("София успокаивает Макса, чувствуя его ревность.", { playerName: "Макс" }),
+    null
+  );
+  assert.deepEqual(
+    getStoryOutputViolation("Макс испытывает ревность к Артёму.", { playerName: "Макс" }),
     { type: "player_agency", rules: ["unsupported_player_state"] }
   );
 });
