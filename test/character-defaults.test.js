@@ -17,11 +17,12 @@ test("Sofia consistently treats Max as her submissive in a psychological rolepla
   const full = getDefaultCharacterPersonaContext("София");
   const compact = getDefaultCharacterPersonaContext("София", { compact: true });
   for (const context of [full, compact]) {
-    assert.match(context, /психологически властной госпожой|постоянная роль госпожи/);
+    assert.match(context, /госпожа|РОЛЬ ГОСПОЖИ/);
     assert.match(context, /правила/);
     assert.match(context, /не придумывай его согласие|не придумывай за Макса/);
   }
   assert.match(full, /холодная уверенность/);
+  assert.match(compact, /не говорит и не действует за Макса/);
   assert.match(full, /не придумывай за Макса женскую идентичность/);
 });
 
