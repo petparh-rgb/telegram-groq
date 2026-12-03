@@ -81,3 +81,29 @@ test("unknown adult scene style safely falls back to automatic", () => {
   const rules = buildAdultSceneWritingRules({ adultMode: true, sceneStyle: "unknown" });
   assert.match(rules, /Режим «Автоматически»/);
 });
+
+
+test("maximum adult settings make every adult character sexually open without implying automatic consent", () => {
+  const rules = buildAdultSceneWritingRules({
+    adultMode: true,
+    characterName: "Алина",
+    sceneStyle: "vulgar",
+    profanityLevel: "strong",
+  });
+  assert.match(rules, /каждый совершеннолетний персонаж по умолчанию сексуально раскрепощён/);
+  assert.match(rules, /всему составу истории/);
+  assert.match(rules, /не должны автоматически стыдиться секса/);
+  assert.match(rules, /не означает автоматического согласия/);
+});
+
+test("maximum openness is not activated by only one maximum setting", () => {
+  const cases = [
+    { sceneStyle: "vulgar", profanityLevel: "moderate" },
+    { sceneStyle: "bold", profanityLevel: "strong" },
+    { sceneStyle: "vulgar", profanityLevel: "strong", adultMode: false },
+  ];
+  for (const options of cases) {
+    const rules = buildAdultSceneWritingRules({ adultMode: true, ...options });
+    assert.doesNotMatch(rules, /каждый совершеннолетний персонаж по умолчанию сексуально раскрепощён/);
+  }
+});
