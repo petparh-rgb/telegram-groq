@@ -6,7 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -3203,11 +3203,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
   // Keep the machine-readable ID contract separate from clipped narrative context.
   // Models must copy these exact IDs; names and profile text are never identifiers.
-  const allowedCharacterRoster = characters.map((character) => ({
-    character_id: String(character.id),
-    name: String(character.name || "Персонаж"),
-  }));
-  const allowedCharacterRosterText = JSON.stringify(allowedCharacterRoster);
+  const allowedCharacterRosterText = formatGroupSceneAllowedCharacterRoster(characters);
 
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
   const adultRules = story.adult_mode
