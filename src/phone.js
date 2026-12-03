@@ -24,7 +24,7 @@ export function getPhoneRequestedSpeechStyle(transcript = []) {
   for (const message of userMessages) {
     if (/(?:без\s+мата|не\s+матерись|не\s+ругайся|говори\s+нормально|без\s+ругательств|спокойн(?:о|ее)\s+и\s+вежливо)/iu.test(message)) {
       selected = "default";
-    } else if (/(?:груб(?:о|ее|оват)|вульгарн(?:о|ее)|мат(?:ом|ами|ерн\w*)|не\s+стесняйся\s+мата|крепк\w*\s+слов\w*|ругайся|побольше\s+мата)/iu.test(message)) {
+    } else if (/(?:груб\\w*|вульгарн(?:о|ее)|мат(?:ом|ами|ерн\w*)|не\s+стесняйся\s+мата|крепк\w*\s+слов\w*|ругайся|побольше\s+мата)/iu.test(message)) {
       selected = "rough";
     }
   }
@@ -38,7 +38,7 @@ export function buildPhoneRequestedSpeechStyleContext(transcript = []) {
     "Макс попросил говорить грубо, вульгарно и с матом. Немедленно соблюдай эту просьбу уже в текущем ответе и сохраняй такую манеру в следующих репликах до тех пор, пока Макс явно не попросит говорить иначе.",
     "Используй естественный полноценный русский мат и резкие разговорные выражения там, где они подходят по смыслу. Не заменяй их эвфемизмами вроде «блин», «капец» или «хрен». Не нужно вставлять мат в каждое предложение механически, но речь должна явно звучать грубо и вульгарно, а не нейтрально или стерильно.",
     "Не отвечай фразами о плохой связи, просьбой повторить уже понятную инструкцию или нейтральным подтверждением. Реагируй на просьбу Макса по существу и продолжай живой телефонный разговор в запрошенной манере.",
-  ].join("\\n");
+  ].join("\n");
 }
 
 function getPhoneStyleFallback(transcript = []) {
@@ -46,7 +46,8 @@ function getPhoneStyleFallback(transcript = []) {
     ? "Да я поняла, блядь. Буду говорить с тобой прямо, грубо и без этих прилизанных формулировок."
     : "Подожди секунду, я хочу нормально сформулировать мысль.";
 }
-\nexport function buildPhoneRelationshipContext(settingsContext = "") {
+
+export function buildPhoneRelationshipContext(settingsContext = "") {
   const rules = String(settingsContext || "").trim();
   if (!rules) return "";
   return [
@@ -247,8 +248,7 @@ export function createPhoneSystem({
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
-      status: `eq.${status}`,
-      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context,controls_message_id",
+      status: `eq.${status}`,      select: "id,story_id,caller_id,receiver_id,call_type,started_at,context,controls_message_id",
       order: "started_at.desc",
       limit: "1",
     };
@@ -497,8 +497,7 @@ const characters = uniqueCharacters;
     }
 
     let characterMemoryContext = "";
-    try {
-      characterMemoryContext = getCharacterMemoryContext
+    try {      characterMemoryContext = getCharacterMemoryContext
         ? await getCharacterMemoryContext(character.id, chatId, story)
         : "";
     } catch (error) {
@@ -747,8 +746,7 @@ const characters = uniqueCharacters;
         archivedStoryJournal,
       ].filter(Boolean).join("\n\n");
       const result = await groq.chat.completions.create({
-        model: "openai/gpt-oss-20b",
-        messages: [
+        model: "openai/gpt-oss-20b",        messages: [
           { role: "system", content: [
             "Ты — строгий проверяющий факты и смысловую последовательность телефонной реплики персонажа " + character.name + ".",
             "Предыдущие реплики персонажа в журнале — прямое доказательство того, что именно он уже сказал. Если пользователь задаёт уточняющий вопрос, сохраняй смысл предыдущей реплики и помогай её объяснить; не исправляй её на противоположное утверждение и не делай вид, что персонаж этого не говорил. Предыдущее высказывание о фантазии доказывает, что персонаж высказал эту фантазию, но не доказывает, что событие реально произошло.",
