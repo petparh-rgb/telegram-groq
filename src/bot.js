@@ -3103,6 +3103,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         longTermMemories,
         privatePhoneContext,
         worldContext,
+        archivedFactContext,
         outgoingRelations,
         incomingRelations,
       ] = await Promise.all([
@@ -3110,6 +3111,11 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         getLongTermMemories(character.id),
         getPrivatePhoneContext(story.id, character.id, chatId),
         worldLife.getCharacterContext(story.id, character.id),
+        getArchivedFactContext(story.id, character.id, userText, {
+          characters: story.characters,
+          characterName: character.name,
+          limit: 4,
+        }),
         db("character_relationships", {
           character_id: `eq.${character.id}`,
           select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -3142,6 +3148,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
         privatePhoneContext: String(privatePhoneContext || "").slice(-900),
         worldContext: String(worldContext || "").slice(-1200),
+        archivedFacts: String(archivedFactContext?.context || "").slice(-650),
         relationships,
       };
     })),
