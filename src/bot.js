@@ -4415,6 +4415,7 @@ bot.command("help", async (ctx) => {
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
     "/calls — список отложенных звонков\n" +
+    "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
        "/relationships — настройки отношений Макса и Софии\n" +
        "/cancel — отменить текущее действие\n\n" +
@@ -4427,6 +4428,10 @@ bot.command("phone", async (ctx) => {
 
 bot.command("calls", async (ctx) => {
   await phone.showHeldCalls(ctx);
+});
+
+bot.command("hold", async (ctx) => {
+  await phone.holdCall(ctx);
 });
 
 bot.hears("📞 Телефон", async (ctx) => {
