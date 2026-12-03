@@ -4312,28 +4312,21 @@ async function showRelationshipSettings(ctx) {
 
 async function showMainMenu(ctx) {
   const keyboard = new Keyboard()
-    .text("📞 Телефон")
+    .text("/newcharacter").text("/characters")
     .row()
-    .text("❤️ Настройки отношений")
+    .text("/editcharacter").text("/deletecharacter")
+    .row()
+    .text("/setportrait").text("/newstory")
+    .row()
+    .text("/stories").text("📞 Телефон")
+    .row()
+    .text("❤️ Настройки отношений").text("/hangup")
+    .row()
+    .text("/cancel").text("/help")
     .resized()
     .persistent();
 
-  await ctx.reply(
-    "Добро пожаловать в Memory AI!\n\n" +
-    "/newcharacter — создать персонажа\n" +
-    "/characters — выбрать персонажей\n" +
-    "/editcharacter — редактировать персонажа\n" +
-    "/setportrait — загрузить обычную или 18+ аватарку\n" +
-    "/deletecharacter — удалить персонажа\n" +
-    "/newstory — начать новую историю\n" +
-    "/stories — продолжить историю\n" +
-    "/phone — открыть телефон\n" +
-    "/relationships — настройки отношений Макса и Софии\n" +
-    "/hangup — завершить звонок\n" +
-    "/cancel — отменить текущее действие\n" +
-    "/help — помощь",
-    { reply_markup: keyboard }
-  );
+  await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
 }
 
 bot.command("start", async (ctx) => {
