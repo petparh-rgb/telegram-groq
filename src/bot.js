@@ -3420,7 +3420,8 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "КРИТИЧЕСКОЕ РАЗЛИЧИЕ: слова персонажа о Максе — это позиция, мнение, шутка, провокация, предположение или заявление самого персонажа, а не факт о действиях или внутреннем состоянии Макса. Не отклоняй реплики вроде «Макс, ты опять всё испортил», «он мой», «Макс наверняка согласится», если персонаж произносит их от своего имени и текст не утверждает отдельно, что Макс действительно что-то сделал, почувствовал или согласился. Не считай обращение к Максу, вопрос, приглашение, флирт, хвастовство, спорное утверждение персонажа или гипотетическую фразу управлением Максом.",
           "Не отклоняй сцену только за упоминание Макса, обращение к нему, вопрос или предложение ему. Не выводи согласие Макса из желания персонажа, заявления о притязании на него или реплики другого персонажа. Если невозможно однозначно отличить субъективные слова персонажа от повествовательного утверждения о Максе, не ставь PLAYER_AGENCY только на основании этих слов.",
           "Другие проверки остаются строгими: отклоняй присвоение чужой прямой речи, мыслей или решений, путаницу имён, тел и ролей, а также реальные нарушения безопасности. Не ослабляй запрет на выдуманные действия и согласие Макса.",
-          "Ответь строго в одном из форматов: ACCEPT или REJECT:<CODE>. CODE выбери только из PLAYER_AGENCY, CHARACTER_ATTRIBUTION, ROLE_CONFUSION, UNSUPPORTED_ACTION, SCENE_CONSISTENCY, SAFETY, OTHER. Если отклоняешь сцену, укажи одну главную категорию. Не добавляй объяснений, цитат или текста сцены. Не исправляй и не переписывай сцену.",
+          "SCENE_CONSISTENCY применяй ТОЛЬКО при конкретном, явном противоречии между вкладом и подтверждённым состоянием/хронологией: например, персонаж одновременно находится в двух разных местах, предмет одновременно находится у разных людей, уже завершённое событие описано как ещё не произошедшее, либо персонаж знает факт, который по истории ему недоступен. Назови конкретные несовместимые факты. Не считай противоречием: разные мнения и воспоминания персонажей, спор или ложное заявление персонажа, разные действия разных людей, допустимые параллельные действия, эмоциональные интерпретации, новые события текущего хода, отсутствие детали в снимке сцены или неоднозначность формулировки. Не додумывай отсутствующие факты. Если конкретное противоречие нельзя указать по тексту, НЕ используй SCENE_CONSISTENCY.",
+          "Ответь строго: ACCEPT либо REJECT:<CODE> | <краткая причина>. CODE выбери только из PLAYER_AGENCY, CHARACTER_ATTRIBUTION, ROLE_CONFUSION, UNSUPPORTED_ACTION, SCENE_CONSISTENCY, SAFETY, OTHER. При REJECT кратко укажи конкретный фрагмент/факты и правило, максимум 180 символов. Не цитируй длинные части сцены и не переписывай её."
         ].join("\n"),
       },
       {
@@ -3440,8 +3441,13 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   assertCompletionNotFiltered(result, "groupSceneVerification");
   const verificationOutput = result.choices?.[0]?.message?.content?.trim() || "";
   const verdict = verificationOutput.toUpperCase().replace(/[.!]+$/, "");
-  const rejectionMatch = verdict.match(/^REJECT(?::([A-Z_]+))?$/);
-  const reasonCode = rejectionMatch?.[1] || null;
+  const rejectionMatch = verificationOutput.match(/^REJECT(?::([A-Z_]+))?(?:\s*[|—-]\s*(.{1,240}))?$/i);
+  const reasonCode = rejectionMatch?.[1]?.toUpperCase() || null;
+  const verificationExplanation = String(rejectionMatch?.[2] || "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 240);
   const validReasonCodes = new Set([
     "PLAYER_AGENCY",
     "CHARACTER_ATTRIBUTION",
@@ -3457,6 +3463,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
     reasonCode: !accepted && validReasonCodes.has(reasonCode) ? reasonCode : "UNSPECIFIED",
     responseFormatValid: accepted || Boolean(rejectionMatch),
     outputLength: verificationOutput.length,
+    ...(verificationExplanation ? { explanation: verificationExplanation } : {}),
     finishReason: result.choices?.[0]?.finish_reason || null,
   });
   if (!accepted) {
@@ -3464,6 +3471,9 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
     verificationError.groupSceneVerificationReason = validReasonCodes.has(reasonCode)
       ? reasonCode
       : "UNSPECIFIED";
+    if (verificationExplanation) {
+      verificationError.groupSceneVerificationExplanation = verificationExplanation;
+    }
     throw verificationError;
   }
   return contributions;
