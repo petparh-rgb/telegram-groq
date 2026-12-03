@@ -3363,7 +3363,15 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
 
   for (const item of contributions) {
     const character = story.characters.find((entry) => String(entry.id) === String(item.character_id));
-    if (!character || hasCorruptedUnicode(item.text)) {
+    const corruptedUnicode = hasCorruptedUnicode(item.text);
+    if (!character || corruptedUnicode) {
+      console.error("Group scene contribution integrity check failed", {
+        characterId: String(item.character_id || "").slice(0, 80),
+        characterFound: Boolean(character),
+        characterName: String(character?.name || "").slice(0, 80),
+        corruptedUnicode,
+        textLength: String(item.text || "").length,
+      });
       throw new Error("Group scene contains an invalid character contribution");
     }
     const violation = getStoryOutputViolation(item.text, {
