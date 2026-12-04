@@ -26,10 +26,11 @@ test("archived context returns only facts known by the requested character", asy
   const load = createArchivedFactContextLoader({
     db: async (table, params) => {
       calls.push({ table, params });
-      if (table === "story_fact_archive") return facts;
+      if (table === "story_fact_archive") return [{ ...facts[0], source_message_ids: ["m1", "m2", "m3"] }, facts[1]];
       if (table === "messages") return [
         { id: "m1", role: "user", content: "Ты приедешь в субботу?", created_at: "2026-12-01T10:00:00Z" },
         { id: "m2", role: "assistant", character_id: "sofia", content: "Да, обещаю.", created_at: "2026-12-01T10:00:01Z" },
+        { id: "m3", role: "assistant", character_id: "anna", content: "Чужая личная реплика.", created_at: "2026-12-01T10:00:02Z" },
       ];
       return [];
     },
@@ -53,6 +54,7 @@ test("archived context returns only facts known by the requested character", asy
   assert.doesNotMatch(result.context, /Анна тайно/);
   assert.match(result.directEvidence, /Макс: Ты приедешь/);
   assert.match(result.directEvidence, /София: Да, обещаю/);
+  assert.doesNotMatch(result.directEvidence, /Чужая личная реплика/);
   assert.equal(calls[0].table, "story_fact_archive");
   assert.equal(calls[0].params.story_id, "eq.story-1");
   assert.equal(calls[1].table, "messages");
