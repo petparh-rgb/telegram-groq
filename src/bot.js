@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
@@ -2995,39 +2996,41 @@ ${dialogue}`
         String(change.character_id) === String(change.target_character_id)
       ) continue;
 
-      const rows = await db("character_relationships", {
-        character_id: `eq.${change.character_id}`,
-        target_character_id: `eq.${change.target_character_id}`,
-        select: "*",
-        limit: "1"
+      await withRelationshipLock(withChatLock, "pair", [change.character_id, change.target_character_id], async () => {
+        const rows = await db("character_relationships", {
+          character_id: `eq.${change.character_id}`,
+          target_character_id: `eq.${change.target_character_id}`,
+          select: "*",
+          limit: "1"
+        });
+  
+        if (!rows.length) return;
+  
+        const row = rows[0];
+        const fields = ["trust", "affection", "tension", "sexual_attraction"];
+        const update = {
+          updated_at: new Date().toISOString()
+        };
+  
+        for (const field of fields) {
+          const manualField = `${field}_manual`;
+          if (row[manualField]) continue;
+  
+          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
+        }
+  
+        if (change.history && String(change.history).trim()) {
+          update.history = [row.history, String(change.history).slice(0, 250)]
+            .filter(Boolean)
+            .join("\n")
+            .slice(-2000);
+        }
+  
+        await db("character_relationships", {
+          id: `eq.${row.id}`
+        }, "PATCH", update);
       });
-
-      if (!rows.length) continue;
-
-      const row = rows[0];
-      const fields = ["trust", "affection", "tension", "sexual_attraction"];
-      const update = {
-        updated_at: new Date().toISOString()
-      };
-
-      for (const field of fields) {
-        const manualField = `${field}_manual`;
-        if (row[manualField]) continue;
-
-        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-        update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
-      }
-
-      if (change.history && String(change.history).trim()) {
-        update.history = [row.history, String(change.history).slice(0, 250)]
-          .filter(Boolean)
-          .join("\n")
-          .slice(-2000);
-      }
-
-      await db("character_relationships", {
-        id: `eq.${row.id}`
-      }, "PATCH", update);
     }
   } catch (error) {
     logSafeError("Relationship dynamics update failed", error);
@@ -3090,61 +3093,63 @@ ID бери только из списка.
       );
       if (!character) continue;
 
-      const rows = await db("character_user_relationships", {
-        character_id: `eq.${character.id}`,
-        telegram_user_id: `eq.${telegramUserId}`,
-        select: "*",
-        limit: "1"
-      });
-
-      const row = rows[0] || {
-        trust: 50,
-        affection: 0,
-        tension: 0,
-        sexual_attraction: 0
-      };
-
-      const update = {
-        updated_at: new Date().toISOString()
-      };
-
-      for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
-        if (row[`${field}_manual`]) continue;
-
-        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-        update[field] = Math.max(
-          0,
-          Math.min(100, Number(row[field] || 0) + delta)
-        );
-      }
-
-      if (change.relationship) {
-        update.relationship = String(change.relationship).slice(0, 500);
-      }
-
-      if (change.history) {
-        update.history = [
-          row.history,
-          String(change.history).slice(0, 250)
-        ].filter(Boolean).join("\n").slice(-2000);
-      }
-
-      if (rows.length) {
-        await db("character_user_relationships", {
-          id: `eq.${row.id}`
-        }, "PATCH", update);
-      } else {
-        await insert("character_user_relationships", {
-          character_id: character.id,
-          telegram_user_id: telegramUserId,
-          trust: update.trust ?? 50,
-          affection: update.affection ?? 0,
-          tension: update.tension ?? 0,
-          sexual_attraction: update.sexual_attraction ?? 0,
-          relationship: update.relationship || null,
-          history: update.history || null
+      await withRelationshipLock(withChatLock, "player", [telegramUserId, character.id], async () => {
+        const rows = await db("character_user_relationships", {
+          character_id: `eq.${character.id}`,
+          telegram_user_id: `eq.${telegramUserId}`,
+          select: "*",
+          limit: "1"
         });
-      }
+  
+        const row = rows[0] || {
+          trust: 50,
+          affection: 0,
+          tension: 0,
+          sexual_attraction: 0
+        };
+  
+        const update = {
+          updated_at: new Date().toISOString()
+        };
+  
+        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+          if (row[`${field}_manual`]) continue;
+  
+          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+          update[field] = Math.max(
+            0,
+            Math.min(100, Number(row[field] || 0) + delta)
+          );
+        }
+  
+        if (change.relationship) {
+          update.relationship = String(change.relationship).slice(0, 500);
+        }
+  
+        if (change.history) {
+          update.history = [
+            row.history,
+            String(change.history).slice(0, 250)
+          ].filter(Boolean).join("\n").slice(-2000);
+        }
+  
+        if (rows.length) {
+          await db("character_user_relationships", {
+            id: `eq.${row.id}`
+          }, "PATCH", update);
+        } else {
+          await insert("character_user_relationships", {
+            character_id: character.id,
+            telegram_user_id: telegramUserId,
+            trust: update.trust ?? 50,
+            affection: update.affection ?? 0,
+            tension: update.tension ?? 0,
+            sexual_attraction: update.sexual_attraction ?? 0,
+            relationship: update.relationship || null,
+            history: update.history || null
+          });
+        }
+      });
     }
   } catch (error) {
     logSafeError("User relationship dynamics update failed", error);
