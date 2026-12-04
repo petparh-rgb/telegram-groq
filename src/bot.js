@@ -4420,7 +4420,7 @@ bot.command("memory_backfill", async (ctx) => {
       estimatedStoryMemoryCalls,
       staleSummaries,
     };
-    pendingMemoryBackfill.set(ctx.chat.id, preview);
+    pendingMemoryBackfill.set(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()), preview);
     const keyboard = new InlineKeyboard()
       .text("▶️ Запустить восстановление", "memory_backfill_confirm")
       .text("Отмена", "memory_backfill_cancel");
@@ -4443,7 +4443,7 @@ bot.command("memory_backfill", async (ctx) => {
 
 bot.callbackQuery("memory_backfill_cancel", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  pendingMemoryBackfill.delete(ctx.chat.id);
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
   await ctx.editMessageText("Восстановление памяти отменено. Данные не изменены.");
 });
 
@@ -4453,12 +4453,12 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
     await ctx.editMessageText("Восстановление памяти уже выполняется.");
     return;
   }
-  const pending = pendingMemoryBackfill.get(ctx.chat.id);
+  const pending = pendingMemoryBackfill.get(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
   if (!pending) {
     await ctx.editMessageText("Предварительный расчёт устарел. Выполни /memory_backfill ещё раз.");
     return;
   }
-  pendingMemoryBackfill.delete(ctx.chat.id);
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
 
   try {
     const activeStates = await db("bot_chat_state", {
@@ -5192,7 +5192,7 @@ bot.callbackQuery(/^phonedecline_(.+)$/, async (ctx) => {
 });
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
-  pendingMemoryBackfill.delete(ctx.chat.id);
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
   const memoryBackfillRunning = memoryBackfillJobs.has("owner");
   await clearPendingPortraitUpload(ctx.chat.id);
   await ctx.reply(
