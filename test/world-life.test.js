@@ -267,7 +267,7 @@ test("character world context reads the shared world ledger, not the current sto
   assert.match(context, /Работает в клинике/);
   assert.match(context, /София встретилась с Анной/);
   assert.deepEqual(calls.map((call) => call.table), ["bot_world_states", "bot_world_events", "bot_character_private_messages"]);
-  assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid"]);
+  assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid", "eq.world-uuid"]);
   assert.equal(calls.some((call) => "story_id" in call.params), false);
 });
 
