@@ -18,7 +18,7 @@ import { ensureCharacterPortrait } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
-import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
@@ -1324,16 +1324,26 @@ async function getChatRelationshipSettings(chatId) {
     const worldState = worldRows[0]?.world_state && typeof worldRows[0].world_state === "object"
       ? worldRows[0].world_state
       : {};
-    return { ...settings, sofia_roleplay_enabled: worldState.sofia_roleplay_enabled !== false };
+    const sofiaMode = worldState.sofia_mode === "free_cuckold" || worldState.sofia_roleplay_enabled === false
+      ? "free_cuckold"
+      : "mistress_slave";
+    return {
+      ...settings,
+      sofia_mode: sofiaMode,
+      sofia_roleplay_enabled: sofiaMode === "mistress_slave",
+    };
   } catch (error) {
     logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
     throw new Error("Не удалось загрузить сохранённые настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
   }
 }
 
-async function saveSofiaRoleplayEnabled(chatId, enabled) {
+async function saveSofiaInteractionMode(chatId, mode) {
+  if (!["free_cuckold", "mistress_slave"].includes(mode)) {
+    throw new Error("Неизвестный режим Софии.");
+  }
   const worldId = await getWorldIdForChat(chatId);
-  return withChatLock("world:" + String(worldId), async () => {
+  return withChatLock("world-state:" + String(worldId), async () => {
     const rows = await db("bot_world_states", {
       world_id: `eq.${worldId}`,
       select: "world_state",
@@ -1342,7 +1352,11 @@ async function saveSofiaRoleplayEnabled(chatId, enabled) {
     const current = rows[0]?.world_state && typeof rows[0].world_state === "object"
       ? rows[0].world_state
       : {};
-    const next = { ...current, sofia_roleplay_enabled: Boolean(enabled) };
+    const next = {
+      ...current,
+      sofia_mode: mode,
+      sofia_roleplay_enabled: mode === "mistress_slave",
+    };
     if (rows.length) {
       await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
         world_state: next,
@@ -1355,7 +1369,7 @@ async function saveSofiaRoleplayEnabled(chatId, enabled) {
         last_simulated_at: new Date().toISOString(),
       });
     }
-    return Boolean(enabled);
+    return mode;
   });
 }
 
@@ -4951,8 +4965,9 @@ async function showRelationshipSettings(ctx) {
     monogamous: "Моногамные отношения",
     custom: "Индивидуальные правила",
   };
+  const sofiaMode = getSofiaInteractionMode(settings);
   const keyboard = new InlineKeyboard()
-    .text(settings.sofia_roleplay_enabled ? "👠 Госпожа / Раб: ВКЛ" : "👠 Госпожа / Раб: ВЫКЛ", "sofia_roleplay_toggle")
+    .text(sofiaMode === "mistress_slave" ? "👠 Госпожа / Раб: ВКЛ" : "🕊 Свободные / Куколд: ВКЛ", "sofia_roleplay_toggle")
     .row()
     .text("🕊 Свободные", "relationship_mode_open")
     .text("🔒 Моногамия", "relationship_mode_monogamous")
@@ -4965,7 +4980,8 @@ async function showRelationshipSettings(ctx) {
   await ctx.reply(
     "❤️ Глобальные отношения Макса и Софии\n\n" +
     "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n" +
-    "Ролевая динамика Софии: " + (settings.sofia_roleplay_enabled ? "включена" : "выключена") + "\n\n" +
+    "Режим Софии: " + (sofiaMode === "mistress_slave" ? "Госпожа / Раб" : "Свободные отношения / Куколд") + "\n" +
+    "В обоих режимах сохраняются ваши договорённости о свободных отношениях и постоянном круге партнёров. В свободном режиме София не играет госпожу и использует более грубую, матерную манеру речи.\n\n" +
     "Ручные правила:\n" + (rules || "Не заданы") +
     "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
@@ -5051,11 +5067,11 @@ bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
   await ctx.answerCallbackQuery();
   try {
     const current = await getChatRelationshipSettings(ctx.chat.id);
-    const enabled = !current.sofia_roleplay_enabled;
-    await saveSofiaRoleplayEnabled(ctx.chat.id, enabled);
-    await ctx.reply(enabled
-      ? "Ролевая динамика «Госпожа / Раб» включена для Софии. Настройка общая для обоих твоих аккаунтов."
-      : "Ролевая динамика «Госпожа / Раб» выключена. София сохранит характер и память, но будет общаться без этой роли.");
+    const nextMode = getSofiaInteractionMode(current) === "mistress_slave" ? "free_cuckold" : "mistress_slave";
+    await saveSofiaInteractionMode(ctx.chat.id, nextMode);
+    await ctx.reply(nextMode === "mistress_slave"
+      ? "Включён режим «Госпожа / Раб». Сохраняются текущие договорённости о свободных отношениях и круге партнёров. Настройка общая для обоих аккаунтов."
+      : "Включён режим «Свободные отношения / Куколд». Ролевая доминация выключена; София общается свободно и грубо, с большим количеством естественного мата. Настройка общая для обоих аккаунтов.");
     await showRelationshipSettings(ctx);
   } catch (error) {
     logSafeError("Could not toggle Sofia roleplay mode", error);
