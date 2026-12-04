@@ -1,3 +1,4 @@
+// Regression coverage for the isolated Sofia draft editor.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
