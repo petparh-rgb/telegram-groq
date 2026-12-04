@@ -59,6 +59,59 @@ test("does not grant knowledge to a nonparticipant based only on the model's kno
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
+test("does not grant knowledge to a silent participant even when the model lists them as participant and witness", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "София рассказала Анне о встрече в кафе.",
+      source_message_ids: ["m2"],
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].participant_ids.sort(), ["anna", "sofia"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
+test("knowledge is granted to every character who authored a source message in the batch", () => {
+  const sourceMessages = [
+    ...messages,
+    { id: "m3", role: "assistant", character_id: "anna", content: "Я тоже помню эту встречу.", created_at: "2026-12-01T10:00:02Z" },
+  ];
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "София и Анна подтвердили, что помнят встречу в кафе.",
+      source_message_ids: ["m2", "m3"],
+      participant_ids: ["sofia", "anna"],
+      known_by: [],
+    },
+  ], sourceMessages, ["sofia", "anna"]);
+  assert.deepEqual(new Set(facts[0].known_by), new Set(["sofia", "anna"]));
+});
+
+test("a user-only source grants knowledge to the sole character in a one-character story", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "Макс сообщил Софии, что встреча состоится в субботу.",
+      source_message_ids: ["m1"],
+      participant_ids: ["sofia"],
+      known_by: [],
+    },
+  ], messages, ["sofia"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
+test("user-only source messages do not grant character knowledge without a character-authored source", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "Макс сообщил, что встреча состоится в субботу.",
+      source_message_ids: ["m1"],
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts, []);
+});
+
 test("does not grant knowledge to characters outside the story roster", () => {
   const facts = normalizeArchivedFacts([
     { fact: "София пообещала приехать в субботу.", source_message_ids: ["m2"], known_by: ["sofia", "intruder"] },

@@ -76,15 +76,19 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
         }
       }
     }
-    // Knowledge must be grounded in participation or direct authorship.
-    // The model cannot grant unrelated cast members access to a private fact
-    // merely by listing their IDs in known_by.
-    const knownBy = new Set(
-      (Array.isArray(raw.known_by) ? raw.known_by : [])
-        .map(String)
-        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
-    );
-    for (const id of authorIds) knownBy.add(id);
+    // The model's participant_ids and known_by are both claims, not evidence.
+    // Only characters who authored one of the exact source messages are
+    // deterministically known to have seen/heard the fact in this batch.
+    // A silent participant or a claimed recipient may be a real witness, but
+    // without an authored source message we cannot safely grant them knowledge.
+    const knownBy = new Set(authorIds);
+    // In a one-character story, a user message is necessarily addressed to
+    // that sole character. Preserve those direct disclosures even when the
+    // batch boundary separates the user message from the character's reply.
+    if (!knownBy.size && allowedCharacterIds.size === 1
+      && sourceMessageIds.some((id) => messageById.get(id)?.role === "user")) {
+      knownBy.add([...allowedCharacterIds][0]);
+    }
     if (!knownBy.size) continue;
     const factKey = normalizeFactKey(fact);
     if (!factKey || seen.has(factKey)) continue;
