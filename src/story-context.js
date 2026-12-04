@@ -182,10 +182,22 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     const content = typeof value === "string" ? value : JSON.stringify(value ?? "");
     if (content.length <= limit) return content;
     if (limit <= 80) return content.slice(-limit);
-    const headLength = Math.floor((limit - 40) * 0.7);
-    const tailLength = limit - 40 - headLength;
+
+    // Keep the beginning, middle, and end of oversized system context.
+    // The old head/tail-only strategy systematically erased memory and world
+    // context that commonly sits between persona rules and the latest turn.
+    const marker = "\n...[фрагмент контекста сокращён]...\n";
+    const contentBudget = Math.max(0, limit - marker.length * 2);
+    const headLength = Math.floor(contentBudget / 3);
+    const middleLength = Math.floor(contentBudget / 3);
+    const tailLength = contentBudget - headLength - middleLength;
+    const middleStart = Math.max(headLength, Math.floor((content.length - middleLength) / 2));
+    const tailStart = Math.max(middleStart + middleLength, content.length - tailLength);
+
     return content.slice(0, headLength)
-      + "\n...[часть контекста сокращена]...\n"
+      + marker
+      + content.slice(middleStart, middleStart + middleLength)
+      + marker
       + content.slice(-tailLength);
   };
 
