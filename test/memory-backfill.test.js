@@ -24,6 +24,10 @@ test("backfills archive batches before summaries and per-character long-term mem
     },
     shouldUpdateSummary: async () => true,
     updateStorySummary: async () => events.push("summary"),
+    createStoryMemoryIfMissing: async (_story, character) => {
+      events.push("storyMemory:" + character.id);
+      return character.id === "a";
+    },
     createLongTermMemory: async (_story, character) => events.push("memory:" + character.id),
   });
 
@@ -36,6 +40,7 @@ test("backfills archive batches before summaries and per-character long-term mem
     archiveBatches: 2,
     summariesUpdated: 1,
     memoriesUpdated: 2,
+    storyMemoriesCreated: 1,
     failures: [],
   });
   assert.deepEqual(events.filter((item) => item !== "lock"), [
@@ -43,7 +48,9 @@ test("backfills archive batches before summaries and per-character long-term mem
     "archive",
     "archive",
     "summary",
+    "storyMemory:a",
     "memory:a",
+    "storyMemory:b",
     "memory:b",
   ]);
 });
