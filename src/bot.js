@@ -1114,8 +1114,8 @@ worldLife = createWorldLifeSystem({
   withChatLock,
   loadStoryForChat,
   phone,
-  getRelationshipSettingsContext: async () =>
-    buildWorldSimulationRelationshipContext(),
+  getRelationshipSettingsContext: async (chatId) =>
+    buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
 });
 worldLife.start();
 
