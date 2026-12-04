@@ -24,6 +24,7 @@ import { formatCharacterVerificationEvidence, getProviderContextLimit, getProvid
 import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
+import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -4422,6 +4423,97 @@ async function showEditFields(ctx, character) {
   );
 }
 
+
+function isSofiaDraftPrivateAdmin(ctx) {
+  return ctx.chat?.type === "private" && ALLOWED_USERS.has(ctx.from?.id);
+}
+
+async function showSofiaDraftMenu(ctx) {
+  if (!isSofiaDraftPrivateAdmin(ctx)) {
+    await ctx.reply("Раздел доступен только в личном чате владельца.");
+    return;
+  }
+  const draft = getSofiaDraft("owner");
+  const fields = getSofiaDraftFields();
+  const keyboard = new InlineKeyboard();
+  for (const field of fields) {
+    const filled = draft[field.key].trim().length > 0;
+    keyboard.text((filled ? "✓ " : "＋ ") + field.label, "sofia_draft_edit_" + field.key).row();
+  }
+  keyboard.text("📤 Экспорт черновика", "sofia_draft_export");
+  await ctx.reply(
+    "🧪 ЭКСПЕРИМЕНТАЛЬНЫЕ НАСТРОЙКИ СОФИИ\n\n" +
+    "Это отдельный черновик. Он не подключён к генерации ответов и не меняет общий бот. " +
+    "Заполняй разделы по одному; текст можно менять сколько угодно раз.\n\n" +
+    "Заполнено разделов: " + fields.filter((field) => draft[field.key].trim()).length + "/" + fields.length +
+    "\n\nДля сохранения черновика после перезапуска используй экспорт и сохрани JSON. " +
+    "Импортируй его командой /sofia_draft_import.",
+    { reply_markup: keyboard }
+  );
+}
+
+bot.command("sofia_draft", async (ctx) => showSofiaDraftMenu(ctx));
+
+bot.command("sofia_draft_export", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const payload = exportSofiaDraft("owner");
+  const characters = Array.from(payload);
+  const chunks = [];
+  for (let offset = 0; offset < characters.length; offset += 3500) {
+    chunks.push(characters.slice(offset, offset + 3500).join(""));
+  }
+  if (!chunks.length) chunks.push("{}");
+  await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
+  for (let index = 0; index < chunks.length; index += 1) {
+    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + ": скопируй следующее сообщение целиком.");
+    await ctx.reply(chunks[index]);
+  }
+});
+
+bot.command("sofia_draft_import", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  wizards.set(ctx.chat.id, { type: "sofia_draft_import", chunks: [] });
+  await ctx.reply("Отправляй JSON частями в правильном порядке. После последней части выполни /sofia_draft_import_done. Импорт заменит только экспериментальный черновик. Для отмены — /cancel.");
+});
+
+bot.command("sofia_draft_import_done", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const wizard = wizards.get(ctx.chat.id);
+  if (wizard?.type !== "sofia_draft_import" || !wizard.chunks.length) {
+    await ctx.reply("Нет частей для импорта. Сначала выполни /sofia_draft_import.");
+    return;
+  }
+  try {
+    importSofiaDraft("owner", wizard.chunks.join(""));
+    wizards.delete(ctx.chat.id);
+    await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
+    await showSofiaDraftMenu(ctx);
+  } catch (error) {
+    await ctx.reply("JSON не принят: " + String(error?.message || "неверный формат") + ". Черновик не изменён.");
+  }
+});
+
+bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const field = ctx.match[1];
+  const entry = getSofiaDraftFields().find((item) => item.key === field);
+  if (!entry) return;
+  const current = getSofiaDraft("owner")[field];
+  wizards.set(ctx.chat.id, { type: "sofia_draft_field", field });
+  await ctx.reply(
+    entry.label + "\n\n" +
+    (current ? "Текущий текст:\n" + current + "\n\n" : "Пока не заполнено.\n\n") +
+    "Отправь новый текст одним сообщением до 3500 символов. " +
+    "Отправь «—», чтобы очистить раздел. Для отмены — /cancel."
+  );
+});
+
+bot.callbackQuery("sofia_draft_export", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  await ctx.reply("Экспорт: /sofia_draft_export");
+});
+
+
 // Команды
 bot.command("profile", async (ctx) => {
   const profile = await getUserProfile(ctx.from.id);
@@ -4478,6 +4570,8 @@ async function showMainMenu(ctx) {
     .row()
     .text("❤️ Настройки отношений").text("/hangup")
     .row()
+    .text("🧪 Черновик Софии")
+    .row()
     .text("/cancel").text("/help")
     .resized()
     .persistent();
@@ -4499,6 +4593,10 @@ bot.command("help", async (ctx) => {
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
        "/relationships — настройки отношений Макса и Софии\n" +
+       "/sofia_draft — настройки Софии (черновик)\n" +
+       "/sofia_draft_export — экспорт черновика\n" +
+       "/sofia_draft_import — импорт черновика\n" +
+       "/sofia_draft_import_done — завершить импорт\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
@@ -4526,6 +4624,8 @@ bot.command("relationships", async (ctx) => {
 bot.hears("❤️ Настройки отношений", async (ctx) => {
   await showRelationshipSettings(ctx);
 });
+
+bot.hears("🧪 Черновик Софии", async (ctx) => showSofiaDraftMenu(ctx));
 
 bot.callbackQuery("relationship_settings", async (ctx) => {
   await ctx.answerCallbackQuery();
@@ -5651,9 +5751,33 @@ bot.on("message:text", async (ctx) => {
   );
   return;
 }
-  if (text.startsWith("/")) return;
-
   const wizard = wizards.get(chatId);
+  if (wizard?.type === "sofia_draft_field") {
+    if (text.length > 3500) {
+      await ctx.reply("Слишком длинный текст. Ограничение — 3500 символов.");
+      return;
+    }
+    try {
+      setSofiaDraftField("owner", wizard.field, text === "—" || text === "-" ? "" : text);
+      wizards.delete(chatId);
+      await ctx.reply("Раздел черновика обновлён. В общий бот изменения не переданы.");
+      await showSofiaDraftMenu(ctx);
+    } catch (error) {
+      await ctx.reply("Не удалось обновить раздел: " + String(error?.message || "ошибка"));
+    }
+    return;
+  }
+  if (wizard?.type === "sofia_draft_import") {
+    if (text.length > 3500) {
+      await ctx.reply("Одна часть слишком длинная. Отправь её без оформления Markdown.");
+      return;
+    }
+    wizard.chunks.push(text);
+    await ctx.reply("Получена часть " + wizard.chunks.length + ". Когда отправишь все части, выполни /sofia_draft_import_done.");
+    return;
+  }
+
+  if (text.startsWith("/")) return;
   if (wizard?.type === "relationship_rules") {
     if (text.length > 3000) {
       await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
