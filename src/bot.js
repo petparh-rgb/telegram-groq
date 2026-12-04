@@ -14,7 +14,7 @@ import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGro
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
-import { ensureCharacterPortrait, getSofiaPortraitForMode } from "./image-generator.js";
+import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
@@ -5047,7 +5047,6 @@ bot.command("help", async (ctx) => {
        "/sofia_draft_export — экспорт черновика\n" +
        "/sofia_draft_import — импорт черновика\n" +
        "/sofia_draft_import_done — завершить импорт\n" +
-       "/fullbody — создать полноростовой аватар персонажа\n" +
        "/character_controls — цели, инициатива, поведение и отношения персонажей\n" +
        "/memory_backfill — восстановить архив и резюме старых историй\n" +
        "/cancel — отменить текущее действие\n\n" +
@@ -5656,63 +5655,6 @@ bot.command("characters", async (ctx) => {
   );
 });
 
-bot.command("fullbody", async (ctx) => {
-  if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  const characters = await db("characters", {
-    select: "id,name,age,portrait_url,portrait_18_url",
-    order: "created_at.desc",
-    limit: "30",
-  });
-  const eligible = characters.filter(isAdult);
-  if (!eligible.length) {
-    await ctx.reply("Нет персонажей с подтверждённым возрастом 18+.");
-    return;
-  }
-  const keyboard = new InlineKeyboard();
-  for (const character of eligible) {
-    keyboard.text(character.name, "fullbody_" + character.id).row();
-  }
-  await ctx.reply(
-    "Выбери персонажа. Для Софии бот создаст два разных полноростовых образа: свободные отношения и BDSM-госпожа. Для остальных персонажей будет создан общий полноростовой портрет. Генерация может занять несколько минут.",
-    { reply_markup: keyboard }
-  );
-});
-
-bot.callbackQuery(/^fullbody_(.+)$/, async (ctx) => {
-  if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  const character = await getCharacter(ctx.match[1]);
-  if (!character || !isAdult(character)) {
-    await ctx.answerCallbackQuery({ text: "Персонаж не найден или возраст не подтверждён." });
-    return;
-  }
-  await ctx.answerCallbackQuery({ text: "Генерация запущена." });
-  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-  const status = await ctx.reply(isSofia
-    ? "🧍 Создаю два отдельных полноростовых образа Софии — свободный и BDSM-госпожи. Это может занять несколько минут."
-    : "🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
-  try {
-    const result = await ensureCharacterPortrait(character);
-    const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-    if (isSofia && result.portrait_url && result.portrait_18_url) {
-      await ctx.replyWithPhoto(result.portrait_url, {
-        caption: "София — образ «Свободные отношения / Куколд». Этот портрет используется в первом режиме.",
-      });
-      await ctx.replyWithPhoto(result.portrait_18_url, {
-        caption: "София — образ «Госпожа / Раб»: BDSM-эстетика. Этот портрет используется во втором режиме.",
-      });
-    } else {
-      await ctx.replyWithPhoto(
-        result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
-        { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён." }
-      );
-    }
-    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
-  } catch (error) {
-    logSafeError("Full-body portrait generation failed", error);
-    await ctx.reply("Не удалось создать портрет. Старые аватарки не изменены. Проверь настройки генерации и повтори позже.");
-  }
-});
-
 bot.command("deletecharacter", async (ctx) => {
   await showCharacters(ctx, "delete");
 });
@@ -6131,28 +6073,6 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     if (isSelected) {
       selected.add(character.id);
-      if (process.env.AI_HORDE_API_KEY) {
-        void ensureCharacterPortrait(character)
-          .then((result) => {
-            if (result.generated) {
-              const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-              return ctx.api.sendMessage(
-                ctx.chat.id,
-                isSofia
-                  ? "Созданы два отдельных полноростовых портрета Софии: свободный образ и BDSM-образ госпожи. Они будут переключаться вместе с режимом."
-                  : `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
-              );
-            }
-            return undefined;
-          })
-          .catch((error) => {
-            logSafeError("Full-body character portrait generation failed", error);
-            return ctx.api.sendMessage(
-              ctx.chat.id,
-              `Не удалось создать полноростовой портрет «${character.name}». Текущая аватарка сохранена без изменений.`
-            ).catch(() => {});
-          });
-      }
     } else {
       selected.delete(character.id);
     }
