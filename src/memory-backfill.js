@@ -1,0 +1,107 @@
+export async function runLegacyMemoryBackfill({
+  stories = [],
+  loadStory,
+  withLock,
+  archiveStoryFacts,
+  shouldUpdateSummary,
+  updateStorySummary,
+  createLongTermMemory,
+  onProgress = async () => {},
+  maxArchiveBatchesPerStory = 500,
+} = {}) {
+  if (typeof loadStory !== "function") throw new TypeError("loadStory is required");
+  if (typeof archiveStoryFacts !== "function") throw new TypeError("archiveStoryFacts is required");
+  if (typeof updateStorySummary !== "function") throw new TypeError("updateStorySummary is required");
+  if (typeof createLongTermMemory !== "function") throw new TypeError("createLongTermMemory is required");
+  if (!Number.isInteger(maxArchiveBatchesPerStory) || maxArchiveBatchesPerStory < 1) {
+    throw new TypeError("maxArchiveBatchesPerStory must be a positive integer");
+  }
+
+  const result = {
+    totalStories: Array.isArray(stories) ? stories.length : 0,
+    completedStories: 0,
+    skippedStories: 0,
+    failedStories: 0,
+    archivedMessages: 0,
+    archiveBatches: 0,
+    summariesUpdated: 0,
+    memoriesUpdated: 0,
+    failures: [],
+  };
+
+  const runLocked = (chatId, task) => {
+    if (typeof withLock !== "function") return task();
+    if (chatId === null || chatId === undefined || chatId === "") {
+      throw new TypeError("A chat ID is required for memory backfill locking");
+    }
+    return withLock(chatId, task);
+  };
+
+  for (let index = 0; index < result.totalStories; index += 1) {
+    const candidate = stories[index] || {};
+    const storyId = String(candidate.id || "");
+    const title = String(candidate.title || "Без названия").slice(0, 120);
+    const chatId = candidate.chat_id ?? candidate.chatId;
+    const storyResult = {
+      storyId,
+      title,
+      status: "completed",
+      archivedMessages: 0,
+      archiveBatches: 0,
+      summariesUpdated: 0,
+      memoriesUpdated: 0,
+      error: null,
+    };
+
+    try {
+      if (!storyId) throw new TypeError("Story ID is missing");
+      const story = await runLocked(chatId, () => loadStory(candidate));
+      if (!story) {
+        result.skippedStories += 1;
+        storyResult.status = "skipped";
+        await onProgress({ index: index + 1, total: result.totalStories, ...storyResult });
+        continue;
+      }
+
+      let batches = 0;
+      while (true) {
+        if (batches >= maxArchiveBatchesPerStory) {
+          throw new Error("Fact archive exceeded the per-story batch safety limit");
+        }
+        const processed = await runLocked(chatId, () => archiveStoryFacts(story, { flushAll: true }));
+        if (!Number.isInteger(processed) || processed < 0) {
+          throw new Error("Fact archive returned an invalid processed-message count");
+        }
+        if (processed === 0) break;
+        batches += 1;
+        storyResult.archiveBatches = batches;
+        storyResult.archivedMessages += processed;
+        result.archiveBatches += 1;
+        result.archivedMessages += processed;
+      }
+
+      if (typeof shouldUpdateSummary !== "function" || await shouldUpdateSummary(story)) {
+        await runLocked(chatId, () => updateStorySummary(story));
+        storyResult.summariesUpdated = 1;
+        result.summariesUpdated += 1;
+      }
+
+      for (const character of Array.isArray(story.characters) ? story.characters : []) {
+        await runLocked(chatId, () => createLongTermMemory(story, character));
+        storyResult.memoriesUpdated += 1;
+        result.memoriesUpdated += 1;
+      }
+
+      result.completedStories += 1;
+    } catch (error) {
+      result.failedStories += 1;
+      storyResult.status = "failed";
+      storyResult.error = String(error?.message || "Unknown error").slice(0, 180);
+      result.failures.push({ storyId, title, error: storyResult.error });
+    }
+
+    await onProgress({ index: index + 1, total: result.totalStories, ...storyResult });
+  }
+
+  return result;
+}
