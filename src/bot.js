@@ -4507,7 +4507,8 @@ bot.callbackQuery("sofia_draft_export", async (ctx) => {
   await ctx.reply("Экспорт: /sofia_draft_export");
 });
 
-\n// Команды
+
+// Команды
 bot.command("profile", async (ctx) => {
   const profile = await getUserProfile(ctx.from.id);
 
