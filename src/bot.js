@@ -3721,6 +3721,15 @@ async function processStoryMessage(ctx, story, text) {
   let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
     : selectStoryResponders(groupPlan, story.characters, generationText, 3, telegramMessageId);
+  const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
+    ? persistedUserMessage.turn_responder_ids.map(String)
+    : [];
+  if (savedResponderIds.length) {
+    const savedResponderSet = new Set(savedResponderIds);
+    const restoredResponders = story.characters.filter((character) => savedResponderSet.has(String(character.id)));
+    if (restoredResponders.length) respondingCharacters = restoredResponders;
+  }
+
   // A character whose arrival was authored in this turn must take part in the
   // same scene, not merely be added to the roster for some later message.
   const arrivingIds = Array.isArray(story._arrivedCharacterIds)
@@ -3733,15 +3742,10 @@ async function processStoryMessage(ctx, story, text) {
       .slice(0, Math.max(0, 3 - arrivingCharacters.length));
     respondingCharacters = [...arrivingCharacters, ...otherResponders];
   }
-
-  const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
-    ? persistedUserMessage.turn_responder_ids.map(String)
-    : [];
-  if (savedResponderIds.length) {
-    const savedResponderSet = new Set(savedResponderIds);
-    const restoredResponders = story.characters.filter((character) => savedResponderSet.has(String(character.id)));
-    if (restoredResponders.length) respondingCharacters = restoredResponders;
-  } else if (persistedUserMessage?.id) {
+  if (persistedUserMessage?.id && (
+    !savedResponderIds.length ||
+    [...arrivingIds].some((id) => !savedResponderIds.includes(id))
+  )) {
     await messagePersistence.setTurnResponders(
       persistedUserMessage.id,
       respondingCharacters.map((character) => character.id),
