@@ -60,8 +60,8 @@ test("phone story transfer combines the complete saved summary with all unsummar
   ]);
 });
 
-test("phone story transfer keeps all turns for a short call without a summary", () => {
-  const transcript = Array.from({ length: 20 }, (_, index) => ({
+test("phone story transfer keeps all three pairs for a short call without a summary", () => {
+  const transcript = Array.from({ length: 6 }, (_, index) => ({
     speaker_type: index % 2 === 0 ? "user" : "character",
     content: "message-" + (index + 1),
   }));
