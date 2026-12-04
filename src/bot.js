@@ -3213,6 +3213,7 @@ async function generateGroupSceneContributions(
   // Never send several characters' private memories to one model invocation.
   // The coordinator plan contains only public scene facts; each character is
   // generated separately with their own memory, call history, and relationship context.
+  // Contributions are then assembled and verified as one shared scene.
   const contributions = [];
   for (const character of characters) {
     const priorContributions = contributions.map((item) => ({
