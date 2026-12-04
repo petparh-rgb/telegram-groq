@@ -9,7 +9,7 @@ function normalizedName(value) {
 
 function isFemale(character) {
   const gender = normalizedName(character?.gender);
-  if (["female", "woman", "ж", "жен", "женский", "девушка"].includes(gender)) return true;
+  if (["female", "woman", "ж", "жен", "женский", "женщина", "женский пол", "девушка"].includes(gender)) return true;
   return FEMALE_NAME_FALLBACK.has(normalizedName(character?.name));
 }
 
@@ -63,7 +63,7 @@ export function normalizeKnowledgeTransfers(transfers, characters, sourceEvents,
   const accepted = [];
   const seen = new Set();
 
-  for (const transfer of (Array.isArray(transfers) ? transfers : []).slice(0, 8)) {
+  for (const transfer of (Array.isArray(transfers) ? transfers : []).slice(0, 4)) {
     const senderId = String(transfer?.sender_character_id || "");
     const recipientId = String(transfer?.recipient_character_id || "");
     const sourceEventKey = String(transfer?.source_event_key || "");
