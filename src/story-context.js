@@ -212,8 +212,8 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     const suffix = original.slice(last.index + last[0].length);
     if (original.length <= limit) return original.replace(marker, "$2");
 
-    const prefixBudget = Math.min(prefix.length, Math.max(900, Math.floor(limit * 0.22)));
-    const suffixBudget = Math.min(suffix.length, Math.max(700, Math.floor(limit * 0.14)));
+    const prefixBudget = Math.min(prefix.length, Math.floor(limit * 0.18), 1_800);
+    const suffixBudget = Math.min(suffix.length, Math.floor(limit * 0.12), 1_200);
     const separator = "\n...[контекст сокращён с сохранением приоритетных данных]...\n";
     let remaining = Math.max(0, limit - prefixBudget - suffixBudget - separator.length * 2);
     const selected = new Map(matches.map((match) => [match[1], match[2].trim()]));
