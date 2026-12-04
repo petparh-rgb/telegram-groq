@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildPhoneStoryContinuationPrompt,
   buildPhoneStoryExtractionMessages,
   buildPhoneStoryOpeningPrompt,
   formatPhoneTranscriptForStory,
@@ -74,4 +75,22 @@ test("transcript formatter ignores empty messages and bounds message size", () =
   assert.equal(result.length, 1);
   assert.equal(result[0].speaker, "София");
   assert.equal(result[0].text.length, 1800);
+});
+
+test("continuation prompt extends an existing scene and introduces selected characters without replaying the opening", () => {
+  const prompt = buildPhoneStoryContinuationPrompt({
+    callerName: "София",
+    extraction: {
+      accepted_plan: true,
+      public_setup: "Макс и София договорились встретиться в кафе.",
+      place: "кафе",
+      purpose: "выпить пива",
+      timing: "",
+    },
+    additionalCharacters: [{ name: "Артём" }],
+  });
+  assert.match(prompt, /уже идущую историю/);
+  assert.match(prompt, /не начинай уже идущую сцену заново/);
+  assert.match(prompt, /Артём/);
+  assert.match(prompt, /не слышали звонок/);
 });
