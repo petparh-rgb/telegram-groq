@@ -4563,15 +4563,31 @@ async function showPhoneStoryAdditionalCharacters(ctx) {
     await ctx.reply("Активный звонок не найден.");
     return;
   }
-  const currentStory = await getActiveStory(ctx.chat.id);
-  const activeIds = new Set((currentStory?.characters || []).map((item) => String(item.id)));
-  activeIds.add(String(snapshot.call.character.id));
+
+  // Load the character directory independently: a stale/unavailable active-story
+  // pointer must not prevent the user from opening the manual participant picker.
   const library = await db("characters", {
     select: "id,name,age",
     order: "created_at.desc",
     limit: "100",
   });
-  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!Array.isArray(library)) {
+    throw new Error("Character directory returned an invalid response");
+  }
+
+  const activeIds = new Set([String(snapshot.call.character.id)]);
+  try {
+    const currentStory = await getActiveStory(ctx.chat.id);
+    for (const character of currentStory?.characters || []) {
+      if (character?.id) activeIds.add(String(character.id));
+    }
+  } catch (error) {
+    logSafeError("Phone participant picker could not load active story; showing directory anyway", error);
+  }
+
+  const available = library.filter((item) =>
+    item?.id && item?.name && isAdult(item) && !activeIds.has(String(item.id))
+  );
   if (!available.length) {
     await ctx.reply("Нет других доступных совершеннолетних персонажей для приглашения.");
     return;
