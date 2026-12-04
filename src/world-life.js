@@ -135,7 +135,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   const ids = new Set(characterById.keys());
   const previousEventKeys = new Set((Array.isArray(previousEvents) ? previousEvents : [])
     .map(normalizeEventKey).filter(Boolean));
-  const events = (Array.isArray(result.events) ? result.events : [])
+  const candidateEvents = (Array.isArray(result.events) ? result.events : [])
     .map((event) => {
       const participantIds = [...new Set(
         (Array.isArray(event.participant_ids) ? event.participant_ids : [])
@@ -163,14 +163,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
         hours_ago: hoursAgo,
       };
     })
-    .filter(Boolean)
-    .filter((event) => {
-      const key = normalizeEventKey(event);
-      if (!key || previousEventKeys.has(key)) return false;
-      previousEventKeys.add(key);
-      return true;
-    })
-    .slice(0, 4);
+    .filter(Boolean);
 
   const perCharacter = {};
   if (result.per_character && typeof result.per_character === "object" && !Array.isArray(result.per_character)) {
@@ -213,7 +206,22 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     const normalized = String(value || "").toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/giu, " ").trim();
     return privateMessageText.some((message) => normalized.includes(message));
   };
-  const safeEvents = events.filter((event) => !containsPrivateMessageText(event.description));
+  // Keep the current simulation's validated event candidates for relationship
+  // grounding even when an identical event was already persisted by a previous
+  // attempt. Otherwise a retry after a partial write would drop its relationship
+  // deltas merely because event deduplication removed the already-inserted event.
+  const relationshipEligibleEvents = [];
+  const candidateEventKeys = new Set();
+  for (const event of candidateEvents) {
+    if (containsPrivateMessageText(event.description)) continue;
+    const key = normalizeEventKey(event);
+    if (!key || candidateEventKeys.has(key)) continue;
+    candidateEventKeys.add(key);
+    if (relationshipEligibleEvents.length < 4) relationshipEligibleEvents.push(event);
+  }
+  const safeEvents = relationshipEligibleEvents.filter((event) =>
+    !previousEventKeys.has(normalizeEventKey(event))
+  );
   const safePerCharacter = Object.fromEntries(Object.entries(perCharacter).map(([id, value]) => [
     id,
     Object.fromEntries(Object.entries(value).map(([field, text]) => [
@@ -244,7 +252,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       .filter((change) => {
         if (!ids.has(change.character_id) || !ids.has(change.target_character_id)
           || change.character_id === change.target_character_id) return false;
-        const hasSharedEvent = safeEvents.some((event) =>
+        const hasSharedEvent = relationshipEligibleEvents.some((event) =>
           event.participant_ids.includes(change.character_id)
           && event.participant_ids.includes(change.target_character_id));
         if (!hasSharedEvent) return false;
@@ -497,14 +505,6 @@ export function createWorldLifeSystem({
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };
-      await db("bot_world_states", {
-        world_id: `eq.${worldId}`,
-      }, "PATCH", {
-        world_state: nextState,
-        last_simulated_at: simulatedAt,
-        updated_at: simulatedAt,
-      });
-
       for (const change of simulation.relationship_changes) {
         await withRelationshipLock(
           withChatLock,
@@ -535,6 +535,18 @@ export function createWorldLifeSystem({
           }
         );
       }
+
+      // Advance the checkpoint only after all idempotent side effects are
+      // committed. If the checkpoint write fails, the next tick reuses the same
+      // run key; event/message upserts and relationship history markers make
+      // that retry safe instead of silently losing pending relationship deltas.
+      await db("bot_world_states", {
+        world_id: `eq.${worldId}`,
+      }, "PATCH", {
+        world_state: nextState,
+        last_simulated_at: simulatedAt,
+        updated_at: simulatedAt,
+      });
 
       const contact = simulation.incoming_call;
       const lastContactAt = Date.parse(nextState.last_contact_at || "");

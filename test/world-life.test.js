@@ -483,3 +483,142 @@ test("a character cannot initiate another autonomous call during their personal 
   assert.equal(canCharacterInitiateCall("2026-12-03T11:59:59.000Z", now), true);
   assert.equal(canCharacterInitiateCall(null, now), true);
 });
+
+
+test("relationship deltas survive retries when their event was already persisted", () => {
+  const event = {
+    description: "София и Анна встретились в кафе.",
+    participant_ids: ["sofia", "anna"],
+    known_by: ["sofia", "anna"],
+    hours_ago: 1,
+  };
+  const result = normalizeWorldSimulation({
+    events: [event],
+    relationship_changes: [{
+      character_id: "sofia",
+      target_character_id: "anna",
+      affection: 2,
+      reason: "Встреча укрепила доверие.",
+    }],
+  }, [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "anna", name: "Анна", age: 26 },
+  ], 2, [event]);
+
+  assert.deepEqual(result.events, [], "the duplicate event should not be inserted again");
+  assert.equal(result.relationship_changes.length, 1, "the relationship delta must remain eligible on retry");
+  assert.equal(result.relationship_changes[0].affection, 2);
+});
+
+test("world simulation applies relationship deltas before checkpoint and retries safely after checkpoint failure", async () => {
+  const oldTimestamp = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+  const story = {
+    id: "story-1",
+    world_id: "world-1",
+    title: "Тест непрерывного мира",
+    characters: [
+      { id: "sofia", name: "София", age: 28 },
+      { id: "anna", name: "Анна", age: 26 },
+    ],
+  };
+  const event = {
+    description: "София и Анна встретились в кафе.",
+    participant_ids: ["sofia", "anna"],
+    known_by: ["sofia", "anna"],
+    hours_ago: 1,
+  };
+  const modelResult = {
+    world_summary: "София и Анна встретились.",
+    per_character: {},
+    events: [event],
+    private_messages: [],
+    relationship_changes: [{
+      character_id: "sofia",
+      target_character_id: "anna",
+      affection: 2,
+      reason: "Встреча укрепила доверие.",
+    }],
+    incoming_call: null,
+  };
+  const persistedEvents = [];
+  const operations = [];
+  let checkpointFailuresRemaining = 1;
+  let worldStateRow = {
+    world_id: "world-1",
+    last_simulated_at: oldTimestamp,
+    world_state: {},
+  };
+  let relationshipRow = {
+    id: "relationship-1",
+    character_id: "sofia",
+    target_character_id: "anna",
+    trust: 50,
+    affection: 10,
+    tension: 0,
+    sexual_attraction: 0,
+    trust_manual: false,
+    affection_manual: false,
+    tension_manual: false,
+    sexual_attraction_manual: false,
+    history: "",
+  };
+
+  const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_chat_state" && method === "GET") {
+      return [{ chat_id: "123", active_story_id: "story-1" }];
+    }
+    if (table === "bot_world_states" && method === "GET") return [worldStateRow];
+    if (table === "bot_world_events" && method === "GET") return persistedEvents;
+    if (table === "messages" && method === "GET") return [];
+    if (table === "bot_world_events" && method === "POST") {
+      for (const row of body || []) {
+        if (!persistedEvents.some((item) => item.event_key === row.event_key)) persistedEvents.push(row);
+      }
+      return body || [];
+    }
+    if (table === "character_relationships" && method === "GET") return [relationshipRow];
+    if (table === "character_relationships" && method === "PATCH") {
+      operations.push("relationship");
+      relationshipRow = { ...relationshipRow, ...body };
+      return [];
+    }
+    if (table === "bot_world_states" && method === "PATCH") {
+      operations.push("checkpoint");
+      if (checkpointFailuresRemaining > 0) {
+        checkpointFailuresRemaining -= 1;
+        throw new Error("Simulated checkpoint write failure");
+      }
+      worldStateRow = { ...worldStateRow, ...body };
+      return [];
+    }
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: {
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [{ message: { content: JSON.stringify(modelResult) } }],
+          }),
+        },
+      },
+    },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadWorldCharacters: async () => story.characters,
+    getRelationshipSettingsContext: async () => "",
+    logger: { error() {}, warn() {}, log() {} },
+  });
+
+  await system.tick();
+  assert.equal(relationshipRow.affection, 12, "first attempt must apply the relationship delta");
+  assert.ok(relationshipRow.history.includes("worldlife:world-1:story-1:"));
+  assert.equal(worldStateRow.last_simulated_at, oldTimestamp, "failed checkpoint must remain unadvanced");
+  assert.deepEqual(operations.slice(0, 2), ["relationship", "checkpoint"]);
+
+  await system.tick();
+  assert.equal(relationshipRow.affection, 12, "retry must not apply the same relationship delta twice");
+  assert.equal(operations.at(-1), "checkpoint", "retry should complete the checkpoint after recognizing the marker");
+  assert.notEqual(worldStateRow.last_simulated_at, oldTimestamp, "successful retry must advance the checkpoint");
+});
