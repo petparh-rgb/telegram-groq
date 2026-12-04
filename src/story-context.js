@@ -5,7 +5,7 @@
 export function parsePlayerTurn(content = "") {
   const text = String(content || "");
   const segments = [];
-  const pattern = /\\*\\*([\\s\\S]+?)\\*\\*/g;
+  const pattern = /\*\*([\s\S]+?)\*\*/g;
   let cursor = 0;
   let match;
   while ((match = pattern.exec(text)) !== null) {
@@ -27,7 +27,7 @@ export function formatPlayerTurnForContext(content = "") {
   return segments.map((segment) => segment.type === "action"
     ? `[ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО]: ${segment.text}`
     : `[РЕПЛИКА/ТЕКСТ МАКСА]: ${segment.text}`
-  ).join("\\n");
+  ).join("\n");
 }
 
 export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ") {
@@ -37,7 +37,7 @@ export function formatStoryTranscript(messages, characters = [], playerName = "�
 
   return messages.map((message) => {
     if (message.role === "user") {
-      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]:\\n${formatPlayerTurnForContext(message.content)}`;
+      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]:\n${formatPlayerTurnForContext(message.content)}`;
     }
 
     const character = roster.get(String(message.character_id));
