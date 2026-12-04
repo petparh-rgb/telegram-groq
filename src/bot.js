@@ -4560,6 +4560,7 @@ async function showRelationshipSettings(ctx) {
 
 async function startSofiaOrdinaryChat(ctx) {
   const chatId = String(ctx.chat.id);
+  return withChatLock(chatId, async () => {
   wizards.delete(ctx.chat.id);
   await clearPendingPortraitUpload(chatId);
   const characters = await db("characters", {
@@ -4622,6 +4623,7 @@ async function startSofiaOrdinaryChat(ctx) {
   activeStories.set(ctx.chat.id, story);
   await setStoredActiveStory(chatId, story.id);
   await ctx.reply("Личный чат с Софией активен. Пиши ей обычным сообщением. Чтобы вернуться к другой истории, открой /stories.");
+  });
 }
 
 async function showMainMenu(ctx) {
