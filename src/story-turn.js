@@ -1,6 +1,8 @@
 /**
- * Every character attached to the active story participates in each user turn.
- * The planner may guide each character's contribution, but cannot exclude cast members.
+ * Select a small, scene-relevant subset of characters for an actual reply.
+ * The rest of the cast remains part of the world but does not have to speak
+ * on every user turn. Planner IDs are treated as untrusted hints and validated
+ * against the active cast; malformed plans fall back deterministically.
  */
 export async function mapInBatches(items, batchSize, worker) {
   if (!Array.isArray(items)) throw new TypeError("items must be an array");
@@ -15,7 +17,27 @@ export async function mapInBatches(items, batchSize, worker) {
   return results;
 }
 
-export function selectStoryResponders(_groupPlan, characters) {
+export function selectStoryResponders(groupPlan, characters, userText = "", maxResponders = 3) {
   if (!Array.isArray(characters) || characters.length === 0) return [];
-  return [...characters];
+  const limit = Number.isInteger(maxResponders) && maxResponders > 0
+    ? Math.min(maxResponders, characters.length)
+    : Math.min(3, characters.length);
+  const roster = new Map(characters.map((character) => [String(character.id), character]));
+  const plan = String(groupPlan || "");
+  const firstLine = plan.split(/\\r?\\n/, 1)[0] || "";
+  const match = firstLine.match(/^\\s*(?:УЧАСТВУЮТ|ОТВЕЧАЮТ)\\s*:\\s*(.+?)\\s*$/iu);
+  if (match && !/^ВСЕ$/iu.test(match[1].trim())) {
+    const selected = [...new Set(match[1].split(/[;,\\s]+/).map((id) => id.trim()).filter(Boolean))]
+      .filter((id) => roster.has(id))
+      .slice(0, limit)
+      .map((id) => roster.get(id));
+    if (selected.length) return selected;
+  }
+
+  const input = String(userText || "").toLocaleLowerCase("ru");
+  const directlyAddressed = characters.filter((character) =>
+    character.name && input.includes(String(character.name).toLocaleLowerCase("ru"))
+  );
+  const fallback = [...directlyAddressed, ...characters.filter((character) => !directlyAddressed.includes(character))];
+  return fallback.slice(0, limit);
 }
