@@ -184,6 +184,14 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   };
 }
 
+export function buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt) {
+  const world = String(worldId || "").trim();
+  const story = String(storyId || "").trim();
+  const previous = String(previousSimulationAt || "").trim();
+  if (!world || !story || !previous) throw new TypeError("World, story and previous simulation timestamp are required");
+  return "worldlife:" + world + ":" + story + ":" + previous;
+}
+
 export function createWorldLifeSystem({
   db,
   groq,
@@ -342,10 +350,13 @@ export function createWorldLifeSystem({
       }
 
       const simulatedAt = new Date(now).toISOString();
+      const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
+      const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
       contextCache.delete(worldId);
-      const eventRows = simulation.events.map((event) => ({
+      const eventRows = simulation.events.map((event, index) => ({
         world_id: String(worldId),
         source_story_id: String(storyId),
+        event_key: runKey + ":event:" + String(index),
         event_type: "offscreen",
         occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
         description: event.description,
@@ -354,7 +365,13 @@ export function createWorldLifeSystem({
         importance: event.importance,
       }));
       if (eventRows.length) {
-        await db("bot_world_events", {}, "POST", eventRows);
+        await db(
+          "bot_world_events",
+          { on_conflict: "event_key" },
+          "POST",
+          eventRows,
+          "resolution=ignore-duplicates,return=representation"
+        );
       }
 
       const nextState = {
@@ -385,14 +402,16 @@ export function createWorldLifeSystem({
           });
           const row = rows[0];
           if (!row) return;
+          const changeKey = runKey + ":relationship:" + change.character_id + ":" + change.target_character_id;
+          const marker = "[" + changeKey + "]";
+          if (String(row.history || "").includes(marker)) return;
           const update = { updated_at: simulatedAt };
           for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
             if (row[`${field}_manual`]) continue;
             update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
           }
-          if (change.reason) {
-            update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
-          }
+          update.history = [row.history, marker + " " + String(change.reason || "Background simulation relationship update")]
+            .filter(Boolean).join("\n").slice(-2000);
           await db("character_relationships", {
             id: `eq.${row.id}`,
           }, "PATCH", update);
