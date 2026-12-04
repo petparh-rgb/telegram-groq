@@ -19,3 +19,8 @@ test("story summary cursor is clamped when the underlying message count shrinks"
 test("story summary batch settings are normalized safely", () => {
   assert.deepEqual(getNextStorySummaryBatch(-10, 25, 0, 0), { offset: 0, limit: 25 });
 });
+
+
+test("final story-summary flush includes a short trailing batch", () => {
+  assert.deepEqual(getNextStorySummaryBatch(120, 125, 200, 1), { offset: 120, limit: 5 });
+});
