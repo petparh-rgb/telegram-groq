@@ -13,6 +13,7 @@ function makeHarness({
   providerDelayMs = 0,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
+  getSofiaMode = async () => "mistress_slave",
   sharedTables = null,
   chatId = 123,
   normalizeChatId = (value) => String(value),
@@ -112,6 +113,7 @@ function makeHarness({
     getActiveStory,
     getStory,
     getRelationshipSettingsContext,
+    getSofiaMode,
     withChatLock,
     resolveChatScope: normalizeChatId,
   });
@@ -758,6 +760,28 @@ test("Sofia's Mistress-mode phone voice excludes the free-cuckold arrangement", 
   assert.doesNotMatch(context, /Артём, Влад, Дмитрий и Илья/);
   assert.doesNotMatch(context, /сексуально раскованная и инициативная сексвайф/);
   assert.match(context, /Не пиши за Макса/);
+});
+
+test("Sofia phone calls refresh the active role mode on every reply", async () => {
+  let currentMode = "mistress_slave";
+  const { phone, ctx, requests } = makeHarness({
+    characters: [{ id: "sofia", name: "София", age: 27 }],
+    getSofiaMode: async () => currentMode,
+    getRelationshipSettingsContext: async () =>
+      buildRelationshipSettingsContext({ sofia_mode: currentMode }, "София"),
+  });
+
+  await phone.startCall(ctx, "sofia");
+  const mistressPrompt = requests[0].messages.find((message) => message.role === "system").content;
+  assert.match(mistressPrompt, /ГОСПОЖА \/ РАБ/);
+  assert.doesNotMatch(mistressPrompt, /Артём, Влад, Дмитрий и Илья/);
+
+  currentMode = "free_cuckold";
+  await phone.handleCallMessage(ctx, "Расскажи о своих отношениях.");
+  const freePrompt = requests[1].messages.find((message) => message.role === "system").content;
+  assert.match(freePrompt, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
+  assert.match(freePrompt, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(freePrompt, /большим количеством естественного русского мата/);
 });
 
 test("phone relationship context gives current global rules priority over call memories", () => {
