@@ -191,7 +191,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
 
   const clipPrioritySystemContent = (value, limit) => {
     const original = typeof value === "string" ? value : JSON.stringify(value ?? "");
-    const marker = /\\[\\[KEEP:([A-Z_]+)\\]\\]([\\s\\S]*?)\\[\\[\\/KEEP\\]\\]/g;
+    const marker = /\[\[KEEP:([A-Z_]+)\]\]([\s\S]*?)\[\[\/KEEP\]\]/g;
     const matches = [...original.matchAll(marker)];
     if (!matches.length) return clip(original, limit);
 
