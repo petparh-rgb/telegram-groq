@@ -41,6 +41,8 @@ import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { loadCharacterReplyContext } from "./character-reply-context.js";
+import { stripForeignSpeakerLabels } from "./reply-isolation.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -74,11 +76,19 @@ function logSafeError(label, error) {
     ...(status !== undefined ? { status } : {}),
     ...(code ? { code } : {}),
   });
+  const stack = typeof error?.stack === "string"
+    ? error.stack
+      .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
+      .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
+      .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
+      .slice(0, 2400)
+    : undefined;
   console.error(label, {
     name,
     status,
     code,
     ...(message ? { message } : {}),
+    ...(stack ? { stack } : {}),
     ...(requestId ? { requestId: requestId.slice(0, 200) } : {}),
     ...(Number.isFinite(retryAfter) ? { retryAfterMs: retryAfter } : {}),
   });
@@ -2046,31 +2056,35 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
-  getMessages(story.id, 30),
-  getMemories(story.id, character.id),
-  getLongTermMemories(character.id),
-  getPrivatePhoneContext(story.id, character.id, chatId),
-  worldLife.getCharacterContext(story.world_id, character.id),
-  db("character_relationships", {
-    character_id: `eq.${character.id}`,
-    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-    limit: "100",
-  }),
-  db("character_relationships", {
-    target_character_id: `eq.${character.id}`,
-    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-    limit: "100",
-  }),
-  getArchivedFactContext(story.id, character.id, groupPlan, {
-    characters: story.characters,
-    characterName: character.name,
-    chatId,
-    includeChatHistory: true,
-    sourceLimit: 12,
-    limit: 10,
-  }),
-]);
+  const replyContext = await loadCharacterReplyContext({
+    history: () => getMessages(story.id, 30),
+    memories: () => getMemories(story.id, character.id),
+    longTermMemories: () => getLongTermMemories(character.id),
+    privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
+    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id),
+    outgoingRelations: () => db("character_relationships", {
+      character_id: `eq.${character.id}`,
+      select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+      limit: "100",
+    }),
+    incomingRelations: () => db("character_relationships", {
+      target_character_id: `eq.${character.id}`,
+      select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+      limit: "100",
+    }),
+    archivedFactContext: () => getArchivedFactContext(story.id, character.id, groupPlan, {
+      characters: story.characters,
+      characterName: character.name,
+      chatId,
+      includeChatHistory: true,
+      sourceLimit: 12,
+      limit: 10,
+    }),
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  const {
+    history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
+    outgoingRelations, incomingRelations, archivedFactContext,
+  } = replyContext;
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
 const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
@@ -4097,40 +4111,17 @@ async function processStoryMessage(ctx, story, text) {
       });
     }
 
-    const escapeRegExp = (value) =>
-      Array.from(String(value), (char) =>
-        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
-      ).join("");
-    let isolatedAnswer = String(rawAnswer || "");
     const foreignSpeakers = [
       playerName,
       ...story.characters
         .filter((other) => String(other.id) !== String(character.id))
         .map((other) => other.name),
     ].filter(Boolean);
-    for (const speakerName of foreignSpeakers) {
-      // Remove any explicitly labelled foreign-speaker line, even when the
-      // model accidentally places it after prose on the same line.
-      const label = new RegExp(
-        "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\s*:\s*(?:\\*\\*)?[^\n]*",
-        "giu"
-      );
-      isolatedAnswer = isolatedAnswer.replace(label, "");
-    }
-    // A user is never allowed to speak through a character response.
-    const userLabel = new RegExp(
-      "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\s*:\s*(?:\\*\\*)?[^\n]*",
-      "giu"
+    const isolatedAnswer = stripForeignSpeakerLabels(
+      rawAnswer,
+      foreignSpeakers,
+      character.name
     );
-    isolatedAnswer = isolatedAnswer.replace(userLabel, "");
-    const ownLabel = new RegExp(
-      "^\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
-      "\s*:\s*(?:\\*\\*)?",
-      "iu"
-    );
-    isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
     const cleanedAnswer = cleanReply(isolatedAnswer);
     // A provider safety refusal is not an in-character turn. Regenerate it as
     // a safe, story-native boundary or continuation instead of posting meta text.
