@@ -36,7 +36,7 @@ import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
-import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
+import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields, getSofiaActiveDraft, setSofiaActiveDraft, getSofiaActiveDraftContext } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 
@@ -5059,21 +5059,42 @@ async function loadSofiaDraftFromDatabase() {
     limit: "1",
   });
   if (rows[0]?.draft && typeof rows[0].draft === "object") {
-    importSofiaDraft("owner", JSON.stringify(rows[0].draft));
+    const stored = rows[0].draft;
+    // Backward compatibility: older rows stored the nine fields directly.
+    const draft = stored.draft && typeof stored.draft === "object" && !Array.isArray(stored.draft)
+      ? stored.draft
+      : stored;
+    importSofiaDraft("owner", JSON.stringify(draft));
+    setSofiaActiveDraft("owner", stored.active && typeof stored.active === "object"
+      ? stored.active
+      : null);
+  } else {
+    setSofiaActiveDraft("owner", null);
   }
   return getSofiaDraft("owner");
 }
 
 async function saveSofiaDraftToDatabase() {
   const draft = getSofiaDraft("owner");
+  const active = getSofiaActiveDraft("owner");
   await db(
     "bot_sofia_drafts",
     { on_conflict: "draft_key" },
     "POST",
-    { draft_key: "owner", draft, updated_at: new Date().toISOString() },
+    { draft_key: "owner", draft: { version: 1, draft, active }, updated_at: new Date().toISOString() },
     "resolution=merge-duplicates,return=representation"
   );
   return draft;
+}
+
+async function getActiveSofiaDraftContextForChat(chatId) {
+  try {
+    await loadSofiaDraftFromDatabase();
+    return getSofiaActiveDraftContext("owner", "София");
+  } catch (error) {
+    logSafeError("Active Sofia instructions unavailable", error);
+    return "";
+  }
 }
 
 async function showSofiaDraftMenu(ctx) {
@@ -5095,14 +5116,18 @@ async function showSofiaDraftMenu(ctx) {
     const filled = draft[field.key].trim().length > 0;
     keyboard.text((filled ? "✓ " : "＋ ") + field.label, "sofia_draft_edit_" + field.key).row();
   }
+  const active = getSofiaActiveDraft("owner");
+  keyboard.text("🚀 Применить к Софии", "sofia_draft_apply").row();
+  if (active) keyboard.text("⏸ Отключить активные инструкции", "sofia_draft_disable").row();
   keyboard.text("📤 Экспорт черновика", "sofia_draft_export");
+  const activeCount = active ? fields.filter((field) => active[field.key]).length : 0;
   await ctx.reply(
-    "🧪 ЭКСПЕРИМЕНТАЛЬНЫЕ НАСТРОЙКИ СОФИИ\n\n" +
-    "Это отдельный черновик. Он не подключён к генерации ответов и не меняет общий бот. " +
-    "Заполняй разделы по одному; текст можно менять сколько угодно раз.\n\n" +
-    "Заполнено разделов: " + fields.filter((field) => draft[field.key].trim()).length + "/" + fields.length +
-    "\n\nЧерновик автоматически сохраняется в общей базе для обоих твоих аккаунтов и переживает перезапуски. " +
-    "Экспорт и импорт JSON также доступны для резервной копии.",
+    "🧪 НАСТРОЙКИ СОФИИ\n\n" +
+    "Черновик — редактируемая версия. Он не влияет на ответы, пока ты не нажмёшь «Применить к Софии».\n" +
+    "Активная версия: " + (active ? "ВКЛЮЧЕНА (" + activeCount + "/9 разделов)" : "выключена") + ".\n\n" +
+    "Заполнено в черновике: " + fields.filter((field) => draft[field.key].trim()).length + "/9.\n" +
+    "Изменение черновика не меняет уже активную версию до повторного применения. " +
+    "Настройки общие для обоих твоих аккаунтов и сохраняются после перезапуска.",
     { reply_markup: keyboard }
   );
 }
@@ -5147,11 +5172,13 @@ bot.command("sofia_draft_import_done", async (ctx) => {
   }
   try {
     const previous = exportSofiaDraft("owner");
+    const previousActive = getSofiaActiveDraft("owner");
     importSofiaDraft("owner", wizard.chunks.join(""));
     try {
       await saveSofiaDraftToDatabase();
     } catch (error) {
       importSofiaDraft("owner", previous);
+      setSofiaActiveDraft("owner", previousActive);
       throw error;
     }
     wizards.delete(ctx.chat.id);
@@ -5182,6 +5209,41 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
     "Отправь новый текст одним сообщением до 3500 символов. " +
     "Отправь «—», чтобы очистить раздел. Для отмены — /cancel."
   );
+});
+
+bot.callbackQuery("sofia_draft_apply", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  await ctx.answerCallbackQuery();
+  try {
+    await loadSofiaDraftFromDatabase();
+    const draft = getSofiaDraft("owner");
+    if (!getSofiaDraftFields().some((field) => draft[field.key].trim())) {
+      await ctx.reply("Черновик пуст. Сначала заполни хотя бы один раздел.");
+      return;
+    }
+    setSofiaActiveDraft("owner", draft);
+    await saveSofiaDraftToDatabase();
+    await ctx.reply("Активные инструкции Софии обновлены. Теперь они передаются в генерацию историй, свободного чата и телефонных ответов. Чтобы отключить их, нажми соответствующую кнопку в меню.");
+    await showSofiaDraftMenu(ctx);
+  } catch (error) {
+    logSafeError("Sofia draft activation failed", error);
+    await ctx.reply("Не удалось применить черновик. Активная версия не изменена.");
+  }
+});
+
+bot.callbackQuery("sofia_draft_disable", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  await ctx.answerCallbackQuery();
+  try {
+    await loadSofiaDraftFromDatabase();
+    setSofiaActiveDraft("owner", null);
+    await saveSofiaDraftToDatabase();
+    await ctx.reply("Активные инструкции Софии отключены. Черновик сохранён и его можно применить снова.");
+    await showSofiaDraftMenu(ctx);
+  } catch (error) {
+    logSafeError("Sofia draft deactivation failed", error);
+    await ctx.reply("Не удалось отключить активные инструкции. Сохранённое состояние не изменено.");
+  }
 });
 
 bot.callbackQuery("sofia_draft_export", async (ctx) => {
@@ -6733,7 +6795,7 @@ bot.on("message:text", async (ctx) => {
         throw error;
       }
       wizards.delete(chatId);
-      await ctx.reply("Раздел черновика сохранён в общей базе. В генерацию ответов изменения не переданы.");
+      await ctx.reply("Черновик сохранён. Активные инструкции Софии не изменились — нажми «Применить к Софии», когда будешь готов.");
       await showSofiaDraftMenu(ctx);
     } catch (error) {
       await ctx.reply("Не удалось обновить раздел: " + String(error?.message || "ошибка"));
