@@ -432,7 +432,7 @@ function isCurrentFullBodyPortrait(url) {
 
 export function getCharacterPortraitUpdate(character, url) {
   const update = { portrait_url: url };
-  if (character?.portrait_18_url && !isCurrentFullBodyPortrait(character.portrait_18_url)) {
+  if (!character?.portrait_18_url || !isCurrentFullBodyPortrait(character.portrait_18_url)) {
     update.portrait_18_url = url;
   }
   return update;
