@@ -4431,7 +4431,9 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
         skipAiHorde: true,
         messages,
         temperature: attempt === 1 ? 0 : 0.1,
-        max_tokens: 1200,
+        // GPT-OSS may spend a substantial part of its output budget on reasoning.
+        // Leave enough room for a complete structured extraction on both attempts.
+        max_tokens: attempt === 1 ? 4096 : 6144,
       });
       logModelOutput("phoneToStoryExtraction attempt " + attempt, completion);
       assertCompletionNotFiltered(completion, "phone_to_story_extraction");
@@ -4461,8 +4463,17 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     }
   } catch (error) {
     logSafeError("Phone-to-story extraction failed", error);
+    const providerDetail = Array.isArray(error?.providerDiagnostics)
+      ? formatProviderDiagnostics(error.providerDiagnostics)
+      : "";
+    const errorCode = typeof error?.code === "string" && /^[A-Z0-9_.:-]{1,48}$/.test(error.code)
+      ? error.code
+      : "";
+    const httpStatus = Number.isInteger(error?.status) ? "HTTP " + error.status : "";
+    const safeDetail = providerDetail || [errorCode, httpStatus].filter(Boolean).join(", ")
+      || safeErrorMessage(error).replace(/[\r\n]+/g, " ").slice(0, 180);
     await ctx.reply(
-      "Модель не смогла надёжно подготовить структурированный итог звонка. Звонок остаётся активным, история не создана. Повтори перенос позже; содержание звонка сохранено."
+      "Не удалось разобрать договорённости звонка (" + (safeDetail || "неизвестная ошибка") + "). Звонок остаётся активным, история не создана. Содержание звонка сохранено — повтори перенос."
     );
     return false;
   }
