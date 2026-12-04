@@ -22,7 +22,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
-import { FREE_CHAT_SCENE, buildFreeChatContext } from "./free-chat.js";
+import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory } from "./free-chat.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -3636,10 +3636,13 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = generationMode === "group"
+  const freeChat = isFreeChatStory(story);
+  const groupPlan = generationMode === "group" || freeChat
     ? ""
     : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
+  const respondingCharacters = freeChat
+    ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
+    : selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
