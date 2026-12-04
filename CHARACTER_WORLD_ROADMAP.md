@@ -1,96 +1,82 @@
 # Memory AI: character world roadmap
 
-This document separates capabilities already present in the repository from the remaining work. It is a design plan; it does not apply database migrations or change production data.
+This document distinguishes shipped behavior from work still required. Production schema changes are recorded in `supabase/migrations/`; this roadmap itself does not change application data.
 
-## Already implemented (do not duplicate)
+## Shipped capabilities
 
-- Character-specific long-term memories across stories.
-- A source-linked fact archive with per-character `known_by` boundaries.
-- Shared world-level state, off-screen events, moods, locations, goals, relationship deltas, and rate-limited incoming calls (the `world_id` migration is being added in PR #219).
-- Per-character relationship metrics and manual relationship rules that take precedence over automatic values.
-- Individual and group scene generation, character-specific context boundaries, and player-authorship checks.
-- Persistent phone calls and call transcripts, including private transcript context.
+- Character-specific long-term memories across stories, plus source-linked story fact archives with per-character `known_by` boundaries.
+- One stable `world_id` shared by both authorized Telegram accounts. Story transcripts and summaries remain story-local.
+- Shared world state, off-screen events, character moods, locations, goals, relationship deltas and incoming calls.
+- Archived confirmed facts are promoted to the shared world ledger when a story is finished, preserving participants and knowledge boundaries.
+- World simulation event writes use deterministic keys; relationship deltas carry retry markers to avoid being applied twice after a retry.
+- Private character-to-character messages are stored in a separate ledger. Only the sender and recipient receive message content in their character context. Private message text is kept out of the shared event ledger and shared summaries, with an exact-text leak guard.
+- Owner-only `/character_controls` panel for personal goals, initiative (1–10), behavior rules and speech style. These values are included in story, phone and background-simulation prompts.
+- Existing per-character relationship metrics and manual relationship settings remain available; the character panel does not yet consolidate every metric editor.
+- Individual/group scenes, player-authorship checks, persistent phone calls and private call transcripts.
+- Owner-only `/fullbody` command for generating and saving full-body portraits.
+- Persistent shared Sofia draft storage in Supabase; the draft remains disconnected from live generation until explicitly promoted.
 
 ## Remaining work
 
-### 1. One continuous world across stories and both owner accounts
+### 1. Canon and knowledge resolution
 
-**Foundation completed in PR #219; archived-fact reconciliation is in PR #221.**
-
-- Introduces a stable UUID `world_id` shared by both authorized Telegram accounts; Telegram `chat_id` remains an access/transport key, not the universe identity.
-- Adds `bot_worlds`, `bot_world_accounts`, `bot_world_states`, and `bot_world_events`.
-- Backfills existing story-local world states by latest per-character timestamp and copies legacy events without deleting the original story-local records.
-- Loads the shared world state and recent knowledge-scoped events in later stories.
-- Keeps each story transcript and summary story-local.
-- Promotes archived confirmed facts into the global ledger as `story_fact` events when a story is finished, preserving `participant_ids` and exact `known_by` boundaries (PR #221).
-- Private call transcripts remain private; only the occurrence of a call is added to the shared ledger.
-
-Remaining after the foundation:
 - Add deterministic conflict resolution for competing canon and explicit user-authored overrides.
-- Preserve the distinction between completed events, plans, desires, proposals, and fantasies.
+- Preserve the distinction between completed events, plans, desires, proposals and fantasies.
+- Add an explicit disclosure record when a character voluntarily shares a private message with another character. Until then, only the sender and recipient have message content in their context.
+- Add delivery/read state for private messages if the interaction model needs it; the current v1 ledger records sent messages and participant visibility, not read receipts.
 
 Acceptance criteria:
-- Both authorized Telegram accounts resolve to the same stable world UUID.
+- Both authorized accounts resolve to the same stable world UUID.
 - Off-screen events and per-character state persist across separate stories.
 - A character receives only events they experienced or were explicitly told about.
-- Existing story transcripts, summaries, facts, and private call records remain intact.
+- Existing story transcripts, summaries, facts and private call records remain intact.
+- A third character cannot access private message content without a recorded disclosure path.
 
-### 2. Private character-to-character messages
+### 2. Autonomous initiative and event scheduler
 
-Design:
-- Add a private-message ledger with sender, recipient, timestamp, content, optional source story, delivery/read state, and explicit disclosure events.
-- Only sender and recipient receive message content in their private context.
-- Other characters may know only that a message was sent if that fact was made public; they must not know its contents unless a participant explicitly shares them.
-- Deliver messages as story events only when they have an in-world reason to surface. Avoid unsolicited notification spam.
-- Reuse the existing phone privacy model where appropriate, but do not conflate asynchronous messages with live calls.
+The world simulator currently runs after an elapsed-time threshold and can generate off-screen events, private messages and an incoming call. Character goals and initiative are now configurable, and writes are idempotent.
 
-Acceptance criteria:
-- A third character cannot quote, react to, or infer the contents of a private message without a recorded disclosure.
-- A private exchange can influence only the sender's and recipient's knowledge and relationship state.
-- Message delivery is idempotent and protected by the existing per-chat/world locking strategy.
-
-### 3. Autonomous initiative and event scheduler
-
-The current world simulator runs on a two-hour elapsed-time threshold and can generate a limited number of off-screen events and an incoming call.
-
-Design:
-- Keep the default initiative baseline at 8/10, but make actual behavior character-specific and context-sensitive.
-- Add per-character cooldowns and event budgets for calls, invitations, private messages, and major relationship changes.
+Remaining:
+- Add per-character cooldowns and event budgets for calls, invitations, private messages and major relationship changes.
 - Require a concrete motivation and a valid recipient before generating contact.
-- Use deterministic guards to prevent duplicate events, repeated invitations, impossible travel, and contradictory locations.
-- Allow characters to initiate plans and conversations; do not let the scheduler continue an interactive scene on behalf of Max.
+- Add deterministic guards for repeated invitations, impossible travel, contradictory locations and repetitive contact patterns.
+- Make cooldowns specific to the acting character while retaining a global contact budget.
+- Allow characters to initiate plans and conversations; never let the scheduler continue an interactive scene on behalf of Max.
 
 Acceptance criteria:
 - No repeated autonomous contact loops.
 - Characters can act independently without every event revolving around Max.
+- Manual goals, initiative and behavior rules are respected.
 - No character receives knowledge of a private event without an explicit knowledge path.
 
-### 4. Character control panel in Telegram
+### 3. Character management
 
-Design:
-- Add a character-management menu for personality, initiative, speech style, goals, relationship rules, and manual metric overrides.
+The Telegram `/character_controls` panel currently edits goals, initiative, behavior rules and speech style.
+
+Remaining:
+- Consolidate personality, relationship rules and manual relationship-metric overrides into the same management flow.
 - Show which values are user-defined and which are model-generated.
-- Manual settings always override automatic updates; changing one metric must not silently rewrite relationship status, exclusivity, consent, or another metric.
-- Keep the interface limited to the two authorized Telegram accounts.
+- Add safe inspect/reset controls for automatic values.
+- Ensure changing one metric never silently rewrites relationship status, exclusivity, consent or another metric.
+- Keep every management action restricted to the two authorized owner accounts.
 
 Acceptance criteria:
-- Every edit is confirmed and persisted before it is treated as canon.
+- Every edit is validated and persisted before it is treated as canon.
 - The user can inspect and reset an automatic value without losing unrelated manual rules.
 - No new public bot access is introduced.
 
-## Implementation order
+### 4. Operations and memory recovery
 
-1. Ship and validate the Sofia default-persona / initiative change in PR #146.
-2. Complete archived-fact reconciliation into the global ledger in PR #221.
-3. Add private character messages with strict knowledge boundaries.
-4. Improve scheduler cooldowns, idempotency, and event motivation.
-5. Add the Telegram character-control panel.
+- Run the owner-triggered `/memory_backfill` for inactive legacy stories with incomplete summaries. The latest database audit found 19 inactive stories with summary backlog (99 messages total); active stories are excluded.
+- Validate full-body avatar generation against the existing character set and confirm each generated image visually before treating it as final.
+- Keep the Supabase public-schema bootstrap snapshot current as new tables and constraints are added.
+- Verify Railway deployment health and Telegram polling takeover after the health-check change.
 
 ## Non-negotiable invariants
 
 - Max is the human user, never an AI-controlled character.
-- Never invent Max's words, actions, thoughts, feelings, decisions, consent, refusal, or physical reactions.
-- Character desire, attraction, relationship metrics, and prior intimacy do not equal consent to a new action.
+- Never invent Max's words, actions, thoughts, feelings, decisions, consent, refusal or physical reactions.
+- Character desire, attraction, relationship metrics and prior intimacy do not equal consent to a new action.
 - Sofia's canonical personality must not be copied to other characters.
 - A character may know only what they personally experienced or were explicitly told.
-- Do not apply a migration or deploy a production change as part of drafting this plan.
+- Private message content is not shared through the public world ledger.
