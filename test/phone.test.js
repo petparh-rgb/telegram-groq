@@ -14,6 +14,7 @@ function makeHarness({
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
   getSofiaMode = async () => "mistress_slave",
+  getSofiaDraftContext = async () => "",
   sharedTables = null,
   chatId = 123,
   normalizeChatId = (value) => String(value),
@@ -114,6 +115,7 @@ function makeHarness({
     getStory,
     getRelationshipSettingsContext,
     getSofiaMode,
+    getSofiaDraftContext,
     withChatLock,
     resolveChatScope: normalizeChatId,
   });
@@ -1020,4 +1022,24 @@ test("an active phone call receives the refreshed story roster after a new parti
 
   const prompt = requests.map((request) => request.messages.map((message) => message.content).join("\n")).join("\n");
   assert.match(prompt, /Анна вошла в кафе/, "the call character must see the latest story journal");
+});
+
+test("active Sofia draft instructions are included in phone generation but not other characters", async () => {
+  const instructions = "АКТИВНЫЕ ИНСТРУКЦИИ СОФИИ: говорит живо, прямо и с юмором.";
+  const sofiaHarness = makeHarness({
+    characters: [{ id: "sofia", name: "София", age: 27 }],
+    getSofiaDraftContext: async () => instructions,
+  });
+  await sofiaHarness.phone.startCall(sofiaHarness.ctx, "sofia");
+  const prompt = sofiaHarness.requests[0].messages.find((message) => message.role === "system").content;
+  assert.match(prompt, /АКТИВНЫЕ ИНСТРУКЦИИ СОФИИ/);
+  assert.match(prompt, /говорит живо, прямо и с юмором/);
+
+  const otherHarness = makeHarness({
+    characters: [{ id: "char-1", name: "Алина", age: 24 }],
+    getSofiaDraftContext: async () => instructions,
+  });
+  await otherHarness.phone.startCall(otherHarness.ctx, "char-1");
+  const otherPrompt = otherHarness.requests[0].messages.find((message) => message.role === "system").content;
+  assert.doesNotMatch(otherPrompt, /АКТИВНЫЕ ИНСТРУКЦИИ СОФИИ/);
 });
