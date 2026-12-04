@@ -25,7 +25,7 @@ import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
-import { normalizeSharedWorldDbRequest } from "./world-scope.js";
+import { normalizeSharedWorldDbRequest, getSharedChatCallFilter } from "./world-scope.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -967,7 +967,7 @@ const phone = createPhoneSystem({
     // Phone conversations are part of this character's continuous personal memory,
     // even when the call happened outside the currently active story.
     const calls = await db("calls", {
-      chat_id: `eq.${String(chatId)}`,
+      ...getSharedChatCallFilter(chatId, [...ALLOWED_USERS].map(String)),
       status: "eq.completed",
       select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
       order: "started_at.desc",
@@ -1828,7 +1828,7 @@ ${story.adult_mode ? `
 async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   const callFilters = {
     ...(chatId !== null && chatId !== undefined
-      ? { chat_id: `eq.${String(chatId)}` }
+      ? getSharedChatCallFilter(chatId, [...ALLOWED_USERS].map(String))
       : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
     select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
