@@ -50,6 +50,18 @@ test("other characters do not inherit Sofia's default girlfriend role", () => {
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
 
+test("non-Sofia character context contains no private relationship rules or partner roster", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open", custom_rules: "Частное правило Макса и Софии" }, "Алина");
+  assert.match(context, /ГРАНИЦА ЧАСТНОГО ЗНАНИЯ/);
+  assert.doesNotMatch(context, /Частное правило Макса и Софии|София — девушка Макса|сексвайф|куколд|Артём, Влад, Дмитрий и Илья/iu);
+});
+
+test("Sofia alone receives her relationship agreement and custom rules", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open", custom_rules: "Частное правило Макса и Софии" }, "София");
+  assert.match(context, /Частное правило Макса и Софии/);
+  assert.match(context, /Только с Максом ты — властная госпожа/);
+});
+
 
 test("open relationship context preserves Sofia's autonomy without inventing Max's consent or feelings", () => {
   const context = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
