@@ -5751,8 +5751,6 @@ bot.on("message:text", async (ctx) => {
   );
   return;
 }
-  if (text.startsWith("/")) return;
-
   const wizard = wizards.get(chatId);
   if (wizard?.type === "sofia_draft_field") {
     if (text.length > 3500) {
@@ -5778,6 +5776,8 @@ bot.on("message:text", async (ctx) => {
     await ctx.reply("Получена часть " + wizard.chunks.length + ". Когда отправишь все части, выполни /sofia_draft_import_done.");
     return;
   }
+
+  if (text.startsWith("/")) return;
   if (wizard?.type === "relationship_rules") {
     if (text.length > 3000) {
       await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
