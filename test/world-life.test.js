@@ -149,6 +149,9 @@ test("shared world simulation roster excludes secrets, backstory, and private re
     profession: "Врач",
     personality: "Самостоятельная и решительная",
     gender: "женский",
+    goals: "",
+    initiative: 8,
+    behavior_rules: "",
   });
   assert.equal("secrets" in context, false);
   assert.equal("backstory" in context, false);
@@ -326,4 +329,29 @@ test("world simulation run keys are stable across retries and change after a com
   assert.equal(first, retry);
   assert.notEqual(first, next);
   assert.throws(() => buildWorldSimulationRunKey("", "story-1", "2026-12-04T10:00:00.000Z"));
+});
+
+
+test("world simulation context preserves owner-defined goals, initiative and behavior rules", async () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "anna",
+    name: "Анна",
+    age: 30,
+    goals: "Открыть собственную клинику.",
+    initiative: 10,
+    behavior_rules: "Не принимает решения за других.",
+  });
+  assert.equal(context.goals, "Открыть собственную клинику.");
+  assert.equal(context.initiative, 10);
+  assert.equal(context.behavior_rules, "Не принимает решения за других.");
+});
+
+test("world simulation clamps invalid character initiative to the default", () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "anna",
+    name: "Анна",
+    age: 30,
+    initiative: 99,
+  });
+  assert.equal(context.initiative, 10);
 });
