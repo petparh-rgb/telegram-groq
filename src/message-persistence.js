@@ -83,6 +83,14 @@ export function createMessagePersistence(db) {
     });
   }
 
+  async function setTurnResponders(messageId, characterIds) {
+    if (!messageId) return false;
+    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+      turn_responder_ids: [...new Set((characterIds || []).map((id) => String(id)).filter(Boolean))],
+    });
+    return true;
+  }
+
   async function markDelivered(messageId) {
     if (!messageId) return false;
     await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
@@ -99,5 +107,5 @@ export function createMessagePersistence(db) {
     return true;
   }
 
-  return { saveMessage, getTurnReplies, markDelivered, markProcessed };
+  return { saveMessage, getTurnReplies, setTurnResponders, markDelivered, markProcessed };
 }
