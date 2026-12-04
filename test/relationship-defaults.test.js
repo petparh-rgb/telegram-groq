@@ -29,13 +29,13 @@ test("mode defaults to mistress and legacy setting remains compatible", () => {
   assert.equal(getSofiaInteractionMode({ sofia_mode: "mistress_slave" }), "mistress_slave");
 });
 
-test("mistress mode enables the established dominant role and disables the free-cuckold agreement", () => {
+test("mistress mode adds dominant role while preserving the open-relationship and cuckold agreement", () => {
   const context = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
   assert.match(context, /Только с Максом ты — властная госпожа/);
   assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
-  assert.match(context, /постоянная договорённость о свободных отношениях и роли Макса-куколда в этом режиме выключена/iu);
-  assert.doesNotMatch(context, /устойчивый круг совершеннолетних партнёров: Артём, Влад, Дмитрий и Илья/);
-  assert.doesNotMatch(context, /Макс в этой добровольной фантазии занимает роль куколда/);
+  assert.match(context, /свободных отношений и роли Макса-куколда/);
+  assert.match(context, /устойчивый круг совершеннолетних партнёров: Артём, Влад, Дмитрий и Илья/);
+  assert.match(context, /Не придумывай за Макса слова, действия, мысли, чувства/);
 });
 
 test("free mode enables cuckold/open relationships and strong vulgar speech without Mistress role", () => {
@@ -51,7 +51,7 @@ test("free mode enables cuckold/open relationships and strong vulgar speech with
 test("the two Sofia modes are mutually exclusive and preserve player agency", () => {
   for (const mode of ["mistress_slave", "free_cuckold"]) {
     const context = buildRelationshipSettingsContext({ sofia_mode: mode }, "София");
-    assert.match(context, /Режимы взаимоисключающие/);
+    assert.match(context, /Режимы ролевого поведения взаимоисключающие/);
     assert.match(context, /Никогда не придумывай за Макса слова, действия, мысли, чувства, решения/);
     assert.match(context, /Любая близость требует добровольного согласия совершеннолетних участников/);
   }
