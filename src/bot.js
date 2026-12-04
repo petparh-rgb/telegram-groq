@@ -5168,7 +5168,6 @@ async function openFreeChat(ctx) {
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
     wizards.delete(ctx.chat.id);
-    await clearPendingPortraitUpload(String(ctx.chat.id));
 
     const sofiaRows = await db("characters", {
       name: "eq.София",
