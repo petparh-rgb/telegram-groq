@@ -1523,7 +1523,7 @@ async function saveStoryGenerationMode(storyId, chatId, mode) {
     "POST",
     {
       story_id: String(storyId),
-      chat_id: String(chatId),
+      chat_id: getWorldChatId(chatId),
       mode: normalizedMode,
       updated_at: new Date().toISOString(),
     },
@@ -1593,10 +1593,14 @@ async function getStoryCharacters(storyId) {
 }
 
 async function getStoredActiveStoryState(chatId) {
+  const params = SHARED_PLAYER_CHAT_IDS.has(String(chatId))
+    ? { chat_id: `in.(${[...SHARED_PLAYER_CHAT_IDS].join(",")})` }
+    : { chat_id: `eq.${String(chatId)}` };
   const rows = await db("bot_chat_state", {
-    chat_id: `eq.${String(chatId)}`,
-    select: "active_story_id",
-    limit: "1",
+    ...params,
+    select: "chat_id,active_story_id,updated_at",
+    order: "updated_at.desc",
+    limit: SHARED_PLAYER_CHAT_IDS.has(String(chatId)) ? "2" : "1",
   });
   return rows[0] || null;
 }
@@ -1608,21 +1612,21 @@ async function getStoredActiveStoryId(chatId) {
 
 async function setStoredActiveStory(chatId, storyId) {
   await db("rpc/set_bot_active_story", {}, "POST", {
-    p_chat_id: String(chatId),
+    p_chat_id: getWorldChatId(chatId),
     p_story_id: String(storyId),
   });
 }
 
 async function clearStoredActiveStory(chatId) {
   await db("rpc/clear_bot_active_story", {}, "POST", {
-    p_chat_id: String(chatId),
+    p_chat_id: getWorldChatId(chatId),
   });
 }
 
 async function loadStoryForChat(chatId, storyId) {
   const stories = await db("stories", {
     id: `eq.${String(storyId)}`,
-    chat_id: `eq.${String(chatId)}`,
+    ...getSharedWorldChatFilter(chatId),
     select: "*",
     limit: "1",
   });
@@ -1653,7 +1657,7 @@ async function getLatestStory(chatId) {
     if (!story) {
       const stories = await db("stories", {
         select: "*",
-        chat_id: `eq.${String(chatId)}`,
+        ...getSharedWorldChatFilter(chatId),
         order: "created_at.desc",
         limit: "1",
       });
@@ -4357,7 +4361,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   adult_mode: adultMode,
   profanity_level: adultMode ? (profanityLevel || "moderate") : null,
   adult_scene_style: adultMode ? (wizard.data.adultSceneStyle || "auto") : null,
-  chat_id: String(ctx.chat.id),
+  chat_id: getWorldChatId(ctx.chat.id),
 });
 
   await db(
