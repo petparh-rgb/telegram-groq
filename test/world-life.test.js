@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -316,4 +316,14 @@ test("reconcileStoryFacts upserts archived facts into the shared world ledger id
   assert.equal(event.event_type, "story_fact");
   assert.deepEqual(event.known_by, ["anna", "sofia"]);
   assert.ok(calls.some((call) => call.prefer === "resolution=merge-duplicates,return=representation"));
+});
+
+
+test("world simulation run keys are stable across retries and change after a committed checkpoint", () => {
+  const first = buildWorldSimulationRunKey("world-1", "story-1", "2026-12-04T10:00:00.000Z");
+  const retry = buildWorldSimulationRunKey("world-1", "story-1", "2026-12-04T10:00:00.000Z");
+  const next = buildWorldSimulationRunKey("world-1", "story-1", "2026-12-04T12:00:00.000Z");
+  assert.equal(first, retry);
+  assert.notEqual(first, next);
+  assert.throws(() => buildWorldSimulationRunKey("", "story-1", "2026-12-04T10:00:00.000Z"));
 });
