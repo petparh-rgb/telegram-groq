@@ -5178,7 +5178,7 @@ async function openFreeChat(ctx) {
       return;
     }
     const existing = await db("stories", {
-      or: "(chat_id.eq.965384840,chat_id.eq.8881644748,chat_id.is.null)",
+      or: "(chat_id.eq.965384840,chat_id.eq.8881644748)",
       scene: "like.*FREECHAT_MODE_V1*",
       select: "id,title,chat_id",
       order: "created_at.desc",
