@@ -197,7 +197,7 @@ test("provider compaction preserves a middle slice of oversized system memory co
   const { limitProviderMessages } = await import("../src/story-context.js");
   const oversizedSystem = "HEAD-CRITICAL " + "h".repeat(3900)
     + "m".repeat(1900) + "MIDDLE-ARCHIVED-MEMORY " + "m".repeat(1900)
-    + "TAIL-CRITICAL " + "t".repeat(3900);
+    + "t".repeat(3900) + " TAIL-CRITICAL";
   const limited = limitProviderMessages([
     { role: "system", content: oversizedSystem },
     { role: "user", content: "LATEST-USER-INSTRUCTION" },
