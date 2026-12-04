@@ -17,7 +17,8 @@ test("Sofia's default relationship context does not assume either optional mode"
   const context = getDefaultRelationshipContext("София");
   assert.match(context, /девушка Макса/);
   assert.match(context, /формат отношений задаётся отдельными глобальными настройками/);
-  assert.doesNotMatch(context, /куколд|свободные отношения|госпожа/iu);
+  assert.match(context, /Не предполагай свободные отношения, роль куколда/);
+  assert.doesNotMatch(context, /Ты живёшь в постоянной динамике/iu);
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
 
@@ -32,7 +33,7 @@ test("mistress mode enables the established dominant role and disables the free-
   const context = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
   assert.match(context, /Только с Максом ты — властная госпожа/);
   assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
-  assert.match(context, /постоянная договорённость о свободных отношениях и роли Макса-куколда в этом режиме выключена/);
+  assert.match(context, /постоянная договорённость о свободных отношениях и роли Макса-куколда в этом режиме выключена/iu);
   assert.doesNotMatch(context, /устойчивый круг совершеннолетних партнёров: Артём, Влад, Дмитрий и Илья/);
   assert.doesNotMatch(context, /Макс в этой добровольной фантазии занимает роль куколда/);
 });
@@ -74,7 +75,7 @@ test("custom relationship rules are retained and bounded to 3000 characters", ()
 test("world simulator receives the partner roster only in free-cuckold mode", () => {
   const mistress = buildWorldSimulationRelationshipContext({ sofia_mode: "mistress_slave" });
   assert.match(mistress, /АКТИВЕН РЕЖИМ «ГОСПОЖА \/ РАБ»/);
-  assert.match(mistress, /куколд-фантазии выключена/);
+  assert.match(mistress, /роли Макса-куколда выключена/);
   assert.doesNotMatch(mistress, /Артём, Влад, Дмитрий и Илья/);
 
   const free = buildWorldSimulationRelationshipContext({ sofia_mode: "free_cuckold" });
