@@ -58,3 +58,123 @@ export async function createSignedAdultPortraitUrl(value, {
   if (signedUrl.startsWith("/")) return baseUrl + "/storage/v1" + signedUrl;
   return baseUrl + "/storage/v1/" + signedUrl.replace(/^\/+/, "");
 }
+
+function legacyPublicObjectPath(value, supabaseUrl) {
+  let asset;
+  let base;
+  try {
+    asset = new URL(String(value || ""));
+    base = new URL(String(supabaseUrl || ""));
+  } catch {
+    return null;
+  }
+  if (asset.origin !== base.origin) return null;
+  const prefix = "/storage/v1/object/public/character-portraits/";
+  if (!asset.pathname.startsWith(prefix)) return null;
+  try {
+    const path = decodeURIComponent(asset.pathname.slice(prefix.length));
+    if (!path || path.split("/").some((part) => !part || part === "." || part === "..")) return null;
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+async function storageRequest(fetchImpl, url, apiKey, options = {}) {
+  const response = await fetchImpl(url, {
+    ...options,
+    signal: AbortSignal.timeout(12_000),
+    headers: {
+      apikey: apiKey,
+      Authorization: `Bearer ${apiKey}`,
+      ...(options.headers || {}),
+    },
+  });
+  return response;
+}
+
+export async function migrateLegacyAdultPortraits(characters, {
+  supabaseUrl,
+  apiKey,
+  updateCharacter,
+  fetchImpl = fetch,
+} = {}) {
+  if (!Array.isArray(characters)) throw new TypeError("characters must be an array");
+  if (typeof updateCharacter !== "function") throw new TypeError("updateCharacter callback is required");
+  const baseUrl = String(supabaseUrl || "").replace(/\\/+$/, "");
+  const secret = String(apiKey || "");
+  if (!baseUrl || !secret) throw new Error("Supabase storage migration configuration is missing");
+
+  const results = [];
+  for (const character of characters) {
+    const value = String(character?.portrait_18_url || "").trim();
+    if (!value || value.startsWith(PRIVATE_PREFIX)) continue;
+    const sourcePath = legacyPublicObjectPath(value, baseUrl);
+    if (!sourcePath) {
+      results.push({ characterId: String(character?.id || ""), name: String(character?.name || ""), status: "unsupported_legacy_url" });
+      continue;
+    }
+
+    try {
+      const destinationPath = sourcePath;
+      const encodedPath = encodeObjectPath(destinationPath);
+      const destinationInfo = await storageRequest(
+        fetchImpl,
+        `${baseUrl}/storage/v1/object/info/${PRIVATE_BUCKET}/${encodedPath}`,
+        secret,
+        { method: "HEAD" }
+      );
+      if (!destinationInfo.ok && destinationInfo.status !== 404) {
+        const detail = await destinationInfo.text();
+        throw new Error(`Private destination check failed (${destinationInfo.status}): ${detail.slice(0, 120)}`);
+      }
+
+      if (destinationInfo.status === 404) {
+        const copied = await storageRequest(fetchImpl, `${baseUrl}/storage/v1/object/copy`, secret, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bucketId: "character-portraits",
+            sourceKey: sourcePath,
+            destinationBucket: PRIVATE_BUCKET,
+            destinationKey: destinationPath,
+            copyMetadata: true,
+          }),
+        });
+        if (!copied.ok) {
+          const detail = await copied.text();
+          throw new Error(`Portrait copy failed (${copied.status}): ${detail.slice(0, 120)}`);
+        }
+      }
+
+      const privateReference = getAdultPortraitStorageReference(destinationPath);
+      await updateCharacter(character.id, privateReference);
+
+      const removed = await storageRequest(
+        fetchImpl,
+        `${baseUrl}/storage/v1/object/character-portraits/${encodeObjectPath(sourcePath)}`,
+        secret,
+        { method: "DELETE" }
+      );
+      if (!removed.ok && removed.status !== 404) {
+        const detail = await removed.text();
+        results.push({
+          characterId: String(character.id),
+          name: String(character.name || ""),
+          status: "migrated_but_public_source_remains",
+          detail: detail.slice(0, 120),
+        });
+        continue;
+      }
+      results.push({ characterId: String(character.id), name: String(character.name || ""), status: "migrated" });
+    } catch (error) {
+      results.push({
+        characterId: String(character?.id || ""),
+        name: String(character?.name || ""),
+        status: "failed",
+        detail: String(error?.message || "Unknown migration error").slice(0, 180),
+      });
+    }
+  }
+  return results;
+}
