@@ -10,20 +10,33 @@ const cast = [
   { id: "vlad-5", name: "Влад" },
 ];
 
-test("all active story characters participate regardless of planner subset", () => {
+test("individual mode selects the characters explicitly named by the planner", () => {
   assert.deepEqual(
-    selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "София, что думаешь?").map((c) => c.id),
-    cast.map((c) => c.id),
+    selectStoryResponders("ОТВЕЧАЮТ СЕЙЧАС: anna-2, dmitry-4", cast, "София, что думаешь?").map((c) => c.id),
+    ["anna-2", "dmitry-4"],
   );
 });
 
-test("ALL marker is not capped to three speakers", () => {
-  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast, "Все, ответьте!").length, cast.length);
+test("individual mode caps planner selection at three characters", () => {
+  assert.deepEqual(
+    selectStoryResponders("ОТВЕЧАЮТ СЕЙЧАС: sofia-1, anna-2, dmitry-4, vlad-5", cast).map((c) => c.id),
+    ["sofia-1", "anna-2", "dmitry-4"],
+  );
 });
 
-test("NONE or malformed planner output cannot exclude active participants", () => {
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
-  assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
+test("malformed planner output favors explicitly addressed characters and caps the fallback", () => {
+  assert.deepEqual(
+    selectStoryResponders("random plan", cast, "София, Анна и Дмитрий, подойдите.").map((c) => c.id),
+    ["sofia-1", "anna-2", "dmitry-4"],
+  );
+  assert.deepEqual(
+    selectStoryResponders("ОТВЕЧАЮТ СЕЙЧАС: NONE", cast, "Продолжаем").map((c) => c.id),
+    ["sofia-1", "anna-2", "max-3"],
+  );
+});
+
+test("empty plan remains the explicit all-cast behavior for unified group mode", () => {
+  assert.deepEqual(selectStoryResponders("", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
 });
 
 test("empty cast returns no responders", () => {
