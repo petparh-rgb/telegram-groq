@@ -1,5 +1,20 @@
 export const FACT_ARCHIVE_BATCH_SIZE = 20;
 
+export function selectFactArchiveBatch(pendingMessages, batchSize = FACT_ARCHIVE_BATCH_SIZE, flushAll = false) {
+  if (!Array.isArray(pendingMessages) || !Number.isInteger(batchSize) || batchSize < 1) return [];
+  if (!pendingMessages.length || (!flushAll && pendingMessages.length < batchSize)) return [];
+  return pendingMessages.slice(0, batchSize);
+}
+
+export function buildFactArchiveCursorFilter(cursor) {
+  const createdAt = String(cursor?.last_processed_created_at || "");
+  const messageId = String(cursor?.last_processed_message_id || "");
+  if (!createdAt || !messageId) return {};
+  return {
+    or: `(created_at.gt.${createdAt},and(created_at.eq.${createdAt},id.gt.${messageId}))`,
+  };
+}
+
 function cleanJsonText(value) {
   return String(value || "")
     .trim()
@@ -61,10 +76,13 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
         }
       }
     }
+    // Knowledge must be grounded in participation or direct authorship.
+    // The model cannot grant unrelated cast members access to a private fact
+    // merely by listing their IDs in known_by.
     const knownBy = new Set(
       (Array.isArray(raw.known_by) ? raw.known_by : [])
         .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
+        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
     );
     for (const id of authorIds) knownBy.add(id);
     if (!knownBy.size) continue;

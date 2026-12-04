@@ -5,6 +5,8 @@ import {
   normalizeArchivedFacts,
   parseFactArchiveResponse,
   rankRelevantArchivedFacts,
+  selectFactArchiveBatch,
+  buildFactArchiveCursorFilter,
 } from "../src/fact-archive.js";
 
 const messages = [
@@ -14,6 +16,17 @@ const messages = [
 
 test("fact archive uses small batches instead of one extraction per reply", () => {
   assert.equal(FACT_ARCHIVE_BATCH_SIZE, 20);
+});
+
+test("fact archive waits for a full batch during normal turns but flushes the final tail", () => {
+  const pending = Array.from({ length: 7 }, (_, index) => ({ id: String(index + 1) }));
+  assert.deepEqual(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, false), []);
+  assert.deepEqual(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, true), pending);
+});
+
+test("fact archive flush remains bounded to one batch per extraction", () => {
+  const pending = Array.from({ length: 45 }, (_, index) => ({ id: String(index + 1) }));
+  assert.equal(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, true).length, 20);
 });
 
 test("parses a JSON fact extraction response, including fenced JSON", () => {
@@ -39,11 +52,11 @@ test("the author of a source message is included in their own knowledge boundary
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
-test("allows a character to know a fact they were told without being an event participant", () => {
+test("does not grant knowledge to a nonparticipant based only on the model's known_by claim", () => {
   const facts = normalizeArchivedFacts([
     { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia"], known_by: ["sofia", "anna"] },
   ], messages, ["sofia", "anna"]);
-  assert.deepEqual(facts[0].known_by, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
 test("does not grant knowledge to characters outside the story roster", () => {
@@ -101,4 +114,18 @@ test("cross-story recall still excludes private facts Sofia does not know", () =
   ];
   const selected = rankRelevantArchivedFacts(facts, "sofia", "Что происходило с Дмитрием?", 10);
   assert.equal(selected.length, 0);
+});
+
+
+test("fact archive cursor advances past messages sharing the same timestamp", () => {
+  assert.deepEqual(
+    buildFactArchiveCursorFilter({
+      last_processed_created_at: "2026-12-04T02:00:00.000Z",
+      last_processed_message_id: "00000000-0000-0000-0000-000000000020",
+    }),
+    {
+      or: "(created_at.gt.2026-12-04T02:00:00.000Z,and(created_at.eq.2026-12-04T02:00:00.000Z,id.gt.00000000-0000-0000-0000-000000000020))",
+    }
+  );
+  assert.deepEqual(buildFactArchiveCursorFilter(null), {});
 });
