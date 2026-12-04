@@ -2,6 +2,7 @@
 import { InlineKeyboard } from "grammy";
 import { createPhoneHoldManager, isPhoneCallExpired } from "./phone-hold.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { getSofiaPortraitForMode } from "./image-generator.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
@@ -411,9 +412,7 @@ export function createPhoneSystem({
       }
     }
     const portrait = isSofia
-      ? (sofiaMode === "free_cuckold"
-          ? (call.character?.portrait_url || call.character?.portrait_18_url || "")
-          : (call.character?.portrait_18_url || call.character?.portrait_url || ""))
+      ? getSofiaPortraitForMode(call.character, sofiaMode)
       : (call.character?.portrait_18_url || call.character?.portrait_url || "");
     let sent;
 
