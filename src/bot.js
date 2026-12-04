@@ -17,7 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
-import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, parsePhoneStoryExtraction } from "./phone-to-story.js";
+import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -4361,9 +4361,24 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   const additionalCharacters = additionalCharacter ? [additionalCharacter] : [];
+  const transferContext = buildPhoneStoryTransferContext({
+    transcript,
+    continuitySummary: call.continuitySummary || "",
+    continuityPendingMessages: call.continuityPendingMessages,
+  });
+  if (!transferContext.ok) {
+    const reason = transferContext.reason === "continuity_summary_pending"
+      ? "Сводка звонка ещё не успела обработать последние реплики. Продолжи разговор ещё одним коротким сообщением и повтори перенос."
+      : transferContext.reason === "continuity_summary_missing"
+        ? "Для длинного звонка не сохранилась сводка ранних реплик. Чтобы не потерять договорённости, перенос пока остановлен."
+        : "Не удалось подтвердить полноту последних реплик звонка. Перенос остановлен, чтобы не потерять контекст.";
+    await ctx.reply(reason + " Сам звонок остаётся активным.");
+    return false;
+  }
+
   const extractionMessages = buildPhoneStoryExtractionMessages({
-    transcript: transcript.slice(-6),
-    continuitySummary: "",
+    transcript: transferContext.transcript,
+    continuitySummary: transferContext.continuitySummary,
     characterName: call.character.name || "Персонаж",
     additionalCharacterNames: additionalCharacters.map((character) => character.name),
   });
