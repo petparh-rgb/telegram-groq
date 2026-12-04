@@ -16,7 +16,7 @@ export function isPhoneCallExpired(call, status, now = Date.now()) {
 export function isPhoneCallHandedOffToStory(call) {
   if (call?.storyHandoffStoryId || call?.story_handoff_story_id) return true;
   const context = String(call?.callContext || call?.context || "");
-  return /(?:^|\\n)\\[phone_story_handoff:[^\\]]+\\]\\s*$/u.test(context);
+  return /\[phone_story_handoff:[^\]]+\]\s*$/u.test(context);
 }
 
 export function createPhoneHoldManager({ db } = {}) {
