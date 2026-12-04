@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createArchivedFactContextLoader } from "../src/archived-fact-context.js";
+
+const facts = [
+  {
+    id: "f1",
+    fact: "София обещала приехать в субботу.",
+    source_message_ids: ["m1", "m2"],
+    known_by: ["sofia"],
+    importance: 5,
+    occurred_at: "2026-12-01T10:00:00Z",
+  },
+  {
+    id: "f2",
+    fact: "Анна тайно встретилась с Дмитрием.",
+    source_message_ids: ["m3"],
+    known_by: ["anna"],
+    importance: 5,
+    occurred_at: "2026-12-02T10:00:00Z",
+  },
+];
+
+test("archived context returns only facts known by the requested character", async () => {
+  const calls = [];
+  const load = createArchivedFactContextLoader({
+    db: async (table, params) => {
+      calls.push({ table, params });
+      if (table === "story_fact_archive") return facts;
+      if (table === "messages") return [
+        { id: "m1", role: "user", content: "Ты приедешь в субботу?", created_at: "2026-12-01T10:00:00Z" },
+        { id: "m2", role: "assistant", character_id: "sofia", content: "Да, обещаю.", created_at: "2026-12-01T10:00:01Z" },
+      ];
+      return [];
+    },
+    formatStoryTranscript: (messages, roster, player) => messages.map((m) =>
+      m.role === "user" ? `${player}: ${m.content}` : `${roster.find((c) => c.id === m.character_id)?.name}: ${m.content}`
+    ).join("\n"),
+    rankRelevantArchivedFacts: (rows, characterId, query, limit) => rows
+      .filter((row) => row.known_by.includes(characterId))
+      .filter((row) => !query || row.fact.includes("субботу"))
+      .slice(0, limit),
+  });
+
+  const result = await load("story-1", "sofia", "субботу", {
+    characters: [{ id: "sofia", name: "София" }],
+    characterName: "София",
+    limit: 8,
+    sourceLimit: 12,
+  });
+
+  assert.match(result.context, /София обещала приехать/);
+  assert.doesNotMatch(result.context, /Анна тайно/);
+  assert.match(result.directEvidence, /Макс: Ты приедешь/);
+  assert.match(result.directEvidence, /София: Да, обещаю/);
+  assert.equal(calls[0].table, "story_fact_archive");
+  assert.equal(calls[0].params.story_id, "eq.story-1");
+  assert.equal(calls[1].table, "messages");
+  assert.equal(calls[1].params.story_id, "eq.story-1");
+});
+
+test("cross-story archive lookup is scoped to the authorized chat and character knowledge", async () => {
+  let archiveParams;
+  const load = createArchivedFactContextLoader({
+    db: async (table, params) => {
+      if (table === "story_fact_archive") {
+        archiveParams = params;
+        return [facts[0]];
+      }
+      if (table === "messages") return [
+        { id: "m2", role: "assistant", character_id: "sofia", content: "Да, обещаю." },
+      ];
+      return [];
+    },
+    formatStoryTranscript: (messages) => messages.map((m) => m.content).join("\n"),
+    rankRelevantArchivedFacts: (rows, characterId, _query, limit) => rows
+      .filter((row) => row.known_by.includes(characterId))
+      .slice(0, limit),
+  });
+
+  const result = await load(null, "sofia", "", {
+    chatId: "965384840",
+    characterName: "София",
+  });
+  assert.equal(archiveParams.chat_id, "eq.965384840");
+  assert.match(result.context, /София обещала/);
+  assert.match(result.directEvidence, /Да, обещаю/);
+});
+
+test("missing story and chat scope returns empty context without querying storage", async () => {
+  let queried = false;
+  const load = createArchivedFactContextLoader({
+    db: async () => { queried = true; return []; },
+    formatStoryTranscript: () => "",
+    rankRelevantArchivedFacts: () => [],
+  });
+  assert.deepEqual(await load(null, "sofia"), { context: "", directEvidence: "" });
+  assert.equal(queried, false);
+});
+
+test("archive facts without a known_by grant never produce context or source lookups", async () => {
+  let messagesQueried = false;
+  const load = createArchivedFactContextLoader({
+    db: async (table) => {
+      if (table === "story_fact_archive") return [{ ...facts[0], known_by: ["anna"] }];
+      if (table === "messages") messagesQueried = true;
+      return [];
+    },
+    formatStoryTranscript: () => "",
+    rankRelevantArchivedFacts: (rows, characterId) => rows.filter((row) => row.known_by.includes(characterId)),
+  });
+  assert.deepEqual(await load("story-1", "sofia"), { context: "", directEvidence: "" });
+  assert.equal(messagesQueried, false);
+});
