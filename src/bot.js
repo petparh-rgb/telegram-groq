@@ -2010,8 +2010,8 @@ const relationshipSettings = await getChatRelationshipSettings(chatId);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
-      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
-      : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
+      ? `\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      : "\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
   : maxRelation
     ? `Доверие: ${maxRelation.trust}/100.
 Симпатия: ${maxRelation.affection}/100.
@@ -3388,7 +3388,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
         content: [
           "ПРЕДЫДУЩАЯ ПОПЫТКА НЕ ПРОШЛА ПРОВЕРКУ ФОРМАТА.",
           "Повтори генерацию полностью. Верни только один корректный JSON-объект без Markdown, без тройных кавычек, без вступления и без текста после JSON.",
-          "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \\n.",
+          "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \n.",
           'Структура строго такая: {"contributions":[{"character_id":"точный ID","text":"текст"}]}. Нужен хотя бы один вклад; включай только персонажей с содержательной реакцией, но не более одного вклада на ID.',
           "Разрешённые ID и соответствующие имена (копируй character_id точно, без изменений): " + allowedCharacterRosterText,
           "Любой ключ вне этого списка запрещён. Используй только короткие ключи P1, P2 и т. д. в точном соответствии с именами в списке. Не используй имя или выдуманный идентификатор вместо ключа.",
@@ -4304,9 +4304,9 @@ async function showStoryGenerationModeSelection(ctx, wizard) {
     .row()
     .text("👥 Общая сцена", "story_create_generation_group");
   await ctx.reply(
-    "Как генерировать историю?\\n\\n" +
-    "Раздельная генерация — каждый персонаж отвечает отдельной репликой.\\n" +
-    "Общая сцена — один запрос создаёт общий эпизод и реплики всех участников.\\n\\n" +
+    "Как генерировать историю?\n\n" +
+    "Раздельная генерация — каждый персонаж отвечает отдельной репликой.\n" +
+    "Общая сцена — один запрос создаёт общий эпизод и реплики всех участников.\n\n" +
     "Режим можно будет изменить позже в меню действий.",
     { reply_markup: keyboard }
   );
@@ -4372,7 +4372,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   await ctx.reply(
     `История «${story.title}» создана.\n` +
     `Участники: ${validCharacters.map((c) => c.name).join(", ")}\n` +
-    `Режим 18+: ${adultMode ? "включён" : "выключен"}\\n` +
+    `Режим 18+: ${adultMode ? "включён" : "выключен"}\n` +
     `Генерация: ${generationMode === "group" ? "общая сцена" : "раздельно по персонажам"}`
   );
 
@@ -4442,11 +4442,11 @@ async function showSofiaDraftMenu(ctx) {
   }
   keyboard.text("📤 Экспорт черновика", "sofia_draft_export");
   await ctx.reply(
-    "🧪 ЭКСПЕРИМЕНТАЛЬНЫЕ НАСТРОЙКИ СОФИИ\\n\\n" +
+    "🧪 ЭКСПЕРИМЕНТАЛЬНЫЕ НАСТРОЙКИ СОФИИ\n\n" +
     "Это отдельный черновик. Он не подключён к генерации ответов и не меняет общий бот. " +
-    "Заполняй разделы по одному; текст можно менять сколько угодно раз.\\n\\n" +
+    "Заполняй разделы по одному; текст можно менять сколько угодно раз.\n\n" +
     "Заполнено разделов: " + fields.filter((field) => draft[field.key].trim()).length + "/" + fields.length +
-    "\\n\\nДля сохранения черновика после перезапуска используй экспорт и сохрани JSON. " +
+    "\n\nДля сохранения черновика после перезапуска используй экспорт и сохрани JSON. " +
     "Импортируй его командой /sofia_draft_import.",
     { reply_markup: keyboard }
   );
@@ -4460,7 +4460,7 @@ bot.command("sofia_draft_export", async (ctx) => {
   const chunks = payload.match(/[\\s\\S]{1,3500}/g) || [payload];
   await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
   for (let index = 0; index < chunks.length; index += 1) {
-    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + "\\n\\n```json\\n" + chunks[index] + "\\n```");
+    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + "\n\n```json\n" + chunks[index] + "\n```");
   }
 });
 
@@ -4495,8 +4495,8 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
   const current = getSofiaDraft(ctx.chat.id)[field];
   wizards.set(ctx.chat.id, { type: "sofia_draft_field", field });
   await ctx.reply(
-    entry.label + "\\n\\n" +
-    (current ? "Текущий текст:\\n" + current + "\\n\\n" : "Пока не заполнено.\\n\\n") +
+    entry.label + "\n\n" +
+    (current ? "Текущий текст:\n" + current + "\n\n" : "Пока не заполнено.\n\n") +
     "Отправь новый текст одним сообщением до 3000 символов. " +
     "Отправь «—», чтобы очистить раздел. Для отмены — /cancel."
   );
