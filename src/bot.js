@@ -3519,6 +3519,7 @@ async function processStoryMessage(ctx, story, text) {
   );
   const telegramMessageId = ctx.message?.message_id;
   const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
+    telegramChatId: ctx.chat.id,
     telegramMessageId,
   });
   const generationMode = normalizeStoryGenerationMode(
@@ -3578,7 +3579,7 @@ async function processStoryMessage(ctx, story, text) {
     );
   }
 
-  const existingTurnReplies = await messagePersistence.getTurnReplies(story.id, telegramMessageId);
+  const existingTurnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
   const existingRepliesByCharacter = new Map(
     existingTurnReplies.map((reply) => [String(reply.character_id), reply])
   );
@@ -3711,6 +3712,7 @@ async function processStoryMessage(ctx, story, text) {
         // character key make this write idempotent on a retried update.
         groupSaveAttempted = true;
         const saved = await saveMessage(story.id, item.character.id, "assistant", item.answer, {
+          replyToTelegramChatId: ctx.chat.id,
           replyToTelegramMessageId: telegramMessageId,
         });
         const persistedItem = {
@@ -4038,7 +4040,7 @@ async function processStoryMessage(ctx, story, text) {
       character.id,
       "assistant",
       answer,
-      { replyToTelegramMessageId: telegramMessageId }
+      { replyToTelegramChatId: ctx.chat.id, replyToTelegramMessageId: telegramMessageId }
     );
     const item = {
       character,
@@ -4102,7 +4104,7 @@ async function processStoryMessage(ctx, story, text) {
   }
 
   if (persistedUserMessage?.id && telegramMessageId) {
-    const turnReplies = await messagePersistence.getTurnReplies(story.id, telegramMessageId);
+    const turnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
     if (turnReplies.some((reply) => !reply.delivered_at)) {
       console.warn("Story turn has persisted replies awaiting Telegram delivery", {
         storyId: String(story.id),
