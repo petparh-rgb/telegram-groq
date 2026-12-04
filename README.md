@@ -82,6 +82,12 @@ For cross-story character memory, also apply `supabase/migrations/20261202020000
 
 For per-story generation mode switching, apply `supabase/migrations/202612030001_story_generation_modes.sql` in the SQL Editor before deploying this revision. It creates `public.story_generation_modes`, which stores either `individual` (the default) or `group` mode per story. The table is restricted to `service_role`; existing stories continue in individual mode until changed from the story actions menu.
 
+### Story turn idempotency
+
+Each user message is identified by its Telegram chat ID plus message ID. Assistant replies link back to that exact source message and character. The responder set and generation mode are stored on the user message, so a retried update resumes the same turn and only generates missing replies. Delivery and processed timestamps prevent already delivered turns from being applied twice. Chat ID is part of every idempotency key because Telegram message IDs are unique only within a chat, while both owner accounts share one story.
+
+The production migration `20261204051620_idempotent_story_turns.sql` is applied and recorded in the Supabase ledger. It adds nullable columns and indexes only; existing message rows and content remain unchanged.
+
 ### Continuous world identity
 
 A story transcript remains story-local, but every story now belongs to a stable `world_id`. The two authorized Telegram accounts map to the same `bot_worlds` row through `bot_world_accounts`. Off-screen state is stored in `bot_world_states`; knowledge-scoped events are stored in `bot_world_events` with source story, event type, participants, and explicit `known_by` character IDs.
@@ -100,6 +106,7 @@ The following production migrations have been applied and their filenames are al
 - `20261204044733_shared_world_account_scope.sql` — canonicalized both authorized Telegram accounts into one owner scope. The production preflight found no secondary-account rows, so no existing stories, calls, settings, or memories needed to be moved.
 - `20261204045205_drop_duplicate_character_long_term_memory_index.sql` — removed one redundant index while retaining the identical index with higher observed usage.
 - `20261204050543_continuous_world_id_ledger.sql` — created the stable world UUID and global state/event ledger; verified all existing stories and legacy events were preserved.
+- `20261204051620_idempotent_story_turns.sql` — added account-scoped Telegram message IDs, reply links, delivery markers, and unique indexes so retries resume saved turns instead of duplicating them.
 
 The historical phone-controls migration was applied manually and is not represented in the current Supabase ledger. Migration history therefore remains partially reconciled; do not treat the repository as a complete fresh-install baseline.
 
