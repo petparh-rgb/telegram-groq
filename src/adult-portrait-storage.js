@@ -108,14 +108,52 @@ export async function migrateLegacyAdultPortraits(characters, {
   const results = [];
   for (const character of characters) {
     const value = String(character?.portrait_18_url || "").trim();
-    if (!value || value.startsWith(PRIVATE_PREFIX)) continue;
-    const sourcePath = legacyPublicObjectPath(value, baseUrl);
-    if (!sourcePath) {
+    if (!value) continue;
+    const isAlreadyPrivate = value.startsWith(PRIVATE_PREFIX);
+    const sourcePath = isAlreadyPrivate
+      ? value.slice(PRIVATE_PREFIX.length)
+      : legacyPublicObjectPath(value, baseUrl);
+    if (!sourcePath || sourcePath.split("/").some((part) => !part || part === "." || part === "..")) {
       results.push({ characterId: String(character?.id || ""), name: String(character?.name || ""), status: "unsupported_legacy_url" });
       continue;
     }
 
     try {
+      if (isAlreadyPrivate) {
+        const publicInfo = await storageRequest(
+          fetchImpl,
+          `${baseUrl}/storage/v1/object/info/character-portraits/${encodeObjectPath(sourcePath)}`,
+          secret,
+          { method: "HEAD" }
+        );
+        if (publicInfo.status === 404) {
+          results.push({ characterId: String(character.id), name: String(character.name || ""), status: "already_private" });
+          continue;
+        }
+        if (!publicInfo.ok) {
+          const detail = await publicInfo.text();
+          throw new Error(`Legacy public object check failed (${publicInfo.status}): ${detail.slice(0, 120)}`);
+        }
+        const removed = await storageRequest(
+          fetchImpl,
+          `${baseUrl}/storage/v1/object/character-portraits/${encodeObjectPath(sourcePath)}`,
+          secret,
+          { method: "DELETE" }
+        );
+        if (!removed.ok && removed.status !== 404) {
+          const detail = await removed.text();
+          results.push({
+            characterId: String(character.id),
+            name: String(character.name || ""),
+            status: "migrated_but_public_source_remains",
+            detail: detail.slice(0, 120),
+          });
+        } else {
+          results.push({ characterId: String(character.id), name: String(character.name || ""), status: "public_source_removed" });
+        }
+        continue;
+      }
+
       const destinationPath = sourcePath;
       const encodedPath = encodeObjectPath(destinationPath);
       const destinationInfo = await storageRequest(
