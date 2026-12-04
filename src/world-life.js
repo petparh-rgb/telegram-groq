@@ -1,5 +1,3 @@
-import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
-
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
@@ -27,6 +25,20 @@ export function filterWorldEventsVisibleToAll(events, characterIds = []) {
     const knownBy = Array.isArray(event?.known_by) ? event.known_by.map(String) : [];
     return rosterIds.every((id) => knownBy.includes(id));
   });
+}
+
+export function buildWorldSimulationCharacterContext(character) {
+  if (!character || character.id == null) return null;
+  // The shared simulator needs public identity and broad behavioral traits,
+  // not a character's secrets, private relationship details, or private persona.
+  return {
+    id: String(character.id),
+    name: String(character.name || "Персонаж"),
+    age: character.age,
+    profession: clampText(character.profession, 120),
+    personality: clampText(character.personality, 500),
+    gender: clampText(character.gender, 40),
+  };
 }
 
 export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters = []) {
@@ -189,9 +201,23 @@ export function createWorldLifeSystem({
         MAX_SIMULATED_GAP_HOURS,
         (now - (Number.isFinite(lastAt) ? lastAt : now)) / 3_600_000
       ));
-      const previousState = stateRow.world_state && typeof stateRow.world_state === "object"
+      const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
+      // Private notes are character-owned knowledge. Never feed them back to
+      // the shared simulator, which processes multiple characters together.
+      const previousState = {
+        world_summary: clampText(storedPreviousState.world_summary, 2500),
+        per_character: Object.fromEntries(
+          Object.entries(storedPreviousState.per_character || {}).map(([id, value]) => [id, {
+            current_activity: clampText(value?.current_activity, 300),
+            current_mood: clampText(value?.current_mood, 180),
+            current_goal: clampText(value?.current_goal, 300),
+            location: clampText(value?.location, 180),
+          }])
+        ),
+        last_contact_at: storedPreviousState.last_contact_at || null,
+      };
       const recentEventRows = await db("story_world_events", {
         story_id: `eq.${String(storyId)}`,
         select: "description,participant_ids,known_by,occurred_at",
@@ -216,16 +242,9 @@ export function createWorldLifeSystem({
         limit: "100",
       });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
-      const roster = simulationCharacters.map((character) => ({
-        id: String(character.id),
-        name: character.name,
-        age: character.age,
-        profession: character.profession,
-        personality: [character.personality, getDefaultCharacterPersonaContext(character.name)].filter(Boolean).join("\n"),
-        biography: character.backstory,
-        secrets: character.secrets,
-        relationships: character.relationship,
-      }));
+      const roster = simulationCharacters
+        .map(buildWorldSimulationCharacterContext)
+        .filter(Boolean);
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
