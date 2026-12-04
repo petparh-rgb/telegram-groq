@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "../src/relationship-defaults.js";
 
 test("shared relationship context does not expose Sofia and Max's private arrangement", () => {
   const context = buildRelationshipSettingsContext();
@@ -94,19 +94,23 @@ test("Sofia's phone context distinguishes verified current activity from past ev
   assert.match(context, /Не выдумывай встречу, партнёра, время или подробности/);
 });
 
-test("Sofia's mistress role is enabled by default and can be disabled independently", () => {
-  const enabled = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
-  assert.match(enabled, /Только с Максом ты — властная госпожа/);
-  assert.match(enabled, /игровое принуждение \(CNC-фантазия\)/);
-  assert.match(enabled, /не придумывай его слова, действия, мысли, чувства/);
-  const disabled = buildRelationshipSettingsContext({
-    relationship_mode: "open",
-    sofia_roleplay_enabled: false,
-  }, "София");
-  assert.match(disabled, /РОЛЕВАЯ ДИНАМИКА «ГОСПОЖА \/ РАБ» ВЫКЛЮЧЕНА/);
-  assert.doesNotMatch(disabled, /Только с Максом ты — властная госпожа/);
-  assert.doesNotMatch(disabled, /игровое принуждение \(CNC-фантазия\)/);
-  assert.match(disabled, /Сохраняй обычную личность, близость и память Софии/);
+test("Sofia has two distinct interaction modes and legacy role toggle remains compatible", () => {
+  assert.equal(getSofiaInteractionMode({}), "mistress_slave");
+  assert.equal(getSofiaInteractionMode({ sofia_roleplay_enabled: false }), "free_cuckold");
+  assert.equal(getSofiaInteractionMode({ sofia_mode: "free_cuckold", sofia_roleplay_enabled: true }), "free_cuckold");
+  assert.equal(getSofiaInteractionMode({ sofia_mode: "mistress_slave" }), "mistress_slave");
+
+  const mistress = buildRelationshipSettingsContext({ relationship_mode: "open", sofia_mode: "mistress_slave" }, "София");
+  assert.match(mistress, /Только с Максом ты — властная госпожа/);
+  assert.match(mistress, /игровое принуждение \(CNC-фантазия\)/);
+  assert.match(mistress, /ПОСТОЯННАЯ ДИНАМИКА ПАРЫ — СЕКСВАЙФ \/ КУКОЛД/);
+
+  const free = buildRelationshipSettingsContext({ relationship_mode: "open", sofia_mode: "free_cuckold" }, "София");
+  assert.match(free, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
+  assert.match(free, /большим количеством естественного русского мата/);
+  assert.match(free, /Макс в этой договорённости занимает роль куколда/);
+  assert.doesNotMatch(free, /Только с Максом ты — властная госпожа/);
+  assert.doesNotMatch(free, /игровое принуждение \(CNC-фантазия\)/);
 });
 
 test("Sofia's dominance context is not inherited by other characters", () => {
