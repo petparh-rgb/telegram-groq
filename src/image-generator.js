@@ -323,8 +323,8 @@ SOFIA'S FREE-RELATIONSHIP VISUAL IDENTITY — CONFIDENT GLAMOUR EDITORIAL:
 She is a clearly adult 27-year-old woman with long, thick, straight black hair,
 olive-toned skin, expressive dark eyes, defined cheekbones and full lips.
 Give her a self-assured, sensual but relaxed presence: natural confident posture,
-direct gaze and a subtle knowing smile. Dress her in a fashionable fitted
-evening outfit such as a sleek black dress with a tasteful neckline, elegant
+direct gaze and a subtle knowing smile. Dress her in a fashionable fitted evening outfit
+such as a sleek black dress with a tasteful neckline, elegant
 heels and understated jewellery. Luxury modern apartment or upscale lounge,
 warm cinematic light and sophisticated fashion-editorial photography.
 This is a free-spirited glamorous adult woman, NOT a dominatrix: no latex,
