@@ -24,7 +24,7 @@ export function selectStoryResponders(groupPlan, characters, userText = "") {
   if (!String(groupPlan || "").trim()) return [...characters];
 
   const plan = String(groupPlan);
-  const responderLine = plan.match(/(?:ОТВЕЧАЮТ\\s+СЕЙЧАС|RESPONDERS)\\s*:\\s*([^\\r\\n]+)/iu);
+  const responderLine = plan.match(/(?:ОТВЕЧАЮТ\s+СЕЙЧАС|RESPONDERS)\s*:\s*([^\r\n]+)/iu);
   if (responderLine) {
     const ids = new Set((responderLine[1].match(/[A-Za-z0-9_-]+/g) || []).map(String));
     const selected = characters.filter((character) => ids.has(String(character.id)));
