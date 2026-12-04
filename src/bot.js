@@ -4462,8 +4462,25 @@ bot.command("sofia_draft_export", async (ctx) => {
 
 bot.command("sofia_draft_import", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  wizards.set(ctx.chat.id, { type: "sofia_draft_import" });
-  await ctx.reply("Отправь одним сообщением полный JSON, ранее полученный через /sofia_draft_export. Импорт заменит текущий экспериментальный черновик, но не повлияет на общий бот. Для отмены — /cancel.");
+  wizards.set(ctx.chat.id, { type: "sofia_draft_import", chunks: [] });
+  await ctx.reply("Отправляй JSON частями в правильном порядке. После последней части выполни /sofia_draft_import_done. Импорт заменит только экспериментальный черновик. Для отмены — /cancel.");
+});
+
+bot.command("sofia_draft_import_done", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const wizard = wizards.get(ctx.chat.id);
+  if (wizard?.type !== "sofia_draft_import" || !wizard.chunks.length) {
+    await ctx.reply("Нет частей для импорта. Сначала выполни /sofia_draft_import.");
+    return;
+  }
+  try {
+    importSofiaDraft(ctx.chat.id, wizard.chunks.join("\\n"));
+    wizards.delete(ctx.chat.id);
+    await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
+    await showSofiaDraftMenu(ctx);
+  } catch (error) {
+    await ctx.reply("JSON не принят: " + String(error?.message || "неверный формат") + ". Черновик не изменён.");
+  }
 });
 
 bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
@@ -5734,14 +5751,12 @@ bot.on("message:text", async (ctx) => {
     return;
   }
   if (wizard?.type === "sofia_draft_import") {
-    try {
-      importSofiaDraft(chatId, text);
-      wizards.delete(chatId);
-      await ctx.reply("Экспериментальный черновик импортирован. Он по-прежнему изолирован от общего бота.");
-      await showSofiaDraftMenu(ctx);
-    } catch (error) {
-      await ctx.reply("JSON не принят: " + String(error?.message || "неверный формат") + ". Черновик не изменён.");
+    if (text.length > 3500) {
+      await ctx.reply("Одна часть слишком длинная. Отправь её без оформления Markdown.");
+      return;
     }
+    wizard.chunks.push(text.replace(/^```json\\n?/, "").replace(/\\n?```$/, ""));
+    await ctx.reply("Получена часть " + wizard.chunks.length + ". Когда отправишь все части, выполни /sofia_draft_import_done.");
     return;
   }
   if (wizard?.type === "relationship_rules") {
