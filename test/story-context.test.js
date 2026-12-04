@@ -21,6 +21,20 @@ test("parses bold player spans as completed actions and plain text as dialogue",
   ]);
 });
 
+
+test("bold player directions can correct another character's ongoing action", () => {
+  const turn = "**Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить.**";
+  assert.deepEqual(parsePlayerTurn(turn), [
+    { type: "action", text: "Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить." },
+  ]);
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  const context = buildSceneInstructionContext({ latestUserMessage: turn });
+  assert.match(context, /корректировать их внешние поступки/);
+  assert.match(context, /Артём останавливается и остаётся рядом с Дмитрием/);
+  assert.match(context, /не даёт права автоматически приписывать персонажам новые мысли, чувства, согласие/);
+});
+
 test("treats a message consisting only of a bold span as an action, not a quote", () => {
   assert.deepEqual(parsePlayerTurn("**Макс кладёт ключи на стол.**"), [
     { type: "action", text: "Макс кладёт ключи на стол." },
