@@ -10,7 +10,10 @@ const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
 const CHARACTER_CALL_COOLDOWN_MS = 24 * 60 * 60_000;
 const PRIVATE_MESSAGE_COOLDOWN_MS = 6 * 60 * 60_000;
 const PRIVATE_MESSAGE_COOLDOWN_RETENTION_MS = 14 * 24 * 60 * 60_000;
-const SOFIA_WORLD_CAST = new Set(["софия", "артем", "влад", "дмитрий", "илья"]);
+const SOFIA_WORLD_CAST = new Set([
+  "софия", "артем", "влад", "дмитрий", "илья",
+  "алина", "виктория", "дарья", "сюзи", "сузи", "сьюзи",
+]);
 
 function normalizeCharacterName(value) {
   return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
