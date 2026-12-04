@@ -49,3 +49,75 @@ test("private portrait paths are encoded by segment and invalid references are r
     /Invalid private adult portrait reference/
   );
 });
+
+test("legacy public adult portraits are copied, database references updated, then public objects deleted", async () => {
+  const calls = [];
+  const updates = [];
+  const responses = [
+    { ok: false, status: 404, text: async () => "" },
+    { ok: true, status: 200, text: async () => "" },
+    { ok: true, status: 200, text: async () => "" },
+  ];
+  const result = await (await import("../src/adult-portrait-storage.js")).migrateLegacyAdultPortraits([
+    {
+      id: "sofia",
+      name: "София",
+      portrait_18_url: "https://example.supabase.co/storage/v1/object/public/character-portraits/sofia/adult.png",
+    },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async (id, reference) => updates.push([id, reference]),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return responses.shift();
+    },
+  });
+
+  assert.deepEqual(result.map((item) => item.status), ["migrated"]);
+  assert.deepEqual(updates, [["sofia", "private:sofia/adult.png"]]);
+  assert.match(calls[0].url, /object\/info\/adult-character-portraits/);
+  assert.equal(calls[1].options.method, "POST");
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    bucketId: "character-portraits",
+    sourceKey: "sofia/adult.png",
+    destinationBucket: "adult-character-portraits",
+    destinationKey: "sofia/adult.png",
+    copyMetadata: true,
+  });
+  assert.equal(calls[2].options.method, "DELETE");
+});
+
+test("legacy migration leaves public source untouched if copying fails", async () => {
+  let updateCalled = false;
+  const result = await (await import("../src/adult-portrait-storage.js")).migrateLegacyAdultPortraits([
+    {
+      id: "sofia",
+      name: "София",
+      portrait_18_url: "https://example.supabase.co/storage/v1/object/public/character-portraits/sofia/adult.png",
+    },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async () => { updateCalled = true; },
+    fetchImpl: async (_url, options) => options.method === "HEAD"
+      ? { ok: false, status: 404, text: async () => "" }
+      : { ok: false, status: 500, text: async () => "copy failed" },
+  });
+  assert.equal(result[0].status, "failed");
+  assert.equal(updateCalled, false);
+});
+
+test("legacy migration refuses URLs outside the configured public portrait bucket", async () => {
+  let called = false;
+  const result = await (await import("../src/adult-portrait-storage.js")).migrateLegacyAdultPortraits([
+    { id: "sofia", name: "София", portrait_18_url: "https://evil.invalid/private.png" },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async () => {},
+    fetchImpl: async () => { called = true; },
+  });
+  assert.equal(result[0].status, "unsupported_legacy_url");
+  assert.equal(called, false);
+});
