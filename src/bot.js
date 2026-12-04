@@ -2982,7 +2982,7 @@ ${dialogue}`
           limit: "1"
         });
   
-        if (!rows.length) continue;
+        if (!rows.length) return;
   
         const row = rows[0];
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
