@@ -1,0 +1,18 @@
+-- Persist Telegram update identity so retries cannot duplicate a story turn.
+alter table public.messages
+  add column if not exists telegram_message_id bigint,
+  add column if not exists reply_to_telegram_message_id bigint,
+  add column if not exists delivered_at timestamptz,
+  add column if not exists processed_at timestamptz;
+
+create unique index if not exists messages_story_telegram_message_unique
+  on public.messages (story_id, telegram_message_id)
+  where telegram_message_id is not null;
+
+create unique index if not exists messages_story_character_reply_to_unique
+  on public.messages (story_id, character_id, reply_to_telegram_message_id)
+  where reply_to_telegram_message_id is not null and character_id is not null;
+
+create index if not exists messages_story_reply_to_telegram_message_idx
+  on public.messages (story_id, reply_to_telegram_message_id)
+  where reply_to_telegram_message_id is not null;
