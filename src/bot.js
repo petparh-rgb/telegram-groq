@@ -4408,6 +4408,237 @@ function isSofiaDraftPrivateAdmin(ctx) {
   return ctx.chat?.type === "private" && ALLOWED_USERS.has(ctx.from?.id);
 }
 
+function getAllowedWorldChatFilter() {
+  return "(" + [...ALLOWED_USERS].map((id) => "chat_id.eq." + String(id)).join(",") + ")";
+}
+
+async function loadStoryForMemoryBackfill(candidate) {
+  const rows = await db("stories", {
+    id: "eq." + String(candidate?.id || ""),
+    select: "*",
+    limit: "1",
+  });
+  const row = rows[0];
+  if (!row) return null;
+  const storedChatId = String(row.chat_id || "");
+  if (!storedChatId || (
+    storedChatId !== String(SHARED_PLAYER_TELEGRAM_ID)
+    && !ALLOWED_USERS.has(Number(storedChatId))
+  )) return null;
+
+  const characters = await getStoryCharacters(row.id);
+  if (!characters.length || !characters.every(isAdult)) return null;
+  const [summary, generationMode] = await Promise.all([
+    getStorySummary(row.id),
+    getStoryGenerationMode(row.id),
+  ]);
+  return {
+    ...row,
+    characters,
+    summary: summary.summary || "",
+    generation_mode: generationMode,
+  };
+}
+
+bot.command("memory_backfill", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) {
+    await ctx.reply("Восстановление памяти доступно только владельцу в личном чате.");
+    return;
+  }
+  if (memoryBackfillJobs.has(ctx.chat.id)) {
+    await ctx.reply("Восстановление памяти уже выполняется. Дождись итогового отчёта.");
+    return;
+  }
+
+  try {
+    const chatFilter = getAllowedWorldChatFilter();
+    const [stories, activeStates] = await Promise.all([
+      db("stories", {
+        or: chatFilter,
+        select: "id,title,chat_id,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      }),
+      db("bot_chat_state", {
+        or: chatFilter,
+        select: "active_story_id",
+        limit: "10",
+      }),
+    ]);
+    const activeStoryIds = new Set(
+      activeStates.map((row) => String(row.active_story_id || "")).filter(Boolean)
+    );
+    const uniqueStories = [...new Map(stories.map((story) => [String(story.id), story])).values()];
+    const candidates = uniqueStories.filter((story) =>
+      !activeStoryIds.has(String(story.id))
+    );
+    let totalMessages = 0;
+    let estimatedArchiveBatches = 0;
+    let estimatedMemoryCalls = 0;
+    let staleSummaries = 0;
+
+    for (const story of candidates) {
+      const [messages, members, summary] = await Promise.all([
+        db("messages", {
+          story_id: "eq." + String(story.id),
+          select: "id,character_id,role",
+          limit: "2000",
+        }),
+        db("story_characters", {
+          story_id: "eq." + String(story.id),
+          select: "character_id",
+          limit: "100",
+        }),
+        getStorySummary(story.id),
+      ]);
+      const participantIds = new Set([
+        ...members.map((row) => String(row.character_id || "")),
+        ...messages.map((row) => row.role === "user" ? "" : String(row.character_id || "")),
+      ].filter(Boolean));
+      totalMessages += messages.length;
+      estimatedArchiveBatches += Math.ceil(messages.length / 20);
+      estimatedMemoryCalls += participantIds.size;
+      if (!summary.summary || Number(summary.last_message_count || 0) < messages.length) {
+        staleSummaries += 1;
+      }
+      story.message_count = messages.length;
+      story.participant_count = participantIds.size;
+    }
+
+    if (!candidates.length) {
+      await ctx.reply(
+        uniqueStories.length
+          ? "Все найденные истории сейчас активны или не требуют восстановления. Заверши активную историю и повтори /memory_backfill."
+          : "Старые истории для восстановления не найдены."
+      );
+      return;
+    }
+
+    const preview = {
+      stories: candidates,
+      totalMessages,
+      estimatedArchiveBatches,
+      estimatedMemoryCalls,
+      staleSummaries,
+    };
+    pendingMemoryBackfill.set(ctx.chat.id, preview);
+    const keyboard = new InlineKeyboard()
+      .text("▶️ Запустить восстановление", "memory_backfill_confirm")
+      .text("Отмена", "memory_backfill_cancel");
+    await ctx.reply(
+      "Проверка завершена. Найдено завершённых историй: " + candidates.length +
+      "\nСообщений для архивирования: " + totalMessages +
+      "\nОценка пакетных запросов архива: до " + estimatedArchiveBatches +
+      "\nПерсональных воспоминаний к обновлению: до " + estimatedMemoryCalls +
+      "\nРезюме, требующих обновления: " + staleSummaries +
+      "\n\nАктивные истории исключены. Архив фактов, резюме и долговременная память персонажей будут обновлены. Операция может занять несколько минут и выполнить много запросов к ИИ. Существующие истории и сообщения не удаляются." +
+      "\n\nПодтвердить запуск?",
+      { reply_markup: keyboard }
+    );
+  } catch (error) {
+    logSafeError("Memory backfill preview failed", error);
+    await ctx.reply("Не удалось подготовить восстановление памяти. Данные не изменены.");
+  }
+});
+
+bot.callbackQuery("memory_backfill_cancel", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  pendingMemoryBackfill.delete(ctx.chat.id);
+  await ctx.editMessageText("Восстановление памяти отменено. Данные не изменены.");
+});
+
+bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  if (memoryBackfillJobs.has(ctx.chat.id)) {
+    await ctx.editMessageText("Восстановление памяти уже выполняется.");
+    return;
+  }
+  const pending = pendingMemoryBackfill.get(ctx.chat.id);
+  if (!pending) {
+    await ctx.editMessageText("Предварительный расчёт устарел. Выполни /memory_backfill ещё раз.");
+    return;
+  }
+  pendingMemoryBackfill.delete(ctx.chat.id);
+
+  try {
+    const activeStates = await db("bot_chat_state", {
+      or: getAllowedWorldChatFilter(),
+      select: "active_story_id",
+      limit: "10",
+    });
+    const activeStoryIds = new Set(
+      activeStates.map((row) => String(row.active_story_id || "")).filter(Boolean)
+    );
+    const stories = pending.stories.filter((story) =>
+      !activeStoryIds.has(String(story.id))
+    );
+    if (!stories.length) {
+      await ctx.editMessageText("Все истории стали активными после предварительной проверки. Ничего не изменено.");
+      return;
+    }
+
+    await ctx.editMessageText("Восстановление памяти запущено. Я буду присылать промежуточный отчёт.");
+    const job = runLegacyMemoryBackfill({
+      stories,
+      withLock: (chatId, task) => withChatLock(chatId, task),
+      loadStory: loadStoryForMemoryBackfill,
+      archiveStoryFacts,
+      shouldUpdateSummary: async (story) => {
+        const [summary, messages] = await Promise.all([
+          getStorySummary(story.id),
+          db("messages", {
+            story_id: "eq." + String(story.id),
+            select: "id",
+            limit: "2000",
+          }),
+        ]);
+        return !summary.summary || Number(summary.last_message_count || 0) < messages.length;
+      },
+      updateStorySummary,
+      createLongTermMemory,
+      onProgress: async (event) => {
+        if (event.index === 1 || event.index % 5 === 0 || event.index === event.total) {
+          const line = event.status === "failed"
+            ? "Ошибка: " + event.title + " — " + event.error
+            : event.status === "skipped"
+              ? "Пропущено: " + event.title
+              : "Готово: " + event.title +
+                " (архивировано сообщений: " + event.archivedMessages +
+                ", воспоминаний: " + event.memoriesUpdated + ")";
+          await ctx.api.sendMessage(
+            ctx.chat.id,
+            "Восстановление памяти: " + event.index + "/" + event.total + "\n" + line
+          ).catch(() => {});
+        }
+      },
+    }).then(async (result) => {
+      const report = [
+        "Восстановление памяти завершено.",
+        "Историй обработано: " + result.completedStories + "/" + result.totalStories,
+        "Пропущено: " + result.skippedStories,
+        "Ошибок: " + result.failedStories,
+        "Сообщений добавлено в архив фактов: " + result.archivedMessages,
+        "Пакетов архива: " + result.archiveBatches,
+        "Резюме обновлено: " + result.summariesUpdated,
+        "Персональных воспоминаний обработано: " + result.memoriesUpdated,
+      ];
+      if (result.failures.length) {
+        report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
+      }
+      await ctx.api.sendMessage(ctx.chat.id, report.join("\n"));
+    }).catch(async (error) => {
+      logSafeError("Memory backfill job failed", error);
+      await ctx.api.sendMessage(ctx.chat.id, "Восстановление памяти прервано из-за ошибки. Уже сохранённые пакеты остаются в базе; повторный запуск продолжит с сохранённых курсоров.").catch(() => {});
+    }).finally(() => {
+      memoryBackfillJobs.delete(ctx.chat.id);
+    });
+    memoryBackfillJobs.set(ctx.chat.id, job);
+  } catch (error) {
+    logSafeError("Memory backfill start failed", error);
+    await ctx.editMessageText("Не удалось запустить восстановление памяти. Проверь доступность базы данных.");
+  }
+});
+
 async function showSofiaDraftMenu(ctx) {
   if (!isSofiaDraftPrivateAdmin(ctx)) {
     await ctx.reply("Раздел доступен только в личном чате владельца.");
