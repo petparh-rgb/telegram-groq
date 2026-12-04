@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
@@ -911,7 +912,14 @@ const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
-const withChatLock = createChatLock({ db });
+const sharedWorldChatLock = createChatLock({ db });
+const withChatLock = (chatId, task) => sharedWorldChatLock(
+  getSharedWorldChatId(chatId, {
+    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
+    allowedUserIds: ALLOWED_USERS,
+  }),
+  task
+);
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
 // its lease expires; per-chat locks continue to coordinate story operations.
@@ -1171,6 +1179,10 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  ({ params, body } = normalizeSharedWorldRequest(table, params, body, {
+    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
+    allowedUserIds: ALLOWED_USERS,
+  }));
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
 
   for (const [key, value] of Object.entries(params)) {
