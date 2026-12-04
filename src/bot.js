@@ -5167,6 +5167,21 @@ bot.command("newstory", async (ctx) => {
 bot.command("freechat", async (ctx) => {
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
+    wizards.delete(ctx.chat.id);
+    await clearPendingPortraitUpload(String(ctx.chat.id));
+
+    const sofiaRows = await db("characters", {
+      name: "eq.София",
+      select: "*",
+      order: "created_at.desc",
+      limit: "5",
+    });
+    const sofia = sofiaRows.find(isAdult);
+    if (!sofia) {
+      await ctx.reply("Не найден совершеннолетний персонаж София. Проверь имя и возраст персонажа.");
+      return;
+    }
+
     const existing = await db("stories", {
       chat_id: `eq.${String(ctx.chat.id)}`,
       scene: "like.*FREECHAT_MODE_V1*",
@@ -5177,19 +5192,15 @@ bot.command("freechat", async (ctx) => {
     let story = existing[0]
       ? await loadStoryForChat(ctx.chat.id, existing[0].id)
       : null;
+    if (story && (
+      story.characters?.length !== 1
+      || String(story.characters[0]?.id) !== String(sofia.id)
+    )) {
+      // A free-chat marker must never turn a multi-character story into a private conversation.
+      story = null;
+    }
 
     if (!story) {
-      const sofiaRows = await db("characters", {
-        name: "eq.София",
-        select: "*",
-        order: "created_at.desc",
-        limit: "5",
-      });
-      const sofia = sofiaRows.find(isAdult);
-      if (!sofia) {
-        await ctx.reply("Не найдена совершеннолетняя персонаж София. Проверь имя и возраст персонажа.");
-        return;
-      }
       const created = await insert("stories", {
         title: "Свободный чат с Софией",
         scene: FREE_CHAT_SCENE,
@@ -5203,15 +5214,14 @@ bot.command("freechat", async (ctx) => {
         character_id: sofia.id,
         sort_order: 0,
       }]);
-      await saveStoryGenerationMode(created.id, ctx.chat.id, "individual");
       story = {
         ...created,
         characters: [sofia],
         summary: "",
-        generation_mode: "individual",
       };
     }
 
+    story.generation_mode = await saveStoryGenerationMode(story.id, ctx.chat.id, "individual");
     activeStories.set(ctx.chat.id, story);
     await setStoredActiveStory(ctx.chat.id, story.id);
     await ctx.reply(
