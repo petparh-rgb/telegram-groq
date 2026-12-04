@@ -327,8 +327,8 @@ direct gaze and a subtle knowing smile. Dress her in a fashionable fitted evenin
 such as a sleek black dress with a tasteful neckline, elegant
 heels and understated jewellery. Luxury modern apartment or upscale lounge,
 warm cinematic light and sophisticated fashion-editorial photography.
-This is a free-spirited glamorous adult woman, NOT a dominatrix: no latex,
-no leather harness, no BDSM collar, no restraints, no mistress costume.
+This is a free-spirited glamorous adult woman in refined contemporary evening fashion,
+with no roleplay costume or restrictive accessories.
 Keep the outfit fully covering and non-explicit.
 `;
   const mistressStyle = `
