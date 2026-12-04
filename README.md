@@ -82,6 +82,12 @@ For cross-story character memory, also apply `supabase/migrations/20261202020000
 
 For per-story generation mode switching, apply `supabase/migrations/202612030001_story_generation_modes.sql` in the SQL Editor before deploying this revision. It creates `public.story_generation_modes`, which stores either `individual` (the default) or `group` mode per story. The table is restricted to `service_role`; existing stories continue in individual mode until changed from the story actions menu.
 
+### Continuous world identity
+
+A story transcript remains story-local, but every story now belongs to a stable `world_id`. The two authorized Telegram accounts map to the same `bot_worlds` row through `bot_world_accounts`. Off-screen state is stored in `bot_world_states`; knowledge-scoped events are stored in `bot_world_events` with source story, event type, participants, and explicit `known_by` character IDs.
+
+The production migration `supabase/migrations/20261204050543_continuous_world_id_ledger.sql` is applied and recorded in the Supabase ledger. Verification confirmed one world, two authorized accounts, all 25 stories assigned, one merged world-state row, and all 42 legacy events copied. The 14 original story-state rows and 42 original story-event rows remain intact.
+
 ### Migration history warning
 
 The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger contains only a subset of those historical changes. Do **not** run `supabase db push` or automatically replay the entire directory against production until a complete baseline/reconciliation plan has been reviewed against the live schema.
@@ -93,6 +99,7 @@ The following production migrations have been applied and their filenames are al
 - `20261204044727_revoke_rls_event_trigger_client_execute.sql` — removed client EXECUTE grants while preserving the enabled postgres-owned `ensure_rls` event trigger.
 - `20261204044733_shared_world_account_scope.sql` — canonicalized both authorized Telegram accounts into one owner scope. The production preflight found no secondary-account rows, so no existing stories, calls, settings, or memories needed to be moved.
 - `20261204045205_drop_duplicate_character_long_term_memory_index.sql` — removed one redundant index while retaining the identical index with higher observed usage.
+- `20261204050543_continuous_world_id_ledger.sql` — created the stable world UUID and global state/event ledger; verified all existing stories and legacy events were preserved.
 
 The historical phone-controls migration was applied manually and is not represented in the current Supabase ledger. Migration history therefore remains partially reconciled; do not treat the repository as a complete fresh-install baseline.
 

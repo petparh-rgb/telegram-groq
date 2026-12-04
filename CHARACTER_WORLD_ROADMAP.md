@@ -6,7 +6,7 @@ This document separates capabilities already present in the repository from the 
 
 - Character-specific long-term memories across stories.
 - A source-linked fact archive with per-character `known_by` boundaries.
-- Per-story world state, off-screen events, moods, locations, goals, relationship deltas, and rate-limited incoming calls.
+- Shared world-level state, off-screen events, moods, locations, goals, relationship deltas, and rate-limited incoming calls (the `world_id` migration is being added in PR #219).
 - Per-character relationship metrics and manual relationship rules that take precedence over automatic values.
 - Individual and group scene generation, character-specific context boundaries, and player-authorship checks.
 - Persistent phone calls and call transcripts, including private transcript context.
@@ -15,21 +15,25 @@ This document separates capabilities already present in the repository from the 
 
 ### 1. One continuous world across stories and both owner accounts
 
-Current off-screen world state and event history are keyed to a story. Character long-term memories bridge stories, but they are summaries rather than a canonical shared timeline.
+**In progress — foundation in PR #219.**
 
-Design:
-- Introduce a stable `world_id` (or `universe_id`) that is shared by the user's two authorized Telegram accounts. Do not use Telegram `chat_id` as the universe identity.
-- Add a world-level event ledger with timestamp, participants, source story, event type, description, and explicit `known_by` character IDs.
-- Add current character state keyed by `world_id + character_id`: location, activity, mood, goals, availability, and last update.
-- On story start, load the shared world state and recent relevant events; on story completion, reconcile confirmed story events into the shared ledger.
-- Keep facts, plans, desires, proposals, and fantasies distinct from completed events. Never promote a suggestion or fantasy to canon without an actual in-story event.
-- Preserve the existing story-local summary and transcript as the source of truth for that story.
+- Introduces a stable UUID `world_id` shared by both authorized Telegram accounts; Telegram `chat_id` remains an access/transport key, not the universe identity.
+- Adds `bot_worlds`, `bot_world_accounts`, `bot_world_states`, and `bot_world_events`.
+- Backfills existing story-local world states by latest per-character timestamp and copies legacy events without deleting the original story-local records.
+- Loads the shared world state and recent knowledge-scoped events in later stories.
+- Keeps each story transcript and summary story-local. Character long-term memories remain the bridge for narrative facts.
+- Private call transcripts remain private; only the occurrence of a call is added to the shared ledger.
+
+Remaining after the foundation:
+- Reconcile confirmed story facts into the world ledger with explicit fact/event classification.
+- Add deterministic conflict resolution for competing canon and explicit user-authored overrides.
+- Preserve the distinction between completed events, plans, desires, proposals, and fantasies.
 
 Acceptance criteria:
-- A fact established in one story remains available in a later story for the same character.
-- Both authorized Telegram accounts resolve to the same world.
-- A character only receives events they experienced or learned about.
-- Conflicting events are reconciled by timestamp and explicit user-authored canon, not by model guesswork.
+- Both authorized Telegram accounts resolve to the same stable world UUID.
+- Off-screen events and per-character state persist across separate stories.
+- A character receives only events they experienced or were explicitly told about.
+- Existing story transcripts, summaries, facts, and private call records remain intact.
 
 ### 2. Private character-to-character messages
 
@@ -47,7 +51,7 @@ Acceptance criteria:
 
 ### 3. Autonomous initiative and event scheduler
 
-The current world simulator runs on a six-hour elapsed-time threshold and can generate a limited number of off-screen events and an incoming call.
+The current world simulator runs on a two-hour elapsed-time threshold and can generate a limited number of off-screen events and an incoming call.
 
 Design:
 - Keep the default initiative baseline at 8/10, but make actual behavior character-specific and context-sensitive.
@@ -77,7 +81,7 @@ Acceptance criteria:
 ## Implementation order
 
 1. Ship and validate the Sofia default-persona / initiative change in PR #146.
-2. Design and implement the shared `world_id` mapping and global event ledger, with a migration and data backfill plan.
+2. Complete and validate the shared `world_id` mapping and global event ledger in PR #219.
 3. Add private character messages with strict knowledge boundaries.
 4. Improve scheduler cooldowns, idempotency, and event motivation.
 5. Add the Telegram character-control panel.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -229,4 +229,44 @@ test("invalid early events do not consume the four-event output limit", () => {
   }, characters, 4);
   assert.equal(result.events.length, 4);
   assert.equal(result.events[3].description, "Событие 4");
+});
+
+
+test("character world context reads the shared world ledger, not the current story ledger", async () => {
+  const calls = [];
+  const db = async (table, params) => {
+    calls.push({ table, params });
+    if (table === "bot_world_states") {
+      return [{
+        world_state: {
+          world_summary: "Общий мир",
+          per_character: { sofia: { current_activity: "Работает в клинике" } },
+        },
+        last_simulated_at: "2026-12-04T10:00:00.000Z",
+      }];
+    }
+    if (table === "bot_world_events") {
+      return [{
+        description: "София встретилась с Анной в клинике.",
+        known_by: ["sofia", "anna"],
+        occurred_at: "2026-12-04T09:00:00.000Z",
+      }];
+    }
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: async () => null,
+    withChatLock: async (_chatId, task) => task(),
+    loadStoryForChat: async () => null,
+    logger: { error() {}, warn() {}, info() {} },
+  });
+
+  const context = await system.getCharacterContext("world-uuid", "sofia");
+
+  assert.match(context, /Работает в клинике/);
+  assert.match(context, /София встретилась с Анной/);
+  assert.deepEqual(calls.map((call) => call.table), ["bot_world_states", "bot_world_events"]);
+  assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid"]);
+  assert.equal(calls.some((call) => "story_id" in call.params), false);
 });

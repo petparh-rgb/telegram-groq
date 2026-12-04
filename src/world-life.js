@@ -1,4 +1,5 @@
 import { withRelationshipLock } from "./relationship-lock.js";
+import { getWorldIdFromStory } from "./world-id.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
@@ -187,6 +188,7 @@ export function createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
+  loadWorldCharacters,
   phone,
   getRelationshipSettingsContext,
   logger = console,
@@ -199,20 +201,20 @@ export function createWorldLifeSystem({
     const pendingContact = await withChatLock(chatId, async () => {
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
+      const worldId = getWorldIdFromStory(story);
       const relationshipSettingsContext = typeof getRelationshipSettingsContext === "function"
         ? await getRelationshipSettingsContext(chatId)
         : "";
 
-      let rows = await db("story_world_states", {
-        story_id: `eq.${String(storyId)}`,
+      let rows = await db("bot_world_states", {
+        world_id: `eq.${worldId}`,
         select: "*",
         limit: "1",
       });
       if (!rows.length) {
         try {
-          await db("story_world_states", {}, "POST", {
-            story_id: String(storyId),
-            chat_id: String(chatId),
+          await db("bot_world_states", {}, "POST", {
+            world_id: String(worldId),
             last_simulated_at: new Date().toISOString(),
             world_state: {},
           });
@@ -220,8 +222,8 @@ export function createWorldLifeSystem({
           // A concurrent replica may have initialized this story first.
           logger.warn("World-life state initialization raced", { storyId: String(storyId) });
         }
-        rows = await db("story_world_states", {
-          story_id: `eq.${String(storyId)}`,
+        rows = await db("bot_world_states", {
+          world_id: `eq.${worldId}`,
           select: "*",
           limit: "1",
         });
@@ -256,9 +258,9 @@ export function createWorldLifeSystem({
         ),
         last_contact_at: storedPreviousState.last_contact_at || null,
       };
-      const recentEventRows = await db("story_world_events", {
-        story_id: `eq.${String(storyId)}`,
-        select: "description,participant_ids,known_by,occurred_at",
+      const recentEventRows = await db("bot_world_events", {
+        world_id: `eq.${worldId}`,
+        select: "description,participant_ids,known_by,occurred_at,event_type",
         order: "occurred_at.desc",
         limit: "40",
       });
@@ -275,10 +277,12 @@ export function createWorldLifeSystem({
         limit: "16",
       });
 
-      const worldCharacters = await db("characters", {
-        select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
-        limit: "100",
-      });
+      const worldCharacters = typeof loadWorldCharacters === "function"
+        ? await loadWorldCharacters(worldId)
+        : await db("characters", {
+            select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+            limit: "100",
+          });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
@@ -337,10 +341,11 @@ export function createWorldLifeSystem({
       }
 
       const simulatedAt = new Date(now).toISOString();
-      contextCache.delete(String(storyId));
+      contextCache.delete(worldId);
       const eventRows = simulation.events.map((event) => ({
-        story_id: String(storyId),
-        chat_id: String(chatId),
+        world_id: String(worldId),
+        source_story_id: String(storyId),
+        event_type: "offscreen",
         occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
         description: event.description,
         participant_ids: event.participant_ids,
@@ -348,7 +353,7 @@ export function createWorldLifeSystem({
         importance: event.importance,
       }));
       if (eventRows.length) {
-        await db("story_world_events", {}, "POST", eventRows);
+        await db("bot_world_events", {}, "POST", eventRows);
       }
 
       const nextState = {
@@ -357,8 +362,8 @@ export function createWorldLifeSystem({
         per_character: { ...(previousState.per_character || {}), ...simulation.per_character },
         last_contact_at: previousState.last_contact_at || null,
       };
-      await db("story_world_states", {
-        story_id: `eq.${String(storyId)}`,
+      await db("bot_world_states", {
+        world_id: `eq.${worldId}`,
       }, "PATCH", {
         world_state: nextState,
         last_simulated_at: simulatedAt,
@@ -415,6 +420,7 @@ export function createWorldLifeSystem({
         reason: contact.reason,
         simulatedAt,
         storyId: String(storyId),
+        worldId,
       } : null;
     });
 
@@ -436,15 +442,15 @@ export function createWorldLifeSystem({
       pendingContact.reason
     );
     if (started) {
-      const stateRows = await db("story_world_states", {
-        story_id: `eq.${pendingContact.storyId}`,
+      const stateRows = await db("bot_world_states", {
+        world_id: `eq.${pendingContact.worldId}`,
         select: "world_state",
         limit: "1",
       });
       const state = stateRows[0]?.world_state || {};
       state.last_contact_at = pendingContact.simulatedAt;
-      await db("story_world_states", {
-        story_id: `eq.${pendingContact.storyId}`,
+      await db("bot_world_states", {
+        world_id: `eq.${pendingContact.worldId}`,
       }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
     }
   }
@@ -488,19 +494,19 @@ export function createWorldLifeSystem({
     }
   }
 
-  async function getCharacterContext(storyId, characterId) {
+  async function getCharacterContext(worldId, characterId) {
     try {
-      const key = String(storyId);
+      const key = String(worldId);
       let cached = contextCache.get(key);
       if (!cached || cached.expiresAt <= Date.now()) {
         const [stateRows, eventRows] = await Promise.all([
-          db("story_world_states", {
-            story_id: `eq.${key}`,
+          db("bot_world_states", {
+            world_id: `eq.${key}`,
             select: "world_state,last_simulated_at",
             limit: "1",
           }),
-          db("story_world_events", {
-            story_id: `eq.${key}`,
+          db("bot_world_events", {
+            world_id: `eq.${key}`,
             select: "description,participant_ids,known_by,occurred_at,importance",
             order: "occurred_at.desc",
             limit: "30",
@@ -539,7 +545,7 @@ export function createWorldLifeSystem({
       ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {
-        storyId: String(storyId),
+        worldId: String(worldId),
         message: String(error?.message || error).slice(0, 200),
       });
       return "";
@@ -558,5 +564,9 @@ export function createWorldLifeSystem({
     timer = null;
   }
 
-  return { start, stop, tick, getCharacterContext };
+  function invalidateWorldContext(worldId) {
+    contextCache.delete(String(worldId));
+  }
+
+  return { start, stop, tick, getCharacterContext, invalidateWorldContext };
 }
