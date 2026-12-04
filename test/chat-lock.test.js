@@ -126,3 +126,45 @@ test("a stale lock owner cannot release a newer owner's lock", async () => {
   assert.equal(await release("owner-a"), false);
   assert.equal(await acquire("owner-c"), false);
 });
+
+
+test("retries a transient heartbeat transport failure without falsely losing the lease", async () => {
+  const baseDb = makeSharedDatabase();
+  let acquireCalls = 0;
+  const db = async (...args) => {
+    if (args[0] === "rpc/acquire_bot_chat_lock") {
+      acquireCalls += 1;
+      if (acquireCalls === 2) throw new Error("temporary network error");
+    }
+    return baseDb(...args);
+  };
+  const lock = createChatLock({
+    db,
+    leaseSeconds: 1,
+    heartbeatMs: 10,
+    acquireTimeoutMs: 2500,
+  });
+
+  await assert.doesNotReject(() => lock("transient-chat", async () => delay(45)));
+  assert.ok(acquireCalls >= 3, "the next heartbeat should retry after a transient error");
+});
+
+test("fails the task when the database confirms that the lock lease was lost", async () => {
+  const baseDb = makeSharedDatabase();
+  let acquireCalls = 0;
+  const db = async (...args) => {
+    if (args[0] === "rpc/acquire_bot_chat_lock") {
+      acquireCalls += 1;
+      if (acquireCalls >= 2) return false;
+    }
+    return baseDb(...args);
+  };
+  const lock = createChatLock({
+    db,
+    leaseSeconds: 1,
+    heartbeatMs: 10,
+    acquireTimeoutMs: 2500,
+  });
+
+  await assert.rejects(() => lock("lost-chat", async () => delay(35)), /lease was lost/);
+});
