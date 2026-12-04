@@ -52,13 +52,52 @@ test("archived context returns only facts known by the requested character", asy
 
   assert.match(result.context, /София обещала приехать/);
   assert.doesNotMatch(result.context, /Анна тайно/);
-  assert.match(result.directEvidence, /Макс: Ты приедешь/);
+  assert.doesNotMatch(result.directEvidence, /Ты приедешь/);
   assert.match(result.directEvidence, /София: Да, обещаю/);
   assert.doesNotMatch(result.directEvidence, /Чужая личная реплика/);
   assert.equal(calls[0].table, "story_fact_archive");
   assert.equal(calls[0].params.story_id, "eq.story-1");
   assert.equal(calls[1].table, "messages");
   assert.equal(Object.hasOwn(calls[1].params, "story_id"), false, "source evidence must be loadable from previous stories");
+});
+
+test("a known fact never exposes unrelated private details from the same user message", async () => {
+  const load = createArchivedFactContextLoader({
+    db: async (table) => {
+      if (table === "story_fact_archive") return [{
+        id: "known-fact",
+        story_id: "current-story",
+        fact: "София пообещала приехать в субботу.",
+        source_message_ids: ["mixed-user-message", "sofia-reply"],
+        known_by: ["sofia"],
+        importance: 5,
+      }];
+      if (table === "messages") return [
+        {
+          id: "mixed-user-message",
+          role: "user",
+          content: "*София обещает приехать в субботу* *Анна тайно встречается с Дмитрием*",
+        },
+        {
+          id: "sofia-reply",
+          role: "assistant",
+          character_id: "sofia",
+          content: "Я обещала приехать в субботу.",
+        },
+      ];
+      return [];
+    },
+    formatStoryTranscript: (messages) => messages.map((message) => message.content).join("\n"),
+    rankRelevantArchivedFacts: (rows, characterId) => rows.filter((row) => row.known_by.includes(characterId)),
+  });
+  const result = await load("current-story", "sofia", "", {
+    characters: [{ id: "sofia", name: "София" }],
+    characterName: "София",
+  });
+  assert.match(result.context, /София пообещала приехать/);
+  assert.doesNotMatch(result.directEvidence, /Анна тайно встречается/);
+  assert.doesNotMatch(result.directEvidence, /София обещает приехать/);
+  assert.match(result.directEvidence, /Я обещала приехать/);
 });
 
 test("cross-story archive lookup is scoped to the authorized chat and character knowledge", async () => {
