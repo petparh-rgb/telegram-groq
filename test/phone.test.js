@@ -163,7 +163,7 @@ test("restores and accepts an incoming call after process restart", async () => 
   const callbacks = controlMessage.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
   assert.ok(callbacks.includes("phone_hangup"));
   assert.ok(callbacks.includes("phone_invite_menu"));
-  assert.ok(callbacks.includes("phone_story_others"));
+  assert.ok(callbacks.includes("phone_story_choose_additional"));
 });
 
 test("does not accept a second incoming call when another shared-world call is active", async () => {
