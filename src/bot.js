@@ -4582,6 +4582,13 @@ async function startSofiaOrdinaryChat(ctx) {
   });
 
   let story = existing[0] || null;
+  if (story) {
+    const participants = await getStoryCharacters(story.id);
+    if (participants.length !== 1 || String(participants[0]?.id) !== String(sofia.id)) {
+      // Never turn a multi-character story into a supposedly private chat.
+      story = null;
+    }
+  }
   if (!story) {
     const created = await db("stories", {}, "POST", {
       title,
@@ -4598,15 +4605,6 @@ async function startSofiaOrdinaryChat(ctx) {
       character_id: String(sofia.id),
       sort_order: 0,
     }, "return=minimal");
-  } else {
-    const participants = await getStoryCharacters(story.id);
-    if (!participants.some((character) => String(character.id) === String(sofia.id))) {
-      await db("story_characters", {}, "POST", {
-        story_id: String(story.id),
-        character_id: String(sofia.id),
-        sort_order: participants.length,
-      }, "return=minimal");
-    }
   }
 
   const loaded = await loadStoryForChat(chatId, story.id);
