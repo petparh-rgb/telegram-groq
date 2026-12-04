@@ -104,12 +104,23 @@ test("group scene character errors preserve provider diagnostics and identify th
   const { annotateGroupSceneCharacterError } = await import("../src/group-scene.js");
   const providerError = new Error("provider chain exhausted");
   providerError.providerDiagnostics = [{ provider: "sensenova", outcome: "failed" }];
-  const annotatedProviderError = annotateGroupSceneCharacterError(providerError, "София");
+  const annotatedProviderError = annotateGroupSceneCharacterError(providerError, "София", "required_fallback");
   assert.equal(annotatedProviderError.groupSceneStage, "provider");
   assert.equal(annotatedProviderError.groupSceneCharacterName, "София");
+  assert.equal(annotatedProviderError.groupScenePhase, "required_fallback");
   assert.equal(annotatedProviderError.providerDiagnostics, providerError.providerDiagnostics);
 
-  const generationError = annotateGroupSceneCharacterError(new Error("empty response"), "Артём");
+  const generationError = annotateGroupSceneCharacterError(new Error("empty response"), "Артём", "primary_reply");
   assert.equal(generationError.groupSceneStage, "generation");
   assert.equal(generationError.groupSceneCharacterName, "Артём");
+  assert.equal(generationError.groupScenePhase, "primary_reply");
+
+  const plainError = annotateGroupSceneCharacterError({
+    message: "provider chain exhausted",
+    providerDiagnostics: [{ provider: "groq", outcome: "failed" }],
+  }, "София", "primary_reply");
+  assert.equal(plainError.groupSceneStage, "provider");
+  assert.equal(plainError.groupSceneCharacterName, "София");
+  assert.equal(plainError.groupScenePhase, "primary_reply");
+  assert.equal(plainError.providerDiagnostics[0].provider, "groq");
 });

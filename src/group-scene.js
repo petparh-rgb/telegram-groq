@@ -175,13 +175,18 @@ export function buildGroupSceneDirectionRules() {
 }
 
 
-export function annotateGroupSceneCharacterError(error, characterName) {
-  const annotated = error instanceof Error ? error : new Error(String(error || "Unknown character generation error"));
+export function annotateGroupSceneCharacterError(error, characterName, phase = "character_reply") {
+  const annotated = error instanceof Error
+    ? error
+    : Object.assign(new Error(String(error || "Unknown character generation error")), error && typeof error === "object" ? error : {});
   if (!annotated.groupSceneStage) {
     annotated.groupSceneStage = Array.isArray(annotated.providerDiagnostics) ? "provider" : "generation";
   }
   if (characterName && !annotated.groupSceneCharacterName) {
     annotated.groupSceneCharacterName = String(characterName).slice(0, 80);
+  }
+  if (phase && !annotated.groupScenePhase) {
+    annotated.groupScenePhase = String(phase).slice(0, 48);
   }
   return annotated;
 }
