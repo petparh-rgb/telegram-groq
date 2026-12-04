@@ -4495,7 +4495,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
 
   if (createdStory) {
     await ctx.reply(
-      "История «" + extraction.title + "» создана из телефонного разговора.\\n" +
+      "История «" + extraction.title + "» создана из телефонного разговора.\n" +
       "Участники: " + activeStory.characters.map((character) => character.name).join(", ") +
       ".\\nКонтекст договорённости перенесён; сам частный разговор не раскрывается другим участникам."
     );
