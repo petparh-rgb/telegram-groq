@@ -5,6 +5,7 @@ import { getDefaultRelationshipContext, buildSofiaDominanceContext } from "./rel
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
+import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
@@ -158,6 +159,19 @@ const PHONE_FORMAT_PATTERN = /(?:^|\n)\s*(?:София|Макс|Пользова
 
 export function containsForbiddenPhoneFormat(text) {
   return PHONE_FORMAT_PATTERN.test(String(text || ""));
+}
+
+export function getPhonePlayerAgencyViolationRules(answer, transcript = [], characters = []) {
+  const latestUserMessage = [...(Array.isArray(transcript) ? transcript : [])]
+    .reverse()
+    .find((message) => message?.speaker_type === "user");
+  return getPlayerAgencyViolationRules(
+    answer,
+    "Макс",
+    "",
+    String(latestUserMessage?.content || ""),
+    characters
+  );
 }
 
 export function choosePhoneReplyAfterVerification(draft, verified, characterName) {
@@ -653,16 +667,9 @@ const characters = uniqueCharacters;
   async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
-    let relationshipSettingsContext = "";
-    try {
-      relationshipSettingsContext = getRelationshipSettingsContext
-        ? await getRelationshipSettingsContext(chatId)
-        : "";
-    } catch (error) {
-      console.warn("Phone relationship settings unavailable", {
-        name: error?.name || "Error",
-      });
-    }
+    const relationshipSettingsContext = getRelationshipSettingsContext
+      ? await getRelationshipSettingsContext(chatId)
+      : "";
 
     // The role already identifies the speaker. Do not duplicate names inside
     // assistant messages: doing so teaches the model to emit speaker labels.
@@ -827,24 +834,35 @@ const characters = uniqueCharacters;
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "") {
     try {
       let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary);
+      let agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (
         containsForbiddenFamilyRole(reply)
         || containsForbiddenPhoneFormat(reply)
         || isPhoneReplyRepetition(reply, transcript)
         || hasPhoneLanguageArtifacts(reply)
+        || agencyViolations.length > 0
       ) {
-        console.warn("Phone reply failed repetition, language, or dialogue checks; retrying with focused latest-turn context", {
+        console.warn("Phone reply failed repetition, language, dialogue, or player-agency checks; retrying with focused latest-turn context", {
           repeated: isPhoneReplyRepetition(reply, transcript),
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
+          agencyViolations,
         });
         reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary);
       }
-      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply)) {
-        console.warn("Phone reply still failed quality checks after focused retry; using safe fallback");
+      agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
+      if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply) || agencyViolations.length > 0) {
+        console.warn("Phone reply still failed quality or player-agency checks after focused retry; using safe fallback", { agencyViolations });
         return getPhoneStyleFallback(transcript);
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
+      const finalAgencyViolations = getPhonePlayerAgencyViolationRules(finalReply, transcript, story?.characters || []);
+      if (finalAgencyViolations.length > 0) {
+        console.warn("Phone verification introduced unsupported Max actions or states; using safe fallback", {
+          agencyViolations: finalAgencyViolations,
+        });
+        return getPhoneStyleFallback(transcript);
+      }
       if (finalReply === reply) {
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
       }
