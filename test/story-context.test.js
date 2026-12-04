@@ -269,14 +269,14 @@ test("provider compaction preserves player agency and character-specific rules b
 
 test("provider compaction preserves the actual Max-agency rules from production prompt blocks", () => {
   const criticalPlayerRule = "КРИТИЧЕСКОЕ ПРАВИЛО ДЛЯ МАКСА: никогда не придумывай за него слова, действия, решения, мысли, чувства, согласие, отказ или физические реакции.";
-  const coreRules = [buildConversationContinuityRules(), buildCharacterInitiativeRules()].join("\\n");
+  const coreRules = [buildConversationContinuityRules(), buildCharacterInitiativeRules()].join("\n");
   const system = [
     "INTRODUCTION: current character.",
-    "[[KEEP:PLAYER_AGENCY]]" + criticalPlayerRule + "\\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ: отдельное авторство каждого участника.[[/KEEP]]",
+    "[[KEEP:PLAYER_AGENCY]]" + criticalPlayerRule + "\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ: отдельное авторство каждого участника.[[/KEEP]]",
     "[[KEEP:CORE_RULES]]" + coreRules + "[[/KEEP]]",
     "[[KEEP:STORY_SUMMARY]]" + "OLD_HISTORY ".repeat(300) + "[[/KEEP]]",
     "LOW_PRIORITY_FILLER ".repeat(1200),
-  ].join("\\n");
+  ].join("\n");
   const limited = limitProviderMessages([
     { role: "system", content: system },
     { role: "user", content: "LATEST_USER_INSTRUCTION" },
