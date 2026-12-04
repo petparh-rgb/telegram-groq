@@ -22,6 +22,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -2876,22 +2877,17 @@ async function updateStorySummary(story) {
     if (page.length < pageSize) break;
   }
 
-  const previousCount = Math.min(
-    messageCount,
-    Math.max(0, Number(previous.last_message_count || 0))
-  );
-  const newMessageCount = messageCount - previousCount;
-  if (newMessageCount < 10) return;
+  const batch = getNextStorySummaryBatch(previous.last_message_count, messageCount);
+  if (!batch) return;
 
-  // Process only the next chronological slice. Advancing the cursor by the
-  // number actually summarized prevents >200-message backlogs from being skipped.
-  const batchSize = Math.min(newMessageCount, 200);
+  // Process the next chronological slice and advance only by messages actually
+  // summarized. A large backlog is handled in bounded batches on later turns.
   const messages = await db("messages", {
     story_id: "eq." + story.id,
     select: "id,role,content,created_at,character_id",
     order: "created_at.asc,id.asc",
-    limit: String(batchSize),
-    offset: String(previousCount),
+    limit: String(batch.limit),
+    offset: String(batch.offset),
   });
   if (!messages.length) return;
 
@@ -2932,7 +2928,7 @@ async function updateStorySummary(story) {
   const data = {
     story_id: story.id,
     summary,
-    last_message_count: previousCount + messages.length,
+    last_message_count: batch.offset + messages.length,
     updated_at: new Date().toISOString(),
   };
 
