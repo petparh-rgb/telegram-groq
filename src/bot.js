@@ -2988,8 +2988,8 @@ async function createLongTermMemory(story, character) {
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
-    chatId: story.chat_id,
-    includeBaselineMemories: true,
+    // Long-term memory generation must summarize this story only; cross-story
+    // recall belongs to the reply-time context loader, not the story writer.
     limit: 20,
     sourceLimit: 20,
   });
