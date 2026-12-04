@@ -5,7 +5,7 @@
 export function parsePlayerTurn(content = "") {
   const text = String(content || "");
   const segments = [];
-  const pattern = /\*\*([\s\S]+?)\*\*/g;
+  const pattern = /(\*\*|\*)([\s\S]+?)\1/g;
   let cursor = 0;
   let match;
   while ((match = pattern.exec(text)) !== null) {
