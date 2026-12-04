@@ -7,6 +7,7 @@ import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
+import { buildPhoneMentionContext } from "./phone-mentions.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
@@ -389,7 +390,7 @@ export function createPhoneSystem({
       .text("❌ Завершить", "phone_hangup")
       .row()
       .text(handoffDone ? "↪️ Сюжет открыт" : "👤 В сюжет", handoffDone ? "phone_story_already" : "phone_invite_menu")
-      .text("👥 Другие персонажи", "phone_story_others");
+      .text(handoffDone ? "👥 Добавить участника" : "👥 Другие персонажи", "phone_story_choose_additional");
   }
 
   async function removePreviousCallKeyboard(chatId, call) {
@@ -761,7 +762,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "") {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
     const relationshipSettingsContext = getRelationshipSettingsContext
@@ -810,6 +811,7 @@ const characters = uniqueCharacters;
             "Ты разговариваешь по телефону с Максом. " +
             buildConversationContinuityRules() + " " +
             buildPhoneContinuityContext(continuitySummary) + " " +
+            (mentionContext ? "РАСПОЗНАННЫЕ УПОМИНАНИЯ ПО ID В ЭТОМ ЗВОНКЕ:\n" + mentionContext + "\n" : "") +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, isSofia ? "strong" : (story?.profanity_level || "strong")) + " " +
@@ -935,9 +937,9 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "") {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", mentionContext = "") {
     try {
-      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary);
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext);
       let agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (
         containsForbiddenFamilyRole(reply)
@@ -951,7 +953,7 @@ const characters = uniqueCharacters;
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
           agencyViolations,
         });
-        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary);
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary, mentionContext);
       }
       agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply) || agencyViolations.length > 0) {
@@ -1086,17 +1088,35 @@ const characters = uniqueCharacters;
     });
     await incrementPhoneContinuityPending(call, ctx.chat.id);
 
+    const currentTranscript = rows.concat([{
+      speaker_type: "user",
+      content: message,
+    }]);
+    let mentionContext = "";
+    try {
+      const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
+      mentionContext = buildPhoneMentionContext({
+        transcript: currentTranscript,
+        continuitySummary: call.continuitySummary || "",
+        characters: characterDirectory,
+        callerCharacterId: call.character?.id,
+      });
+    } catch (error) {
+      console.warn("Phone character mention directory unavailable; continuing without ID annotations", {
+        name: error?.name || "Error",
+        status: Number.isInteger(error?.status) ? error.status : undefined,
+      });
+    }
+
     const reply = await generateCharacterReplySafely(
       call.character,
       call.story,
-      rows.concat([{
-        speaker_type: "user",
-        content: message,
-      }]),
+      currentTranscript,
       "",
       call.characterMemoryContext || "",
       ctx.chat.id,
-      call.continuitySummary || ""
+      call.continuitySummary || "",
+      mentionContext
     );
 
     await saveCallMessage(call.id, call.character, reply);

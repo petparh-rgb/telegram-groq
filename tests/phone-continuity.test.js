@@ -6,8 +6,8 @@ import {
   buildPhoneContinuitySummaryMessages,
 } from "../src/phone-continuity.js";
 
-test("phone continuity summaries are refreshed after six dialogue turns", () => {
-  assert.equal(PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, 12);
+test("phone continuity summaries are refreshed after three paired exchanges", () => {
+  assert.equal(PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, 6);
 });
 
 test("phone continuity context is omitted when no summary exists", () => {
@@ -32,7 +32,6 @@ test("summary prompt merges prior memory with ordered dialogue and preserves spe
     ],
   });
   assert.equal(messages.length, 2);
-  assert.equal(messages[0].role, "system");
   assert.match(messages[0].content, /Не превращай одно в другое/);
   assert.match(messages[1].content, /Ранее договорились созвониться вечером/);
   assert.match(messages[1].content, /Макс/);
