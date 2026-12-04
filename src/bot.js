@@ -6,6 +6,7 @@ import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
+import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
@@ -1125,6 +1126,28 @@ worldLife = createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
+  loadWorldCharacters: async (worldId) => {
+    const stories = await db("stories", {
+      world_id: `eq.${String(worldId)}`,
+      select: "id",
+      order: "created_at.desc",
+      limit: "200",
+    });
+    const storyIds = [...new Set(stories.map((story) => String(story.id)).filter(Boolean))];
+    if (!storyIds.length) return [];
+    const links = await db("story_characters", {
+      story_id: `in.(${storyIds.join(",")})`,
+      select: "character_id",
+      limit: "1000",
+    });
+    const characterIds = [...new Set(links.map((link) => String(link.character_id)).filter(Boolean))];
+    if (!characterIds.length) return [];
+    return db("characters", {
+      id: `in.(${characterIds.join(",")})`,
+      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+      limit: "100",
+    });
+  },
   phone,
   getRelationshipSettingsContext: async (chatId) =>
     buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
@@ -1185,6 +1208,14 @@ function getSharedWorldScopeOptions() {
       ? ALLOWED_USERS
       : new Set(),
   };
+}
+
+async function getWorldIdForChat(chatId) {
+  return resolveWorldIdForChat(
+    db,
+    chatId,
+    (value) => getSharedWorldChatId(value, getSharedWorldScopeOptions())
+  );
 }
 
 async function getUserProfile(_userId) {
@@ -2633,7 +2664,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [history, worldLifeContext] = await Promise.all([
     getMessages(story.id, 16),
-    worldLife.getCharacterContext(story.id, character.id),
+    worldLife.getCharacterContext(story.world_id, character.id),
   ]);
   const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), character.name);
   const transcript = history.length
@@ -4200,6 +4231,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
     return;
   }
 
+  const worldId = await getWorldIdForChat(ctx.chat.id);
   const story = await insert("stories", {
   title: wizard.data.title,
   scene: wizard.data.scene,
@@ -4207,6 +4239,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   profanity_level: adultMode ? (profanityLevel || "moderate") : null,
   adult_scene_style: adultMode ? (wizard.data.adultSceneStyle || "auto") : null,
   chat_id: String(ctx.chat.id),
+  world_id: worldId,
 });
 
   await db(
@@ -5341,6 +5374,7 @@ async function openFreeChat(ctx) {
       || String(story.characters[0]?.id) !== String(sofia.id)
     )) story = null;
     if (!story) {
+      const worldId = await getWorldIdForChat(ctx.chat.id);
       const created = await insert("stories", {
         title: "Свободный чат с Софией",
         scene: FREE_CHAT_SCENE,
@@ -5348,6 +5382,7 @@ async function openFreeChat(ctx) {
         profanity_level: null,
         adult_scene_style: null,
         chat_id: String(ctx.chat.id),
+        world_id: worldId,
       });
       await db("story_characters", {}, "POST", [{
         story_id: created.id,
