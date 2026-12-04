@@ -5,6 +5,7 @@ import { runLegacyMemoryBackfill } from "../src/memory-backfill.js";
 test("backfills archive batches before summaries and per-character long-term memories", async () => {
   const events = [];
   const remaining = new Map([["story-1", [20, 7, 0]]]);
+  let summariesRemaining = 3;
   const result = await runLegacyMemoryBackfill({
     stories: [{ id: "story-1", title: "Старая история", chat_id: "world", message_count: 27 }],
     withLock: async (chatId, task) => {
@@ -22,8 +23,13 @@ test("backfills archive batches before summaries and per-character long-term mem
       events.push("archive");
       return remaining.get(story.id).shift();
     },
-    shouldUpdateSummary: async () => true,
-    updateStorySummary: async () => events.push("summary"),
+    shouldUpdateSummary: async () => summariesRemaining > 0,
+    updateStorySummary: async (_story, options) => {
+      assert.equal(options.flushAll, true);
+      summariesRemaining -= 1;
+      events.push("summary");
+      return "updated";
+    },
     createStoryMemoryIfMissing: async (_story, character) => {
       events.push("storyMemory:" + character.id);
       return character.id === "a";
@@ -38,7 +44,7 @@ test("backfills archive batches before summaries and per-character long-term mem
     failedStories: 0,
     archivedMessages: 27,
     archiveBatches: 2,
-    summariesUpdated: 1,
+    summariesUpdated: 3,
     memoriesUpdated: 2,
     storyMemoriesCreated: 1,
     failures: [],
@@ -47,6 +53,8 @@ test("backfills archive batches before summaries and per-character long-term mem
     "archive",
     "archive",
     "archive",
+    "summary",
+    "summary",
     "summary",
     "storyMemory:a",
     "memory:a",
@@ -99,4 +107,17 @@ test("skips stories that cannot be loaded and enforces a finite archive batch li
   assert.equal(calls, 2);
   assert.equal(limited.failedStories, 1);
   assert.match(limited.failures[0].error, /safety limit/i);
+});
+
+test("fails safely when summary backfill does not advance", async () => {
+  const result = await runLegacyMemoryBackfill({
+    stories: [{ id: "stuck", chat_id: "world" }],
+    loadStory: async () => ({ id: "stuck", characters: [] }),
+    archiveStoryFacts: async () => 0,
+    shouldUpdateSummary: async () => true,
+    updateStorySummary: async () => null,
+    createLongTermMemory: async () => {},
+  });
+  assert.equal(result.failedStories, 1);
+  assert.match(result.failures[0].error, /did not advance/i);
 });
