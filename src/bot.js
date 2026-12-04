@@ -4,7 +4,9 @@ import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
+import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
@@ -15,7 +17,7 @@ import { ensureCharacterPortrait } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
-import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
@@ -24,10 +26,15 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStoryOwnerChatId } from "./free-chat.js";
+import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
+import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
+import { createHealthServer } from "./health-server.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
+import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -910,12 +917,15 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error("Missing Supabase environment variables");
 }
 
-const selectedCharacters = new Map();
+const selectedCharacters = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 
-const activeStories = new Map();
-const storyQueues = new Map();
+const activeStories = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
+// Local turn queues and finish-story waiters must share the same world key too.
+const storyQueues = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 const wizards = new Map();
 const pendingStoryInvites = new Map();
+const pendingMemoryBackfill = new Map();
+const memoryBackfillJobs = new Map();
 const sharedWorldChatLock = createChatLock({ db });
 const withChatLock = (chatId, task) => sharedWorldChatLock(
   getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
@@ -934,6 +944,7 @@ const withTelegramPollingLock = createChatLock({
 let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
+  resolveChatScope: (chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   bot,
   db,
   groq,
@@ -1116,7 +1127,7 @@ worldLife = createWorldLifeSystem({
   loadStoryForChat,
   phone,
   getRelationshipSettingsContext: async (chatId) =>
-    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
+    buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
 });
 worldLife.start();
 
@@ -1971,7 +1982,7 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
-  const relationshipSettingsContext = "Частные договорённости Макса и Софии не передаются общему групповому генератору. Персонажи знают только то, что явно раскрыто им в общей хронологии.";
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
@@ -2010,16 +2021,17 @@ const maxRelationshipText = defaultSofiaRelationship
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
+\n\n${buildFreeChatContext(story)}
 \n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
 \n[[KEEP:SCENE_STATE]]${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}[[/KEEP]]
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
-${buildConversationContinuityRules()}
-${buildCharacterInitiativeRules()}
-${relationshipSettingsContext}
+[[KEEP:CORE_RULES]]${buildConversationContinuityRules()}
+${buildCharacterInitiativeRules()}[[/KEEP]]
+[[KEEP:RELATIONSHIP_RULES]]${relationshipSettingsContext}[[/KEEP]]
 ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
-СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
+[[KEEP:PLAYER_AGENCY]]КРИТИЧЕСКОЕ ПРАВИЛО ДЛЯ МАКСА: никогда не придумывай за него слова, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его поведение даже косвенно; оставляй следующий ход пользователю.\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
 - Ты всегда выступаешь только от имени ${character.name}.
 - Произноси только свои реплики от первого лица.
 - Никогда не пиши прямую речь, мысли или внутренний монолог другого персонажа.
@@ -2033,7 +2045,8 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - В повествовании от первого лица используй только собственное «я» (${character.name}). Не описывай тело или действия другого персонажа как свои.
 - Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
-ТВОЯ ЛИЧНОСТЬ:
+[[/KEEP]]
+[[KEEP:CHARACTER_IDENTITY]]ТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
@@ -2046,6 +2059,7 @@ ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
 ${getDefaultRelationshipContext(character.name, playerName)}
+[[/KEEP]]
 Текущие показатели отношений с ${playerName}:
 [[KEEP:RELATIONSHIP_METRICS]]${maxRelationshipText}[[/KEEP]]
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
@@ -2634,6 +2648,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
 ${sceneInstructionContext}
+${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
@@ -2749,7 +2764,7 @@ async function deleteMessageById(messageId) {
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
-  if (messages.length < 30) return;
+  if (messages.length < 30) return false;
 
   const transcript = formatStoryTranscript(
     messages,
@@ -2787,8 +2802,9 @@ async function createMemory(story, character) {
       memory,
       importance: 2,
     });
-
+    return true;
   }
+  return false;
 }
 
 async function createLongTermMemory(story, character) {
@@ -2987,39 +3003,41 @@ ${dialogue}`
         String(change.character_id) === String(change.target_character_id)
       ) continue;
 
-      const rows = await db("character_relationships", {
-        character_id: `eq.${change.character_id}`,
-        target_character_id: `eq.${change.target_character_id}`,
-        select: "*",
-        limit: "1"
+      await withRelationshipLock(withChatLock, "pair", [change.character_id, change.target_character_id], async () => {
+        const rows = await db("character_relationships", {
+          character_id: `eq.${change.character_id}`,
+          target_character_id: `eq.${change.target_character_id}`,
+          select: "*",
+          limit: "1"
+        });
+  
+        if (!rows.length) return;
+  
+        const row = rows[0];
+        const fields = ["trust", "affection", "tension", "sexual_attraction"];
+        const update = {
+          updated_at: new Date().toISOString()
+        };
+  
+        for (const field of fields) {
+          const manualField = `${field}_manual`;
+          if (row[manualField]) continue;
+  
+          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
+        }
+  
+        if (change.history && String(change.history).trim()) {
+          update.history = [row.history, String(change.history).slice(0, 250)]
+            .filter(Boolean)
+            .join("\n")
+            .slice(-2000);
+        }
+  
+        await db("character_relationships", {
+          id: `eq.${row.id}`
+        }, "PATCH", update);
       });
-
-      if (!rows.length) continue;
-
-      const row = rows[0];
-      const fields = ["trust", "affection", "tension", "sexual_attraction"];
-      const update = {
-        updated_at: new Date().toISOString()
-      };
-
-      for (const field of fields) {
-        const manualField = `${field}_manual`;
-        if (row[manualField]) continue;
-
-        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-        update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
-      }
-
-      if (change.history && String(change.history).trim()) {
-        update.history = [row.history, String(change.history).slice(0, 250)]
-          .filter(Boolean)
-          .join("\n")
-          .slice(-2000);
-      }
-
-      await db("character_relationships", {
-        id: `eq.${row.id}`
-      }, "PATCH", update);
     }
   } catch (error) {
     logSafeError("Relationship dynamics update failed", error);
@@ -3082,61 +3100,63 @@ ID бери только из списка.
       );
       if (!character) continue;
 
-      const rows = await db("character_user_relationships", {
-        character_id: `eq.${character.id}`,
-        telegram_user_id: `eq.${telegramUserId}`,
-        select: "*",
-        limit: "1"
-      });
-
-      const row = rows[0] || {
-        trust: 50,
-        affection: 0,
-        tension: 0,
-        sexual_attraction: 0
-      };
-
-      const update = {
-        updated_at: new Date().toISOString()
-      };
-
-      for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
-        if (row[`${field}_manual`]) continue;
-
-        const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-        update[field] = Math.max(
-          0,
-          Math.min(100, Number(row[field] || 0) + delta)
-        );
-      }
-
-      if (change.relationship) {
-        update.relationship = String(change.relationship).slice(0, 500);
-      }
-
-      if (change.history) {
-        update.history = [
-          row.history,
-          String(change.history).slice(0, 250)
-        ].filter(Boolean).join("\n").slice(-2000);
-      }
-
-      if (rows.length) {
-        await db("character_user_relationships", {
-          id: `eq.${row.id}`
-        }, "PATCH", update);
-      } else {
-        await insert("character_user_relationships", {
-          character_id: character.id,
-          telegram_user_id: telegramUserId,
-          trust: update.trust ?? 50,
-          affection: update.affection ?? 0,
-          tension: update.tension ?? 0,
-          sexual_attraction: update.sexual_attraction ?? 0,
-          relationship: update.relationship || null,
-          history: update.history || null
+      await withRelationshipLock(withChatLock, "player", [telegramUserId, character.id], async () => {
+        const rows = await db("character_user_relationships", {
+          character_id: `eq.${character.id}`,
+          telegram_user_id: `eq.${telegramUserId}`,
+          select: "*",
+          limit: "1"
         });
-      }
+  
+        const row = rows[0] || {
+          trust: 50,
+          affection: 0,
+          tension: 0,
+          sexual_attraction: 0
+        };
+  
+        const update = {
+          updated_at: new Date().toISOString()
+        };
+  
+        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+          if (row[`${field}_manual`]) continue;
+  
+          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+          update[field] = Math.max(
+            0,
+            Math.min(100, Number(row[field] || 0) + delta)
+          );
+        }
+  
+        if (change.relationship) {
+          update.relationship = String(change.relationship).slice(0, 500);
+        }
+  
+        if (change.history) {
+          update.history = [
+            row.history,
+            String(change.history).slice(0, 250)
+          ].filter(Boolean).join("\n").slice(-2000);
+        }
+  
+        if (rows.length) {
+          await db("character_user_relationships", {
+            id: `eq.${row.id}`
+          }, "PATCH", update);
+        } else {
+          await insert("character_user_relationships", {
+            character_id: character.id,
+            telegram_user_id: telegramUserId,
+            trust: update.trust ?? 50,
+            affection: update.affection ?? 0,
+            tension: update.tension ?? 0,
+            sexual_attraction: update.sexual_attraction ?? 0,
+            relationship: update.relationship || null,
+            history: update.history || null
+          });
+        }
+      });
     }
   } catch (error) {
     logSafeError("User relationship dynamics update failed", error);
@@ -3209,233 +3229,73 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
   }
 }
 
-async function generateGroupSceneContributions(story, characters, userText, storySummary, playerName, userProfileText, sceneState, chatId) {
-  const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
-  const [history, relationshipSettings, characterContexts] = await Promise.all([
-    getMessages(story.id, 30),
-    getChatRelationshipSettings(chatId),
-    mapInBatches(characters, 3, async (character) => {
-      const [
-        memories,
-        longTermMemories,
-        privatePhoneContext,
-        worldContext,
-        archivedFactContext,
-        outgoingRelations,
-        incomingRelations,
-      ] = await Promise.all([
-        getMemories(story.id, character.id),
-        getLongTermMemories(character.id),
-        getPrivatePhoneContext(story.id, character.id, chatId),
-        worldLife.getCharacterContext(story.id, character.id),
-        getArchivedFactContext(story.id, character.id, userText, {
-          characters: story.characters,
-          characterName: character.name,
-          chatId,
-          includeChatHistory: true,
-          sourceLimit: 12,
-          limit: 10,
-        }),
-        db("character_relationships", {
-          character_id: `eq.${character.id}`,
-          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-          limit: "100",
-        }),
-        db("character_relationships", {
-          target_character_id: `eq.${character.id}`,
-          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-          limit: "100",
-        }),
-      ]);
-      const relationships = [
-        ...outgoingRelations.map((row) => {
-          const target = characterById.get(String(row.target_character_id));
-          return target
-            ? `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
-            : "";
-        }),
-        ...incomingRelations.map((row) => {
-          const source = characterById.get(String(row.character_id));
-          return source
-            ? `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
-            : "";
-        }),
-      ].filter(Boolean);
-      return {
-        character,
-        memories: memories.slice(0, 8).map((item) => String(item.memory || "").slice(0, 500)),
-        longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
-        privatePhoneContext: String(privatePhoneContext || "").slice(-900),
-        worldContext: String(worldContext || "").slice(-1200),
-        archivedFacts: String(archivedFactContext?.context || "").slice(-650),
-        profanityContext: buildProfanityContext(character, story.adult_mode, story.profanity_level || "moderate").slice(0, 560),
-        relationships,
-      };
-    }),
-  ]);
-
-  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
-  const contextBudgets = story.adult_mode
-    ? { profile: 180, summary: 350, scene: 500, transcript: 900, roster: Math.min(14000, Math.max(3600, characters.length * 1800)) }
-    : { profile: 240, summary: 450, scene: 700, transcript: 1200, roster: Math.min(10000, Math.max(3600, characters.length * 1400)) };
-  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster, { includePrivateContext: false });
-  // Keep the machine-readable ID contract separate from clipped narrative context.
-  // Models must copy these exact IDs; names and profile text are never identifiers.
-  const allowedCharacterRosterText = formatGroupSceneAllowedCharacterRoster(characters);
-
-  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
-  const adultRules = story.adult_mode
-    ? [
-        buildAdultSceneWritingRules({
-          adultMode: true,
-          characterName: "все участники сцены",
-          playerName,
-          sceneStyle: story.adult_scene_style || "auto",
-          profanityLevel: story.profanity_level || "moderate",
-        }),
-        buildNarrationProfanityContext(true, story.profanity_level || "moderate"),
-        "Учитывай индивидуальные ограничения и предпочтения каждого участника. Не переноси желания одного персонажа на другого и не считай отношения или прошлое согласие разрешением на новое действие.",
-      ].filter(Boolean).join("\n\n")
-    : "";
-
-  const boundedContext = [
-    "ИСТОРИЯ: " + String(story.title || "").slice(0, 120),
-    "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
-    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, contextBudgets.profile),
-    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-contextBudgets.summary),
-    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-contextBudgets.scene),
-    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-contextBudgets.transcript),
-    "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
-  ].join("\n\n");
-
-  const generationParams = {
-    model: "qwen/qwen3.8-27b",
-    messages: [
-      {
-        role: "system",
-        content: [
-          "Ты — единый сценарист многоперсонажной интерактивной сцены. За один ход создай цельное, последовательное продолжение; не заставляй каждого указанного персонажа участвовать.",
-          "Каждый персонаж сохраняет собственную личность, манеру речи, желания и точку зрения. Персонажи могут обращаться друг к другу, спорить, реагировать и взаимодействовать в рамках одной общей сцены.",
-          buildGroupSceneDirectionRules(),
-          buildCharacterInitiativeRules(),
-          "Для каждого выбранного тобой участника создай отдельный вклад, содержащий только его слова, действия, реакции и внутренние переживания. Не смешивай авторство, тела, голоса и мысли участников. Необязательно использовать каждый ID.",
-          "ЕДИНСТВЕННЫЙ ДОПУСТИМЫЙ СПИСОК ID (JSON-массив объектов character_id/name): " + allowedCharacterRosterText,
-          "Скопируй короткий character_id (P1, P2 и т. д.) посимвольно из списка. Это ключи текущего хода; бот сам сопоставит их с внутренними ID базы данных. Не создавай и не угадывай ключи. Имя персонажа не является ID.",
-          buildGroupSceneKnowledgeRules(),
-          "Макс (" + playerName + ") — реальный пользователь, а не персонаж ИИ. Никогда не придумывай за него реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его действия даже косвенно. Оставляй ему пространство для следующего ответа.",
-          "Не придумывай Максу новую роль, статус или позицию. Если пользователь заранее и прямо установил постоянную роль или статус Макса в глобальных правилах отношений, считай это каноном мира; это не разрешает придумывать его реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Предложения персонажей не становятся согласием или действием Макса.",
-          "Не придумывай за одного персонажа прямую речь, мысли, решения или согласие другого. Можно описывать наблюдаемые реакции других только если они уже установлены контекстом или явно представлены в их собственном вкладе этой же сцены.",
-          "Не добавляй реплику или строку с именем Макса. Не добавляй заголовки, комментарии, план, Markdown или текст вне JSON.",
-          "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
-          "Сначала определи естественный ход сцены, затем распределяй реплики и действия так, чтобы вклады персонажей образовывали одну сцену, а не набор несвязанных монологов.",
-          'Верни строго JSON-объект вида {"contributions":[{"character_id":"точный ID","text":"текст только этого персонажа"}]}. Включай только персонажей, которым действительно есть что сказать или сделать в этом ходе; допустимо от 1 до всех указанных участников. Не создавай пустые и обязательные вклады, не используй имена вместо ID. Порядок элементов — хронология одной сцены.',
-          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
-          adultRules,
-          buildAdultSceneMemoryRules(story.adult_mode),
-        ].filter(Boolean).join("\n\n"),
-      },
-      { role: "system", content: boundedContext },
-      {
-        role: "user",
-        content: [
-          "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\n" + String(userText || "").slice(-1800),
-          "Сформируй один связный ход общей сцены. Не заставляй каждого участника отвечать: выбери только тех, чья реакция или действие естественно следует из текущего момента. Не повторяй сообщение пользователя и не пиши за него.",
-        ].join("\n\n"),
-      },
-    ],
-    temperature: 0.78,
-    // AI Horde caps output at 1024 tokens; a full multi-character JSON scene needs the dynamic budget above.
-    skipAiHorde: true,
-    max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
-  };
-  let result;
-  try {
-    result = await groq.chat.completions.create(generationParams);
-  } catch (error) {
-    if (error && typeof error === "object") error.groupSceneStage = "provider";
-    throw error;
-  }
-  logModelOutput("groupSceneGeneration", result);
-  assertCompletionNotFiltered(result, "groupSceneGeneration");
-  if (result.choices?.[0]?.finish_reason === "length") {
-    throw new Error("Group scene generation was truncated by the output token limit");
-  }
-  let raw = result.choices[0]?.message?.content?.trim() || "";
-  let contributions;
-  try {
-    contributions = parseGroupSceneOutput(raw, characters);
-  } catch (firstParseError) {
-    // A single constrained retry handles occasional prose/fence/format drift without
-    // weakening the schema or the later player-agency verification.
-    console.warn("Group scene JSON parse failed; retrying once with stricter JSON instructions", {
-      reason: String(firstParseError?.message || "Invalid output").slice(0, 120),
-      outputLength: raw.length,
-      finishReason: result.choices?.[0]?.finish_reason || null,
+async function generateGroupSceneContributions(
+  story,
+  characters,
+  userText,
+  storySummary,
+  playerName,
+  userProfileText,
+  sceneState,
+  chatId,
+  groupPlan = ""
+) {
+  // Never send several characters' private memories to one model invocation.
+  // Each selected character is generated separately with their own memory,
+  // call history, and relationship context; only public prior dialogue is shared.
+  const contributions = [];
+  for (const character of characters) {
+    const priorContributions = contributions.map((item) => ({
+      character: item.character,
+      answer: item.text,
+    }));
+    const isolatedPlan = buildIsolatedGroupTurnContext({
+      groupPlan,
+      characterName: character.name,
+      priorContributions,
     });
-    const retryMessages = [
-      ...generationParams.messages.slice(0, -1),
-      {
-        role: "system",
-        content: [
-          "ПРЕДЫДУЩАЯ ПОПЫТКА НЕ ПРОШЛА ПРОВЕРКУ ФОРМАТА.",
-          "Повтори генерацию полностью. Верни только один корректный JSON-объект без Markdown, без тройных кавычек, без вступления и без текста после JSON.",
-          "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \\n.",
-          'Структура строго такая: {"contributions":[{"character_id":"точный ID","text":"текст"}]}. Нужен хотя бы один вклад; включай только персонажей с содержательной реакцией, но не более одного вклада на ID.',
-          "Разрешённые ID и соответствующие имена (копируй character_id точно, без изменений): " + allowedCharacterRosterText,
-          "Любой ключ вне этого списка запрещён. Используй только короткие ключи P1, P2 и т. д. в точном соответствии с именами в списке. Не используй имя или выдуманный идентификатор вместо ключа.",
-          "Не меняй правила авторства и никогда не придумывай действия, реплики, мысли, чувства, согласие или отказ за Макса.",
-        ].join("\n"),
-      },
-      generationParams.messages[generationParams.messages.length - 1],
-    ];
-    try {
-      result = await groq.chat.completions.create({
-        ...generationParams,
-        messages: retryMessages,
-        temperature: 0.2,
-      });
-    } catch (retryProviderError) {
-      if (retryProviderError && typeof retryProviderError === "object") {
-        retryProviderError.groupSceneStage = "provider";
-      }
-      throw retryProviderError;
+
+    let answer = await generateReply(
+      character,
+      story,
+      isolatedPlan,
+      "first",
+      storySummary,
+      userProfileText,
+      playerName,
+      getSharedPlayerTelegramId(),
+      sceneState,
+      false,
+      chatId
+    );
+    answer = String(answer || "").trim();
+    if (!answer || answer.toUpperCase() === "NONE") {
+      answer = await generateRequiredCharacterReply(
+        character,
+        story,
+        playerName,
+        priorContributions,
+        "",
+        sceneState,
+        chatId
+      );
     }
-    logModelOutput("groupSceneGenerationJsonRetry", result);
-    assertCompletionNotFiltered(result, "groupSceneGenerationJsonRetry");
-    if (result.choices?.[0]?.finish_reason === "length") {
-      const error = new Error("Group scene JSON retry was truncated by the output token limit");
-      error.groupSceneStage = "parse";
-      throw error;
+    answer = String(answer || "").trim();
+    if (!answer || answer.toUpperCase() === "NONE") {
+      throw new Error("Isolated group contribution is empty for " + String(character.id));
     }
-    raw = result.choices?.[0]?.message?.content?.trim() || "";
-    try {
-      contributions = parseGroupSceneOutput(raw, characters);
-      console.log("Group scene JSON retry recovered", { outputLength: raw.length });
-    } catch (retryParseError) {
-      const parseReason = String(retryParseError?.message || "Invalid output").slice(0, 120);
-      console.error("Group scene JSON retry parse failed", {
-        reason: parseReason,
-        outputLength: raw.length,
-        finishReason: result.choices?.[0]?.finish_reason || null,
-        contentType: typeof result.choices?.[0]?.message?.content,
-      });
-      if (retryParseError && typeof retryParseError === "object") {
-        retryParseError.groupSceneStage = "parse";
-        retryParseError.groupSceneParseReason = parseReason;
-      }
-      throw retryParseError;
-    }
+    contributions.push({
+      character,
+      character_id: String(character.id),
+      text: answer,
+    });
   }
-  console.log("Group scene generation received", {
-    storyId: String(story.id),
-    contributionCount: contributions.length,
-    outputLength: raw.length,
-  });
-  return contributions;
+
+  return contributions.map(({ character_id, text }) => ({ character_id, text }));
 }
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId) {
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
   const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
@@ -3624,10 +3484,18 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = generationMode === "group"
-    ? ""
-    : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, 3);
+  const freeChat = isFreeChatStory(story);
+  let groupPlan = "";
+  if (!freeChat) {
+    try {
+      groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+    } catch (error) {
+      logSafeError("Story responder planning failed; using deterministic fallback", error);
+    }
+  }
+  const respondingCharacters = freeChat
+    ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
+    : selectStoryResponders(groupPlan, story.characters, text, 3, ctx.message?.message_id);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
@@ -3697,7 +3565,8 @@ async function processStoryMessage(ctx, story, text) {
         playerName,
         userProfileText,
         sceneState,
-        ctx.chat.id
+        ctx.chat.id,
+        groupPlan
       );
       groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
@@ -4221,7 +4090,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   if (!selected) return;
   const token = randomUUID().replace(/-/g, "").slice(0, 16);
   pendingStoryInvites.set(token, {
-    chatId: ctx.chat.id,
+    chatId: getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()),
     storyId: story.id,
     characterId: selected.id,
     inviterName: invitationReplies[0].character.name,
@@ -4427,6 +4296,255 @@ function isSofiaDraftPrivateAdmin(ctx) {
   return ctx.chat?.type === "private" && ALLOWED_USERS.has(ctx.from?.id);
 }
 
+function getAllowedWorldChatFilter() {
+  return "(" + [...ALLOWED_USERS].map((id) => "chat_id.eq." + String(id)).join(",") + ")";
+}
+
+async function loadStoryForMemoryBackfill(candidate) {
+  const rows = await db("stories", {
+    id: "eq." + String(candidate?.id || ""),
+    select: "*",
+    limit: "1",
+  });
+  const row = rows[0];
+  if (!row) return null;
+  const storedChatId = String(row.chat_id || "");
+  if (!storedChatId || (
+    storedChatId !== String(SHARED_PLAYER_TELEGRAM_ID)
+    && !ALLOWED_USERS.has(Number(storedChatId))
+  )) return null;
+
+  const characters = await getStoryCharacters(row.id);
+  if (!characters.length || !characters.every(isAdult)) return null;
+  const [summary, generationMode] = await Promise.all([
+    getStorySummary(row.id),
+    getStoryGenerationMode(row.id),
+  ]);
+  return {
+    ...row,
+    characters,
+    summary: summary.summary || "",
+    generation_mode: generationMode,
+  };
+}
+
+bot.command("memory_backfill", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) {
+    await ctx.reply("Восстановление памяти доступно только владельцу в личном чате.");
+    return;
+  }
+  if (memoryBackfillJobs.has("owner")) {
+    await ctx.reply("Восстановление памяти уже выполняется. Дождись итогового отчёта.");
+    return;
+  }
+
+  try {
+    const chatFilter = getAllowedWorldChatFilter();
+    const [stories, activeStates] = await Promise.all([
+      db("stories", {
+        or: chatFilter,
+        select: "id,title,chat_id,created_at",
+        order: "created_at.asc",
+        limit: "100",
+      }),
+      db("bot_chat_state", {
+        or: chatFilter,
+        select: "active_story_id",
+        limit: "10",
+      }),
+    ]);
+    const activeStoryIds = new Set(
+      activeStates.map((row) => String(row.active_story_id || "")).filter(Boolean)
+    );
+    const uniqueStories = [...new Map(stories.map((story) => [String(story.id), story])).values()];
+    const candidates = uniqueStories.filter((story) =>
+      !activeStoryIds.has(String(story.id))
+    );
+    let totalMessages = 0;
+    let estimatedArchiveBatches = 0;
+    let estimatedMemoryCalls = 0;
+    let estimatedStoryMemoryCalls = 0;
+    let staleSummaries = 0;
+
+    for (const story of candidates) {
+      const [messages, members, existingStoryMemories, summary] = await Promise.all([
+        db("messages", {
+          story_id: "eq." + String(story.id),
+          select: "id,character_id,role",
+          limit: "2000",
+        }),
+        db("story_characters", {
+          story_id: "eq." + String(story.id),
+          select: "character_id",
+          limit: "100",
+        }),
+        db("memories", {
+          story_id: "eq." + String(story.id),
+          select: "character_id",
+          limit: "1000",
+        }),
+        getStorySummary(story.id),
+      ]);
+      const participantIds = new Set([
+        ...members.map((row) => String(row.character_id || "")),
+        ...messages.map((row) => row.role === "user" ? "" : String(row.character_id || "")),
+      ].filter(Boolean));
+      totalMessages += messages.length;
+      estimatedArchiveBatches += Math.ceil(messages.length / 20);
+      estimatedMemoryCalls += participantIds.size;
+      if (messages.length >= 30) {
+        const existingMemoryIds = new Set(existingStoryMemories.map((row) => String(row.character_id || "")));
+        estimatedStoryMemoryCalls += [...participantIds].filter((id) => !existingMemoryIds.has(id)).length;
+      }
+      if (!summary.summary || Number(summary.last_message_count || 0) < messages.length) {
+        staleSummaries += 1;
+      }
+      story.message_count = messages.length;
+      story.participant_count = participantIds.size;
+    }
+
+    if (!candidates.length) {
+      await ctx.reply(
+        uniqueStories.length
+          ? "Все найденные истории сейчас активны или не требуют восстановления. Заверши активную историю и повтори /memory_backfill."
+          : "Старые истории для восстановления не найдены."
+      );
+      return;
+    }
+
+    const preview = {
+      stories: candidates,
+      totalMessages,
+      estimatedArchiveBatches,
+      estimatedMemoryCalls,
+      estimatedStoryMemoryCalls,
+      staleSummaries,
+    };
+    pendingMemoryBackfill.set(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()), preview);
+    const keyboard = new InlineKeyboard()
+      .text("▶️ Запустить восстановление", "memory_backfill_confirm")
+      .text("Отмена", "memory_backfill_cancel");
+    await ctx.reply(
+      "Проверка завершена. Найдено завершённых историй: " + candidates.length +
+      "\nСообщений в выбранных историях: " + totalMessages +
+      "\nВерхняя оценка пакетных запросов архива: до " + estimatedArchiveBatches +
+      "\nДолговременных воспоминаний к обновлению: до " + estimatedMemoryCalls +
+      "\nНедостающих воспоминаний внутри историй: до " + estimatedStoryMemoryCalls +
+      "\nРезюме, требующих обновления: " + staleSummaries +
+      "\n\nАктивные истории исключены. Архив фактов, резюме и долговременная память персонажей будут обновлены. Операция может занять несколько минут и выполнить много запросов к ИИ. Существующие истории и сообщения не удаляются." +
+      "\n\nПодтвердить запуск?",
+      { reply_markup: keyboard }
+    );
+  } catch (error) {
+    logSafeError("Memory backfill preview failed", error);
+    await ctx.reply("Не удалось подготовить восстановление памяти. Данные не изменены.");
+  }
+});
+
+bot.callbackQuery("memory_backfill_cancel", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
+  await ctx.editMessageText("Восстановление памяти отменено. Данные не изменены.");
+});
+
+bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  if (memoryBackfillJobs.has("owner")) {
+    await ctx.editMessageText("Восстановление памяти уже выполняется.");
+    return;
+  }
+  const pending = pendingMemoryBackfill.get(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
+  if (!pending) {
+    await ctx.editMessageText("Предварительный расчёт устарел. Выполни /memory_backfill ещё раз.");
+    return;
+  }
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
+
+  try {
+    const activeStates = await db("bot_chat_state", {
+      or: getAllowedWorldChatFilter(),
+      select: "active_story_id",
+      limit: "10",
+    });
+    const activeStoryIds = new Set(
+      activeStates.map((row) => String(row.active_story_id || "")).filter(Boolean)
+    );
+    const stories = pending.stories.filter((story) =>
+      !activeStoryIds.has(String(story.id))
+    );
+    if (!stories.length) {
+      await ctx.editMessageText("Все истории стали активными после предварительной проверки. Ничего не изменено.");
+      return;
+    }
+
+    await ctx.editMessageText("Восстановление памяти запущено. Я буду присылать промежуточный отчёт.");
+    const job = runLegacyMemoryBackfill({
+      stories,
+      withLock: (chatId, task) => withChatLock(chatId, task),
+      loadStory: loadStoryForMemoryBackfill,
+      archiveStoryFacts,
+      shouldUpdateSummary: async (story) => {
+        const [summary, messages] = await Promise.all([
+          getStorySummary(story.id),
+          db("messages", {
+            story_id: "eq." + String(story.id),
+            select: "id",
+            limit: "2000",
+          }),
+        ]);
+        return !summary.summary || Number(summary.last_message_count || 0) < messages.length;
+      },
+      updateStorySummary,
+      createLongTermMemory,
+      createStoryMemoryIfMissing: async (story, character) => {
+        const existing = await getMemories(story.id, character.id);
+        if (existing.length) return false;
+        return createMemory(story, character);
+      },
+      onProgress: async (event) => {
+        if (event.index === 1 || event.index % 5 === 0 || event.index === event.total) {
+          const line = event.status === "failed"
+            ? "Ошибка: " + event.title + " — " + event.error
+            : event.status === "skipped"
+              ? "Пропущено: " + event.title
+              : "Готово: " + event.title +
+                " (архивировано сообщений: " + event.archivedMessages +
+                ", воспоминаний: " + event.memoriesUpdated + ")";
+          await ctx.api.sendMessage(
+            ctx.chat.id,
+            "Восстановление памяти: " + event.index + "/" + event.total + "\n" + line
+          ).catch(() => {});
+        }
+      },
+    }).then(async (result) => {
+      const report = [
+        "Восстановление памяти завершено.",
+        "Историй обработано: " + result.completedStories + "/" + result.totalStories,
+        "Пропущено: " + result.skippedStories,
+        "Ошибок: " + result.failedStories,
+        "Сообщений обработано архиватором фактов: " + result.archivedMessages,
+        "Пакетов архива: " + result.archiveBatches,
+        "Резюме обновлено: " + result.summariesUpdated,
+        "Персональных воспоминаний обработано: " + result.memoriesUpdated,
+        "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
+      ];
+      if (result.failures.length) {
+        report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
+      }
+      await ctx.api.sendMessage(ctx.chat.id, report.join("\n"));
+    }).catch(async (error) => {
+      logSafeError("Memory backfill job failed", error);
+      await ctx.api.sendMessage(ctx.chat.id, "Восстановление памяти прервано из-за ошибки. Уже сохранённые пакеты остаются в базе; повторный запуск продолжит с сохранённых курсоров.").catch(() => {});
+    }).finally(() => {
+      memoryBackfillJobs.delete("owner");
+    });
+    memoryBackfillJobs.set("owner", job);
+  } catch (error) {
+    logSafeError("Memory backfill start failed", error);
+    await ctx.editMessageText("Не удалось запустить восстановление памяти. Проверь доступность базы данных.");
+  }
+});
+
 async function showSofiaDraftMenu(ctx) {
   if (!isSofiaDraftPrivateAdmin(ctx)) {
     await ctx.reply("Раздел доступен только в личном чате владельца.");
@@ -4565,7 +4683,9 @@ async function showMainMenu(ctx) {
     .row()
     .text("/setportrait").text("/newstory")
     .row()
-    .text("/stories").text("📞 Телефон")
+    .text("/stories").text("💬 Свободный чат")
+    .row()
+    .text("📞 Телефон")
     .row()
     .text("❤️ Настройки отношений").text("/hangup")
     .row()
@@ -4588,6 +4708,7 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+    "/freechat — свободный разговор с Софией\n" +
     "/calls — список отложенных звонков\n" +
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
@@ -5026,7 +5147,7 @@ bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
 bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
   const token = ctx.match[1];
   const pending = pendingStoryInvites.get(token);
-  if (!pending || String(pending.chatId) !== String(ctx.chat.id)) {
+  if (!pending || String(pending.chatId) !== String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) {
     await ctx.answerCallbackQuery({ text: "Это приглашение уже недоступно." });
     return;
   }
@@ -5038,7 +5159,7 @@ bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
 bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
   const token = ctx.match[1];
   const pending = pendingStoryInvites.get(token);
-  if (pending && String(pending.chatId) === String(ctx.chat.id)) pendingStoryInvites.delete(token);
+  if (pending && String(pending.chatId) === String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) pendingStoryInvites.delete(token);
   await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
   await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
 });
@@ -5071,8 +5192,14 @@ bot.callbackQuery(/^phonedecline_(.+)$/, async (ctx) => {
 });
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
+  pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
+  const memoryBackfillRunning = memoryBackfillJobs.has("owner");
   await clearPendingPortraitUpload(ctx.chat.id);
-  await ctx.reply("Текущее действие отменено.");
+  await ctx.reply(
+    memoryBackfillRunning
+      ? "Текущий ввод отменён. Уже запущенное восстановление памяти продолжает работу."
+      : "Текущее действие отменено."
+  );
   const activeStoryId = await getStoredActiveStoryId(ctx.chat.id).catch(() => null);
   if (!activeStoryId && !(await phone.isCallActive(ctx.chat.id))) await showMainMenu(ctx);
 });
@@ -5180,6 +5307,64 @@ bot.command("newstory", async (ctx) => {
 
   await ctx.reply("Как назовём новую историю?", { reply_markup: { remove_keyboard: true } });
 });
+
+async function openFreeChat(ctx) {
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    wizards.delete(ctx.chat.id);
+    const sofiaRows = await db("characters", {
+      name: "eq.София",
+      select: "*",
+      order: "created_at.desc",
+      limit: "5",
+    });
+    const sofia = sofiaRows.find(isAdult);
+    if (!sofia) {
+      await ctx.reply("Не найден совершеннолетний персонаж София. Проверь имя и возраст персонажа.");
+      return;
+    }
+    const existing = await db("stories", {
+      or: "(chat_id.eq.965384840,chat_id.eq.8881644748)",
+      scene: "like.*FREECHAT_MODE_V1*",
+      select: "id,title,chat_id",
+      order: "created_at.desc",
+      limit: "1",
+    });
+    const existingOwnerChatId = existing[0]
+      ? getFreeChatStoryOwnerChatId(existing[0])
+      : null;
+    let story = existing[0] && existingOwnerChatId
+      ? await loadStoryForChat(existingOwnerChatId, existing[0].id)
+      : null;
+    if (story && (
+      story.characters?.length !== 1
+      || String(story.characters[0]?.id) !== String(sofia.id)
+    )) story = null;
+    if (!story) {
+      const created = await insert("stories", {
+        title: "Свободный чат с Софией",
+        scene: FREE_CHAT_SCENE,
+        adult_mode: false,
+        profanity_level: null,
+        adult_scene_style: null,
+        chat_id: String(ctx.chat.id),
+      });
+      await db("story_characters", {}, "POST", [{
+        story_id: created.id,
+        character_id: sofia.id,
+        sort_order: 0,
+      }]);
+      story = { ...created, characters: [sofia], summary: "" };
+    }
+    story.generation_mode = await saveStoryGenerationMode(story.id, ctx.chat.id, "individual");
+    activeStories.set(ctx.chat.id, story);
+    await setStoredActiveStory(ctx.chat.id, story.id);
+    await ctx.reply("Свободный чат с Софией открыт. Предыдущая активная история сохранена; вернуться к ней можно через /stories. Пиши обычным сообщением.");
+  });
+}
+
+bot.command("freechat", openFreeChat);
+bot.hears("💬 Свободный чат", openFreeChat);
 
 bot.command("stories", async (ctx) => {
   const stories = await db("stories", {
@@ -5696,6 +5881,9 @@ bot.on("message", async (ctx, next) => {
     }
 
     const telegramFile = photo || document;
+    if (Number(telegramFile.file_size || 0) > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
     stage = "get_telegram_file";
     const file = await bot.api.getFile(telegramFile.file_id);
     if (!file.file_path) throw new Error("Telegram file path is missing");
@@ -5706,14 +5894,22 @@ bot.on("message", async (ctx, next) => {
       { signal: AbortSignal.timeout(12_000) }
     );
     if (!download.ok) throw new Error("Telegram image download failed");
+    const declaredLength = Number(download.headers.get("content-length") || 0);
+    if (declaredLength > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
     const bytes = new Uint8Array(await download.arrayBuffer());
+    if (bytes.length > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
+    const detectedImage = detectSafePortraitImage(bytes);
+    if (!detectedImage) {
+      throw new Error("Unsupported portrait image. Send a valid JPEG, PNG, or WebP file.");
+    }
 
-    const extension = photo ? "jpg" : (
-      ["jpg", "jpeg", "png", "webp", "gif", "heic"].includes(extensionFromName)
-        ? extensionFromName
-        : ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic" }[mimeType] || "jpg")
-    );
-    const contentType = photo ? "image/jpeg" : (mimeType.startsWith("image/") ? mimeType : "image/jpeg");
+    // Trust the detected file signature, not the user-supplied filename or MIME type.
+    const extension = detectedImage.extension;
+    const contentType = detectedImage.mimeType;
     const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
     stage = "upload_to_supabase_storage";
     const upload = await fetch(
@@ -6163,8 +6359,27 @@ bot.catch((error) => {
   logSafeError("Telegram update failed", error?.error || error);
 });
 
-process.once("SIGINT", () => bot.stop());
-process.once("SIGTERM", () => bot.stop());
+let pollingReady = false;
+const healthServer = createHealthServer(() => ({
+  ready: pollingReady,
+  sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
+}));
+const healthPort = Number(process.env.PORT) || 8080;
+healthServer.on("error", (error) => {
+  logSafeError("Health server failed", error);
+  process.exitCode = 1;
+});
+healthServer.listen(healthPort, "0.0.0.0", () => {
+  console.log("Health server listening", { port: healthPort });
+});
+
+const stopApplication = () => {
+  pollingReady = false;
+  healthServer.close();
+  bot.stop();
+};
+process.once("SIGINT", stopApplication);
+process.once("SIGTERM", stopApplication);
 
 function safePollingErrorValue(value) {
   if (typeof value !== "string") return undefined;
@@ -6198,8 +6413,14 @@ function logPollingError(error) {
 
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
-  await bot.start();
+  pollingReady = true;
+  try {
+    await bot.start();
+  } finally {
+    pollingReady = false;
+  }
 }).catch((error) => {
+  pollingReady = false;
   logPollingError(error);
   process.exitCode = 1;
 });

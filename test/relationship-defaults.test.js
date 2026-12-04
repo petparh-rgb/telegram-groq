@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
 test("shared relationship context does not expose Sofia and Max's private arrangement", () => {
   const context = buildRelationshipSettingsContext();
@@ -108,4 +108,27 @@ test("Sofia is Max's exclusive dominant partner across every bot mode", () => {
 
 test("Sofia's dominance context is not inherited by other characters", () => {
   assert.equal(getDefaultRelationshipContext("Алина"), "");
+});
+
+
+test("private Sofia partner-circle context is scoped to the trusted world simulator", () => {
+  const context = buildWorldSimulationRelationshipContext();
+  assert.match(context, /ПРИВАТНЫЕ ПРАВИЛА ДЛЯ ЦЕНТРАЛЬНОГО СИМУЛЯТОРА/);
+  assert.match(context, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(context, /не являются общим знанием/);
+  assert.match(context, /только тех, кто действительно знает о событии/);
+  assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
+  assert.ok(context.includes("\n"));
+  assert.equal(context.includes("\\n"), false);
+});
+
+test("trusted world simulator receives private relationship mode and manual rules", () => {
+  const context = buildWorldSimulationRelationshipContext({
+    relationship_mode: "monogamous",
+    custom_rules: "Не проводи встречи без предварительного разговора.",
+  });
+  assert.match(context, /Моногамные отношения/);
+  assert.match(context, /Не проводи встречи без предварительного разговора/);
+  assert.match(context, /пока Макс прямо не изменит/);
+  assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
 });

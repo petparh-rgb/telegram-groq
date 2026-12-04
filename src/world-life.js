@@ -1,3 +1,5 @@
+import { withRelationshipLock } from "./relationship-lock.js";
+
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
@@ -73,11 +75,24 @@ function clampText(value, max = 700) {
   return String(value || "").trim().slice(0, max);
 }
 
-export function normalizeWorldSimulation(result, characters, elapsedHours) {
+function normalizeEventKey(event) {
+  const participants = [...new Set((event?.participant_ids || []).map(String))].sort();
+  const description = String(event?.description || "")
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е")
+    .replace(/[^а-яa-z0-9]+/giu, " ")
+    .trim()
+    .replace(/\\s+/g, " ");
+  return description && participants.length ? `${participants.join(",")}|${description}` : "";
+}
+
+export function normalizeWorldSimulation(result, characters, elapsedHours, previousEvents = []) {
   if (!result || typeof result !== "object") return null;
-  const ids = new Set((characters || []).map((character) => String(character.id)));
+  const characterById = new Map((characters || []).map((character) => [String(character.id), character]));
+  const ids = new Set(characterById.keys());
+  const previousEventKeys = new Set((Array.isArray(previousEvents) ? previousEvents : [])
+    .map(normalizeEventKey).filter(Boolean));
   const events = (Array.isArray(result.events) ? result.events : [])
-    .slice(0, 4)
     .map((event) => {
       const participantIds = [...new Set(
         (Array.isArray(event.participant_ids) ? event.participant_ids : [])
@@ -105,7 +120,14 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
         hours_ago: hoursAgo,
       };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((event) => {
+      const key = normalizeEventKey(event);
+      if (!key || previousEventKeys.has(key)) return false;
+      previousEventKeys.add(key);
+      return true;
+    })
+    .slice(0, 4);
 
   const perCharacter = {};
   if (result.per_character && typeof result.per_character === "object" && !Array.isArray(result.per_character)) {
@@ -136,7 +158,19 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
         sexual_attraction: Math.max(-5, Math.min(5, Number(change.sexual_attraction) || 0)),
         reason: clampText(change.reason, 250),
       }))
-      .filter((change) => ids.has(change.character_id) && ids.has(change.target_character_id) && change.character_id !== change.target_character_id),
+      .filter((change) => {
+        if (!ids.has(change.character_id) || !ids.has(change.target_character_id)
+          || change.character_id === change.target_character_id) return false;
+        const hasSharedEvent = events.some((event) =>
+          event.participant_ids.includes(change.character_id)
+          && event.participant_ids.includes(change.target_character_id));
+        if (!hasSharedEvent) return false;
+        const first = characterById.get(change.character_id);
+        const second = characterById.get(change.target_character_id);
+        const bothAdults = Number(first?.age) >= 18 && Number(second?.age) >= 18;
+        if (!bothAdults) change.sexual_attraction = 0;
+        return true;
+      }),
     incoming_call: result.incoming_call && typeof result.incoming_call === "object"
       ? {
           character_id: ids.has(String(result.incoming_call.character_id))
@@ -206,8 +240,9 @@ export function createWorldLifeSystem({
       const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
-      // Private notes are character-owned knowledge. Never feed them back to
-      // the shared simulator, which processes multiple characters together.
+      // The central simulator is trusted orchestration code and needs each
+      // character's private notes to preserve continuity. Character-facing
+      // output is partitioned later by character ID and event known_by.
       const previousState = {
         world_summary: clampText(storedPreviousState.world_summary, 2500),
         per_character: Object.fromEntries(
@@ -216,6 +251,7 @@ export function createWorldLifeSystem({
             current_mood: clampText(value?.current_mood, 180),
             current_goal: clampText(value?.current_goal, 300),
             location: clampText(value?.location, 180),
+            private_notes: clampText(value?.private_notes, 500),
           }])
         ),
         last_contact_at: storedPreviousState.last_contact_at || null,
@@ -269,10 +305,6 @@ export function createWorldLifeSystem({
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
-              "Могут происходить встречи между персонажами, которые не находятся рядом с Максом. Состав симуляции включает постоянный круг Софии, даже если эти персонажи не участвуют в текущей сцене.",
-              "Постоянная договорённость Софии и Макса — динамика сексвайф/куколд. В её постоянном круге интимных партнёров — совершеннолетние Артём, Влад, Дмитрий и Илья; у них уже установлены взаимные романтические/сексуальные связи с Софией. Эти связи могут проявляться в повторяющихся добровольных встречах за кадром. Учитывай их как часть продолжающейся личной жизни Софии: встречи, совместный досуг, флирт, свидания и иногда интимная близость могут происходить без участия Макса, когда это правдоподобно по хронологии и инициативе персонажей.",
-              "Не делай каждое новое событие Софии сексуальным и не повторяй один и тот же состав участников автоматически. Иногда София встречается с одним партнёром, иногда с несколькими, иногда занимается обычными делами или проводит время отдельно. Не генерируй интимную встречу автоматически в каждом интервале и не считай числовое влечение согласием на конкретный эпизод; добровольность и согласие всех взрослых участников должны быть явно установлены в контексте события.",
-              "Если состоялась интимная встреча Софии с одним или несколькими партнёрами, запиши её как реальное событие с точными participant_ids и known_by, включив Софию и только фактических участников. Не включай Макса в участники. София лично знает о собственных встречах и может рассказать о них Максу по телефону; остальные персонажи не знают о событии, если не были участниками или не узнали о нём отдельно.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
@@ -299,7 +331,7 @@ export function createWorldLifeSystem({
       });
 
       const parsed = parseJsonObject(completion.choices?.[0]?.message?.content);
-      const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours);
+      const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
         throw new Error("World-life simulator returned invalid JSON");
       }
@@ -334,25 +366,32 @@ export function createWorldLifeSystem({
       });
 
       for (const change of simulation.relationship_changes) {
-        const rows = await db("character_relationships", {
-          character_id: `eq.${change.character_id}`,
-          target_character_id: `eq.${change.target_character_id}`,
-          select: "*",
-          limit: "1",
-        });
-        const row = rows[0];
-        if (!row) continue;
-        const update = { updated_at: simulatedAt };
-        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
-          if (row[`${field}_manual`]) continue;
-          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
-        }
-        if (change.reason) {
-          update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
-        }
-        await db("character_relationships", {
-          id: `eq.${row.id}`,
-        }, "PATCH", update);
+        await withRelationshipLock(
+          withChatLock,
+          "pair",
+          [change.character_id, change.target_character_id],
+          async () => {
+          const rows = await db("character_relationships", {
+            character_id: `eq.${change.character_id}`,
+            target_character_id: `eq.${change.target_character_id}`,
+            select: "*",
+            limit: "1",
+          });
+          const row = rows[0];
+          if (!row) return;
+          const update = { updated_at: simulatedAt };
+          for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+            if (row[`${field}_manual`]) continue;
+            update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
+          }
+          if (change.reason) {
+            update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
+          }
+          await db("character_relationships", {
+            id: `eq.${row.id}`,
+          }, "PATCH", update);
+          }
+        );
       }
 
       const contact = simulation.incoming_call;

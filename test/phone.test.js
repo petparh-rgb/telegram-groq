@@ -13,8 +13,12 @@ function makeHarness({
   providerDelayMs = 0,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
+  sharedTables = null,
+  chatId = 123,
+  normalizeChatId = (value) => String(value),
+  withChatLock = null,
 } = {}) {
-  const tables = {
+  const tables = sharedTables || {
     calls: calls.map((row) => ({ ...row })),
     call_messages: [],
     messages: storyMessages.map((row) => ({ ...row })),
@@ -28,11 +32,16 @@ function makeHarness({
 
   async function db(table, params = {}, method = "GET", body = null) {
     const rows = tables[table] || (tables[table] = []);
+    const normalizedParams = { ...params };
+    if (typeof normalizedParams.chat_id === "string" && normalizedParams.chat_id.startsWith("eq.")) {
+      normalizedParams.chat_id = "eq." + normalizeChatId(normalizedParams.chat_id.slice(3));
+    }
 
     if (method === "POST") {
       const items = Array.isArray(body) ? body : [body];
       const inserted = items.map((item) => ({
         ...item,
+        ...(item?.chat_id !== undefined ? { chat_id: normalizeChatId(item.chat_id) } : {}),
         id: item.id ?? `generated-${nextId++}`,
         started_at: item.started_at ?? new Date().toISOString(),
       }));
@@ -42,7 +51,7 @@ function makeHarness({
 
     if (method === "PATCH") {
       const updated = rows.filter((row) =>
-        Object.entries(params).every(([key, value]) => {
+        Object.entries(normalizedParams).every(([key, value]) => {
           if (["select", "order", "limit"].includes(key)) return true;
           return String(row[key]) === String(value).replace(/^eq\./, "");
         })
@@ -52,7 +61,7 @@ function makeHarness({
     }
 
     let result = rows.filter((row) =>
-      Object.entries(params).every(([key, value]) => {
+      Object.entries(normalizedParams).every(([key, value]) => {
         if (["select", "order", "limit"].includes(key)) return true;
         if (key === "started_at" && String(value).startsWith("gte.")) {
           return new Date(row.started_at) >= new Date(String(value).slice(4));
@@ -103,9 +112,11 @@ function makeHarness({
     getActiveStory,
     getStory,
     getRelationshipSettingsContext,
+    withChatLock,
+    resolveChatScope: normalizeChatId,
   });
   const ctx = {
-    chat: { id: 123 },
+    chat: { id: chatId },
     replies,
     reply: async (message, options) => {
       const sent = { message, options, message_id: nextMessageId++ };
@@ -145,6 +156,37 @@ test("restores and accepts an incoming call after process restart", async () => 
   const callbacks = controlMessage.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
   assert.ok(callbacks.includes("phone_hangup"));
   assert.ok(callbacks.includes("phone_invite_menu"));
+});
+
+test("does not accept a second incoming call when another shared-world call is active", async () => {
+  const activeCall = {
+    id: "call-active",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const ringingCall = {
+    id: "call-ringing",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx, replies } = makeHarness({ calls: [activeCall, ringingCall] });
+
+  await phone.acceptIncomingCall(ctx, "call-ringing");
+
+  assert.equal(tables.calls.find((call) => call.id === "call-active").status, "active");
+  assert.equal(tables.calls.find((call) => call.id === "call-ringing").status, "ringing");
+  assert.equal(tables.call_messages.length, 0);
+  assert.ok(replies.some((item) => item.callback?.text === "У тебя уже идёт другой звонок."));
 });
 
 test("restores and declines a ringing call after process restart", async () => {
@@ -321,6 +363,62 @@ test("serializes concurrent phone messages so transcript order stays user/charac
   assert.ok(characterReplies.at(-1).options.reply_markup.inline_keyboard.length);
 });
 
+
+
+
+test("prevents overlapping outgoing calls across the two shared-world accounts", async () => {
+  const sharedTables = { calls: [], call_messages: [], messages: [] };
+  const normalizeChatId = (value) => ["123", "456"].includes(String(value)) ? "shared-world" : String(value);
+  const tails = new Map();
+  const withChatLock = async (chatId, task) => {
+    const key = normalizeChatId(chatId);
+    const previous = tails.get(key) || Promise.resolve();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const tail = previous.then(() => gate);
+    tails.set(key, tail);
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+      if (tails.get(key) === tail) tails.delete(key);
+    }
+  };
+
+  const first = makeHarness({ sharedTables, chatId: 123, normalizeChatId, withChatLock });
+  const second = makeHarness({ sharedTables, chatId: 456, normalizeChatId, withChatLock });
+
+  await Promise.all([
+    first.phone.startCall(first.ctx, "char-1"),
+    second.phone.startCall(second.ctx, "char-1"),
+  ]);
+
+  assert.equal(sharedTables.calls.length, 1);
+  assert.equal(sharedTables.calls[0].chat_id, "shared-world");
+  assert.equal(sharedTables.calls[0].status, "active");
+});
+
+test("shares active-call cache across the two authorized world accounts", async () => {
+  const normalizeChatId = (value) =>
+    ["123", "456"].includes(String(value)) ? "shared-world" : String(value);
+  const { phone, tables, ctx } = makeHarness({
+    chatId: 123,
+    normalizeChatId,
+  });
+
+  await phone.startCall(ctx, "char-1");
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+
+  // The second Telegram account must see and finish the same in-memory call.
+  ctx.chat.id = 456;
+  await phone.hangup(ctx);
+
+  assert.equal(tables.calls[0].status, "completed");
+  assert.equal(await phone.isCallActive(123), false);
+  assert.ok(ctx.replies.some((item) => /Звонок завершён/.test(item.message || "")));
+});
 
 test("prevents duplicate active calls when two start requests arrive together", async () => {
   const { phone, tables, ctx } = makeHarness({ providerDelayMs: 20 });
