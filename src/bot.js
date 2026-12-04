@@ -24,6 +24,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -2839,22 +2840,33 @@ async function createLongTermMemory(story, character) {
 async function updateStorySummary(story) {
   const previous = await getStorySummary(story.id);
 
-  const allMessages = await db("messages", {
-    story_id: "eq." + story.id,
-    select: "id",
-  });
-
-  const messageCount = allMessages.length;
-
-  if (messageCount - Number(previous.last_message_count || 0) < 10) {
-    return;
+  let messageCount = 0;
+  let offset = 0;
+  const countPageSize = 1000;
+  while (true) {
+    const page = await db("messages", {
+      story_id: "eq." + story.id,
+      select: "id",
+      order: "created_at.asc,id.asc",
+      limit: String(countPageSize),
+      offset: String(offset),
+    });
+    messageCount += page.length;
+    offset += page.length;
+    if (page.length < countPageSize) break;
   }
 
-  const newMessageCount = Math.max(
-    1,
-    messageCount - Number(previous.last_message_count || 0)
-  );
-  const messages = await getMessages(story.id, Math.min(newMessageCount, 200));
+  const batch = getNextStorySummaryBatch(previous.last_message_count, messageCount);
+  if (!batch) return;
+
+  const messages = await db("messages", {
+    story_id: "eq." + story.id,
+    select: "id,role,content,created_at,character_id",
+    order: "created_at.asc,id.asc",
+    limit: String(batch.limit),
+    offset: String(batch.offset),
+  });
+  if (!messages.length) return;
 
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
@@ -2887,29 +2899,25 @@ async function updateStorySummary(story) {
   });
 
   const summary = result.choices[0]?.message?.content?.trim();
-
   if (!summary) return null;
 
   const data = {
     story_id: story.id,
     summary,
-    last_message_count: messageCount,
+    // Advance only by messages actually included in this summary request.
+    last_message_count: batch.offset + messages.length,
     updated_at: new Date().toISOString(),
   };
 
   if (previous.summary) {
-    await db(
-      "story_summaries",
-      { story_id: "eq." + story.id },
-      "PATCH",
-      data
-    );
+    await db("story_summaries", { story_id: "eq." + story.id }, "PATCH", data);
   } else {
     await insert("story_summaries", data);
   }
 
   return summary;
 }
+
 async function updateRelationshipDynamics(story, userText, replies) {
   try {
     const characters = story.characters || [];
