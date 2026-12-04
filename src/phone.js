@@ -444,10 +444,10 @@ export function createPhoneSystem({
         console.warn("Could not send Sofia's phone portrait; falling back to text", {
           characterId: String(call.character?.id || ""),
         });
-        sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+        sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
       }
     } else {
-      sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+      sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
     }
 
     call.controlsMessageId = sent.message_id;
