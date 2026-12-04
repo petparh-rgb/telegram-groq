@@ -43,6 +43,7 @@ import { resolveCharacterMentions, formatCharacterMentionContext } from "./chara
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
+import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -3760,7 +3761,11 @@ async function processStoryMessage(ctx, story, text) {
     let lastMessage;
     if (portrait) {
       try {
-        lastMessage = await ctx.replyWithPhoto(portrait, {
+        const deliveryPortrait = await createSignedAdultPortraitUrl(portrait, {
+          supabaseUrl: SUPABASE_URL,
+          apiKey: SUPABASE_KEY,
+        });
+        lastMessage = await ctx.replyWithPhoto(deliveryPortrait, {
           caption: canFitCaption ? `${name}\n\n${answer}` : name,
         });
       } catch (error) {
@@ -6821,9 +6826,10 @@ bot.on("message", async (ctx, next) => {
     const extension = detectedImage.extension;
     const contentType = detectedImage.mimeType;
     const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
+    const storageBucket = pending.mode === "adult" ? "adult-character-portraits" : "character-portraits";
     stage = "upload_to_supabase_storage";
     const upload = await fetch(
-      `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
+      `${SUPABASE_URL}/storage/v1/object/${storageBucket}/${objectPath}`,
       {
         method: "POST",
         signal: AbortSignal.timeout(12_000),
@@ -6841,10 +6847,12 @@ bot.on("message", async (ctx, next) => {
       throw new Error(`Supabase Storage upload failed (${upload.status}): ${detail.slice(0, 180)}`);
     }
 
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
+    const storedPortrait = pending.mode === "adult"
+      ? getAdultPortraitStorageReference(objectPath)
+      : `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
     const field = pending.mode === "adult" ? "portrait_18_url" : pending.mode === "call" ? "portrait_call_url" : "portrait_url";
     stage = "update_character_record";
-    await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
+    await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: storedPortrait });
     stage = "clear_pending_upload";
     await clearPendingPortraitUpload(ctx.chat.id);
     const label = pending.mode === "adult" ? "18+" : pending.mode === "call" ? "для телефонных звонков" : "обычная";
