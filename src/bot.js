@@ -4347,6 +4347,14 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   const { call, transcript } = snapshot;
+  if (transcript.length > 60 && (
+    !String(call.continuitySummary || "").trim()
+    || Number(call.continuityPendingMessages || 0) > 60
+  )) {
+    await ctx.reply("Не удалось подтвердить полноту памяти длинного звонка. Чтобы не потерять ранние договорённости, сначала дождись обновления сводки разговора и повтори перенос. Звонок остаётся активным.");
+    return false;
+  }
+
   const additionalCharacter = additionalCharacterId
     ? await getCharacter(additionalCharacterId)
     : null;
