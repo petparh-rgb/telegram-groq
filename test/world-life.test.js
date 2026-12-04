@@ -154,3 +154,78 @@ test("shared world simulation roster excludes secrets, backstory, and private re
   assert.equal("relationship" in context, false);
 });
 
+
+
+test("world simulation applies relationship changes only after a concrete shared event", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "София и Анна встретились.",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+      hours_ago: 1,
+    }],
+    relationship_changes: [
+      { character_id: "sofia", target_character_id: "anna", affection: 2, sexual_attraction: 3 },
+      { character_id: "sofia", target_character_id: "outsider", affection: 5 },
+    ],
+  }, [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "anna", name: "Анна", age: 26 },
+    { id: "outsider", name: "Виктор", age: 30 },
+  ], 2);
+  assert.equal(result.relationship_changes.length, 1);
+  assert.equal(result.relationship_changes[0].target_character_id, "anna");
+});
+
+test("world simulation never changes sexual attraction for a character under 18", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "София и Анна поговорили.",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    }],
+    relationship_changes: [{
+      character_id: "sofia",
+      target_character_id: "anna",
+      affection: 1,
+      sexual_attraction: 5,
+    }],
+  }, [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "anna", name: "Анна", age: 17 },
+  ], 2);
+  assert.equal(result.relationship_changes[0].affection, 1);
+  assert.equal(result.relationship_changes[0].sexual_attraction, 0);
+});
+
+test("world simulation removes duplicate events from history and from the same batch", () => {
+  const duplicate = {
+    description: "София встретилась с Анной в кафе.",
+    participant_ids: ["sofia", "anna"],
+    known_by: ["sofia", "anna"],
+  };
+  const result = normalizeWorldSimulation({
+    events: [
+      duplicate,
+      { ...duplicate, description: "София встретилась с Анной в кафе!" },
+      { description: "София поговорила с Анной по телефону.", participant_ids: ["sofia", "anna"], known_by: ["sofia"] },
+    ],
+  }, characters, 4, [duplicate]);
+  assert.equal(result.events.length, 1);
+  assert.match(result.events[0].description, /по телефону/);
+});
+
+test("invalid early events do not consume the four-event output limit", () => {
+  const result = normalizeWorldSimulation({
+    events: [
+      { description: "", participant_ids: ["sofia"] },
+      { description: "Событие 1", participant_ids: ["sofia"] },
+      { description: "Событие 2", participant_ids: ["sofia"] },
+      { description: "Событие 3", participant_ids: ["sofia"] },
+      { description: "Событие 4", participant_ids: ["sofia"] },
+      { description: "Событие 5", participant_ids: ["sofia"] },
+    ],
+  }, characters, 4);
+  assert.equal(result.events.length, 4);
+  assert.equal(result.events[3].description, "Событие 4");
+});
