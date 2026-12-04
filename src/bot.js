@@ -5662,7 +5662,7 @@ bot.command("fullbody", async (ctx) => {
     keyboard.text(character.name, "fullbody_" + character.id).row();
   }
   await ctx.reply(
-    "Выбери персонажа. Бот создаст полноростовой портрет и установит его для обычного режима и режима 18+. Генерация может занять несколько минут.",
+    "Выбери персонажа. Для Софии бот создаст два разных полноростовых образа: свободные отношения и BDSM-госпожа. Для остальных персонажей будет создан общий полноростовой портрет. Генерация может занять несколько минут.",
     { reply_markup: keyboard }
   );
 });
@@ -5678,10 +5678,20 @@ bot.callbackQuery(/^fullbody_(.+)$/, async (ctx) => {
   const status = await ctx.reply("🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
   try {
     const result = await ensureCharacterPortrait(character);
-    await ctx.replyWithPhoto(
-      result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
-      { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён и установлен для обоих режимов." }
-    );
+    const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+    if (isSofia && result.portrait_url && result.portrait_18_url) {
+      await ctx.replyWithPhoto(result.portrait_url, {
+        caption: "София — образ «Свободные отношения / Куколд». Этот портрет используется в первом режиме.",
+      });
+      await ctx.replyWithPhoto(result.portrait_18_url, {
+        caption: "София — образ «Госпожа / Раб»: BDSM-эстетика. Этот портрет используется во втором режиме.",
+      });
+    } else {
+      await ctx.replyWithPhoto(
+        result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
+        { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён." }
+      );
+    }
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
   } catch (error) {
     logSafeError("Full-body portrait generation failed", error);
@@ -6113,7 +6123,7 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
             if (result.generated) {
               return ctx.api.sendMessage(
                 ctx.chat.id,
-                `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
+`Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
               );
             }
             return undefined;
