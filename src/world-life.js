@@ -1,5 +1,6 @@
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
+import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
@@ -494,6 +495,46 @@ export function createWorldLifeSystem({
     }
   }
 
+  async function reconcileStoryFacts(story) {
+    const storyId = String(story?.id || "");
+    if (!storyId) throw new Error("Cannot reconcile world facts without a story ID");
+    const worldId = getWorldIdFromStory(story);
+    const pageSize = 500;
+    let offset = 0;
+    let total = 0;
+    let copied = 0;
+
+    while (true) {
+      const facts = await db("story_fact_archive", {
+        story_id: `eq.${storyId}`,
+        select: "fact,fact_key,participant_ids,known_by,importance,occurred_at",
+        order: "occurred_at.asc,fact_key.asc",
+        limit: String(pageSize),
+        offset: String(offset),
+      });
+      if (!facts.length) break;
+      total += facts.length;
+
+      const eventRows = buildStoryFactWorldEventRows(facts, { worldId, storyId });
+      if (eventRows.length) {
+        const inserted = await db(
+          "bot_world_events",
+          { on_conflict: "event_key" },
+          "POST",
+          eventRows,
+          "resolution=ignore-duplicates,return=representation"
+        );
+        copied += Array.isArray(inserted) ? inserted.length : 0;
+      }
+
+      offset += facts.length;
+      if (facts.length < pageSize) break;
+    }
+
+    contextCache.delete(worldId);
+    return { total, copied };
+  }
+
   async function getCharacterContext(worldId, characterId) {
     try {
       const key = String(worldId);
@@ -568,5 +609,5 @@ export function createWorldLifeSystem({
     contextCache.delete(String(worldId));
   }
 
-  return { start, stop, tick, getCharacterContext, invalidateWorldContext };
+  return { start, stop, tick, getCharacterContext, invalidateWorldContext, reconcileStoryFacts };
 }
