@@ -84,15 +84,17 @@ For per-story generation mode switching, apply `supabase/migrations/202612030001
 
 ### Migration history warning
 
-The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger currently contains only a subset of those historical changes, and its version names do not fully match the repository filenames. Do **not** run `supabase db push` or attempt an automatic replay of the entire directory against production until a baseline/reconciliation plan has been reviewed against the live schema. Existing production data and schema are not changed by this documentation.
+The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger contains only a subset of those historical changes. Do **not** run `supabase db push` or automatically replay the entire directory against production until a complete baseline/reconciliation plan has been reviewed against the live schema.
 
-For future changes, use a unique timestamp prefix for every new migration file. Never reuse a migration version. Before applying a new SQL file manually, inspect whether the intended objects already exist and verify the resulting schema afterwards.
+For future changes, use a unique timestamp prefix for every migration file. Never reuse a migration version. Before applying a migration, inspect the live schema and verify the resulting objects and data.
 
-The duplicate-index cleanup is `supabase/migrations/20261204051000_drop_duplicate_character_long_term_memory_index.sql`. It retains the identical composite index with higher observed usage and removes only the redundant copy.
+The following production migrations have been applied and their filenames are aligned with the actual Supabase ledger versions:
+- `20261204044724_foreign_key_indexes.sql` — ten foreign-key indexes.
+- `20261204044727_revoke_rls_event_trigger_client_execute.sql` — removed client EXECUTE grants while preserving the enabled postgres-owned `ensure_rls` event trigger.
+- `20261204044733_shared_world_account_scope.sql` — canonicalized both authorized Telegram accounts into one owner scope. The production preflight found no secondary-account rows, so no existing stories, calls, settings, or memories needed to be moved.
+- `20261204045205_drop_duplicate_character_long_term_memory_index.sql` — removed one redundant index while retaining the identical index with higher observed usage.
 
-The shared-owner migration is `supabase/migrations/20261204050000_shared_world_account_scope.sql`. It safely moves durable rows from the secondary authorized Telegram account to the canonical owner chat ID, while refusing ambiguous duplicate active-story, profile, relationship-settings, or relationship rows. It deliberately keeps portrait-upload wizard state per Telegram chat. Apply this migration and verify its postconditions before setting Railway `SHARED_WORLD_SCOPE_ENABLED=true`; the current production audit found no secondary-account rows, so the data updates are expected to be no-ops today.
-
-The read-only foreign-key index audit identified ten uncovered FK columns. The proposed idempotent indexes are in `supabase/migrations/20261204010000_foreign_key_indexes.sql`. This migration is staged but has **not** been applied to Supabase. A separate migration, `supabase/migrations/20261204011000_revoke_rls_event_trigger_client_execute.sql`, removes unnecessary client EXECUTE grants from the `SECURITY DEFINER` RLS event-trigger function while leaving its postgres-owned event trigger intact. Both migrations are staged only and have **not** been applied to Supabase.
+The historical phone-controls migration was applied manually and is not represented in the current Supabase ledger. Migration history therefore remains partially reconciled; do not treat the repository as a complete fresh-install baseline.
 
 ## Autonomous character life
 
