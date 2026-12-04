@@ -914,10 +914,7 @@ const wizards = new Map();
 const pendingStoryInvites = new Map();
 const sharedWorldChatLock = createChatLock({ db });
 const withChatLock = (chatId, task) => sharedWorldChatLock(
-  getSharedWorldChatId(chatId, {
-    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
-    allowedUserIds: ALLOWED_USERS,
-  }),
+  getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   task
 );
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
@@ -1168,6 +1165,16 @@ function getSharedPlayerTelegramId() {
   return SHARED_PLAYER_TELEGRAM_ID;
 }
 
+function getSharedWorldScopeOptions() {
+  return {
+    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
+    // Enable only after the one-time production data migration is complete.
+    allowedUserIds: process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
+      ? ALLOWED_USERS
+      : new Set(),
+  };
+}
+
 async function getUserProfile(_userId) {
   const rows = await db("user_profiles", {
     telegram_user_id: `eq.${getSharedPlayerTelegramId()}`,
@@ -1179,10 +1186,12 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
-  ({ params, body } = normalizeSharedWorldRequest(table, params, body, {
-    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
-    allowedUserIds: ALLOWED_USERS,
-  }));
+  ({ params, body } = normalizeSharedWorldRequest(
+    table,
+    params,
+    body,
+    getSharedWorldScopeOptions()
+  ));
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
 
   for (const [key, value] of Object.entries(params)) {
