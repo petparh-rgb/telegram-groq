@@ -4977,26 +4977,15 @@ bot.command("profile", async (ctx) => {
 });
 async function showRelationshipSettings(ctx) {
   const settings = await getChatRelationshipSettings(ctx.chat.id);
-  const modeLabels = {
-    open: "Свободные отношения",
-    monogamous: "Моногамные отношения",
-    custom: "Индивидуальные правила",
-  };
   const sofiaMode = getSofiaInteractionMode(settings);
   const keyboard = new InlineKeyboard()
     .text(sofiaMode === "mistress_slave" ? "👠 Госпожа / Раб: ВКЛ" : "🕊 Свободные / Куколд: ВКЛ", "sofia_roleplay_toggle")
-    .row()
-    .text("🕊 Свободные", "relationship_mode_open")
-    .text("🔒 Моногамия", "relationship_mode_monogamous")
-    .row()
-    .text("✍️ Свои правила", "relationship_mode_custom")
     .row()
     .text("📝 Изменить ручные правила", "relationship_rules_edit")
     .text("🧹 Очистить ручные правила", "relationship_rules_clear");
   const rules = String(settings.custom_rules || "").trim();
   await ctx.reply(
     "❤️ Глобальные отношения Макса и Софии\n\n" +
-    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n" +
     "Режим Софии: " + (sofiaMode === "mistress_slave" ? "Госпожа / Раб" : "Свободные отношения / Куколд") + "\n" +
     "В обоих режимах сохраняются ваши договорённости о свободных отношениях и постоянном круге партнёров. В свободном режиме София не играет госпожу и использует более грубую, матерную манеру речи.\n\n" +
     "Ручные правила:\n" + (rules || "Не заданы") +
