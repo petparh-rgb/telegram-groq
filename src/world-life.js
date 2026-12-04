@@ -502,7 +502,7 @@ export function createWorldLifeSystem({
     const pageSize = 500;
     let offset = 0;
     let total = 0;
-    let copied = 0;
+    let upserted = 0;
 
     while (true) {
       const facts = await db("story_fact_archive", {
@@ -524,7 +524,7 @@ export function createWorldLifeSystem({
           eventRows,
           "resolution=merge-duplicates,return=representation"
         );
-        copied += Array.isArray(inserted) ? inserted.length : 0;
+        upserted += Array.isArray(inserted) ? inserted.length : 0;
       }
 
       offset += facts.length;
@@ -532,7 +532,7 @@ export function createWorldLifeSystem({
     }
 
     contextCache.delete(worldId);
-    return { total, copied };
+    return { total, upserted };
   }
 
   async function getCharacterContext(worldId, characterId) {
