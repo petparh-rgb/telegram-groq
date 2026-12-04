@@ -42,6 +42,15 @@ test("multiple characters arriving in one authorial event are resolved once each
   assert.deepEqual(result.characters.map((item) => item.id).sort(), ["artem", "dmitry"]);
 });
 
+test("full character name disambiguates a shared first name", () => {
+  const result = resolveAuthorialArrivals("*Приезжает Анна Иванова*", [
+    { id: "anna-a", name: "Анна Иванова", age: 30 },
+    { id: "anna-b", name: "Анна Петрова", age: 31 },
+  ]);
+  assert.deepEqual(result.characters.map((item) => item.id), ["anna-a"]);
+  assert.deepEqual(result.ambiguous, []);
+});
+
 test("ambiguous first names are reported rather than choosing an arbitrary character", () => {
   const result = resolveAuthorialArrivals("*Приезжает Анна*", [
     { id: "anna-a", name: "Анна Иванова" },
