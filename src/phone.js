@@ -1315,7 +1315,6 @@ const characters = uniqueCharacters;
         if (call) activeCalls.set(chatId, call);
       }
       if (!call) return false;
-      if (call.story?.id && String(call.story.id) !== String(story.id)) return false;
       await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
