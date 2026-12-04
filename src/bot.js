@@ -3638,7 +3638,31 @@ async function processStoryMessage(ctx, story, text) {
   let groupModeSucceeded = false;
   let groupPersistenceIncomplete = false;
   let groupSaveAttempted = false;
-  if (generationMode === "group") {
+  let groupDeliveryIncomplete = false;
+  if (generationMode === "group" && existingTurnReplies.length) {
+    groupModeSucceeded = true;
+    const existingGroupItems = respondingCharacters.map((character) => {
+      const row = existingRepliesByCharacter.get(String(character.id));
+      return row ? { character, answer: String(row.content || ""), row } : null;
+    });
+    if (existingGroupItems.some((item) => !item || !item.answer)) {
+      groupPersistenceIncomplete = true;
+      await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
+    } else {
+      const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
+      firstRound.push(...groupItems);
+      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+        try {
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
+          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+        } catch (error) {
+          groupDeliveryIncomplete = true;
+          logSafeError("Could not resume delivery of persisted group scene", error);
+          await ctx.reply("Общая сцена сохранена, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
+        }
+      }
+    }
+  } else if (generationMode === "group") {
     let groupSceneStage = "generation";
     try {
       const generatedContributions = await generateGroupSceneContributions(
