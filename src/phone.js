@@ -361,7 +361,7 @@ export function createPhoneSystem({
     }
 
     const storedCallContext = String(row.context || "");
-    const handoffMarker = storedCallContext.match(/(?:^|\\n)\\[phone_story_handoff:([^\\]]+)\\]\\s*$/u);
+    const handoffMarker = storedCallContext.match(/(?:^|\n)\[phone_story_handoff:([^\]]+)\]\s*$/u);
 
     return {
       id: row.id,
@@ -438,7 +438,7 @@ export function createPhoneSystem({
           });
         } else {
           await ctx.replyWithPhoto(portrait);
-          sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+          sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
         }
       } catch (error) {
         console.warn("Could not send Sofia's phone portrait; falling back to text", {
@@ -1323,7 +1323,7 @@ const characters = uniqueCharacters;
       }
       if (!call) return false;
       const marker = "[phone_story_handoff:" + String(story.id) + "]";
-      const context = [String(call.callContext || "").trim(), marker].filter(Boolean).join("\\n");
+      const context = [String(call.callContext || "").trim(), marker].filter(Boolean).join("\n");
       await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
