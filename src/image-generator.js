@@ -345,6 +345,21 @@ no text, no watermark, no logos, no anime or cartoon style.
 `;
 }
 
+export function detectPortraitImageMime(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+  if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+function portraitExtension(mimeType) {
+  return mimeType === "image/png" ? "png"
+    : mimeType === "image/jpeg" ? "jpg"
+      : mimeType === "image/webp" ? "webp"
+        : null;
+}
+
 async function generateCharacterPortrait(character) {
   const model = await chooseModel();
 
@@ -388,13 +403,16 @@ async function generateCharacterPortrait(character) {
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) throw new Error("Не удалось скачать изображение.");
-      const contentType = response.headers.get("content-type") || "";
-      if (!contentType.startsWith("image/")) throw new Error("Сервис вернул файл, который не является изображением.");
+      const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
       const buffer = Buffer.from(await response.arrayBuffer());
       if (!buffer.length || buffer.length > 20 * 1024 * 1024) {
         throw new Error("Размер изображения пустой или превышает 20 МБ.");
       }
-      return buffer;
+      const detectedMime = detectPortraitImageMime(buffer);
+      if (!detectedMime || (contentType.startsWith("image/") && contentType !== detectedMime)) {
+        throw new Error("Сервис вернул неподдерживаемый или некорректный файл изображения.");
+      }
+      return { buffer, mimeType: detectedMime };
     }
   }
 
@@ -445,8 +463,11 @@ async function ensureCharacterPortraitNow(character) {
     return { url: character.portrait_url, buffer: null, generated: false };
   }
 
-  const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}-${PORTRAIT_VERSION}.png`;
+  const generated = await generateCharacterPortrait(character);
+  const { buffer, mimeType } = generated;
+  const extension = portraitExtension(mimeType);
+  if (!extension) throw new Error("Не удалось определить формат портрета.");
+  const path = `${character.id}-${PORTRAIT_VERSION}.${extension}`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
@@ -456,7 +477,7 @@ async function ensureCharacterPortraitNow(character) {
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
-        "Content-Type": "image/png",
+        "Content-Type": mimeType,
         "x-upsert": "true"
       },
       body: buffer
