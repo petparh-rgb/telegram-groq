@@ -28,7 +28,7 @@ test("world simulation keeps only events and knowledge belonging to story charac
   assert.deepEqual(result.events[0].participant_ids, ["sofia", "anna"]);
   assert.deepEqual(result.events[0].known_by, ["sofia"]);
   assert.equal(result.per_character.sofia.current_activity, "В кафе");
-  assert.equal(result.per_character.sofia.private_notes, "Секрет");
+  assert.equal(result.per_character.sofia.private_notes, undefined, "private notes are not accepted from the central simulator");
   assert.equal(result.per_character.stranger, undefined);
   assert.equal(result.incoming_call.character_id, "sofia");
 });
@@ -437,7 +437,7 @@ test("private message content is removed from shared world events and summaries"
     { id: "sofia", name: "София", age: 28 },
   ], 2);
   assert.equal(result.world_summary, "");
-  assert.equal(result.per_character.anna.private_notes, "");
+  assert.equal(result.per_character.anna.private_notes, undefined, "private notes are excluded from central simulation output");
   assert.equal(result.per_character.anna.current_activity, "Работает в клинике");
   assert.equal(result.events.length, 0);
   assert.equal(result.private_messages[0].message_text, secret);
@@ -621,4 +621,116 @@ test("world simulation applies relationship deltas before checkpoint and retries
   assert.equal(relationshipRow.affection, 12, "retry must not apply the same relationship delta twice");
   assert.equal(operations.at(-1), "checkpoint", "retry should complete the checkpoint after recognizing the marker");
   assert.notEqual(worldStateRow.last_simulated_at, oldTimestamp, "successful retry must advance the checkpoint");
+});
+
+
+test("central world simulation cannot read or rewrite per-character private notes, and context cache refreshes after commit", async () => {
+  const oldTimestamp = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+  const story = {
+    id: "story-private-state",
+    world_id: "world-private-state",
+    title: "Тест приватного состояния",
+    characters: [
+      { id: "sofia", name: "София", age: 27 },
+      { id: "anna", name: "Анна", age: 26 },
+    ],
+  };
+  const event = {
+    description: "София и Анна встретились в кафе.",
+    participant_ids: ["sofia", "anna"],
+    known_by: ["sofia", "anna"],
+    importance: 2,
+    hours_ago: 1,
+  };
+  const modelResult = {
+    world_summary: "София и Анна встретились.",
+    per_character: {
+      sofia: {
+        current_activity: "Новое состояние Софии",
+        private_notes: "Посторонняя тайна, которую нельзя сохранять",
+      },
+    },
+    events: [event],
+    private_messages: [],
+    relationship_changes: [],
+    incoming_call: null,
+  };
+  const eventRows = [];
+  let modelRequest = null;
+  let midSimulationContext = "";
+  let worldStateRow = {
+    world_id: "world-private-state",
+    last_simulated_at: oldTimestamp,
+    world_state: {
+      world_summary: "Старое состояние мира",
+      per_character: {
+        sofia: {
+          current_activity: "Старое состояние Софии",
+          private_notes: "Только Софии",
+        },
+      },
+    },
+  };
+  let system;
+
+  const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_chat_state" && method === "GET") {
+      return [{ chat_id: "123", active_story_id: story.id }];
+    }
+    if (table === "bot_world_states" && method === "GET") return [worldStateRow];
+    if (table === "bot_world_events" && method === "GET") return eventRows;
+    if (table === "messages" && method === "GET") return [];
+    if (table === "bot_character_private_messages" && method === "GET") return [];
+    if (table === "characters" && method === "GET") return [];
+    if (table === "bot_world_events" && method === "POST") {
+      eventRows.push(...(body || []));
+      midSimulationContext = await system.getCharacterContext("world-private-state", "sofia");
+      return body || [];
+    }
+    if (table === "bot_world_states" && method === "PATCH") {
+      worldStateRow = { ...worldStateRow, ...body };
+      return [];
+    }
+    return [];
+  };
+
+  system = createWorldLifeSystem({
+    db,
+    groq: {
+      chat: {
+        completions: {
+          create: async (request) => {
+            modelRequest = request;
+            return {
+              choices: [{ message: { content: JSON.stringify(modelResult) } }],
+            };
+          },
+        },
+      },
+    },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadWorldCharacters: async () => story.characters,
+    getRelationshipSettingsContext: async () => "",
+    logger: { error() {}, warn() {}, log() {} },
+  });
+
+  const initialContext = await system.getCharacterContext("world-private-state", "sofia");
+  assert.match(initialContext, /Старое состояние Софии/);
+  assert.match(initialContext, /Только Софии/);
+
+  await system.tick();
+
+  const promptText = JSON.stringify(modelRequest.messages);
+  assert.doesNotMatch(promptText, /Только Софии/);
+  assert.doesNotMatch(promptText, /Посторонняя тайна/);
+  assert.match(midSimulationContext, /Старое состояние Софии/, "a concurrent read may temporarily see the pre-commit state");
+  assert.match(midSimulationContext, /Только Софии/);
+
+  const refreshedSofiaContext = await system.getCharacterContext("world-private-state", "sofia");
+  assert.match(refreshedSofiaContext, /Новое состояние Софии/, "post-commit context must not remain cached as stale");
+  assert.match(refreshedSofiaContext, /Только Софии/, "the character's existing private notes remain private and persistent");
+  assert.doesNotMatch(refreshedSofiaContext, /Посторонняя тайна/, "the central simulator cannot overwrite private notes");
+  const annaContext = await system.getCharacterContext("world-private-state", "anna");
+  assert.doesNotMatch(annaContext, /Только Софии/, "another character must not receive Sofia's private notes");
 });
