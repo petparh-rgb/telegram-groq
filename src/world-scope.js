@@ -21,6 +21,14 @@ function canonicalizeBodyRecord(record, canonicalChatId, sharedChatIds) {
  * Treat the owner's two authorized Telegram private chats as one persistent world.
  * Reads include both legacy chat IDs; writes converge on the canonical player ID.
  */
+export function getSharedChatCallFilter(chatId, sharedChatIds = []) {
+  const shared = [...new Set((sharedChatIds || []).map(String).filter(Boolean))];
+  const current = String(chatId ?? "");
+  return shared.includes(current)
+    ? { chat_id: `in.(${shared.join(",")})` }
+    : { chat_id: `eq.${current}` };
+}
+
 export function normalizeSharedWorldDbRequest({
   table,
   params = {},
@@ -34,9 +42,12 @@ export function normalizeSharedWorldDbRequest({
   if (!canonical || !shared.size) return { params: { ...params }, body };
 
   const nextParams = { ...params };
+  // Calls are Telegram-routing records and portrait uploads are per-chat wizards.
+  // Keep their writes and operational lookups bound to the originating account.
+  const routingScopedTable = ["calls", "bot_pending_portrait_uploads"].includes(String(table));
   const chatFilter = String(nextParams.chat_id || "");
   const match = chatFilter.match(/^eq\.(.+)$/);
-  if (match && isSharedChatId(match[1], shared)) {
+  if (!routingScopedTable && match && isSharedChatId(match[1], shared)) {
     if (table === "stories") {
       const ids = [...shared].map((id) => `chat_id.eq.${id}`);
       ids.push("chat_id.is.null");
@@ -53,10 +64,12 @@ export function normalizeSharedWorldDbRequest({
   }
 
   let nextBody = body;
-  if (Array.isArray(body)) {
-    nextBody = body.map((record) => canonicalizeBodyRecord(record, canonical, shared));
-  } else {
-    nextBody = canonicalizeBodyRecord(body, canonical, shared);
+  if (!routingScopedTable) {
+    if (Array.isArray(body)) {
+      nextBody = body.map((record) => canonicalizeBodyRecord(record, canonical, shared));
+    } else {
+      nextBody = canonicalizeBodyRecord(body, canonical, shared);
+    }
   }
 
   return { params: nextParams, body: nextBody };
