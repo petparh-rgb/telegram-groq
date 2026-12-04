@@ -16,10 +16,11 @@ test("open relationships allow other partners without silently ending Max and So
   assert.match(context, /не превращай её связь с другим персонажем в автоматический разрыв/);
 });
 
-test("monogamous mode is explicit and does not invent past events", () => {
+test("legacy relationship mode cannot override the two agreed Sofia modes", () => {
   const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" }, "София");
-  assert.match(context, /Моногамные отношения/);
-  assert.match(context, /Не придумывай факты измены/);
+  assert.match(context, /свободные отношения и договорённость о роли Макса-куколда сохраняются/);
+  assert.match(context, /ПОСТОЯННАЯ ДИНАМИКА ПАРЫ — СЕКСВАЙФ \/ КУКОЛД/);
+  assert.doesNotMatch(context, /Моногамные отношения/);
 });
 
 test("manual rules are included with priority over the selected mode", () => {
@@ -129,13 +130,14 @@ test("private Sofia partner-circle context is scoped to the trusted world simula
   assert.equal(context.includes("\\n"), false);
 });
 
-test("trusted world simulator receives private relationship mode and manual rules", () => {
+test("trusted world simulator receives the shared free-cuckold agreement and manual rules", () => {
   const context = buildWorldSimulationRelationshipContext({
     relationship_mode: "monogamous",
     custom_rules: "Не проводи встречи без предварительного разговора.",
   });
-  assert.match(context, /Моногамные отношения/);
+  assert.match(context, /свободные отношения и устойчивая договорённость о роли Макса-куколда/);
   assert.match(context, /Не проводи встречи без предварительного разговора/);
   assert.match(context, /пока Макс прямо не изменит/);
+  assert.doesNotMatch(context, /Моногамные отношения/);
   assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
 });
