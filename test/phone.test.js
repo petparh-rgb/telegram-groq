@@ -163,6 +163,7 @@ test("restores and accepts an incoming call after process restart", async () => 
   const callbacks = controlMessage.options.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
   assert.ok(callbacks.includes("phone_hangup"));
   assert.ok(callbacks.includes("phone_invite_menu"));
+  assert.ok(callbacks.includes("phone_story_others"));
 });
 
 test("does not accept a second incoming call when another shared-world call is active", async () => {
@@ -241,6 +242,45 @@ test("restores an active call, handles a message, and hangs up", async () => {
   await phone.hangup(ctx);
   assert.equal(tables.calls[0].status, "completed");
   assert.ok(tables.calls[0].ended_at);
+});
+
+test("exposes the ordered active call transcript and links the call to its story", async () => {
+  const call = {
+    id: "call-handoff",
+    chat_id: 123,
+    story_id: null,
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const sharedTables = {
+    calls: [call],
+    call_messages: [
+      { call_id: "call-handoff", speaker_type: "user", character_id: null, content: "Пойдём в кафе." },
+      { call_id: "call-handoff", speaker_type: "character", character_id: "char-1", content: "Давай." },
+    ],
+    messages: [],
+  };
+  const { phone, tables } = makeHarness({ calls: [call], story: null, sharedTables });
+
+  const snapshot = await phone.getActiveCallForStory(123);
+  assert.equal(snapshot.call.id, "call-handoff");
+  assert.deepEqual(snapshot.transcript.map((message) => message.content), ["Пойдём в кафе.", "Давай."]);
+
+  const linked = await phone.linkActiveCallToStory(123, { id: "story-from-call", characters: [] });
+  assert.equal(linked, true);
+  assert.equal(tables.calls[0].story_id, "story-from-call");
+
+  const restarted = makeHarness({
+    calls: [tables.calls[0]],
+    story: null,
+    sharedTables: tables,
+  });
+  const restored = await restarted.phone.getActiveCallForStory(123);
+  assert.equal(restored.call.storyHandoffStoryId, "story-from-call");
+  assert.equal(restored.call.callContext, "");
 });
 
 test("marks an old ringing call as missed instead of blocking new calls", async () => {

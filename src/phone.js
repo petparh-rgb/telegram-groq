@@ -360,6 +360,9 @@ export function createPhoneSystem({
       console.warn("Phone character memory context unavailable");
     }
 
+    const storedCallContext = String(row.context || "");
+    const handoffMarker = storedCallContext.match(/(?:^|\n)\[phone_story_handoff:([^\]]+)\]\s*$/u);
+
     return {
       id: row.id,
       startedAt: row.last_resumed_at || row.started_at,
@@ -367,7 +370,10 @@ export function createPhoneSystem({
       heldAt: row.held_at || null,
       character,
       callType: row.call_type,
-      callContext: row.context || "",
+      callContext: handoffMarker
+        ? storedCallContext.replace(handoffMarker[0], "").trim()
+        : storedCallContext,
+      storyHandoffStoryId: handoffMarker?.[1] || null,
       controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
       continuitySummary: row.continuity_summary || "",
@@ -376,12 +382,14 @@ export function createPhoneSystem({
     };
   }
 
-  function activeCallKeyboard() {
+  function activeCallKeyboard(call = {}) {
+    const handoffDone = Boolean(call.storyHandoffStoryId);
     return new InlineKeyboard()
       .text("⏸ Удержать звонок", "phone_hold")
       .text("❌ Завершить", "phone_hangup")
       .row()
-      .text("👥 Пригласить в сюжет", "phone_invite_menu");
+      .text(handoffDone ? "↪️ Сюжет открыт" : "👤 В сюжет", handoffDone ? "phone_story_already" : "phone_invite_menu")
+      .text("👥 Другие персонажи", "phone_story_others");
   }
 
   async function removePreviousCallKeyboard(chatId, call) {
@@ -426,20 +434,20 @@ export function createPhoneSystem({
         if (String(text).length <= 1024) {
           sent = await ctx.replyWithPhoto(portrait, {
             caption: text,
-            reply_markup: activeCallKeyboard(),
+            reply_markup: activeCallKeyboard(call),
           });
         } else {
           await ctx.replyWithPhoto(portrait);
-          sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+          sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
         }
       } catch (error) {
         console.warn("Could not send Sofia's phone portrait; falling back to text", {
           characterId: String(call.character?.id || ""),
         });
-        sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+        sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
       }
     } else {
-      sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+      sent = await ctx.reply(text, { reply_markup: activeCallKeyboard(call) });
     }
 
     call.controlsMessageId = sent.message_id;
@@ -1286,6 +1294,51 @@ const characters = uniqueCharacters;
     return Boolean(restored);
   }
 
+  async function getActiveCallForStory(chatId) {
+    return enqueueCall(chatId, async () => {
+      await expireLocalCall(chatId, "active");
+      let call = activeCalls.get(chatId);
+      if (!call) {
+        call = await restoreCall(chatId, "active");
+        if (call) activeCalls.set(chatId, call);
+      }
+      if (!call) return null;
+      const transcript = await db("call_messages", {
+        call_id: "eq." + String(call.id),
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "500",
+      });
+      return { call, transcript };
+    });
+  }
+
+  async function linkActiveCallToStory(chatId, story) {
+    if (!story?.id) return false;
+    return enqueueCall(chatId, async () => {
+      let call = activeCalls.get(chatId);
+      if (!call) {
+        call = await restoreCall(chatId, "active");
+        if (call) activeCalls.set(chatId, call);
+      }
+      if (!call) return false;
+      const marker = "[phone_story_handoff:" + String(story.id) + "]";
+      const context = [String(call.callContext || "").trim(), marker].filter(Boolean).join("\n");
+      await db("calls", {
+        id: "eq." + String(call.id),
+        chat_id: "eq." + String(chatId),
+        status: "eq.active",
+      }, "PATCH", {
+        story_id: String(story.id),
+        context,
+      });
+      call.story = story;
+      call.storyHandoffStoryId = String(story.id);
+      activeCalls.set(chatId, call);
+      return true;
+    });
+  }
+
   async function getActiveCallStoryId(chatId) {
     let call = activeCalls.get(chatId);
     if (!call) {
@@ -1304,6 +1357,8 @@ const characters = uniqueCharacters;
   }
 
   return {
+    getActiveCallForStory,
+    linkActiveCallToStory,
     getActiveCallStoryId,
     updateActiveCallStory,
     isCallActive,
