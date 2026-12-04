@@ -85,7 +85,7 @@ test("empty or invalid simulation is rejected", () => {
 });
 
 
-test("world simulation roster includes Sofia and her established adult partners outside the active scene", () => {
+test("world simulation roster includes the established male and female friend circles outside the active scene", () => {
   const roster = buildWorldSimulationRoster(
     [{ id: "anna", name: "Анна", age: 25 }],
     [
@@ -94,11 +94,16 @@ test("world simulation roster includes Sofia and her established adult partners 
       { id: "vlad", name: "Влад", age: 31 },
       { id: "dmitry", name: "Дмитрий", age: 29 },
       { id: "ilya", name: "Илья", age: 28 },
+      { id: "alina", name: "Алина", age: 27 },
+      { id: "victoria", name: "Виктория", age: 26 },
+      { id: "darya", name: "Дарья", age: 25 },
+      { id: "suzy", name: "Сьюзи", age: 24 },
       { id: "minor", name: "Илья", age: 17 },
-      { id: "unrelated", name: "Виктория", age: 26 },
     ]
   );
-  assert.deepEqual(roster.map((character) => character.id), ["anna", "sofia", "artem", "vlad", "dmitry", "ilya"]);
+  assert.deepEqual(roster.map((character) => character.id), [
+    "anna", "sofia", "artem", "vlad", "dmitry", "ilya", "alina", "victoria", "darya", "suzy",
+  ]);
 });
 
 test("world simulation advances after two hours, not only after six", () => {
