@@ -43,7 +43,7 @@ import { resolveCharacterMentions, formatCharacterMentionContext } from "./chara
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
-import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference } from "./adult-portrait-storage.js";
+import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -5425,6 +5425,7 @@ bot.command("help", async (ctx) => {
     "/characters — выбрать участников истории\n" +
     "/editcharacter — редактировать персонажа\n" +
     "/setportrait — загрузить обычную или 18+ аватарку\n" +
+    "/secure_adult_portraits — перенести старые 18+ аватарки в приватное хранилище\n" +
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
@@ -6724,6 +6725,38 @@ async function showPortraitMenu(ctx) {
 
 bot.hears("🖼 Аватарки", showPortraitMenu);
 bot.command("setportrait", showPortraitMenu);
+
+bot.command("secure_adult_portraits", async (ctx) => {
+  if (!isAuthorizedPrivateChat(ctx)) {
+    await ctx.reply("Эта команда доступна только в личном чате разрешённого аккаунта.");
+    return;
+  }
+  try {
+    const characters = await db("characters", {
+      select: "id,name,portrait_18_url",
+      not: "portrait_18_url.is.null",
+      limit: "100",
+    });
+    const results = await migrateLegacyAdultPortraits(characters, {
+      supabaseUrl: SUPABASE_URL,
+      apiKey: SUPABASE_KEY,
+      updateCharacter: async (characterId, reference) => {
+        await db("characters", { id: `eq.${characterId}` }, "PATCH", { portrait_18_url: reference });
+      },
+    });
+    const migrated = results.filter((item) => item.status === "migrated").length;
+    const remaining = results.filter((item) => item.status === "migrated_but_public_source_remains").length;
+    const failed = results.filter((item) => item.status === "failed" || item.status === "unsupported_legacy_url");
+    const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}`).join("\\n");
+    await ctx.reply(
+      `Миграция 18+ портретов завершена. Перенесено: ${migrated}. Старые публичные копии ещё остались: ${remaining}. Ошибки: ${failed.length}.` +
+      (details ? `\\n\\n${details}` : "")
+    );
+  } catch (error) {
+    logSafeError("Legacy adult portrait migration failed", error);
+    await ctx.reply("Не удалось выполнить перенос 18+ портретов. Исходные изображения не удалялись до успешного обновления записей.");
+  }
+});
 
 bot.callbackQuery(/^portraitmode_(normal|adult|call)$/, async (ctx) => {
   const mode = ctx.match[1];
