@@ -1070,9 +1070,20 @@ const phone = createPhoneSystem({
     // The call transcript remains private in call_messages. The shared world
     // ledger records only that a call happened, never its reason or contents.
     if (call.story?.id) {
-      const storyCharacters = Array.isArray(call.story.characters)
+      let storyCharacters = Array.isArray(call.story.characters)
         ? call.story.characters
-        : await getStoryCharacters(call.story.id);
+        : [];
+      try {
+        // A participant may have joined while the phone call was active.
+        // Always prefer the current membership from the database for the
+        // shared "call happened" event; the transcript itself stays private.
+        const currentStoryCharacters = await getStoryCharacters(call.story.id);
+        if (currentStoryCharacters.length) storyCharacters = currentStoryCharacters;
+      } catch (error) {
+        console.warn("Could not refresh story participants for phone-call event", {
+          storyId: String(call.story.id),
+        });
+      }
       const knownBy = [...new Set(
         storyCharacters.map((character) => String(character.id)).filter(Boolean)
       )];
@@ -4237,6 +4248,7 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
     });
     story.characters.push(character);
     activeStories.set(ctx.chat.id, story);
+    phone.updateActiveCallStory?.(ctx.chat.id, story);
     await saveMessage(
       story.id,
       null,
