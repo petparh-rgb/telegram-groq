@@ -275,12 +275,19 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   const safeWorldSummary = containsPrivateMessageText(result.world_summary)
     ? ""
     : clampText(result.world_summary, 2500);
+  const knowledgeTransfers = normalizeKnowledgeTransfers(
+    result.knowledge_transfers,
+    characters,
+    previousEvents,
+    elapsedHours
+  );
 
   return {
     world_summary: safeWorldSummary,
     per_character: safePerCharacter,
     events: safeEvents,
     private_messages: privateMessages,
+    knowledge_transfers: knowledgeTransfers,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
       .map((change) => ({
