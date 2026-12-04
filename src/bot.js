@@ -15,7 +15,7 @@ import { ensureCharacterPortrait } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
-import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
@@ -1118,7 +1118,7 @@ worldLife = createWorldLifeSystem({
   loadStoryForChat,
   phone,
   getRelationshipSettingsContext: async (chatId) =>
-    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
+    buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
 });
 worldLife.start();
 
