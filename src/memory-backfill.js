@@ -9,6 +9,7 @@ export async function runLegacyMemoryBackfill({
   createStoryMemoryIfMissing,
   onProgress = async () => {},
   maxArchiveBatchesPerStory = 500,
+  maxSummaryBatchesPerStory = 500,
 } = {}) {
   if (typeof loadStory !== "function") throw new TypeError("loadStory is required");
   if (typeof archiveStoryFacts !== "function") throw new TypeError("archiveStoryFacts is required");
@@ -16,6 +17,9 @@ export async function runLegacyMemoryBackfill({
   if (typeof createLongTermMemory !== "function") throw new TypeError("createLongTermMemory is required");
   if (!Number.isInteger(maxArchiveBatchesPerStory) || maxArchiveBatchesPerStory < 1) {
     throw new TypeError("maxArchiveBatchesPerStory must be a positive integer");
+  }
+  if (!Number.isInteger(maxSummaryBatchesPerStory) || maxSummaryBatchesPerStory < 1) {
+    throw new TypeError("maxSummaryBatchesPerStory must be a positive integer");
   }
 
   const result = {
@@ -89,10 +93,18 @@ export async function runLegacyMemoryBackfill({
         result.archivedMessages += processed;
       }
 
-      if (typeof shouldUpdateSummary !== "function" || await shouldUpdateSummary(story)) {
-        await runLocked(chatId, () => updateStorySummary(story));
-        storyResult.summariesUpdated = 1;
-        result.summariesUpdated += 1;
+      if (typeof shouldUpdateSummary === "function") {
+        while (await shouldUpdateSummary(story)) {
+          if (storyResult.summariesUpdated >= maxSummaryBatchesPerStory) {
+            throw new Error("Story summary exceeded the per-story batch safety limit");
+          }
+          const updated = await runLocked(chatId, () => updateStorySummary(story, { flushAll: true }));
+          if (updated === null || updated === undefined || updated === false) {
+            throw new Error("Story summary did not advance while pending messages remained");
+          }
+          storyResult.summariesUpdated += 1;
+          result.summariesUpdated += 1;
+        }
       }
 
       for (const character of Array.isArray(story.characters) ? story.characters : []) {
