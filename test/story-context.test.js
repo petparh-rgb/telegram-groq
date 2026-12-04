@@ -237,6 +237,7 @@ test("provider compaction preserves player agency and character-specific rules b
     "[[KEEP:CHARACTER_IDENTITY]]CHARACTER_IDENTITY: preserve the character's own personality.[[/KEEP]]",
     "[[KEEP:PRIVATE_PHONE]]PRIVATE_CALL_FACT[[/KEEP]]",
     "[[KEEP:ARCHIVED_FACTS]]ARCHIVED_FACT[[/KEEP]]",
+    "[[KEEP:ARCHIVED_EVIDENCE]]ARCHIVED_SOURCE_EVIDENCE[[/KEEP]]",
     "[[KEEP:WORLD_LIFE]]WORLD_FACT[[/KEEP]]",
     "[[KEEP:USER_PROFILE]]USER_PROFILE_FACT[[/KEEP]]",
     "[[KEEP:RELATIONSHIP_METRICS]]RELATIONSHIP_METRIC[[/KEEP]]",
@@ -258,6 +259,7 @@ test("provider compaction preserves player agency and character-specific rules b
     "SCENE_STATE_FACT",
     "PRIVATE_CALL_FACT",
     "ARCHIVED_FACT",
+    "ARCHIVED_SOURCE_EVIDENCE",
     "LATEST_USER_INSTRUCTION",
   ]) {
     assert.ok(limited.some((item) => item.content.includes(token)), `missing ${token}`);
