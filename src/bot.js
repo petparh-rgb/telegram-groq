@@ -4351,14 +4351,6 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     await ctx.reply("Этот разговор уже перенесён в сюжет. Чтобы добавить ещё одного участника, нажми «Другие персонажи».");
     return true;
   }
-  if (transcript.length > 60 && (
-    !String(call.continuitySummary || "").trim()
-    || Number(call.continuityPendingMessages || 0) > 60
-  )) {
-    await ctx.reply("Не удалось подтвердить полноту памяти длинного звонка. Чтобы не потерять ранние договорённости, сначала дождись обновления сводки разговора и повтори перенос. Звонок остаётся активным.");
-    return false;
-  }
-
   const additionalCharacter = additionalCharacterId
     ? await getCharacter(additionalCharacterId)
     : null;
@@ -4371,7 +4363,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   const additionalCharacters = additionalCharacter ? [additionalCharacter] : [];
   const extractionMessages = buildPhoneStoryExtractionMessages({
     transcript: transcript.slice(-6),
-    continuitySummary: call.continuitySummary || "",
+    continuitySummary: "",
     characterName: call.character.name || "Персонаж",
     additionalCharacterNames: additionalCharacters.map((character) => character.name),
   });
