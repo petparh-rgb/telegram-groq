@@ -737,25 +737,26 @@ test("strong Russian profanity vocabulary is broad, varied, and available in adu
 });
 
 
-test("Sofia's phone voice consistently reflects the established sexwife relationship without inventing events", () => {
-  const context = buildSofiaPhoneDynamicContext("София");
-  assert.match(context, /уверенная, сексуально раскованная и инициативная сексвайф Макса/);
-  assert.match(context, /не основана на сексуальной исключительности/);
-  assert.match(context, /НЕ ИГРАЙ МОНОГАМИЮ/);
-  assert.match(context, /я вся твоя/);
-  assert.match(context, /Не своди вопросы о мужчинах к теме приставаний/);
+test("Sofia's free-mode phone voice uses open-relationship and vulgar style without inventing Max's actions", () => {
+  const context = buildSofiaPhoneDynamicContext("София", "free_cuckold");
+  assert.match(context, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
+  assert.match(context, /не сексуальную исключительность/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(context, /ПОСТОЯННЫЙ ПРОФИЛЬ ЗВОНКОВ СОФИИ/);
-  assert.match(context, /МАКСИМАЛЬНАЯ ВЗРОСЛАЯ ОТКРОВЕННОСТЬ 18\+/);
-  assert.match(context, /это настройка по умолчанию/);
-  assert.match(context, /Не жди специальной просьбы о мате или сексе/);
-  assert.match(context, /полноценный русский мат/);
-  assert.match(context, /не скатывайся обратно в стерильную/);
-  assert.match(context, /совместный интимный вечер с Артёмом и Владом/);
-  assert.match(context, /совместный интимный вечер с Дмитрием и Ильёй/);
-  assert.match(context, /не приписывай Максу участие/);
-  assert.match(context, /Не добавляй новые встречи/);
-  assert.equal(buildSofiaPhoneDynamicContext("Алина"), "");
+  assert.match(context, /большим количеством естественного русского мата/);
+  assert.match(context, /Не выдумывай новые встречи/);
+  assert.match(context, /Не приписывай Максу присутствие, участие, наблюдение, согласие/);
+  assert.doesNotMatch(context, /игровых наказаний/);
+  assert.equal(buildSofiaPhoneDynamicContext("Алина", "free_cuckold"), "");
+});
+
+test("Sofia's Mistress-mode phone voice excludes the free-cuckold arrangement", () => {
+  const context = buildSofiaPhoneDynamicContext("София", "mistress_slave");
+  assert.match(context, /ГОСПОЖА \/ РАБ/);
+  assert.match(context, /спокойную уверенную власть/);
+  assert.match(context, /постоянная договорённость о свободных отношениях\/куколд-фантазии/);
+  assert.doesNotMatch(context, /Артём, Влад, Дмитрий и Илья/);
+  assert.doesNotMatch(context, /сексуально раскованная и инициативная сексвайф/);
+  assert.match(context, /Не пиши за Макса/);
 });
 
 test("phone relationship context gives current global rules priority over call memories", () => {
@@ -788,25 +789,24 @@ test("phone replies refresh global relationship settings on every turn", async (
   assert.match(secondPrompt, /ПРИОРИТЕТНЫЙ КОНТЕКСТ ЭТОГО ЗВОНКА/);
 });
 
-test("Sofia's two modes preserve the free-cuckold agreement and custom rules", () => {
+test("Sofia's two modes are mutually exclusive and custom rules remain available", () => {
   const mistress = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
-  assert.match(mistress, /Свободные отношения/);
-  assert.match(mistress, /Макс в этой договорённости занимает роль куколда/);
   assert.match(mistress, /Только с Максом ты — властная госпожа/);
+  assert.match(mistress, /куколд в этом режиме выключена/);
+  assert.doesNotMatch(mistress, /Артём, Влад, Дмитрий и Илья/);
 
   const free = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
   assert.match(free, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
   assert.match(free, /большим количеством естественного русского мата/);
-  assert.match(free, /Макс в этой договорённости занимает роль куколда/);
+  assert.match(free, /Макс занимает роль куколда/);
   assert.doesNotMatch(free, /Только с Максом ты — властная госпожа/);
 
   const custom = buildRelationshipSettingsContext({
     sofia_mode: "free_cuckold",
     custom_rules: "Оба заранее сообщают друг другу о новых партнёрах.",
   }, "София");
-  assert.match(custom, /РУЧНЫЕ ПРАВИЛА/);
+  assert.match(custom, /РУЧНЫЕ ПРАВИЛА МАКСА/);
   assert.match(custom, /Оба заранее сообщают друг другу/);
-  assert.match(custom, /во всех историях, телефонных разговорах/);
 });
 
 test("Sofia's girlfriend status is separate from the configurable relationship agreement", () => {
