@@ -7401,9 +7401,9 @@ if (await phone.handleCallMessage(ctx, text)) return;
 }
     await replyInStory(ctx, story, text, async (currentStory) => {
       const inviteResult = await inviteCharacterToStory(currentStory, text);
-      if (inviteResult?.status === "arrived") {
-        await ctx.reply(inviteResult.names.join(", ") + " прибывает и включается в текущую историю.");
-      } else if (inviteResult?.status === "added") {
+      // Authored arrivals are shown by the characters in the scene itself;
+      // avoid an out-of-story confirmation message before their actual response.
+      if (inviteResult?.status === "added") {
         await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
       } else if (inviteResult?.status === "not_found") {
         await ctx.reply("Не нашёл такого персонажа в библиотеке.");
