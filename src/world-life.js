@@ -216,6 +216,7 @@ export function createWorldLifeSystem({
             current_mood: clampText(value?.current_mood, 180),
             current_goal: clampText(value?.current_goal, 300),
             location: clampText(value?.location, 180),
+            private_notes: clampText(value?.private_notes, 500),
           }])
         ),
         last_contact_at: storedPreviousState.last_contact_at || null,
