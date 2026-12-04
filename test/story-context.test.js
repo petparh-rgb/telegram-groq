@@ -201,7 +201,7 @@ test("provider compaction preserves tagged scene memory and private character co
     "A long middle section that can be removed. ".repeat(120),
     "[[KEEP:PRIVATE_PHONE]]PRIVATE_CALL_FACT_456[[/KEEP]]",
     "TAIL RULE: answer only as the current character.",
-  ].join("\\n");
+  ].join("\n");
   const limited = limitProviderMessages([
     { role: "system", content: system },
     { role: "user", content: "CURRENT_USER_INSTRUCTION" },
@@ -211,7 +211,7 @@ test("provider compaction preserves tagged scene memory and private character co
   assert.match(result, /SCENE_FACT_123/);
   assert.match(result, /PRIVATE_CALL_FACT_456/);
   assert.match(result, /TAIL RULE/);
-  assert.doesNotMatch(result, /\\[\\[KEEP:/);
+  assert.doesNotMatch(result, /\[\[KEEP:/);
 });
 
 test("provider compaction keeps the newest user instruction alongside prioritized system facts", () => {
