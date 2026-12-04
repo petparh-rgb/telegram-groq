@@ -24,6 +24,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
@@ -5537,6 +5538,9 @@ bot.on("message", async (ctx, next) => {
     }
 
     const telegramFile = photo || document;
+    if (Number(telegramFile.file_size || 0) > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
     stage = "get_telegram_file";
     const file = await bot.api.getFile(telegramFile.file_id);
     if (!file.file_path) throw new Error("Telegram file path is missing");
@@ -5547,14 +5551,22 @@ bot.on("message", async (ctx, next) => {
       { signal: AbortSignal.timeout(12_000) }
     );
     if (!download.ok) throw new Error("Telegram image download failed");
+    const declaredLength = Number(download.headers.get("content-length") || 0);
+    if (declaredLength > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
     const bytes = new Uint8Array(await download.arrayBuffer());
+    if (bytes.length > MAX_PORTRAIT_UPLOAD_BYTES) {
+      throw new Error("Portrait image exceeds the 10 MB limit");
+    }
+    const detectedImage = detectSafePortraitImage(bytes);
+    if (!detectedImage) {
+      throw new Error("Unsupported portrait image. Send a valid JPEG, PNG, or WebP file.");
+    }
 
-    const extension = photo ? "jpg" : (
-      ["jpg", "jpeg", "png", "webp", "gif", "heic"].includes(extensionFromName)
-        ? extensionFromName
-        : ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic" }[mimeType] || "jpg")
-    );
-    const contentType = photo ? "image/jpeg" : (mimeType.startsWith("image/") ? mimeType : "image/jpeg");
+    // Trust the detected file signature, not the user-supplied filename or MIME type.
+    const extension = detectedImage.extension;
+    const contentType = detectedImage.mimeType;
     const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
     stage = "upload_to_supabase_storage";
     const upload = await fetch(
