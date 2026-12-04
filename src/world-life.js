@@ -271,7 +271,7 @@ export function createWorldLifeSystem({
         story.characters.map((character) => String(character.id))
       ).slice(0, 16);
       const transcript = await db("messages", {
-        world_id: `eq.${worldId}`,
+        story_id: `eq.${String(storyId)}`,
         select: "role,content,character_id,created_at",
         order: "created_at.desc",
         limit: "16",
