@@ -22,6 +22,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { SHARED_PLAYER_CHAT_IDS, getWorldChatId, getSharedWorldChatFilter } from "./shared-world.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -815,23 +816,7 @@ const ALLOWED_USERS = new Set([
   8881644748,
 ]);
 
-// Both private Telegram accounts are one player and one persistent story world.
-const SHARED_PLAYER_CHAT_IDS = new Set(["965384840", "8881644748"]);
-const CANONICAL_PLAYER_CHAT_ID = "965384840";
-
-function getWorldChatId(chatId) {
-  const value = String(chatId ?? "");
-  return SHARED_PLAYER_CHAT_IDS.has(value) ? CANONICAL_PLAYER_CHAT_ID : value;
-}
-
-function getSharedWorldChatFilter(chatId) {
-  if (!SHARED_PLAYER_CHAT_IDS.has(String(chatId))) {
-    return { chat_id: `eq.${String(chatId)}` };
-  }
-  return {
-    or: `(chat_id.eq.${CANONICAL_PLAYER_CHAT_ID},chat_id.eq.8881644748,chat_id.is.null)`,
-  };
-}
+// Shared-world identity and filters are defined in src/shared-world.js.
 
 bot.use(async (ctx, next) => {
   if (ctx.callbackQuery) {
