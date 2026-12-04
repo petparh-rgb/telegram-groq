@@ -20,6 +20,15 @@ export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
   return !Number.isFinite(lastAt) || Number(now) - lastAt >= MIN_SIMULATION_GAP_MS;
 }
 
+export function filterWorldEventsVisibleToAll(events, characterIds = []) {
+  const rosterIds = [...new Set((characterIds || []).map(String).filter(Boolean))];
+  if (!rosterIds.length) return [];
+  return (Array.isArray(events) ? events : []).filter((event) => {
+    const knownBy = Array.isArray(event?.known_by) ? event.known_by.map(String) : [];
+    return rosterIds.every((id) => knownBy.includes(id));
+  });
+}
+
 export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters = []) {
   const roster = new Map();
   for (const character of storyCharacters || []) {
@@ -183,12 +192,18 @@ export function createWorldLifeSystem({
       const previousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
-      const recentEvents = await db("story_world_events", {
+      const recentEventRows = await db("story_world_events", {
         story_id: `eq.${String(storyId)}`,
         select: "description,participant_ids,known_by,occurred_at",
         order: "occurred_at.desc",
-        limit: "16",
+        limit: "40",
       });
+      // The shared simulator is not a private per-character model. Never show it
+      // event descriptions unless every active story character is allowed to know them.
+      const recentEvents = filterWorldEventsVisibleToAll(
+        recentEventRows,
+        story.characters.map((character) => String(character.id))
+      ).slice(0, 16);
       const transcript = await db("messages", {
         story_id: `eq.${String(storyId)}`,
         select: "role,content,character_id,created_at",
