@@ -215,7 +215,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       SCENE_STATE: 450,
       PLAYER_AGENCY: 700,
       RELATIONSHIP_RULES: 900,
-      CORE_RULES: 750,
+      CORE_RULES: 1_200,
       CHARACTER_IDENTITY: 400,
       CHARACTER_MEMORY: 250,
       LONG_TERM_MEMORY: 250,
