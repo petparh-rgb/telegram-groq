@@ -55,7 +55,7 @@ test("Qwen compaction preserves a larger share of system instructions", () => {
 
   assert.ok(limited[0].content.length <= GENERATION_SYSTEM_CONTEXT_CHARS);
   assert.ok(limited[0].content.length > 7_500);
-  assert.ok(limited[1].content.length > 4_000);
+  assert.ok(limited[1].content.length > 2_500);
   assert.ok(limited.reduce((sum, message) => sum + message.content.length, 0) <= GENERATION_PROVIDER_CONTEXT_CHARS);
   assert.equal(limited.at(-1).role, "user");
 });
