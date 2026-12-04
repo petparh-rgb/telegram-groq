@@ -75,7 +75,7 @@ test("custom relationship rules are retained and bounded to 3000 characters", ()
 test("world simulator receives the partner roster only in free-cuckold mode", () => {
   const mistress = buildWorldSimulationRelationshipContext({ sofia_mode: "mistress_slave" });
   assert.match(mistress, /АКТИВЕН РЕЖИМ «ГОСПОЖА \/ РАБ»/);
-  assert.match(mistress, /роли Макса-куколда выключена/);
+  assert.match(mistress, /куколд-фантазии выключена/);
   assert.doesNotMatch(mistress, /Артём, Влад, Дмитрий и Илья/);
 
   const free = buildWorldSimulationRelationshipContext({ sofia_mode: "free_cuckold" });
