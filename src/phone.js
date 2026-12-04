@@ -851,11 +851,11 @@ const characters = uniqueCharacters;
   }
 
   async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null) {
-    const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-    const sofiaMode = isSofia && typeof getSofiaMode === "function"
-      ? await getSofiaMode(chatId)
-      : "mistress_slave";
     try {
+      const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+      const sofiaMode = isSofia && typeof getSofiaMode === "function"
+        ? await getSofiaMode(chatId)
+        : "mistress_slave";
       const storyRows = story?.id
         ? await db("messages", {
             story_id: `eq.${String(story.id)}`,
