@@ -816,16 +816,17 @@ test("phone replies refresh global relationship settings on every turn", async (
   assert.match(secondPrompt, /ПРИОРИТЕТНЫЙ КОНТЕКСТ ЭТОГО ЗВОНКА/);
 });
 
-test("Sofia's two modes are mutually exclusive and custom rules remain available", () => {
+test("Sofia's two role styles are exclusive while the open-relationship agreement persists", () => {
   const mistress = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
   assert.match(mistress, /Только с Максом ты — властная госпожа/);
-  assert.match(mistress, /роли Макса-куколда в этом режиме выключена/);
-  assert.doesNotMatch(mistress, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(mistress, /Макс занимает роль куколда/);
+  assert.match(mistress, /Артём, Влад, Дмитрий и Илья/);
 
   const free = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
   assert.match(free, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
   assert.match(free, /большим количеством естественного русского мата/);
   assert.match(free, /Макс занимает роль куколда/);
+  assert.match(free, /Артём, Влад, Дмитрий и Илья/);
   assert.doesNotMatch(free, /Только с Максом ты — властная госпожа/);
 
   const custom = buildRelationshipSettingsContext({
