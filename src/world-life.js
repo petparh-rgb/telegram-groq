@@ -6,6 +6,9 @@ const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
 const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
+const CHARACTER_CALL_COOLDOWN_MS = 24 * 60 * 60_000;
+const PRIVATE_MESSAGE_COOLDOWN_MS = 6 * 60 * 60_000;
+const PRIVATE_MESSAGE_COOLDOWN_RETENTION_MS = 14 * 24 * 60 * 60_000;
 const SOFIA_WORLD_CAST = new Set(["софия", "артем", "влад", "дмитрий", "илья"]);
 
 function normalizeCharacterName(value) {
@@ -20,6 +23,41 @@ function isAdultCharacter(character) {
 export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
   const lastAt = Date.parse(lastSimulatedAt || "");
   return !Number.isFinite(lastAt) || Number(now) - lastAt >= MIN_SIMULATION_GAP_MS;
+}
+
+export function filterWorldPrivateMessagesByCooldown(
+  messages,
+  cooldowns = {},
+  now = Date.now(),
+  cooldownMs = PRIVATE_MESSAGE_COOLDOWN_MS
+) {
+  const timestamp = Number(now);
+  const nextCooldowns = Object.fromEntries(
+    Object.entries(cooldowns && typeof cooldowns === "object" ? cooldowns : {})
+      .filter(([, value]) => {
+        const lastAt = Date.parse(value || "");
+        return Number.isFinite(lastAt)
+          && timestamp - lastAt >= 0
+          && timestamp - lastAt < PRIVATE_MESSAGE_COOLDOWN_RETENTION_MS;
+      })
+  );
+  const allowed = [];
+  for (const message of Array.isArray(messages) ? messages : []) {
+    const sender = String(message?.sender_character_id || "");
+    const recipient = String(message?.recipient_character_id || "");
+    if (!sender || !recipient || sender === recipient) continue;
+    const pairKey = [sender, recipient].sort().join(":");
+    const lastAt = Date.parse(nextCooldowns[pairKey] || "");
+    if (Number.isFinite(lastAt) && timestamp - lastAt < Number(cooldownMs)) continue;
+    allowed.push(message);
+    nextCooldowns[pairKey] = new Date(timestamp).toISOString();
+  }
+  return { messages: allowed, cooldowns: nextCooldowns };
+}
+
+export function canCharacterInitiateCall(lastContactAt, now = Date.now(), cooldownMs = CHARACTER_CALL_COOLDOWN_MS) {
+  const lastAt = Date.parse(lastContactAt || "");
+  return !Number.isFinite(lastAt) || Number(now) - lastAt >= Number(cooldownMs);
 }
 
 export function filterWorldEventsVisibleToAll(events, characterIds = []) {
@@ -306,6 +344,7 @@ export function createWorldLifeSystem({
             current_goal: clampText(value?.current_goal, 300),
             location: clampText(value?.location, 180),
             private_notes: clampText(value?.private_notes, 500),
+            last_contact_at: value?.last_contact_at || null,
           }])
         ),
         last_contact_at: storedPreviousState.last_contact_at || null,
@@ -363,7 +402,7 @@ export function createWorldLifeSystem({
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
-              "Не создавай более трёх личных сообщений за один интервал; не используй их для навязчивого спама и повторов.",
+              "Не создавай более трёх личных сообщений за один интервал и не отправляй сообщения одной и той же паре персонажей чаще одного раза за шесть часов; не используй их для навязчивого спама и повторов.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
@@ -420,7 +459,12 @@ export function createWorldLifeSystem({
         );
       }
 
-      const privateMessageRows = simulation.private_messages.map((message, index) => ({
+      const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
+        simulation.private_messages,
+        storedPreviousState.private_message_cooldowns || {},
+        now
+      );
+      const privateMessageRows = privateMessageWindow.messages.map((message, index) => ({
         world_id: String(worldId),
         source_story_id: String(storyId),
         sender_character_id: message.sender_character_id,
@@ -442,7 +486,15 @@ export function createWorldLifeSystem({
       const nextState = {
         ...previousState,
         world_summary: simulation.world_summary || previousState.world_summary || "",
-        per_character: { ...(previousState.per_character || {}), ...simulation.per_character },
+        per_character: Object.fromEntries(
+          Object.entries({ ...(previousState.per_character || {}), ...simulation.per_character })
+            .map(([id, value]) => [id, {
+              ...(previousState.per_character?.[id] || {}),
+              ...value,
+              last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
+            }])
+        ),
+        private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };
       await db("bot_world_states", {
@@ -489,9 +541,13 @@ export function createWorldLifeSystem({
       const canContact = contact?.character_id
         && contact.reason
         && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS);
-      const caller = canContact
+      const candidateCaller = canContact
         ? simulationCharacters.find((character) => String(character.id) === contact.character_id)
         : null;
+      const caller = candidateCaller && canCharacterInitiateCall(
+        nextState.per_character?.[String(candidateCaller.id)]?.last_contact_at,
+        now
+      ) ? candidateCaller : null;
 
       logger.log("Background character life advanced", {
         storyId: String(story.id),
@@ -534,6 +590,14 @@ export function createWorldLifeSystem({
       });
       const state = stateRows[0]?.world_state || {};
       state.last_contact_at = pendingContact.simulatedAt;
+      state.per_character = state.per_character && typeof state.per_character === "object"
+        ? state.per_character
+        : {};
+      const callerId = String(pendingContact.caller.id);
+      state.per_character[callerId] = {
+        ...(state.per_character[callerId] || {}),
+        last_contact_at: pendingContact.simulatedAt,
+      };
       await db("bot_world_states", {
         world_id: `eq.${pendingContact.worldId}`,
       }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });

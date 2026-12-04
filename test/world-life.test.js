@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -441,4 +441,45 @@ test("private message content is removed from shared world events and summaries"
   assert.equal(result.per_character.anna.current_activity, "Работает в клинике");
   assert.equal(result.events.length, 0);
   assert.equal(result.private_messages[0].message_text, secret);
+});
+
+
+test("private-message cooldown is shared by both directions of a character pair", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  const first = { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Первое" };
+  const reverse = { sender_character_id: "anna", recipient_character_id: "sofia", message_text: "Ответ" };
+  const result = filterWorldPrivateMessagesByCooldown([first, reverse], {}, now);
+  assert.deepEqual(result.messages, [first]);
+  assert.equal(result.cooldowns["anna:sofia"], new Date(now).toISOString());
+
+  const blocked = filterWorldPrivateMessagesByCooldown(
+    [reverse],
+    result.cooldowns,
+    now + 5 * 60 * 60_000
+  );
+  assert.equal(blocked.messages.length, 0);
+
+  const allowed = filterWorldPrivateMessagesByCooldown(
+    [reverse],
+    result.cooldowns,
+    now + 6 * 60 * 60_000
+  );
+  assert.deepEqual(allowed.messages, [reverse]);
+});
+
+test("private-message cooldown pruning drops stale and future timestamps", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  const result = filterWorldPrivateMessagesByCooldown([], {
+    stale: "2026-11-01T00:00:00.000Z",
+    future: "2026-12-05T00:00:00.000Z",
+    recent: "2026-12-04T11:00:00.000Z",
+  }, now);
+  assert.deepEqual(Object.keys(result.cooldowns), ["recent"]);
+});
+
+test("a character cannot initiate another autonomous call during their personal cooldown", () => {
+  const now = Date.parse("2026-12-04T12:00:00.000Z");
+  assert.equal(canCharacterInitiateCall("2026-12-03T13:00:00.000Z", now), false);
+  assert.equal(canCharacterInitiateCall("2026-12-03T11:59:59.000Z", now), true);
+  assert.equal(canCharacterInitiateCall(null, now), true);
 });
