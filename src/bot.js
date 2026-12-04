@@ -4532,13 +4532,16 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   handoffStage = "создание или восстановление истории";
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
+    handoffStage = "повторная проверка активной истории";
     const latestActive = await getActiveStory(ctx.chat.id);
     if (latestActive?.id) {
       activeStory = latestActive;
       return;
     }
 
+    handoffStage = "определение общего мира";
     const worldId = await getWorldIdForChat(ctx.chat.id);
+    handoffStage = "создание записи истории";
     const story = await insert("stories", {
       title: extraction.title,
       scene: openingPrompt,
@@ -4549,11 +4552,13 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       world_id: worldId,
     });
 
+    handoffStage = "сохранение участников новой истории";
     await db("story_characters", {}, "POST", uniqueParticipants.map((character, index) => ({
       story_id: story.id,
       character_id: character.id,
       sort_order: index,
     })));
+    handoffStage = "сохранение режима генерации";
     await saveStoryGenerationMode(story.id, ctx.chat.id, "group");
 
     activeStory = {
@@ -4563,6 +4568,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       generation_mode: "group",
     };
     activeStories.set(ctx.chat.id, activeStory);
+    handoffStage = "установка активной истории";
     await setStoredActiveStory(ctx.chat.id, story.id);
     createdStory = true;
   });
@@ -4576,6 +4582,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     handoffStage = "добавление участников в существующую историю";
     for (const participant of uniqueParticipants) {
       if (!activeStory.characters.some((item) => String(item.id) === String(participant.id))) {
+        handoffStage = "добавление участника в уже существующую историю";
         const added = await addCharacterToStory(
           ctx,
           participant.id,
