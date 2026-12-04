@@ -633,7 +633,31 @@ export function createWorldLifeSystem({
           && event.known_by.map(String).includes(String(characterId)))
         .slice(0, 12)
         .reverse();
-      if (!characterState && !knownEvents.length) return "";
+      const privateMessages = await db("bot_character_private_messages", {
+        world_id: `eq.${key}`,
+        or: `(sender_character_id.eq.${String(characterId)},recipient_character_id.eq.${String(characterId)})`,
+        select: "sender_character_id,recipient_character_id,message_text,sent_at",
+        order: "sent_at.desc",
+        limit: "20",
+      });
+      const participantIds = [...new Set(privateMessages.flatMap((message) => [
+        String(message.sender_character_id), String(message.recipient_character_id),
+      ]))];
+      const participantRows = participantIds.length ? await db("characters", {
+        id: "in.(" + participantIds.join(",") + ")",
+        select: "id,name",
+        limit: "20",
+      }) : [];
+      const names = new Map(participantRows.map((row) => [String(row.id), String(row.name || "Персонаж")]));
+      const privateMessageContext = privateMessages.slice().reverse().map((message) => {
+        const senderId = String(message.sender_character_id);
+        const recipientId = String(message.recipient_character_id);
+        const sentAt = new Date(message.sent_at).toLocaleString("ru-RU");
+        return senderId === String(characterId)
+          ? `- [${sentAt}] Ты отправил(а) ${names.get(recipientId) || "персонажу"}: «${message.message_text}»`
+          : `- [${sentAt}] ${names.get(senderId) || "Персонаж"} написал(а) тебе: «${message.message_text}»`;
+      });
+      if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
@@ -642,6 +666,9 @@ export function createWorldLifeSystem({
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
             ).join("\n")
+          : "",
+        privateMessageContext.length
+          ? "ТВОЯ ЛИЧНАЯ ПЕРЕПИСКА (содержимое доступно только участникам; не раскрывай автоматически):\\n" + privateMessageContext.join("\\n")
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
       ].filter(Boolean).join("\n");
