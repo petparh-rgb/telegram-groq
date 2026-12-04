@@ -4199,7 +4199,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   if (!selected) return;
   const token = randomUUID().replace(/-/g, "").slice(0, 16);
   pendingStoryInvites.set(token, {
-    chatId: ctx.chat.id,
+    chatId: getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()),
     storyId: story.id,
     characterId: selected.id,
     inviterName: invitationReplies[0].character.name,
@@ -4998,7 +4998,7 @@ bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
 bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
   const token = ctx.match[1];
   const pending = pendingStoryInvites.get(token);
-  if (!pending || String(pending.chatId) !== String(ctx.chat.id)) {
+  if (!pending || String(pending.chatId) !== String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) {
     await ctx.answerCallbackQuery({ text: "Это приглашение уже недоступно." });
     return;
   }
@@ -5010,7 +5010,7 @@ bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
 bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
   const token = ctx.match[1];
   const pending = pendingStoryInvites.get(token);
-  if (pending && String(pending.chatId) === String(ctx.chat.id)) pendingStoryInvites.delete(token);
+  if (pending && String(pending.chatId) === String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) pendingStoryInvites.delete(token);
   await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
   await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
 });
