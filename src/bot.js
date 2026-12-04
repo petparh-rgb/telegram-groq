@@ -42,6 +42,7 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
+import { rankRelevantCharacterMemories } from "./character-memory.js";
 
 // The loader is initialized before phone callbacks are registered; its db
 // dependency is a function declaration and is invoked only when context is requested.
@@ -1653,13 +1654,14 @@ async function getMemories(storyId, characterId) {
     limit: "15",
   });
 }
-async function getLongTermMemories(characterId) {
-  return db("character_long_term_memories", {
+async function getLongTermMemories(characterId, query = "") {
+  const rows = await db("character_long_term_memories", {
     character_id: `eq.${String(characterId)}`,
-    select: "memory,importance",
+    select: "memory,importance,created_at",
     order: "importance.desc,created_at.desc",
-    limit: "20",
+    limit: "100",
   });
+  return rankRelevantCharacterMemories(rows, query, 16);
 }
 async function getStoryCharacters(storyId) {
   const rows = await db("story_characters", {
@@ -2067,9 +2069,9 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const replyContext = await loadCharacterReplyContext({
     history: () => getMessages(story.id, 30),
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: () => getLongTermMemories(character.id),
+    longTermMemories: () => getLongTermMemories(character.id, groupPlan),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id),
+    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id, groupPlan),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -2117,7 +2119,10 @@ const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
   .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
 const longTermMemoryText = longTermMemories
-  .map((m) => "- [Личный опыт из прошлой истории] " + m.memory)
+  .map((m) => {
+    const date = m.created_at ? String(m.created_at).slice(0, 10) : "";
+    return "- " + (date ? `[${date}] ` : "") + "[Личный опыт из прошлых историй] " + String(m.memory || "").trim();
+  })
   .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
@@ -2980,8 +2985,9 @@ async function createLongTermMemory(story, character) {
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
-    limit: 16,
-    sourceLimit: 12,
+    chatId: story.chat_id,
+    limit: 20,
+    sourceLimit: 20,
   });
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const result = await groq.chat.completions.create({

@@ -114,3 +114,45 @@ test("archive facts without a known_by grant never produce context or source loo
   assert.deepEqual(await load("story-1", "sofia"), { context: "", directEvidence: "" });
   assert.equal(messagesQueried, false);
 });
+
+
+test("active story lookup merges prior plots from the same chat and loads old source messages", async () => {
+  const calls = [];
+  const load = createArchivedFactContextLoader({
+    db: async (table, params) => {
+      calls.push({ table, params });
+      if (table === "story_fact_archive" && params.chat_id) {
+        return [{ ...facts[0], id: "old-fact", story_id: "old-story", source_message_ids: ["old-message"] }];
+      }
+      if (table === "story_fact_archive" && params.story_id) {
+        return [{ ...facts[0], id: "current-fact", story_id: "current-story", source_message_ids: ["current-message"] }];
+      }
+      if (table === "messages") return [
+        { id: "old-message", story_id: "old-story", role: "assistant", character_id: "sofia", content: "В старой истории я обещала приехать.", created_at: "2026-11-01T10:00:00Z" },
+        { id: "current-message", story_id: "current-story", role: "assistant", character_id: "sofia", content: "Я помню обещание.", created_at: "2026-12-01T10:00:00Z" },
+      ];
+      if (table === "stories") return [
+        { id: "old-story", title: "Старая история" },
+        { id: "current-story", title: "Новая история" },
+      ];
+      return [];
+    },
+    formatStoryTranscript: (messages) => messages.map((message) => message.content).join("\\n"),
+    rankRelevantArchivedFacts: (rows, characterId, _query, limit) => rows
+      .filter((row) => row.known_by.includes(characterId))
+      .slice(0, limit),
+  });
+  const result = await load("current-story", "sofia", "", {
+    chatId: "965384840",
+    characters: [{ id: "sofia", name: "София" }],
+    characterName: "София",
+    limit: 10,
+    sourceLimit: 20,
+  });
+  assert.match(result.context, /Старая история/);
+  assert.match(result.context, /Новая история/);
+  assert.match(result.directEvidence, /В старой истории/);
+  assert.match(result.directEvidence, /Я помню обещание/);
+  assert.ok(calls.some((call) => call.table === "messages"
+    && !Object.hasOwn(call.params, "story_id")));
+});

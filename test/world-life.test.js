@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -733,4 +733,16 @@ test("central world simulation cannot read or rewrite per-character private note
   assert.doesNotMatch(refreshedSofiaContext, /Посторонняя тайна/, "the central simulator cannot overwrite private notes");
   const annaContext = await system.getCharacterContext("world-private-state", "anna");
   assert.doesNotMatch(annaContext, /Только Софии/, "another character must not receive Sofia's private notes");
+});
+
+
+test("world-life recall ranks relevant older events while enforcing character knowledge", () => {
+  const events = [
+    { description: "София купила кофе.", known_by: ["sofia"], importance: 5, occurred_at: "2026-12-04T10:00:00Z" },
+    { description: "София и Макс договорились о поездке в субботу.", known_by: ["sofia"], importance: 2, occurred_at: "2026-11-01T10:00:00Z" },
+    { description: "Анна тайно встретилась с Дмитрием.", known_by: ["anna"], importance: 5, occurred_at: "2026-12-04T11:00:00Z" },
+  ];
+  const selected = rankCharacterKnownWorldEvents(events, "sofia", "Что решили насчёт поездки?", 10);
+  assert.equal(selected.length, 1);
+  assert.match(selected[0].description, /договорились о поездке/);
 });

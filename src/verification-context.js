@@ -2,7 +2,7 @@ export const DEFAULT_PROVIDER_CONTEXT_CHARS = 18_000;
 export const GENERATION_PROVIDER_CONTEXT_CHARS = 12_500;
 export const MAX_DIRECT_VERIFICATION_EVIDENCE_CHARS = 3_000;
 export const MAX_CONTEXT_VERIFICATION_HINTS_CHARS = 500;
-export const GENERATION_SYSTEM_CONTEXT_CHARS = 8_000;
+export const GENERATION_SYSTEM_CONTEXT_CHARS = 9_500;
 
 export function getProviderContextLimit(model) {
   return String(model || "").toLowerCase().startsWith("qwen/")

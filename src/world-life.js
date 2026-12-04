@@ -69,6 +69,49 @@ export function filterWorldEventsVisibleToAll(events, characterIds = []) {
   });
 }
 
+function worldSearchTokens(value) {
+  return new Set(
+    String(value || "")
+      .toLocaleLowerCase("ru-RU")
+      .replace(/ё/g, "е")
+      .match(/[а-яa-z0-9]{3,}/giu)
+      ?.map((token) => token.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ая|яя|ое|ее|ые|ие|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ы|и|а|я|у|ю|е|о)$/u, ""))
+      .filter((token) => token.length >= 3) || []
+  );
+}
+
+export function rankCharacterKnownWorldEvents(events, characterId, query = "", limit = 16) {
+  const queryTokens = worldSearchTokens(query);
+  const candidates = (Array.isArray(events) ? events : [])
+    .filter((event) => Array.isArray(event?.known_by)
+      && event.known_by.map(String).includes(String(characterId)))
+    .map((event, index) => {
+      const tokens = worldSearchTokens(event.description);
+      let overlap = 0;
+      for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+      const importance = Math.max(1, Math.min(5, Number(event.importance) || 1));
+      const occurredAt = Date.parse(event.occurred_at || "");
+      return {
+        ...event,
+        _score: overlap * 20 + importance * 3,
+        _recency: Number.isFinite(occurredAt) ? occurredAt : 0,
+        _index: index,
+        _overlap: overlap,
+      };
+    });
+  const matching = queryTokens.size
+    ? candidates.filter((event) => event._overlap > 0)
+    : candidates;
+  const fallback = candidates
+    .filter((event) => !matching.includes(event))
+    .sort((a, b) => b._recency - a._recency)
+    .slice(0, queryTokens.size ? 4 : 0);
+  return [...matching, ...fallback]
+    .sort((a, b) => b._score - a._score || b._recency - a._recency || a._index - b._index)
+    .slice(0, Math.max(1, Math.min(30, Number(limit) || 16)))
+    .map(({ _score, _recency, _index, _overlap, ...event }) => event);
+}
+
 export function buildWorldSimulationCharacterContext(character) {
   if (!character || character.id == null) return null;
   // The shared simulator needs public identity and broad behavioral traits,
@@ -727,7 +770,7 @@ export function createWorldLifeSystem({
     return { total, upserted };
   }
 
-  async function getCharacterContext(worldId, characterId) {
+  async function getCharacterContext(worldId, characterId, query = "") {
     try {
       const key = String(worldId);
       let cached = contextCache.get(key);
@@ -740,9 +783,9 @@ export function createWorldLifeSystem({
           }),
           db("bot_world_events", {
             world_id: `eq.${key}`,
-            select: "description,participant_ids,known_by,occurred_at,importance",
+            select: "description,participant_ids,known_by,occurred_at,importance,source_story_id",
             order: "occurred_at.desc",
-            limit: "30",
+            limit: "200",
           }),
         ]);
         cached = {
@@ -759,11 +802,22 @@ export function createWorldLifeSystem({
       }
 
       const characterState = cached.state.per_character?.[String(characterId)] || null;
-      const knownEvents = cached.events
-        .filter((event) => Array.isArray(event.known_by)
-          && event.known_by.map(String).includes(String(characterId)))
-        .slice(0, 12)
+      const knownEvents = rankCharacterKnownWorldEvents(cached.events, characterId, query, 16)
         .reverse();
+      const sourceStoryIds = [...new Set(knownEvents.map((event) => String(event.source_story_id || "")).filter(Boolean))];
+      let sourceStories = [];
+      if (sourceStoryIds.length) {
+        try {
+          sourceStories = await db("stories", {
+            id: "in.(" + sourceStoryIds.join(",") + ")",
+            select: "id,title",
+            limit: String(sourceStoryIds.length),
+          });
+        } catch {
+          sourceStories = [];
+        }
+      }
+      const sourceStoryTitles = new Map(sourceStories.map((item) => [String(item.id), String(item.title || "Без названия")]));
       const privateMessages = await db("bot_character_private_messages", {
         world_id: `eq.${key}`,
         or: `(sender_character_id.eq.${String(characterId)},recipient_character_id.eq.${String(characterId)})`,
@@ -795,7 +849,7 @@ export function createWorldLifeSystem({
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
-              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
+              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}${sourceStoryTitles.has(String(event.source_story_id || "")) ? " [история: «" + sourceStoryTitles.get(String(event.source_story_id)) + "»]" : ""}: ${event.description}`
             ).join("\n")
           : "",
         privateMessageContext.length
