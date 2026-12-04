@@ -5,6 +5,7 @@ import {
   buildAntiRepetitionContext,
   findRepetitions,
   isSilenceMetaComment,
+  limitProviderMessages,
 } from "../src/story-context.js";
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
@@ -190,4 +191,35 @@ test("provider context keeps separately supplied user settings ahead of oversize
   assert.ok(limited.some((item) => item.content.includes("USER-SAVED-SETTINGS")));
   assert.ok(limited.some((item) => item.content.includes("CURRENT-USER-TURN")));
   assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 5_000);
+});
+
+
+test("provider compaction preserves tagged scene memory and private character context", () => {
+  const system = [
+    "CORE RULES: do not invent Max's actions or consent.",
+    "[[KEEP:SCENE_STATE]]SCENE_FACT_123[[/KEEP]]",
+    "A long middle section that can be removed. ".repeat(120),
+    "[[KEEP:PRIVATE_PHONE]]PRIVATE_CALL_FACT_456[[/KEEP]]",
+    "TAIL RULE: answer only as the current character.",
+  ].join("\\n");
+  const limited = limitProviderMessages([
+    { role: "system", content: system },
+    { role: "user", content: "CURRENT_USER_INSTRUCTION" },
+  ], 2400, { systemBudgetChars: 1600 });
+  const result = limited[0].content;
+  assert.match(result, /CORE RULES/);
+  assert.match(result, /SCENE_FACT_123/);
+  assert.match(result, /PRIVATE_CALL_FACT_456/);
+  assert.match(result, /TAIL RULE/);
+  assert.doesNotMatch(result, /\\[\\[KEEP:/);
+});
+
+test("provider compaction keeps the newest user instruction alongside prioritized system facts", () => {
+  const limited = limitProviderMessages([
+    { role: "system", content: "Rules [[KEEP:SCENE_STATE]]SCENE_FACT[[/KEEP]] ".repeat(100) },
+    { role: "user", content: "LATEST_USER_INSTRUCTION" },
+  ], 1800, { systemBudgetChars: 1000 });
+  assert.equal(limited.at(-1).role, "user");
+  assert.match(limited.at(-1).content, /LATEST_USER_INSTRUCTION/);
+  assert.match(limited[0].content, /SCENE_FACT/);
 });
