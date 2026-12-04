@@ -21,8 +21,16 @@ export function normalizeSharedWorldRequest(table, params = {}, body = null, opt
   const nextParams = { ...params };
   const filter = nextParams.chat_id;
   if (typeof filter === "string") {
-    const match = filter.match(/^(eq|neq)\.(.+)$/);
-    if (match) nextParams.chat_id = `${match[1]}.${normalize(match[2])}`;
+    const scalarMatch = filter.match(/^(eq|neq)\\.(.+)$/);
+    if (scalarMatch) {
+      nextParams.chat_id = scalarMatch[1] + "." + normalize(scalarMatch[2]);
+    } else {
+      const listMatch = filter.match(/^(in|not\\.in)\\.\\((.*)\\)$/);
+      if (listMatch) {
+        const values = listMatch[2].split(",").map((value) => normalize(value.trim())).filter(Boolean);
+        nextParams.chat_id = listMatch[1] + ".(" + values.join(",") + ")";
+      }
+    }
   }
 
   const normalizeRow = (row) => {
