@@ -6215,7 +6215,17 @@ bot.callbackQuery(/^adult_scene_style_(auto|natural|bold|vulgar)$/, async (ctx) 
 bot.callbackQuery(/^story_create_generation_(individual|group)$/, async (ctx) => {
   const wizard = wizards.get(ctx.chat.id);
   if (!wizard || wizard.type !== "story") {
-    await ctx.answerCallbackQuery({ text: "Создание истории не найдено." });
+    console.warn("Story generation callback received without an active wizard", {
+      chatId: String(ctx.chat?.id || ""),
+      callbackData: String(ctx.callbackQuery?.data || ""),
+      wizardFound: Boolean(wizard),
+      wizardType: wizard?.type || null,
+      uptimeSeconds: Math.floor(process.uptime()),
+    });
+    await ctx.reply(
+      "Состояние создания истории потеряно после перезапуска бота. " +
+      "Запусти /newstory и выбери персонажей и параметры заново."
+    );
     return;
   }
 
