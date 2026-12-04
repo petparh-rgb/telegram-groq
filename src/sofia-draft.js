@@ -23,7 +23,9 @@ export function getSofiaDraft(chatId) {
 export function setSofiaDraftField(chatId, field, value) {
   if (!FIELDS.some(([key]) => key === field)) throw new Error("Unknown Sofia draft field");
   const current = getSofiaDraft(chatId);
-  current[field] = String(value || "").trim();
+  if (typeof value !== "string") throw new Error("Draft field must be a string");
+  if (value.length > 3500) throw new Error("Draft field is too long");
+  current[field] = value.trim();
   drafts.set(String(chatId), current);
   return current;
 }
@@ -39,7 +41,7 @@ export function importSofiaDraft(chatId, raw) {
       throw new Error(`Field ${key} must be a string`);
     }
     next[key] = String(parsed[key] || "").trim();
-    if (next[key].length > 3000) throw new Error(`Field ${key} is too long`);
+    if (next[key].length > 3500) throw new Error(`Field ${key} is too long`);
   }
   drafts.set(String(chatId), next);
   return next;
