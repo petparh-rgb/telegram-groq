@@ -88,7 +88,7 @@ The repository contains historical SQL files that were applied manually through 
 
 For future changes, use a unique timestamp prefix for every new migration file. Never reuse a migration version. Before applying a new SQL file manually, inspect whether the intended objects already exist and verify the resulting schema afterwards.
 
-The read-only foreign-key index audit identified ten uncovered FK columns. The proposed idempotent indexes are in `supabase/migrations/20261204010000_foreign_key_indexes.sql`. This migration is staged but has **not** been applied to Supabase.
+The read-only foreign-key index audit identified ten uncovered FK columns. The proposed idempotent indexes are in `supabase/migrations/20261204010000_foreign_key_indexes.sql`. This migration is staged but has **not** been applied to Supabase. A separate migration, `supabase/migrations/20261204011000_revoke_rls_event_trigger_client_execute.sql`, removes unnecessary client EXECUTE grants from the `SECURITY DEFINER` RLS event-trigger function while leaving its postgres-owned event trigger intact. Both migrations are staged only and have **not** been applied to Supabase.
 
 ## Autonomous character life
 
