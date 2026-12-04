@@ -4,17 +4,17 @@ import { getPhonePlayerAgencyViolationRules } from "../src/phone.js";
 
 test("phone replies cannot invent Max actions or dialogue", () => {
   const violations = getPhonePlayerAgencyViolationRules(
-    "Макс обнял её и сказал, что согласен.",
+    "Макс обнял её. Макс: Я согласен.",
     [{ speaker_type: "user", content: "Что ты сейчас делаешь?" }],
     []
   );
   assert.ok(violations.includes("named_player_action"));
-  assert.ok(violations.includes("player_speech_attribution"));
+  assert.ok(violations.includes("named_player_dialogue"));
 });
 
 test("phone replies cannot assign Max an unspoken internal state", () => {
   const violations = getPhonePlayerAgencyViolationRules(
-    "Макс почувствовал ревность и понял, что ему страшно.",
+    "Макс ревнует и боится.",
     [{ speaker_type: "user", content: "Расскажи о своём вечере." }],
     []
   );
