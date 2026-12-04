@@ -2711,12 +2711,18 @@ ${rejectedText}` : ""}
 }
 
 async function saveMessage(storyId, characterId, role, content) {
-  await insert("messages", {
+  return insert("messages", {
     story_id: storyId,
     character_id: characterId,
     role,
     content,
   });
+}
+
+async function deleteMessageById(messageId) {
+  if (!messageId) return false;
+  const rows = await db("messages", { id: `eq.${String(messageId)}` }, "DELETE");
+  return Array.isArray(rows) ? rows.length > 0 : true;
 }
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
@@ -3575,7 +3581,7 @@ async function processStoryMessage(ctx, story, text) {
     characterCount: story.characters.length,
   });
 
-  await saveMessage(story.id, null, "user", text);
+  const persistedUserMessage = await saveMessage(story.id, null, "user", text);
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -4028,8 +4034,16 @@ async function processStoryMessage(ctx, story, text) {
       characterCount: story.characters.length,
       missingCharacterCount: missingCharacters.length,
     });
+    let userMessageRolledBack = false;
+    try {
+      userMessageRolledBack = await deleteMessageById(persistedUserMessage?.id);
+    } catch (error) {
+      logSafeError("Failed to roll back user message after an empty story turn", error);
+    }
     await ctx.reply(
-      "В этом ходе персонажи не смогли сформировать ответы. Сюжет не продолжен, поэтому меню действий не показано. Попробуй отправить сообщение ещё раз. Если это повторится, нужны последние логи Railway с ошибками генерации персонажей."
+      userMessageRolledBack
+        ? "В этом ходе персонажи не смогли сформировать ответы. Неудачный ход удалён из хронологии; отправь сообщение ещё раз после восстановления генерации."
+        : "В этом ходе персонажи не смогли сформировать ответы. Не удалось подтвердить удаление неудачного хода из хронологии; не отправляй то же сообщение повторно, пока не проверишь историю через /stories."
     );
     return;
   }
