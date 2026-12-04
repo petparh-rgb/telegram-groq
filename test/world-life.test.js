@@ -270,3 +270,51 @@ test("character world context reads the shared world ledger, not the current sto
   assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid"]);
   assert.equal(calls.some((call) => "story_id" in call.params), false);
 });
+
+
+test("reconcileStoryFacts upserts archived facts into the shared world ledger idempotently", async () => {
+  const events = new Map();
+  const calls = [];
+  const db = async (table, params = {}, method = "GET", body, prefer) => {
+    calls.push({ table, params, method, prefer });
+    if (table === "story_fact_archive" && method === "GET") {
+      return params.offset === "0" ? [{
+        fact_key: "fact-1",
+        fact: "Анна рассказала Софии о встрече.",
+        occurred_at: "2026-12-03T12:00:00.000Z",
+        participant_ids: ["anna", "sofia"],
+        known_by: ["anna", "sofia"],
+        importance: 3,
+      }] : [];
+    }
+    if (table === "bot_world_events" && method === "POST") {
+      const inserted = [];
+      for (const row of body) {
+        if (events.has(row.event_key)) continue;
+        events.set(row.event_key, row);
+        inserted.push(row);
+      }
+      return inserted;
+    }
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: async () => null,
+    withChatLock: async (_chatId, task) => task(),
+    loadStoryForChat: async () => null,
+    logger: { error() {}, warn() {}, info() {} },
+  });
+  const story = { id: "story-1", world_id: "world-1" };
+
+  const first = await system.reconcileStoryFacts(story);
+  const second = await system.reconcileStoryFacts(story);
+
+  assert.deepEqual(first, { total: 1, copied: 1 });
+  assert.deepEqual(second, { total: 1, copied: 0 });
+  assert.equal(events.size, 1);
+  const event = [...events.values()][0];
+  assert.equal(event.event_type, "story_fact");
+  assert.deepEqual(event.known_by, ["anna", "sofia"]);
+  assert.ok(calls.some((call) => call.prefer === "resolution=ignore-duplicates,return=representation"));
+});
