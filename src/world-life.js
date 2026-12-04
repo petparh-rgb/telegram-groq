@@ -174,7 +174,6 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
         current_mood: clampText(value.current_mood, 180),
         current_goal: clampText(value.current_goal, 300),
         location: clampText(value.location, 180),
-        private_notes: clampText(value.private_notes, 500),
       };
     }
   }
@@ -343,15 +342,27 @@ export function createWorldLifeSystem({
       // The central simulator is trusted orchestration code and needs each
       // character's private notes to preserve continuity. Character-facing
       // output is partitioned later by character ID and event known_by.
+      const storedPerCharacter = storedPreviousState.per_character
+        && typeof storedPreviousState.per_character === "object"
+        ? storedPreviousState.per_character
+        : {};
+      // Private notes remain stored per character, but are never sent to the
+      // central multi-character simulator. Only that character's later context
+      // loader may read them.
+      const privateNotesByCharacter = Object.fromEntries(
+        Object.entries(storedPerCharacter).map(([id, value]) => [
+          id,
+          clampText(value?.private_notes, 500),
+        ])
+      );
       const previousState = {
         world_summary: clampText(storedPreviousState.world_summary, 2500),
         per_character: Object.fromEntries(
-          Object.entries(storedPreviousState.per_character || {}).map(([id, value]) => [id, {
+          Object.entries(storedPerCharacter).map(([id, value]) => [id, {
             current_activity: clampText(value?.current_activity, 300),
             current_mood: clampText(value?.current_mood, 180),
             current_goal: clampText(value?.current_goal, 300),
             location: clampText(value?.location, 180),
-            private_notes: clampText(value?.private_notes, 500),
             last_contact_at: value?.last_contact_at || null,
           }])
         ),
@@ -414,9 +425,9 @@ export function createWorldLifeSystem({
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
-              "private_notes — только личное знание конкретного персонажа; не делай его общим знанием остальных.",
+              "Не возвращай private_notes: личные заметки хранятся отдельно и не доступны центральному симулятору.",
               "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
             ].join("\n"),
           },
@@ -499,6 +510,7 @@ export function createWorldLifeSystem({
             .map(([id, value]) => [id, {
               ...(previousState.per_character?.[id] || {}),
               ...value,
+              private_notes: privateNotesByCharacter[id] || "",
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
@@ -547,6 +559,9 @@ export function createWorldLifeSystem({
         last_simulated_at: simulatedAt,
         updated_at: simulatedAt,
       });
+      // A concurrent character generation may have cached the old state after
+      // the pre-write invalidation. Invalidate again after the commit.
+      contextCache.delete(worldId);
 
       const contact = simulation.incoming_call;
       const lastContactAt = Date.parse(nextState.last_contact_at || "");
