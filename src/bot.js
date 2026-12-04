@@ -5722,20 +5722,25 @@ bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
   await replyInStory(ctx, story, prompts[action]);
 });
 bot.callbackQuery("phone_invite_menu", async (ctx) => {
-  await ctx.answerCallbackQuery();
-  if (!(await phone.isCallActive(ctx.chat.id))) {
-    await ctx.reply("Активный звонок не найден.");
-    return;
-  }
-  await ctx.reply(
-    "Перенести разговор в сюжет. Собеседник текущего звонка будет участником автоматически.",
-    {
-      reply_markup: new InlineKeyboard()
-        .text("👤 Только собеседник", "phone_story_current")
-        .row()
-        .text("👥 Собеседник и ещё персонаж", "phone_story_choose_additional"),
+  await ctx.answerCallbackQuery({ text: "Открываю перенос в сюжет…" });
+  try {
+    if (!(await phone.isCallActive(ctx.chat.id))) {
+      await ctx.reply("Активный звонок не найден. Начни или возобнови звонок и повтори действие.");
+      return;
     }
-  );
+    await ctx.reply(
+      "Перенести разговор в сюжет. Собеседник текущего звонка будет участником автоматически.",
+      {
+        reply_markup: new InlineKeyboard()
+          .text("👤 Только собеседник", "phone_story_current")
+          .row()
+          .text("👥 Собеседник и ещё персонаж", "phone_story_choose_additional"),
+      }
+    );
+  } catch (error) {
+    logSafeError("Phone story transfer menu button failed", error);
+    await ctx.reply("Не удалось открыть перенос в сюжет. Сам звонок не изменён; попробуй ещё раз.");
+  }
 });
 
 bot.callbackQuery("phone_story_current", async (ctx) => {
@@ -5750,7 +5755,7 @@ bot.callbackQuery("phone_story_current", async (ctx) => {
 
 bot.callbackQuery("phone_story_already", async (ctx) => {
   await ctx.answerCallbackQuery();
-  await ctx.reply("Этот звонок уже связан с текущей историей. Для добавления участников используй кнопку «Другие персонажи».");
+  await ctx.reply("Этот звонок уже связан с текущей историей. Для добавления участников нажми «Добавить участника».");
 });
 
 async function handlePhoneStoryAdditionalCharactersCallback(ctx) {
