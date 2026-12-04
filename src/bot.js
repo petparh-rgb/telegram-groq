@@ -2019,12 +2019,12 @@ const maxRelationshipText = defaultSofiaRelationship
 \n[[KEEP:SCENE_STATE]]${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}[[/KEEP]]
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
 
-${buildConversationContinuityRules()}
-${buildCharacterInitiativeRules()}
-${relationshipSettingsContext}
+[[KEEP:CORE_RULES]]${buildConversationContinuityRules()}
+${buildCharacterInitiativeRules()}[[/KEEP]]
+[[KEEP:RELATIONSHIP_RULES]]${relationshipSettingsContext}[[/KEEP]]
 ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 
-СТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
+[[KEEP:PLAYER_AGENCY]]КРИТИЧЕСКОЕ ПРАВИЛО ДЛЯ МАКСА: никогда не придумывай за него слова, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его поведение даже косвенно; оставляй следующий ход пользователю.\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
 - Ты всегда выступаешь только от имени ${character.name}.
 - Произноси только свои реплики от первого лица.
 - Никогда не пиши прямую речь, мысли или внутренний монолог другого персонажа.
@@ -2038,7 +2038,8 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - В повествовании от первого лица используй только собственное «я» (${character.name}). Не описывай тело или действия другого персонажа как свои.
 - Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
-ТВОЯ ЛИЧНОСТЬ:
+[[/KEEP]]
+[[KEEP:CHARACTER_IDENTITY]]ТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
@@ -2051,6 +2052,7 @@ ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
 ${getDefaultRelationshipContext(character.name, playerName)}
+[[/KEEP]]
 Текущие показатели отношений с ${playerName}:
 [[KEEP:RELATIONSHIP_METRICS]]${maxRelationshipText}[[/KEEP]]
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
