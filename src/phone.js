@@ -205,6 +205,25 @@ function stripPhoneSpeakerLabels(text, characterName) {
   return result;
 }
 
+function createChatScopedMap(resolveChatScope = (chatId) => chatId) {
+  const values = new Map();
+  const keyFor = (chatId) => {
+    const key = resolveChatScope(chatId);
+    if (key === null || key === undefined || key === "") {
+      throw new TypeError("A valid chat scope is required");
+    }
+    return String(key);
+  };
+  return {
+    get(chatId) { return values.get(keyFor(chatId)); },
+    has(chatId) { return values.has(keyFor(chatId)); },
+    set(chatId, value) { values.set(keyFor(chatId), value); return this; },
+    delete(chatId) { return values.delete(keyFor(chatId)); },
+    clear() { values.clear(); },
+    get size() { return values.size; },
+  };
+}
+
 export function createPhoneSystem({
   bot,
   db,
@@ -215,11 +234,15 @@ export function createPhoneSystem({
   getCharacterMemoryContext,
   getRelationshipSettingsContext,
   withChatLock,
+  resolveChatScope,
   onCallCompleted,
 }) {
-  const activeCalls = new Map();
-  const ringingCalls = new Map();
-  const callQueues = new Map();
+  // All in-memory call state must use the same canonical world key as Supabase
+  // and the distributed lock; otherwise the two authorized accounts can hold
+  // stale, conflicting local views of one shared call.
+  const activeCalls = createChatScopedMap(resolveChatScope);
+  const ringingCalls = createChatScopedMap(resolveChatScope);
+  const callQueues = createChatScopedMap(resolveChatScope);
   const callHoldManager = createPhoneHoldManager({ db });
 
   async function enqueueCall(chatId, task) {
