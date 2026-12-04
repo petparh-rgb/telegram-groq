@@ -39,7 +39,7 @@ export function importSofiaDraft(chatId, raw) {
       throw new Error(`Field ${key} must be a string`);
     }
     next[key] = String(parsed[key] || "").trim();
-    if (next[key].length > 12000) throw new Error(`Field ${key} is too long`);
+    if (next[key].length > 3000) throw new Error(`Field ${key} is too long`);
   }
   drafts.set(String(chatId), next);
   return next;
