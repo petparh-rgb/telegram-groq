@@ -63,10 +63,14 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
           .map(String)
           .filter((id) => ids.has(id))
       )];
+      // An LLM-provided known_by list cannot disclose an event to a
+      // character who did not participate in it. Explicitly disclosed facts
+      // must be represented as a separate event with the recipient included.
+      const participantSet = new Set(participantIds);
       const knownBy = [...new Set(
         (Array.isArray(event.known_by) ? event.known_by : participantIds)
           .map(String)
-          .filter((id) => ids.has(id))
+          .filter((id) => ids.has(id) && participantSet.has(id))
       )];
       const description = clampText(event.description, 700);
       if (!description || !participantIds.length) return null;
