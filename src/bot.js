@@ -42,6 +42,14 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
+
+// The loader is initialized before phone callbacks are registered; its db
+// dependency is a function declaration and is invoked only when context is requested.
+const getArchivedFactContext = createArchivedFactContextLoader({
+  db,
+  formatStoryTranscript,
+  rankRelevantArchivedFacts,
+});
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
@@ -1306,11 +1314,7 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
   return result ? JSON.parse(result) : [];
 }
 
-const getArchivedFactContext = createArchivedFactContextLoader({
-  db,
-  formatStoryTranscript,
-  rankRelevantArchivedFacts,
-});
+
 
 async function getChatRelationshipSettings(chatId) {
   const fallback = { relationship_mode: "open", custom_rules: "" };
