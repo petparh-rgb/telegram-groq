@@ -1108,6 +1108,7 @@ const phone = createPhoneSystem({
             world_id: String(call.story.world_id),
             source_story_id: String(call.story.id),
             event_key: eventKey,
+            event_type: "phone_call",
             occurred_at: occurredAt,
             description,
             participant_ids: [String(call.character.id)],
