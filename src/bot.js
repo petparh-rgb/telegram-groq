@@ -985,7 +985,7 @@ const phone = createPhoneSystem({
     // Phone conversations are part of this character's continuous personal memory,
     // even when the call happened outside the currently active story.
     const calls = await db("calls", {
-      chat_id: `eq.${String(chatId)}`,
+      ...getSharedWorldChatFilter(chatId),
       status: "eq.completed",
       select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
       order: "started_at.desc",
@@ -1074,7 +1074,7 @@ const phone = createPhoneSystem({
       });
       await db("story_world_events", {}, "POST", {
         story_id: String(call.story.id),
-        chat_id: String(chatId),
+        chat_id: getWorldChatId(chatId),
         occurred_at: call.startedAt || new Date().toISOString(),
         description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 2500)}`,
         participant_ids: [String(call.character.id)],
@@ -1303,9 +1303,9 @@ async function getArchivedFactContext(storyId, characterId, queryText = "", opti
     };
     if (options.includeChatHistory && options.chatId !== undefined && options.chatId !== null) {
       // Cross-story recall is scoped to this Telegram chat and filtered below by known_by.
-      params.chat_id = `eq.${String(options.chatId)}`;
+      Object.assign(params, getSharedWorldChatFilter(options.chatId));
     } else if (storyId) params.story_id = `eq.${String(storyId)}`;
-    else if (options.chatId !== undefined && options.chatId !== null) params.chat_id = `eq.${String(options.chatId)}`;
+    else if (options.chatId !== undefined && options.chatId !== null) Object.assign(params, getSharedWorldChatFilter(options.chatId));
     else return { context: "", directEvidence: "" };
 
     const rows = await db("story_fact_archive", params);
@@ -1842,7 +1842,7 @@ ${story.adult_mode ? `
 async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   const callFilters = {
     ...(chatId !== null && chatId !== undefined
-      ? { chat_id: `eq.${String(chatId)}` }
+      ? getSharedWorldChatFilter(chatId)
       : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
     select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
