@@ -31,6 +31,7 @@ import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStor
 import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
+import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
@@ -2801,13 +2802,10 @@ ${rejectedText}` : ""}
   return "";
 }
 
-async function saveMessage(storyId, characterId, role, content) {
-  return insert("messages", {
-    story_id: storyId,
-    character_id: characterId,
-    role,
-    content,
-  });
+const messagePersistence = createMessagePersistence(db);
+
+async function saveMessage(storyId, characterId, role, content, options = {}) {
+  return messagePersistence.saveMessage(storyId, characterId, role, content, options);
 }
 
 async function deleteMessageById(messageId) {
@@ -3497,15 +3495,17 @@ async function deliverGroupSceneReply(ctx, items) {
   if (!message) throw new Error("Group scene has no deliverable text");
 
   let remaining = message;
+  let lastMessage = null;
   while (remaining.length > 3900) {
     let splitAt = remaining.lastIndexOf("\n\n", 3900);
     if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
     if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
     if (splitAt < 1800) splitAt = 3900;
-    await ctx.reply(remaining.slice(0, splitAt).trim());
+    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
     remaining = remaining.slice(splitAt).trim();
   }
-  if (remaining) await ctx.reply(remaining);
+  if (remaining) lastMessage = await ctx.reply(remaining);
+  return lastMessage;
 }
 
 async function processStoryMessage(ctx, story, text) {
@@ -3514,8 +3514,16 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
-  const generationMode = normalizeStoryGenerationMode(
+  const defaultGenerationMode = normalizeStoryGenerationMode(
     story.generation_mode || await getStoryGenerationMode(story.id)
+  );
+  const telegramMessageId = ctx.message?.message_id;
+  const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
+    telegramChatId: ctx.chat.id,
+    telegramMessageId,
+  });
+  const generationMode = normalizeStoryGenerationMode(
+    persistedUserMessage?.turn_generation_mode || defaultGenerationMode
   );
   story.generation_mode = generationMode;
   console.log("Story generation mode resolved", {
@@ -3523,8 +3531,13 @@ async function processStoryMessage(ctx, story, text) {
     generationMode,
     characterCount: story.characters.length,
   });
-
-  const persistedUserMessage = await saveMessage(story.id, null, "user", text);
+  if (persistedUserMessage?.processed_at) {
+    console.log("Duplicate Telegram story update ignored after completed turn", {
+      storyId: String(story.id),
+      telegramMessageId,
+    });
+    return;
+  }
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -3547,12 +3560,33 @@ async function processStoryMessage(ctx, story, text) {
       logSafeError("Story responder planning failed; using deterministic fallback", error);
     }
   }
-  const respondingCharacters = freeChat
+  let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
-    : selectStoryResponders(groupPlan, story.characters, text, 3, ctx.message?.message_id);
+    : selectStoryResponders(groupPlan, story.characters, text, 3, telegramMessageId);
+
+  const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
+    ? persistedUserMessage.turn_responder_ids.map(String)
+    : [];
+  if (savedResponderIds.length) {
+    const savedResponderSet = new Set(savedResponderIds);
+    const restoredResponders = story.characters.filter((character) => savedResponderSet.has(String(character.id)));
+    if (restoredResponders.length) respondingCharacters = restoredResponders;
+  } else if (persistedUserMessage?.id) {
+    await messagePersistence.setTurnResponders(
+      persistedUserMessage.id,
+      respondingCharacters.map((character) => character.id),
+      generationMode
+    );
+  }
+
+  const existingTurnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
+  const existingRepliesByCharacter = new Map(
+    existingTurnReplies.map((reply) => [String(reply.character_id), reply])
+  );
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
+    resumedReplyCount: existingTurnReplies.length,
   });
   // Every active participant receives a turn using the mode selected for this story.
    const cleanReply = (value) =>
@@ -3608,7 +3642,31 @@ async function processStoryMessage(ctx, story, text) {
   let groupModeSucceeded = false;
   let groupPersistenceIncomplete = false;
   let groupSaveAttempted = false;
-  if (generationMode === "group") {
+  let groupDeliveryIncomplete = false;
+  if (generationMode === "group" && existingTurnReplies.length) {
+    groupModeSucceeded = true;
+    const existingGroupItems = respondingCharacters.map((character) => {
+      const row = existingRepliesByCharacter.get(String(character.id));
+      return row ? { character, answer: String(row.content || ""), row } : null;
+    });
+    if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
+      groupPersistenceIncomplete = true;
+      await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
+    } else {
+      const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
+      firstRound.push(...groupItems);
+      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+        try {
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
+          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+        } catch (error) {
+          groupDeliveryIncomplete = true;
+          logSafeError("Could not resume delivery of persisted group scene", error);
+          await ctx.reply("Общая сцена сохранена, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
+        }
+      }
+    }
+  } else if (generationMode === "group") {
     let groupSceneStage = "generation";
     try {
       const generatedContributions = await generateGroupSceneContributions(
@@ -3646,25 +3704,40 @@ async function processStoryMessage(ctx, story, text) {
         return { character, answer };
       });
 
+      const persistedGroupItems = [];
+      const persistedGroupRows = [];
       for (const item of groupItems) {
         // A timeout can happen after Supabase committed the insert but before
-        // the client received confirmation. Once a write is attempted, never
-        // fall back to another generation that could duplicate persisted text.
+        // the client received confirmation. The Telegram source message and
+        // character key make this write idempotent on a retried update.
         groupSaveAttempted = true;
-        await saveMessage(story.id, item.character.id, "assistant", item.answer);
-        firstRound.push(item);
+        const saved = await saveMessage(story.id, item.character.id, "assistant", item.answer, {
+          replyToTelegramChatId: ctx.chat.id,
+          replyToTelegramMessageId: telegramMessageId,
+        });
+        const persistedItem = {
+          character: item.character,
+          answer: String(saved?.content || item.answer),
+        };
+        persistedGroupItems.push(persistedItem);
+        if (saved?.id) persistedGroupRows.push(saved);
+        firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        await deliverGroupSceneReply(ctx, groupItems);
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
+        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
+        trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
+        groupDeliveryIncomplete = true;
         trackTelemetry("group_scene_delivery", { outcome: "failed" });
         logSafeError("Unified group scene delivery failed after persistence", deliveryError);
-        await ctx.reply("Общая сцена сохранена в истории, но Telegram не смог доставить единое сообщение. Продолжение истории не потеряно.");
+        await ctx.reply("Общая сцена сохранена в истории, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
       }
-      trackTelemetry("group_scene_delivery", { outcome: "success" });
-      trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
+      if (!groupDeliveryIncomplete) {
+        trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
+      }
       console.log("Group scene delivered", {
         storyId: String(story.id),
         characterCount: groupItems.length,
@@ -3754,13 +3827,33 @@ async function processStoryMessage(ctx, story, text) {
     }
   }
 
+  if (generationMode !== "group" && existingTurnReplies.length) {
+    for (const character of respondingCharacters) {
+      const existingReply = existingRepliesByCharacter.get(String(character.id));
+      if (!existingReply || !String(existingReply.content || "").trim()) continue;
+      const item = { character, answer: String(existingReply.content) };
+      firstRound.push(item);
+      if (!existingReply.delivered_at) {
+        try {
+          lastStoryReplyMessage = await deliverCharacterReply(item);
+          await messagePersistence.markDelivered(existingReply.id);
+        } catch (error) {
+          logSafeError("Could not resume delivery of persisted character reply", error);
+        }
+      }
+    }
+  }
+  const charactersToGenerate = generationMode === "group"
+    ? []
+    : respondingCharacters.filter((character) => !existingRepliesByCharacter.has(String(character.id)));
+
   if (!groupModeSucceeded) {
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
-  for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
-    const character = respondingCharacters[characterIndex];
+  for (let characterIndex = 0; characterIndex < charactersToGenerate.length; characterIndex++) {
+    const character = charactersToGenerate[characterIndex];
     if (characterIndex % generationBatchSize === 0) {
-      const batchCharacters = respondingCharacters.slice(characterIndex, characterIndex + generationBatchSize);
+      const batchCharacters = charactersToGenerate.slice(characterIndex, characterIndex + generationBatchSize);
       console.log("Generating character replies in bounded batch", {
         storyId: String(story.id),
         batchSize: batchCharacters.length,
@@ -3942,18 +4035,22 @@ async function processStoryMessage(ctx, story, text) {
     }
     const answer = finalAnswer;
 
-    const item = { character, answer };
-    firstRound.push(item);
-
-    await saveMessage(
+    const savedReply = await saveMessage(
       story.id,
       character.id,
       "assistant",
-      answer
+      answer,
+      { replyToTelegramChatId: ctx.chat.id, replyToTelegramMessageId: telegramMessageId }
     );
+    const item = {
+      character,
+      answer: String(savedReply?.content || answer),
+    };
+    firstRound.push(item);
 
     try {
       lastStoryReplyMessage = await deliverCharacterReply(item);
+      if (savedReply?.id) await messagePersistence.markDelivered(savedReply.id);
       console.log("Character reply delivered", {
         storyId: String(story.id),
         characterId: String(character.id),
@@ -3969,7 +4066,7 @@ async function processStoryMessage(ctx, story, text) {
 
   // A partially persisted unified scene is not a completed turn. Do not
   // advance continuity, relationships, invitations, summaries, or memory.
-  if (groupPersistenceIncomplete) {
+  if (groupPersistenceIncomplete || groupDeliveryIncomplete) {
     console.error("Unified group scene persistence incomplete; post-turn state updates skipped", {
       storyId: String(story.id),
       persistedCharacterCount: firstRound.length,
@@ -4004,6 +4101,24 @@ async function processStoryMessage(ctx, story, text) {
     await ctx.reply(
       "Не удалось получить ответ от: " + missingCharacters.map((character) => character.name).join(", ") + ". Остальные персонажи ответили."
     );
+  }
+
+  if (persistedUserMessage?.id && telegramMessageId) {
+    const turnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
+    if (turnReplies.some((reply) => !reply.delivered_at)) {
+      console.warn("Story turn has persisted replies awaiting Telegram delivery", {
+        storyId: String(story.id),
+        telegramMessageId,
+        pendingCount: turnReplies.filter((reply) => !reply.delivered_at).length,
+      });
+      await ctx.reply("Ответ сохранён в истории, но Telegram не подтвердил его доставку. Повторная генерация не будет запускаться.");
+      return;
+    }
+    if (turnReplies.length) {
+      // Mark before derived state updates: a redelivered Telegram update must
+      // not apply relationship deltas or invitations a second time.
+      await messagePersistence.markProcessed(persistedUserMessage.id);
+    }
   }
 
 // Save the completed scene after every user turn, independently of the slower general summary.
