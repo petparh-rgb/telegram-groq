@@ -2671,6 +2671,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
 ${sceneInstructionContext}
+${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
