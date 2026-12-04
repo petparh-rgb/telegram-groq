@@ -135,6 +135,16 @@ export function parsePhoneStoryExtraction(raw) {
   return result;
 }
 
+export function getPhoneStoryInviteCandidates(characters, callerCharacterId, isAdultCharacter = () => true) {
+  const callerId = String(callerCharacterId || "");
+  return (Array.isArray(characters) ? characters : []).filter((character) =>
+    character?.id
+    && character?.name
+    && String(character.id) !== callerId
+    && isAdultCharacter(character)
+  );
+}
+
 export function buildPhoneStoryContinuationPrompt({
   extraction,
   callerName = "Персонаж",
