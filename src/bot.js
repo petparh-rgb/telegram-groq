@@ -4362,6 +4362,8 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
 }
 
 async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
+  let handoffStage = "загрузка активного звонка";
+  try {
   const snapshot = await phone.getActiveCallForStory(ctx.chat.id);
   if (!snapshot?.call?.character?.id) {
     await ctx.reply("Активный звонок не найден. Разговор не изменён.");
@@ -4373,6 +4375,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     await ctx.reply("Этот разговор уже перенесён в сюжет. Чтобы добавить ещё одного участника, нажми «Другие персонажи».");
     return true;
   }
+  handoffStage = "загрузка выбранного персонажа";
   const additionalCharacter = additionalCharacterId
     ? await getCharacter(additionalCharacterId)
     : null;
@@ -4383,6 +4386,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   const additionalCharacters = additionalCharacter ? [additionalCharacter] : [];
+  handoffStage = "проверка полноты контекста звонка";
   const transferContext = buildPhoneStoryTransferContext({
     transcript,
     continuitySummary: call.continuitySummary || "",
@@ -4398,7 +4402,9 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     return false;
   }
 
+  handoffStage = "загрузка справочника персонажей";
   const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
+  handoffStage = "подготовка распознанных упоминаний";
   const characterMentionContext = buildPhoneMentionContext({
     transcript: transferContext.transcript,
     continuitySummary: transferContext.continuitySummary,
@@ -4416,6 +4422,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   });
 
   let extraction;
+  handoffStage = "разбор договорённостей звонка";
   try {
     const completion = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
@@ -4431,6 +4438,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     return false;
   }
 
+  handoffStage = "подготовка вводной сцены";
   const openingPrompt = buildPhoneStoryOpeningPrompt({
     extraction,
     callerName: call.character.name || "Персонаж",
@@ -4440,12 +4448,14 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
 
   // If the call began during an active story, continue that exact timeline.
   // Otherwise create a new story from the agreed plan, not from a raw call transcript.
+  handoffStage = "загрузка активной истории";
   const currentStory = await getActiveStory(ctx.chat.id);
   const callStoryMatches = !call.story?.id
     || (currentStory?.id && String(currentStory.id) === String(call.story.id));
   const existingStory = currentStory && callStoryMatches ? currentStory : null;
 
   if (existingStory) {
+    handoffStage = "сохранение участников текущей истории";
     const participants = [call.character, ...additionalCharacters];
     for (const participant of participants) {
       if (!existingStory.characters.some((item) => String(item.id) === String(participant.id))) {
@@ -4471,6 +4481,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       }
     }
 
+    handoffStage = "привязка звонка к текущей истории";
     let linked = false;
     try {
       linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
@@ -4486,6 +4497,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       return false;
     }
 
+    handoffStage = "подготовка продолжения текущей истории";
     const continuationPrompt = buildPhoneStoryContinuationPrompt({
       extraction,
       callerName: call.character.name || "Персонаж",
@@ -4505,6 +4517,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     return true;
   }
 
+  handoffStage = "подготовка участников новой истории";
   const participants = [call.character, ...additionalCharacters];
   const uniqueParticipants = [...new Map(
     participants.map((character) => [String(character.id), character])
@@ -4516,6 +4529,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
 
   let activeStory = null;
   let createdStory = false;
+  handoffStage = "создание или восстановление истории";
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
     const latestActive = await getActiveStory(ctx.chat.id);
@@ -4559,6 +4573,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   if (!createdStory) {
+    handoffStage = "добавление участников в существующую историю";
     for (const participant of uniqueParticipants) {
       if (!activeStory.characters.some((item) => String(item.id) === String(participant.id))) {
         const added = await addCharacterToStory(
@@ -4574,6 +4589,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     }
   }
 
+  handoffStage = "привязка звонка к истории";
   const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory);
   if (!linked) {
     await ctx.reply("Звонок уже завершился или сменился. Сцена не запущена; разговор сохранён.");
@@ -4595,12 +4611,17 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       callerId: String(call.character.id),
       additionalCharacters,
     });
+    handoffStage = "генерация первой сцены после переноса";
     await replyInStory(ctx, activeStory, continuationPrompt);
   } catch (error) {
     logSafeError("Phone-to-story scene generation failed", error);
     await ctx.reply("История создана, но первый ответ не сгенерирован. Звонок и договорённость сохранены.");
   }
   return true;
+  } catch (error) {
+    if (error && typeof error === "object") error.phoneHandoffStage = handoffStage;
+    throw error;
+  }
 }
 
 async function showPhoneStoryAdditionalCharacters(ctx) {
@@ -5838,8 +5859,11 @@ bot.callbackQuery(/^phone_story_other_([0-9a-f-]{36})$/i, async (ctx) => {
   try {
     await createStoryFromPhoneCall(ctx, ctx.match[1]);
   } catch (error) {
-    logSafeError("Phone additional participant button failed", error);
-    await ctx.reply("Не удалось добавить выбранного персонажа. Звонок и история не изменены; открой список и попробуй ещё раз.");
+    const stage = typeof error?.phoneHandoffStage === "string" ? error.phoneHandoffStage : "не определён";
+    logSafeError("Phone additional participant button failed at stage: " + stage, error);
+    await ctx.reply(
+      "Перенос остановился на этапе: " + stage + ". Состояние звонка или истории могло частично сохраниться. Не нажимай кнопку повторно, пока не проверим этот этап."
+    );
   }
 });
 
