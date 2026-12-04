@@ -3514,19 +3514,21 @@ async function processStoryMessage(ctx, story, text) {
     return;
   }
 
-  const generationMode = normalizeStoryGenerationMode(
+  const defaultGenerationMode = normalizeStoryGenerationMode(
     story.generation_mode || await getStoryGenerationMode(story.id)
+  );
+  const telegramMessageId = ctx.message?.message_id;
+  const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
+    telegramMessageId,
+  });
+  const generationMode = normalizeStoryGenerationMode(
+    persistedUserMessage?.turn_generation_mode || defaultGenerationMode
   );
   story.generation_mode = generationMode;
   console.log("Story generation mode resolved", {
     storyId: String(story.id),
     generationMode,
     characterCount: story.characters.length,
-  });
-
-  const telegramMessageId = ctx.message?.message_id;
-  const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
-    telegramMessageId,
   });
   if (persistedUserMessage?.processed_at) {
     console.log("Duplicate Telegram story update ignored after completed turn", {
@@ -3571,7 +3573,8 @@ async function processStoryMessage(ctx, story, text) {
   } else if (persistedUserMessage?.id) {
     await messagePersistence.setTurnResponders(
       persistedUserMessage.id,
-      respondingCharacters.map((character) => character.id)
+      respondingCharacters.map((character) => character.id),
+      generationMode
     );
   }
 
@@ -3645,7 +3648,7 @@ async function processStoryMessage(ctx, story, text) {
       const row = existingRepliesByCharacter.get(String(character.id));
       return row ? { character, answer: String(row.content || ""), row } : null;
     });
-    if (existingGroupItems.some((item) => !item || !item.answer)) {
+    if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
       groupPersistenceIncomplete = true;
       await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
     } else {
