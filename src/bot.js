@@ -1191,34 +1191,43 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
 }
 
 async function getChatRelationshipSettings(chatId) {
-  const fallback = { relationship_mode: "open", custom_rules: "" };
   if (chatId === null || chatId === undefined) {
-    throw new Error("Cannot load relationship settings without a chat ID");
+    throw new Error("Cannot load shared relationship settings without a chat ID");
   }
   try {
+    // Both authorized Telegram accounts represent the same player and world.
+    // Keep one canonical settings row so the second account cannot silently
+    // fall back to defaults or diverge from the first account's choices.
     const rows = await db("chat_relationship_settings", {
-      chat_id: `eq.${String(chatId)}`,
-      select: "relationship_mode,custom_rules",
+      select: "chat_id,relationship_mode,custom_rules,updated_at",
+      order: "updated_at.desc",
       limit: "1",
     });
-    // Defaults apply only when no settings row exists. A database/network error
-    // must never silently replace the user's saved choices with defaults.
-    return rows[0] || fallback;
+    return rows[0] || {
+      chat_id: String(chatId),
+      relationship_mode: "open",
+      custom_rules: "",
+    };
   } catch (error) {
-    logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
-    throw new Error("Не удалось загрузить сохранённые настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
+    logSafeError("Could not load shared relationship settings; aborting generation to protect saved settings", error);
+    throw new Error("Не удалось загрузить общие настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
   }
 }
 
 async function saveChatRelationshipSettings(chatId, settings) {
   const current = await getChatRelationshipSettings(chatId);
+  const canonicalChatId = String(current.chat_id || chatId);
   const next = {
-    chat_id: String(chatId),
+    chat_id: canonicalChatId,
     relationship_mode: settings.relationship_mode || current.relationship_mode || "open",
     custom_rules: String(settings.custom_rules ?? current.custom_rules ?? "").trim().slice(0, 3000),
     updated_at: new Date().toISOString(),
   };
-  await db("chat_relationship_settings", {}, "POST", next, "resolution=merge-duplicates,return=representation");
+  await db("chat_relationship_settings", { chat_id: `eq.${canonicalChatId}` }, "PATCH", {
+    relationship_mode: next.relationship_mode,
+    custom_rules: next.custom_rules,
+    updated_at: next.updated_at,
+  });
   return next;
 }
 
