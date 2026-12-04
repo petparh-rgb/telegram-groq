@@ -231,6 +231,7 @@ export function createPhoneSystem({
   getStory,
   getCharacterMemoryContext,
   getRelationshipSettingsContext,
+  getSofiaMode,
   withChatLock,
   resolveChatScope,
   onCallCompleted,
@@ -394,7 +395,19 @@ export function createPhoneSystem({
       .trim()
       .toLocaleLowerCase("ru-RU")
       .replace(/ё/g, "е") === "софия";
-    const portrait = call.character?.portrait_18_url || call.character?.portrait_url || "";
+    let sofiaMode = "mistress_slave";
+    if (isSofia && typeof getSofiaMode === "function") {
+      try {
+        sofiaMode = await getSofiaMode(ctx.chat.id);
+      } catch {
+        // Keep the established mistress portrait as the safe visual fallback.
+      }
+    }
+    const portrait = isSofia
+      ? (sofiaMode === "free_cuckold"
+          ? (call.character?.portrait_url || call.character?.portrait_18_url || "")
+          : (call.character?.portrait_18_url || call.character?.portrait_url || ""))
+      : (call.character?.portrait_18_url || call.character?.portrait_url || "");
     let sent;
 
     if (isSofia && portrait && typeof ctx.replyWithPhoto === "function") {
