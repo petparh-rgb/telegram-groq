@@ -1611,16 +1611,26 @@ async function getStoredActiveStoryId(chatId) {
 }
 
 async function setStoredActiveStory(chatId, storyId) {
-  await db("rpc/set_bot_active_story", {}, "POST", {
-    p_chat_id: getWorldChatId(chatId),
-    p_story_id: String(storyId),
-  });
+  const targets = SHARED_PLAYER_CHAT_IDS.has(String(chatId))
+    ? [...SHARED_PLAYER_CHAT_IDS]
+    : [getWorldChatId(chatId)];
+  for (const target of targets) {
+    await db("rpc/set_bot_active_story", {}, "POST", {
+      p_chat_id: target,
+      p_story_id: String(storyId),
+    });
+  }
 }
 
 async function clearStoredActiveStory(chatId) {
-  await db("rpc/clear_bot_active_story", {}, "POST", {
-    p_chat_id: getWorldChatId(chatId),
-  });
+  const targets = SHARED_PLAYER_CHAT_IDS.has(String(chatId))
+    ? [...SHARED_PLAYER_CHAT_IDS]
+    : [getWorldChatId(chatId)];
+  for (const target of targets) {
+    await db("rpc/clear_bot_active_story", {}, "POST", {
+      p_chat_id: target,
+    });
+  }
 }
 
 async function loadStoryForChat(chatId, storyId) {
