@@ -742,7 +742,7 @@ test("strong Russian profanity vocabulary is broad, varied, and available in adu
 test("Sofia's free-mode phone voice uses open-relationship and vulgar style without inventing Max's actions", () => {
   const context = buildSofiaPhoneDynamicContext("София", "free_cuckold");
   assert.match(context, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
-  assert.match(context, /не сексуальную исключительность/);
+  assert.match(context, /без сексуальной исключительности/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
   assert.match(context, /большим количеством естественного русского мата/);
   assert.match(context, /Не выдумывай новые встречи/);
