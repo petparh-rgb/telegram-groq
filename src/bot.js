@@ -5180,12 +5180,12 @@ async function openFreeChat(ctx) {
     const existing = await db("stories", {
       or: "(chat_id.eq.965384840,chat_id.eq.8881644748,chat_id.is.null)",
       scene: "like.*FREECHAT_MODE_V1*",
-      select: "id,title",
+      select: "id,title,chat_id",
       order: "created_at.desc",
       limit: "1",
     });
     let story = existing[0]
-      ? await loadStoryForChat(ctx.chat.id, existing[0].id)
+      ? await loadStoryForChat(getFreeChatStoryOwnerChatId(existing[0], ctx.chat.id), existing[0].id)
       : null;
     if (story && (
       story.characters?.length !== 1
@@ -5198,7 +5198,7 @@ async function openFreeChat(ctx) {
         adult_mode: false,
         profanity_level: null,
         adult_scene_style: null,
-        chat_id: String(getSharedPlayerTelegramId()),
+        chat_id: String(ctx.chat.id),
       });
       await db("story_characters", {}, "POST", [{
         story_id: created.id,
