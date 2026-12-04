@@ -126,3 +126,55 @@ test("a stale lock owner cannot release a newer owner's lock", async () => {
   assert.equal(await release("owner-a"), false);
   assert.equal(await acquire("owner-c"), false);
 });
+
+
+test("a single transient heartbeat failure is retried while the lease is still valid", async () => {
+  let acquireCalls = 0;
+  const db = async (endpoint, _params, method) => {
+    assert.equal(method, "POST");
+    if (endpoint === "rpc/acquire_bot_chat_lock") {
+      acquireCalls += 1;
+      if (acquireCalls === 2) throw new Error("temporary network failure");
+      return true;
+    }
+    if (endpoint === "rpc/release_bot_chat_lock") return true;
+    throw new Error("Unexpected RPC endpoint");
+  };
+  const lock = createChatLock({
+    db,
+    leaseSeconds: 0.2,
+    heartbeatMs: 10,
+    acquireTimeoutMs: 500,
+  });
+  let completed = false;
+  await lock("chat-transient", async () => {
+    await delay(35);
+    completed = true;
+  });
+  assert.equal(completed, true);
+  assert.ok(acquireCalls >= 3);
+});
+
+test("repeated heartbeat failures mark the lock lost before the lease can expire", async () => {
+  let acquireCalls = 0;
+  const db = async (endpoint, _params, method) => {
+    assert.equal(method, "POST");
+    if (endpoint === "rpc/acquire_bot_chat_lock") {
+      acquireCalls += 1;
+      if (acquireCalls === 1) return true;
+      throw new Error("network unavailable");
+    }
+    if (endpoint === "rpc/release_bot_chat_lock") return true;
+    throw new Error("Unexpected RPC endpoint");
+  };
+  const lock = createChatLock({
+    db,
+    leaseSeconds: 0.08,
+    heartbeatMs: 5,
+    acquireTimeoutMs: 300,
+  });
+  await assert.rejects(
+    () => lock("chat-expiring", () => delay(70)),
+    /lease was lost/
+  );
+});
