@@ -260,7 +260,7 @@ export function createWorldLifeSystem({
       };
       const recentEventRows = await db("bot_world_events", {
         world_id: `eq.${worldId}`,
-        select: "description,participant_ids,known_by,occurred_at",
+        select: "description,participant_ids,known_by,occurred_at,event_type",
         order: "occurred_at.desc",
         limit: "40",
       });
@@ -345,6 +345,7 @@ export function createWorldLifeSystem({
       const eventRows = simulation.events.map((event) => ({
         world_id: String(worldId),
         source_story_id: String(storyId),
+        event_type: "offscreen",
         occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
         description: event.description,
         participant_ids: event.participant_ids,
