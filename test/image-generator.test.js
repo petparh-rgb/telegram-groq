@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getCharacterPortraitUpdate, detectPortraitImageMime } from "../src/image-generator.js";
+import { getCharacterPortraitUpdate, detectPortraitImageMime, buildCharacterPortraitPrompt } from "../src/image-generator.js";
 
 test("full-body portrait update replaces an existing old 18+ portrait too", () => {
-  const url = "https://example.invalid/character-fullbody-v5.png";
+  const url = "https://example.invalid/character-fullbody-v6.png";
   assert.deepEqual(
     getCharacterPortraitUpdate({
       portrait_url: "https://example.invalid/old-face.png",
@@ -14,16 +14,28 @@ test("full-body portrait update replaces an existing old 18+ portrait too", () =
 });
 
 test("full-body portrait update fills a missing 18+ portrait with the generated image", () => {
-  const url = "https://example.invalid/character-fullbody-v5.png";
+  const url = "https://example.invalid/character-fullbody-v6.png";
   assert.deepEqual(
     getCharacterPortraitUpdate({ portrait_url: "https://example.invalid/old-face.png" }, url),
     { portrait_url: url, portrait_18_url: url }
   );
 });
 
-test("full-body portrait update preserves an already versioned 18+ portrait", () => {
-  const url = "https://example.invalid/character-fullbody-v5.png";
+test("full-body portrait update replaces an older 18+ portrait when the style version changes", () => {
+  const url = "https://example.invalid/character-fullbody-v6.png";
   const adultUrl = "https://example.invalid/character-adult-fullbody-v5.png";
+  assert.deepEqual(
+    getCharacterPortraitUpdate({
+      portrait_url: "https://example.invalid/old-face.png",
+      portrait_18_url: adultUrl,
+    }, url),
+    { portrait_url: url, portrait_18_url: url }
+  );
+});
+
+test("full-body portrait update preserves an already current 18+ portrait", () => {
+  const url = "https://example.invalid/character-fullbody-v6.png";
+  const adultUrl = "https://example.invalid/character-adult-fullbody-v6.png";
   assert.deepEqual(
     getCharacterPortraitUpdate({
       portrait_url: "https://example.invalid/old-face.png",
@@ -44,4 +56,32 @@ test("portrait downloads are accepted only when the file signature is a supporte
   assert.equal(detectPortraitImageMime(webp), "image/webp");
   assert.equal(detectPortraitImageMime(html), null);
   assert.equal(detectPortraitImageMime(Buffer.alloc(0)), null);
+});
+
+
+test("Sofia receives a distinct full-body elegant-mistress portrait prompt", () => {
+  const prompt = buildCharacterPortraitPrompt({
+    id: "a68131a1-65b5-4fcc-a948-6ac7bc136c70",
+    name: "София",
+    age: 27,
+    gender: "Женщина",
+    profession: "Модель и блогер",
+    appearance: "Длинные прямые чёрные волосы, оливковая кожа, тёмные глаза.",
+    personality: "Уверенная, самостоятельная, амбициозная.",
+  });
+  assert.match(prompt, /FULL-BODY, head-to-toe/);
+  assert.match(prompt, /ELEGANT MISTRESS/);
+  assert.match(prompt, /commanding presence/i);
+  assert.match(prompt, /fully clothed black tailored pantsuit/i);
+  assert.match(prompt, /No children, no youthful appearance, no nudity/i);
+});
+
+test("the mistress visual style is not applied to other characters", () => {
+  const prompt = buildCharacterPortraitPrompt({
+    id: "other-id",
+    name: "Алина",
+    age: 25,
+    gender: "Женщина",
+  });
+  assert.doesNotMatch(prompt, /ELEGANT MISTRESS/);
 });
