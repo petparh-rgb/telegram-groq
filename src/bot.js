@@ -2105,6 +2105,8 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
@@ -2177,7 +2179,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Характер: ${character.personality || "не указан"}.\nЦели и планы, заданные владельцем: ${character.goals || "не заданы; формируй самостоятельные цели из характера и событий"}.\nУровень инициативы: ${Number(character.initiative) || 8}/10. Уважай это значение: не жди постоянных указаний при высокой инициативе, не форсируй события при низкой.\nДополнительные поведенческие правила: ${character.behavior_rules || "не заданы"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
-${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
+${buildProfanityContext(character, story.adult_mode || forceSofiaProfanity, forceSofiaProfanity ? "strong" : story.profanity_level)}
 ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
