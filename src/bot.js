@@ -5745,8 +5745,8 @@ bot.on("message:text", async (ctx) => {
 
   const wizard = wizards.get(chatId);
   if (wizard?.type === "sofia_draft_field") {
-    if (text.length > 3000) {
-      await ctx.reply("Слишком длинный текст. Ограничение — 3000 символов.");
+    if (text.length > 3500) {
+      await ctx.reply("Слишком длинный текст. Ограничение — 3500 символов.");
       return;
     }
     try {
@@ -5769,8 +5769,8 @@ bot.on("message:text", async (ctx) => {
     return;
   }
   if (wizard?.type === "relationship_rules") {
-    if (text.length > 3000) {
-      await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
+    if (text.length > 3500) {
+      await ctx.reply("Слишком длинно. Ограничение — 3500 символов. Отправь правила короче.");
       return;
     }
     try {
