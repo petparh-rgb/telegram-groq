@@ -1019,7 +1019,7 @@ const phone = createPhoneSystem({
     }));
 
     const worldContext = memoryStory?.id && worldLife
-      ? await worldLife.getCharacterContext(memoryStory.id, characterId)
+      ? await worldLife.getCharacterContext(memoryStory.world_id, characterId)
       : "";
     const memoryText = memories
       .slice(0, 12)
@@ -1068,13 +1068,6 @@ const phone = createPhoneSystem({
     // The call transcript remains private in call_messages. The shared world
     // ledger records only that a call happened, never its reason or contents.
     if (call.story?.id) {
-      const existingEvents = await db("story_world_events", {
-        story_id: `eq.${String(call.story.id)}`,
-        description: `like.*${marker}*`,
-        select: "id",
-        limit: "1",
-      });
-      if (existingEvents.length) return;
       const storyCharacters = Array.isArray(call.story.characters)
         ? call.story.characters
         : await getStoryCharacters(call.story.id);
@@ -1082,15 +1075,48 @@ const phone = createPhoneSystem({
         storyCharacters.map((character) => String(character.id)).filter(Boolean)
       )];
       if (!knownBy.includes(String(call.character.id))) knownBy.push(String(call.character.id));
-      await db("story_world_events", {}, "POST", {
-        story_id: String(call.story.id),
-        chat_id: String(chatId),
-        occurred_at: call.startedAt || new Date().toISOString(),
-        description: `${marker}\n${call.character.name || "Персонаж"} завершил телефонный разговор с Максом; содержание разговора осталось личным.`,
-        participant_ids: [String(call.character.id)],
-        known_by: knownBy,
-        importance: 2,
+      const description = `${marker}\n${call.character.name || "Персонаж"} завершил телефонный разговор с Максом; содержание разговора осталось личным.`;
+      const occurredAt = call.startedAt || new Date().toISOString();
+
+      const existingStoryEvents = await db("story_world_events", {
+        story_id: `eq.${String(call.story.id)}`,
+        description: `like.*${marker}*`,
+        select: "id",
+        limit: "1",
       });
+      if (!existingStoryEvents.length) {
+        await db("story_world_events", {}, "POST", {
+          story_id: String(call.story.id),
+          chat_id: String(chatId),
+          occurred_at: occurredAt,
+          description,
+          participant_ids: [String(call.character.id)],
+          known_by: knownBy,
+          importance: 2,
+        });
+      }
+
+      if (call.story.world_id) {
+        const eventKey = `phone_call:${String(call.id)}`;
+        const existingWorldEvents = await db("bot_world_events", {
+          event_key: `eq.${eventKey}`,
+          select: "id",
+          limit: "1",
+        });
+        if (!existingWorldEvents.length) {
+          await db("bot_world_events", {}, "POST", {
+            world_id: String(call.story.world_id),
+            source_story_id: String(call.story.id),
+            event_key: eventKey,
+            occurred_at: occurredAt,
+            description,
+            participant_ids: [String(call.character.id)],
+            known_by: knownBy,
+            importance: 2,
+          });
+          worldLife?.invalidateWorldContext(call.story.world_id);
+        }
+      }
     }
     console.log("Shared phone-story memory saved", {
       characterId: String(call.character.id),
@@ -1955,7 +1981,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   getMemories(story.id, character.id),
   getLongTermMemories(character.id),
   getPrivatePhoneContext(story.id, character.id, chatId),
-  worldLife.getCharacterContext(story.id, character.id),
+  worldLife.getCharacterContext(story.world_id, character.id),
   db("character_relationships", {
     character_id: `eq.${character.id}`,
     select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
