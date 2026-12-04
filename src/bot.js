@@ -3700,24 +3700,36 @@ async function processStoryMessage(ctx, story, text) {
         return { character, answer };
       });
 
+      const persistedGroupItems = [];
+      const persistedGroupRows = [];
       for (const item of groupItems) {
         // A timeout can happen after Supabase committed the insert but before
-        // the client received confirmation. Once a write is attempted, never
-        // fall back to another generation that could duplicate persisted text.
+        // the client received confirmation. The Telegram source message and
+        // character key make this write idempotent on a retried update.
         groupSaveAttempted = true;
-        await saveMessage(story.id, item.character.id, "assistant", item.answer);
-        firstRound.push(item);
+        const saved = await saveMessage(story.id, item.character.id, "assistant", item.answer, {
+          replyToTelegramMessageId: telegramMessageId,
+        });
+        const persistedItem = {
+          character: item.character,
+          answer: String(saved?.content || item.answer),
+        };
+        persistedGroupItems.push(persistedItem);
+        if (saved?.id) persistedGroupRows.push(saved);
+        firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        await deliverGroupSceneReply(ctx, groupItems);
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
+        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
+        trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
+        groupDeliveryIncomplete = true;
         trackTelemetry("group_scene_delivery", { outcome: "failed" });
         logSafeError("Unified group scene delivery failed after persistence", deliveryError);
-        await ctx.reply("Общая сцена сохранена в истории, но Telegram не смог доставить единое сообщение. Продолжение истории не потеряно.");
+        await ctx.reply("Общая сцена сохранена в истории, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
       }
-      trackTelemetry("group_scene_delivery", { outcome: "success" });
       trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
       console.log("Group scene delivered", {
         storyId: String(story.id),
