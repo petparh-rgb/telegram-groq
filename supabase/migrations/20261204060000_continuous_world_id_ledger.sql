@@ -86,7 +86,11 @@ begin
     raise exception 'World migration stopped: at least one story could not be assigned to the shared world';
   end if;
 
-  if not exists (select 1 from pg_constraint where conname = 'stories_world_id_fkey') then
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'stories_world_id_fkey'
+      and conrelid = 'public.stories'::regclass
+  ) then
     alter table public.stories
       add constraint stories_world_id_fkey
       foreign key (world_id) references public.bot_worlds(id);
