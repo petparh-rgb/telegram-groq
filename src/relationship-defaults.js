@@ -24,7 +24,15 @@ const RELATIONSHIP_MODES = Object.freeze({
   custom: "Индивидуальные отношения: не предполагай автоматически ни моногамию, ни полную свободу. Следуй только явно заданным ниже ручным правилам; если вопрос ими не урегулирован, не выдумывай договорённость."
 });
 
-export function buildRelationshipSettingsContext(settings = {}) {
+export function buildRelationshipSettingsContext(settings = {}, characterName = "") {
+  // The relationship editor configures Max and Sofia's private arrangement.
+  // Other characters and shared planners must not receive those facts by default.
+  if (normalizeName(characterName) !== "софия") {
+    return [
+      "ГРАНИЦА ЧАСТНОГО ЗНАНИЯ: договорённости Макса и Софии, их личный статус, интимные правила и частные отношения не являются общим знанием мира.",
+      "Не предполагай, что ты знаешь эти договорённости, и не используй их в собственных решениях или репликах, если конкретный персонаж не узнал соответствующие сведения в сцене или из прямого сообщения."
+    ].join("\\n");
+  }
   const mode = RELATIONSHIP_MODES[settings?.relationship_mode] ? settings.relationship_mode : "open";
   const customRules = String(settings?.custom_rules || "").trim().slice(0, 3000);
   return [
