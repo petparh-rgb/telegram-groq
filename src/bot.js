@@ -823,6 +823,9 @@ const ALLOWED_USERS = new Set([
   8881644748,
 ]);
 
+// Both authorized Telegram accounts represent one shared player identity and profile.
+const SHARED_PLAYER_TELEGRAM_ID = 965384840;
+
 bot.use(async (ctx, next) => {
   if (ctx.callbackQuery) {
     // Telegram requires callback queries to be acknowledged promptly. Some
@@ -1157,9 +1160,6 @@ const fieldNames = {
   ["fears", "Страхи и слабости?"],
   ["goals", "Цели и мечты?"]
 ];
-
-// Both authorized Telegram accounts represent one shared player identity and profile.
-const SHARED_PLAYER_TELEGRAM_ID = 965384840;
 
 function getSharedPlayerTelegramId() {
   return SHARED_PLAYER_TELEGRAM_ID;
