@@ -585,7 +585,12 @@ const characters = uniqueCharacters;
       return;
     }
 
-    if (activeCalls.has(ctx.chat.id)) {
+    let activeCall = activeCalls.get(ctx.chat.id);
+    if (!activeCall) {
+      activeCall = await restoreCall(ctx.chat.id, "active");
+      if (activeCall) activeCalls.set(ctx.chat.id, activeCall);
+    }
+    if (activeCall) {
       await ctx.answerCallbackQuery({
         text: "У тебя уже идёт другой звонок.",
       });
