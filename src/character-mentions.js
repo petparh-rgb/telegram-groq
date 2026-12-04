@@ -59,16 +59,27 @@ export function resolveCharacterMentions(text, characters = []) {
   const words = String(text || "").match(RUSSIAN_WORD) || [];
   const resolved = new Map();
   const ambiguous = new Map();
-  for (const rawWord of words) {
-    const word = normalize(rawWord);
-    const matches = aliases.get(word);
-    if (!matches) continue;
-    if (matches.size > 1) {
-      ambiguous.set(word, [...matches.values()]);
-      continue;
+  // Prefer the longest matching alias at each position. This lets a full name
+  // disambiguate a shared first name (e.g. Анна Иванова vs Анна Петрова).
+  for (let index = 0; index < words.length;) {
+    let matched = false;
+    const maxLength = Math.min(6, words.length - index);
+    for (let length = maxLength; length >= 1; length -= 1) {
+      const rawAlias = words.slice(index, index + length).join(" ");
+      const key = normalize(rawAlias);
+      const matches = aliases.get(key);
+      if (!matches) continue;
+      if (matches.size > 1) {
+        ambiguous.set(key, [...matches.values()]);
+      } else {
+        const match = [...matches.values()][0];
+        resolved.set(match.id, { ...match, matchedText: rawAlias });
+      }
+      index += length;
+      matched = true;
+      break;
     }
-    const match = [...matches.values()][0];
-    resolved.set(match.id, { ...match, matchedText: rawWord });
+    if (!matched) index += 1;
   }
 
   return {
