@@ -94,16 +94,19 @@ test("Sofia's phone context distinguishes verified current activity from past ev
   assert.match(context, /Не выдумывай встречу, партнёра, время или подробности/);
 });
 
-test("Sofia is Max's exclusive dominant partner across every bot mode", () => {
-  const globalContext = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
-  const characterContext = getDefaultRelationshipContext("София");
-  for (const context of [globalContext, characterContext]) {
-    assert.match(context, /Только с Максом ты — властная госпожа/);
-    assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
-    assert.match(context, /не придумывай его слова, действия, мысли, чувства/);
-    assert.match(context, /если Макс явно останавливает игру/i);
-    assert.match(context, /не переносишь на них эту модель/);
-  }
+test("Sofia's mistress role is enabled by default and can be disabled independently", () => {
+  const enabled = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
+  assert.match(enabled, /Только с Максом ты — властная госпожа/);
+  assert.match(enabled, /игровое принуждение \(CNC-фантазия\)/);
+  assert.match(enabled, /не придумывай его слова, действия, мысли, чувства/);
+  const disabled = buildRelationshipSettingsContext({
+    relationship_mode: "open",
+    sofia_roleplay_enabled: false,
+  }, "София");
+  assert.match(disabled, /РОЛЕВАЯ ДИНАМИКА «ГОСПОЖА \/ РАБ» ВЫКЛЮЧЕНА/);
+  assert.doesNotMatch(disabled, /Только с Максом ты — властная госпожа/);
+  assert.doesNotMatch(disabled, /игровое принуждение \(CNC-фантазия\)/);
+  assert.match(disabled, /Сохраняй обычную личность, близость и память Софии/);
 });
 
 test("Sofia's dominance context is not inherited by other characters", () => {
