@@ -381,7 +381,7 @@ export function createPhoneSystem({
       .text("⏸ Удержать звонок", "phone_hold")
       .text("❌ Завершить", "phone_hangup")
       .row()
-      .text("👤 В сюжет", "phone_story_current")
+      .text("👤 В сюжет", "phone_invite_menu")
       .text("👥 Другие персонажи", "phone_story_others");
   }
 
