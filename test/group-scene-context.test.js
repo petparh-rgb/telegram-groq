@@ -98,3 +98,18 @@ test("strong profanity level is not silently downgraded in character prompt cont
   assert.match(context, /уровень ненормативной лексики: жёсткий/);
   assert.match(context, /Словарь-подсказка соответствующего уровня/);
 });
+
+
+test("group scene character errors preserve provider diagnostics and identify the failing character", async () => {
+  const { annotateGroupSceneCharacterError } = await import("../src/group-scene.js");
+  const providerError = new Error("provider chain exhausted");
+  providerError.providerDiagnostics = [{ provider: "sensenova", outcome: "failed" }];
+  const annotatedProviderError = annotateGroupSceneCharacterError(providerError, "София");
+  assert.equal(annotatedProviderError.groupSceneStage, "provider");
+  assert.equal(annotatedProviderError.groupSceneCharacterName, "София");
+  assert.equal(annotatedProviderError.providerDiagnostics, providerError.providerDiagnostics);
+
+  const generationError = annotateGroupSceneCharacterError(new Error("empty response"), "Артём");
+  assert.equal(generationError.groupSceneStage, "generation");
+  assert.equal(generationError.groupSceneCharacterName, "Артём");
+});

@@ -10,7 +10,7 @@ import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
+import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -3414,30 +3414,35 @@ async function generateGroupSceneContributions(
       priorContributions,
     });
 
-    let answer = await generateReply(
-      character,
-      story,
-      isolatedPlan,
-      "first",
-      storySummary,
-      userProfileText,
-      playerName,
-      getSharedPlayerTelegramId(),
-      sceneState,
-      false,
-      chatId
-    );
-    answer = String(answer || "").trim();
-    if (!answer || answer.toUpperCase() === "NONE") {
-      answer = await generateRequiredCharacterReply(
+    let answer;
+    try {
+      answer = await generateReply(
         character,
         story,
+        isolatedPlan,
+        "first",
+        storySummary,
+        userProfileText,
         playerName,
-        priorContributions,
-        "",
+        getSharedPlayerTelegramId(),
         sceneState,
+        false,
         chatId
       );
+      answer = String(answer || "").trim();
+      if (!answer || answer.toUpperCase() === "NONE") {
+        answer = await generateRequiredCharacterReply(
+          character,
+          story,
+          playerName,
+          priorContributions,
+          "",
+          sceneState,
+          chatId
+        );
+      }
+    } catch (error) {
+      throw annotateGroupSceneCharacterError(error, character.name);
     }
     answer = String(answer || "").trim();
     if (!answer || answer.toUpperCase() === "NONE") {
@@ -3875,7 +3880,7 @@ async function processStoryMessage(ctx, story, text) {
       const failureStage = error?.groupSceneStage || groupSceneStage;
       const failureStageLabels = {
         provider: "запрос к AI-провайдеру",
-        generation: "генерация общей сцены",
+        generation: "подготовка ответа персонажа",
         parse: "разбор ответа модели (JSON)",
         normalization: "подготовка текста",
         verification: "проверка безопасности и авторства",
@@ -3888,6 +3893,7 @@ async function processStoryMessage(ctx, story, text) {
         stage: failureStage,
         storyId: String(story.id),
         characterCount: respondingCharacters.length,
+        ...(error?.groupSceneCharacterName ? { character: error.groupSceneCharacterName } : {}),
         ...(Array.isArray(error?.providerDiagnostics) ? { providerDiagnostics: error.providerDiagnostics } : {}),
       });
       logSafeError("Group scene generation or verification failed", error);
