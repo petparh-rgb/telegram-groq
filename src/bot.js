@@ -4647,37 +4647,44 @@ bot.command("hangup", async (ctx) => {
 bot.callbackQuery("finish_story", async (ctx) => {
   await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
   await waitForStoryQueue(ctx.chat.id);
-  let storyToArchive = activeStories.get(ctx.chat.id) || null;
-  try {
-    const activeStoryId = await getStoredActiveStoryId(ctx.chat.id);
-    if (activeStoryId) {
-      storyToArchive = await loadStoryForChat(ctx.chat.id, activeStoryId) || storyToArchive;
-    }
-  } catch (error) {
-    logSafeError("Could not refresh story before archiving memories", error);
-  }
+
+  let storyToArchive = null;
   let memorySaveIncomplete = false;
-  if (storyToArchive) {
-    await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
+  await withChatLock(ctx.chat.id, async () => {
+    // Keep the final snapshot, memory writes, and active-story cleanup in one
+    // distributed critical section so a new turn cannot race the archive.
+    storyToArchive = activeStories.get(ctx.chat.id) || null;
     try {
-      let processed;
-      do {
-        processed = await archiveStoryFacts(storyToArchive, { flushAll: true });
-      } while (processed > 0);
+      const activeStoryId = await getStoredActiveStoryId(ctx.chat.id);
+      if (activeStoryId) {
+        storyToArchive = await loadStoryForChat(ctx.chat.id, activeStoryId) || storyToArchive;
+      }
     } catch (error) {
       memorySaveIncomplete = true;
-      logSafeError("Final story fact archive flush failed", error);
+      logSafeError("Could not refresh story before archiving memories", error);
     }
-    for (const character of storyToArchive.characters || []) {
+
+    if (storyToArchive) {
+      await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
       try {
-        await createLongTermMemory(storyToArchive, character);
+        let processed;
+        do {
+          processed = await archiveStoryFacts(storyToArchive, { flushAll: true });
+        } while (processed > 0);
       } catch (error) {
         memorySaveIncomplete = true;
-        logSafeError("Long-term character memory save failed", error);
+        logSafeError("Final story fact archive flush failed", error);
+      }
+      for (const character of storyToArchive.characters || []) {
+        try {
+          await createLongTermMemory(storyToArchive, character);
+        } catch (error) {
+          memorySaveIncomplete = true;
+          logSafeError("Long-term character memory save failed", error);
+        }
       }
     }
-  }
-  await withChatLock(ctx.chat.id, async () => {
+
     activeStories.delete(ctx.chat.id);
     await clearStoredActiveStory(ctx.chat.id);
   });
