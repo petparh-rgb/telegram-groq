@@ -10,20 +10,33 @@ const cast = [
   { id: "vlad-5", name: "Влад" },
 ];
 
-test("all active story characters participate regardless of planner subset", () => {
+test("planner-selected speakers are limited to three validated cast members", () => {
   assert.deepEqual(
-    selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "София, что думаешь?").map((c) => c.id),
-    cast.map((c) => c.id),
+    selectStoryResponders("УЧАСТВУЮТ: anna-2 dmitry-4 vlad-5 sofia-1", cast).map((c) => c.id),
+    ["anna-2", "dmitry-4", "vlad-5"],
   );
 });
 
-test("ALL marker is not capped to three speakers", () => {
-  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast, "Все, ответьте!").length, cast.length);
+test("unknown IDs are ignored and duplicate IDs are removed", () => {
+  assert.deepEqual(
+    selectStoryResponders("УЧАСТВУЮТ: outsider anna-2 anna-2 sofia-1", cast).map((c) => c.id),
+    ["anna-2", "sofia-1"],
+  );
 });
 
-test("NONE or malformed planner output cannot exclude active participants", () => {
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
-  assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
+test("malformed plans fall back to addressed character and a small cast subset", () => {
+  assert.deepEqual(
+    selectStoryResponders("random plan", cast, "Анна, что думаешь?").map((c) => c.id),
+    ["anna-2", "sofia-1", "max-3"],
+  );
+});
+
+test("ВСЕ is capped to three speakers", () => {
+  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast).length, 3);
+});
+
+test("unified group mode can explicitly include the full cast", () => {
+  assert.equal(selectStoryResponders("", cast, "", cast.length).length, cast.length);
 });
 
 test("empty cast returns no responders", () => {
@@ -32,7 +45,7 @@ test("empty cast returns no responders", () => {
 
 test("the player remains excluded because only attached AI characters are supplied", () => {
   const aiCast = cast.filter((c) => c.name !== "Макс");
-  assert.deepEqual(selectStoryResponders("", aiCast).map((c) => c.id), ["sofia-1", "anna-2", "dmitry-4", "vlad-5"]);
+  assert.deepEqual(selectStoryResponders("", aiCast, "", aiCast.length).map((c) => c.id), ["sofia-1", "anna-2", "dmitry-4", "vlad-5"]);
 });
 
 test("character batches run concurrently within the limit and preserve result order", async () => {

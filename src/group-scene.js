@@ -97,7 +97,8 @@ export function formatGroupSceneReply(items = []) {
 
 
 
-export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000) {
+export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000, options = {}) {
+  const includePrivateContext = options?.includePrivateContext !== false;
   const clip = (value, limit) => {
     const text = String(value || "");
     if (text.length <= limit) return text;
@@ -116,25 +117,31 @@ export function formatGroupSceneCharacterContexts(contexts = [], maxChars = 3000
     const header = "===== НАЧАЛО ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: " + name + " [ID: " + id + "] =====";
     const footer = "===== КОНЕЦ ЛИЧНОГО КОНТЕКСТА ПЕРСОНАЖА: " + name + " [ID: " + id + "] =====";
     const body = [
-      "ОБЛАСТЬ ПРИМЕНЕНИЯ: сведения ниже доступны только персонажу с этим ID. Не используй их в репликах, мыслях, действиях или реакциях других персонажей.",
+      includePrivateContext
+        ? "ОБЛАСТЬ ПРИМЕНЕНИЯ: сведения ниже доступны только персонажу с этим ID. Не используй их в репликах, мыслях, действиях или реакциях других персонажей."
+        : "ОБЩИЙ КОНТЕКСТ СЦЕНЫ: переданы только базовые сведения о персонаже. Частные воспоминания, секреты, личные отношения и телефонные разговоры намеренно исключены из общего группового запроса.",
       "Имя: " + name,
       "ID: " + id,
       "Возраст: " + (character?.age ?? "не указан"),
       "Пол: " + (character?.gender || "не указан"),
-      "Характер: " + (character?.personality || "не указан") + "\n" + getDefaultCharacterPersonaContext(name, { compact: true }),
+      "Характер: " + (character?.personality || "не указан") + (includePrivateContext ? "\n" + getDefaultCharacterPersonaContext(name, { compact: true }) : ""),
       "Стиль речи: " + (character?.speech_style || "естественная индивидуальная речь"),
-      "Отношения с Максом: " + (character?.relationship || "не определены"),
-      "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
-      "Тайны (строго личные сведения): " + (character?.secrets || "не указаны"),
-      "Биография: " + (character?.backstory || "не указана"),
-      "Профессия: " + (character?.profession || "не указана"),
-      "Личная память этой истории (знания только этого персонажа):\n" + (memories.join("\n") || "Нет записей."),
-      "Долговременная память (знания только этого персонажа):\n" + (longTermMemories.join("\n") || "Нет записей."),
-      "События за кадром, известные только этому персонажу:\n" + (worldContext || "Нет подтверждённых событий."),
-      "Факты из долгосрочного архива, известные этому персонажу (подсказки, не первоисточник):\n" + (archivedFacts || "Нет подходящих архивных фактов."),
-      "Направленные отношения с другими персонажами (первый блок — твоё отношение, второй — их отношение к тебе):\n" + (relationships.join("\n") || "Нет отдельных записей."),
-      "Частные телефонные разговоры (известны только участникам разговора):\n" + (privatePhoneContext || "Нет завершённых частных разговоров."),
+      ...(includePrivateContext ? [
+        "Отношения с Максом: " + (character?.relationship || "не определены"),
+        "Предпочтения и лояльность: " + (character?.attraction_preferences || "не указаны"),
+        "Тайны (строго личные сведения): " + (character?.secrets || "не указаны"),
+        "Биография: " + (character?.backstory || "не указана"),
+        "Личная память этой истории (знания только этого персонажа):\n" + (memories.join("\n") || "Нет записей."),
+        "Долговременная память (знания только этого персонажа):\n" + (longTermMemories.join("\n") || "Нет записей."),
+        "События за кадром, известные только этому персонажу:\n" + (worldContext || "Нет подтверждённых событий."),
+        "Факты из долгосрочного архива, известные этому персонажу (подсказки, не первоисточник):\n" + (archivedFacts || "Нет подходящих архивных фактов."),
+        "Направленные отношения с другими персонажами (первый блок — твоё отношение, второй — их отношение к тебе):\n" + (relationships.join("\n") || "Нет отдельных записей."),
+        "Частные телефонные разговоры (известны только участникам разговора):\n" + (privatePhoneContext || "Нет завершённых частных разговоров."),
+      ] : [
+        "Частные воспоминания и отношения доступны только в индивидуальной генерации персонажа.",
+      ]),
       "Правила лексики и индивидуальной манеры речи:\n" + (profanityContext || "Соблюдай стиль речи из профиля; не добавляй искусственную цензуру."),
+      "Профессия: " + (character?.profession || "не указана"),
     ].join("\n");
     const bodyBudget = Math.max(0, blockBudget - header.length - footer.length - 2);
     return header + "\n" + clip(body, bodyBudget) + "\n" + footer;
