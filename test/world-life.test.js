@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -30,6 +30,18 @@ test("world simulation keeps only events and knowledge belonging to story charac
   assert.equal(result.per_character.sofia.current_activity, "В кафе");
   assert.equal(result.per_character.stranger, undefined);
   assert.equal(result.incoming_call.character_id, "sofia");
+});
+
+test("world simulation cannot grant knowledge to a nonparticipant", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "София встретилась с Анной.",
+      participant_ids: ["sofia"],
+      known_by: ["sofia", "anna"],
+    }],
+  }, characters, 4);
+  assert.deepEqual(result.events[0].participant_ids, ["sofia"]);
+  assert.deepEqual(result.events[0].known_by, ["sofia"]);
 });
 
 test("world simulation clamps elapsed time, importance and relationship deltas", () => {
@@ -95,3 +107,50 @@ test("world simulation advances after two hours, not only after six", () => {
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
   assert.equal(isWorldSimulationDue(null, now), true);
 });
+
+
+test("shared world simulator receives only events known by every active story character", () => {
+  const events = [
+    { description: "Публичная встреча", known_by: ["sofia", "anna"] },
+    { description: "Частный телефонный разговор", known_by: ["sofia"] },
+    { description: "Секрет Анны", known_by: ["anna"] },
+    { description: "Событие с неполным списком знания", known_by: [] },
+  ];
+  assert.deepEqual(
+    filterWorldEventsVisibleToAll(events, ["sofia", "anna"]).map((event) => event.description),
+    ["Публичная встреча"]
+  );
+});
+
+test("shared world simulator does not treat an unknown event as public", () => {
+  assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "unknown" }], ["sofia", "anna"]), []);
+  assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "event", known_by: ["sofia"] }], []), []);
+});
+
+
+test("shared world simulation roster excludes secrets, backstory, and private relationship data", () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "sofia-1",
+    name: "София",
+    age: 28,
+    profession: "Врач",
+    personality: "Самостоятельная и решительная",
+    gender: "женский",
+    secrets: "Секретный факт",
+    backstory: "Личная биография",
+    relationship: "Частное соглашение",
+    attraction_preferences: "Приватные предпочтения",
+  });
+  assert.deepEqual(context, {
+    id: "sofia-1",
+    name: "София",
+    age: 28,
+    profession: "Врач",
+    personality: "Самостоятельная и решительная",
+    gender: "женский",
+  });
+  assert.equal("secrets" in context, false);
+  assert.equal("backstory" in context, false);
+  assert.equal("relationship" in context, false);
+});
+

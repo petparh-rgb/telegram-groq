@@ -1,5 +1,3 @@
-import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
-
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
@@ -18,6 +16,29 @@ function isAdultCharacter(character) {
 export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
   const lastAt = Date.parse(lastSimulatedAt || "");
   return !Number.isFinite(lastAt) || Number(now) - lastAt >= MIN_SIMULATION_GAP_MS;
+}
+
+export function filterWorldEventsVisibleToAll(events, characterIds = []) {
+  const rosterIds = [...new Set((characterIds || []).map(String).filter(Boolean))];
+  if (!rosterIds.length) return [];
+  return (Array.isArray(events) ? events : []).filter((event) => {
+    const knownBy = Array.isArray(event?.known_by) ? event.known_by.map(String) : [];
+    return rosterIds.every((id) => knownBy.includes(id));
+  });
+}
+
+export function buildWorldSimulationCharacterContext(character) {
+  if (!character || character.id == null) return null;
+  // The shared simulator needs public identity and broad behavioral traits,
+  // not a character's secrets, private relationship details, or private persona.
+  return {
+    id: String(character.id),
+    name: String(character.name || "Персонаж"),
+    age: character.age,
+    profession: clampText(character.profession, 120),
+    personality: clampText(character.personality, 500),
+    gender: clampText(character.gender, 40),
+  };
 }
 
 export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters = []) {
@@ -63,10 +84,12 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
           .map(String)
           .filter((id) => ids.has(id))
       )];
+      // Do not let the model grant private knowledge to arbitrary roster members.
+      // Knowledge is limited to explicit participants until a verified disclosure event exists.
       const knownBy = [...new Set(
         (Array.isArray(event.known_by) ? event.known_by : participantIds)
           .map(String)
-          .filter((id) => ids.has(id))
+          .filter((id) => ids.has(id) && participantIds.includes(id))
       )];
       const description = clampText(event.description, 700);
       if (!description || !participantIds.length) return null;
@@ -180,15 +203,35 @@ export function createWorldLifeSystem({
         MAX_SIMULATED_GAP_HOURS,
         (now - (Number.isFinite(lastAt) ? lastAt : now)) / 3_600_000
       ));
-      const previousState = stateRow.world_state && typeof stateRow.world_state === "object"
+      const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
-      const recentEvents = await db("story_world_events", {
+      // Private notes are character-owned knowledge. Never feed them back to
+      // the shared simulator, which processes multiple characters together.
+      const previousState = {
+        world_summary: clampText(storedPreviousState.world_summary, 2500),
+        per_character: Object.fromEntries(
+          Object.entries(storedPreviousState.per_character || {}).map(([id, value]) => [id, {
+            current_activity: clampText(value?.current_activity, 300),
+            current_mood: clampText(value?.current_mood, 180),
+            current_goal: clampText(value?.current_goal, 300),
+            location: clampText(value?.location, 180),
+          }])
+        ),
+        last_contact_at: storedPreviousState.last_contact_at || null,
+      };
+      const recentEventRows = await db("story_world_events", {
         story_id: `eq.${String(storyId)}`,
         select: "description,participant_ids,known_by,occurred_at",
         order: "occurred_at.desc",
-        limit: "16",
+        limit: "40",
       });
+      // The shared simulator is not a private per-character model. Never show it
+      // event descriptions unless every active story character is allowed to know them.
+      const recentEvents = filterWorldEventsVisibleToAll(
+        recentEventRows,
+        story.characters.map((character) => String(character.id))
+      ).slice(0, 16);
       const transcript = await db("messages", {
         story_id: `eq.${String(storyId)}`,
         select: "role,content,character_id,created_at",
@@ -201,16 +244,9 @@ export function createWorldLifeSystem({
         limit: "100",
       });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
-      const roster = simulationCharacters.map((character) => ({
-        id: String(character.id),
-        name: character.name,
-        age: character.age,
-        profession: character.profession,
-        personality: [character.personality, getDefaultCharacterPersonaContext(character.name)].filter(Boolean).join("\n"),
-        biography: character.backstory,
-        secrets: character.secrets,
-        relationships: character.relationship,
-      }));
+      const roster = simulationCharacters
+        .map(buildWorldSimulationCharacterContext)
+        .filter(Boolean);
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",

@@ -5,7 +5,7 @@ import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
-import { formatPhoneCallStoryEvent, formatPrivatePhoneTranscript } from "./story-events.js";
+import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
@@ -1044,8 +1044,8 @@ const phone = createPhoneSystem({
     const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
     if (!privateTranscript) return;
 
-    // Keep the original transcript in call_messages as the canonical source.
-    // The story event is only a private pointer/context for the world simulator.
+    // The call transcript remains private in call_messages. The shared world
+    // ledger records only that a call happened, never its reason or contents.
     if (call.story?.id) {
       const existingEvents = await db("story_world_events", {
         story_id: `eq.${String(call.story.id)}`,
@@ -1054,20 +1054,21 @@ const phone = createPhoneSystem({
         limit: "1",
       });
       if (existingEvents.length) return;
-      const event = formatPhoneCallStoryEvent({
-        characterName: call.character.name || "персонаж",
-        callType: call.callType || "outgoing",
-        status,
-        reason: call.callContext || "",
-      });
+      const storyCharacters = Array.isArray(call.story.characters)
+        ? call.story.characters
+        : await getStoryCharacters(call.story.id);
+      const knownBy = [...new Set(
+        storyCharacters.map((character) => String(character.id)).filter(Boolean)
+      )];
+      if (!knownBy.includes(String(call.character.id))) knownBy.push(String(call.character.id));
       await db("story_world_events", {}, "POST", {
         story_id: String(call.story.id),
         chat_id: String(chatId),
         occurred_at: call.startedAt || new Date().toISOString(),
-        description: `${marker}\n${event}\nЛИЧНОЕ СОДЕРЖАНИЕ ЗВОНКА (известно только участнику):\n${privateTranscript.slice(0, 2500)}`,
+        description: `${marker}\n${call.character.name || "Персонаж"} завершил телефонный разговор с Максом; содержание разговора осталось личным.`,
         participant_ids: [String(call.character.id)],
-        known_by: [String(call.character.id)],
-        importance: 4,
+        known_by: knownBy,
+        importance: 2,
       });
     }
     console.log("Shared phone-story memory saved", {
