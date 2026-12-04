@@ -2087,8 +2087,9 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       characterName: character.name,
       chatId,
       includeChatHistory: true,
-      sourceLimit: 12,
-      limit: 10,
+      includeBaselineMemories: true,
+      sourceLimit: 20,
+      limit: 16,
     }),
   }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
   const {
@@ -2986,6 +2987,7 @@ async function createLongTermMemory(story, character) {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
     chatId: story.chat_id,
+    includeBaselineMemories: true,
     limit: 20,
     sourceLimit: 20,
   });

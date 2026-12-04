@@ -14,7 +14,7 @@ function normalizeMemory(value) {
   return String(value || "")
     .toLocaleLowerCase("ru-RU")
     .replace(/ё/g, "е")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
