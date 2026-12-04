@@ -162,12 +162,26 @@ export async function migrateLegacyAdultPortraits(characters, {
         secret,
         { method: "GET" }
       );
-      if (!destinationInfo.ok && destinationInfo.status !== 404) {
+      let destinationMissing = destinationInfo.status === 404;
+      if (destinationInfo.status === 400) {
+        const detail = await destinationInfo.text();
+        let errorCode = "";
+        try {
+          errorCode = JSON.parse(detail)?.code || "";
+        } catch {
+          // A non-JSON 400 is not a confirmed missing-object response.
+        }
+        if (errorCode === "NoSuchKey") {
+          destinationMissing = true;
+        } else {
+          throw new Error(`Private destination check failed (${destinationInfo.status}): ${detail.slice(0, 120)}`);
+        }
+      } else if (!destinationInfo.ok && !destinationMissing) {
         const detail = await destinationInfo.text();
         throw new Error(`Private destination check failed (${destinationInfo.status}): ${detail.slice(0, 120)}`);
       }
 
-      if (destinationInfo.status === 404) {
+      if (destinationMissing) {
         const copied = await storageRequest(fetchImpl, `${baseUrl}/storage/v1/object/copy`, secret, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -183,6 +197,17 @@ export async function migrateLegacyAdultPortraits(characters, {
           const detail = await copied.text();
           throw new Error(`Portrait copy failed (${copied.status}): ${detail.slice(0, 120)}`);
         }
+      }
+
+      const verifiedDestination = await storageRequest(
+        fetchImpl,
+        `${baseUrl}/storage/v1/object/info/${PRIVATE_BUCKET}/${encodedPath}`,
+        secret,
+        { method: "GET" }
+      );
+      if (!verifiedDestination.ok) {
+        const detail = await verifiedDestination.text();
+        throw new Error(`Private destination verification failed (${verifiedDestination.status}): ${detail.slice(0, 120)}`);
       }
 
       const privateReference = getAdultPortraitStorageReference(destinationPath);
