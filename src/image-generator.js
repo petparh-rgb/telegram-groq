@@ -310,11 +310,35 @@ export async function maybeGenerateStoryImage(
     );
   }
 }
-function portraitPrompt(character) {
+export function buildCharacterPortraitPrompt(character) {
   const gender = String(character.gender || "").trim();
   const genderDescription = gender
     ? `Gender: ${gender}. Depict the character consistently with this gender.`
     : "Gender: not specified. Depict a natural adult person without guessing additional identity details.";
+  const normalizedName = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+  const isSofia = String(character.id || "") === "a68131a1-65b5-4fcc-a948-6ac7bc136c70"
+    || normalizedName === "софия";
+  const characterStyle = isSofia
+    ? `
+SOFIA'S DISTINCTIVE VISUAL IDENTITY — ELEGANT MISTRESS / HIGH-FASHION EDITORIAL:
+She is a clearly adult 27-year-old woman with long, thick, straight black hair,
+olive-toned skin, expressive dark eyes, defined cheekbones and full lips.
+Give her a composed, commanding presence: upright posture, steady direct gaze,
+subtle confident expression and deliberate, elegant body language.
+Dress her in a refined, fully clothed black tailored pantsuit with a structured
+blazer, opaque fitted top, tailored trousers and elegant high heels. Add only
+subtle premium accessories such as understated earrings, a slim belt and a
+minimal dark choker if it suits the composition. The aesthetic is sophisticated,
+authoritative and luxurious — an elegant fictional mistress, not lingerie,
+not a costume and not explicit sexual imagery.
+Use a dark upscale private lounge or refined modern interior, warm cinematic
+lighting and restrained luxury details. Keep the scene tasteful and uncluttered.
+`
+    : `
+Clothing should suit the character's profession, appearance and personality,
+remain tasteful and fully covering, with a non-sexual presentation.
+Use a simple uncluttered background and soft natural lighting.
+`;
 
   return `
 Create a photorealistic FULL-BODY, head-to-toe character portrait for a fictional adult character.
@@ -327,20 +351,19 @@ Profession: ${character.profession || ""}
 Appearance: ${character.appearance || ""}
 Personality: ${character.personality || ""}
 
+${characterStyle}
+
 Show the entire person from the top of the head to the soles of both feet.
 The person must be relatively small within the vertical frame (about 70–78% of frame height), with substantial clear background around the silhouette. Both shoes and the ground beneath them must be visible. Use a full-length camera shot from several metres away.
 ABSOLUTELY NO close-up, medium shot, cowboy shot, thigh-up, knee-up, waist-up, chest-up, cropped legs, cropped feet or portrait framing. Do not enlarge the face at the expense of showing the full body.
-One person only, standing in a natural relaxed pose, facing the camera at a
-slight angle. Clothing should suit the character's profession, appearance and
-personality, remain tasteful and fully covering, with a non-sexual presentation.
+One person only, standing in a natural confident pose, facing the camera at a slight angle.
 
 Realistic human anatomy and proportions, natural hands and feet,
 recognizable detailed face, realistic skin texture, cinematic full-body
-fashion photography, soft natural lighting, simple uncluttered background.
-Keep the character's facial features, hair, body type and defining appearance
-consistent with the supplied description.
+fashion photography. Keep the character's facial features, hair, body type
+and defining appearance consistent with the supplied description.
 
-No children, no youthful appearance, no nudity, no sexual content,
+No children, no youthful appearance, no nudity, no explicit sexual content,
 no text, no watermark, no logos, no anime or cartoon style.
 `;
 }
@@ -366,7 +389,7 @@ async function generateCharacterPortrait(character) {
   const request = await hordeRequest("/generate/async", {
     method: "POST",
     body: JSON.stringify({
-      prompt: portraitPrompt(character),
+      prompt: buildCharacterPortraitPrompt(character),
       params: {
         width: 768,
         height: 1152,
@@ -419,7 +442,7 @@ async function generateCharacterPortrait(character) {
   throw new Error("Время ожидания генерации истекло.");
 }
 
-const PORTRAIT_VERSION = "fullbody-v5";
+const PORTRAIT_VERSION = "fullbody-v6";
 const portraitJobs = new Map();
 let portraitQueue = Promise.resolve();
 
