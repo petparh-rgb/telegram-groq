@@ -31,6 +31,7 @@ import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStor
 import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
+import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
@@ -2801,13 +2802,10 @@ ${rejectedText}` : ""}
   return "";
 }
 
-async function saveMessage(storyId, characterId, role, content) {
-  return insert("messages", {
-    story_id: storyId,
-    character_id: characterId,
-    role,
-    content,
-  });
+const messagePersistence = createMessagePersistence(db);
+
+async function saveMessage(storyId, characterId, role, content, options = {}) {
+  return messagePersistence.saveMessage(storyId, characterId, role, content, options);
 }
 
 async function deleteMessageById(messageId) {
@@ -3497,15 +3495,17 @@ async function deliverGroupSceneReply(ctx, items) {
   if (!message) throw new Error("Group scene has no deliverable text");
 
   let remaining = message;
+  let lastMessage = null;
   while (remaining.length > 3900) {
     let splitAt = remaining.lastIndexOf("\n\n", 3900);
     if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
     if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
     if (splitAt < 1800) splitAt = 3900;
-    await ctx.reply(remaining.slice(0, splitAt).trim());
+    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
     remaining = remaining.slice(splitAt).trim();
   }
-  if (remaining) await ctx.reply(remaining);
+  if (remaining) lastMessage = await ctx.reply(remaining);
+  return lastMessage;
 }
 
 async function processStoryMessage(ctx, story, text) {
