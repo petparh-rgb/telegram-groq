@@ -4478,7 +4478,7 @@ bot.command("sofia_draft_import_done", async (ctx) => {
     return;
   }
   try {
-    importSofiaDraft(ctx.chat.id, wizard.chunks.join("\\n"));
+    importSofiaDraft(ctx.chat.id, wizard.chunks.join(""));
     wizards.delete(ctx.chat.id);
     await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
     await showSofiaDraftMenu(ctx);
@@ -4497,7 +4497,7 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
   await ctx.reply(
     entry.label + "\\n\\n" +
     (current ? "Текущий текст:\\n" + current + "\\n\\n" : "Пока не заполнено.\\n\\n") +
-    "Отправь новый текст одним или несколькими сообщениями? Для надёжности — одним сообщением до 12000 символов. " +
+    "Отправь новый текст одним сообщением до 3000 символов. " +
     "Отправь «—», чтобы очистить раздел. Для отмены — /cancel."
   );
 });
@@ -5763,7 +5763,7 @@ bot.on("message:text", async (ctx) => {
       await ctx.reply("Одна часть слишком длинная. Отправь её без оформления Markdown.");
       return;
     }
-    wizard.chunks.push(text.replace(/^```json\\n?/, "").replace(/\\n?```$/, ""));
+    wizard.chunks.push(text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, ""));
     await ctx.reply("Получена часть " + wizard.chunks.length + ". Когда отправишь все части, выполни /sofia_draft_import_done.");
     return;
   }
