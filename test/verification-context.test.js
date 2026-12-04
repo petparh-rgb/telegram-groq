@@ -43,7 +43,7 @@ test("verification evidence is bounded and keeps the newest source material", ()
 
 test("Qwen compaction preserves a larger share of system instructions", () => {
   assert.equal(getProviderSystemContextLimit("qwen/qwen3.8-27b"), GENERATION_SYSTEM_CONTEXT_CHARS);
-  assert.equal(GENERATION_SYSTEM_CONTEXT_CHARS, 8_000);
+  assert.equal(GENERATION_SYSTEM_CONTEXT_CHARS, 9_500);
   assert.equal(getProviderSystemContextLimit("openai/gpt-oss-20b"), null);
 
   const limited = limitProviderMessages([

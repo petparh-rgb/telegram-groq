@@ -743,6 +743,8 @@ test("world-life recall ranks relevant older events while enforcing character kn
     { description: "Анна тайно встретилась с Дмитрием.", known_by: ["anna"], importance: 5, occurred_at: "2026-12-04T11:00:00Z" },
   ];
   const selected = rankCharacterKnownWorldEvents(events, "sofia", "Что решили насчёт поездки?", 10);
-  assert.equal(selected.length, 1);
+  assert.equal(selected.length, 2, "one relevant event plus a small recent-memory baseline");
   assert.match(selected[0].description, /договорились о поездке/);
+  assert.ok(selected.some((event) => /купила кофе/.test(event.description)));
+  assert.ok(selected.every((event) => !/Анна тайно/.test(event.description)));
 });

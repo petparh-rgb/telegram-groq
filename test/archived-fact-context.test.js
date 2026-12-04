@@ -58,7 +58,7 @@ test("archived context returns only facts known by the requested character", asy
   assert.equal(calls[0].table, "story_fact_archive");
   assert.equal(calls[0].params.story_id, "eq.story-1");
   assert.equal(calls[1].table, "messages");
-  assert.equal(calls[1].params.story_id, "eq.story-1");
+  assert.equal(Object.hasOwn(calls[1].params, "story_id"), false, "source evidence must be loadable from previous stories");
 });
 
 test("cross-story archive lookup is scoped to the authorized chat and character knowledge", async () => {
