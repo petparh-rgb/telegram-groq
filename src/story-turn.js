@@ -24,10 +24,10 @@ export function selectStoryResponders(groupPlan, characters, userText = "", maxR
     : Math.min(3, characters.length);
   const roster = new Map(characters.map((character) => [String(character.id), character]));
   const plan = String(groupPlan || "");
-  const firstLine = plan.split(/\\r?\\n/, 1)[0] || "";
-  const match = firstLine.match(/^\\s*(?:УЧАСТВУЮТ|ОТВЕЧАЮТ)\\s*:\\s*(.+?)\\s*$/iu);
+  const firstLine = plan.split(/\r?\n/, 1)[0] || "";
+  const match = firstLine.match(/^\s*(?:УЧАСТВУЮТ|ОТВЕЧАЮТ)\s*:\s*(.+?)\s*$/iu);
   if (match && !/^ВСЕ$/iu.test(match[1].trim())) {
-    const selected = [...new Set(match[1].split(/[;,\\s]+/).map((id) => id.trim()).filter(Boolean))]
+    const selected = [...new Set(match[1].split(/[;,\s]+/).map((id) => id.trim()).filter(Boolean))]
       .filter((id) => roster.has(id))
       .slice(0, limit)
       .map((id) => roster.get(id));
