@@ -67,8 +67,8 @@ test("Sofia's adapted story arc is available in full and compact character memor
   const compact = getDefaultCharacterPersonaContext("София", { compact: true });
   for (const context of [full, compact]) {
     assert.match(context, /петербургском клубе/);
-    assert.match(context, /сюжетн(ая|ую) память|сюжетная арка/i);
-    assert.match(context, /не (?:приписывай (?:за )?Макса|приписывай Максу|придумывай за Макса)/i);
+    assert.match(context, /Арка: знакомство|СЮЖЕТНАЯ ПАМЯТЬ/i);
+    assert.match(context, /действия Макса задаёт пользователь|не (?:приписывай (?:за )?Макса|приписывай Максу|придумывай за Макса)/i);
   }
   assert.match(full, /третьи лица участвуют только добровольно/);
   assert.match(full, /не объявляй, что он уже надел ошейник/i);
