@@ -16,7 +16,7 @@ test("liveness endpoint stays healthy while the poller is starting", async () =>
   await withServer(server, async (port) => {
     const response = await fetch(`http://127.0.0.1:${port}/healthz`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: "ok", ready: false });
+    assert.deepEqual(await response.json(), { status: "ok", ready: false, sharedWorldScopeEnabled: false });
   });
 });
 
@@ -29,7 +29,7 @@ test("readiness endpoint becomes healthy only after the poller lock is acquired"
     ready = true;
     const after = await fetch(`http://127.0.0.1:${port}/readyz`);
     assert.equal(after.status, 200);
-    assert.deepEqual(await after.json(), { status: "ok", ready: true });
+    assert.deepEqual(await after.json(), { status: "ok", ready: true, sharedWorldScopeEnabled: false });
   });
 });
 
@@ -40,5 +40,17 @@ test("unknown paths and non-GET methods are not exposed", async () => {
     const method = await fetch(`http://127.0.0.1:${port}/healthz`, { method: "POST" });
     assert.equal(path.status, 404);
     assert.equal(method.status, 404);
+  });
+});
+
+test("health endpoints expose only the shared-world feature state", async () => {
+  const server = createHealthServer(() => ({ ready: true, sharedWorldScopeEnabled: true }));
+  await withServer(server, async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/healthz`);
+    assert.deepEqual(await response.json(), {
+      status: "ok",
+      ready: true,
+      sharedWorldScopeEnabled: true,
+    });
   });
 });
