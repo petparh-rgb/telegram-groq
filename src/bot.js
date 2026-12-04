@@ -1172,7 +1172,7 @@ worldLife = createWorldLifeSystem({
     if (!characterIds.length) return [];
     return db("characters", {
       id: `in.(${characterIds.join(",")})`,
-      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
       limit: "100",
     });
   },
