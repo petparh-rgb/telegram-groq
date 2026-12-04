@@ -1033,8 +1033,8 @@ const phone = createPhoneSystem({
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
     ].filter(Boolean).join("\n\n");
   },
-  getRelationshipSettingsContext: async (chatId) =>
-    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
+  getRelationshipSettingsContext: async (chatId, characterName) =>
+    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), characterName),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -2599,7 +2599,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
   ]);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), character.name);
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
