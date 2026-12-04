@@ -7,7 +7,7 @@ export function formatPhoneTranscriptForStory(transcript = [], characterName = "
     .filter((message) => message.text);
 }
 
-export const MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES = 24;
+export const MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES = 6;
 
 export function buildPhoneStoryTransferContext({
   transcript = [],
