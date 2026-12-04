@@ -6121,9 +6121,12 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
         void ensureCharacterPortrait(character)
           .then((result) => {
             if (result.generated) {
+              const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
               return ctx.api.sendMessage(
                 ctx.chat.id,
-`Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
+                isSofia
+                  ? "Созданы два отдельных полноростовых портрета Софии: свободный образ и BDSM-образ госпожи. Они будут переключаться вместе с режимом."
+                  : `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
               );
             }
             return undefined;
