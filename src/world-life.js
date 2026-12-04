@@ -168,10 +168,29 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
         && isAdultCharacter(characterById.get(message.recipient_character_id));
     });
 
+  const privateMessageText = privateMessages
+    .map((message) => message.message_text.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/giu, " ").trim())
+    .filter((message) => message.length >= 20);
+  const containsPrivateMessageText = (value) => {
+    const normalized = String(value || "").toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/giu, " ").trim();
+    return privateMessageText.some((message) => normalized.includes(message));
+  };
+  const safeEvents = events.filter((event) => !containsPrivateMessageText(event.description));
+  const safePerCharacter = Object.fromEntries(Object.entries(perCharacter).map(([id, value]) => [
+    id,
+    Object.fromEntries(Object.entries(value).map(([field, text]) => [
+      field,
+      containsPrivateMessageText(text) ? "" : text,
+    ])),
+  ]));
+  const safeWorldSummary = containsPrivateMessageText(result.world_summary)
+    ? ""
+    : clampText(result.world_summary, 2500);
+
   return {
-    world_summary: clampText(result.world_summary, 2500),
-    per_character: perCharacter,
-    events,
+    world_summary: safeWorldSummary,
+    per_character: safePerCharacter,
+    events: safeEvents,
     private_messages: privateMessages,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
@@ -187,7 +206,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       .filter((change) => {
         if (!ids.has(change.character_id) || !ids.has(change.target_character_id)
           || change.character_id === change.target_character_id) return false;
-        const hasSharedEvent = events.some((event) =>
+        const hasSharedEvent = safeEvents.some((event) =>
           event.participant_ids.includes(change.character_id)
           && event.participant_ids.includes(change.target_character_id));
         if (!hasSharedEvent) return false;
@@ -202,7 +221,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
           character_id: ids.has(String(result.incoming_call.character_id))
             ? String(result.incoming_call.character_id)
             : null,
-          reason: clampText(result.incoming_call.reason, 500),
+          reason: containsPrivateMessageText(result.incoming_call.reason) ? "" : clampText(result.incoming_call.reason, 500),
         }
       : null,
   };

@@ -413,3 +413,32 @@ test("world simulation clamps character initiative to the supported range", () =
   });
   assert.equal(context.initiative, 10);
 });
+
+
+test("private message content is removed from shared world events and summaries", () => {
+  const secret = "Завтра я тайно встречусь с тобой возле старого вокзала.";
+  const result = normalizeWorldSimulation({
+    world_summary: "Анна написала Софии: " + secret,
+    per_character: {
+      anna: { private_notes: secret, current_activity: "Работает в клинике" },
+    },
+    events: [{
+      description: "Анна отправила Софии сообщение: " + secret,
+      participant_ids: ["anna", "sofia"],
+      known_by: ["anna", "sofia"],
+    }],
+    private_messages: [{
+      sender_character_id: "anna",
+      recipient_character_id: "sofia",
+      message_text: secret,
+    }],
+  }, [
+    { id: "anna", name: "Анна", age: 26 },
+    { id: "sofia", name: "София", age: 28 },
+  ], 2);
+  assert.equal(result.world_summary, "");
+  assert.equal(result.per_character.anna.private_notes, "");
+  assert.equal(result.per_character.anna.current_activity, "Работает в клинике");
+  assert.equal(result.events.length, 0);
+  assert.equal(result.private_messages[0].message_text, secret);
+});
