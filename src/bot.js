@@ -5078,7 +5078,7 @@ bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
     const nextMode = getSofiaInteractionMode(current) === "mistress_slave" ? "free_cuckold" : "mistress_slave";
     await saveSofiaInteractionMode(ctx.chat.id, nextMode);
     await ctx.reply(nextMode === "mistress_slave"
-      ? "Включён режим «Госпожа / Раб». Свободные отношения и постоянная куколд-договорённость выключены. Настройка общая для обоих аккаунтов."
+      ? "Включён режим «Госпожа / Раб». Свободные отношения и роль Макса-куколда сохраняются; дополнительно включена ролевая динамика госпожи и подчинённого. Настройка общая для обоих аккаунтов."
       : "Включён режим «Свободные отношения / Куколд». Ролевая доминация выключена; София свободна в отношениях с другими взрослыми мужчинами и использует более грубую манеру речи с естественным матом. Настройка общая для обоих аккаунтов.");
     await showRelationshipSettings(ctx);
   } catch (error) {
