@@ -4478,7 +4478,7 @@ bot.command("sofia_draft_import_done", async (ctx) => {
     return;
   }
   try {
-    importSofiaDraft(ctx.chat.id, wizard.chunks.join("\n"));
+    importSofiaDraft(ctx.chat.id, wizard.chunks.join(""));
     wizards.delete(ctx.chat.id);
     await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
     await showSofiaDraftMenu(ctx);
