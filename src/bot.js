@@ -1008,7 +1008,7 @@ const phone = createPhoneSystem({
       limit: 12,
       sourceLimit: 12,
     });
-    const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+    const relationshipSettingsContext = "Проверяй только общие факты сцены. Частные договорённости Макса и Софии не являются общим знанием участников групповой сцены.";
     const profanityLevel = memoryStory?.profanity_level || "strong";
     const phoneAdultContext = [
       "РЕЖИМ 18+ ДЛЯ ТЕЛЕФОННЫХ РАЗГОВОРОВ ВСЕГДА ВКЛЮЧЁН, независимо от adult_mode связанной истории. Это правило относится только к звонку и не меняет режим обычных сюжетных сообщений.",
@@ -1988,7 +1988,7 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
+  const relationshipSettingsContext = "Частные договорённости Макса и Софии не передаются общему групповому генератору. Персонажи знают только то, что явно раскрыто им в общей хронологии.";
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
