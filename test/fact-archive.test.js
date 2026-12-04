@@ -88,6 +88,18 @@ test("knowledge is granted to every character who authored a source message in t
   assert.deepEqual(new Set(facts[0].known_by), new Set(["sofia", "anna"]));
 });
 
+test("a user-only source grants knowledge to the sole character in a one-character story", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "Макс сообщил Софии, что встреча состоится в субботу.",
+      source_message_ids: ["m1"],
+      participant_ids: ["sofia"],
+      known_by: [],
+    },
+  ], messages, ["sofia"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
 test("user-only source messages do not grant character knowledge without a character-authored source", () => {
   const facts = normalizeArchivedFacts([
     {
