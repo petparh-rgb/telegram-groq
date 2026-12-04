@@ -1008,7 +1008,7 @@ const phone = createPhoneSystem({
       limit: 12,
       sourceLimit: 12,
     });
-    const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+    const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), memoryCharacter?.name || "");
     const profanityLevel = memoryStory?.profanity_level || "strong";
     const phoneAdultContext = [
       "РЕЖИМ 18+ ДЛЯ ТЕЛЕФОННЫХ РАЗГОВОРОВ ВСЕГДА ВКЛЮЧЁН, независимо от adult_mode связанной истории. Это правило относится только к звонку и не меняет режим обычных сюжетных сообщений.",
@@ -1026,8 +1026,8 @@ const phone = createPhoneSystem({
       worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
     ].filter(Boolean).join("\n\n");
   },
-  getRelationshipSettingsContext: async (chatId) =>
-    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId)),
+  getRelationshipSettingsContext: async (chatId, characterName) =>
+    buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), characterName),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -2006,7 +2006,7 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
@@ -2656,7 +2656,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.id, character.id),
   ]);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), character.name);
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
