@@ -4449,29 +4449,59 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     const participants = [call.character, ...additionalCharacters];
     for (const participant of participants) {
       if (!existingStory.characters.some((item) => String(item.id) === String(participant.id))) {
-        const added = await addCharacterToStory(
-          ctx,
-          participant.id,
-          participant.id === call.character.id
-            ? "собеседник текущего телефонного разговора перенесён в сюжет"
-            : "Макс пригласил персонажа после договорённости по телефону",
-          existingStory.id
-        );
+        let added;
+        try {
+          added = await addCharacterToStory(
+            ctx,
+            participant.id,
+            participant.id === call.character.id
+              ? "собеседник текущего телефонного разговора перенесён в сюжет"
+              : "Макс пригласил персонажа после договорённости по телефону",
+            existingStory.id
+          );
+        } catch (error) {
+          logSafeError("Phone handoff participant addition failed", error);
+          await ctx.reply(
+            "Не удалось сохранить участие персонажа «" + participant.name +
+            "». Продолжение истории не запущено; звонок остаётся активным. Повтори добавление через список персонажей."
+          );
+          return false;
+        }
         if (!added) return false;
       }
     }
-    const linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
-    if (!linked) {
-      await ctx.reply("Звонок уже завершился или сменился. Участники истории сохранены, но перенос звонка не подтверждён.");
+
+    let linked = false;
+    try {
+      linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
+    } catch (error) {
+      logSafeError("Phone handoff call-to-story link failed after participant addition", error);
+      await ctx.reply(
+        "Персонаж уже добавлен в историю, но связь звонка с историей не подтверждена. Звонок сохранён; повтори перенос."
+      );
       return false;
     }
+    if (!linked) {
+      await ctx.reply("Участники истории сохранены, но звонок уже завершился или сменился. Перенос звонка не подтверждён.");
+      return false;
+    }
+
     const continuationPrompt = buildPhoneStoryContinuationPrompt({
       extraction,
       callerName: call.character.name || "Персонаж",
       callerId: String(call.character.id),
       additionalCharacters,
     });
-    await replyInStory(ctx, existingStory, continuationPrompt);
+    try {
+      await replyInStory(ctx, existingStory, continuationPrompt);
+    } catch (error) {
+      // Participant membership and call linkage are already committed here.
+      // Do not report the whole handoff as failed when only scene generation failed.
+      logSafeError("Phone-to-story continuation generation failed after successful handoff", error);
+      await ctx.reply(
+        "Персонаж добавлен, а звонок связан с текущей историей. Не удалось только сгенерировать продолжение сцены; отправь обычное сообщение в историю, чтобы продолжить."
+      );
+    }
     return true;
   }
 
