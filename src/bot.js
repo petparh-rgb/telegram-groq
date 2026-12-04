@@ -5005,7 +5005,7 @@ bot.callbackQuery("finish_story", async (ctx) => {
           console.log("Archived story facts reconciled into shared world ledger", {
             storyId: String(storyToArchive.id),
             totalFacts: synced.total,
-            copiedFacts: synced.copied,
+            upsertedFacts: synced.upserted,
           });
         } catch (error) {
           memorySaveIncomplete = true;
