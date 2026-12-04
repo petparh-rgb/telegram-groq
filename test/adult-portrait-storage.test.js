@@ -86,7 +86,8 @@ test("legacy public adult portraits are copied, database references updated, the
     destinationKey: "sofia/adult.png",
     copyMetadata: true,
   });
-  assert.equal(calls[2].options.method, "DELETE");
+  assert.equal(calls[2].options.method, "GET", "private destination must be verified before cleanup");
+  assert.equal(calls[3].options.method, "DELETE");
 });
 
 test("legacy migration leaves public source untouched if copying fails", async () => {
