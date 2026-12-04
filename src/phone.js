@@ -850,8 +850,12 @@ const characters = uniqueCharacters;
     );
   }
 
-  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "") {
+  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null) {
     try {
+      const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+      const sofiaMode = isSofia && typeof getSofiaMode === "function"
+        ? await getSofiaMode(chatId)
+        : "mistress_slave";
       const storyRows = story?.id
         ? await db("messages", {
             story_id: `eq.${String(story.id)}`,
@@ -960,7 +964,7 @@ const characters = uniqueCharacters;
         console.warn("Phone reply still failed quality or player-agency checks after focused retry; using safe fallback", { agencyViolations });
         return getPhoneStyleFallback(transcript);
       }
-      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary);
+      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
       const finalAgencyViolations = getPhonePlayerAgencyViolationRules(finalReply, transcript, story?.characters || []);
       if (finalAgencyViolations.length > 0) {

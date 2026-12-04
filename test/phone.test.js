@@ -813,17 +813,27 @@ test("Sofia phone calls refresh the active role mode on every reply", async () =
   });
 
   await phone.startCall(ctx, "sofia");
-  const mistressPrompt = requests[0].messages.find((message) => message.role === "system").content;
+  const generationRequests = () => requests.filter((request) => request.model === "qwen/qwen3.8-27b");
+  const firstGeneration = generationRequests()[0];
+  assert.ok(firstGeneration, "initial Sofia phone reply should be generated");
+  const mistressPrompt = firstGeneration.messages.find((message) => message.role === "system").content;
   assert.match(mistressPrompt, /ГОСПОЖА \/ РАБ/);
   assert.match(mistressPrompt, /Артём, Влад, Дмитрий и Илья/);
   assert.match(mistressPrompt, /Макс занимает роль куколда/);
 
   currentMode = "free_cuckold";
   await phone.handleCallMessage(ctx, "Расскажи о своих отношениях.");
-  const freePrompt = requests[1].messages.find((message) => message.role === "system").content;
+  const secondGeneration = generationRequests()[1];
+  assert.ok(secondGeneration, "follow-up Sofia phone reply should be generated");
+  const freePrompt = secondGeneration.messages.find((message) => message.role === "system").content;
   assert.match(freePrompt, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
   assert.match(freePrompt, /Артём, Влад, Дмитрий и Илья/);
   assert.match(freePrompt, /большим количеством естественного русского мата/);
+
+  const recallVerification = requests.filter((request) => request.model === "openai/gpt-oss-20b").at(-1);
+  assert.ok(recallVerification, "phone recall verification should run after Sofia replies");
+  const recallSystemPrompt = recallVerification.messages.find((message) => message.role === "system").content;
+  assert.match(recallSystemPrompt, /АКТИВЕН РЕЖИМ/);
 });
 
 test("phone relationship context gives current global rules priority over call memories", () => {
