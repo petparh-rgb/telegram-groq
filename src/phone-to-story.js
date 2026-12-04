@@ -1,10 +1,46 @@
 export function formatPhoneTranscriptForStory(transcript = [], characterName = "Персонаж") {
-  return (Array.isArray(transcript) ? transcript.slice(-6) : [])
+  return (Array.isArray(transcript) ? transcript : [])
     .map((message) => ({
       speaker: message?.speaker_type === "user" ? "Макс" : characterName,
       text: String(message?.content || "").trim().slice(0, 1800),
     }))
     .filter((message) => message.text);
+}
+
+export const MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES = 24;
+
+export function buildPhoneStoryTransferContext({
+  transcript = [],
+  continuitySummary = "",
+  continuityPendingMessages = 0,
+} = {}) {
+  const rows = Array.isArray(transcript) ? transcript : [];
+  const summary = String(continuitySummary || "").trim();
+  const pending = Math.max(0, Math.floor(Number(continuityPendingMessages) || 0));
+
+  if (summary && pending > rows.length) {
+    return { ok: false, reason: "pending_messages_missing" };
+  }
+  if (summary && pending > MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES) {
+    return { ok: false, reason: "continuity_summary_pending" };
+  }
+
+  if (!summary) {
+    if (rows.length > MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES) {
+      return { ok: false, reason: "continuity_summary_missing" };
+    }
+    return {
+      ok: true,
+      transcript: rows,
+      continuitySummary: "",
+    };
+  }
+
+  return {
+    ok: true,
+    transcript: pending > 0 ? rows.slice(-pending) : rows.slice(-6),
+    continuitySummary: summary,
+  };
 }
 
 export function buildPhoneStoryExtractionMessages({
