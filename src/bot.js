@@ -4690,18 +4690,12 @@ async function showPhoneStoryAdditionalCharacters(ctx) {
     throw new Error("Character directory returned an invalid response");
   }
 
-  const activeIds = new Set([String(snapshot.call.character.id)]);
-  try {
-    const currentStory = await getActiveStory(ctx.chat.id);
-    for (const character of currentStory?.characters || []) {
-      if (character?.id) activeIds.add(String(character.id));
-    }
-  } catch (error) {
-    logSafeError("Phone participant picker could not load active story; showing directory anyway", error);
-  }
-
+  // Existing story members must remain selectable: they may already belong to
+  // the shared story world but still need to be explicitly invited into this
+  // meeting. Only the phone caller is excluded from the additional-invite list.
+  const callerId = String(snapshot.call.character.id);
   const available = library.filter((item) =>
-    item?.id && item?.name && isAdult(item) && !activeIds.has(String(item.id))
+    item?.id && item?.name && isAdult(item) && String(item.id) !== callerId
   );
   if (!available.length) {
     await ctx.reply("Нет других доступных совершеннолетних персонажей для приглашения.");
