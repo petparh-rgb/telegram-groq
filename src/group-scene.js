@@ -173,3 +173,15 @@ export function buildGroupSceneDirectionRules() {
     "- Объём зависит от события: обычно 2–5 содержательных предложений на участвующего персонажа; краткая реплика или действие лучше искусственного монолога. Не растягивай сцену.",
   ].join("\n");
 }
+
+
+export function annotateGroupSceneCharacterError(error, characterName) {
+  const annotated = error instanceof Error ? error : new Error(String(error || "Unknown character generation error"));
+  if (!annotated.groupSceneStage) {
+    annotated.groupSceneStage = Array.isArray(annotated.providerDiagnostics) ? "provider" : "generation";
+  }
+  if (characterName && !annotated.groupSceneCharacterName) {
+    annotated.groupSceneCharacterName = String(characterName).slice(0, 80);
+  }
+  return annotated;
+}
