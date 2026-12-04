@@ -40,6 +40,7 @@ import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, 
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
+import { resolveAuthorialArrivals } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
@@ -3720,6 +3721,18 @@ async function processStoryMessage(ctx, story, text) {
   let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
     : selectStoryResponders(groupPlan, story.characters, generationText, 3, telegramMessageId);
+  // A character whose arrival was authored in this turn must take part in the
+  // same scene, not merely be added to the roster for some later message.
+  const arrivingIds = Array.isArray(story._arrivedCharacterIds)
+    ? new Set(story._arrivedCharacterIds.map(String))
+    : new Set();
+  if (arrivingIds.size) {
+    const arrivingCharacters = story.characters.filter((character) => arrivingIds.has(String(character.id)));
+    const otherResponders = respondingCharacters
+      .filter((character) => !arrivingIds.has(String(character.id)))
+      .slice(0, Math.max(0, 3 - arrivingCharacters.length));
+    respondingCharacters = [...arrivingCharacters, ...otherResponders];
+  }
 
   const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
     ? persistedUserMessage.turn_responder_ids.map(String)
@@ -7298,13 +7311,59 @@ if (await phone.handleCallMessage(ctx, text)) return;
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
   const inviteVerb = /(?:^|[^\p{L}])(?:позови|пригласи|добавь)(?=$|[^\p{L}])/iu;
-  if (!inviteVerb.test(userText)) return null;
+  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
+  if (!inviteVerb.test(userText) && !hasArrival) return null;
 
   const library = await db("characters", {
     select: "*",
     order: "created_at.desc",
     limit: "100",
   });
+
+  if (hasArrival) {
+    const arrival = resolveAuthorialArrivals(userText, library);
+    if (arrival.ambiguous.length) {
+      return {
+        status: "ambiguous",
+        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+      };
+    }
+    const arrivingCharacters = arrival.characters
+      .map((item) => library.find((character) => String(character.id) === String(item.id)))
+      .filter(Boolean);
+    const underage = arrivingCharacters.find((character) => !isAdult(character));
+    if (underage) return { status: "underage", name: underage.name };
+
+    const added = [];
+    for (const character of arrivingCharacters) {
+      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
+      const membership = await db("story_characters", {
+        story_id: "eq." + String(story.id),
+        character_id: "eq." + String(character.id),
+        select: "story_id,character_id",
+        limit: "1",
+      });
+      if (!membership.length) {
+        await db("story_characters", {}, "POST", {
+          story_id: story.id,
+          character_id: character.id,
+          sort_order: story.characters.length,
+        });
+      }
+      story.characters.push(character);
+      added.push(character);
+    }
+    if (added.length) {
+      story._arrivedCharacterIds = [
+        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...added.map((item) => String(item.id))]),
+      ];
+      return { status: "arrived", names: added.map((item) => item.name) };
+    }
+    return arrival.characters.length
+      ? { status: "already", names: arrivingCharacters.map((item) => item.name) }
+      : null;
+  }
+
   const resolution = resolveCharacterMentions(userText, library);
   if (resolution.ambiguous.length) {
     return {
@@ -7319,32 +7378,24 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
   const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
   if (!character) return { status: "not_found" };
+  if (!isAdult(character)) return { status: "underage", name: character.name };
 
-  if (!isAdult(character)) {
-    return { status: "underage", name: character.name };
-  }
-
-  const alreadyActive = story.characters.some(
-    (c) => String(c.id) === String(character.id)
-  );
-
-  if (alreadyActive) {
-    return { status: "already", name: character.name };
-  }
+  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
+  if (alreadyActive) return { status: "already", name: character.name };
 
   await insert("story_characters", {
     story_id: story.id,
     character_id: character.id,
     sort_order: story.characters.length,
   });
-
   story.characters.push(character);
-
   return { status: "added", name: character.name };
 }
     await replyInStory(ctx, story, text, async (currentStory) => {
       const inviteResult = await inviteCharacterToStory(currentStory, text);
-      if (inviteResult?.status === "added") {
+      if (inviteResult?.status === "arrived") {
+        await ctx.reply(inviteResult.names.join(", ") + " прибывает и включается в текущую историю.");
+      } else if (inviteResult?.status === "added") {
         await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
       } else if (inviteResult?.status === "not_found") {
         await ctx.reply("Не нашёл такого персонажа в библиотеке.");
