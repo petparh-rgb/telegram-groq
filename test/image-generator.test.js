@@ -59,7 +59,7 @@ test("portrait downloads are accepted only when the file signature is a supporte
 });
 
 
-test("Sofia receives a distinct full-body elegant-mistress portrait prompt", () => {
+test("Sofia has a separate full-body free-relationship portrait prompt", () => {
   const prompt = buildCharacterPortraitPrompt({
     id: "a68131a1-65b5-4fcc-a948-6ac7bc136c70",
     name: "София",
@@ -68,20 +68,38 @@ test("Sofia receives a distinct full-body elegant-mistress portrait prompt", () 
     profession: "Модель и блогер",
     appearance: "Длинные прямые чёрные волосы, оливковая кожа, тёмные глаза.",
     personality: "Уверенная, самостоятельная, амбициозная.",
-  });
+  }, "free_cuckold");
   assert.match(prompt, /FULL-BODY, head-to-toe/);
-  assert.match(prompt, /ELEGANT MISTRESS/);
-  assert.match(prompt, /commanding presence/i);
-  assert.match(prompt, /fully clothed black tailored pantsuit/i);
+  assert.match(prompt, /FREE-RELATIONSHIP VISUAL IDENTITY/);
+  assert.match(prompt, /fitted evening outfit/i);
+  assert.match(prompt, /NOT a dominatrix/i);
+  assert.doesNotMatch(prompt, /BDSM collar|leather harness|latex corset/i);
   assert.match(prompt, /No children, no youthful appearance, no nudity/i);
 });
 
-test("the mistress visual style is not applied to other characters", () => {
+test("Sofia has a separate full-body BDSM mistress portrait prompt", () => {
+  const prompt = buildCharacterPortraitPrompt({
+    id: "a68131a1-65b5-4fcc-a948-6ac7bc136c70",
+    name: "София",
+    age: 27,
+    gender: "Женщина",
+    profession: "Модель и блогер",
+    appearance: "Длинные прямые чёрные волосы, оливковая кожа, тёмные глаза.",
+    personality: "Уверенная, самостоятельная, амбициозная.",
+  }, "mistress_slave");
+  assert.match(prompt, /FULL-BODY, head-to-toe/);
+  assert.match(prompt, /BDSM MISTRESS VISUAL IDENTITY/);
+  assert.match(prompt, /black leather or matte latex corset/i);
+  assert.match(prompt, /high-heeled thigh-high boots/i);
+  assert.match(prompt, /No children, no youthful appearance, no nudity/i);
+});
+
+test("the Sofia-specific visual styles are not applied to other characters", () => {
   const prompt = buildCharacterPortraitPrompt({
     id: "other-id",
     name: "Алина",
     age: 25,
     gender: "Женщина",
   });
-  assert.doesNotMatch(prompt, /ELEGANT MISTRESS/);
+  assert.doesNotMatch(prompt, /BDSM MISTRESS|FREE-RELATIONSHIP VISUAL IDENTITY/);
 });
