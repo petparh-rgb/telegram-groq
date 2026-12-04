@@ -10,20 +10,29 @@ const cast = [
   { id: "vlad-5", name: "Влад" },
 ];
 
-test("all active story characters participate regardless of planner subset", () => {
+test("planner-selected speakers are limited to three validated cast members", () => {
   assert.deepEqual(
-    selectStoryResponders("ОТВЕЧАЮТ: anna-2", cast, "София, что думаешь?").map((c) => c.id),
-    cast.map((c) => c.id),
+    selectStoryResponders("УЧАСТВУЮТ: anna-2 dmitry-4 vlad-5 sofia-1", cast).map((c) => c.id),
+    ["anna-2", "dmitry-4", "vlad-5"],
   );
 });
 
-test("ALL marker is not capped to three speakers", () => {
-  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast, "Все, ответьте!").length, cast.length);
+test("unknown IDs are ignored and duplicate IDs are removed", () => {
+  assert.deepEqual(
+    selectStoryResponders("УЧАСТВУЮТ: outsider anna-2 anna-2 sofia-1", cast).map((c) => c.id),
+    ["anna-2", "sofia-1"],
+  );
 });
 
-test("NONE or malformed planner output cannot exclude active participants", () => {
-  assert.deepEqual(selectStoryResponders("ОТВЕЧАЮТ: NONE", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
-  assert.deepEqual(selectStoryResponders("random plan", cast, "Продолжаем").map((c) => c.id), cast.map((c) => c.id));
+test("malformed plans fall back to addressed character and a small cast subset", () => {
+  assert.deepEqual(
+    selectStoryResponders("random plan", cast, "Анна, что думаешь?").map((c) => c.id),
+    ["anna-2", "sofia-1", "max-3"],
+  );
+});
+
+test("ВСЕ is capped to three speakers", () => {
+  assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast).length, 3);
 });
 
 test("empty cast returns no responders", () => {
