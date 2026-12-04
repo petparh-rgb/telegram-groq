@@ -113,6 +113,7 @@ function makeHarness({
     getStory,
     getRelationshipSettingsContext,
     withChatLock,
+    resolveChatScope: normalizeChatId,
   });
   const ctx = {
     chat: { id: chatId },
