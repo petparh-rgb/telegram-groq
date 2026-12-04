@@ -7,6 +7,8 @@ import {
   isSilenceMetaComment,
   limitProviderMessages,
 } from "../src/story-context.js";
+import { buildConversationContinuityRules } from "../src/conversation-continuity.js";
+import { buildCharacterInitiativeRules } from "../src/character-defaults.js";
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
   const transcript = formatStoryTranscript(
@@ -222,4 +224,65 @@ test("provider compaction keeps the newest user instruction alongside prioritize
   assert.equal(limited.at(-1).role, "user");
   assert.match(limited.at(-1).content, /LATEST_USER_INSTRUCTION/);
   assert.match(limited[0].content, /SCENE_FACT/);
+});
+
+
+test("provider compaction preserves player agency and character-specific rules before lower-priority history", () => {
+  const system = [
+    "INTRODUCTION: current character.",
+    "[[KEEP:SCENE_STATE]]SCENE_STATE_FACT[[/KEEP]]",
+    "[[KEEP:PLAYER_AGENCY]]PLAYER_AGENCY_RULE: never invent Max's words, actions, thoughts, feelings or consent.[[/KEEP]]",
+    "[[KEEP:RELATIONSHIP_RULES]]RELATIONSHIP_RULE: Sofia's private dynamic applies only to Sofia and Max.[[/KEEP]]",
+    "[[KEEP:CORE_RULES]]CORE_RULE: keep each character's authorship separate.[[/KEEP]]",
+    "[[KEEP:CHARACTER_IDENTITY]]CHARACTER_IDENTITY: preserve the character's own personality.[[/KEEP]]",
+    "[[KEEP:PRIVATE_PHONE]]PRIVATE_CALL_FACT[[/KEEP]]",
+    "[[KEEP:ARCHIVED_FACTS]]ARCHIVED_FACT[[/KEEP]]",
+    "[[KEEP:WORLD_LIFE]]WORLD_FACT[[/KEEP]]",
+    "[[KEEP:USER_PROFILE]]USER_PROFILE_FACT[[/KEEP]]",
+    "[[KEEP:RELATIONSHIP_METRICS]]RELATIONSHIP_METRIC[[/KEEP]]",
+    "[[KEEP:RELATIONSHIPS]]CHARACTER_RELATIONSHIP_FACT[[/KEEP]]",
+    "[[KEEP:STORY_SUMMARY]]STORY_SUMMARY_FACT[[/KEEP]]",
+    "LOW_PRIORITY_FILLER ".repeat(1200),
+    "TAIL: keep the current turn open for the user.",
+  ].join("\n");
+  const limited = limitProviderMessages([
+    { role: "system", content: system },
+    { role: "user", content: "LATEST_USER_INSTRUCTION" },
+  ], 12_500, { systemBudgetChars: 8_000 });
+  const result = limited[0].content;
+  for (const token of [
+    "PLAYER_AGENCY_RULE",
+    "RELATIONSHIP_RULE",
+    "CORE_RULE",
+    "CHARACTER_IDENTITY",
+    "SCENE_STATE_FACT",
+    "PRIVATE_CALL_FACT",
+    "ARCHIVED_FACT",
+    "LATEST_USER_INSTRUCTION",
+  ]) {
+    assert.ok(limited.some((item) => item.content.includes(token)), `missing ${token}`);
+  }
+  assert.doesNotMatch(result, /\[\[KEEP:/);
+  assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 12_500);
+});
+
+
+test("provider compaction preserves the actual Max-agency rules from production prompt blocks", () => {
+  const criticalPlayerRule = "КРИТИЧЕСКОЕ ПРАВИЛО ДЛЯ МАКСА: никогда не придумывай за него слова, действия, решения, мысли, чувства, согласие, отказ или физические реакции.";
+  const coreRules = [buildConversationContinuityRules(), buildCharacterInitiativeRules()].join("\n");
+  const system = [
+    "INTRODUCTION: current character.",
+    "[[KEEP:PLAYER_AGENCY]]" + criticalPlayerRule + "\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ: отдельное авторство каждого участника.[[/KEEP]]",
+    "[[KEEP:CORE_RULES]]" + coreRules + "[[/KEEP]]",
+    "[[KEEP:STORY_SUMMARY]]" + "OLD_HISTORY ".repeat(300) + "[[/KEEP]]",
+    "LOW_PRIORITY_FILLER ".repeat(1200),
+  ].join("\n");
+  const limited = limitProviderMessages([
+    { role: "system", content: system },
+    { role: "user", content: "LATEST_USER_INSTRUCTION" },
+  ], 12_500, { systemBudgetChars: 8_000 });
+  const result = limited[0].content;
+  assert.ok(result.includes(criticalPlayerRule));
+  assert.ok(result.includes("Не продолжай за него сцену и не приписывай ему мысли, чувства, реплики, решения, согласие, отказ или физические реакции."));
+  assert.ok(limited.some((item) => item.content.includes("LATEST_USER_INSTRUCTION")));
 });
