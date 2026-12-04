@@ -3610,8 +3610,19 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, 3);
+  let groupPlan = "";
+  try {
+    groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+  } catch (error) {
+    logSafeError("Story responder planning failed; using deterministic fallback", error);
+  }
+  const respondingCharacters = selectStoryResponders(
+    groupPlan,
+    story.characters,
+    text,
+    3,
+    ctx.message?.message_id
+  );
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
