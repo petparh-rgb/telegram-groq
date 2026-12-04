@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSharedWorldDbRequest } from "../src/world-scope.js";
+import { normalizeSharedWorldDbRequest, getSharedChatCallFilter } from "../src/world-scope.js";
 
 const canonicalChatId = "965384840";
 const sharedChatIds = ["965384840", "8881644748"];
 
 test("reads for either authorized account include both legacy chat IDs", () => {
   const result = normalizeSharedWorldDbRequest({
-    table: "calls",
+    table: "story_fact_archive",
     params: { chat_id: "eq.8881644748", status: "eq.completed" },
     canonicalChatId,
     sharedChatIds,
@@ -83,4 +83,29 @@ test("active story and relationship settings prefer the most recently updated ac
     });
     assert.equal(result.params.order, "updated_at.desc");
   }
+});
+
+
+test("call routing and pending portrait uploads remain scoped to the originating account", () => {
+  for (const table of ["calls", "bot_pending_portrait_uploads"]) {
+    const result = normalizeSharedWorldDbRequest({
+      table,
+      params: { chat_id: "eq.8881644748" },
+      method: "POST",
+      body: { chat_id: "8881644748", status: "active" },
+      canonicalChatId,
+      sharedChatIds,
+    });
+    assert.equal(result.params.chat_id, "eq.8881644748");
+    assert.equal(result.body.chat_id, "8881644748");
+  }
+});
+
+test("character memory can retrieve completed calls from either account without changing call ownership", () => {
+  assert.deepEqual(getSharedChatCallFilter("8881644748", sharedChatIds), {
+    chat_id: "in.(965384840,8881644748)",
+  });
+  assert.deepEqual(getSharedChatCallFilter("-100123", sharedChatIds), {
+    chat_id: "eq.-100123",
+  });
 });
