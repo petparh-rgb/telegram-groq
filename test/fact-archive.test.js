@@ -155,3 +155,16 @@ test("fact archive cursor advances past messages sharing the same timestamp", ()
   );
   assert.deepEqual(buildFactArchiveCursorFilter(null), {});
 });
+
+
+test("archive retrieval matches Russian inflected forms of the same event", () => {
+  const facts = [{
+    fact: "София и Макс договорились о поездке в субботу.",
+    known_by: ["sofia"],
+    importance: 2,
+    occurred_at: "2026-11-01T10:00:00Z",
+  }];
+  const selected = rankRelevantArchivedFacts(facts, "sofia", "Что мы решили насчёт поездки?", 5);
+  assert.equal(selected.length, 1);
+  assert.match(selected[0].fact, /договорились о поездке/);
+});

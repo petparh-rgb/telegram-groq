@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -85,7 +85,7 @@ test("empty or invalid simulation is rejected", () => {
 });
 
 
-test("world simulation roster includes Sofia and her established adult partners outside the active scene", () => {
+test("world simulation roster includes the established male and female friend circles outside the active scene", () => {
   const roster = buildWorldSimulationRoster(
     [{ id: "anna", name: "Анна", age: 25 }],
     [
@@ -94,11 +94,16 @@ test("world simulation roster includes Sofia and her established adult partners 
       { id: "vlad", name: "Влад", age: 31 },
       { id: "dmitry", name: "Дмитрий", age: 29 },
       { id: "ilya", name: "Илья", age: 28 },
+      { id: "alina", name: "Алина", age: 27 },
+      { id: "victoria", name: "Виктория", age: 26 },
+      { id: "darya", name: "Дарья", age: 25 },
+      { id: "suzy", name: "Сьюзи", age: 24 },
       { id: "minor", name: "Илья", age: 17 },
-      { id: "unrelated", name: "Виктория", age: 26 },
     ]
   );
-  assert.deepEqual(roster.map((character) => character.id), ["anna", "sofia", "artem", "vlad", "dmitry", "ilya"]);
+  assert.deepEqual(roster.map((character) => character.id), [
+    "anna", "sofia", "artem", "vlad", "dmitry", "ilya", "alina", "victoria", "darya", "suzy",
+  ]);
 });
 
 test("world simulation advances after two hours, not only after six", () => {
@@ -733,4 +738,18 @@ test("central world simulation cannot read or rewrite per-character private note
   assert.doesNotMatch(refreshedSofiaContext, /Посторонняя тайна/, "the central simulator cannot overwrite private notes");
   const annaContext = await system.getCharacterContext("world-private-state", "anna");
   assert.doesNotMatch(annaContext, /Только Софии/, "another character must not receive Sofia's private notes");
+});
+
+
+test("world-life recall ranks relevant older events while enforcing character knowledge", () => {
+  const events = [
+    { description: "София купила кофе.", known_by: ["sofia"], importance: 5, occurred_at: "2026-12-04T10:00:00Z" },
+    { description: "София и Макс договорились о поездке в субботу.", known_by: ["sofia"], importance: 2, occurred_at: "2026-11-01T10:00:00Z" },
+    { description: "Анна тайно встретилась с Дмитрием.", known_by: ["anna"], importance: 5, occurred_at: "2026-12-04T11:00:00Z" },
+  ];
+  const selected = rankCharacterKnownWorldEvents(events, "sofia", "Что решили насчёт поездки?", 10);
+  assert.equal(selected.length, 2, "one relevant event plus a small recent-memory baseline");
+  assert.match(selected[0].description, /договорились о поездке/);
+  assert.ok(selected.some((event) => /купила кофе/.test(event.description)));
+  assert.ok(selected.every((event) => !/Анна тайно/.test(event.description)));
 });

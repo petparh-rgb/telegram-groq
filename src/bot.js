@@ -8,7 +8,7 @@ import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
@@ -40,8 +40,10 @@ import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, 
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
+import { resolveAuthorialArrivals } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
+import { rankRelevantCharacterMemories } from "./character-memory.js";
 
 // The loader is initialized before phone callbacks are registered; its db
 // dependency is a function declaration and is invoked only when context is requested.
@@ -1500,7 +1502,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
           character_id: message.character_id ? String(message.character_id) : null,
           speaker,
           created_at: message.created_at,
-          content: String(message.content || "").slice(0, 900),
+          content: (message.role === "user"
+            ? formatPlayerTurnForContext(message.content)
+            : String(message.content || "")).slice(0, 900),
         };
       });
 
@@ -1513,6 +1517,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
               "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
               "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
               "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
+              "В сообщениях пользователя фрагменты с маркерами [АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО] — это заданные пользователем факты сюжета: они могут описывать действия Макса, действия других персонажей или любые события сцены, в том числе комические и телесные. Считай их реально произошедшими, извлекай как сюжетные факты и сохраняй их последствия. Не превращай их в реплики. Не выводи из внешнего события автоматически мысли, чувства или внутреннее согласие персонажа. Пользователь не имеет character_id: включай в participant_ids и known_by только тех персонажей, которые по тексту явно присутствовали, наблюдали или непосредственно отреагировали на событие либо которым о нём рассказали; не делай знание общим для всех.",
               "Сохраняй события, встречи, места, решения, обещания, отказы, договорённости, важные предпочтения, изменения отношений и незавершённые планы. Не сохраняй пустяковые жесты, повторения и обычные фразы. Фантазии, желания и ролевые сценарии записывай только как высказанные конкретным персонажем фантазии/желания, с точным сохранением того, кто что хотел, кто участвовал и кто наблюдал; не записывай их как произошедшие события.",
               "Не превращай намерение или предложение в свершившееся событие. Отличай факт, план, гипотезу и желание.",
               "participant_ids — только персонажи, прямо участвовавшие в факте или явно присутствовавшие свидетели. known_by — только участники/свидетели из participant_ids или персонажи, которым факт явно сообщили в исходных сообщениях. Не делай знание общим для всего состава.",
@@ -1653,13 +1658,14 @@ async function getMemories(storyId, characterId) {
     limit: "15",
   });
 }
-async function getLongTermMemories(characterId) {
-  return db("character_long_term_memories", {
+async function getLongTermMemories(characterId, query = "") {
+  const rows = await db("character_long_term_memories", {
     character_id: `eq.${String(characterId)}`,
-    select: "memory,importance",
+    select: "memory,importance,created_at",
     order: "importance.desc,created_at.desc",
-    limit: "20",
+    limit: "100",
   });
+  return rankRelevantCharacterMemories(rows, query, 16);
 }
 async function getStoryCharacters(storyId) {
   const rows = await db("story_characters", {
@@ -2067,9 +2073,9 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const replyContext = await loadCharacterReplyContext({
     history: () => getMessages(story.id, 30),
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: () => getLongTermMemories(character.id),
+    longTermMemories: () => getLongTermMemories(character.id, groupPlan),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id),
+    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id, groupPlan),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -2085,8 +2091,9 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       characterName: character.name,
       chatId,
       includeChatHistory: true,
-      sourceLimit: 12,
-      limit: 10,
+      includeBaselineMemories: true,
+      sourceLimit: 20,
+      limit: 16,
     }),
   }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
   const {
@@ -2117,7 +2124,10 @@ const memoryText = memories
   .map((m) => "- [Память ТОЛЬКО этой истории] " + m.memory)
   .join("\n") || "В этой истории пока нет сохранённых личных воспоминаний.";
 const longTermMemoryText = longTermMemories
-  .map((m) => "- [Личный опыт из прошлой истории] " + m.memory)
+  .map((m) => {
+    const date = m.created_at ? String(m.created_at).slice(0, 10) : "";
+    return "- " + (date ? `[${date}] ` : "") + "[Личный опыт из прошлых историй] " + String(m.memory || "").trim();
+  })
   .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
 const maxRelations = telegramUserId
   ? await db("character_user_relationships", {
@@ -2247,6 +2257,8 @@ ${story.adult_mode ? `
 
 ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
 [[KEEP:ARCHIVED_FACTS]]${archivedFactContext.context || "Пока нет подходящих архивных фактов."}[[/KEEP]]
+ПРЯМЫЕ ФРАГМЕНТЫ ИЗ ПРОШЛЫХ ИСТОРИЙ, ДОСТУПНЫЕ ТЕБЕ:
+[[KEEP:ARCHIVED_EVIDENCE]]${archivedFactContext.directEvidence || "Прямые фрагменты прошлых историй не найдены."}[[/KEEP]]
 Используй архив как краткую подсказку о важных прошлых событиях. Не выдумывай подробности, которых нет в текущем журнале или в проверяемых источниках.
 
 [[KEEP:WORLD_LIFE]]${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}[[/KEEP]]
@@ -2980,8 +2992,10 @@ async function createLongTermMemory(story, character) {
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
-    limit: 16,
-    sourceLimit: 12,
+    // Long-term memory generation must summarize this story only; cross-story
+    // recall belongs to the reply-time context loader, not the story writer.
+    limit: 20,
+    sourceLimit: 20,
   });
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const result = await groq.chat.completions.create({
@@ -3707,7 +3721,6 @@ async function processStoryMessage(ctx, story, text) {
   let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
     : selectStoryResponders(groupPlan, story.characters, generationText, 3, telegramMessageId);
-
   const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
     ? persistedUserMessage.turn_responder_ids.map(String)
     : [];
@@ -3715,7 +3728,24 @@ async function processStoryMessage(ctx, story, text) {
     const savedResponderSet = new Set(savedResponderIds);
     const restoredResponders = story.characters.filter((character) => savedResponderSet.has(String(character.id)));
     if (restoredResponders.length) respondingCharacters = restoredResponders;
-  } else if (persistedUserMessage?.id) {
+  }
+
+  // A character whose arrival was authored in this turn must take part in the
+  // same scene, not merely be added to the roster for some later message.
+  const arrivingIds = Array.isArray(story._arrivedCharacterIds)
+    ? new Set(story._arrivedCharacterIds.map(String))
+    : new Set();
+  if (arrivingIds.size) {
+    const arrivingCharacters = story.characters.filter((character) => arrivingIds.has(String(character.id)));
+    const otherResponders = respondingCharacters
+      .filter((character) => !arrivingIds.has(String(character.id)))
+      .slice(0, Math.max(0, 3 - arrivingCharacters.length));
+    respondingCharacters = [...arrivingCharacters, ...otherResponders];
+  }
+  if (persistedUserMessage?.id && (
+    !savedResponderIds.length ||
+    [...arrivingIds].some((id) => !savedResponderIds.includes(id))
+  )) {
     await messagePersistence.setTurnResponders(
       persistedUserMessage.id,
       respondingCharacters.map((character) => character.id),
@@ -4313,7 +4343,7 @@ await updateCharacterRelationsWithMax(
 
     if (messageCount - previousCount >= 10) {
       const crossedMemoryCheckpoint =
-        Math.floor(allMessages.length / 30) >
+        Math.floor(messageCount / 30) >
         Math.floor(previousCount / 30);
 
       if (crossedMemoryCheckpoint) {
@@ -7285,13 +7315,63 @@ if (await phone.handleCallMessage(ctx, text)) return;
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
   const inviteVerb = /(?:^|[^\p{L}])(?:позови|пригласи|добавь)(?=$|[^\p{L}])/iu;
-  if (!inviteVerb.test(userText)) return null;
+  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
+  if (!inviteVerb.test(userText) && !hasArrival) return null;
 
   const library = await db("characters", {
     select: "*",
     order: "created_at.desc",
     limit: "100",
   });
+
+  if (hasArrival) {
+    const arrival = resolveAuthorialArrivals(userText, library);
+    if (arrival.ambiguous.length) {
+      return {
+        status: "ambiguous",
+        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+      };
+    }
+    const arrivingCharacters = arrival.characters
+      .map((item) => library.find((character) => String(character.id) === String(item.id)))
+      .filter(Boolean);
+    const underage = arrivingCharacters.find((character) => !isAdult(character));
+    if (underage) return { status: "underage", name: underage.name };
+
+    const added = [];
+    for (const character of arrivingCharacters) {
+      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
+      const membership = await db("story_characters", {
+        story_id: "eq." + String(story.id),
+        character_id: "eq." + String(character.id),
+        select: "story_id,character_id",
+        limit: "1",
+      });
+      if (!membership.length) {
+        await db("story_characters", {}, "POST", {
+          story_id: story.id,
+          character_id: character.id,
+          sort_order: story.characters.length,
+        });
+      }
+      story.characters.push(character);
+      added.push(character);
+    }
+    if (arrival.characters.length) {
+      // The character may already belong to the story but be outside the current
+      // scene. An authored arrival makes them physically enter this scene either way.
+      story._arrivedCharacterIds = [
+        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
+      ];
+      return {
+        status: "arrived",
+        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
+        alreadyMembers: added.length === 0,
+      };
+    }
+    return null;
+  }
+
   const resolution = resolveCharacterMentions(userText, library);
   if (resolution.ambiguous.length) {
     return {
@@ -7306,31 +7386,23 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
   const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
   if (!character) return { status: "not_found" };
+  if (!isAdult(character)) return { status: "underage", name: character.name };
 
-  if (!isAdult(character)) {
-    return { status: "underage", name: character.name };
-  }
-
-  const alreadyActive = story.characters.some(
-    (c) => String(c.id) === String(character.id)
-  );
-
-  if (alreadyActive) {
-    return { status: "already", name: character.name };
-  }
+  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
+  if (alreadyActive) return { status: "already", name: character.name };
 
   await insert("story_characters", {
     story_id: story.id,
     character_id: character.id,
     sort_order: story.characters.length,
   });
-
   story.characters.push(character);
-
   return { status: "added", name: character.name };
 }
     await replyInStory(ctx, story, text, async (currentStory) => {
       const inviteResult = await inviteCharacterToStory(currentStory, text);
+      // Authored arrivals are shown by the characters in the scene itself;
+      // avoid an out-of-story confirmation message before their actual response.
       if (inviteResult?.status === "added") {
         await ctx.reply(`${inviteResult.name} присоединяется к сцене.`);
       } else if (inviteResult?.status === "not_found") {

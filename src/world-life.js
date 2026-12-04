@@ -1,6 +1,7 @@
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
+import { buildPerCharacterKnowledgeContext, normalizeKnowledgeTransfers } from "./social-knowledge.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
@@ -9,7 +10,10 @@ const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
 const CHARACTER_CALL_COOLDOWN_MS = 24 * 60 * 60_000;
 const PRIVATE_MESSAGE_COOLDOWN_MS = 6 * 60 * 60_000;
 const PRIVATE_MESSAGE_COOLDOWN_RETENTION_MS = 14 * 24 * 60 * 60_000;
-const SOFIA_WORLD_CAST = new Set(["софия", "артем", "влад", "дмитрий", "илья"]);
+const SOFIA_WORLD_CAST = new Set([
+  "софия", "артем", "влад", "дмитрий", "илья",
+  "алина", "виктория", "дарья", "сюзи", "сузи", "сьюзи",
+]);
 
 function normalizeCharacterName(value) {
   return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
@@ -67,6 +71,49 @@ export function filterWorldEventsVisibleToAll(events, characterIds = []) {
     const knownBy = Array.isArray(event?.known_by) ? event.known_by.map(String) : [];
     return rosterIds.every((id) => knownBy.includes(id));
   });
+}
+
+function worldSearchTokens(value) {
+  return new Set(
+    String(value || "")
+      .toLocaleLowerCase("ru-RU")
+      .replace(/ё/g, "е")
+      .match(/[а-яa-z0-9]{3,}/giu)
+      ?.map((token) => token.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ая|яя|ое|ее|ые|ие|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ы|и|а|я|у|ю|е|о)$/u, ""))
+      .filter((token) => token.length >= 3) || []
+  );
+}
+
+export function rankCharacterKnownWorldEvents(events, characterId, query = "", limit = 16) {
+  const queryTokens = worldSearchTokens(query);
+  const candidates = (Array.isArray(events) ? events : [])
+    .filter((event) => Array.isArray(event?.known_by)
+      && event.known_by.map(String).includes(String(characterId)))
+    .map((event, index) => {
+      const tokens = worldSearchTokens(event.description);
+      let overlap = 0;
+      for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+      const importance = Math.max(1, Math.min(5, Number(event.importance) || 1));
+      const occurredAt = Date.parse(event.occurred_at || "");
+      return {
+        ...event,
+        _score: overlap * 20 + importance * 3,
+        _recency: Number.isFinite(occurredAt) ? occurredAt : 0,
+        _index: index,
+        _overlap: overlap,
+      };
+    });
+  const matching = queryTokens.size
+    ? candidates.filter((event) => event._overlap > 0)
+    : candidates;
+  const fallback = candidates
+    .filter((event) => !matching.includes(event))
+    .sort((a, b) => b._recency - a._recency)
+    .slice(0, queryTokens.size ? 4 : 0);
+  return [...matching, ...fallback]
+    .sort((a, b) => b._score - a._score || b._recency - a._recency || a._index - b._index)
+    .slice(0, Math.max(1, Math.min(30, Number(limit) || 16)))
+    .map(({ _score, _recency, _index, _overlap, ...event }) => event);
 }
 
 export function buildWorldSimulationCharacterContext(character) {
@@ -231,12 +278,19 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   const safeWorldSummary = containsPrivateMessageText(result.world_summary)
     ? ""
     : clampText(result.world_summary, 2500);
+  const knowledgeTransfers = normalizeKnowledgeTransfers(
+    result.knowledge_transfers,
+    characters,
+    previousEvents,
+    elapsedHours
+  );
 
   return {
     world_summary: safeWorldSummary,
     per_character: safePerCharacter,
     events: safeEvents,
     private_messages: privateMessages,
+    knowledge_transfers: knowledgeTransfers,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
       .map((change) => ({
@@ -356,7 +410,9 @@ export function createWorldLifeSystem({
         ])
       );
       const previousState = {
-        world_summary: clampText(storedPreviousState.world_summary, 2500),
+        // A global summary would collapse per-character knowledge boundaries.
+        // Individual memories are supplied below in isolated character blocks.
+        world_summary: "",
         per_character: Object.fromEntries(
           Object.entries(storedPerCharacter).map(([id, value]) => [id, {
             current_activity: clampText(value?.current_activity, 300),
@@ -370,7 +426,7 @@ export function createWorldLifeSystem({
       };
       const recentEventRows = await db("bot_world_events", {
         world_id: `eq.${worldId}`,
-        select: "description,participant_ids,known_by,occurred_at,event_type",
+        select: "event_key,description,participant_ids,known_by,occurred_at,event_type,importance,source_story_id",
         order: "occurred_at.desc",
         limit: "40",
       });
@@ -397,6 +453,7 @@ export function createWorldLifeSystem({
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
+      const characterKnowledge = buildPerCharacterKnowledgeContext(recentEventRows, simulationCharacters, 10);
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
@@ -417,6 +474,9 @@ export function createWorldLifeSystem({
               "Сохраняй точные роли и направленность высказанных желаний: не подменяй, кто хотел действовать, кто был объектом желания, а кто наблюдателем. Не делай из одной реплики вывод о реальных отношениях или действиях третьих лиц.",
               "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
+              "БЛОКИ ИНДИВИДУАЛЬНЫХ ЗНАНИЙ разделены по ID. Не переноси сведения из блока одного персонажа в события, планы, реплики или состояние другого персонажа, пока не произошло явное раскрытие информации. Поле world_summary может содержать только факты из событий, известных всем персонажам активной истории; если таких фактов нет, оставь его пустым.",
+              "Разрешённые круги доверия: Дмитрий/Дима и Артём могут делиться друг с другом; все женские персонажи могут делиться друг с другом. Это разрешение не означает автоматическую утечку: передача должна быть естественной и явно происходить в переписке или разговоре.",
+              "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
@@ -425,7 +485,7 @@ export function createWorldLifeSystem({
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
               "Не возвращай private_notes: личные заметки хранятся отдельно и не доступны центральному симулятору.",
               "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
@@ -438,7 +498,8 @@ export function createWorldLifeSystem({
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
-              `ПОСЛЕДНИЕ СОБЫТИЯ: ${JSON.stringify(recentEvents)}`,
+              `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ АКТИВНОЙ ИСТОРИИ: ${JSON.stringify(recentEvents)}`,
+              `ИНДИВИДУАЛЬНЫЕ БЛОКИ ЗНАНИЙ (каждый персонаж знает только свой блок): ${JSON.stringify(characterKnowledge)}`,
               `ПОСЛЕДНЯЯ ХРОНОЛОГИЯ ИСТОРИИ: ${transcript.reverse().map((item) => `${item.role === "user" ? "Макс" : (roster.find((c) => c.id === String(item.character_id))?.name || "Персонаж")}: ${item.content}`).join("\n")}`,
             ].join("\n\n"),
           },
@@ -457,17 +518,31 @@ export function createWorldLifeSystem({
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
       const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
       contextCache.delete(worldId);
-      const eventRows = simulation.events.map((event, index) => ({
-        world_id: String(worldId),
-        source_story_id: String(storyId),
-        event_key: runKey + ":event:" + String(index),
-        event_type: "offscreen",
-        occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
-        description: event.description,
-        participant_ids: event.participant_ids,
-        known_by: event.known_by,
-        importance: event.importance,
-      }));
+      const eventRows = [
+        ...simulation.events.map((event, index) => ({
+          world_id: String(worldId),
+          source_story_id: String(storyId),
+          event_key: runKey + ":event:" + String(index),
+          event_type: "offscreen",
+          occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
+          description: event.description,
+          participant_ids: event.participant_ids,
+          known_by: event.known_by,
+          importance: event.importance,
+        })),
+        ...simulation.knowledge_transfers.map((transfer, index) => ({
+          world_id: String(worldId),
+          source_story_id: String(storyId),
+          event_key: runKey + ":knowledge-transfer:" + String(index),
+          event_type: "disclosure",
+          occurred_at: new Date(now - transfer.hours_ago * 3_600_000).toISOString(),
+          description: transfer.sender_name + " рассказал(а) " + transfer.recipient_name
+            + ": «" + transfer.message_text + "» (источник: " + transfer.source_description + ")",
+          participant_ids: [transfer.sender_character_id, transfer.recipient_character_id],
+          known_by: [transfer.sender_character_id, transfer.recipient_character_id],
+          importance: transfer.importance,
+        })),
+      ];
       if (eventRows.length) {
         await db(
           "bot_world_events",
@@ -504,7 +579,8 @@ export function createWorldLifeSystem({
 
       const nextState = {
         ...previousState,
-        world_summary: simulation.world_summary || previousState.world_summary || "",
+        // Do not persist a global narrative summary assembled from private character memories.
+        world_summary: "",
         per_character: Object.fromEntries(
           Object.entries({ ...(previousState.per_character || {}), ...simulation.per_character })
             .map(([id, value]) => [id, {
@@ -727,7 +803,7 @@ export function createWorldLifeSystem({
     return { total, upserted };
   }
 
-  async function getCharacterContext(worldId, characterId) {
+  async function getCharacterContext(worldId, characterId, query = "") {
     try {
       const key = String(worldId);
       let cached = contextCache.get(key);
@@ -740,9 +816,9 @@ export function createWorldLifeSystem({
           }),
           db("bot_world_events", {
             world_id: `eq.${key}`,
-            select: "description,participant_ids,known_by,occurred_at,importance",
+            select: "description,participant_ids,known_by,occurred_at,importance,source_story_id",
             order: "occurred_at.desc",
-            limit: "30",
+            limit: "200",
           }),
         ]);
         cached = {
@@ -759,11 +835,22 @@ export function createWorldLifeSystem({
       }
 
       const characterState = cached.state.per_character?.[String(characterId)] || null;
-      const knownEvents = cached.events
-        .filter((event) => Array.isArray(event.known_by)
-          && event.known_by.map(String).includes(String(characterId)))
-        .slice(0, 12)
+      const knownEvents = rankCharacterKnownWorldEvents(cached.events, characterId, query, 16)
         .reverse();
+      const sourceStoryIds = [...new Set(knownEvents.map((event) => String(event.source_story_id || "")).filter(Boolean))];
+      let sourceStories = [];
+      if (sourceStoryIds.length) {
+        try {
+          sourceStories = await db("stories", {
+            id: "in.(" + sourceStoryIds.join(",") + ")",
+            select: "id,title",
+            limit: String(sourceStoryIds.length),
+          });
+        } catch {
+          sourceStories = [];
+        }
+      }
+      const sourceStoryTitles = new Map(sourceStories.map((item) => [String(item.id), String(item.title || "Без названия")]));
       const privateMessages = await db("bot_character_private_messages", {
         world_id: `eq.${key}`,
         or: `(sender_character_id.eq.${String(characterId)},recipient_character_id.eq.${String(characterId)})`,
@@ -795,7 +882,7 @@ export function createWorldLifeSystem({
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
-              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
+              `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}${sourceStoryTitles.has(String(event.source_story_id || "")) ? " [история: «" + sourceStoryTitles.get(String(event.source_story_id)) + "»]" : ""}: ${event.description}`
             ).join("\n")
           : "",
         privateMessageContext.length

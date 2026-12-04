@@ -18,67 +18,117 @@ export function createArchivedFactContextLoader({
 
     const limit = Math.max(1, Math.min(20, Number(options.limit) || 8));
     const sourceLimit = Math.max(1, Math.min(30, Number(options.sourceLimit) || 12));
-    const factRows = await db("story_fact_archive", {
-      ...(storyId ? { story_id: `eq.${String(storyId)}` } : { chat_id: `eq.${chatId}` }),
-      select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
-      order: "occurred_at.desc",
-      limit: "1000",
-    });
-
-    const relevantFacts = rankRelevantArchivedFacts(
-      factRows,
-      characterKey,
-      query,
-      limit
-    );
+    // Query the active story and all previous stories in this authorized chat.
+    // Previously, storyId took precedence and silently hid every older plot.
+    const archiveQueries = [];
+    if (chatId) {
+      archiveQueries.push(db("story_fact_archive", {
+        chat_id: `eq.${chatId}`,
+        select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
+        order: "occurred_at.desc",
+        limit: "1000",
+      }));
+    }
+    if (storyId) {
+      archiveQueries.push(db("story_fact_archive", {
+        story_id: `eq.${String(storyId)}`,
+        select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
+        order: "occurred_at.desc",
+        limit: "1000",
+      }));
+    }
+    const archivePages = await Promise.all(archiveQueries);
+    const factById = new Map();
+    for (const row of archivePages.flat()) {
+      const key = String(row.id || `${row.story_id || ""}:${row.fact_key || row.fact || ""}`);
+      if (!factById.has(key)) factById.set(key, row);
+    }
+    const factRows = [...factById.values()];
+    let relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, query, limit);
+    // Keep a small autobiographical baseline when current wording does not
+    // share literal tokens with older facts. Knowledge boundaries remain strict.
+    if (!relevantFacts.length && options.includeBaselineMemories) {
+      relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, "", Math.min(4, limit));
+    }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
-
-    const context = relevantFacts.map((item) => {
-      const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
-      return `- ${occurredAt ? `[${occurredAt}] ` : ""}${String(item.fact || "").trim()}`;
-    }).join("\n").slice(0, 6000);
 
     const sourceMessageIds = [...new Set(
       relevantFacts.flatMap((item) => Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : [])
     )].slice(0, sourceLimit);
-    if (!sourceMessageIds.length) return { context, directEvidence: "" };
+    if (!sourceMessageIds.length) {
+      const context = relevantFacts.map((item) => {
+        const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
+        return "- " + (occurredAt ? "[" + occurredAt + "] " : "") + String(item.fact || "").trim();
+      }).join("\n").slice(0, 9000);
+      return { context, directEvidence: "" };
+    }
 
+    // Message IDs are globally unique, so evidence for a recalled fact may
+    // belong to an older story. Never filter it back to the active story.
     const sourceMessages = await db("messages", {
       id: `in.(${sourceMessageIds.join(",")})`,
-      ...(storyId ? { story_id: `eq.${String(storyId)}` } : {}),
       select: "id,story_id,role,character_id,content,created_at",
       order: "created_at.asc",
       limit: String(sourceLimit),
     });
 
-    let roster = Array.isArray(options.characters) ? options.characters : [];
-    if (!roster.length) {
-      const authorIds = [...new Set(
-        sourceMessages
-          .filter((message) => message.role === "assistant" && message.character_id)
-          .map((message) => String(message.character_id))
-      )];
-      if (authorIds.length) {
-        try {
-          roster = await db("characters", {
-            id: `in.(${authorIds.join(",")})`,
-            select: "id,name",
-            limit: String(authorIds.length),
-          });
-        } catch {
-          roster = [];
-        }
+    let roster = Array.isArray(options.characters) ? [...options.characters] : [];
+    const authorIds = [...new Set(
+      sourceMessages
+        .filter((message) => message.role === "assistant" && message.character_id)
+        .map((message) => String(message.character_id))
+    )];
+    const missingAuthorIds = authorIds.filter((id) =>
+      !roster.some((item) => String(item.id) === id)
+    );
+    if (missingAuthorIds.length) {
+      try {
+        const authors = await db("characters", {
+          id: `in.(${missingAuthorIds.join(",")})`,
+          select: "id,name",
+          limit: String(missingAuthorIds.length),
+        });
+        roster = [...roster, ...authors];
+      } catch {
+        // Preserve the supplied roster; unknown authors remain explicitly labeled.
       }
     }
     if (options.characterName && !roster.some((item) => String(item.id) === characterKey)) {
       roster = [...roster, { id: characterKey, name: String(options.characterName) }];
     }
 
+    const storyIds = [...new Set(relevantFacts.map((item) => String(item.story_id || "")).filter(Boolean))];
+    let storyTitles = [];
+    if (storyIds.length) {
+      try {
+        storyTitles = await db("stories", {
+          id: `in.(${storyIds.join(",")})`,
+          select: "id,title",
+          limit: String(storyIds.length),
+        });
+      } catch {
+        storyTitles = [];
+      }
+    }
+    const titleById = new Map(storyTitles.map((item) => [String(item.id), String(item.title || "Без названия")]));
+    const context = relevantFacts.map((item) => {
+      const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
+      const title = titleById.get(String(item.story_id || ""));
+      const source = title ? ` [история: «${title}»]` : "";
+      return `- ${occurredAt ? `[${occurredAt}]` : ""}${source} ${String(item.fact || "").trim()}`;
+    }).join("\n").slice(0, 9000);
+
     const allowedAuthors = new Set(
       relevantFacts.flatMap((item) => Array.isArray(item.known_by) ? item.known_by.map(String) : [])
     );
+    // Never replay the full user-authored message into a character prompt.
+    // One user message can contain several starred events with different
+    // witnesses; granting access to one archived fact must not expose the rest.
+    // The extracted, character-scoped fact summaries above are the safe record
+    // of authorial events. Direct evidence is limited to messages authored by
+    // characters who are explicitly allowed to know the selected facts.
     const visibleSourceMessages = sourceMessages.filter((message) =>
-      message.role === "user" || allowedAuthors.has(String(message.character_id || ""))
+      message.role === "assistant" && allowedAuthors.has(String(message.character_id || ""))
     );
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)

@@ -103,7 +103,9 @@ function searchTokens(value) {
     String(value || "")
       .toLocaleLowerCase("ru-RU")
       .replace(/ё/g, "е")
-      .match(/[а-яa-z0-9]{3,}/giu) || []
+      .match(/[а-яa-z0-9]{3,}/giu)
+      ?.map((token) => token.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ая|яя|ое|ее|ые|ие|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ы|и|а|я|у|ю|е|о)$/u, ""))
+      .filter((token) => token.length >= 3) || []
   );
 }
 

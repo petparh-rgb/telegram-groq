@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatStoryTranscript,
+  parsePlayerTurn,
+  formatPlayerTurnForContext,
+  buildSceneInstructionContext,
   buildAntiRepetitionContext,
   findRepetitions,
   isSilenceMetaComment,
@@ -9,6 +12,85 @@ import {
 } from "../src/story-context.js";
 import { buildConversationContinuityRules } from "../src/conversation-continuity.js";
 import { buildCharacterInitiativeRules } from "../src/character-defaults.js";
+
+
+test("single asterisks authoritatively establish events involving any character", () => {
+  const turn = "*Артём пукает в компот*";
+  assert.deepEqual(parsePlayerTurn(turn), [
+    { type: "action", text: "Артём пукает в компот" },
+  ]);
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(formatted, /Артём пукает в компот/);
+  assert.doesNotMatch(formatted, /РЕПЛИКА/);
+});
+
+test("authorial events can establish an unusual scene state and another character's condition", () => {
+  const turn = "*Макс пришёл на кухню, пока Артём блевал носом*";
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(formatted, /Артём блевал носом/);
+  const context = buildSceneInstructionContext({ latestUserMessage: turn });
+  assert.match(context, /УЖЕ ПРОИЗОШЛО/);
+  assert.match(context, /не смягчай, не отменяй и не заменяй авторское событие/i);
+});
+
+test("supports both single-star and double-star event markers in mixed turns", () => {
+  assert.deepEqual(parsePlayerTurn("Смотри. *Артём роняет ложку.* **София смеётся.**"), [
+    { type: "speech", text: "Смотри." },
+    { type: "action", text: "Артём роняет ложку." },
+    { type: "action", text: "София смеётся." },
+  ]);
+});
+
+test("parses bold player spans as completed actions and plain text as dialogue", () => {
+  assert.deepEqual(parsePlayerTurn("Привет. **Макс открывает дверь и входит.** Что случилось?"), [
+    { type: "speech", text: "Привет." },
+    { type: "action", text: "Макс открывает дверь и входит." },
+    { type: "speech", text: "Что случилось?" },
+  ]);
+});
+
+
+test("bold player directions can correct another character's ongoing action", () => {
+  const turn = "**Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить.**";
+  assert.deepEqual(parsePlayerTurn(turn), [
+    { type: "action", text: "Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить." },
+  ]);
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  const context = buildSceneInstructionContext({ latestUserMessage: turn });
+  assert.match(context, /действие любого другого персонажа/);
+  assert.match(context, /Артём останавливается и остаётся рядом с Дмитрием/);
+  assert.match(context, /не означает автоматического назначения персонажам мыслей, чувств или внутреннего согласия/);
+});
+
+test("treats a message consisting only of a bold span as an action, not a quote", () => {
+  assert.deepEqual(parsePlayerTurn("**Макс кладёт ключи на стол.**"), [
+    { type: "action", text: "Макс кладёт ключи на стол." },
+  ]);
+  assert.match(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.doesNotMatch(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /РЕПЛИКА/);
+});
+
+test("scene instructions explicitly treat bold text as a completed plot action", () => {
+  const context = buildSceneInstructionContext({
+    scene: "Квартира.",
+    latestUserMessage: "**Макс резко встаёт и выходит из комнаты.**",
+  });
+  assert.match(context, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(context, /описанное событие УЖЕ ПРОИЗОШЛО/i);
+  assert.match(context, /Макс резко встаёт и выходит из комнаты/);
+});
+
+test("story transcripts preserve player action versus dialogue semantics", () => {
+  const transcript = formatStoryTranscript([
+    { role: "user", content: "Привет. **Макс обнимает Софию.**" },
+  ], [], "Макс");
+  assert.match(transcript, /РЕПЛИКА\/ТЕКСТ МАКСА/);
+  assert.match(transcript, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(transcript, /Макс обнимает Софию/);
+});
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
   const transcript = formatStoryTranscript(
@@ -19,7 +101,7 @@ test("keeps speaker identity by character ID even when ID types differ", () => {
     [{ id: "12", name: "Алина" }],
     "Пользователь"
   );
-  assert.match(transcript, /Пользователь \[ПОЛЬЗОВАТЕЛЬ\]: Я здесь\./);
+  assert.match(transcript, /Пользователь \[ПОЛЬЗОВАТЕЛЬ\]:\n\[РЕПЛИКА\/ТЕКСТ МАКСА\]: Я здесь\./);
   assert.match(transcript, /Алина \[ID: 12\]: Я Алина\./);
 });
 
@@ -237,6 +319,7 @@ test("provider compaction preserves player agency and character-specific rules b
     "[[KEEP:CHARACTER_IDENTITY]]CHARACTER_IDENTITY: preserve the character's own personality.[[/KEEP]]",
     "[[KEEP:PRIVATE_PHONE]]PRIVATE_CALL_FACT[[/KEEP]]",
     "[[KEEP:ARCHIVED_FACTS]]ARCHIVED_FACT[[/KEEP]]",
+    "[[KEEP:ARCHIVED_EVIDENCE]]ARCHIVED_SOURCE_EVIDENCE[[/KEEP]]",
     "[[KEEP:WORLD_LIFE]]WORLD_FACT[[/KEEP]]",
     "[[KEEP:USER_PROFILE]]USER_PROFILE_FACT[[/KEEP]]",
     "[[KEEP:RELATIONSHIP_METRICS]]RELATIONSHIP_METRIC[[/KEEP]]",
@@ -258,6 +341,7 @@ test("provider compaction preserves player agency and character-specific rules b
     "SCENE_STATE_FACT",
     "PRIVATE_CALL_FACT",
     "ARCHIVED_FACT",
+    "ARCHIVED_SOURCE_EVIDENCE",
     "LATEST_USER_INSTRUCTION",
   ]) {
     assert.ok(limited.some((item) => item.content.includes(token)), `missing ${token}`);

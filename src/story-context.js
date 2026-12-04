@@ -1,3 +1,35 @@
+/**
+ * The player uses *single-star* or **double-star** spans as authorial plot events.
+ * Events may describe Max, another character, or the scene itself.
+ */
+export function parsePlayerTurn(content = "") {
+  const text = String(content || "");
+  const segments = [];
+  const pattern = /(\*\*|\*)([\s\S]+?)\1/g;
+  let cursor = 0;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const before = text.slice(cursor, match.index).trim();
+    if (before) segments.push({ type: "speech", text: before });
+    const action = String(match[2] || "").trim();
+    if (action) segments.push({ type: "action", text: action });
+    cursor = pattern.lastIndex;
+  }
+  const tail = text.slice(cursor).trim();
+  if (tail) segments.push({ type: "speech", text: tail });
+  if (!segments.length && text.trim()) segments.push({ type: "speech", text: text.trim() });
+  return segments;
+}
+
+export function formatPlayerTurnForContext(content = "") {
+  const segments = parsePlayerTurn(content);
+  if (!segments.length) return "";
+  return segments.map((segment) => segment.type === "action"
+    ? `[АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО]: ${segment.text}`
+    : `[РЕПЛИКА/ТЕКСТ МАКСА]: ${segment.text}`
+  ).join("\n");
+}
+
 export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ") {
   const roster = new Map(
     characters.map((character) => [String(character.id), character])
@@ -5,7 +37,7 @@ export function formatStoryTranscript(messages, characters = [], playerName = "�
 
   return messages.map((message) => {
     if (message.role === "user") {
-      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]: ${message.content}`;
+      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]:\n${formatPlayerTurnForContext(message.content)}`;
     }
 
     const character = roster.get(String(message.character_id));
@@ -201,15 +233,16 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "RELATIONSHIP_RULES",
       "CORE_RULES",
       "CHARACTER_IDENTITY",
-      "CHARACTER_MEMORY",
       "LONG_TERM_MEMORY",
-      "PRIVATE_PHONE",
       "ARCHIVED_FACTS",
+      "ARCHIVED_EVIDENCE",
       "WORLD_LIFE",
+      "CHARACTER_MEMORY",
+      "PRIVATE_PHONE",
+      "STORY_SUMMARY",
       "USER_PROFILE",
       "RELATIONSHIP_METRICS",
       "RELATIONSHIPS",
-      "STORY_SUMMARY",
     ];
     const sectionCaps = {
       SCENE_STATE: 450,
@@ -217,15 +250,16 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       RELATIONSHIP_RULES: 900,
       CORE_RULES: 1_200,
       CHARACTER_IDENTITY: 400,
-      CHARACTER_MEMORY: 250,
-      LONG_TERM_MEMORY: 250,
-      PRIVATE_PHONE: 250,
-      ARCHIVED_FACTS: 300,
-      WORLD_LIFE: 200,
+      LONG_TERM_MEMORY: 1_500,
+      ARCHIVED_FACTS: 1_500,
+      ARCHIVED_EVIDENCE: 1_000,
+      WORLD_LIFE: 900,
+      CHARACTER_MEMORY: 700,
+      PRIVATE_PHONE: 350,
+      STORY_SUMMARY: 500,
       USER_PROFILE: 120,
       RELATIONSHIP_METRICS: 80,
       RELATIONSHIPS: 150,
-      STORY_SUMMARY: 120,
     };
     const prefix = original.slice(0, matches[0].index);
     const last = matches[matches.length - 1];
@@ -326,7 +360,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
  */
 export function buildSceneInstructionContext({ scene = "", latestUserMessage = "" } = {}) {
   const premise = String(scene || "").trim();
-  const instruction = String(latestUserMessage || "").trim();
+  const instruction = formatPlayerTurnForContext(latestUserMessage);
   return [
     "ОБЯЗАТЕЛЬНАЯ СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:",
     premise || "Пользователь не задавал отдельную вводную сцену.",
@@ -334,6 +368,7 @@ export function buildSceneInstructionContext({ scene = "", latestUserMessage = "
     "Сценарную вводную можно менять только в той части, которую пользователь явно изменил более поздним сообщением или подтверждённым событием. Остальные условия продолжают действовать.",
     "ПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:",
     instruction || "Отдельное указание на текущий ход не передано.",
+    "АВТОРСКИЕ СОБЫТИЯ В СООБЩЕНИИ ПОЛЬЗОВАТЕЛЯ: любой фрагмент между одиночными *звёздочками* или двойными **звёздочками** — это не цитата, не реплика и не просьба обсудить возможность события. Это прямое авторское указание: описанное событие УЖЕ ПРОИЗОШЛО и является каноном текущей сцены. Оно может описывать действие Макса, действие любого другого персонажа, телесное действие, нелепое/комическое происшествие или изменение обстановки. Не требуй, чтобы Макс сам совершал действие: например, *Артём пукает в компот* означает, что Артём действительно пукает в компот; *Макс пришёл на кухню, пока Артём блевал носом* означает, что Макс застал Артёма именно в таком состоянии. Не смягчай, не отменяй и не заменяй авторское событие более правдоподобным вариантом. Сразу продолжай сцену ПОСЛЕ этого события: персонажи, которые могли его видеть или узнать о нём, реагируют согласно своим характерам, а событие влияет на дальнейшие действия, отношения и память. Не превращай описание в произнесённые слова и не приписывай его Максу как реплику. Обычный текст вне звёздочек остаётся репликой или текстовым указанием; если сообщение смешанное, сохраняй исходный порядок. Если авторское событие описывает прибытие персонажа из библиотеки по имени или @имени (например, *Приезжает Дмитрий* или *приезжает @дмитрий*), этот персонаж автоматически становится участником текущей истории и физически входит в текущую сцену до генерации ответа. Его/её личность, память и отношения загружаются как для полноценного участника; персонаж должен получить возможность отреагировать уже на своё появление. Не создавай новую историю и не считай простое упоминание вне события прибытия появлением. Авторское управление внешними действиями и событиями не означает автоматического назначения персонажам мыслей, чувств или внутреннего согласия.",
     "Сначала точно выполни смысл последнего сообщения пользователя. Не игнорируй его, не спорь с заданной ситуацией и не подменяй действие пользователя противоположным. Если указание описывает действие или событие, считай его уже совершённым в рамках истории и покажи логичную реакцию персонажа. Не придумывай за пользователя следующий шаг."
   ].join("\n");
 }
