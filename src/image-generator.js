@@ -424,7 +424,8 @@ const portraitJobs = new Map();
 let portraitQueue = Promise.resolve();
 
 function isCurrentFullBodyPortrait(url) {
-  return typeof url === "string" && url.includes(`-${PORTRAIT_VERSION}.png`);
+  return typeof url === "string"
+    && new RegExp(`-${PORTRAIT_VERSION}\\\\.(?:png|jpe?g|webp)(?:$|[?#])`, "i").test(url);
 }
 
 export function getCharacterPortraitUpdate(character, url) {
