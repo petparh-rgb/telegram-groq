@@ -37,6 +37,7 @@ import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProvide
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
+import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -4961,7 +4962,7 @@ bot.command("help", async (ctx) => {
        "/sofia_draft_import — импорт черновика\n" +
        "/sofia_draft_import_done — завершить импорт\n" +
        "/fullbody — создать полноростовой аватар персонажа\n" +
-       "/character_controls — цели, инициатива и поведение персонажей\n" +
+       "/character_controls — цели, инициатива, поведение и отношения персонажей\n" +
        "/memory_backfill — восстановить архив и резюме старых историй\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
@@ -5621,10 +5622,100 @@ bot.callbackQuery(/^control_(.+)$/, async (ctx) => {
   for (const field of ["goals", "initiative", "behavior_rules", "speech_style"]) {
     keyboard.text(fieldNames[field], "controlfield_" + character.id + "_" + field).row();
   }
+  keyboard.text("Показатели отношений с другими персонажами", "controlrelations_" + character.id).row();
   await ctx.answerCallbackQuery();
   await ctx.reply(
     "Управление персонажем «" + character.name + "». Здесь задаются личные цели, самостоятельность и поведение. Ручные значения имеют приоритет над автоматической симуляцией.",
     { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^controlrelations_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const character = await getCharacter(ctx.match[1]);
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+  const characters = await db("characters", {
+    select: "id,name",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const targets = characters.filter((item) => String(item.id) !== String(character.id));
+  if (!targets.length) {
+    await ctx.answerCallbackQuery({ text: "Нет других персонажей." });
+    return;
+  }
+  wizards.set(ctx.chat.id, {
+    type: "relationship_metric",
+    step: "target",
+    characterId: String(character.id),
+    characterName: character.name,
+  });
+  const keyboard = new InlineKeyboard();
+  for (const target of targets) {
+    keyboard.text(target.name, "controlrelto_" + target.id).row();
+  }
+  await ctx.answerCallbackQuery();
+  await ctx.reply("Выбери, к кому относится настройка. Она будет направленной: " +
+    character.name + " → выбранный персонаж.", { reply_markup: keyboard });
+});
+
+bot.callbackQuery(/^controlrelto_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const wizard = wizards.get(ctx.chat.id);
+  if (wizard?.type !== "relationship_metric" || wizard.step !== "target") return;
+  const target = await getCharacter(ctx.match[1]);
+  if (!target || String(target.id) === wizard.characterId) {
+    await ctx.answerCallbackQuery({ text: "Выбери другого персонажа." });
+    return;
+  }
+  wizard.targetId = String(target.id);
+  wizard.targetName = target.name;
+  wizard.step = "field";
+  const rows = await db("character_relationships", {
+    character_id: "eq." + wizard.characterId,
+    target_character_id: "eq." + wizard.targetId,
+    select: "trust,affection,tension,sexual_attraction,trust_manual,affection_manual,tension_manual,sexual_attraction_manual",
+    limit: "1",
+  });
+  const current = rows[0] || {};
+  const defaults = { trust: 50, affection: 0, tension: 0, sexual_attraction: 0 };
+  const keyboard = new InlineKeyboard();
+  for (const [field, label] of Object.entries(RELATIONSHIP_METRICS)) {
+    const value = current[field] ?? defaults[field];
+    const mode = current[field + "_manual"] ? "ручное" : "авто";
+    keyboard.text(label + ": " + value + "/100 (" + mode + ")", "controlrelfield_" + field).row();
+  }
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    "Настройки направления " + wizard.characterName + " → " + target.name +
+    ". Выбери показатель. Ручное значение блокирует автоматические изменения только этого показателя.",
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^controlrelfield_(trust|affection|tension|sexual_attraction)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const wizard = wizards.get(ctx.chat.id);
+  if (wizard?.type !== "relationship_metric" || wizard.step !== "field") return;
+  const field = ctx.match[1];
+  wizard.field = field;
+  wizard.step = "value";
+  const rows = await db("character_relationships", {
+    character_id: "eq." + wizard.characterId,
+    target_character_id: "eq." + wizard.targetId,
+    select: field + "," + field + "_manual",
+    limit: "1",
+  });
+  const current = rows[0];
+  const value = current?.[field] ?? (field === "trust" ? 50 : 0);
+  const mode = current?.[field + "_manual"] ? "ручное" : "автоматическое";
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    wizard.characterName + " → " + wizard.targetName + ". " + RELATIONSHIP_METRICS[field] +
+    ": " + value + "/100 (" + mode + ").\nОтправь целое число от 0 до 100 или напиши «авто», чтобы вернуть управление модели."
   );
 });
 
@@ -6400,6 +6491,41 @@ bot.on("message:text", async (ctx) => {
     }
     return;
   }
+if (wizard?.type === "relationship_metric" && wizard.step === "value") {
+  const parsed = parseRelationshipMetricInput(text);
+  if (!parsed) {
+    await ctx.reply("Введи целое число от 0 до 100 или «авто».");
+    return;
+  }
+  const patch = buildRelationshipMetricPatch(wizard.field, parsed);
+  const existing = await db("character_relationships", {
+    character_id: "eq." + wizard.characterId,
+    target_character_id: "eq." + wizard.targetId,
+    select: "id",
+    limit: "1",
+  });
+  if (existing.length) {
+    await db("character_relationships", { id: "eq." + existing[0].id }, "PATCH", {
+      ...patch,
+      updated_at: new Date().toISOString(),
+    });
+  } else if (parsed.mode === "manual") {
+    await insert("character_relationships", {
+      character_id: wizard.characterId,
+      target_character_id: wizard.targetId,
+      trust: 50,
+      affection: 0,
+      tension: 0,
+      sexual_attraction: 0,
+      ...patch,
+    });
+  }
+  wizards.delete(chatId);
+  await ctx.reply(parsed.mode === "automatic"
+    ? "Автоматическое изменение показателя «" + RELATIONSHIP_METRICS[wizard.field] + "» восстановлено. Остальные показатели не затронуты."
+    : "Сохранено: " + RELATIONSHIP_METRICS[wizard.field] + " = " + parsed.value + "/100. Ручной режим включён только для этого показателя.");
+  return;
+}
 if (wizard?.type === "attraction") {
   if (wizard.step === 1) {
     const first = wizard.characters.find(
