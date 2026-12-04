@@ -123,6 +123,11 @@ function makeHarness({
       replies.push(sent);
       return sent;
     },
+    replyWithPhoto: async (photo, options) => {
+      const sent = { photo, options, message_id: nextMessageId++ };
+      replies.push(sent);
+      return sent;
+    },
     editMessageReplyMarkup: async (chatId, messageId, options) => {
       editedReplyMarkup.push({ chatId, messageId, options });
     },
@@ -847,4 +852,38 @@ test("phone recall verifier can use Sofia's personally known off-screen events a
   const evidence = extractPhoneWorldContext(context);
   assert.match(evidence, /София встретилась с Артёмом/);
   assert.equal(extractPhoneWorldContext("Нет сохранённых событий."), "");
+});
+
+
+test("Sofia's portrait accompanies phone greetings and replies", async () => {
+  const portraitUrl = "https://example.invalid/sofia-mistress-fullbody-v6.png";
+  const { phone, ctx, replies } = makeHarness({
+    characters: [{
+      id: "sofia-id",
+      name: "София",
+      age: 27,
+      portrait_url: portraitUrl,
+      portrait_18_url: portraitUrl,
+    }],
+  });
+
+  await phone.startCall(ctx, "sofia-id");
+  await phone.handleCallMessage(ctx, "Что нового?");
+
+  const photoReplies = replies.filter((item) => item.photo);
+  assert.equal(photoReplies.length, 2);
+  assert.ok(photoReplies.every((item) => item.photo === portraitUrl));
+  assert.match(photoReplies[0].options.caption, /София:/);
+  assert.ok(photoReplies.every((item) => item.options?.reply_markup?.inline_keyboard));
+});
+
+test("Sofia's phone call falls back to text if no portrait is available", async () => {
+  const { phone, ctx, replies } = makeHarness({
+    characters: [{ id: "sofia-id", name: "София", age: 27 }],
+  });
+
+  await phone.startCall(ctx, "sofia-id");
+
+  assert.equal(replies.some((item) => item.photo), false);
+  assert.ok(replies.some((item) => /София:/.test(item.message || "")));
 });
