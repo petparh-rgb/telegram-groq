@@ -145,10 +145,31 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     }
   }
 
+  const privateMessages = (Array.isArray(result.private_messages) ? result.private_messages : [])
+    .slice(0, 3)
+    .map((message) => ({
+      sender_character_id: String(message.sender_character_id || ""),
+      recipient_character_id: String(message.recipient_character_id || ""),
+      message_text: clampText(message.message_text, 1200),
+      hours_ago: Math.max(0, Math.min(
+        Number(elapsedHours) || 0,
+        Number(message.hours_ago) || 0
+      )),
+    }))
+    .filter((message) => {
+      if (!ids.has(message.sender_character_id)
+        || !ids.has(message.recipient_character_id)
+        || message.sender_character_id === message.recipient_character_id
+        || !message.message_text) return false;
+      return isAdultCharacter(characterById.get(message.sender_character_id))
+        && isAdultCharacter(characterById.get(message.recipient_character_id));
+    });
+
   return {
     world_summary: clampText(result.world_summary, 2500),
     per_character: perCharacter,
     events,
+    private_messages: privateMessages,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
       .map((change) => ({
@@ -318,10 +339,12 @@ export function createWorldLifeSystem({
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
+              "Не создавай более трёх личных сообщений за один интервал; не используй их для навязчивого спама и повторов.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","private_notes":"..."}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
               "private_notes — только личное знание конкретного персонажа; не делай его общим знанием остальных.",
               "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
@@ -370,6 +393,25 @@ export function createWorldLifeSystem({
           { on_conflict: "event_key" },
           "POST",
           eventRows,
+          "resolution=ignore-duplicates,return=representation"
+        );
+      }
+
+      const privateMessageRows = simulation.private_messages.map((message, index) => ({
+        world_id: String(worldId),
+        source_story_id: String(storyId),
+        sender_character_id: message.sender_character_id,
+        recipient_character_id: message.recipient_character_id,
+        message_text: message.message_text,
+        event_key: runKey + ":private-message:" + String(index),
+        sent_at: new Date(now - message.hours_ago * 3_600_000).toISOString(),
+      }));
+      if (privateMessageRows.length) {
+        await db(
+          "bot_character_private_messages",
+          { on_conflict: "event_key" },
+          "POST",
+          privateMessageRows,
           "resolution=ignore-duplicates,return=representation"
         );
       }
@@ -591,7 +633,31 @@ export function createWorldLifeSystem({
           && event.known_by.map(String).includes(String(characterId)))
         .slice(0, 12)
         .reverse();
-      if (!characterState && !knownEvents.length) return "";
+      const privateMessages = await db("bot_character_private_messages", {
+        world_id: `eq.${key}`,
+        or: `(sender_character_id.eq.${String(characterId)},recipient_character_id.eq.${String(characterId)})`,
+        select: "sender_character_id,recipient_character_id,message_text,sent_at",
+        order: "sent_at.desc",
+        limit: "20",
+      });
+      const participantIds = [...new Set(privateMessages.flatMap((message) => [
+        String(message.sender_character_id), String(message.recipient_character_id),
+      ]))];
+      const participantRows = participantIds.length ? await db("characters", {
+        id: "in.(" + participantIds.join(",") + ")",
+        select: "id,name",
+        limit: "20",
+      }) : [];
+      const names = new Map(participantRows.map((row) => [String(row.id), String(row.name || "Персонаж")]));
+      const privateMessageContext = privateMessages.slice().reverse().map((message) => {
+        const senderId = String(message.sender_character_id);
+        const recipientId = String(message.recipient_character_id);
+        const sentAt = new Date(message.sent_at).toLocaleString("ru-RU");
+        return senderId === String(characterId)
+          ? `- [${sentAt}] Ты отправил(а) ${names.get(recipientId) || "персонажу"}: «${message.message_text}»`
+          : `- [${sentAt}] ${names.get(senderId) || "Персонаж"} написал(а) тебе: «${message.message_text}»`;
+      });
+      if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
@@ -600,6 +666,9 @@ export function createWorldLifeSystem({
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}: ${event.description}`
             ).join("\n")
+          : "",
+        privateMessageContext.length
+          ? "ТВОЯ ЛИЧНАЯ ПЕРЕПИСКА (содержимое доступно только участникам; не раскрывай автоматически):\\n" + privateMessageContext.join("\\n")
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
       ].filter(Boolean).join("\n");

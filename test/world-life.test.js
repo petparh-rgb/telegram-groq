@@ -266,8 +266,8 @@ test("character world context reads the shared world ledger, not the current sto
 
   assert.match(context, /Работает в клинике/);
   assert.match(context, /София встретилась с Анной/);
-  assert.deepEqual(calls.map((call) => call.table), ["bot_world_states", "bot_world_events"]);
-  assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid"]);
+  assert.deepEqual(calls.map((call) => call.table), ["bot_world_states", "bot_world_events", "bot_character_private_messages"]);
+  assert.deepEqual(calls.map((call) => call.params.world_id), ["eq.world-uuid", "eq.world-uuid", "eq.world-uuid"]);
   assert.equal(calls.some((call) => "story_id" in call.params), false);
 });
 
@@ -326,4 +326,62 @@ test("world simulation run keys are stable across retries and change after a com
   assert.equal(first, retry);
   assert.notEqual(first, next);
   assert.throws(() => buildWorldSimulationRunKey("", "story-1", "2026-12-04T10:00:00.000Z"));
+});
+
+
+test("private messages are limited to known adult characters and kept separate from public events", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "София и Анна встретились.",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    }],
+    private_messages: [
+      { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Буду через десять минут.", hours_ago: 1 },
+      { sender_character_id: "sofia", recipient_character_id: "minor", message_text: "Привет." },
+      { sender_character_id: "sofia", recipient_character_id: "unknown", message_text: "Привет." },
+      { sender_character_id: "sofia", recipient_character_id: "sofia", message_text: "Самой себе." },
+    ],
+  }, [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "anna", name: "Анна", age: 26 },
+    { id: "minor", name: "Несовершеннолетний", age: 17 },
+  ], 2);
+  assert.equal(result.private_messages.length, 1);
+  assert.equal(result.private_messages[0].message_text, "Буду через десять минут.");
+  assert.equal(result.events.length, 1);
+  assert.equal(JSON.stringify(result.events).includes("Буду через десять минут"), false);
+});
+
+test("private message content is visible only to its sender and recipient", async () => {
+  const db = async (table, params = {}) => {
+    if (table === "bot_world_states") return [{ world_state: {}, last_simulated_at: null }];
+    if (table === "bot_world_events") return [];
+    if (table === "bot_character_private_messages") {
+      return String(params.or || "").includes("sofia")
+        ? [{
+            sender_character_id: "anna",
+            recipient_character_id: "sofia",
+            message_text: "Это личное сообщение.",
+            sent_at: "2026-12-04T10:00:00.000Z",
+          }]
+        : [];
+    }
+    if (table === "characters") return [
+      { id: "anna", name: "Анна" },
+      { id: "sofia", name: "София" },
+    ];
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: async () => null,
+    withChatLock: async (_chatId, task) => task(),
+    loadStoryForChat: async () => null,
+    logger: { error() {}, warn() {}, info() {} },
+  });
+  const recipientContext = await system.getCharacterContext("world-uuid", "sofia");
+  assert.match(recipientContext, /Это личное сообщение/);
+  const outsiderContext = await system.getCharacterContext("world-uuid", "vlad");
+  assert.doesNotMatch(outsiderContext, /Это личное сообщение/);
 });
