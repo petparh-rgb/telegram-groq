@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatStoryTranscript,
+  parsePlayerTurn,
+  formatPlayerTurnForContext,
+  buildSceneInstructionContext,
   buildAntiRepetitionContext,
   findRepetitions,
   isSilenceMetaComment,
@@ -9,6 +12,41 @@ import {
 } from "../src/story-context.js";
 import { buildConversationContinuityRules } from "../src/conversation-continuity.js";
 import { buildCharacterInitiativeRules } from "../src/character-defaults.js";
+
+test("parses bold player spans as completed actions and plain text as dialogue", () => {
+  assert.deepEqual(parsePlayerTurn("Привет. **Макс открывает дверь и входит.** Что случилось?"), [
+    { type: "speech", text: "Привет." },
+    { type: "action", text: "Макс открывает дверь и входит." },
+    { type: "speech", text: "Что случилось?" },
+  ]);
+});
+
+test("treats a message consisting only of a bold span as an action, not a quote", () => {
+  assert.deepEqual(parsePlayerTurn("**Макс кладёт ключи на стол.**"), [
+    { type: "action", text: "Макс кладёт ключи на стол." },
+  ]);
+  assert.match(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.doesNotMatch(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /РЕПЛИКА/);
+});
+
+test("scene instructions explicitly treat bold text as a completed plot action", () => {
+  const context = buildSceneInstructionContext({
+    scene: "Квартира.",
+    latestUserMessage: "**Макс резко встаёт и выходит из комнаты.**",
+  });
+  assert.match(context, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(context, /считай такое действие уже совершённым фактом сюжета/i);
+  assert.match(context, /Макс резко встаёт и выходит из комнаты/);
+});
+
+test("story transcripts preserve player action versus dialogue semantics", () => {
+  const transcript = formatStoryTranscript([
+    { role: "user", content: "Привет. **Макс обнимает Софию.**" },
+  ], [], "Макс");
+  assert.match(transcript, /РЕПЛИКА\/ТЕКСТА МАКСА/);
+  assert.match(transcript, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(transcript, /Макс обнимает Софию/);
+});
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
   const transcript = formatStoryTranscript(
