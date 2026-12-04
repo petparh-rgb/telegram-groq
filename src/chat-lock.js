@@ -31,6 +31,7 @@ export function createChatLock({
     let acquired = false;
     let heartbeatRunning = false;
     let lockLost = false;
+    let lastSuccessfulHeartbeatAt = 0;
     let heartbeatTimer;
 
     while (!acquired && Date.now() < deadline) {
@@ -47,6 +48,7 @@ export function createChatLock({
     if (!acquired) {
       throw new Error("Timed out waiting for the distributed chat lock");
     }
+    lastSuccessfulHeartbeatAt = Date.now();
 
     heartbeatTimer = setInterval(async () => {
       if (heartbeatRunning || lockLost) return;
@@ -57,9 +59,18 @@ export function createChatLock({
           p_lock_token: token,
           p_lease_seconds: leaseSeconds,
         });
-        if (renewed !== true) lockLost = true;
+        if (renewed !== true) {
+          lockLost = true;
+        } else {
+          lastSuccessfulHeartbeatAt = Date.now();
+        }
       } catch {
-        lockLost = true;
+        // A single transport failure does not prove that the lease was lost.
+        // Retry on the next heartbeat, but fail closed if we can no longer
+        // confirm ownership before the lease is expected to expire.
+        if (Date.now() - lastSuccessfulHeartbeatAt >= leaseSeconds * 1000 - heartbeatMs) {
+          lockLost = true;
+        }
       } finally {
         heartbeatRunning = false;
       }
