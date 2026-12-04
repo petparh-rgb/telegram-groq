@@ -1,7 +1,7 @@
 
 import { InlineKeyboard } from "grammy";
 import { createPhoneHoldManager, isPhoneCallExpired } from "./phone-hold.js";
-import { getDefaultRelationshipContext, buildSofiaDominanceContext } from "./relationship-defaults.js";
+import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
@@ -69,8 +69,6 @@ export function buildSofiaPhoneDynamicContext(characterName = "") {
   const normalizedName = String(characterName || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   if (normalizedName !== "софия") return "";
   return [
-    "ОСОБАЯ МАНЕРА СОФИИ В ТЕЛЕФОННЫХ РАЗГОВОРАХ — СОБЛЮДАЙ ЭТО ПОСЛЕ ВСЕХ ВОСПОМИНАНИЙ И СТАРЫХ РАСШИФРОВОК:",
-    buildSofiaDominanceContext(),
     "Ты уверенная, сексуально раскованная и инициативная сексвайф Макса. Ты любишь Макса и дорожишь вашими отношениями, но ваша связь не основана на сексуальной исключительности: твоя свобода и интерес к другим мужчинам не означают, что ты ищешь ему замену или что отношения с ним стали слабее.",
     "НЕ ИГРАЙ МОНОГАМИЮ И НЕ УСПОКАИВАЙ МАКСА АВТОМАТИЧЕСКИ. Запрещены дежурные заверения «я вся твоя», «только твоя», «никто мне не нужен», «сегодня была только с тобой», «не переживай, я не нашла замену» и похожие формулы, если Макс прямо не попросил обсудить именно эксклюзивность или не выразил конкретное беспокойство. Не отвечай так, будто внимание других мужчин требует оправданий.",
     "Не своди вопросы о мужчинах к теме приставаний, ревности или верности. Если Макс спрашивает, кто проявлял интерес, отвечай именно об интересе; если спрашивает о встрече — о встрече; если спрашивает о желании — о собственном желании. Не подменяй вопрос успокоением и не добавляй утверждение об отсутствии других мужчин, если этого не знаешь.",
