@@ -15,17 +15,17 @@ This document separates capabilities already present in the repository from the 
 
 ### 1. One continuous world across stories and both owner accounts
 
-**In progress — foundation in PR #219.**
+**Foundation completed in PR #219; archived-fact reconciliation is in PR #221.**
 
 - Introduces a stable UUID `world_id` shared by both authorized Telegram accounts; Telegram `chat_id` remains an access/transport key, not the universe identity.
 - Adds `bot_worlds`, `bot_world_accounts`, `bot_world_states`, and `bot_world_events`.
 - Backfills existing story-local world states by latest per-character timestamp and copies legacy events without deleting the original story-local records.
 - Loads the shared world state and recent knowledge-scoped events in later stories.
-- Keeps each story transcript and summary story-local. Character long-term memories remain the bridge for narrative facts.
+- Keeps each story transcript and summary story-local.
+- Promotes archived confirmed facts into the global ledger as `story_fact` events when a story is finished, preserving `participant_ids` and exact `known_by` boundaries (PR #221).
 - Private call transcripts remain private; only the occurrence of a call is added to the shared ledger.
 
 Remaining after the foundation:
-- Reconcile confirmed story facts into the world ledger with explicit fact/event classification.
 - Add deterministic conflict resolution for competing canon and explicit user-authored overrides.
 - Preserve the distinction between completed events, plans, desires, proposals, and fantasies.
 
@@ -81,7 +81,7 @@ Acceptance criteria:
 ## Implementation order
 
 1. Ship and validate the Sofia default-persona / initiative change in PR #146.
-2. Complete and validate the shared `world_id` mapping and global event ledger in PR #219.
+2. Complete archived-fact reconciliation into the global ledger in PR #221.
 3. Add private character messages with strict knowledge boundaries.
 4. Improve scheduler cooldowns, idempotency, and event motivation.
 5. Add the Telegram character-control panel.
