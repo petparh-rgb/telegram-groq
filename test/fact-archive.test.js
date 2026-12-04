@@ -59,6 +59,32 @@ test("does not grant knowledge to a nonparticipant based only on the model's kno
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
+test("model cannot add a silent story-roster character as a participant or witness", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "София рассказала Анне о встрече в кафе.",
+      source_message_ids: ["m2"],
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    },
+  ], messages, ["sofia", "anna"]);
+  assert.equal(facts.length, 1);
+  assert.deepEqual(facts[0].participant_ids, ["sofia"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
+test("facts sourced only from a user message are not assigned to an AI character without acknowledgment", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "Макс сообщил, что встреча состоится в субботу.",
+      source_message_ids: ["m1"],
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+    },
+  ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts, []);
+});
+
 test("does not grant knowledge to characters outside the story roster", () => {
   const facts = normalizeArchivedFacts([
     { fact: "София пообещала приехать в субботу.", source_message_ids: ["m2"], known_by: ["sofia", "intruder"] },
