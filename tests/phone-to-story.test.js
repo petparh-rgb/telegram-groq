@@ -12,7 +12,10 @@ import {
 test("phone story extraction preserves the supplied recent three pairs and speaker roles", () => {
   const messages = buildPhoneStoryExtractionMessages({
     characterName: "София",
+    characterId: "sofia-id",
     continuitySummary: "Ранее обсудили кафе.",
+    characterMentionContext: "Артём [ID: artem-id] упомянут в звонке.",
+    additionalCharacters: [{ id: "artem-id", name: "Артём" }],
     transcript: [
       { speaker_type: "user", content: "Соф, пойдём в кафе." },
       { speaker_type: "character", content: "Давай." },
@@ -22,6 +25,8 @@ test("phone story extraction preserves the supplied recent three pairs and speak
   });
   assert.equal(messages.length, 2);
   assert.match(messages[0].content, /ясное согласие/);
+  assert.match(messages[1].content, /СОБЕСЕДНИК: София \[ID: sofia-id\]/);
+  assert.match(messages[1].content, /Артём \[ID: artem-id\]/);
   assert.match(messages[1].content, /СВОДКА РАННИХ РЕПЛИК/);
   const dialogue = JSON.parse(messages[1].content.split("ПОСЛЕДНИЕ ТРИ ПАРЫ РЕПЛИК ПО ПОРЯДКУ (не более шести сообщений):\n")[1]);
   assert.deepEqual(dialogue.map((item) => item.speaker), ["Макс", "София", "Макс", "София"]);
@@ -136,10 +141,10 @@ test("opening prompt tells invited characters only the shared invitation details
       timing: "",
       opening_moment: "Они уже встретились за столиком.",
     },
-    additionalCharacters: [{ name: "Артём" }],
+    additionalCharacters: [{ id: "artem-id", name: "Артём" }],
   });
   assert.match(prompt, /София/);
-  assert.match(prompt, /Артём/);
+  assert.match(prompt, /Артём \[ID: artem-id\]/);
   assert.match(prompt, /не слышали звонок/);
   assert.match(prompt, /Не пиши за него/);
 });
@@ -164,10 +169,10 @@ test("continuation prompt extends an existing scene and introduces selected char
       purpose: "выпить пива",
       timing: "",
     },
-    additionalCharacters: [{ name: "Артём" }],
+    additionalCharacters: [{ id: "artem-id", name: "Артём" }],
   });
   assert.match(prompt, /уже идущую историю/i);
   assert.match(prompt, /не начинай уже идущую сцену заново/);
-  assert.match(prompt, /Артём/);
+  assert.match(prompt, /Артём \[ID: artem-id\]/);
   assert.match(prompt, /не слышали звонок/);
 });
