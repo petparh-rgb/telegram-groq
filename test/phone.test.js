@@ -752,14 +752,15 @@ test("Sofia's free-mode phone voice uses open-relationship and vulgar style with
   assert.equal(buildSofiaPhoneDynamicContext("Алина", "free_cuckold"), "");
 });
 
-test("Sofia's Mistress-mode phone voice excludes the free-cuckold arrangement", () => {
+test("Sofia's Mistress-mode phone voice preserves the open-relationship agreement", () => {
   const context = buildSofiaPhoneDynamicContext("София", "mistress_slave");
   assert.match(context, /ГОСПОЖА \/ РАБ/);
   assert.match(context, /спокойную уверенную власть/);
-  assert.match(context, /постоянная договорённость о свободных отношениях\/куколд-фантазии/);
-  assert.doesNotMatch(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.doesNotMatch(context, /сексуально раскованная и инициативная сексвайф/);
+  assert.match(context, /свободных отношений/);
+  assert.match(context, /Макс занимает роль куколда/);
+  assert.match(context, /Артём, Влад, Дмитрий и Илья/);
   assert.match(context, /Не пиши за Макса/);
+  assert.doesNotMatch(context, /большим количеством естественного русского мата/);
 });
 
 test("Sofia phone calls refresh the active role mode on every reply", async () => {
@@ -774,7 +775,8 @@ test("Sofia phone calls refresh the active role mode on every reply", async () =
   await phone.startCall(ctx, "sofia");
   const mistressPrompt = requests[0].messages.find((message) => message.role === "system").content;
   assert.match(mistressPrompt, /ГОСПОЖА \/ РАБ/);
-  assert.doesNotMatch(mistressPrompt, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(mistressPrompt, /Артём, Влад, Дмитрий и Илья/);
+  assert.match(mistressPrompt, /Макс занимает роль куколда/);
 
   currentMode = "free_cuckold";
   await phone.handleCallMessage(ctx, "Расскажи о своих отношениях.");
