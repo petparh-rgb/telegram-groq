@@ -290,7 +290,6 @@ test("reconcileStoryFacts upserts archived facts into the shared world ledger id
     if (table === "bot_world_events" && method === "POST") {
       const inserted = [];
       for (const row of body) {
-        if (events.has(row.event_key)) continue;
         events.set(row.event_key, row);
         inserted.push(row);
       }
@@ -311,10 +310,10 @@ test("reconcileStoryFacts upserts archived facts into the shared world ledger id
   const second = await system.reconcileStoryFacts(story);
 
   assert.deepEqual(first, { total: 1, copied: 1 });
-  assert.deepEqual(second, { total: 1, copied: 0 });
+  assert.deepEqual(second, { total: 1, copied: 1 });
   assert.equal(events.size, 1);
   const event = [...events.values()][0];
   assert.equal(event.event_type, "story_fact");
   assert.deepEqual(event.known_by, ["anna", "sofia"]);
-  assert.ok(calls.some((call) => call.prefer === "resolution=ignore-duplicates,return=representation"));
+  assert.ok(calls.some((call) => call.prefer === "resolution=merge-duplicates,return=representation"));
 });
