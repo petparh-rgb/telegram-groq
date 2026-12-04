@@ -84,10 +84,12 @@ export function normalizeWorldSimulation(result, characters, elapsedHours) {
           .map(String)
           .filter((id) => ids.has(id))
       )];
+      // Do not let the model grant private knowledge to arbitrary roster members.
+      // Knowledge is limited to explicit participants until a verified disclosure event exists.
       const knownBy = [...new Set(
         (Array.isArray(event.known_by) ? event.known_by : participantIds)
           .map(String)
-          .filter((id) => ids.has(id))
+          .filter((id) => ids.has(id) && participantIds.includes(id))
       )];
       const description = clampText(event.description, 700);
       if (!description || !participantIds.length) return null;
