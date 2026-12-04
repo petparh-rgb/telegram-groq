@@ -2010,7 +2010,7 @@ const relationshipSettings = await getChatRelationshipSettings(chatId);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
-      ? `\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
+      ? `\\nДоверие: ${maxRelation.trust}/100. Симпатия: ${maxRelation.affection}/100. Напряжение: ${maxRelation.tension}/100. Сексуальное влечение: ${maxRelation.sexual_attraction}/100.\\nИстория отношений: ${maxRelation.history || "пока отсутствует"}.`
       : "\\nПоказатели отношений пока не заполнены; не придумывай числовые значения.")
   : maxRelation
     ? `Доверие: ${maxRelation.trust}/100.
@@ -4478,7 +4478,7 @@ bot.command("sofia_draft_import_done", async (ctx) => {
     return;
   }
   try {
-    importSofiaDraft(ctx.chat.id, wizard.chunks.join(""));
+    importSofiaDraft(ctx.chat.id, wizard.chunks.join("\n"));
     wizards.delete(ctx.chat.id);
     await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
     await showSofiaDraftMenu(ctx);
