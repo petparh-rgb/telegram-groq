@@ -1,3 +1,35 @@
+/**
+ * The player uses literal **bold** spans as stage directions/actions.
+ * Plain text remains spoken dialogue or ordinary user instruction.
+ */
+export function parsePlayerTurn(content = "") {
+  const text = String(content || "");
+  const segments = [];
+  const pattern = /\\*\\*([\\s\\S]+?)\\*\\*/g;
+  let cursor = 0;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const before = text.slice(cursor, match.index).trim();
+    if (before) segments.push({ type: "speech", text: before });
+    const action = String(match[1] || "").trim();
+    if (action) segments.push({ type: "action", text: action });
+    cursor = pattern.lastIndex;
+  }
+  const tail = text.slice(cursor).trim();
+  if (tail) segments.push({ type: "speech", text: tail });
+  if (!segments.length && text.trim()) segments.push({ type: "speech", text: text.trim() });
+  return segments;
+}
+
+export function formatPlayerTurnForContext(content = "") {
+  const segments = parsePlayerTurn(content);
+  if (!segments.length) return "";
+  return segments.map((segment) => segment.type === "action"
+    ? `[ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО]: ${segment.text}`
+    : `[РЕПЛИКА/ТЕКСТ МАКСА]: ${segment.text}`
+  ).join("\\n");
+}
+
 export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ") {
   const roster = new Map(
     characters.map((character) => [String(character.id), character])
@@ -5,7 +37,7 @@ export function formatStoryTranscript(messages, characters = [], playerName = "�
 
   return messages.map((message) => {
     if (message.role === "user") {
-      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]: ${message.content}`;
+      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]:\\n${formatPlayerTurnForContext(message.content)}`;
     }
 
     const character = roster.get(String(message.character_id));
@@ -328,7 +360,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
  */
 export function buildSceneInstructionContext({ scene = "", latestUserMessage = "" } = {}) {
   const premise = String(scene || "").trim();
-  const instruction = String(latestUserMessage || "").trim();
+  const instruction = formatPlayerTurnForContext(latestUserMessage);
   return [
     "ОБЯЗАТЕЛЬНАЯ СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:",
     premise || "Пользователь не задавал отдельную вводную сцену.",
@@ -336,6 +368,6 @@ export function buildSceneInstructionContext({ scene = "", latestUserMessage = "
     "Сценарную вводную можно менять только в той части, которую пользователь явно изменил более поздним сообщением или подтверждённым событием. Остальные условия продолжают действовать.",
     "ПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:",
     instruction || "Отдельное указание на текущий ход не передано.",
-    "Сначала точно выполни смысл последнего сообщения пользователя. Не игнорируй его, не спорь с заданной ситуацией и не подменяй действие пользователя противоположным. Если указание описывает действие или событие, считай его уже совершённым в рамках истории и покажи логичную реакцию персонажа. Не придумывай за пользователя следующий шаг."
+    "РАЗМЕТКА ХОДА МАКСА: любой фрагмент, который пользователь заключил в **две пары звёздочек**, — это не цитата и не произнесённые слова, а авторское описание действия/жеста/события Макса. Считай такое действие уже совершённым фактом сюжета. Персонажи могут его увидеть, услышать последствия, отреагировать, изменить планы, отношения и дальнейшее поведение в соответствии с тем, что реально могли наблюдать. Не заставляй Макса повторять действие и не превращай его в прямую речь. Обычный текст вне **...** — реплика или текстовое указание Макса; различай их по смыслу. Если сообщение смешанное, сохраняй исходный порядок реплики и действия.",\n    "Сначала точно выполни смысл последнего сообщения пользователя. Не игнорируй его, не спорь с заданной ситуацией и не подменяй действие пользователя противоположным. Если указание описывает действие или событие, считай его уже совершённым в рамках истории и покажи логичную реакцию персонажа. Не придумывай за пользователя следующий шаг."
   ].join("\n");
 }
