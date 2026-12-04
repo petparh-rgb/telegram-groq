@@ -3269,7 +3269,7 @@ async function generateGroupSceneContributions(story, characters, userText, stor
   const contextBudgets = story.adult_mode
     ? { profile: 180, summary: 350, scene: 500, transcript: 900, roster: Math.min(14000, Math.max(3600, characters.length * 1800)) }
     : { profile: 240, summary: 450, scene: 700, transcript: 1200, roster: Math.min(10000, Math.max(3600, characters.length * 1400)) };
-  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster);
+  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster, { includePrivateContext: false });
   // Keep the machine-readable ID contract separate from clipped narrative context.
   // Models must copy these exact IDs; names and profile text are never identifiers.
   const allowedCharacterRosterText = formatGroupSceneAllowedCharacterRoster(characters);
