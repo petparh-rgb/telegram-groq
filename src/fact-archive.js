@@ -60,31 +60,20 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
     )];
     if (!sourceMessageIds.length) continue;
 
-    const participantIds = new Set(
-      (Array.isArray(raw.participant_ids) ? raw.participant_ids : [])
-        .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
-    );
+    // The extractor's participant_ids and known_by are claims, not evidence.
+    // Derive both sets only from characters who actually authored a cited
+    // source message. This intentionally prefers a missing archive entry over
+    // leaking a private fact to a silent/nonparticipating cast member.
     const authorIds = new Set();
     for (const id of sourceMessageIds) {
       const message = messageById.get(id);
       if (message?.role === "assistant" && message.character_id) {
         const authorId = String(message.character_id);
-        if (allowedCharacterIds.has(authorId)) {
-          authorIds.add(authorId);
-          participantIds.add(authorId);
-        }
+        if (allowedCharacterIds.has(authorId)) authorIds.add(authorId);
       }
     }
-    // Knowledge must be grounded in participation or direct authorship.
-    // The model cannot grant unrelated cast members access to a private fact
-    // merely by listing their IDs in known_by.
-    const knownBy = new Set(
-      (Array.isArray(raw.known_by) ? raw.known_by : [])
-        .map(String)
-        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
-    );
-    for (const id of authorIds) knownBy.add(id);
+    const participantIds = new Set(authorIds);
+    const knownBy = new Set(authorIds);
     if (!knownBy.size) continue;
     const factKey = normalizeFactKey(fact);
     if (!factKey || seen.has(factKey)) continue;
