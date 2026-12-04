@@ -5184,8 +5184,11 @@ async function openFreeChat(ctx) {
       order: "created_at.desc",
       limit: "1",
     });
-    let story = existing[0]
-      ? await loadStoryForChat(getFreeChatStoryOwnerChatId(existing[0], ctx.chat.id), existing[0].id)
+    const existingOwnerChatId = existing[0]
+      ? getFreeChatStoryOwnerChatId(existing[0])
+      : null;
+    let story = existing[0] && existingOwnerChatId
+      ? await loadStoryForChat(existingOwnerChatId, existing[0].id)
       : null;
     if (story && (
       story.characters?.length !== 1
