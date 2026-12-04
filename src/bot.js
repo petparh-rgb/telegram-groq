@@ -4987,15 +4987,32 @@ bot.callbackQuery("finish_story", async (ctx) => {
 
     if (storyToArchive) {
       await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
+      let factArchiveReady = true;
       try {
         let processed;
         do {
           processed = await archiveStoryFacts(storyToArchive, { flushAll: true });
         } while (processed > 0);
       } catch (error) {
+        factArchiveReady = false;
         memorySaveIncomplete = true;
         logSafeError("Final story fact archive flush failed", error);
       }
+
+      if (factArchiveReady) {
+        try {
+          const synced = await worldLife.reconcileStoryFacts(storyToArchive);
+          console.log("Archived story facts reconciled into shared world ledger", {
+            storyId: String(storyToArchive.id),
+            totalFacts: synced.total,
+            copiedFacts: synced.copied,
+          });
+        } catch (error) {
+          memorySaveIncomplete = true;
+          logSafeError("Could not reconcile archived facts into shared world ledger", error);
+        }
+      }
+
       for (const character of storyToArchive.characters || []) {
         try {
           await createLongTermMemory(storyToArchive, character);
