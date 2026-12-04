@@ -24,11 +24,14 @@ test("unknown IDs are ignored and duplicate IDs are removed", () => {
   );
 });
 
-test("malformed plans fall back to addressed character and a small cast subset", () => {
-  assert.deepEqual(
-    selectStoryResponders("random plan", cast, "Анна, что думаешь?").map((c) => c.id),
-    ["anna-2", "sofia-1", "max-3"],
-  );
+test("malformed plans prioritize the addressed character and rotate the fallback cast", () => {
+  const first = selectStoryResponders("random plan", cast, "Анна, что думаешь?", 3, 0).map((c) => c.id);
+  const second = selectStoryResponders("random plan", cast, "Анна, что думаешь?", 3, 1).map((c) => c.id);
+  assert.equal(first[0], "anna-2");
+  assert.equal(second[0], "anna-2");
+  assert.equal(first.length, 3);
+  assert.equal(second.length, 3);
+  assert.notDeepEqual(first, second);
 });
 
 test("ВСЕ is capped to three speakers", () => {
