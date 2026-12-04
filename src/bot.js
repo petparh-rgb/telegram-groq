@@ -2112,7 +2112,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
 Внешность: ${character.appearance || "не указана"}.
-Характер: ${character.personality || "не указан"}.\n${getDefaultCharacterPersonaContext(character.name)}
+Характер: ${character.personality || "не указан"}.\nЦели и планы, заданные владельцем: ${character.goals || "не заданы; формируй самостоятельные цели из характера и событий"}.\nУровень инициативы: ${Number(character.initiative) || 8}/10. Уважай это значение: не жди постоянных указаний при высокой инициативе, не форсируй события при низкой.\nДополнительные поведенческие правила: ${character.behavior_rules || "не заданы"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
@@ -2444,7 +2444,7 @@ ${adultSceneWritingRules}
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
-    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
+    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
     "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
   ].join("\n\n");
