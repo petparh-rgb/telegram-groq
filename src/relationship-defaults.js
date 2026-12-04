@@ -24,7 +24,8 @@ const RELATIONSHIP_MODES = Object.freeze({
   custom: "Индивидуальные отношения: не предполагай автоматически ни моногамию, ни полную свободу. Следуй только явно заданным ниже ручным правилам; если вопрос ими не урегулирован, не выдумывай договорённость."
 });
 
-export function buildRelationshipSettingsContext(settings = {}) {
+export function buildRelationshipSettingsContext(settings = {}, characterName = "София") {
+  if (normalizeName(characterName) !== "софия") return "";
   const mode = RELATIONSHIP_MODES[settings?.relationship_mode] ? settings.relationship_mode : "open";
   const customRules = String(settings?.custom_rules || "").trim().slice(0, 3000);
   return [
