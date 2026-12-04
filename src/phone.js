@@ -417,7 +417,7 @@ export function createPhoneSystem({
       }
     }
     const portrait = isSofia
-      ? getSofiaPortraitForMode(call.character, sofiaMode)
+      ? (call.character?.portrait_call_url || getSofiaPortraitForMode(call.character, sofiaMode))
       : (call.character?.portrait_18_url || call.character?.portrait_url || "");
     let sent;
 
