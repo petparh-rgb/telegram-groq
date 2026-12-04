@@ -7,6 +7,9 @@ import {
   importSofiaDraft,
   exportSofiaDraft,
   getSofiaDraftFields,
+  getSofiaActiveDraft,
+  setSofiaActiveDraft,
+  getSofiaActiveDraftContext,
 } from "../src/sofia-draft.js";
 
 test("Sofia draft starts empty and exposes editable sections", () => {
@@ -62,4 +65,32 @@ test("returned draft is a copy, not a mutable reference to stored state", () => 
   const copy = getSofiaDraft("copy-a");
   copy.personality = "изменено снаружи";
   assert.equal(getSofiaDraft("copy-a").personality, "строгая");
+});
+
+
+test("applying a draft creates a separate active snapshot until explicitly reapplied", () => {
+  setSofiaDraftField("active-a", "personality", "Инициативная и прямолинейная.");
+  setSofiaActiveDraft("active-a", getSofiaDraft("active-a"));
+  setSofiaDraftField("active-a", "personality", "Новый черновик.");
+  assert.equal(getSofiaActiveDraft("active-a").personality, "Инициативная и прямолинейная.");
+  assert.match(getSofiaActiveDraftContext("active-a", "София"), /Инициативная и прямолинейная/);
+  assert.doesNotMatch(getSofiaActiveDraftContext("active-a", "София"), /Новый черновик/);
+});
+
+test("active Sofia instructions are character-specific and can be disabled", () => {
+  setSofiaActiveDraft("active-b", { speech_style: "Говорит коротко и резко." });
+  assert.match(getSofiaActiveDraftContext("active-b", "СОФИЯ"), /Говорит коротко и резко/);
+  assert.equal(getSofiaActiveDraftContext("active-b", "Алина"), "");
+  setSofiaActiveDraft("active-b", null);
+  assert.equal(getSofiaActiveDraft("active-b"), null);
+  assert.equal(getSofiaActiveDraftContext("active-b", "София"), "");
+});
+
+test("active Sofia draft rejects oversized combined instructions instead of silently truncating", () => {
+  assert.throws(() => setSofiaActiveDraft("active-limit", {
+    personality: "x".repeat(3500),
+    speech_style: "y".repeat(3500),
+    relationship_rules: "z".repeat(3500),
+    additional: "w".repeat(2000),
+  }), /12000/);
 });
