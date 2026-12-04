@@ -7353,15 +7353,19 @@ if (await phone.handleCallMessage(ctx, text)) return;
       story.characters.push(character);
       added.push(character);
     }
-    if (added.length) {
+    if (arrival.characters.length) {
+      // The character may already belong to the story but be outside the current
+      // scene. An authored arrival makes them physically enter this scene either way.
       story._arrivedCharacterIds = [
-        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...added.map((item) => String(item.id))]),
+        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
       ];
-      return { status: "arrived", names: added.map((item) => item.name) };
+      return {
+        status: "arrived",
+        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
+        alreadyMembers: added.length === 0,
+      };
     }
-    return arrival.characters.length
-      ? { status: "already", names: arrivingCharacters.map((item) => item.name) }
-      : null;
+    return null;
   }
 
   const resolution = resolveCharacterMentions(userText, library);
