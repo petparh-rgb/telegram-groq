@@ -10,6 +10,10 @@ export function createHealthServer(getStatus = () => ({ ready: false })) {
     }
 
     const status = getStatus() || {};
+    // /healthz is a liveness probe for Railway rollouts. The process can be
+    // healthy before it owns the singleton Telegram polling lease.
+    // /readyz is diagnostic readiness only: a standby replica may acquire the
+    // lease only after Railway stops the previous poller.
     const ready = Boolean(status.ready);
     const isReadinessProbe = path === "/readyz";
     const healthy = !isReadinessProbe || ready;
