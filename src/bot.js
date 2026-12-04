@@ -3524,7 +3524,17 @@ async function processStoryMessage(ctx, story, text) {
     characterCount: story.characters.length,
   });
 
-  const persistedUserMessage = await saveMessage(story.id, null, "user", text);
+  const telegramMessageId = ctx.message?.message_id;
+  const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
+    telegramMessageId,
+  });
+  if (persistedUserMessage?.processed_at) {
+    console.log("Duplicate Telegram story update ignored after completed turn", {
+      storyId: String(story.id),
+      telegramMessageId,
+    });
+    return;
+  }
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -3547,12 +3557,32 @@ async function processStoryMessage(ctx, story, text) {
       logSafeError("Story responder planning failed; using deterministic fallback", error);
     }
   }
-  const respondingCharacters = freeChat
+  let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
-    : selectStoryResponders(groupPlan, story.characters, text, 3, ctx.message?.message_id);
+    : selectStoryResponders(groupPlan, story.characters, text, 3, telegramMessageId);
+
+  const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
+    ? persistedUserMessage.turn_responder_ids.map(String)
+    : [];
+  if (savedResponderIds.length) {
+    const savedResponderSet = new Set(savedResponderIds);
+    const restoredResponders = story.characters.filter((character) => savedResponderSet.has(String(character.id)));
+    if (restoredResponders.length) respondingCharacters = restoredResponders;
+  } else if (persistedUserMessage?.id) {
+    await messagePersistence.setTurnResponders(
+      persistedUserMessage.id,
+      respondingCharacters.map((character) => character.id)
+    );
+  }
+
+  const existingTurnReplies = await messagePersistence.getTurnReplies(story.id, telegramMessageId);
+  const existingRepliesByCharacter = new Map(
+    existingTurnReplies.map((reply) => [String(reply.character_id), reply])
+  );
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
+    resumedReplyCount: existingTurnReplies.length,
   });
   // Every active participant receives a turn using the mode selected for this story.
    const cleanReply = (value) =>
