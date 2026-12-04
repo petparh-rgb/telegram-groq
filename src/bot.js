@@ -4457,7 +4457,11 @@ bot.command("sofia_draft", async (ctx) => showSofiaDraftMenu(ctx));
 bot.command("sofia_draft_export", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
   const payload = exportSofiaDraft(ctx.chat.id);
-  await ctx.reply("Скопируй этот JSON для резервного хранения и последующего импорта:\\n\\n\x60\x60\x60json\\n" + payload + "\\n\x60\x60\x60");
+  const chunks = payload.match(/[\\s\\S]{1,3500}/g) || [payload];
+  await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
+  for (let index = 0; index < chunks.length; index += 1) {
+    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + "\\n\\n```json\\n" + chunks[index] + "\\n```");
+  }
 });
 
 bot.command("sofia_draft_import", async (ctx) => {
@@ -4559,6 +4563,8 @@ async function showMainMenu(ctx) {
     .row()
     .text("❤️ Настройки отношений").text("/hangup")
     .row()
+    .text("🧪 Черновик Софии")
+    .row()
     .text("/cancel").text("/help")
     .resized()
     .persistent();
@@ -4607,6 +4613,8 @@ bot.command("relationships", async (ctx) => {
 bot.hears("❤️ Настройки отношений", async (ctx) => {
   await showRelationshipSettings(ctx);
 });
+
+bot.hears("🧪 Черновик Софии", async (ctx) => showSofiaDraftMenu(ctx));
 
 bot.callbackQuery("relationship_settings", async (ctx) => {
   await ctx.answerCallbackQuery();
@@ -5736,8 +5744,8 @@ bot.on("message:text", async (ctx) => {
 
   const wizard = wizards.get(chatId);
   if (wizard?.type === "sofia_draft_field") {
-    if (text.length > 12000) {
-      await ctx.reply("Слишком длинный текст. Ограничение — 12000 символов.");
+    if (text.length > 3000) {
+      await ctx.reply("Слишком длинный текст. Ограничение — 3000 символов.");
       return;
     }
     try {
