@@ -4960,6 +4960,9 @@ bot.command("help", async (ctx) => {
        "/sofia_draft_export — экспорт черновика\n" +
        "/sofia_draft_import — импорт черновика\n" +
        "/sofia_draft_import_done — завершить импорт\n" +
+       "/fullbody — создать полноростовой аватар персонажа\n" +
+       "/character_controls — цели, инициатива и поведение персонажей\n" +
+       "/memory_backfill — восстановить архив и резюме старых историй\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
