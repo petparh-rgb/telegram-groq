@@ -4,6 +4,7 @@ import {
   buildPhoneStoryContinuationPrompt,
   buildPhoneStoryExtractionMessages,
   buildPhoneStoryOpeningPrompt,
+  buildPhoneStoryTransferContext,
   formatPhoneTranscriptForStory,
   parsePhoneStoryExtraction,
 } from "../src/phone-to-story.js";
@@ -27,8 +28,8 @@ test("phone story extraction preserves the complete ordered call chain and speak
   assert.equal(dialogue.length, 4);
 });
 
-test("phone story extraction receives only the last three message pairs", () => {
-  const transcript = Array.from({ length: 12 }, (_, index) => ({
+test("phone story extraction preserves every supplied turn in order", () => {
+  const transcript = Array.from({ length: 24 }, (_, index) => ({
     speaker_type: index % 2 === 0 ? "user" : "character",
     content: "message-" + (index + 1),
   }));
@@ -37,10 +38,70 @@ test("phone story extraction receives only the last three message pairs", () => 
     transcript,
   });
   const serialized = messages[1].content;
-  assert.doesNotMatch(serialized, /"text":"message-[1-6]"/);
-  assert.match(serialized, /message-7/);
-  assert.match(serialized, /message-12/);
-  assert.equal((serialized.match(/"text":/g) || []).length, 6);
+  assert.match(serialized, /message-1/);
+  assert.match(serialized, /message-24/);
+  assert.equal((serialized.match(/"text":/g) || []).length, 24);
+});
+
+test("phone story transfer combines the complete saved summary with all unsummarized turns", () => {
+  const transcript = Array.from({ length: 18 }, (_, index) => ({
+    speaker_type: index % 2 === 0 ? "user" : "character",
+    content: "message-" + (index + 1),
+  }));
+  const result = buildPhoneStoryTransferContext({
+    transcript,
+    continuitySummary: "Ранее Макс и София обсуждали встречу в кафе.",
+    continuityPendingMessages: 6,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.continuitySummary, "Ранее Макс и София обсуждали встречу в кафе.");
+  assert.deepEqual(result.transcript.map((item) => item.content), [
+    "message-13", "message-14", "message-15", "message-16", "message-17", "message-18",
+  ]);
+});
+
+test("phone story transfer keeps all turns for a short call without a summary", () => {
+  const transcript = Array.from({ length: 20 }, (_, index) => ({
+    speaker_type: index % 2 === 0 ? "user" : "character",
+    content: "message-" + (index + 1),
+  }));
+  const result = buildPhoneStoryTransferContext({ transcript });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.transcript, transcript);
+});
+
+test("phone story transfer fails closed when a long call has no summary", () => {
+  const transcript = Array.from({ length: 25 }, (_, index) => ({
+    speaker_type: index % 2 === 0 ? "user" : "character",
+    content: "message-" + (index + 1),
+  }));
+  const result = buildPhoneStoryTransferContext({ transcript });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "continuity_summary_missing");
+});
+
+test("phone story transfer waits when too many turns are not yet summarized", () => {
+  const transcript = Array.from({ length: 30 }, (_, index) => ({
+    speaker_type: index % 2 === 0 ? "user" : "character",
+    content: "message-" + (index + 1),
+  }));
+  const result = buildPhoneStoryTransferContext({
+    transcript,
+    continuitySummary: "Ранее обсуждали кафе.",
+    continuityPendingMessages: 25,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "continuity_summary_pending");
+});
+
+test("phone story transfer rejects a pending count that cannot be found in the transcript", () => {
+  const result = buildPhoneStoryTransferContext({
+    transcript: [{ speaker_type: "user", content: "Последняя реплика" }],
+    continuitySummary: "Ранее обсуждали кафе.",
+    continuityPendingMessages: 2,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "pending_messages_missing");
 });
 
 test("phone story extraction parser keeps only validated fields and clears unaccepted plans", () => {
