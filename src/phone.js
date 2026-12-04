@@ -1269,8 +1269,17 @@ const characters = uniqueCharacters;
     return call?.story?.id || null;
   }
 
+  function updateActiveCallStory(chatId, story) {
+    if (!story?.id) return false;
+    const call = activeCalls.get(chatId) || ringingCalls.get(chatId);
+    if (!call || String(call.story?.id || "") !== String(story.id)) return false;
+    call.story = story;
+    return true;
+  }
+
   return {
     getActiveCallStoryId,
+    updateActiveCallStory,
     isCallActive,
     sendPhoneMenu,
     showHeldCalls,
