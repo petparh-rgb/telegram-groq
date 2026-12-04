@@ -27,6 +27,22 @@ test("phone story extraction preserves the complete ordered call chain and speak
   assert.equal(dialogue.length, 4);
 });
 
+test("phone story extraction receives only the last three message pairs", () => {
+  const transcript = Array.from({ length: 12 }, (_, index) => ({
+    speaker_type: index % 2 === 0 ? "user" : "character",
+    content: "message-" + (index + 1),
+  }));
+  const messages = buildPhoneStoryExtractionMessages({
+    characterName: "София",
+    transcript: transcript.slice(-6),
+  });
+  const serialized = messages[1].content;
+  assert.doesNotMatch(serialized, /message-1\\"/);
+  assert.match(serialized, /message-7/);
+  assert.match(serialized, /message-12/);
+  assert.equal((serialized.match(/"text":/g) || []).length, 6);
+});
+
 test("phone story extraction parser keeps only validated fields and clears unaccepted plans", () => {
   const parsed = parsePhoneStoryExtraction(JSON.stringify({
     title: "Кафе",
