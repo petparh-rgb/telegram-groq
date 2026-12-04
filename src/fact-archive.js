@@ -6,6 +6,15 @@ export function selectFactArchiveBatch(pendingMessages, batchSize = FACT_ARCHIVE
   return pendingMessages.slice(0, batchSize);
 }
 
+export function buildFactArchiveCursorFilter(cursor) {
+  const createdAt = String(cursor?.last_processed_created_at || "");
+  const messageId = String(cursor?.last_processed_message_id || "");
+  if (!createdAt || !messageId) return {};
+  return {
+    or: `(created_at.gt.${createdAt},and(created_at.eq.${createdAt},id.gt.${messageId}))`,
+  };
+}
+
 function cleanJsonText(value) {
   return String(value || "")
     .trim()
