@@ -17,7 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
-import { buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, parsePhoneStoryExtraction } from "./phone-to-story.js";
+import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -4409,7 +4409,12 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
       }
     }
     await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
-    await replyInStory(ctx, existingStory, openingPrompt);
+    const continuationPrompt = buildPhoneStoryContinuationPrompt({
+      extraction,
+      callerName: call.character.name || "Персонаж",
+      additionalCharacters,
+    });
+    await replyInStory(ctx, existingStory, continuationPrompt);
     return true;
   }
 
@@ -4497,7 +4502,12 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   try {
-    await replyInStory(ctx, activeStory, openingPrompt);
+    const continuationPrompt = createdStory ? openingPrompt : buildPhoneStoryContinuationPrompt({
+      extraction,
+      callerName: call.character.name || "Персонаж",
+      additionalCharacters,
+    });
+    await replyInStory(ctx, activeStory, continuationPrompt);
   } catch (error) {
     logSafeError("Phone-to-story scene generation failed", error);
     await ctx.reply("История создана, но первый ответ не сгенерирован. Звонок и договорённость сохранены.");
