@@ -31,7 +31,7 @@ export function buildRelationshipSettingsContext(settings = {}, characterName = 
     return [
       "ГРАНИЦА ЧАСТНОГО ЗНАНИЯ: договорённости Макса и Софии, их личный статус, интимные правила и частные отношения не являются общим знанием мира.",
       "Не предполагай, что ты знаешь эти договорённости, и не используй их в собственных решениях или репликах, если конкретный персонаж не узнал соответствующие сведения в сцене или из прямого сообщения."
-    ].join("\\n");
+    ].join("\n");
   }
   const mode = RELATIONSHIP_MODES[settings?.relationship_mode] ? settings.relationship_mode : "open";
   const customRules = String(settings?.custom_rules || "").trim().slice(0, 3000);
