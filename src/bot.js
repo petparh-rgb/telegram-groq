@@ -24,6 +24,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory } from "./free-chat.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -2009,6 +2010,7 @@ const maxRelationshipText = defaultSofiaRelationship
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 \n\n${sceneInstructionContext}
+\n\n${buildFreeChatContext(story)}
 \n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
 \n[[KEEP:SCENE_STATE]]${sceneState || "Сохранённый снимок ещё не создан. Восстанови факты по журналу сообщений; не выдумывай пропущенные детали."}[[/KEEP]]
 \nЭто накопленная память уже произошедших событий. Используй её вместе с журналом, не игнорируй конкретные детали и не смешивай действия участников.
@@ -2633,6 +2635,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
 ${sceneInstructionContext}
+${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
@@ -3610,10 +3613,13 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = generationMode === "group"
+  const freeChat = isFreeChatStory(story);
+  const groupPlan = generationMode === "group" || freeChat
     ? ""
     : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, 3);
+  const respondingCharacters = freeChat
+    ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
+    : selectStoryResponders(groupPlan, story.characters, text, 3);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
@@ -4543,7 +4549,9 @@ async function showMainMenu(ctx) {
     .row()
     .text("/setportrait").text("/newstory")
     .row()
-    .text("/stories").text("📞 Телефон")
+    .text("/stories").text("💬 Свободный чат")
+    .row()
+    .text("📞 Телефон")
     .row()
     .text("❤️ Настройки отношений").text("/hangup")
     .row()
@@ -4566,6 +4574,7 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+    "/freechat — свободный разговор с Софией\n" +
     "/calls — список отложенных звонков\n" +
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
@@ -5152,6 +5161,61 @@ bot.command("newstory", async (ctx) => {
 
   await ctx.reply("Как назовём новую историю?", { reply_markup: { remove_keyboard: true } });
 });
+
+async function openFreeChat(ctx) {
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    wizards.delete(ctx.chat.id);
+    const sofiaRows = await db("characters", {
+      name: "eq.София",
+      select: "*",
+      order: "created_at.desc",
+      limit: "5",
+    });
+    const sofia = sofiaRows.find(isAdult);
+    if (!sofia) {
+      await ctx.reply("Не найден совершеннолетний персонаж София. Проверь имя и возраст персонажа.");
+      return;
+    }
+    const existing = await db("stories", {
+      or: "(chat_id.eq.965384840,chat_id.eq.8881644748,chat_id.is.null)",
+      scene: "like.*FREECHAT_MODE_V1*",
+      select: "id,title",
+      order: "created_at.desc",
+      limit: "1",
+    });
+    let story = existing[0]
+      ? await loadStoryForChat(ctx.chat.id, existing[0].id)
+      : null;
+    if (story && (
+      story.characters?.length !== 1
+      || String(story.characters[0]?.id) !== String(sofia.id)
+    )) story = null;
+    if (!story) {
+      const created = await insert("stories", {
+        title: "Свободный чат с Софией",
+        scene: FREE_CHAT_SCENE,
+        adult_mode: false,
+        profanity_level: null,
+        adult_scene_style: null,
+        chat_id: String(getSharedPlayerTelegramId()),
+      });
+      await db("story_characters", {}, "POST", [{
+        story_id: created.id,
+        character_id: sofia.id,
+        sort_order: 0,
+      }]);
+      story = { ...created, characters: [sofia], summary: "" };
+    }
+    story.generation_mode = await saveStoryGenerationMode(story.id, ctx.chat.id, "individual");
+    activeStories.set(ctx.chat.id, story);
+    await setStoredActiveStory(ctx.chat.id, story.id);
+    await ctx.reply("Свободный чат с Софией открыт. Предыдущая активная история сохранена; вернуться к ней можно через /stories. Пиши обычным сообщением.");
+  });
+}
+
+bot.command("freechat", openFreeChat);
+bot.hears("💬 Свободный чат", openFreeChat);
 
 bot.command("stories", async (ctx) => {
   const stories = await db("stories", {
