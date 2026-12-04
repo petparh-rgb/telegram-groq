@@ -34,6 +34,7 @@ begin
     source_story_id uuid references public.stories(id) on delete set null,
     legacy_event_id uuid unique,
     event_key text unique,
+    event_type text not null default 'event',
     occurred_at timestamptz not null default now(),
     description text not null,
     participant_ids jsonb not null default '[]'::jsonb,
@@ -136,7 +137,7 @@ begin
 
   -- Preserve every legacy event and its exact knowledge boundary.
   insert into public.bot_world_events (
-    world_id, source_story_id, legacy_event_id, event_key,
+    world_id, source_story_id, legacy_event_id, event_key, event_type,
     occurred_at, description, participant_ids, known_by, importance, created_at
   )
   select
@@ -144,6 +145,7 @@ begin
     event.story_id,
     event.id,
     'legacy:' || event.id::text,
+    'legacy_story_event',
     event.occurred_at,
     event.description,
     event.participant_ids,
