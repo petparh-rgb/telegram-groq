@@ -13,6 +13,36 @@ import {
 import { buildConversationContinuityRules } from "../src/conversation-continuity.js";
 import { buildCharacterInitiativeRules } from "../src/character-defaults.js";
 
+
+test("single asterisks authoritatively establish events involving any character", () => {
+  const turn = "*Артём пукает в компот*";
+  assert.deepEqual(parsePlayerTurn(turn), [
+    { type: "action", text: "Артём пукает в компот" },
+  ]);
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(formatted, /Артём пукает в компот/);
+  assert.doesNotMatch(formatted, /РЕПЛИКА/);
+});
+
+test("authorial events can establish an unusual scene state and another character's condition", () => {
+  const turn = "*Макс пришёл на кухню, пока Артём блевал носом*";
+  const formatted = formatPlayerTurnForContext(turn);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
+  assert.match(formatted, /Артём блевал носом/);
+  const context = buildSceneInstructionContext({ latestUserMessage: turn });
+  assert.match(context, /УЖЕ ПРОИЗОШЛО/);
+  assert.match(context, /не смягчай, не отменяй и не заменяй авторское событие/i);
+});
+
+test("supports both single-star and double-star event markers in mixed turns", () => {
+  assert.deepEqual(parsePlayerTurn("Смотри. *Артём роняет ложку.* **София смеётся.**"), [
+    { type: "speech", text: "Смотри." },
+    { type: "action", text: "Артём роняет ложку." },
+    { type: "action", text: "София смеётся." },
+  ]);
+});
+
 test("parses bold player spans as completed actions and plain text as dialogue", () => {
   assert.deepEqual(parsePlayerTurn("Привет. **Макс открывает дверь и входит.** Что случилось?"), [
     { type: "speech", text: "Привет." },
@@ -28,7 +58,7 @@ test("bold player directions can correct another character's ongoing action", ()
     { type: "action", text: "Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить." },
   ]);
   const formatted = formatPlayerTurnForContext(turn);
-  assert.match(formatted, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
   const context = buildSceneInstructionContext({ latestUserMessage: turn });
   assert.match(context, /корректировать их внешние поступки/);
   assert.match(context, /Артём останавливается и остаётся рядом с Дмитрием/);
@@ -39,7 +69,7 @@ test("treats a message consisting only of a bold span as an action, not a quote"
   assert.deepEqual(parsePlayerTurn("**Макс кладёт ключи на стол.**"), [
     { type: "action", text: "Макс кладёт ключи на стол." },
   ]);
-  assert.match(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
   assert.doesNotMatch(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /РЕПЛИКА/);
 });
 
@@ -48,7 +78,7 @@ test("scene instructions explicitly treat bold text as a completed plot action",
     scene: "Квартира.",
     latestUserMessage: "**Макс резко встаёт и выходит из комнаты.**",
   });
-  assert.match(context, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(context, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
   assert.match(context, /считай такое действие уже совершённым фактом сюжета/i);
   assert.match(context, /Макс резко встаёт и выходит из комнаты/);
 });
@@ -58,7 +88,7 @@ test("story transcripts preserve player action versus dialogue semantics", () =>
     { role: "user", content: "Привет. **Макс обнимает Софию.**" },
   ], [], "Макс");
   assert.match(transcript, /РЕПЛИКА\/ТЕКСТ МАКСА/);
-  assert.match(transcript, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
+  assert.match(transcript, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
   assert.match(transcript, /Макс обнимает Софию/);
 });
 
