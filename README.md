@@ -82,9 +82,17 @@ For cross-story character memory, also apply `supabase/migrations/20261202020000
 
 For per-story generation mode switching, apply `supabase/migrations/202612030001_story_generation_modes.sql` in the SQL Editor before deploying this revision. It creates `public.story_generation_modes`, which stores either `individual` (the default) or `group` mode per story. The table is restricted to `service_role`; existing stories continue in individual mode until changed from the story actions menu.
 
+### Migration history warning
+
+The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger currently contains only a subset of those historical changes, and its version names do not fully match the repository filenames. Do **not** run `supabase db push` or attempt an automatic replay of the entire directory against production until a baseline/reconciliation plan has been reviewed against the live schema. Existing production data and schema are not changed by this documentation.
+
+For future changes, use a unique timestamp prefix for every new migration file. Never reuse a migration version. Before applying a new SQL file manually, inspect whether the intended objects already exist and verify the resulting schema afterwards.
+
+The read-only foreign-key index audit identified ten uncovered FK columns. The proposed idempotent indexes are in `supabase/migrations/20261204010000_foreign_key_indexes.sql`. This migration is staged but has **not** been applied to Supabase. A separate migration, `supabase/migrations/20261204011000_revoke_rls_event_trigger_client_execute.sql`, removes unnecessary client EXECUTE grants from the `SECURITY DEFINER` RLS event-trigger function while leaving its postgres-owned event trigger intact. Both migrations are staged only and have **not** been applied to Supabase.
+
 ## Autonomous character life
 
-Active stories have an off-screen world simulation. Every six hours of elapsed real time, the bot advances the characters' independent activities, locations, moods, goals, meetings, and relationships. Events are stored with participant and knowledge boundaries, so a character receives only information they personally experienced or learned. On the next conversation, characters can naturally mention relevant news when Max asks or when it fits the discussion. The bot does not send routine event summaries; a motivated character may place an incoming call, limited to one autonomous call per twelve hours.
+Active stories have an off-screen world simulation. After at least two hours of elapsed real time, the bot advances the characters' independent activities, locations, moods, goals, meetings, and relationships. Events are stored with participant and knowledge boundaries, so a character receives only information they personally experienced or learned. On the next conversation, characters can naturally mention relevant news when Max asks or when it fits the discussion. The bot does not send routine event summaries; a motivated character may place an incoming call, limited to one autonomous call per twelve hours.
 
 Apply both migrations before deploying this feature:
 
