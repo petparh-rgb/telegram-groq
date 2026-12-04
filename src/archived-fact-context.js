@@ -74,8 +74,14 @@ export function createArchivedFactContextLoader({
       roster = [...roster, { id: characterKey, name: String(options.characterName) }];
     }
 
-    const directEvidence = sourceMessages.length
-      ? formatStoryTranscript(sourceMessages, roster, "Макс").slice(-6000)
+    const allowedAuthors = new Set(
+      relevantFacts.flatMap((item) => Array.isArray(item.known_by) ? item.known_by.map(String) : [])
+    );
+    const visibleSourceMessages = sourceMessages.filter((message) =>
+      message.role === "user" || allowedAuthors.has(String(message.character_id || ""))
+    );
+    const directEvidence = visibleSourceMessages.length
+      ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)
       : "";
     return { context, directEvidence };
   };
