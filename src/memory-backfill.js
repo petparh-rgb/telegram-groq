@@ -6,6 +6,7 @@ export async function runLegacyMemoryBackfill({
   shouldUpdateSummary,
   updateStorySummary,
   createLongTermMemory,
+  createStoryMemoryIfMissing,
   onProgress = async () => {},
   maxArchiveBatchesPerStory = 500,
 } = {}) {
@@ -26,6 +27,7 @@ export async function runLegacyMemoryBackfill({
     archiveBatches: 0,
     summariesUpdated: 0,
     memoriesUpdated: 0,
+    storyMemoriesCreated: 0,
     failures: [],
   };
 
@@ -94,6 +96,10 @@ export async function runLegacyMemoryBackfill({
       }
 
       for (const character of Array.isArray(story.characters) ? story.characters : []) {
+        if (typeof createStoryMemoryIfMissing === "function") {
+          const created = await runLocked(chatId, () => createStoryMemoryIfMissing(story, character));
+          if (created) result.storyMemoriesCreated += 1;
+        }
         await runLocked(chatId, () => createLongTermMemory(story, character));
         storyResult.memoriesUpdated += 1;
         result.memoriesUpdated += 1;
