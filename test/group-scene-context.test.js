@@ -4,6 +4,50 @@ import { formatGroupSceneCharacterContexts } from "../src/group-scene.js";
 import { buildRelationshipSettingsContext } from "../src/relationship-defaults.js";
 import { buildProfanityContext } from "../src/profanity.js";
 
+test("unified group scene context excludes private persona, memories, secrets, and phone calls", () => {
+  const formatted = formatGroupSceneCharacterContexts([{
+    character: {
+      id: "sofia",
+      name: "София",
+      age: 28,
+      gender: "женский",
+      personality: "Самостоятельная и ироничная",
+      speech_style: "Короткая резкая речь",
+      profession: "Врач",
+      relationship: "Частное отношение Макса",
+      attraction_preferences: "Частные предпочтения",
+      secrets: "Секретный факт Софии",
+      backstory: "Личная биография Софии",
+    },
+    memories: ["Секретное воспоминание"],
+    longTermMemories: ["Личная долгосрочная память"],
+    worldContext: "Частное событие за кадром",
+    privatePhoneContext: "Содержание личного звонка",
+    relationships: ["Частное отношение к другому персонажу"],
+    archivedFacts: "Частный архивный факт",
+    profanityContext: "Индивидуальный стиль речи",
+  }], 3000, { includePrivateContext: false });
+
+  assert.match(formatted, /Самостоятельная и ироничная/);
+  assert.match(formatted, /Короткая резкая речь/);
+  assert.match(formatted, /Врач/);
+  for (const privateFact of [
+    "Частное отношение Макса",
+    "Частные предпочтения",
+    "Секретный факт Софии",
+    "Личная биография Софии",
+    "Секретное воспоминание",
+    "Личная долгосрочная память",
+    "Частное событие за кадром",
+    "Содержание личного звонка",
+    "Частное отношение к другому персонажу",
+    "Частный архивный факт",
+    "Только с Максом ты — властная госпожа",
+  ]) {
+    assert.equal(formatted.includes(privateFact), false, privateFact);
+  }
+});
+
 test("group context retains each character's individual speech and strong profanity rules", () => {
   const characters = [
     { id: "sofia", name: "София", age: 28, personality: "Самостоятельная", speech_style: "Резкая и ироничная", attraction_preferences: "Собственные предпочтения Софии" },
