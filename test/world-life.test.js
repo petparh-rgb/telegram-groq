@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, buildWorldSimulationPromptRoster, isWorldSimulationDue } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -106,4 +106,26 @@ test("world simulation advances after two hours, not only after six", () => {
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:00.000Z", now), true);
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
   assert.equal(isWorldSimulationDue(null, now), true);
+});
+
+
+test("shared world prompt roster excludes character secrets, backstory, and private relationships", () => {
+  const roster = buildWorldSimulationPromptRoster([{
+    id: "sofia",
+    name: "София",
+    age: 27,
+    profession: "Архитектор",
+    personality: "Уверенная и независимая",
+    backstory: "PRIVATE_BACKSTORY",
+    secrets: "PRIVATE_SECRET",
+    relationship: "PRIVATE_RELATIONSHIP",
+  }]);
+  assert.deepEqual(roster, [{
+    id: "sofia",
+    name: "София",
+    age: 27,
+    profession: "Архитектор",
+    personality: "Уверенная и независимая",
+  }]);
+  assert.doesNotMatch(JSON.stringify(roster), /PRIVATE_BACKSTORY|PRIVATE_SECRET|PRIVATE_RELATIONSHIP/);
 });
