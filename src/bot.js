@@ -4457,7 +4457,12 @@ bot.command("sofia_draft", async (ctx) => showSofiaDraftMenu(ctx));
 bot.command("sofia_draft_export", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
   const payload = exportSofiaDraft("owner");
-  const chunks = payload.match(/[\\s\\S]{1,3500}/g) || [payload];
+  const characters = Array.from(payload);
+  const chunks = [];
+  for (let offset = 0; offset < characters.length; offset += 3500) {
+    chunks.push(characters.slice(offset, offset + 3500).join(""));
+  }
+  if (!chunks.length) chunks.push("{}");
   await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
   for (let index = 0; index < chunks.length; index += 1) {
     await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + "\n\n```json\n" + chunks[index] + "\n```");
@@ -4587,6 +4592,10 @@ bot.command("help", async (ctx) => {
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
        "/relationships — настройки отношений Макса и Софии\n" +
+       "/sofia_draft — настройки Софии (черновик)\n" +
+       "/sofia_draft_export — экспорт черновика\n" +
+       "/sofia_draft_import — импорт черновика\n" +
+       "/sofia_draft_import_done — завершить импорт\n" +
        "/cancel — отменить текущее действие\n\n" +
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
