@@ -929,6 +929,7 @@ test("an active phone call receives the refreshed story roster after a new parti
     characters: [sofia, anna],
     story,
     storyMessages: [{
+      story_id: "story-1",
       role: "assistant",
       character_id: "anna-id",
       content: "Анна вошла в кафе и присоединилась к разговору.",
