@@ -1203,11 +1203,9 @@ async function getChatRelationshipSettings(chatId) {
       order: "updated_at.desc",
       limit: "1",
     });
-    return rows[0] || {
-      chat_id: String(chatId),
-      relationship_mode: "open",
-      custom_rules: "",
-    };
+    return rows[0]
+      ? { ...rows[0], exists: true }
+      : { chat_id: String(chatId), relationship_mode: "open", custom_rules: "", exists: false };
   } catch (error) {
     logSafeError("Could not load shared relationship settings; aborting generation to protect saved settings", error);
     throw new Error("Не удалось загрузить общие настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
@@ -1223,11 +1221,15 @@ async function saveChatRelationshipSettings(chatId, settings) {
     custom_rules: String(settings.custom_rules ?? current.custom_rules ?? "").trim().slice(0, 3000),
     updated_at: new Date().toISOString(),
   };
-  await db("chat_relationship_settings", { chat_id: `eq.${canonicalChatId}` }, "PATCH", {
-    relationship_mode: next.relationship_mode,
-    custom_rules: next.custom_rules,
-    updated_at: next.updated_at,
-  });
+  if (current.exists) {
+    await db("chat_relationship_settings", { chat_id: `eq.${canonicalChatId}` }, "PATCH", {
+      relationship_mode: next.relationship_mode,
+      custom_rules: next.custom_rules,
+      updated_at: next.updated_at,
+    });
+  } else {
+    await db("chat_relationship_settings", {}, "POST", next, "resolution=merge-duplicates,return=representation");
+  }
   return next;
 }
 
