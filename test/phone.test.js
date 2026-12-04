@@ -652,6 +652,24 @@ test("includes direct current-story messages in phone generation and keeps role-
 });
 
 
+test("phone prompts respect owner-defined character goals, initiative and behavior rules", async () => {
+  const character = {
+    id: "char-1",
+    name: "Алина",
+    age: 24,
+    goals: "Открыть собственную студию.",
+    initiative: 9,
+    behavior_rules: "Не соглашается автоматически и действует самостоятельно.",
+  };
+  const { phone, ctx, requests } = makeHarness({ characters: [character] });
+  await phone.startCall(ctx, character.id);
+  const generation = requests.find((request) => request.model === "qwen/qwen3.8-27b");
+  const systemPrompt = generation.messages.find((item) => item.role === "system").content;
+  assert.match(systemPrompt, /Открыть собственную студию/);
+  assert.match(systemPrompt, /9 из 10/);
+  assert.match(systemPrompt, /Не соглашается автоматически/);
+});
+
 test("phone reply instruction prioritizes the latest user question and forbids repeating the previous answer", () => {
   const instruction = buildPhoneReplyInstruction([    { speaker_type: "user", content: "Мы с тобой пара?" },
     { speaker_type: "character", content: "Конечно, мы пара. Я очень дорожу тобой." },
