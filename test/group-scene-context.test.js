@@ -85,7 +85,7 @@ test("custom relationship rules can define Max's fixed relationship role without
   const context = buildRelationshipSettingsContext({
     relationship_mode: "custom",
     custom_rules: "Постоянная роль Макса в отношениях с Софией: заданная пользователем роль.",
-  });
+  }, "София");
   assert.match(context, /воспринимай это как заранее установленный факт мира/);
   assert.match(context, /Постоянная роль Макса в отношениях с Софией/);
   assert.match(context, /не разрешение сочинять за Макса действия/);
