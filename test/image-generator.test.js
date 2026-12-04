@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getCharacterPortraitUpdate, detectPortraitImageMime, buildCharacterPortraitPrompt } from "../src/image-generator.js";
+import { getCharacterPortraitUpdate, detectPortraitImageMime, buildCharacterPortraitPrompt, getSofiaPortraitForMode } from "../src/image-generator.js";
 
 test("full-body portrait update replaces an existing old 18+ portrait too", () => {
   const url = "https://example.invalid/character-fullbody-v6.png";
@@ -59,7 +59,7 @@ test("portrait downloads are accepted only when the file signature is a supporte
 });
 
 
-test("Sofia receives a distinct full-body elegant-mistress portrait prompt", () => {
+test("Sofia has a separate full-body free-relationship portrait prompt", () => {
   const prompt = buildCharacterPortraitPrompt({
     id: "a68131a1-65b5-4fcc-a948-6ac7bc136c70",
     name: "София",
@@ -68,20 +68,49 @@ test("Sofia receives a distinct full-body elegant-mistress portrait prompt", () 
     profession: "Модель и блогер",
     appearance: "Длинные прямые чёрные волосы, оливковая кожа, тёмные глаза.",
     personality: "Уверенная, самостоятельная, амбициозная.",
-  });
+  }, "free_cuckold");
   assert.match(prompt, /FULL-BODY, head-to-toe/);
-  assert.match(prompt, /ELEGANT MISTRESS/);
-  assert.match(prompt, /commanding presence/i);
-  assert.match(prompt, /fully clothed black tailored pantsuit/i);
+  assert.match(prompt, /FREE-RELATIONSHIP VISUAL IDENTITY/);
+  assert.match(prompt, /fitted evening outfit/i);
+  assert.match(prompt, /NOT a dominatrix/i);
+  assert.doesNotMatch(prompt, /BDSM collar|leather harness|latex corset/i);
   assert.match(prompt, /No children, no youthful appearance, no nudity/i);
 });
 
-test("the mistress visual style is not applied to other characters", () => {
+test("Sofia has a separate full-body BDSM mistress portrait prompt", () => {
+  const prompt = buildCharacterPortraitPrompt({
+    id: "a68131a1-65b5-4fcc-a948-6ac7bc136c70",
+    name: "София",
+    age: 27,
+    gender: "Женщина",
+    profession: "Модель и блогер",
+    appearance: "Длинные прямые чёрные волосы, оливковая кожа, тёмные глаза.",
+    personality: "Уверенная, самостоятельная, амбициозная.",
+  }, "mistress_slave");
+  assert.match(prompt, /FULL-BODY, head-to-toe/);
+  assert.match(prompt, /BDSM MISTRESS VISUAL IDENTITY/);
+  assert.match(prompt, /black leather or matte latex corset/i);
+  assert.match(prompt, /high-heeled thigh-high boots/i);
+  assert.match(prompt, /No children, no youthful appearance, no nudity/i);
+});
+
+test("the Sofia-specific visual styles are not applied to other characters", () => {
   const prompt = buildCharacterPortraitPrompt({
     id: "other-id",
     name: "Алина",
     age: 25,
     gender: "Женщина",
   });
-  assert.doesNotMatch(prompt, /ELEGANT MISTRESS/);
+  assert.doesNotMatch(prompt, /BDSM MISTRESS|FREE-RELATIONSHIP VISUAL IDENTITY/);
+});
+
+test("Sofia portrait selection follows the active interaction mode", () => {
+  const character = {
+    portrait_url: "https://example.invalid/sofia-free.png",
+    portrait_18_url: "https://example.invalid/sofia-mistress.png",
+  };
+  assert.equal(getSofiaPortraitForMode(character, "free_cuckold"), character.portrait_url);
+  assert.equal(getSofiaPortraitForMode(character, "mistress_slave"), character.portrait_18_url);
+  assert.equal(getSofiaPortraitForMode({ portrait_url: "free.png" }, "mistress_slave"), "free.png");
+  assert.equal(getSofiaPortraitForMode({ portrait_18_url: "mistress.png" }, "free_cuckold"), "mistress.png");
 });

@@ -13,18 +13,15 @@ test("Sofia has a canonical adult, sexually uninhibited personality by default",
   assert.match(context, /устойчивая черта личности/);
 });
 
-test("Sofia consistently treats Max as her submissive in a psychological roleplay dynamic", () => {
+test("Sofia's base persona does not force the optional mistress role", () => {
   const full = getDefaultCharacterPersonaContext("София");
   const compact = getDefaultCharacterPersonaContext("София", { compact: true });
   for (const context of [full, compact]) {
-    assert.match(context, /госпожа|РОЛЬ ГОСПОЖИ/);
-    assert.match(context, /правила/);
-    assert.match(context, /госпожа|РОЛЬ ГОСПОЖИ/);
+    assert.doesNotMatch(context, /РОЛЬ ГОСПОЖИ|постоянно госпожа/);
   }
-  assert.match(full, /холодная уверенность/);
-  assert.match(compact, /не говорит и не действует за Макса/i);
   assert.match(full, /Не придумывай за Макса/);
   assert.match(full, /не придумывай за Макса женскую идентичность/i);
+  assert.match(compact, /не говорит и не действует за Макса/i);
 });
 
 test("Sofia remains flirtatious outside 18+ mode without explicit sexual descriptions", () => {

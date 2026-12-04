@@ -14,11 +14,11 @@ import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGro
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
-import { ensureCharacterPortrait } from "./image-generator.js";
+import { ensureCharacterPortrait, getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
-import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext } from "./relationship-defaults.js";
+import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
@@ -1058,6 +1058,7 @@ const phone = createPhoneSystem({
   },
   getRelationshipSettingsContext: async (chatId, characterName) =>
     buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), characterName),
+  getSofiaMode: async (chatId) => getSofiaInteractionMode(await getChatRelationshipSettings(chatId)),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -1314,11 +1315,63 @@ async function getChatRelationshipSettings(chatId) {
     });
     // Defaults apply only when no settings row exists. A database/network error
     // must never silently replace the user's saved choices with defaults.
-    return rows[0] || fallback;
+    const settings = rows[0] || fallback;
+    const worldId = await getWorldIdForChat(chatId);
+    const worldRows = await db("bot_world_states", {
+      world_id: `eq.${worldId}`,
+      select: "world_state",
+      limit: "1",
+    });
+    const worldState = worldRows[0]?.world_state && typeof worldRows[0].world_state === "object"
+      ? worldRows[0].world_state
+      : {};
+    const sofiaMode = worldState.sofia_mode === "free_cuckold" || worldState.sofia_roleplay_enabled === false
+      ? "free_cuckold"
+      : "mistress_slave";
+    return {
+      ...settings,
+      sofia_mode: sofiaMode,
+      sofia_roleplay_enabled: sofiaMode === "mistress_slave",
+    };
   } catch (error) {
     logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
     throw new Error("Не удалось загрузить сохранённые настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
   }
+}
+
+async function saveSofiaInteractionMode(chatId, mode) {
+  if (!["free_cuckold", "mistress_slave"].includes(mode)) {
+    throw new Error("Неизвестный режим Софии.");
+  }
+  const worldId = await getWorldIdForChat(chatId);
+  return withChatLock("world-state:" + String(worldId), async () => {
+    const rows = await db("bot_world_states", {
+      world_id: `eq.${worldId}`,
+      select: "world_state",
+      limit: "1",
+    });
+    const current = rows[0]?.world_state && typeof rows[0].world_state === "object"
+      ? rows[0].world_state
+      : {};
+    const next = {
+      ...current,
+      sofia_mode: mode,
+      sofia_roleplay_enabled: mode === "mistress_slave",
+    };
+    if (rows.length) {
+      await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
+        world_state: next,
+        updated_at: new Date().toISOString(),
+      });
+    } else {
+      await db("bot_world_states", {}, "POST", {
+        world_id: String(worldId),
+        world_state: next,
+        last_simulated_at: new Date().toISOString(),
+      });
+    }
+    return mode;
+  });
 }
 
 async function saveChatRelationshipSettings(chatId, settings) {
@@ -2052,6 +2105,8 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
@@ -2124,7 +2179,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Характер: ${character.personality || "не указан"}.\nЦели и планы, заданные владельцем: ${character.goals || "не заданы; формируй самостоятельные цели из характера и событий"}.\nУровень инициативы: ${Number(character.initiative) || 8}/10. Уважай это значение: не жди постоянных указаний при высокой инициативе, не форсируй события при низкой.\nДополнительные поведенческие правила: ${character.behavior_rules || "не заданы"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
-${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
+${buildProfanityContext(character, story.adult_mode || forceSofiaProfanity, forceSofiaProfanity ? "strong" : story.profanity_level)}
 ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
@@ -2705,7 +2760,15 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.world_id, character.id),
   ]);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), character.name);
+  const relationshipSettings = await getChatRelationshipSettings(chatId);
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
+  const characterProfanityContext = buildProfanityContext(
+    character,
+    story.adult_mode || forceSofiaProfanity,
+    forceSofiaProfanity ? "strong" : story.profanity_level
+  );
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
@@ -2762,8 +2825,9 @@ ${rejectedText}` : ""}
             content: [
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
-              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
-              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
+`Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
+              characterProfanityContext,
+              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${forceSofiaProfanity ? "жёсткий (для режима Софии)" : (story.profanity_level || "не указан")}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
           },
@@ -3645,9 +3709,23 @@ async function processStoryMessage(ctx, story, text) {
   let lastStoryReplyMessage = null;
   const deliverCharacterReply = async ({ character, answer }) => {
     const name = character.name;
-    const portrait = story.adult_mode
-      ? (character.portrait_18_url || character.portrait_url)
-      : character.portrait_url;
+    const isSofia = String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+    let portrait;
+    if (isSofia) {
+      try {
+        const mode = getSofiaInteractionMode(await getChatRelationshipSettings(ctx.chat.id));
+        portrait = getSofiaPortraitForMode(character, mode);
+      } catch (error) {
+        logSafeError("Could not load Sofia portrait mode; using story portrait fallback", error);
+        portrait = story.adult_mode
+          ? (character.portrait_18_url || character.portrait_url)
+          : character.portrait_url;
+      }
+    } else {
+      portrait = story.adult_mode
+        ? (character.portrait_18_url || character.portrait_url)
+        : character.portrait_url;
+    }
     const canFitCaption = answer.length + name.length + 2 <= 1024;
 
     let lastMessage;
@@ -4908,23 +4986,19 @@ bot.command("profile", async (ctx) => {
 });
 async function showRelationshipSettings(ctx) {
   const settings = await getChatRelationshipSettings(ctx.chat.id);
-  const modeLabels = {
-    open: "Свободные отношения",
-    monogamous: "Моногамные отношения",
-    custom: "Индивидуальные правила",
-  };
+  const sofiaMode = getSofiaInteractionMode(settings);
   const keyboard = new InlineKeyboard()
-    .text("🕊 Свободные", "relationship_mode_open")
-    .text("🔒 Моногамия", "relationship_mode_monogamous")
-    .row()
-    .text("✍️ Свои правила", "relationship_mode_custom")
+    .text(sofiaMode === "mistress_slave" ? "👠 Госпожа / Раб: ВКЛ" : "🕊 Свободные / Куколд: ВКЛ", "sofia_roleplay_toggle")
     .row()
     .text("📝 Изменить ручные правила", "relationship_rules_edit")
     .text("🧹 Очистить ручные правила", "relationship_rules_clear");
   const rules = String(settings.custom_rules || "").trim();
   await ctx.reply(
     "❤️ Глобальные отношения Макса и Софии\n\n" +
-    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n\n" +
+    "Режим Софии: " + (sofiaMode === "mistress_slave" ? "Госпожа / Раб" : "Свободные отношения / Куколд") + "\n" +
+    (sofiaMode === "mistress_slave"
+      ? "Свободные отношения и роль Макса-куколда сохраняются. Дополнительно действует ролевая динамика госпожи и подчинённого: София использует спокойную, властную манеру.\n\n"
+      : "В этом режиме действуют свободные отношения и куколд-фантазия; роль госпожи выключена. София говорит раскованно, грубо и с большим количеством естественного мата.\n\n") +
     "Ручные правила:\n" + (rules || "Не заданы") +
     "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
@@ -5005,6 +5079,22 @@ bot.hears("❤️ Настройки отношений", async (ctx) => {
 });
 
 bot.hears("🧪 Черновик Софии", async (ctx) => showSofiaDraftMenu(ctx));
+
+bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    const current = await getChatRelationshipSettings(ctx.chat.id);
+    const nextMode = getSofiaInteractionMode(current) === "mistress_slave" ? "free_cuckold" : "mistress_slave";
+    await saveSofiaInteractionMode(ctx.chat.id, nextMode);
+    await ctx.reply(nextMode === "mistress_slave"
+      ? "Включён режим «Госпожа / Раб». Свободные отношения и роль Макса-куколда сохраняются; дополнительно включена ролевая динамика госпожи и подчинённого. Настройка общая для обоих аккаунтов."
+      : "Включён режим «Свободные отношения / Куколд». Ролевая доминация выключена; София свободна в отношениях с другими взрослыми мужчинами и использует более грубую манеру речи с естественным матом. Настройка общая для обоих аккаунтов.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not toggle Sofia roleplay mode", error);
+    await ctx.reply("Не удалось изменить режим. Сохранённая настройка не изменена.");
+  }
+});
 
 bot.callbackQuery("relationship_settings", async (ctx) => {
   await ctx.answerCallbackQuery();
@@ -5583,7 +5673,7 @@ bot.command("fullbody", async (ctx) => {
     keyboard.text(character.name, "fullbody_" + character.id).row();
   }
   await ctx.reply(
-    "Выбери персонажа. Бот создаст полноростовой портрет и установит его для обычного режима и режима 18+. Генерация может занять несколько минут.",
+    "Выбери персонажа. Для Софии бот создаст два разных полноростовых образа: свободные отношения и BDSM-госпожа. Для остальных персонажей будет создан общий полноростовой портрет. Генерация может занять несколько минут.",
     { reply_markup: keyboard }
   );
 });
@@ -5596,13 +5686,26 @@ bot.callbackQuery(/^fullbody_(.+)$/, async (ctx) => {
     return;
   }
   await ctx.answerCallbackQuery({ text: "Генерация запущена." });
-  const status = await ctx.reply("🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const status = await ctx.reply(isSofia
+    ? "🧍 Создаю два отдельных полноростовых образа Софии — свободный и BDSM-госпожи. Это может занять несколько минут."
+    : "🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
   try {
     const result = await ensureCharacterPortrait(character);
-    await ctx.replyWithPhoto(
-      result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
-      { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён и установлен для обоих режимов." }
-    );
+    const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+    if (isSofia && result.portrait_url && result.portrait_18_url) {
+      await ctx.replyWithPhoto(result.portrait_url, {
+        caption: "София — образ «Свободные отношения / Куколд». Этот портрет используется в первом режиме.",
+      });
+      await ctx.replyWithPhoto(result.portrait_18_url, {
+        caption: "София — образ «Госпожа / Раб»: BDSM-эстетика. Этот портрет используется во втором режиме.",
+      });
+    } else {
+      await ctx.replyWithPhoto(
+        result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
+        { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён." }
+      );
+    }
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
   } catch (error) {
     logSafeError("Full-body portrait generation failed", error);
@@ -6032,9 +6135,12 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
         void ensureCharacterPortrait(character)
           .then((result) => {
             if (result.generated) {
+              const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
               return ctx.api.sendMessage(
                 ctx.chat.id,
-                `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
+                isSofia
+                  ? "Созданы два отдельных полноростовых портрета Софии: свободный образ и BDSM-образ госпожи. Они будут переключаться вместе с режимом."
+                  : `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
               );
             }
             return undefined;

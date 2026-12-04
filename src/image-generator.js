@@ -310,7 +310,7 @@ export async function maybeGenerateStoryImage(
     );
   }
 }
-export function buildCharacterPortraitPrompt(character) {
+export function buildCharacterPortraitPrompt(character, style = "mistress_slave") {
   const gender = String(character.gender || "").trim();
   const genderDescription = gender
     ? `Gender: ${gender}. Depict the character consistently with this gender.`
@@ -318,22 +318,35 @@ export function buildCharacterPortraitPrompt(character) {
   const normalizedName = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   const isSofia = String(character.id || "") === "a68131a1-65b5-4fcc-a948-6ac7bc136c70"
     || normalizedName === "софия";
-  const characterStyle = isSofia
-    ? `
-SOFIA'S DISTINCTIVE VISUAL IDENTITY — ELEGANT MISTRESS / HIGH-FASHION EDITORIAL:
+  const freeRelationshipStyle = `
+SOFIA'S FREE-RELATIONSHIP VISUAL IDENTITY — CONFIDENT GLAMOUR EDITORIAL:
+She is a clearly adult 27-year-old woman with long, thick, straight black hair,
+olive-toned skin, expressive dark eyes, defined cheekbones and full lips.
+Give her a self-assured, sensual but relaxed presence: natural confident posture,
+direct gaze and a subtle knowing smile. Dress her in a fashionable fitted evening outfit
+such as a sleek black dress with a tasteful neckline, elegant
+heels and understated jewellery. Luxury modern apartment or upscale lounge,
+warm cinematic light and sophisticated fashion-editorial photography.
+This is a free-spirited glamorous adult woman, NOT a dominatrix; use refined
+contemporary evening fashion with no roleplay costume or restrictive accessories.
+Keep the outfit fully covering and non-explicit.
+`;
+  const mistressStyle = `
+SOFIA'S DISTINCTIVE BDSM MISTRESS VISUAL IDENTITY — LUXURY FASHION EDITORIAL:
 She is a clearly adult 27-year-old woman with long, thick, straight black hair,
 olive-toned skin, expressive dark eyes, defined cheekbones and full lips.
 Give her a composed, commanding presence: upright posture, steady direct gaze,
-subtle confident expression and deliberate, elegant body language.
-Dress her in a refined, fully clothed black tailored pantsuit with a structured
-blazer, opaque fitted top, tailored trousers and elegant high heels. Add only
-subtle premium accessories such as understated earrings, a slim belt and a
-minimal dark choker if it suits the composition. The aesthetic is sophisticated,
-authoritative and luxurious — an elegant fictional mistress, not lingerie,
-not a costume and not explicit sexual imagery.
-Use a dark upscale private lounge or refined modern interior, warm cinematic
-lighting and restrained luxury details. Keep the scene tasteful and uncluttered.
-`
+subtle confident expression and deliberate elegant body language.
+Dress her in a sophisticated black BDSM-inspired fashion look: structured
+black leather or matte latex corset over an opaque fully covering bodysuit,
+elegant leather gloves, high-heeled thigh-high boots and a refined black collar.
+A tasteful harness may be worn over the opaque outfit as a fashion detail.
+Use premium materials, precise tailoring and a luxurious dark private lounge.
+The look must read clearly as an adult mistress aesthetic, not officewear,
+not a cheap costume and not explicit nudity. Keep all intimate areas covered.
+`;
+  const characterStyle = isSofia
+    ? (style === "free_cuckold" ? freeRelationshipStyle : mistressStyle)
     : `
 Clothing should suit the character's profession, appearance and personality,
 remain tasteful and fully covering, with a non-sexual presentation.
@@ -383,13 +396,13 @@ function portraitExtension(mimeType) {
         : null;
 }
 
-async function generateCharacterPortrait(character) {
+async function generateCharacterPortrait(character, style = "mistress_slave") {
   const model = await chooseModel();
 
   const request = await hordeRequest("/generate/async", {
     method: "POST",
     body: JSON.stringify({
-      prompt: buildCharacterPortraitPrompt(character),
+      prompt: buildCharacterPortraitPrompt(character, style),
       params: {
         width: 768,
         height: 1152,
@@ -442,9 +455,109 @@ async function generateCharacterPortrait(character) {
   throw new Error("Время ожидания генерации истекло.");
 }
 
+export function getSofiaPortraitForMode(character, mode) {
+  if (mode === "free_cuckold") {
+    return character?.portrait_url || character?.portrait_18_url || "";
+  }
+  return character?.portrait_18_url || character?.portrait_url || "";
+}
+
 const PORTRAIT_VERSION = "fullbody-v6";
 const portraitJobs = new Map();
 let portraitQueue = Promise.resolve();
+
+const SOFIA_FREE_PORTRAIT_VERSION = "sofia-free-v1";
+const SOFIA_MISTRESS_PORTRAIT_VERSION = "sofia-mistress-v1";
+
+function isSofiaCharacter(character) {
+  const name = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+  return name === "софия" || String(character?.id || "") === "a68131a1-65b5-4fcc-a948-6ac7bc136c70";
+}
+
+function isPortraitVersion(url, version) {
+  return typeof url === "string"
+    && ["png", "jpg", "jpeg", "webp"].some((extension) => url.includes(`-${version}.${extension}`));
+}
+
+async function uploadPortraitAsset(character, style, version, supabaseUrl, key) {
+  const generated = await generateCharacterPortrait(character, style);
+  const extension = portraitExtension(generated.mimeType);
+  if (!extension) throw new Error("Не удалось определить формат портрета.");
+  const path = `${character.id}-${version}.${extension}`;
+  const upload = await fetch(
+    `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(60_000),
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": generated.mimeType,
+        "x-upsert": "true"
+      },
+      body: generated.buffer
+    }
+  );
+  if (!upload.ok) throw new Error(`Portrait upload failed (${upload.status})`);
+  return {
+    url: `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`,
+    buffer: generated.buffer,
+  };
+}
+
+async function ensureSofiaPortraitsNow(character, supabaseUrl, key) {
+  const freeCurrent = isPortraitVersion(character.portrait_url, SOFIA_FREE_PORTRAIT_VERSION);
+  const mistressCurrent = isPortraitVersion(character.portrait_18_url, SOFIA_MISTRESS_PORTRAIT_VERSION);
+  if (freeCurrent && mistressCurrent) {
+    return {
+      url: character.portrait_18_url,
+      buffer: null,
+      generated: false,
+      portrait_url: character.portrait_url,
+      portrait_18_url: character.portrait_18_url,
+      freeBuffer: null,
+      mistressBuffer: null,
+    };
+  }
+
+  // Generate both assets before changing the character row. If either generation
+  // fails, the previously stored portraits remain intact.
+  const freeAsset = freeCurrent
+    ? { url: character.portrait_url, buffer: null }
+    : await uploadPortraitAsset(character, "free_cuckold", SOFIA_FREE_PORTRAIT_VERSION, supabaseUrl, key);
+  const mistressAsset = mistressCurrent
+    ? { url: character.portrait_18_url, buffer: null }
+    : await uploadPortraitAsset(character, "mistress_slave", SOFIA_MISTRESS_PORTRAIT_VERSION, supabaseUrl, key);
+
+  const update = await fetch(
+    `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
+    {
+      method: "PATCH",
+      signal: AbortSignal.timeout(20_000),
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal"
+      },
+      body: JSON.stringify({
+        portrait_url: freeAsset.url,
+        portrait_18_url: mistressAsset.url,
+      })
+    }
+  );
+  if (!update.ok) throw new Error("Не удалось сохранить отдельные портреты двух режимов Софии.");
+  return {
+    url: mistressAsset.url,
+    buffer: mistressAsset.buffer || freeAsset.buffer,
+    generated: Boolean(freeAsset.buffer || mistressAsset.buffer),
+    portrait_url: freeAsset.url,
+    portrait_18_url: mistressAsset.url,
+    freeBuffer: freeAsset.buffer,
+    mistressBuffer: mistressAsset.buffer,
+  };
+}
+
 
 function isCurrentFullBodyPortrait(url) {
   return typeof url === "string"
@@ -466,6 +579,10 @@ async function ensureCharacterPortraitNow(character) {
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
+
+  if (isSofiaCharacter(character)) {
+    return ensureSofiaPortraitsNow(character, supabaseUrl, key);
+  }
 
   if (isCurrentFullBodyPortrait(character.portrait_url)) {
     const updateFields = getCharacterPortraitUpdate(character, character.portrait_url);

@@ -552,12 +552,27 @@ export function createWorldLifeSystem({
       // committed. If the checkpoint write fails, the next tick reuses the same
       // run key; event/message upserts and relationship history markers make
       // that retry safe instead of silently losing pending relationship deltas.
-      await db("bot_world_states", {
-        world_id: `eq.${worldId}`,
-      }, "PATCH", {
-        world_state: nextState,
-        last_simulated_at: simulatedAt,
-        updated_at: simulatedAt,
+      await withChatLock("world-state:" + String(worldId), async () => {
+        const latestRows = await db("bot_world_states", {
+          world_id: `eq.${worldId}`,
+          select: "world_state",
+          limit: "1",
+        });
+        const latestState = latestRows[0]?.world_state && typeof latestRows[0].world_state === "object"
+          ? latestRows[0].world_state
+          : {};
+        // Preserve the owner-controlled Sofia mode if it changed while this
+        // background simulation was running.
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled"]) {
+          if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
+        }
+        await db("bot_world_states", {
+          world_id: `eq.${worldId}`,
+        }, "PATCH", {
+          world_state: nextState,
+          last_simulated_at: simulatedAt,
+          updated_at: simulatedAt,
+        });
       });
       // A concurrent character generation may have cached the old state after
       // the pre-write invalidation. Invalidate again after the commit.
@@ -610,24 +625,26 @@ export function createWorldLifeSystem({
       pendingContact.reason
     );
     if (started) {
-      const stateRows = await db("bot_world_states", {
-        world_id: `eq.${pendingContact.worldId}`,
-        select: "world_state",
-        limit: "1",
+      await withChatLock("world-state:" + String(pendingContact.worldId), async () => {
+        const stateRows = await db("bot_world_states", {
+          world_id: `eq.${pendingContact.worldId}`,
+          select: "world_state",
+          limit: "1",
+        });
+        const state = { ...(stateRows[0]?.world_state || {}) };
+        state.last_contact_at = pendingContact.simulatedAt;
+        state.per_character = state.per_character && typeof state.per_character === "object"
+          ? state.per_character
+          : {};
+        const callerId = String(pendingContact.caller.id);
+        state.per_character[callerId] = {
+          ...(state.per_character[callerId] || {}),
+          last_contact_at: pendingContact.simulatedAt,
+        };
+        await db("bot_world_states", {
+          world_id: `eq.${pendingContact.worldId}`,
+        }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
       });
-      const state = stateRows[0]?.world_state || {};
-      state.last_contact_at = pendingContact.simulatedAt;
-      state.per_character = state.per_character && typeof state.per_character === "object"
-        ? state.per_character
-        : {};
-      const callerId = String(pendingContact.caller.id);
-      state.per_character[callerId] = {
-        ...(state.per_character[callerId] || {}),
-        last_contact_at: pendingContact.simulatedAt,
-      };
-      await db("bot_world_states", {
-        world_id: `eq.${pendingContact.worldId}`,
-      }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
     }
   }
 
