@@ -5686,7 +5686,10 @@ bot.callbackQuery(/^fullbody_(.+)$/, async (ctx) => {
     return;
   }
   await ctx.answerCallbackQuery({ text: "Генерация запущена." });
-  const status = await ctx.reply("🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const status = await ctx.reply(isSofia
+    ? "🧍 Создаю два отдельных полноростовых образа Софии — свободный и BDSM-госпожи. Это может занять несколько минут."
+    : "🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
   try {
     const result = await ensureCharacterPortrait(character);
     const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
