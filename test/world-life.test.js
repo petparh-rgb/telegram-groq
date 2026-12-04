@@ -149,6 +149,9 @@ test("shared world simulation roster excludes secrets, backstory, and private re
     profession: "Врач",
     personality: "Самостоятельная и решительная",
     gender: "женский",
+    goals: "",
+    initiative: 8,
+    behavior_rules: "",
   });
   assert.equal("secrets" in context, false);
   assert.equal("backstory" in context, false);
@@ -384,4 +387,29 @@ test("private message content is visible only to its sender and recipient", asyn
   assert.match(recipientContext, /Это личное сообщение/);
   const outsiderContext = await system.getCharacterContext("world-uuid", "vlad");
   assert.doesNotMatch(outsiderContext, /Это личное сообщение/);
+});
+
+
+test("world simulation context preserves owner-defined goals, initiative and behavior rules", async () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "anna",
+    name: "Анна",
+    age: 30,
+    goals: "Открыть собственную клинику.",
+    initiative: 10,
+    behavior_rules: "Не принимает решения за других.",
+  });
+  assert.equal(context.goals, "Открыть собственную клинику.");
+  assert.equal(context.initiative, 10);
+  assert.equal(context.behavior_rules, "Не принимает решения за других.");
+});
+
+test("world simulation clamps character initiative to the supported range", () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "anna",
+    name: "Анна",
+    age: 30,
+    initiative: 99,
+  });
+  assert.equal(context.initiative, 10);
 });
