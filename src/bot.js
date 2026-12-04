@@ -4322,25 +4322,41 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
       await ctx.reply("История или совершеннолетний персонаж не найдены.");
       return false;
     }
-    if (story.characters.some((item) => String(item.id) === String(character.id))) {
-      await ctx.reply(`${character.name} уже участвует в этой истории.`);
-      return false;
-    }
-    await db("story_characters", {}, "POST", {
-      story_id: story.id,
-      character_id: character.id,
-      sort_order: story.characters.length,
+    const alreadyInMemory = story.characters.some((item) => String(item.id) === String(character.id));
+    // The Telegram callback may be retried after the relation row was committed
+    // but a later step failed. Check the database before inserting so a retry
+    // can safely finish the handoff instead of hitting the unique constraint.
+    const existingMembership = await db("story_characters", {
+      story_id: "eq." + String(story.id),
+      character_id: "eq." + String(character.id),
+      select: "story_id,character_id",
+      limit: "1",
     });
-    story.characters.push(character);
+    if (!Array.isArray(existingMembership)) {
+      throw new Error("Story participant membership lookup returned an invalid response");
+    }
+    const alreadyLinked = existingMembership.length > 0;
+    if (!alreadyLinked) {
+      await db("story_characters", {}, "POST", {
+        story_id: story.id,
+        character_id: character.id,
+        sort_order: story.characters.length,
+      });
+    }
+    if (!alreadyInMemory) story.characters.push(character);
     activeStories.set(ctx.chat.id, story);
     phone.updateActiveCallStory?.(ctx.chat.id, story);
-    await saveMessage(
-      story.id,
-      null,
-      "user",
-      `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
-    );
-    await ctx.reply(`${character.name} добавлен(а) в историю как полноценный участник. Его/её появление будет учтено в следующем ходе сюжета.`);
+    if (!alreadyLinked) {
+      await saveMessage(
+        story.id,
+        null,
+        "user",
+        `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
+      );
+    }
+    await ctx.reply(alreadyLinked
+      ? `${character.name} уже добавлен(а) в историю. Продолжаем перенос звонка.`
+      : `${character.name} добавлен(а) в историю как полноценный участник. Его/её появление будет учтено в следующем ходе сюжета.`);
     return true;
   });
 }
