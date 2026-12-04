@@ -5,10 +5,9 @@ export function hasCorruptedUnicode(value) {
   // Script mixing is not encoding corruption: valid Russian text can contain
   // product names, abbreviations, URLs, transliterations, or foreign-language
   // phrases. Reject only objectively malformed Unicode data.
-  if (text.includes("\\uFFFD") || text.includes("\\u0000")) return true;
-
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);
+    if (code === 0xFFFD || code === 0x0000) return true;
     if (code >= 0xD800 && code <= 0xDBFF) {
       const next = text.charCodeAt(index + 1);
       if (!(next >= 0xDC00 && next <= 0xDFFF)) return true;
