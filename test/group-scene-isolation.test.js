@@ -4,7 +4,7 @@ import { buildIsolatedGroupTurnContext } from "../src/group-scene-isolation.js";
 
 test("isolated character context contains only the shared plan and public prior dialogue", () => {
   const context = buildIsolatedGroupTurnContext({
-    groupPlan: "УЧАСТВУЮТ: sofia, anna\\nОбщий план сцены.",
+    groupPlan: "УЧАСТВУЮТ: sofia, anna\nОбщий план сцены.",
     characterName: "Анна",
     priorContributions: [
       { character: { name: "София" }, answer: "София сказала: «Я уже приехала»." },
