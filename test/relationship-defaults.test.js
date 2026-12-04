@@ -50,6 +50,15 @@ test("other characters do not inherit Sofia's default girlfriend role", () => {
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
 
+test("other characters do not receive Sofia and Max's private relationship settings", () => {
+  const context = buildRelationshipSettingsContext({
+    relationship_mode: "open",
+    custom_rules: "Частное правило Макса и Софии.",
+  }, "Алина");
+  assert.equal(context, "");
+  assert.equal(buildRelationshipSettingsContext({ relationship_mode: "open" }, null), "");
+});
+
 
 test("open relationship context preserves Sofia's autonomy without inventing Max's consent or feelings", () => {
   const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
