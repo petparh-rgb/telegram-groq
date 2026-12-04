@@ -6745,7 +6745,7 @@ bot.command("secure_adult_portraits", async (ctx) => {
   try {
     const characters = await db("characters", {
       select: "id,name,portrait_18_url",
-      not: "portrait_18_url.is.null",
+      portrait_18_url: "not.is.null",
       limit: "100",
     });
     const results = await migrateLegacyAdultPortraits(characters, {
