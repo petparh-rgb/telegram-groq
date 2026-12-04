@@ -887,3 +887,30 @@ test("Sofia's phone call falls back to text if no portrait is available", async 
   assert.equal(replies.some((item) => item.photo), false);
   assert.ok(replies.some((item) => /София:/.test(item.message || "")));
 });
+
+
+test("incoming Sofia calls hydrate her saved portrait before the call is accepted", async () => {
+  const portraitUrl = "https://example.invalid/sofia-incoming-fullbody-v6.png";
+  const { phone, ctx, tables, replies } = makeHarness({
+    characters: [{
+      id: "sofia-id",
+      name: "София",
+      age: 27,
+      portrait_url: portraitUrl,
+      portrait_18_url: portraitUrl,
+    }],
+  });
+
+  await phone.initiateIncomingCall(
+    123,
+    { id: "sofia-id", name: "София", age: 27 },
+    { id: "story-1", title: "Тест", scene: "Кафе" }
+  );
+  const callId = tables.calls[0].id;
+  await phone.acceptIncomingCall(ctx, callId);
+
+  const photoReplies = replies.filter((item) => item.photo);
+  assert.equal(photoReplies.length, 1);
+  assert.equal(photoReplies[0].photo, portraitUrl);
+  assert.match(photoReplies[0].options.caption, /София:/);
+});
