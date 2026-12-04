@@ -18,7 +18,7 @@ import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
-import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch } from "./fact-archive.js";
+import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch, buildFactArchiveCursorFilter } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
@@ -1300,19 +1300,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         order: "created_at.asc,id.asc",
         limit: "200",
       };
-      if (cursor?.last_processed_created_at) {
-        messageParams.created_at = `gte.${cursor.last_processed_created_at}`;
-      }
+      Object.assign(messageParams, buildFactArchiveCursorFilter(cursor));
       const loadedMessages = await db("messages", messageParams);
-      const cursorTime = Date.parse(cursor?.last_processed_created_at || "");
-      const cursorId = String(cursor?.last_processed_message_id || "");
       const pending = loadedMessages
-        .filter((message) => {
-          if (!cursor || !Number.isFinite(cursorTime)) return true;
-          const time = Date.parse(message.created_at || "");
-          return Number.isFinite(time)
-            && (time > cursorTime || (time === cursorTime && String(message.id) > cursorId));
-        })
         .filter((message) => message.id && String(message.content || "").trim())
         .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
           || String(a.id).localeCompare(String(b.id)));
