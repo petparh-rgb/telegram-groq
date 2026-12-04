@@ -83,10 +83,11 @@ export function createMessagePersistence(db) {
     });
   }
 
-  async function setTurnResponders(messageId, characterIds) {
+  async function setTurnResponders(messageId, characterIds, generationMode) {
     if (!messageId) return false;
     await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       turn_responder_ids: [...new Set((characterIds || []).map((id) => String(id)).filter(Boolean))],
+      ...(generationMode ? { turn_generation_mode: String(generationMode) } : {}),
     });
     return true;
   }
