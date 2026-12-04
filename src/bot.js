@@ -3618,7 +3618,8 @@ async function processStoryMessage(ctx, story, text) {
   const groupPlan = generationMode === "group"
     ? ""
     : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
-  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, story.characters.length, playerName);
+  const responderLimit = generationMode === "group" ? story.characters.length : 3;
+  const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, responderLimit);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
