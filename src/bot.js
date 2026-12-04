@@ -4059,7 +4059,7 @@ async function processStoryMessage(ctx, story, text) {
 
   // A partially persisted unified scene is not a completed turn. Do not
   // advance continuity, relationships, invitations, summaries, or memory.
-  if (groupPersistenceIncomplete) {
+  if (groupPersistenceIncomplete || groupDeliveryIncomplete) {
     console.error("Unified group scene persistence incomplete; post-turn state updates skipped", {
       storyId: String(story.id),
       persistedCharacterCount: firstRound.length,
@@ -4094,6 +4094,13 @@ async function processStoryMessage(ctx, story, text) {
     await ctx.reply(
       "Не удалось получить ответ от: " + missingCharacters.map((character) => character.name).join(", ") + ". Остальные персонажи ответили."
     );
+  }
+
+  if (persistedUserMessage?.id && telegramMessageId) {
+    const turnReplies = await messagePersistence.getTurnReplies(story.id, telegramMessageId);
+    if (turnReplies.length && turnReplies.every((reply) => Boolean(reply.delivered_at))) {
+      await messagePersistence.markProcessed(persistedUserMessage.id);
+    }
   }
 
 // Save the completed scene after every user turn, independently of the slower general summary.
