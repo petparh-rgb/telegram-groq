@@ -360,6 +360,9 @@ export function createPhoneSystem({
       console.warn("Phone character memory context unavailable");
     }
 
+    const storedCallContext = String(row.context || "");
+    const handoffMarker = storedCallContext.match(/(?:^|\\n)\\[phone_story_handoff:([^\\]]+)\\]\\s*$/u);
+
     return {
       id: row.id,
       startedAt: row.last_resumed_at || row.started_at,
@@ -367,7 +370,10 @@ export function createPhoneSystem({
       heldAt: row.held_at || null,
       character,
       callType: row.call_type,
-      callContext: row.context || "",
+      callContext: handoffMarker
+        ? storedCallContext.replace(handoffMarker[0], "").trim()
+        : storedCallContext,
+      storyHandoffStoryId: handoffMarker?.[1] || null,
       controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
       continuitySummary: row.continuity_summary || "",
@@ -376,12 +382,13 @@ export function createPhoneSystem({
     };
   }
 
-  function activeCallKeyboard() {
+  function activeCallKeyboard(call = {}) {
+    const handoffDone = Boolean(call.storyHandoffStoryId);
     return new InlineKeyboard()
       .text("⏸ Удержать звонок", "phone_hold")
       .text("❌ Завершить", "phone_hangup")
       .row()
-      .text("👤 В сюжет", "phone_invite_menu")
+      .text(handoffDone ? "↪️ Сюжет открыт" : "👤 В сюжет", handoffDone ? "phone_story_already" : "phone_invite_menu")
       .text("👥 Другие персонажи", "phone_story_others");
   }
 
@@ -427,7 +434,7 @@ export function createPhoneSystem({
         if (String(text).length <= 1024) {
           sent = await ctx.replyWithPhoto(portrait, {
             caption: text,
-            reply_markup: activeCallKeyboard(),
+            reply_markup: activeCallKeyboard(call),
           });
         } else {
           await ctx.replyWithPhoto(portrait);
@@ -1315,12 +1322,18 @@ const characters = uniqueCharacters;
         if (call) activeCalls.set(chatId, call);
       }
       if (!call) return false;
+      const marker = "[phone_story_handoff:" + String(story.id) + "]";
+      const context = [String(call.callContext || "").trim(), marker].filter(Boolean).join("\\n");
       await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
         status: "eq.active",
-      }, "PATCH", { story_id: String(story.id) });
+      }, "PATCH", {
+        story_id: String(story.id),
+        context,
+      });
       call.story = story;
+      call.storyHandoffStoryId = String(story.id);
       activeCalls.set(chatId, call);
       return true;
     });
