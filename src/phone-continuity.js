@@ -1,4 +1,4 @@
-export const PHONE_CONTINUITY_SUMMARY_BATCH_SIZE = 12;
+export const PHONE_CONTINUITY_SUMMARY_BATCH_SIZE = 6;
 
 export function buildPhoneContinuityContext(summary = "") {
   const value = String(summary || "").trim();
