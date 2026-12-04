@@ -14,7 +14,7 @@ test("public schema baseline includes constraints, indexes, functions and the RL
   assert.equal((sql.match(/ add constraint .* check /gi) || []).length, 21);
   assert.equal((sql.match(/ add constraint .* primary key /gi) || []).length, 28);
   assert.equal((sql.match(/ add constraint .* unique /gi) || []).length, 8);
-  assert.equal((sql.match(/create index if not exists/gi) || []).length, 28);
+  assert.equal((sql.match(/create (?:unique )?index if not exists/gi) || []).length, 28);
   assert.equal((sql.match(/create or replace function public\./gi) || []).length, 5);
   assert.equal((sql.match(/create event trigger "ensure_rls"/gi) || []).length, 1);
 });
