@@ -82,6 +82,33 @@ export function parsePhoneStoryExtraction(raw) {
   return result;
 }
 
+export function buildPhoneStoryContinuationPrompt({
+  extraction,
+  callerName = "Персонаж",
+  additionalCharacters = [],
+} = {}) {
+  const extra = (Array.isArray(additionalCharacters) ? additionalCharacters : [])
+    .map((character) => String(character?.name || "").trim())
+    .filter(Boolean);
+  return [
+    "ПЕРЕХОД ИЗ ТЕЛЕФОННОГО РАЗГОВОРА В УЖЕ ИДУЩУЮ ИСТОРИЮ.",
+    "Собеседник по звонку: " + String(callerName || "Персонаж") + ".",
+    "Сохрани текущую хронологию, место и положение участников. Не создавай новую историю и не начинай уже идущую сцену заново.",
+    extraction?.accepted_plan
+      ? "Подтверждённая договорённость из звонка: " + extraction.public_setup
+      : "Подтверждённый итог разговора: " + extraction.public_setup,
+    extraction?.place ? "Подтверждённое место/следующая точка: " + extraction.place + "." : "",
+    extraction?.purpose ? "Цель договорённости: " + extraction.purpose + "." : "",
+    extraction?.timing ? "Время: " + extraction.timing + "." : "",
+    extra.length
+      ? "Макс дополнительно пригласил в уже идущую сцену: " + extra.join(", ") + ". Введи их естественно в текущий момент. Они знают только факт приглашения и общую цель/место/время; они не слышали звонок и не знают его частное содержание."
+      : "",
+    "Не пересказывай звонок. Продолжи историю с текущего момента, органично отразив его последствия и договорённости.",
+    "Не раскрывай другим персонажам частные сведения собеседника и не делай вид, что они слышали разговор.",
+    "Макс — пользователь, а не персонаж. Не пиши за него реплики, действия, мысли, решения, чувства или реакции. Передай ему инициативу.",
+  ].filter(Boolean).join("\\n");
+}
+
 export function buildPhoneStoryOpeningPrompt({
   extraction,
   callerName = "Персонаж",
