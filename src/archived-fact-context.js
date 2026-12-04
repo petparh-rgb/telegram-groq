@@ -121,8 +121,14 @@ export function createArchivedFactContextLoader({
     const allowedAuthors = new Set(
       relevantFacts.flatMap((item) => Array.isArray(item.known_by) ? item.known_by.map(String) : [])
     );
+    // Never replay the full user-authored message into a character prompt.
+    // One user message can contain several starred events with different
+    // witnesses; granting access to one archived fact must not expose the rest.
+    // The extracted, character-scoped fact summaries above are the safe record
+    // of authorial events. Direct evidence is limited to messages authored by
+    // characters who are explicitly allowed to know the selected facts.
     const visibleSourceMessages = sourceMessages.filter((message) =>
-      message.role === "user" || allowedAuthors.has(String(message.character_id || ""))
+      message.role === "assistant" && allowedAuthors.has(String(message.character_id || ""))
     );
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)
