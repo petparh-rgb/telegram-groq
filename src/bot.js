@@ -4433,7 +4433,7 @@ async function showSofiaDraftMenu(ctx) {
     await ctx.reply("Раздел доступен только в личном чате владельца.");
     return;
   }
-  const draft = getSofiaDraft(ctx.chat.id);
+  const draft = getSofiaDraft("owner");
   const fields = getSofiaDraftFields();
   const keyboard = new InlineKeyboard();
   for (const field of fields) {
@@ -4456,7 +4456,7 @@ bot.command("sofia_draft", async (ctx) => showSofiaDraftMenu(ctx));
 
 bot.command("sofia_draft_export", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  const payload = exportSofiaDraft(ctx.chat.id);
+  const payload = exportSofiaDraft("owner");
   const chunks = payload.match(/[\\s\\S]{1,3500}/g) || [payload];
   await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
   for (let index = 0; index < chunks.length; index += 1) {
@@ -4478,7 +4478,7 @@ bot.command("sofia_draft_import_done", async (ctx) => {
     return;
   }
   try {
-    importSofiaDraft(ctx.chat.id, wizard.chunks.join(""));
+    importSofiaDraft("owner", wizard.chunks.join(""));
     wizards.delete(ctx.chat.id);
     await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
     await showSofiaDraftMenu(ctx);
@@ -4497,7 +4497,7 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
   await ctx.reply(
     entry.label + "\n\n" +
     (current ? "Текущий текст:\n" + current + "\n\n" : "Пока не заполнено.\n\n") +
-    "Отправь новый текст одним сообщением до 3000 символов. " +
+    "Отправь новый текст одним сообщением до 3500 символов. " +
     "Отправь «—», чтобы очистить раздел. Для отмены — /cancel."
   );
 });
@@ -5750,7 +5750,7 @@ bot.on("message:text", async (ctx) => {
       return;
     }
     try {
-      setSofiaDraftField(chatId, wizard.field, text === "—" || text === "-" ? "" : text);
+      setSofiaDraftField("owner", wizard.field, text === "—" || text === "-" ? "" : text);
       wizards.delete(chatId);
       await ctx.reply("Раздел черновика обновлён. В общий бот изменения не переданы.");
       await showSofiaDraftMenu(ctx);
@@ -5769,8 +5769,8 @@ bot.on("message:text", async (ctx) => {
     return;
   }
   if (wizard?.type === "relationship_rules") {
-    if (text.length > 3500) {
-      await ctx.reply("Слишком длинно. Ограничение — 3500 символов. Отправь правила короче.");
+    if (text.length > 3000) {
+      await ctx.reply("Слишком длинно. Ограничение — 3000 символов. Отправь правила короче.");
       return;
     }
     try {
