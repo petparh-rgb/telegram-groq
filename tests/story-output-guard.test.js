@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getStoryOutputViolation, getPlayerAgencyViolationRules } from "../src/story-output-guard.js";
+import { getStoryOutputViolation, getPlayerAgencyViolationRules, hasCorruptedUnicode } from "../src/story-output-guard.js";
 
 test("known relationship references are not rejected as invented Max relationship status", () => {
   const answer = "София спокойно сказала, что она девушка Макса, и продолжила разговор.";
@@ -66,4 +66,22 @@ test("an explicitly supplied negative Max state remains allowed", () => {
   assert.equal(getStoryOutputViolation("Макс не ревнует.", {
     userInstruction: "Макс не ревнует.",
   }), null);
+});
+
+
+test("valid mixed-script text and foreign-language phrases are not treated as corrupted Unicode", () => {
+  assert.equal(hasCorruptedUnicode("София открыла iPhone и проверила Telegram API."), false);
+  assert.equal(hasCorruptedUnicode("Персонаж произнёс японскую фразу: こんにちは。"), false);
+  assert.equal(hasCorruptedUnicode("Ссылка: https://example.com/тест"), false);
+});
+
+test("replacement characters and malformed surrogate sequences are rejected", () => {
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uFFFD"), true);
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uD800"), true);
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uDC00"), true);
+  assert.equal(hasCorruptedUnicode("Нулевой символ: \\u0000"), true);
+});
+
+test("valid supplementary Unicode characters remain accepted", () => {
+  assert.equal(hasCorruptedUnicode("Эмодзи 🙂 и кириллица."), false);
 });
