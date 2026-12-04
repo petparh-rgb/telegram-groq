@@ -1,5 +1,3 @@
-import { getDefaultCharacterPersonaContext } from "./character-defaults.js";
-
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
