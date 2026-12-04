@@ -32,6 +32,18 @@ test("world simulation keeps only events and knowledge belonging to story charac
   assert.equal(result.incoming_call.character_id, "sofia");
 });
 
+test("world simulation cannot grant event knowledge to non-participants", () => {
+  const result = normalizeWorldSimulation({
+    events: [{
+      description: "София и Анна обсудили личную встречу.",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna", "dmitry"],
+    }],
+  }, [...characters, { id: "dmitry", name: "Дмитрий" }], 6);
+  assert.deepEqual(result.events[0].participant_ids, ["sofia", "anna"]);
+  assert.deepEqual(result.events[0].known_by, ["sofia", "anna"]);
+});
+
 test("world simulation clamps elapsed time, importance and relationship deltas", () => {
   const result = normalizeWorldSimulation({
     events: [{
