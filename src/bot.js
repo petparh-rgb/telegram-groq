@@ -3271,7 +3271,7 @@ async function generateGroupSceneContributions(
 }
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId) {
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
   const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
