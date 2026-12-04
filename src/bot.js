@@ -5,6 +5,7 @@ import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
+import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
@@ -909,9 +910,9 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error("Missing Supabase environment variables");
 }
 
-const selectedCharacters = new Map();
+const selectedCharacters = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 
-const activeStories = new Map();
+const activeStories = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
