@@ -1,0 +1,38 @@
+export function getSharedWorldChatId(chatId, { sharedWorldId, allowedUserIds } = {}) {
+  if (chatId === null || chatId === undefined || chatId === "") return chatId;
+  const id = String(chatId);
+  const allowed = allowedUserIds instanceof Set
+    ? allowedUserIds
+    : new Set(Array.isArray(allowedUserIds) ? allowedUserIds : []);
+  if (!allowed.has(Number(id))) return id;
+  if (sharedWorldId === null || sharedWorldId === undefined || sharedWorldId === "") {
+    throw new TypeError("A shared world ID is required for an authorized chat");
+  }
+  return String(sharedWorldId);
+}
+
+export function normalizeSharedWorldRequest(table, params = {}, body = null, options = {}) {
+  // A portrait upload wizard is a per-Telegram-chat interaction, not world state.
+  if (String(table || "").replace(/^rpc\//, "") === "bot_pending_portrait_uploads") {
+    return { params, body };
+  }
+
+  const normalize = (value) => getSharedWorldChatId(value, options);
+  const nextParams = { ...params };
+  const filter = nextParams.chat_id;
+  if (typeof filter === "string") {
+    const match = filter.match(/^(eq|neq)\.(.+)$/);
+    if (match) nextParams.chat_id = `${match[1]}.${normalize(match[2])}`;
+  }
+
+  const normalizeRow = (row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return row;
+    const next = { ...row };
+    if (next.chat_id !== null && next.chat_id !== undefined) next.chat_id = normalize(next.chat_id);
+    if (next.p_chat_id !== null && next.p_chat_id !== undefined) next.p_chat_id = normalize(next.p_chat_id);
+    return next;
+  };
+
+  const nextBody = Array.isArray(body) ? body.map(normalizeRow) : normalizeRow(body);
+  return { params: nextParams, body: nextBody };
+}
