@@ -1,6 +1,6 @@
 
 
-import { Bot, InlineKeyboard, Keyboard } from "grammy";
+import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
@@ -5493,6 +5493,50 @@ bot.command("characters", async (ctx) => {
     "Выбери всех персонажей, которые будут участвовать в истории. Нажимай на имена, чтобы добавить или убрать их из выбора.",
     { reply_markup: keyboard }
   );
+});
+
+bot.command("fullbody", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const characters = await db("characters", {
+    select: "id,name,age,portrait_url,portrait_18_url",
+    order: "created_at.desc",
+    limit: "30",
+  });
+  const eligible = characters.filter(isAdult);
+  if (!eligible.length) {
+    await ctx.reply("Нет персонажей с подтверждённым возрастом 18+.");
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const character of eligible) {
+    keyboard.text(character.name, "fullbody_" + character.id).row();
+  }
+  await ctx.reply(
+    "Выбери персонажа. Бот создаст полноростовой портрет и установит его для обычного режима и режима 18+. Генерация может занять несколько минут.",
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^fullbody_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const character = await getCharacter(ctx.match[1]);
+  if (!character || !isAdult(character)) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден или возраст не подтверждён." });
+    return;
+  }
+  await ctx.answerCallbackQuery({ text: "Генерация запущена." });
+  const status = await ctx.reply("🧍 Создаю полноростовой портрет: " + character.name + ". Это может занять несколько минут.");
+  try {
+    const result = await ensureCharacterPortrait(character);
+    await ctx.replyWithPhoto(
+      result.buffer ? new InputFile(result.buffer, "fullbody-portrait.png") : result.url,
+      { caption: "Полноростовой портрет персонажа «" + character.name + "» сохранён и установлен для обоих режимов." }
+    );
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+  } catch (error) {
+    logSafeError("Full-body portrait generation failed", error);
+    await ctx.reply("Не удалось создать портрет. Старые аватарки не изменены. Проверь настройки генерации и повтори позже.");
+  }
 });
 
 bot.command("deletecharacter", async (ctx) => {
