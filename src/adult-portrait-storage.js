@@ -101,7 +101,7 @@ export async function migrateLegacyAdultPortraits(characters, {
 } = {}) {
   if (!Array.isArray(characters)) throw new TypeError("characters must be an array");
   if (typeof updateCharacter !== "function") throw new TypeError("updateCharacter callback is required");
-  const baseUrl = String(supabaseUrl || "").replace(/\\/+$/, "");
+  const baseUrl = String(supabaseUrl || "").replace(/\/+$/, "");
   const secret = String(apiKey || "");
   if (!baseUrl || !secret) throw new Error("Supabase storage migration configuration is missing");
 
