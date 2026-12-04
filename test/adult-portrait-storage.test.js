@@ -57,6 +57,7 @@ test("legacy public adult portraits are copied, database references updated, the
     { ok: false, status: 404, text: async () => "" },
     { ok: true, status: 200, text: async () => "" },
     { ok: true, status: 200, text: async () => "" },
+    { ok: true, status: 200, text: async () => "" },
   ];
   const result = await (await import("../src/adult-portrait-storage.js")).migrateLegacyAdultPortraits([
     {
@@ -85,7 +86,8 @@ test("legacy public adult portraits are copied, database references updated, the
     destinationKey: "sofia/adult.png",
     copyMetadata: true,
   });
-  assert.equal(calls[2].options.method, "DELETE");
+  assert.equal(calls[2].options.method, "GET", "private destination must be verified before cleanup");
+  assert.equal(calls[3].options.method, "DELETE");
 });
 
 test("legacy migration leaves public source untouched if copying fails", async () => {
@@ -127,6 +129,7 @@ test("public-source cleanup can be retried after the database reference is alrea
   let storedReference = "https://example.supabase.co/storage/v1/object/public/character-portraits/sofia/adult.png";
   const firstResponses = [
     { ok: false, status: 404, text: async () => "" },
+    { ok: true, status: 200, text: async () => "" },
     { ok: true, status: 200, text: async () => "" },
     { ok: false, status: 500, text: async () => "temporary delete failure" },
   ];
