@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 
-test("global relationship context defaults to the current open relationship agreement", () => {
+test("shared relationship context does not expose Sofia and Max's private arrangement", () => {
   const context = buildRelationshipSettingsContext();
-  assert.match(context, /Свободные отношения/);
-  assert.match(context, /во всех историях, телефонных разговорах/);
+  assert.match(context, /ГРАНИЦА ЧАСТНОГО ЗНАНИЯ/);
+  assert.doesNotMatch(context, /Сексвайф|куколд|Артём, Влад, Дмитрий и Илья/iu);
 });
 
 test("open relationships allow other partners without silently ending Max and Sofia's relationship", () => {
-  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   assert.match(context, /может испытывать чувства к другим/);
   assert.match(context, /не отменяет и не заменяет её отношения с Максом/);
   assert.match(context, /Не навязывай Софии верность или исключительность/);
@@ -17,7 +17,7 @@ test("open relationships allow other partners without silently ending Max and So
 });
 
 test("monogamous mode is explicit and does not invent past events", () => {
-  const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" });
+  const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" }, "София");
   assert.match(context, /Моногамные отношения/);
   assert.match(context, /Не придумывай факты измены/);
 });
@@ -26,15 +26,15 @@ test("manual rules are included with priority over the selected mode", () => {
   const context = buildRelationshipSettingsContext({
     relationship_mode: "open",
     custom_rules: "Не обсуждать бывших партнёров без вопроса Макса.",
-  });
+  }, "София");
   assert.match(context, /РУЧНЫЕ ПРАВИЛА/);
   assert.match(context, /Не обсуждать бывших партнёров/);
   assert.match(context, /имеют приоритет/);
-  assert.ok(buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) }).includes("x".repeat(3000)));
+  assert.ok(buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) }, "София").includes("x".repeat(3000)));
 });
 
 test("manual rules are limited to 3000 characters", () => {
-  const context = buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) });
+  const context = buildRelationshipSettingsContext({ custom_rules: "x".repeat(4000) }, "София");
   assert.equal((context.match(/x/g) || []).length, 3000);
 });
 
@@ -50,9 +50,21 @@ test("other characters do not inherit Sofia's default girlfriend role", () => {
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
 
+test("non-Sofia character context contains no private relationship rules or partner roster", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open", custom_rules: "Частное правило Макса и Софии" }, "Алина");
+  assert.match(context, /ГРАНИЦА ЧАСТНОГО ЗНАНИЯ/);
+  assert.doesNotMatch(context, /Частное правило Макса и Софии|София — девушка Макса|сексвайф|куколд|Артём, Влад, Дмитрий и Илья/iu);
+});
+
+test("Sofia alone receives her relationship agreement and custom rules", () => {
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open", custom_rules: "Частное правило Макса и Софии" }, "София");
+  assert.match(context, /Частное правило Макса и Софии/);
+  assert.match(context, /Только с Максом ты — властная госпожа/);
+});
+
 
 test("open relationship context preserves Sofia's autonomy without inventing Max's consent or feelings", () => {
-  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   assert.match(context, /София вправе сама выбирать/);
   assert.match(context, /не приписывай Максу согласие, отказ, ревность, обиду/);
   assert.match(context, /оставь его реакцию открытой/);
@@ -60,7 +72,7 @@ test("open relationship context preserves Sofia's autonomy without inventing Max
 });
 
 test("Sofia may express interest in Artem without automatically replacing Max", () => {
-  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   assert.match(context, /называет Софию любимой/);
   assert.match(context, /не прекращает отношения Софии с Максом/);
   assert.match(context, /не делает их отношения исключительными/);
@@ -68,7 +80,7 @@ test("Sofia may express interest in Artem without automatically replacing Max", 
 
 
 test("Sofia and Max have a permanent consensual sexwife/cuckold relationship agreement", () => {
-  const context = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const context = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   assert.match(context, /ПОСТОЯННАЯ ДИНАМИКА ПАРЫ — СЕКСВАЙФ \/ КУКОЛД/);
   assert.match(context, /Макс в этой договорённости занимает роль куколда/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
@@ -83,7 +95,7 @@ test("Sofia's phone context distinguishes verified current activity from past ev
 });
 
 test("Sofia is Max's exclusive dominant partner across every bot mode", () => {
-  const globalContext = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const globalContext = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   const characterContext = getDefaultRelationshipContext("София");
   for (const context of [globalContext, characterContext]) {
     assert.match(context, /Только с Максом ты — властная госпожа/);
