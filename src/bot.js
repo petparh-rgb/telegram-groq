@@ -4445,7 +4445,7 @@ bot.command("memory_backfill", async (ctx) => {
     await ctx.reply("Восстановление памяти доступно только владельцу в личном чате.");
     return;
   }
-  if (memoryBackfillJobs.has(ctx.chat.id)) {
+  if (memoryBackfillJobs.has("owner")) {
     await ctx.reply("Восстановление памяти уже выполняется. Дождись итогового отчёта.");
     return;
   }
@@ -4549,7 +4549,7 @@ bot.callbackQuery("memory_backfill_cancel", async (ctx) => {
 
 bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
-  if (memoryBackfillJobs.has(ctx.chat.id)) {
+  if (memoryBackfillJobs.has("owner")) {
     await ctx.editMessageText("Восстановление памяти уже выполняется.");
     return;
   }
@@ -4630,9 +4630,9 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
       logSafeError("Memory backfill job failed", error);
       await ctx.api.sendMessage(ctx.chat.id, "Восстановление памяти прервано из-за ошибки. Уже сохранённые пакеты остаются в базе; повторный запуск продолжит с сохранённых курсоров.").catch(() => {});
     }).finally(() => {
-      memoryBackfillJobs.delete(ctx.chat.id);
+      memoryBackfillJobs.delete("owner");
     });
-    memoryBackfillJobs.set(ctx.chat.id, job);
+    memoryBackfillJobs.set("owner", job);
   } catch (error) {
     logSafeError("Memory backfill start failed", error);
     await ctx.editMessageText("Не удалось запустить восстановление памяти. Проверь доступность базы данных.");
