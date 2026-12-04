@@ -31,7 +31,11 @@ test("draft export can be imported without losing content", () => {
 
 test("import rejects unknown value types and oversized fields", () => {
   assert.throws(() => importSofiaDraft("chat-c", JSON.stringify({ vocabulary: 42 })));
-  assert.throws(() => importSofiaDraft("chat-c", JSON.stringify({ vocabulary: "x".repeat(3001) })));
+  assert.throws(() => importSofiaDraft("chat-c", JSON.stringify({ vocabulary: "x".repeat(3501) })));
+});
+
+test("field setter enforces the per-section limit", () => {
+  assert.throws(() => setSofiaDraftField("chat-limit", "vocabulary", "x".repeat(3501)));
 });
 
 test("unknown fields cannot be written", () => {
