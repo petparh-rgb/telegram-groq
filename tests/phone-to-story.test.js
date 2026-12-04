@@ -172,20 +172,25 @@ test("transcript formatter ignores empty messages and bounds message size", () =
   assert.equal(result[0].text.length, 1800);
 });
 
-test("continuation prompt extends an existing scene and introduces selected characters without replaying the opening", () => {
+test("continuation prompt prioritizes the confirmed post-call opening moment without replaying the old scene", () => {
   const prompt = buildPhoneStoryContinuationPrompt({
     callerName: "София",
     extraction: {
       accepted_plan: true,
-      public_setup: "Макс и София договорились встретиться в кафе.",
-      place: "кафе",
-      purpose: "выпить пива",
-      timing: "",
+      public_setup: "Макс и София договорились о встрече.",
+      place: "входная дверь",
+      purpose: "ожидание Артёма",
+      timing: "скоро",
+      opening_moment: "Макс ждёт Артёма у входной двери в розовой юбке.",
     },
     additionalCharacters: [{ id: "artem-id", name: "Артём" }],
   });
   assert.match(prompt, /уже идущую историю/i);
   assert.match(prompt, /не начинай уже идущую сцену заново/);
+  assert.match(prompt, /ОБЯЗАТЕЛЬНАЯ ТЕКУЩАЯ ТОЧКА СЦЕНЫ ПОСЛЕ ЗВОНКА/);
+  assert.match(prompt, /Макс ждёт Артёма у входной двери в розовой юбке/);
+  assert.match(prompt, /имеет приоритет над прежними позами/);
+  assert.match(prompt, /не вводи всех участников истории автоматически/i);
   assert.match(prompt, /Артём \[ID: artem-id\]/);
   assert.match(prompt, /не слышали звонок/);
 });
