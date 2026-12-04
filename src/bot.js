@@ -24,6 +24,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -3195,233 +3196,73 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
   }
 }
 
-async function generateGroupSceneContributions(story, characters, userText, storySummary, playerName, userProfileText, sceneState, chatId) {
-  const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
-  const [history, relationshipSettings, characterContexts] = await Promise.all([
-    getMessages(story.id, 30),
-    getChatRelationshipSettings(chatId),
-    mapInBatches(characters, 3, async (character) => {
-      const [
-        memories,
-        longTermMemories,
-        privatePhoneContext,
-        worldContext,
-        archivedFactContext,
-        outgoingRelations,
-        incomingRelations,
-      ] = await Promise.all([
-        getMemories(story.id, character.id),
-        getLongTermMemories(character.id),
-        getPrivatePhoneContext(story.id, character.id, chatId),
-        worldLife.getCharacterContext(story.id, character.id),
-        getArchivedFactContext(story.id, character.id, userText, {
-          characters: story.characters,
-          characterName: character.name,
-          chatId,
-          includeChatHistory: true,
-          sourceLimit: 12,
-          limit: 10,
-        }),
-        db("character_relationships", {
-          character_id: `eq.${character.id}`,
-          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-          limit: "100",
-        }),
-        db("character_relationships", {
-          target_character_id: `eq.${character.id}`,
-          select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-          limit: "100",
-        }),
-      ]);
-      const relationships = [
-        ...outgoingRelations.map((row) => {
-          const target = characterById.get(String(row.target_character_id));
-          return target
-            ? `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
-            : "";
-        }),
-        ...incomingRelations.map((row) => {
-          const source = characterById.get(String(row.character_id));
-          return source
-            ? `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${String(row.history || "нет записей").slice(-180)}.`
-            : "";
-        }),
-      ].filter(Boolean);
-      return {
-        character,
-        memories: memories.slice(0, 8).map((item) => String(item.memory || "").slice(0, 500)),
-        longTermMemories: longTermMemories.slice(0, 5).map((item) => String(item.memory || "").slice(0, 400)),
-        privatePhoneContext: String(privatePhoneContext || "").slice(-900),
-        worldContext: String(worldContext || "").slice(-1200),
-        archivedFacts: String(archivedFactContext?.context || "").slice(-650),
-        profanityContext: buildProfanityContext(character, story.adult_mode, story.profanity_level || "moderate").slice(0, 560),
-        relationships,
-      };
-    }),
-  ]);
-
-  const transcript = formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ");
-  const contextBudgets = story.adult_mode
-    ? { profile: 180, summary: 350, scene: 500, transcript: 900, roster: Math.min(14000, Math.max(3600, characters.length * 1800)) }
-    : { profile: 240, summary: 450, scene: 700, transcript: 1200, roster: Math.min(10000, Math.max(3600, characters.length * 1400)) };
-  const roster = formatGroupSceneCharacterContexts(characterContexts, contextBudgets.roster, { includePrivateContext: false });
-  // Keep the machine-readable ID contract separate from clipped narrative context.
-  // Models must copy these exact IDs; names and profile text are never identifiers.
-  const allowedCharacterRosterText = formatGroupSceneAllowedCharacterRoster(characters);
-
-  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings);
-  const adultRules = story.adult_mode
-    ? [
-        buildAdultSceneWritingRules({
-          adultMode: true,
-          characterName: "все участники сцены",
-          playerName,
-          sceneStyle: story.adult_scene_style || "auto",
-          profanityLevel: story.profanity_level || "moderate",
-        }),
-        buildNarrationProfanityContext(true, story.profanity_level || "moderate"),
-        "Учитывай индивидуальные ограничения и предпочтения каждого участника. Не переноси желания одного персонажа на другого и не считай отношения или прошлое согласие разрешением на новое действие.",
-      ].filter(Boolean).join("\n\n")
-    : "";
-
-  const boundedContext = [
-    "ИСТОРИЯ: " + String(story.title || "").slice(0, 120),
-    "РЕЖИМ 18+: " + (story.adult_mode ? "включён" : "выключен"),
-    "ПРОФИЛЬ МАКСА:\n" + String(userProfileText || "Профиль не заполнен.").slice(0, contextBudgets.profile),
-    "ОБЩЕЕ РЕЗЮМЕ:\n" + String(storySummary || "История только началась.").slice(-contextBudgets.summary),
-    "СОСТОЯНИЕ ТЕКУЩЕЙ СЦЕНЫ:\n" + String(sceneState || "Снимок ещё не создан; используй только подтверждённую хронологию.").slice(-contextBudgets.scene),
-    "ПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "В истории пока нет предыдущих реплик.").slice(-contextBudgets.transcript),
-    "АКТИВНЫЕ ПЕРСОНАЖИ И ИХ ЛИЧНЫЙ КОНТЕКСТ:\n" + roster,
-  ].join("\n\n");
-
-  const generationParams = {
-    model: "qwen/qwen3.8-27b",
-    messages: [
-      {
-        role: "system",
-        content: [
-          "Ты — единый сценарист многоперсонажной интерактивной сцены. За один ход создай цельное, последовательное продолжение; не заставляй каждого указанного персонажа участвовать.",
-          "Каждый персонаж сохраняет собственную личность, манеру речи, желания и точку зрения. Персонажи могут обращаться друг к другу, спорить, реагировать и взаимодействовать в рамках одной общей сцены.",
-          buildGroupSceneDirectionRules(),
-          buildCharacterInitiativeRules(),
-          "Для каждого выбранного тобой участника создай отдельный вклад, содержащий только его слова, действия, реакции и внутренние переживания. Не смешивай авторство, тела, голоса и мысли участников. Необязательно использовать каждый ID.",
-          "ЕДИНСТВЕННЫЙ ДОПУСТИМЫЙ СПИСОК ID (JSON-массив объектов character_id/name): " + allowedCharacterRosterText,
-          "Скопируй короткий character_id (P1, P2 и т. д.) посимвольно из списка. Это ключи текущего хода; бот сам сопоставит их с внутренними ID базы данных. Не создавай и не угадывай ключи. Имя персонажа не является ID.",
-          buildGroupSceneKnowledgeRules(),
-          "Макс (" + playerName + ") — реальный пользователь, а не персонаж ИИ. Никогда не придумывай за него реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его действия даже косвенно. Оставляй ему пространство для следующего ответа.",
-          "Не придумывай Максу новую роль, статус или позицию. Если пользователь заранее и прямо установил постоянную роль или статус Макса в глобальных правилах отношений, считай это каноном мира; это не разрешает придумывать его реплики, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Предложения персонажей не становятся согласием или действием Макса.",
-          "Не придумывай за одного персонажа прямую речь, мысли, решения или согласие другого. Можно описывать наблюдаемые реакции других только если они уже установлены контекстом или явно представлены в их собственном вкладе этой же сцены.",
-          "Не добавляй реплику или строку с именем Макса. Не добавляй заголовки, комментарии, план, Markdown или текст вне JSON.",
-          "Сохраняй хронологию и причинно-следственную связь. Не перематывай время и не перескакивай к событиям, требующим нового решения Макса.",
-          "Сначала определи естественный ход сцены, затем распределяй реплики и действия так, чтобы вклады персонажей образовывали одну сцену, а не набор несвязанных монологов.",
-          'Верни строго JSON-объект вида {"contributions":[{"character_id":"точный ID","text":"текст только этого персонажа"}]}. Включай только персонажей, которым действительно есть что сказать или сделать в этом ходе; допустимо от 1 до всех указанных участников. Не создавай пустые и обязательные вклады, не используй имена вместо ID. Порядок элементов — хронология одной сцены.',
-          "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
-          adultRules,
-          buildAdultSceneMemoryRules(story.adult_mode),
-        ].filter(Boolean).join("\n\n"),
-      },
-      { role: "system", content: boundedContext },
-      {
-        role: "user",
-        content: [
-          "ПОСЛЕДНЕЕ СООБЩЕНИЕ МАКСА:\n" + String(userText || "").slice(-1800),
-          "Сформируй один связный ход общей сцены. Не заставляй каждого участника отвечать: выбери только тех, чья реакция или действие естественно следует из текущего момента. Не повторяй сообщение пользователя и не пиши за него.",
-        ].join("\n\n"),
-      },
-    ],
-    temperature: 0.78,
-    // AI Horde caps output at 1024 tokens; a full multi-character JSON scene needs the dynamic budget above.
-    skipAiHorde: true,
-    max_tokens: getGroupSceneMaxTokens(characters.length, story.adult_mode),
-  };
-  let result;
-  try {
-    result = await groq.chat.completions.create(generationParams);
-  } catch (error) {
-    if (error && typeof error === "object") error.groupSceneStage = "provider";
-    throw error;
-  }
-  logModelOutput("groupSceneGeneration", result);
-  assertCompletionNotFiltered(result, "groupSceneGeneration");
-  if (result.choices?.[0]?.finish_reason === "length") {
-    throw new Error("Group scene generation was truncated by the output token limit");
-  }
-  let raw = result.choices[0]?.message?.content?.trim() || "";
-  let contributions;
-  try {
-    contributions = parseGroupSceneOutput(raw, characters);
-  } catch (firstParseError) {
-    // A single constrained retry handles occasional prose/fence/format drift without
-    // weakening the schema or the later player-agency verification.
-    console.warn("Group scene JSON parse failed; retrying once with stricter JSON instructions", {
-      reason: String(firstParseError?.message || "Invalid output").slice(0, 120),
-      outputLength: raw.length,
-      finishReason: result.choices?.[0]?.finish_reason || null,
+async function generateGroupSceneContributions(
+  story,
+  characters,
+  userText,
+  storySummary,
+  playerName,
+  userProfileText,
+  sceneState,
+  chatId,
+  groupPlan = ""
+) {
+  // Never send several characters' private memories to one model invocation.
+  // Each selected character is generated separately with their own memory,
+  // call history, and relationship context; only public prior dialogue is shared.
+  const contributions = [];
+  for (const character of characters) {
+    const priorContributions = contributions.map((item) => ({
+      character: item.character,
+      answer: item.text,
+    }));
+    const isolatedPlan = buildIsolatedGroupTurnContext({
+      groupPlan,
+      characterName: character.name,
+      priorContributions,
     });
-    const retryMessages = [
-      ...generationParams.messages.slice(0, -1),
-      {
-        role: "system",
-        content: [
-          "ПРЕДЫДУЩАЯ ПОПЫТКА НЕ ПРОШЛА ПРОВЕРКУ ФОРМАТА.",
-          "Повтори генерацию полностью. Верни только один корректный JSON-объект без Markdown, без тройных кавычек, без вступления и без текста после JSON.",
-          "Все строковые значения должны быть корректно экранированы по JSON. Не используй буквальные переносы строк внутри строковых значений — используй \\n.",
-          'Структура строго такая: {"contributions":[{"character_id":"точный ID","text":"текст"}]}. Нужен хотя бы один вклад; включай только персонажей с содержательной реакцией, но не более одного вклада на ID.',
-          "Разрешённые ID и соответствующие имена (копируй character_id точно, без изменений): " + allowedCharacterRosterText,
-          "Любой ключ вне этого списка запрещён. Используй только короткие ключи P1, P2 и т. д. в точном соответствии с именами в списке. Не используй имя или выдуманный идентификатор вместо ключа.",
-          "Не меняй правила авторства и никогда не придумывай действия, реплики, мысли, чувства, согласие или отказ за Макса.",
-        ].join("\n"),
-      },
-      generationParams.messages[generationParams.messages.length - 1],
-    ];
-    try {
-      result = await groq.chat.completions.create({
-        ...generationParams,
-        messages: retryMessages,
-        temperature: 0.2,
-      });
-    } catch (retryProviderError) {
-      if (retryProviderError && typeof retryProviderError === "object") {
-        retryProviderError.groupSceneStage = "provider";
-      }
-      throw retryProviderError;
+
+    let answer = await generateReply(
+      character,
+      story,
+      isolatedPlan,
+      "first",
+      storySummary,
+      userProfileText,
+      playerName,
+      getSharedPlayerTelegramId(),
+      sceneState,
+      false,
+      chatId
+    );
+    answer = String(answer || "").trim();
+    if (!answer || answer.toUpperCase() === "NONE") {
+      answer = await generateRequiredCharacterReply(
+        character,
+        story,
+        playerName,
+        priorContributions,
+        "",
+        sceneState,
+        chatId
+      );
     }
-    logModelOutput("groupSceneGenerationJsonRetry", result);
-    assertCompletionNotFiltered(result, "groupSceneGenerationJsonRetry");
-    if (result.choices?.[0]?.finish_reason === "length") {
-      const error = new Error("Group scene JSON retry was truncated by the output token limit");
-      error.groupSceneStage = "parse";
-      throw error;
+    answer = String(answer || "").trim();
+    if (!answer || answer.toUpperCase() === "NONE") {
+      throw new Error("Isolated group contribution is empty for " + String(character.id));
     }
-    raw = result.choices?.[0]?.message?.content?.trim() || "";
-    try {
-      contributions = parseGroupSceneOutput(raw, characters);
-      console.log("Group scene JSON retry recovered", { outputLength: raw.length });
-    } catch (retryParseError) {
-      const parseReason = String(retryParseError?.message || "Invalid output").slice(0, 120);
-      console.error("Group scene JSON retry parse failed", {
-        reason: parseReason,
-        outputLength: raw.length,
-        finishReason: result.choices?.[0]?.finish_reason || null,
-        contentType: typeof result.choices?.[0]?.message?.content,
-      });
-      if (retryParseError && typeof retryParseError === "object") {
-        retryParseError.groupSceneStage = "parse";
-        retryParseError.groupSceneParseReason = parseReason;
-      }
-      throw retryParseError;
-    }
+    contributions.push({
+      character,
+      character_id: String(character.id),
+      text: answer,
+    });
   }
-  console.log("Group scene generation received", {
-    storyId: String(story.id),
-    contributionCount: contributions.length,
-    outputLength: raw.length,
-  });
-  return contributions;
+
+  return contributions.map(({ character_id, text }) => ({ character_id, text }));
 }
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId) {
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId));
+  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
   const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
@@ -3610,9 +3451,7 @@ async function processStoryMessage(ctx, story, text) {
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
-  const groupPlan = generationMode === "group"
-    ? ""
-    : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+  const groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
   const respondingCharacters = selectStoryResponders(groupPlan, story.characters, text, 3);
   console.log("Story responders selected", {
     storyId: String(story.id),
@@ -3684,6 +3523,8 @@ async function processStoryMessage(ctx, story, text) {
         userProfileText,
         sceneState,
         ctx.chat.id
+        ctx.chat.id,
+        groupPlan
       );
       groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
