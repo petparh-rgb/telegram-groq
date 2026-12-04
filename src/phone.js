@@ -243,6 +243,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   getCharacterMemoryContext,
+  getSofiaDraftContext,
   getRelationshipSettingsContext,
   getSofiaMode,
   withChatLock,
@@ -771,6 +772,9 @@ const characters = uniqueCharacters;
     const sofiaMode = isSofia && typeof getSofiaMode === "function"
       ? await getSofiaMode(chatId)
       : "mistress_slave";
+    const sofiaDraftContext = isSofia && typeof getSofiaDraftContext === "function"
+      ? await getSofiaDraftContext(chatId)
+      : "";
 
     // The role already identifies the speaker. Do not duplicate names inside
     // assistant messages: doing so teaches the model to emit speaker labels.
@@ -807,7 +811,8 @@ const characters = uniqueCharacters;
             "Биография: " + (character.backstory || "не указана") + ". " +
             "Манера речи: " + (character.speech_style || "естественная") + ". " +
             "Тайны: " + (character.secrets || "не указаны") + ". " +
-            "Ты разговариваешь по телефону с Максом. " +
+            (sofiaDraftContext ? sofiaDraftContext + " " : "") +
+            "Ты разговариваешь по телефону с Максом. 
             buildConversationContinuityRules() + " " +
             buildPhoneContinuityContext(continuitySummary) + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
