@@ -17,7 +17,7 @@ test("full-body portrait update fills a missing 18+ portrait with the generated 
   const url = "https://example.invalid/character-fullbody-v5.png";
   assert.deepEqual(
     getCharacterPortraitUpdate({ portrait_url: "https://example.invalid/old-face.png" }, url),
-    { portrait_url: url }
+    { portrait_url: url, portrait_18_url: url }
   );
 });
 
