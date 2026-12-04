@@ -76,10 +76,10 @@ test("valid mixed-script text and foreign-language phrases are not treated as co
 });
 
 test("replacement characters and malformed surrogate sequences are rejected", () => {
-  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uFFFD"), true);
-  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uD800"), true);
-  assert.equal(hasCorruptedUnicode("Повреждённый символ: \\uDC00"), true);
-  assert.equal(hasCorruptedUnicode("Нулевой символ: \\u0000"), true);
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \uFFFD"), true);
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \uD800"), true);
+  assert.equal(hasCorruptedUnicode("Повреждённый символ: \uDC00"), true);
+  assert.equal(hasCorruptedUnicode("Нулевой символ: \u0000"), true);
 });
 
 test("valid supplementary Unicode characters remain accepted", () => {
