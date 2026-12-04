@@ -10,6 +10,7 @@ import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGro
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
+import { ensureCharacterPortrait } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
@@ -5349,6 +5350,25 @@ bot.callbackQuery(/^char_(.+)$/, async (ctx) => {
 
     if (isSelected) {
       selected.add(character.id);
+      if (process.env.AI_HORDE_API_KEY) {
+        void ensureCharacterPortrait(character)
+          .then((result) => {
+            if (result.generated) {
+              return ctx.api.sendMessage(
+                ctx.chat.id,
+                `Полноростовой портрет «${character.name}» создан и сохранён. Он будет использоваться в обычном режиме и вместо старой 18+ аватарки, если она была.`
+              );
+            }
+            return undefined;
+          })
+          .catch((error) => {
+            logSafeError("Full-body character portrait generation failed", error);
+            return ctx.api.sendMessage(
+              ctx.chat.id,
+              `Не удалось создать полноростовой портрет «${character.name}». Текущая аватарка сохранена без изменений.`
+            ).catch(() => {});
+          });
+      }
     } else {
       selected.delete(character.id);
     }

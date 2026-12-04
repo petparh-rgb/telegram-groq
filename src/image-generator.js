@@ -345,6 +345,21 @@ no text, no watermark, no logos, no anime or cartoon style.
 `;
 }
 
+export function detectPortraitImageMime(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+  if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+function portraitExtension(mimeType) {
+  return mimeType === "image/png" ? "png"
+    : mimeType === "image/jpeg" ? "jpg"
+      : mimeType === "image/webp" ? "webp"
+        : null;
+}
+
 async function generateCharacterPortrait(character) {
   const model = await chooseModel();
 
@@ -388,28 +403,74 @@ async function generateCharacterPortrait(character) {
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) throw new Error("Не удалось скачать изображение.");
-
-      return Buffer.from(await response.arrayBuffer());
+      const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > 20 * 1024 * 1024) {
+        throw new Error("Размер изображения пустой или превышает 20 МБ.");
+      }
+      const detectedMime = detectPortraitImageMime(buffer);
+      if (!detectedMime || (contentType.startsWith("image/") && contentType !== detectedMime)) {
+        throw new Error("Сервис вернул неподдерживаемый или некорректный файл изображения.");
+      }
+      return { buffer, mimeType: detectedMime };
     }
   }
 
   throw new Error("Время ожидания генерации истекло.");
 }
 
-export async function ensureCharacterPortrait(character) {
-  const avatarVersion = "fullbody-v5";
-  if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
-    return { url: character.portrait_url, buffer: null };
-  }
+const PORTRAIT_VERSION = "fullbody-v5";
+const portraitJobs = new Map();
+let portraitQueue = Promise.resolve();
 
+function isCurrentFullBodyPortrait(url) {
+  return typeof url === "string"
+    && ["png", "jpg", "jpeg", "webp"].some((extension) =>
+      url.includes(`-${PORTRAIT_VERSION}.${extension}`)
+    );
+}
+
+export function getCharacterPortraitUpdate(character, url) {
+  const update = { portrait_url: url };
+  if (character?.portrait_18_url && !isCurrentFullBodyPortrait(character.portrait_18_url)) {
+    update.portrait_18_url = url;
+  }
+  return update;
+}
+
+async function ensureCharacterPortraitNow(character) {
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY;
-
- if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
+  if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
-  const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}-${avatarVersion}.png`;
+  if (isCurrentFullBodyPortrait(character.portrait_url)) {
+    const updateFields = getCharacterPortraitUpdate(character, character.portrait_url);
+    if (updateFields.portrait_18_url) {
+      const update = await fetch(
+        `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
+        {
+          method: "PATCH",
+          signal: AbortSignal.timeout(20_000),
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify({ portrait_18_url: updateFields.portrait_18_url })
+        }
+      );
+      if (!update.ok) throw new Error("Не удалось обновить ссылку на 18+ портрет.");
+    }
+    return { url: character.portrait_url, buffer: null, generated: false };
+  }
+
+  const generated = await generateCharacterPortrait(character);
+  const { buffer, mimeType } = generated;
+  const extension = portraitExtension(mimeType);
+  if (!extension) throw new Error("Не удалось определить формат портрета.");
+  const path = `${character.id}-${PORTRAIT_VERSION}.${extension}`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
@@ -419,20 +480,16 @@ export async function ensureCharacterPortrait(character) {
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
-        "Content-Type": "image/png",
+        "Content-Type": mimeType,
         "x-upsert": "true"
       },
       body: buffer
     }
   );
+  if (!upload.ok) throw new Error(`Portrait upload failed (${upload.status})`);
 
-  if (!upload.ok) {
-    throw new Error(`Portrait upload failed (${upload.status})`);
-  }
-
-  const publicUrl =
-    `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`;
-
+  const publicUrl = `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`;
+  const updateFields = getCharacterPortraitUpdate(character, publicUrl);
   const update = await fetch(
     `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
     {
@@ -444,13 +501,26 @@ export async function ensureCharacterPortrait(character) {
         "Content-Type": "application/json",
         Prefer: "return=minimal"
       },
-      body: JSON.stringify({ portrait_url: publicUrl })
+      body: JSON.stringify(updateFields)
     }
   );
+  if (!update.ok) throw new Error("Не удалось сохранить ссылки на полноростовой портрет.");
 
-  if (!update.ok) {
-    throw new Error("Не удалось сохранить ссылку на портрет.");
+  return { url: publicUrl, buffer, generated: true };
+}
+
+export async function ensureCharacterPortrait(character) {
+  const characterId = String(character?.id || "");
+  if (!characterId) throw new Error("Не указан ID персонажа.");
+  const existing = portraitJobs.get(characterId);
+  if (existing) return existing;
+
+  const job = portraitQueue.catch(() => {}).then(() => ensureCharacterPortraitNow(character));
+  portraitJobs.set(characterId, job);
+  portraitQueue = job.catch(() => {});
+  try {
+    return await job;
+  } finally {
+    if (portraitJobs.get(characterId) === job) portraitJobs.delete(characterId);
   }
-
-  return { url: publicUrl, buffer };
 }
