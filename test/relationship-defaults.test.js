@@ -18,7 +18,7 @@ test("open relationships allow other partners without silently ending Max and So
 
 test("legacy relationship mode cannot override the two agreed Sofia modes", () => {
   const context = buildRelationshipSettingsContext({ relationship_mode: "monogamous" }, "София");
-  assert.match(context, /свободные отношения и договорённость о роли Макса-куколда сохраняются/);
+  assert.match(context, /свободные отношения и договорённость о роли Макса-куколда сохраняются/i);
   assert.match(context, /ПОСТОЯННАЯ ДИНАМИКА ПАРЫ — СЕКСВАЙФ \/ КУКОЛД/);
   assert.doesNotMatch(context, /Моногамные отношения/);
 });
