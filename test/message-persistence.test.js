@@ -85,11 +85,12 @@ test("turn replies can be resumed and marked delivered/processed", async () => {
   });
 
   assert.equal((await persistence.getTurnReplies("story-1", 77)).length, 1);
-  await persistence.setTurnResponders(user.id, ["sofia", "anna"]);
+  await persistence.setTurnResponders(user.id, ["sofia", "anna"], "group");
   await persistence.markDelivered(reply.id);
   await persistence.markProcessed(user.id);
 
   assert.ok(rows.find((row) => row.id === reply.id).delivered_at);
   assert.ok(rows.find((row) => row.id === user.id).processed_at);
   assert.deepEqual(rows.find((row) => row.id === user.id).turn_responder_ids, ["sofia", "anna"]);
+  assert.equal(rows.find((row) => row.id === user.id).turn_generation_mode, "group");
 });
