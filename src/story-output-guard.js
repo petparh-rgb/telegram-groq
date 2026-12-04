@@ -1,13 +1,29 @@
-const CJK_OR_KANA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-
 export function hasCorruptedUnicode(value) {
-  const text = String(value || "");
-  if (!text.trim()) return false;
-  if (CJK_OR_KANA.test(text)) return true;
-  return text.split(/\s+/u).some((token) =>
+  const text = String(value ?? "");
+  if (!text) return false;
+
+  // Quoted foreign-language dialogue may be intentional. CJK fragments outside
+  // quotes and mixed-script words inside a token remain corruption indicators.
+  const unquotedText = text.replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu, " ");
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(unquotedText)) return true;
+  if (text.split(/\s+/u).some((token) =>
     /[\p{Script=Cyrillic}]/u.test(token)
     && /[\p{Script=Latin}]/u.test(token)
-  );
+  )) return true;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code === 0xFFFD || code === 0x0000) return true;
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return true;
+      index += 1;
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 
