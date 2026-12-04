@@ -4370,7 +4370,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
 
   const additionalCharacters = additionalCharacter ? [additionalCharacter] : [];
   const extractionMessages = buildPhoneStoryExtractionMessages({
-    transcript: transcript.length > 60 ? transcript.slice(-60) : transcript,
+    transcript: transcript.slice(-6),
     continuitySummary: call.continuitySummary || "",
     characterName: call.character.name || "Персонаж",
     additionalCharacterNames: additionalCharacters.map((character) => character.name),
