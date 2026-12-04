@@ -6747,10 +6747,10 @@ bot.command("secure_adult_portraits", async (ctx) => {
     const migrated = results.filter((item) => item.status === "migrated").length;
     const remaining = results.filter((item) => item.status === "migrated_but_public_source_remains").length;
     const failed = results.filter((item) => item.status === "failed" || item.status === "unsupported_legacy_url");
-    const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}`).join("\\n");
+    const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}`).join("\n");
     await ctx.reply(
       `Миграция 18+ портретов завершена. Перенесено: ${migrated}. Старые публичные копии ещё остались: ${remaining}. Ошибки: ${failed.length}.` +
-      (details ? `\\n\\n${details}` : "")
+      (details ? `\n\n${details}` : "")
     );
   } catch (error) {
     logSafeError("Legacy adult portrait migration failed", error);
