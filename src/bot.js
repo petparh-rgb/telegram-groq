@@ -4343,7 +4343,7 @@ await updateCharacterRelationsWithMax(
 
     if (messageCount - previousCount >= 10) {
       const crossedMemoryCheckpoint =
-        Math.floor(allMessages.length / 30) >
+        Math.floor(messageCount / 30) >
         Math.floor(previousCount / 30);
 
       if (crossedMemoryCheckpoint) {
