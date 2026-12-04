@@ -13,6 +13,12 @@ export function isPhoneCallExpired(call, status, now = Date.now()) {
   return ageMs > maxAgeMs || ageMs < 0;
 }
 
+export function isPhoneCallHandedOffToStory(call) {
+  if (call?.storyHandoffStoryId || call?.story_handoff_story_id) return true;
+  const context = String(call?.callContext || call?.context || "");
+  return /\[phone_story_handoff:[^\]]+\]\s*$/u.test(context);
+}
+
 export function createPhoneHoldManager({ db } = {}) {
   if (typeof db !== "function") {
     throw new TypeError("createPhoneHoldManager requires a db function");

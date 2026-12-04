@@ -1,6 +1,6 @@
 
 import { InlineKeyboard } from "grammy";
-import { createPhoneHoldManager, isPhoneCallExpired } from "./phone-hold.js";
+import { createPhoneHoldManager, isPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { buildProfanityContext } from "./profanity.js";
@@ -1073,6 +1073,11 @@ const characters = uniqueCharacters;
     }
 
     if (!call) return false;
+
+    // Once a call is handed into a story, keep the call record and controls
+    // alive, but route all new user text to the story instead of the phone.
+    // The marker is persisted in calls.context so this also survives restarts.
+    if (isPhoneCallHandedOffToStory(call)) return false;
 
     // PostgREST applies limit before returning rows. Fetch newest messages
     // first, then reverse them so the model sees the latest dialogue in order.

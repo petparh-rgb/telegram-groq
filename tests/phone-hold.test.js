@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneHoldManager, isPhoneCallExpired } from "../src/phone-hold.js";
+import { createPhoneHoldManager, isPhoneCallExpired, isPhoneCallHandedOffToStory } from "../src/phone-hold.js";
 
 function makeDb(seed = []) {
   const calls = seed.map((row) => ({ ...row }));
@@ -31,6 +31,14 @@ const baseCall = {
   started_at: "2026-12-01T10:00:00.000Z",
   context: "initial context",
 };
+
+test("handed-off calls route later text to the story, including after restore", () => {
+  assert.equal(isPhoneCallHandedOffToStory({ storyHandoffStoryId: "story-1" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ context: "call context\n[phone_story_handoff:story-1]" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ callContext: "[phone_story_handoff:story-2]" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ context: "ordinary call context" }), false);
+  assert.equal(isPhoneCallHandedOffToStory(null), false);
+});
 
 test("hold preserves the same call, story, participants and transcript reference", async () => {
   const { db, calls } = makeDb([baseCall]);
