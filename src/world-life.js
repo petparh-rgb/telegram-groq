@@ -31,6 +31,16 @@ export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters
   return [...roster.values()];
 }
 
+export function buildWorldSimulationPromptRoster(characters = []) {
+  return (Array.isArray(characters) ? characters : []).map((character) => ({
+    id: String(character?.id ?? ""),
+    name: clampText(character?.name, 100),
+    age: character?.age ?? null,
+    profession: clampText(character?.profession, 120),
+    personality: clampText(character?.personality, 700),
+  })).filter((character) => character.id && character.name);
+}
+
 function parseJsonObject(value) {
   const raw = String(value || "").replace(/```json|\`\`\`/gi, "").trim();
   const start = raw.indexOf("{");
@@ -203,16 +213,8 @@ export function createWorldLifeSystem({
         limit: "100",
       });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
-      // The shared simulator is not a trusted per-character narrator. Give
-      // it only basic public identity and personality data, never private
-      // secrets, backstory, relationship agreements, or Sofia-specific persona rules.
-      const roster = simulationCharacters.map((character) => ({
-        id: String(character.id),
-        name: character.name,
-        age: character.age,
-        profession: character.profession,
-        personality: character.personality,
-      }));
+      // Shared simulation receives only basic public identity and personality data.
+      const roster = buildWorldSimulationPromptRoster(simulationCharacters);
 
       const completion = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
