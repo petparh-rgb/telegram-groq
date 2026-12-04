@@ -2911,26 +2911,33 @@ async function createLongTermMemory(story, character) {
   }
 }
 
-async function updateStorySummary(story) {
-  const previous = await getStorySummary(story.id);
-
-  let messageCount = 0;
+async function countStoryMessages(storyId) {
+  let total = 0;
   let offset = 0;
-  const countPageSize = 1000;
+  const pageSize = 1000;
   while (true) {
     const page = await db("messages", {
-      story_id: "eq." + story.id,
+      story_id: "eq." + String(storyId),
       select: "id",
       order: "created_at.asc,id.asc",
-      limit: String(countPageSize),
+      limit: String(pageSize),
       offset: String(offset),
     });
-    messageCount += page.length;
+    total += page.length;
     offset += page.length;
-    if (page.length < countPageSize) break;
+    if (page.length < pageSize) return total;
   }
+}
 
-  const batch = getNextStorySummaryBatch(previous.last_message_count, messageCount);
+async function updateStorySummary(story, { flushAll = false } = {}) {
+  const previous = await getStorySummary(story.id);
+  const messageCount = await countStoryMessages(story.id);
+  const batch = getNextStorySummaryBatch(
+    previous.last_message_count,
+    messageCount,
+    200,
+    flushAll ? 1 : 10
+  );
   if (!batch) return;
 
   const messages = await db("messages", {
@@ -2990,6 +2997,23 @@ async function updateStorySummary(story) {
   }
 
   return summary;
+}
+
+async function refreshStorySummaryFully(story, maxBatches = 500) {
+  for (let batch = 0; batch < maxBatches; batch += 1) {
+    const before = await getStorySummary(story.id);
+    const total = await countStoryMessages(story.id);
+    const previousCount = Math.max(0, Number(before.last_message_count) || 0);
+    if (previousCount >= total) return before.summary || "";
+
+    const updated = await updateStorySummary(story, { flushAll: true });
+    const after = await getStorySummary(story.id);
+    const nextCount = Math.max(0, Number(after.last_message_count) || 0);
+    if (!updated || nextCount <= previousCount) {
+      throw new Error("Story summary failed to advance while messages remained");
+    }
+  }
+  throw new Error("Story summary exceeded the full-refresh batch safety limit");
 }
 
 async function updateRelationshipDynamics(story, userText, replies) {
@@ -4155,14 +4179,10 @@ await updateCharacterRelationsWithMax(
   }
   // No autonomous incoming calls: the story and its characters wait for the user between turns.
   try {
-    const allMessages = await db("messages", {
-      story_id: "eq." + story.id,
-      select: "id",
-    });
-
+    const messageCount = await countStoryMessages(story.id);
     const previousCount = Number(summaryData.last_message_count || 0);
 
-        if (allMessages.length - previousCount >= 10) {
+    if (messageCount - previousCount >= 10) {
       const crossedMemoryCheckpoint =
         Math.floor(allMessages.length / 30) >
         Math.floor(previousCount / 30);
@@ -4655,15 +4675,12 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
       loadStory: loadStoryForMemoryBackfill,
       archiveStoryFacts,
       shouldUpdateSummary: async (story) => {
-        const [summary, messages] = await Promise.all([
+        const [summary, messageCount] = await Promise.all([
           getStorySummary(story.id),
-          db("messages", {
-            story_id: "eq." + String(story.id),
-            select: "id",
-            limit: "2000",
-          }),
+          countStoryMessages(story.id),
         ]);
-        return !summary.summary || Number(summary.last_message_count || 0) < messages.length;
+        return messageCount > 0
+          && (!summary.summary || Number(summary.last_message_count || 0) < messageCount);
       },
       updateStorySummary,
       createLongTermMemory,
@@ -5011,6 +5028,14 @@ bot.callbackQuery("finish_story", async (ctx) => {
           memorySaveIncomplete = true;
           logSafeError("Could not reconcile archived facts into shared world ledger", error);
         }
+      }
+
+      try {
+        const finalSummary = await refreshStorySummaryFully(storyToArchive);
+        if (finalSummary) storyToArchive.summary = finalSummary;
+      } catch (error) {
+        memorySaveIncomplete = true;
+        logSafeError("Final story summary refresh failed", error);
       }
 
       for (const character of storyToArchive.characters || []) {
