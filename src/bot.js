@@ -1238,11 +1238,7 @@ function getSharedWorldScopeOptions() {
 }
 
 async function getWorldIdForChat(chatId) {
-  return resolveWorldIdForChat(
-    db,
-    chatId,
-    (value) => getSharedWorldChatId(value, getSharedWorldScopeOptions())
-  );
+  return resolveWorldIdForChat(db, chatId);
 }
 
 async function getUserProfile(_userId) {
