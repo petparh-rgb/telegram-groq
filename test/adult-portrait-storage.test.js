@@ -121,3 +121,56 @@ test("legacy migration refuses URLs outside the configured public portrait bucke
   assert.equal(result[0].status, "unsupported_legacy_url");
   assert.equal(called, false);
 });
+
+test("public-source cleanup can be retried after the database reference is already private", async () => {
+  const { migrateLegacyAdultPortraits } = await import("../src/adult-portrait-storage.js");
+  let storedReference = "https://example.supabase.co/storage/v1/object/public/character-portraits/sofia/adult.png";
+  const firstResponses = [
+    { ok: false, status: 404, text: async () => "" },
+    { ok: true, status: 200, text: async () => "" },
+    { ok: false, status: 500, text: async () => "temporary delete failure" },
+  ];
+  const first = await migrateLegacyAdultPortraits([
+    { id: "sofia", name: "София", portrait_18_url: storedReference },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async (_id, reference) => { storedReference = reference; },
+    fetchImpl: async () => firstResponses.shift(),
+  });
+  assert.equal(first[0].status, "migrated_but_public_source_remains");
+  assert.equal(storedReference, "private:sofia/adult.png");
+
+  const secondCalls = [];
+  const second = await migrateLegacyAdultPortraits([
+    { id: "sofia", name: "София", portrait_18_url: storedReference },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async () => { throw new Error("private reference should not be rewritten"); },
+    fetchImpl: async (url, options) => {
+      secondCalls.push({ url, options });
+      return options.method === "HEAD"
+        ? { ok: true, status: 200, text: async () => "" }
+        : { ok: true, status: 200, text: async () => "" };
+    },
+  });
+  assert.equal(second[0].status, "public_source_removed");
+  assert.equal(secondCalls.length, 2);
+  assert.equal(secondCalls[1].options.method, "DELETE");
+});
+
+test("private portrait references with no remaining public object are left unchanged", async () => {
+  const { migrateLegacyAdultPortraits } = await import("../src/adult-portrait-storage.js");
+  let updateCalled = false;
+  const result = await migrateLegacyAdultPortraits([
+    { id: "sofia", name: "София", portrait_18_url: "private:sofia/adult.png" },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async () => { updateCalled = true; },
+    fetchImpl: async () => ({ ok: false, status: 404, text: async () => "" }),
+  });
+  assert.equal(result[0].status, "already_private");
+  assert.equal(updateCalled, false);
+});
