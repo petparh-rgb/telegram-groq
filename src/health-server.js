@@ -20,6 +20,7 @@ export function createHealthServer(getStatus = () => ({ ready: false })) {
     response.end(JSON.stringify({
       status: healthy ? "ok" : "starting",
       ready,
+      sharedWorldScopeEnabled: status.sharedWorldScopeEnabled === true,
     }));
   });
 }
