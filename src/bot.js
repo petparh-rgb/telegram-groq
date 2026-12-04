@@ -4087,14 +4087,19 @@ async function processStoryMessage(ctx, story, text) {
 // Save the completed scene after every user turn, independently of the slower general summary.
 await updateSceneContinuityState(story, sceneState, text);
 
-await updateRelationshipDynamics(story, text, firstRound);  
-await updateCharacterRelationsWithMax(
-  story,
-  text,
-  firstRound,
-  getSharedPlayerTelegramId(),
-  playerName
-);
+// Character-to-character and character-to-player relationships are shared
+// across both authorized Telegram accounts. Serialize their read-modify-write
+// operations independently of the per-chat story lock to prevent lost updates.
+await withChatLock("__shared_player_relationships__", async () => {
+  await updateRelationshipDynamics(story, text, firstRound);
+  await updateCharacterRelationsWithMax(
+    story,
+    text,
+    firstRound,
+    getSharedPlayerTelegramId(),
+    playerName
+  );
+});
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
