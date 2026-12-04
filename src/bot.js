@@ -2862,22 +2862,38 @@ async function createLongTermMemory(story, character) {
 async function updateStorySummary(story) {
   const previous = await getStorySummary(story.id);
 
-  const allMessages = await db("messages", {
-    story_id: "eq." + story.id,
-    select: "id",
-  });
-
-  const messageCount = allMessages.length;
-
-  if (messageCount - Number(previous.last_message_count || 0) < 10) {
-    return;
+  const pageSize = 1000;
+  let messageCount = 0;
+  while (true) {
+    const page = await db("messages", {
+      story_id: "eq." + story.id,
+      select: "id",
+      order: "created_at.asc,id.asc",
+      limit: String(pageSize),
+      offset: String(messageCount),
+    });
+    messageCount += page.length;
+    if (page.length < pageSize) break;
   }
 
-  const newMessageCount = Math.max(
-    1,
-    messageCount - Number(previous.last_message_count || 0)
+  const previousCount = Math.min(
+    messageCount,
+    Math.max(0, Number(previous.last_message_count || 0))
   );
-  const messages = await getMessages(story.id, Math.min(newMessageCount, 200));
+  const newMessageCount = messageCount - previousCount;
+  if (newMessageCount < 10) return;
+
+  // Process only the next chronological slice. Advancing the cursor by the
+  // number actually summarized prevents >200-message backlogs from being skipped.
+  const batchSize = Math.min(newMessageCount, 200);
+  const messages = await db("messages", {
+    story_id: "eq." + story.id,
+    select: "id,role,content,created_at,character_id",
+    order: "created_at.asc,id.asc",
+    limit: String(batchSize),
+    offset: String(previousCount),
+  });
+  if (!messages.length) return;
 
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
 
@@ -2916,7 +2932,7 @@ async function updateStorySummary(story) {
   const data = {
     story_id: story.id,
     summary,
-    last_message_count: messageCount,
+    last_message_count: previousCount + messages.length,
     updated_at: new Date().toISOString(),
   };
 
