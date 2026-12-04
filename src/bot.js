@@ -6738,7 +6738,7 @@ bot.hears("🖼 Аватарки", showPortraitMenu);
 bot.command("setportrait", showPortraitMenu);
 
 bot.command("secure_adult_portraits", async (ctx) => {
-  if (!isAuthorizedPrivateChat(ctx)) {
+  if (ctx.chat?.type !== "private" || !ALLOWED_USERS.has(ctx.from?.id)) {
     await ctx.reply("Эта команда доступна только в личном чате разрешённого аккаунта.");
     return;
   }
