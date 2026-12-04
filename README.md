@@ -88,6 +88,8 @@ The repository contains historical SQL files that were applied manually through 
 
 For future changes, use a unique timestamp prefix for every new migration file. Never reuse a migration version. Before applying a new SQL file manually, inspect whether the intended objects already exist and verify the resulting schema afterwards.
 
+The duplicate-index cleanup is `supabase/migrations/20261204051000_drop_duplicate_character_long_term_memory_index.sql`. It retains the identical composite index with higher observed usage and removes only the redundant copy.
+
 The shared-owner migration is `supabase/migrations/20261204050000_shared_world_account_scope.sql`. It safely moves durable rows from the secondary authorized Telegram account to the canonical owner chat ID, while refusing ambiguous duplicate active-story, profile, relationship-settings, or relationship rows. It deliberately keeps portrait-upload wizard state per Telegram chat. Apply this migration and verify its postconditions before setting Railway `SHARED_WORLD_SCOPE_ENABLED=true`; the current production audit found no secondary-account rows, so the data updates are expected to be no-ops today.
 
 The read-only foreign-key index audit identified ten uncovered FK columns. The proposed idempotent indexes are in `supabase/migrations/20261204010000_foreign_key_indexes.sql`. This migration is staged but has **not** been applied to Supabase. A separate migration, `supabase/migrations/20261204011000_revoke_rls_event_trigger_client_execute.sql`, removes unnecessary client EXECUTE grants from the `SECURITY DEFINER` RLS event-trigger function while leaving its postgres-owned event trigger intact. Both migrations are staged only and have **not** been applied to Supabase.
