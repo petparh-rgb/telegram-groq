@@ -953,6 +953,7 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
+  getSofiaDraftContext: async (chatId) => getActiveSofiaDraftContextForChat(chatId),
   getCharacterMemoryContext: async (characterId, chatId, activeStory) => {
     const memories = await getLongTermMemories(characterId);
     let memoryStory = activeStory || null;
@@ -2107,6 +2108,7 @@ const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const sofiaDraftContext = isSofia ? await getActiveSofiaDraftContextForChat(chatId) : "";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
@@ -2508,6 +2510,7 @@ ${adultSceneWritingRules}
   const protectedUserSettings = [
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
+    sofiaDraftContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
     `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
@@ -2764,6 +2767,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const relationshipSettings = await getChatRelationshipSettings(chatId);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const sofiaDraftContext = isSofia ? await getActiveSofiaDraftContextForChat(chatId) : "";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const characterProfanityContext = buildProfanityContext(
     character,
@@ -2800,6 +2804,8 @@ ${adultSceneWritingRules}
 
 ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:
 ${relationshipSettingsContext}
+
+${sofiaDraftContext}
 
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
