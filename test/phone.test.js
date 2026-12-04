@@ -147,6 +147,37 @@ test("restores and accepts an incoming call after process restart", async () => 
   assert.ok(callbacks.includes("phone_invite_menu"));
 });
 
+test("does not accept a second incoming call when another shared-world call is active", async () => {
+  const activeCall = {
+    id: "call-active",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: null,
+    receiver_id: "char-1",
+    call_type: "outgoing",
+    status: "active",
+    started_at: new Date().toISOString(),
+  };
+  const ringingCall = {
+    id: "call-ringing",
+    chat_id: 123,
+    story_id: "story-1",
+    caller_id: "char-1",
+    receiver_id: null,
+    call_type: "incoming",
+    status: "ringing",
+    started_at: new Date().toISOString(),
+  };
+  const { phone, tables, ctx, replies } = makeHarness({ calls: [activeCall, ringingCall] });
+
+  await phone.acceptIncomingCall(ctx, "call-ringing");
+
+  assert.equal(tables.calls.find((call) => call.id === "call-active").status, "active");
+  assert.equal(tables.calls.find((call) => call.id === "call-ringing").status, "ringing");
+  assert.equal(tables.call_messages.length, 0);
+  assert.ok(replies.some((item) => item.callback?.text === "У тебя уже идёт другой звонок."));
+});
+
 test("restores and declines a ringing call after process restart", async () => {
   const call = {
     id: "call-2",
