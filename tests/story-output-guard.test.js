@@ -71,7 +71,8 @@ test("an explicitly supplied negative Max state remains allowed", () => {
 
 test("valid mixed-script text and foreign-language phrases are not treated as corrupted Unicode", () => {
   assert.equal(hasCorruptedUnicode("София открыла iPhone и проверила Telegram API."), false);
-  assert.equal(hasCorruptedUnicode("Персонаж произнёс японскую фразу: こんにちは。"), false);
+  assert.equal(hasCorruptedUnicode("Персонаж произнёс японскую фразу: «こんにちは。»"), false);
+  assert.equal(hasCorruptedUnicode('София остановилась в отеле "Мелodia".'), true);
   assert.equal(hasCorruptedUnicode("Ссылка: https://example.com/тест"), false);
 });
 
