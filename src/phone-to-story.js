@@ -47,14 +47,17 @@ export function buildPhoneStoryExtractionMessages({
   transcript = [],
   continuitySummary = "",
   characterName = "Персонаж",
+  characterId = "",
   additionalCharacterNames = [],
+  additionalCharacters = [],
+  characterMentionContext = "",
 } = {}) {
   const dialogue = formatPhoneTranscriptForStory(transcript, characterName);
   return [
     {
       role: "system",
       content: [
-        "Ты анализируешь полный телефонный разговор, чтобы превратить его в непрерывную сцену вымышленной истории.",
+        "Ты анализируешь сохранённую сводку и последние три парные обмена репликами телефонного разговора, чтобы превратить их в непрерывную сцену вымышленной истории.",
         "Извлекай только то, что действительно следует из реплик. Не додумывай место, время, договорённости, согласие или действия.",
         "Главное — найди конкретный совместный план, который был явно принят обеими сторонами: предложение одного участника и ясное согласие другого. Различай предложение, желание, шутку, фантазию, предположение и подтверждённую договорённость.",
         "Если план принят, сцена должна начинаться уже после звонка, в момент естественного исполнения плана. Не пересказывай телефонный разговор и не начинай снова с телефонного приглашения.",
@@ -70,12 +73,13 @@ export function buildPhoneStoryExtractionMessages({
     {
       role: "user",
       content: [
-        "СОБЕСЕДНИК: " + String(characterName || "Персонаж").slice(0, 100),
-        "ДОПОЛНИТЕЛЬНЫЕ УЧАСТНИКИ, КОТОРЫХ МОЖЕТ ПОЗВАТЬ МАКС: " + (additionalCharacterNames.length ? additionalCharacterNames.join(", ") : "не выбраны"),
-        "СВОДКА РАННИХ РЕПЛИК (если есть; не заменяет стенограмму):",
+        "СОБЕСЕДНИК: " + String(characterName || "Персонаж").slice(0, 100) + (characterId ? " [ID: " + String(characterId) + "]" : ""),
+        "ДОПОЛНИТЕЛЬНЫЕ УЧАСТНИКИ, КОТОРЫХ МАКС ВЫБИРАЕТ ВРУЧНУЮ: " + (additionalCharacters.length ? additionalCharacters.map((item) => String(item.name || "Персонаж") + " [ID: " + String(item.id || "") + "]").join(", ") : (additionalCharacterNames.length ? additionalCharacterNames.join(", ") : "не выбраны")),
+        String(characterMentionContext || ""),
+        "СВОДКА РАННИХ РЕПЛИК (если есть; не заменяет последние три пары):",
         String(continuitySummary || "Нет.").slice(0, 6500),
         "",
-        "ПОЛНАЯ ДОСТУПНАЯ ЦЕПОЧКА ЗВОНКА ПО ПОРЯДКУ:",
+        "ПОСЛЕДНИЕ ТРИ ПАРЫ РЕПЛИК ПО ПОРЯДКУ (не более шести сообщений):",
         JSON.stringify(dialogue),
       ].join("\n"),
     },
@@ -121,14 +125,15 @@ export function parsePhoneStoryExtraction(raw) {
 export function buildPhoneStoryContinuationPrompt({
   extraction,
   callerName = "Персонаж",
+  callerId = "",
   additionalCharacters = [],
 } = {}) {
   const extra = (Array.isArray(additionalCharacters) ? additionalCharacters : [])
-    .map((character) => String(character?.name || "").trim())
+    .map((character) => String(character?.name || "").trim() + (character?.id ? " [ID: " + String(character.id) + "]" : ""))
     .filter(Boolean);
   return [
     "ПЕРЕХОД ИЗ ТЕЛЕФОННОГО РАЗГОВОРА В УЖЕ ИДУЩУЮ ИСТОРИЮ.",
-    "Собеседник по звонку: " + String(callerName || "Персонаж") + ".",
+    "Собеседник по звонку: " + String(callerName || "Персонаж") + (callerId ? " [ID: " + String(callerId) + "]" : "") + ".",
     "Сохрани текущую хронологию, место и положение участников. Не создавай новую историю и не начинай уже идущую сцену заново.",
     extraction?.accepted_plan
       ? "Подтверждённая договорённость из звонка: " + extraction.public_setup
@@ -148,14 +153,15 @@ export function buildPhoneStoryContinuationPrompt({
 export function buildPhoneStoryOpeningPrompt({
   extraction,
   callerName = "Персонаж",
+  callerId = "",
   additionalCharacters = [],
 } = {}) {
   const extra = (Array.isArray(additionalCharacters) ? additionalCharacters : [])
-    .map((character) => String(character?.name || "").trim())
+    .map((character) => String(character?.name || "").trim() + (character?.id ? " [ID: " + String(character.id) + "]" : ""))
     .filter(Boolean);
   const lines = [
     "ПЕРЕНОС ТЕЛЕФОННОГО РАЗГОВОРА В НЕПРЕРЫВНУЮ СЦЕНУ.",
-    "Собеседник по звонку: " + String(callerName || "Персонаж") + ".",
+    "Собеседник по звонку: " + String(callerName || "Персонаж") + (callerId ? " [ID: " + String(callerId) + "]" : "") + ".",
     extraction?.accepted_plan
       ? "Подтверждённая договорённость: " + extraction.public_setup
       : "Подтверждённого совместного плана в звонке не было. Продолжи естественно с точки: " + extraction.public_setup,
