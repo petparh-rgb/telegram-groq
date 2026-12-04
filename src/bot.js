@@ -4498,7 +4498,7 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
   const field = ctx.match[1];
   const entry = getSofiaDraftFields().find((item) => item.key === field);
   if (!entry) return;
-  const current = getSofiaDraft(ctx.chat.id)[field];
+  const current = getSofiaDraft("owner")[field];
   wizards.set(ctx.chat.id, { type: "sofia_draft_field", field });
   await ctx.reply(
     entry.label + "\n\n" +
