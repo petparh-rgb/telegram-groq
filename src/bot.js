@@ -17,7 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
-import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, parsePhoneStoryExtraction } from "./phone-to-story.js";
+import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, getPhoneStoryInviteCandidates, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -4690,12 +4690,12 @@ async function showPhoneStoryAdditionalCharacters(ctx) {
     throw new Error("Character directory returned an invalid response");
   }
 
-  // Existing story members must remain selectable: they may already belong to
-  // the shared story world but still need to be explicitly invited into this
-  // meeting. Only the phone caller is excluded from the additional-invite list.
-  const callerId = String(snapshot.call.character.id);
-  const available = library.filter((item) =>
-    item?.id && item?.name && isAdult(item) && String(item.id) !== callerId
+  // Existing story members remain selectable: they may need an explicit
+  // invitation to this meeting even if they already belong to the story.
+  const available = getPhoneStoryInviteCandidates(
+    library,
+    snapshot.call.character.id,
+    isAdult
   );
   if (!available.length) {
     await ctx.reply("Нет других доступных совершеннолетних персонажей для приглашения.");
