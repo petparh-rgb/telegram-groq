@@ -4560,6 +4560,8 @@ async function showRelationshipSettings(ctx) {
 
 async function startSofiaOrdinaryChat(ctx) {
   const chatId = String(ctx.chat.id);
+  wizards.delete(ctx.chat.id);
+  await clearPendingPortraitUpload(chatId);
   const characters = await db("characters", {
     name: "eq.София",
     select: "*",
