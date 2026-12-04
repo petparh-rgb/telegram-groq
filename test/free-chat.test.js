@@ -14,4 +14,6 @@ test("free chat context keeps Sofia's initiative and Max's agency boundary", () 
   assert.match(context, /София может сама проявлять инициативу/);
   assert.match(context, /Не приписывай Максу слова, действия, мысли, чувства, согласие или реакции/);
   assert.match(context, /Не сексуализируй каждую реплику/);
+  assert.ok(context.includes("\n"));
+  assert.equal(context.includes("\\n"), false);
 });
