@@ -2796,6 +2796,12 @@ async function createLongTermMemory(story, character) {
   const messages = await getMessages(story.id, 100);
   if (!messages.length) return;
   const summary = await getStorySummary(story.id);
+  const archived = await getArchivedFactContext(story.id, character.id, "", {
+    characters: story.characters || [],
+    characterName: character.name || "Персонаж",
+    limit: 16,
+    sourceLimit: 12,
+  });
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
@@ -2806,7 +2812,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nХРОНОЛОГИЯ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nПОСЛЕДНИЕ СООБЩЕНИЯ:\n${transcript}`,
       },
     ],
     temperature: 0.1,
