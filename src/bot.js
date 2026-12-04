@@ -949,7 +949,7 @@ const phone = createPhoneSystem({
     // The background world simulation continues on that timeline after the user exits a story.
     if (!memoryStory?.id) {
       const latestStories = await db("stories", {
-        chat_id: `eq.${String(chatId)}`,
+        ...getSharedWorldChatFilter(chatId),
         select: "id",
         order: "created_at.desc",
         limit: "1",
@@ -970,7 +970,7 @@ const phone = createPhoneSystem({
       if (storyIds.length) {
         const candidates = await db("stories", {
           id: `in.(${storyIds.join(",")})`,
-          chat_id: `eq.${String(chatId)}`,
+          ...getSharedWorldChatFilter(chatId),
           select: "id,title,scene,adult_mode,profanity_level",
           order: "created_at.desc",
           limit: "1",
@@ -1099,7 +1099,7 @@ const phone = createPhoneSystem({
   getStory: async (storyId, chatId) => {
     const rows = await db("stories", {
       id: `eq.${storyId}`,
-      ...(chatId !== undefined ? { chat_id: `eq.${String(chatId)}` } : {}),
+      ...(chatId !== undefined ? getSharedWorldChatFilter(chatId) : {}),
       select: "*",
       limit: "1",
     });
@@ -1436,11 +1436,11 @@ async function archiveStoryFacts(story) {
     const storyChatRows = story.chat_id || story.chatId
       ? []
       : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
-    const chatId = story.chat_id ?? story.chatId ?? storyChatRows[0]?.chat_id ?? "";
+    const chatId = story.chat_id ?? story.chatId ?? storyChatRows[0]?.chat_id ?? getWorldChatId(story.chat_id || story.chatId || "965384840");
     if (!chatId) throw new Error("Cannot determine chat ID for fact archive");
     if (normalized.length) {
       await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
-        normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
+        normalized.map((item) => ({ story_id: storyId, chat_id: getWorldChatId(chatId), ...item })),
         "resolution=merge-duplicates,return=minimal"
       );
     }
@@ -5181,7 +5181,7 @@ bot.command("newstory", async (ctx) => {
 bot.command("stories", async (ctx) => {
   const stories = await db("stories", {
   select: "id,title,created_at",
-  chat_id: `eq.${String(ctx.chat.id)}`,
+  ...getSharedWorldChatFilter(ctx.chat.id),
   order: "created_at.desc",
   limit: "20",
 });
@@ -5438,7 +5438,7 @@ bot.callbackQuery(/^story_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
     const rows = await db("stories", {
   id: `eq.${storyId}`,
-  chat_id: `eq.${String(ctx.chat.id)}`,
+  ...getSharedWorldChatFilter(ctx.chat.id),
   select: "*",
   limit: "1",
 });
