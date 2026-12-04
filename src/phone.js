@@ -667,16 +667,9 @@ const characters = uniqueCharacters;
   async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
-    let relationshipSettingsContext = "";
-    try {
-      relationshipSettingsContext = getRelationshipSettingsContext
-        ? await getRelationshipSettingsContext(chatId)
-        : "";
-    } catch (error) {
-      console.warn("Phone relationship settings unavailable", {
-        name: error?.name || "Error",
-      });
-    }
+    const relationshipSettingsContext = getRelationshipSettingsContext
+      ? await getRelationshipSettingsContext(chatId)
+      : "";
 
     // The role already identifies the speaker. Do not duplicate names inside
     // assistant messages: doing so teaches the model to emit speaker labels.
@@ -863,6 +856,13 @@ const characters = uniqueCharacters;
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
+      const finalAgencyViolations = getPhonePlayerAgencyViolationRules(finalReply, transcript, story?.characters || []);
+      if (finalAgencyViolations.length > 0) {
+        console.warn("Phone verification introduced unsupported Max actions or states; using safe fallback", {
+          agencyViolations: finalAgencyViolations,
+        });
+        return getPhoneStyleFallback(transcript);
+      }
       if (finalReply === reply) {
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
       }
