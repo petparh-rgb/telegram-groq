@@ -547,7 +547,19 @@ const characters = uniqueCharacters;
     await expireLocalCall(chatId, "active");
     await expireLocalCall(chatId, "ringing");
 
-    if (!isAdult(character) || !storyIsCurrent()) return false;
+    let resolvedCharacter = character;
+    if (!character?.portrait_url && !character?.portrait_18_url) {
+      try {
+        const storedCharacter = await getCharacter(character.id);
+        if (storedCharacter) resolvedCharacter = storedCharacter;
+      } catch (error) {
+        console.warn("Could not hydrate incoming caller portrait; keeping the supplied character data", {
+          characterId: String(character?.id || ""),
+        });
+      }
+    }
+
+    if (!isAdult(resolvedCharacter) || !storyIsCurrent()) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");
@@ -568,7 +580,7 @@ const characters = uniqueCharacters;
 
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
-      caller_id: character.id,
+      caller_id: resolvedCharacter.id,
       receiver_id: null,
       chat_id: chatId,
       call_type: "incoming",
@@ -591,7 +603,7 @@ const characters = uniqueCharacters;
 
     let characterMemoryContext = "";
     try {      characterMemoryContext = getCharacterMemoryContext
-        ? await getCharacterMemoryContext(character.id, chatId, story)
+        ? await getCharacterMemoryContext(resolvedCharacter.id, chatId, story)
         : "";
     } catch (error) {
       console.warn("Phone character memory context unavailable");
@@ -600,7 +612,7 @@ const characters = uniqueCharacters;
     ringingCalls.set(chatId, {
       id: call.id,
       startedAt: call.started_at || new Date().toISOString(),
-      character,
+      character: resolvedCharacter,
       callType: "incoming",
       callContext: String(callContext || "").slice(0, 500),
       characterMemoryContext,
@@ -613,7 +625,7 @@ const characters = uniqueCharacters;
 
     await bot.api.sendMessage(
       chatId,
-      "📲 Входящий звонок от " + character.name,
+      "📲 Входящий звонок от " + resolvedCharacter.name,
       { reply_markup: keyboard }
     );
 
