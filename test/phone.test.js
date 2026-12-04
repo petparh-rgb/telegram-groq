@@ -914,3 +914,34 @@ test("incoming Sofia calls hydrate her saved portrait before the call is accepte
   assert.equal(photoReplies[0].photo, portraitUrl);
   assert.match(photoReplies[0].options.caption, /София:/);
 });
+
+
+test("an active phone call receives the refreshed story roster after a new participant joins", async () => {
+  const sofia = { id: "sofia-id", name: "София", age: 27 };
+  const anna = { id: "anna-id", name: "Анна", age: 26 };
+  const story = {
+    id: "story-1",
+    title: "Тест приглашения",
+    scene: "Кафе",
+    characters: [sofia],
+  };
+  const { phone, ctx, requests } = makeHarness({
+    characters: [sofia, anna],
+    story,
+    storyMessages: [{
+      role: "assistant",
+      character_id: "anna-id",
+      content: "Анна вошла в кафе и присоединилась к разговору.",
+      created_at: new Date().toISOString(),
+    }],
+  });
+
+  await phone.startCall(ctx, "sofia-id");
+  const updatedStory = { ...story, characters: [sofia, anna] };
+  assert.equal(phone.updateActiveCallStory(ctx.chat.id, updatedStory), true);
+
+  await phone.handleCallMessage(ctx, "Что происходит в истории?");
+
+  const prompt = requests.map((request) => request.messages.map((message) => message.content).join("\n")).join("\n");
+  assert.match(prompt, /Анна вошла в кафе/, "the call character must see the latest story journal");
+});
