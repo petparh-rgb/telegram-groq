@@ -60,9 +60,9 @@ test("bold player directions can correct another character's ongoing action", ()
   const formatted = formatPlayerTurnForContext(turn);
   assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
   const context = buildSceneInstructionContext({ latestUserMessage: turn });
-  assert.match(context, /корректировать их внешние поступки/);
+  assert.match(context, /действие любого другого персонажа/);
   assert.match(context, /Артём останавливается и остаётся рядом с Дмитрием/);
-  assert.match(context, /не даёт права автоматически приписывать персонажам новые мысли, чувства, согласие/);
+  assert.match(context, /не означает автоматического назначения персонажам мыслей, чувств или внутреннего согласия/);
 });
 
 test("treats a message consisting only of a bold span as an action, not a quote", () => {
@@ -79,7 +79,7 @@ test("scene instructions explicitly treat bold text as a completed plot action",
     latestUserMessage: "**Макс резко встаёт и выходит из комнаты.**",
   });
   assert.match(context, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.match(context, /считай такое действие уже совершённым фактом сюжета/i);
+  assert.match(context, /описанное событие УЖЕ ПРОИЗОШЛО/i);
   assert.match(context, /Макс резко встаёт и выходит из комнаты/);
 });
 
