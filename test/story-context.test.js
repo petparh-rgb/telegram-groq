@@ -191,3 +191,20 @@ test("provider context keeps separately supplied user settings ahead of oversize
   assert.ok(limited.some((item) => item.content.includes("CURRENT-USER-TURN")));
   assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 5_000);
 });
+
+
+test("provider compaction preserves a middle slice of oversized system memory context", async () => {
+  const { limitProviderMessages } = await import("../src/story-context.js");
+  const oversizedSystem = "HEAD-CRITICAL " + "h".repeat(3900)
+    + "m".repeat(1900) + "MIDDLE-ARCHIVED-MEMORY " + "m".repeat(1900)
+    + "TAIL-CRITICAL " + "t".repeat(3900);
+  const limited = limitProviderMessages([
+    { role: "system", content: oversizedSystem },
+    { role: "user", content: "LATEST-USER-INSTRUCTION" },
+  ], 900, { systemBudgetChars: 450 });
+  assert.ok(limited[0].content.includes("HEAD-CRITICAL"));
+  assert.ok(limited[0].content.includes("MIDDLE-ARCHIVED-MEMORY"));
+  assert.ok(limited[0].content.includes("TAIL-CRITICAL"));
+  assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 900);
+  assert.equal(limited.at(-1).content, "LATEST-USER-INSTRUCTION");
+});
