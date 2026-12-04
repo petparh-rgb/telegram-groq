@@ -17,7 +17,13 @@ export async function mapInBatches(items, batchSize, worker) {
   return results;
 }
 
-export function selectStoryResponders(groupPlan, characters, userText = "", maxResponders = 3) {
+export function selectStoryResponders(
+  groupPlan,
+  characters,
+  userText = "",
+  maxResponders = 3,
+  rotationSeed = null
+) {
   if (!Array.isArray(characters) || characters.length === 0) return [];
   const limit = Number.isInteger(maxResponders) && maxResponders > 0
     ? Math.min(maxResponders, characters.length)
@@ -38,6 +44,16 @@ export function selectStoryResponders(groupPlan, characters, userText = "", maxR
   const directlyAddressed = characters.filter((character) =>
     character.name && input.includes(String(character.name).toLocaleLowerCase("ru"))
   );
-  const fallback = [...directlyAddressed, ...characters.filter((character) => !directlyAddressed.includes(character))];
+  const seed = rotationSeed === null || rotationSeed === undefined
+    ? input
+    : String(rotationSeed);
+  let hash = 0;
+  for (const char of seed) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+  const offset = characters.length ? hash % characters.length : 0;
+  const rotated = characters.map((_, index) => characters[(offset + index) % characters.length]);
+  const fallback = [
+    ...directlyAddressed,
+    ...rotated.filter((character) => !directlyAddressed.includes(character)),
+  ];
   return fallback.slice(0, limit);
 }
