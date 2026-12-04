@@ -3478,12 +3478,17 @@ async function processStoryMessage(ctx, story, text) {
   // Load the durable scene snapshot separately from the shorter recent transcript.
   const sceneState = await getSceneContinuityState(story.id);
   const freeChat = isFreeChatStory(story);
-  const groupPlan = generationMode === "group" || freeChat
-    ? ""
-    : await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+  let groupPlan = "";
+  if (!freeChat) {
+    try {
+      groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+    } catch (error) {
+      logSafeError("Story responder planning failed; using deterministic fallback", error);
+    }
+  }
   const respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
-    : selectStoryResponders(groupPlan, story.characters, text, 3);
+    : selectStoryResponders(groupPlan, story.characters, text, 3, ctx.message?.message_id);
   console.log("Story responders selected", {
     storyId: String(story.id),
     characterIds: respondingCharacters.map((character) => String(character.id)),
