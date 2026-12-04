@@ -388,28 +388,65 @@ async function generateCharacterPortrait(character) {
         signal: AbortSignal.timeout(60_000),
       });
       if (!response.ok) throw new Error("Не удалось скачать изображение.");
-
-      return Buffer.from(await response.arrayBuffer());
+      const contentType = response.headers.get("content-type") || "";
+      if (!contentType.startsWith("image/")) throw new Error("Сервис вернул файл, который не является изображением.");
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length || buffer.length > 20 * 1024 * 1024) {
+        throw new Error("Размер изображения пустой или превышает 20 МБ.");
+      }
+      return buffer;
     }
   }
 
   throw new Error("Время ожидания генерации истекло.");
 }
 
-export async function ensureCharacterPortrait(character) {
-  const avatarVersion = "fullbody-v5";
-  if (character.portrait_url?.includes(`-${avatarVersion}.png`)) {
-    return { url: character.portrait_url, buffer: null };
-  }
+const PORTRAIT_VERSION = "fullbody-v5";
+const portraitJobs = new Map();
+let portraitQueue = Promise.resolve();
 
+function isCurrentFullBodyPortrait(url) {
+  return typeof url === "string" && url.includes(`-${PORTRAIT_VERSION}.png`);
+}
+
+export function getCharacterPortraitUpdate(character, url) {
+  const update = { portrait_url: url };
+  if (character?.portrait_18_url && !isCurrentFullBodyPortrait(character.portrait_18_url)) {
+    update.portrait_18_url = url;
+  }
+  return update;
+}
+
+async function ensureCharacterPortraitNow(character) {
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.SUPABASE_SECRET_KEY;
-
- if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
+  if (!getApiKey()) throw new Error("AI_HORDE_API_KEY не задан.");
   if (!supabaseUrl || !key) throw new Error("Нет настроек Supabase.");
 
+  if (isCurrentFullBodyPortrait(character.portrait_url)) {
+    const updateFields = getCharacterPortraitUpdate(character, character.portrait_url);
+    if (updateFields.portrait_18_url) {
+      const update = await fetch(
+        `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
+        {
+          method: "PATCH",
+          signal: AbortSignal.timeout(20_000),
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify({ portrait_18_url: updateFields.portrait_18_url })
+        }
+      );
+      if (!update.ok) throw new Error("Не удалось обновить ссылку на 18+ портрет.");
+    }
+    return { url: character.portrait_url, buffer: null, generated: false };
+  }
+
   const buffer = await generateCharacterPortrait(character);
-  const path = `${character.id}-${avatarVersion}.png`;
+  const path = `${character.id}-${PORTRAIT_VERSION}.png`;
 
   const upload = await fetch(
     `${supabaseUrl}/storage/v1/object/character-portraits/${path}`,
@@ -425,14 +462,10 @@ export async function ensureCharacterPortrait(character) {
       body: buffer
     }
   );
+  if (!upload.ok) throw new Error(`Portrait upload failed (${upload.status})`);
 
-  if (!upload.ok) {
-    throw new Error(`Portrait upload failed (${upload.status})`);
-  }
-
-  const publicUrl =
-    `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`;
-
+  const publicUrl = `${supabaseUrl}/storage/v1/object/public/character-portraits/${path}`;
+  const updateFields = getCharacterPortraitUpdate(character, publicUrl);
   const update = await fetch(
     `${supabaseUrl}/rest/v1/characters?id=eq.${encodeURIComponent(character.id)}`,
     {
@@ -444,13 +477,26 @@ export async function ensureCharacterPortrait(character) {
         "Content-Type": "application/json",
         Prefer: "return=minimal"
       },
-      body: JSON.stringify({ portrait_url: publicUrl })
+      body: JSON.stringify(updateFields)
     }
   );
+  if (!update.ok) throw new Error("Не удалось сохранить ссылки на полноростовой портрет.");
 
-  if (!update.ok) {
-    throw new Error("Не удалось сохранить ссылку на портрет.");
+  return { url: publicUrl, buffer, generated: true };
+}
+
+export async function ensureCharacterPortrait(character) {
+  const characterId = String(character?.id || "");
+  if (!characterId) throw new Error("Не указан ID персонажа.");
+  const existing = portraitJobs.get(characterId);
+  if (existing) return existing;
+
+  const job = portraitQueue.catch(() => {}).then(() => ensureCharacterPortraitNow(character));
+  portraitJobs.set(characterId, job);
+  portraitQueue = job.catch(() => {});
+  try {
+    return await job;
+  } finally {
+    if (portraitJobs.get(characterId) === job) portraitJobs.delete(characterId);
   }
-
-  return { url: publicUrl, buffer };
 }
