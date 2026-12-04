@@ -34,10 +34,10 @@ test("phone story extraction receives only the last three message pairs", () => 
   }));
   const messages = buildPhoneStoryExtractionMessages({
     characterName: "София",
-    transcript: transcript.slice(-6),
+    transcript,
   });
   const serialized = messages[1].content;
-  assert.doesNotMatch(serialized, /message-1\\"/);
+  assert.doesNotMatch(serialized, /"text":"message-[1-6]"/);
   assert.match(serialized, /message-7/);
   assert.match(serialized, /message-12/);
   assert.equal((serialized.match(/"text":/g) || []).length, 6);
