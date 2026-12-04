@@ -522,7 +522,7 @@ export function createWorldLifeSystem({
           { on_conflict: "event_key" },
           "POST",
           eventRows,
-          "resolution=ignore-duplicates,return=representation"
+          "resolution=merge-duplicates,return=representation"
         );
         copied += Array.isArray(inserted) ? inserted.length : 0;
       }
