@@ -191,7 +191,7 @@ test("continuation prompt prioritizes the confirmed post-call opening moment wit
   assert.match(prompt, /Макс ждёт Артёма у входной двери в розовой юбке/);
   assert.match(prompt, /имеет приоритет над прежними позами/);
   assert.match(prompt, /не вводи всех участников истории автоматически/);
-  assert.match(prompt, /Артём \\[ID: artem-id\\]/);
+  assert.match(prompt, /Артём \[ID: artem-id\]/);
   assert.match(prompt, /не слышали звонок/);
 });
 
