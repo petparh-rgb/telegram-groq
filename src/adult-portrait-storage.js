@@ -124,7 +124,7 @@ export async function migrateLegacyAdultPortraits(characters, {
           fetchImpl,
           `${baseUrl}/storage/v1/object/info/character-portraits/${encodeObjectPath(sourcePath)}`,
           secret,
-          { method: "HEAD" }
+          { method: "GET" }
         );
         if (publicInfo.status === 404) {
           results.push({ characterId: String(character.id), name: String(character.name || ""), status: "already_private" });
@@ -160,7 +160,7 @@ export async function migrateLegacyAdultPortraits(characters, {
         fetchImpl,
         `${baseUrl}/storage/v1/object/info/${PRIVATE_BUCKET}/${encodedPath}`,
         secret,
-        { method: "HEAD" }
+        { method: "GET" }
       );
       if (!destinationInfo.ok && destinationInfo.status !== 404) {
         const detail = await destinationInfo.text();
