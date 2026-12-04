@@ -40,6 +40,7 @@ import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, 
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
+import { buildPhoneMentionContext } from "./phone-mentions.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -4381,11 +4382,21 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     return false;
   }
 
+  const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
+  const characterMentionContext = buildPhoneMentionContext({
+    transcript: transferContext.transcript,
+    continuitySummary: transferContext.continuitySummary,
+    characters: characterDirectory,
+    callerCharacterId: call.character.id,
+  });
   const extractionMessages = buildPhoneStoryExtractionMessages({
     transcript: transferContext.transcript,
     continuitySummary: transferContext.continuitySummary,
     characterName: call.character.name || "Персонаж",
+    characterId: String(call.character.id),
     additionalCharacterNames: additionalCharacters.map((character) => character.name),
+    additionalCharacters,
+    characterMentionContext,
   });
 
   let extraction;
@@ -4407,6 +4418,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   const openingPrompt = buildPhoneStoryOpeningPrompt({
     extraction,
     callerName: call.character.name || "Персонаж",
+    callerId: String(call.character.id),
     additionalCharacters,
   });
 
@@ -4440,6 +4452,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     const continuationPrompt = buildPhoneStoryContinuationPrompt({
       extraction,
       callerName: call.character.name || "Персонаж",
+      callerId: String(call.character.id),
       additionalCharacters,
     });
     await replyInStory(ctx, existingStory, continuationPrompt);
@@ -4533,6 +4546,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     const continuationPrompt = createdStory ? openingPrompt : buildPhoneStoryContinuationPrompt({
       extraction,
       callerName: call.character.name || "Персонаж",
+      callerId: String(call.character.id),
       additionalCharacters,
     });
     await replyInStory(ctx, activeStory, continuationPrompt);
@@ -5725,8 +5739,13 @@ bot.callbackQuery("phone_invite_menu", async (ctx) => {
 });
 
 bot.callbackQuery("phone_story_current", async (ctx) => {
-  await ctx.answerCallbackQuery();
-  await createStoryFromPhoneCall(ctx);
+  await ctx.answerCallbackQuery({ text: "Переношу разговор в сюжет…" });
+  try {
+    await createStoryFromPhoneCall(ctx);
+  } catch (error) {
+    logSafeError("Phone story handoff button failed", error);
+    await ctx.reply("Не удалось перенести разговор в сюжет. Звонок и переписка сохранены; попробуй нажать кнопку ещё раз.");
+  }
 });
 
 bot.callbackQuery("phone_story_already", async (ctx) => {
@@ -5747,9 +5766,14 @@ async function handlePhoneStoryAdditionalCharactersCallback(ctx) {
 bot.callbackQuery("phone_story_others", handlePhoneStoryAdditionalCharactersCallback);
 bot.callbackQuery("phone_story_choose_additional", handlePhoneStoryAdditionalCharactersCallback);
 
-bot.callbackQuery(/^phone_story_other_(.+)$/, async (ctx) => {
-  await ctx.answerCallbackQuery();
-  await createStoryFromPhoneCall(ctx, ctx.match[1]);
+bot.callbackQuery(/^phone_story_other_([0-9a-f-]{36})$/i, async (ctx) => {
+  await ctx.answerCallbackQuery({ text: "Добавляю выбранного персонажа…" });
+  try {
+    await createStoryFromPhoneCall(ctx, ctx.match[1]);
+  } catch (error) {
+    logSafeError("Phone additional participant button failed", error);
+    await ctx.reply("Не удалось добавить выбранного персонажа. Звонок и история не изменены; открой список и попробуй ещё раз.");
+  }
 });
 
 bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
