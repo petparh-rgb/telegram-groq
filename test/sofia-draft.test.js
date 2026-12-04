@@ -41,3 +41,24 @@ test("field setter enforces the per-section limit", () => {
 test("unknown fields cannot be written", () => {
   assert.throws(() => setSofiaDraftField("chat-a", "system_prompt", "unsafe"));
 });
+
+test("draft round-trip preserves multiline Unicode and punctuation", () => {
+  const value = "  София: «ну что, Макс? 😈»\\nВторая строка — без потерь.  ";
+  setSofiaDraftField("unicode-a", "examples", value);
+  const exported = exportSofiaDraft("unicode-a");
+  importSofiaDraft("unicode-b", exported);
+  assert.equal(getSofiaDraft("unicode-b").examples, value.trim());
+});
+
+test("failed import leaves the existing draft unchanged", () => {
+  setSofiaDraftField("atomic-a", "vocabulary", "исходный словарь");
+  assert.throws(() => importSofiaDraft("atomic-a", "{broken json"));
+  assert.equal(getSofiaDraft("atomic-a").vocabulary, "исходный словарь");
+});
+
+test("returned draft is a copy, not a mutable reference to stored state", () => {
+  setSofiaDraftField("copy-a", "personality", "строгая");
+  const copy = getSofiaDraft("copy-a");
+  copy.personality = "изменено снаружи";
+  assert.equal(getSofiaDraft("copy-a").personality, "строгая");
+});
