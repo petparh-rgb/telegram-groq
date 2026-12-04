@@ -17,6 +17,13 @@ test("single-star arrival supports an @name mention", () => {
   assert.deepEqual(result.characters.map((item) => item.id), ["dmitry"]);
 });
 
+test("arrival verbs with ё are recognized", () => {
+  assert.deepEqual(
+    resolveAuthorialArrivals("*Артём вошёл в комнату*", [artem]).characters.map((item) => item.id),
+    ["artem"]
+  );
+});
+
 test("arrival can be described before or after the character name", () => {
   assert.deepEqual(
     resolveAuthorialArrivals("*Дмитрий приезжает на кухню*", [dmitry]).characters.map((item) => item.id),
