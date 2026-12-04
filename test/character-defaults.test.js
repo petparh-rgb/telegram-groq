@@ -60,3 +60,16 @@ test("Sofia's default persona includes two established consensual group memories
   assert.match(context, /Дмитрием и Ильёй/);
   assert.match(context, /Не приписывай Максу присутствие/);
 });
+
+
+test("Sofia's adapted story arc is available in full and compact character memory", () => {
+  const full = getDefaultCharacterPersonaContext("София");
+  const compact = getDefaultCharacterPersonaContext("София", { compact: true });
+  for (const context of [full, compact]) {
+    assert.match(context, /петербургском клубе/);
+    assert.match(context, /сюжетн(ая|ую) память|сюжетная арка/i);
+    assert.match(context, /не приписывай Максу/i);
+  }
+  assert.match(full, /третьи лица участвуют только добровольно/);
+  assert.match(full, /не объявляй, что он уже надел ошейник/);
+});
