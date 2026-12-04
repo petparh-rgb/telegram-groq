@@ -56,6 +56,7 @@ test("reprocessing the same Telegram user message returns the original row", asy
     telegramMessageId: 77,
   });
   const second = await persistence.saveMessage("story-1", null, "user", "Привет", {
+    telegramChatId: "965384840",
     telegramMessageId: 77,
   });
 
@@ -71,6 +72,7 @@ test("assistant reply is unique per story, character, and Telegram turn", async 
     replyToTelegramMessageId: 77,
   });
   const second = await persistence.saveMessage("story-1", "sofia", "assistant", "Другой ответ", {
+    replyToTelegramChatId: "965384840",
     replyToTelegramMessageId: 77,
   });
 
