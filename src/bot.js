@@ -4558,6 +4558,65 @@ async function showRelationshipSettings(ctx) {
   );
 }
 
+async function startSofiaOrdinaryChat(ctx) {
+  const chatId = String(ctx.chat.id);
+  const characters = await db("characters", {
+    name: "eq.София",
+    select: "*",
+    order: "created_at.desc",
+    limit: "5",
+  });
+  const sofia = characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия");
+  if (!sofia || !isAdult(sofia)) {
+    await ctx.reply("Для личного чата нужен созданный совершеннолетний персонаж «София».");
+    return;
+  }
+
+  const title = "Личный чат с Софией";
+  const existing = await db("stories", {
+    chat_id: `eq.${chatId}`,
+    title: `eq.${title}`,
+    select: "*",
+    order: "created_at.desc",
+    limit: "1",
+  });
+
+  let story = existing[0] || null;
+  if (!story) {
+    const created = await db("stories", {}, "POST", {
+      title,
+      scene: "Обычное личное общение Макса и Софии без обязательного внешнего сюжета. Разговор может быть бытовым, романтическим или интимным по естественному ходу событий. Не превращай каждое сообщение в эротическую сцену.",
+      adult_mode: true,
+      profanity_level: "strong",
+      adult_scene_style: "natural",
+      chat_id: chatId,
+    });
+    story = created?.[0] || null;
+    if (!story?.id) throw new Error("Не удалось создать личный чат с Софией.");
+    await db("story_characters", {}, "POST", {
+      story_id: String(story.id),
+      character_id: String(sofia.id),
+      sort_order: 0,
+    }, "return=minimal");
+  } else {
+    const participants = await getStoryCharacters(story.id);
+    if (!participants.some((character) => String(character.id) === String(sofia.id))) {
+      await db("story_characters", {}, "POST", {
+        story_id: String(story.id),
+        character_id: String(sofia.id),
+        sort_order: participants.length,
+      }, "return=minimal");
+    }
+  }
+
+  const loaded = await loadStoryForChat(chatId, story.id);
+  story = loaded || { ...story, characters: [sofia], adult_mode: true, profanity_level: "strong", adult_scene_style: "natural" };
+  story.generation_mode = await saveStoryGenerationMode(story.id, chatId, "individual");
+  activeStories.set(ctx.chat.id, story);
+  await setStoredActiveStory(chatId, story.id);
+  await ctx.reply("Личный чат с Софией активен. Пиши ей обычным сообщением. Чтобы вернуться к другой истории, открой /stories.");
+}
+
 async function showMainMenu(ctx) {
   const keyboard = new Keyboard()
     .text("/newcharacter").text("/characters")
@@ -4566,7 +4625,9 @@ async function showMainMenu(ctx) {
     .row()
     .text("/setportrait").text("/newstory")
     .row()
-    .text("/stories").text("📞 Телефон")
+    .text("/stories").text("💬 Чат с Софией")
+    .row()
+    .text("📞 Телефон")
     .row()
     .text("❤️ Настройки отношений").text("/hangup")
     .row()
@@ -4589,6 +4650,7 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+     "/sofia_chat — личный обычный чат с Софией\n" +
     "/calls — список отложенных звонков\n" +
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
@@ -4611,6 +4673,24 @@ bot.command("calls", async (ctx) => {
 
 bot.command("hold", async (ctx) => {
   await phone.holdCall(ctx);
+});
+
+bot.hears("💬 Чат с Софией", async (ctx) => {
+  try {
+    await startSofiaOrdinaryChat(ctx);
+  } catch (error) {
+    logSafeError("Could not start Sofia ordinary chat", error);
+    await ctx.reply("Не удалось открыть личный чат с Софией. Попробуй ещё раз.");
+  }
+});
+
+bot.command("sofia_chat", async (ctx) => {
+  try {
+    await startSofiaOrdinaryChat(ctx);
+  } catch (error) {
+    logSafeError("Could not start Sofia ordinary chat", error);
+    await ctx.reply("Не удалось открыть личный чат с Софией. Попробуй ещё раз.");
+  }
 });
 
 bot.hears("📞 Телефон", async (ctx) => {
