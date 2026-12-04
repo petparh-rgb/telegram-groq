@@ -668,14 +668,14 @@ test("phone replies refresh global relationship settings on every turn", async (
 });
 
 test("global relationship settings support open, monogamous, and manual rules", () => {
-  const open = buildRelationshipSettingsContext({ relationship_mode: "open" });
+  const open = buildRelationshipSettingsContext({ relationship_mode: "open" }, "София");
   assert.match(open, /Свободные отношения/);
-  const monogamous = buildRelationshipSettingsContext({ relationship_mode: "monogamous" });
+  const monogamous = buildRelationshipSettingsContext({ relationship_mode: "monogamous" }, "София");
   assert.match(monogamous, /сексуальной исключительности/);
   const custom = buildRelationshipSettingsContext({
     relationship_mode: "custom",
     custom_rules: "Оба заранее сообщают друг другу о новых партнёрах.",
-  });
+  }, "София");
   assert.match(custom, /Индивидуальные отношения/);
   assert.match(custom, /Оба заранее сообщают друг другу/);
   assert.match(custom, /во всех историях, телефонных разговорах/);
