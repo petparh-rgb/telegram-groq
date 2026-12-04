@@ -4424,17 +4424,46 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   let extraction;
   handoffStage = "разбор договорённостей звонка";
   try {
-    const completion = await groq.chat.completions.create({
-      model: "openai/gpt-oss-20b",
-      messages: extractionMessages,
-      temperature: 0.1,
-      max_tokens: 700,
-    });
-    assertCompletionNotFiltered(completion, "phone_to_story_extraction");
-    extraction = parsePhoneStoryExtraction(completion.choices?.[0]?.message?.content || "");
+    const requestExtraction = async (messages, attempt) => {
+      const completion = await groq.chat.completions.create({
+        model: "openai/gpt-oss-20b",
+        // Extraction must return complete JSON; skip the provider with a hard 1024-token output ceiling.
+        skipAiHorde: true,
+        messages,
+        temperature: attempt === 1 ? 0 : 0.1,
+        max_tokens: 1200,
+      });
+      logModelOutput("phoneToStoryExtraction attempt " + attempt, completion);
+      assertCompletionNotFiltered(completion, "phone_to_story_extraction");
+      return completion;
+    };
+
+    let completion = await requestExtraction(extractionMessages, 1);
+    let rawOutput = completion.choices?.[0]?.message?.content || "";
+    try {
+      extraction = parsePhoneStoryExtraction(rawOutput);
+    } catch (parseError) {
+      console.warn("Phone-to-story extraction returned invalid structured output; retrying once", {
+        finishReason: completion.choices?.[0]?.finish_reason || null,
+        outputLength: String(rawOutput).trim().length,
+        parseError: safeErrorMessage(parseError),
+      });
+      completion = await requestExtraction([
+        ...extractionMessages,
+        { role: "assistant", content: String(rawOutput).slice(0, 5000) },
+        {
+          role: "user",
+          content: "Предыдущий ответ не прошёл проверку JSON. Верни заново один полный корректный JSON-объект строго с полями title, accepted_plan, place, purpose, timing, public_setup, opening_moment. Не используй Markdown и не обрывай ответ. public_setup и opening_moment обязательны; если план не согласован, accepted_plan=false, а место, цель и время оставь пустыми строками.",
+        },
+      ], 2);
+      rawOutput = completion.choices?.[0]?.message?.content || "";
+      extraction = parsePhoneStoryExtraction(rawOutput);
+    }
   } catch (error) {
     logSafeError("Phone-to-story extraction failed", error);
-    await ctx.reply("Не удалось надёжно разобрать договорённости звонка. Звонок остаётся активным, история не создана.");
+    await ctx.reply(
+      "Модель не смогла надёжно подготовить структурированный итог звонка. Звонок остаётся активным, история не создана. Повтори перенос позже; содержание звонка сохранено."
+    );
     return false;
   }
 
