@@ -137,7 +137,7 @@ test("active story lookup merges prior plots from the same chat and loads old so
       ];
       return [];
     },
-    formatStoryTranscript: (messages) => messages.map((message) => message.content).join("\\n"),
+    formatStoryTranscript: (messages) => messages.map((message) => message.content).join("\n"),
     rankRelevantArchivedFacts: (rows, characterId, _query, limit) => rows
       .filter((row) => row.known_by.includes(characterId))
       .slice(0, limit),
