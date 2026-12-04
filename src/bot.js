@@ -41,6 +41,18 @@ import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { createArchivedFactContextLoader } from "./archived-fact-context.js";
+
+// The loader is initialized before phone callbacks are registered; its db
+// dependency is a function declaration and is invoked only when context is requested.
+const getArchivedFactContext = createArchivedFactContextLoader({
+  db,
+  formatStoryTranscript,
+  rankRelevantArchivedFacts,
+});
+import { loadCharacterReplyContext } from "./character-reply-context.js";
+import { stripForeignSpeakerLabels } from "./reply-isolation.js";
+import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -74,11 +86,15 @@ function logSafeError(label, error) {
     ...(status !== undefined ? { status } : {}),
     ...(code ? { code } : {}),
   });
+  const stack = typeof error?.stack === "string"
+    ? safeErrorMessage({ message: error.stack })
+    : undefined;
   console.error(label, {
     name,
     status,
     code,
     ...(message ? { message } : {}),
+    ...(stack ? { stack } : {}),
     ...(requestId ? { requestId: requestId.slice(0, 200) } : {}),
     ...(Number.isFinite(retryAfter) ? { retryAfterMs: retryAfter } : {}),
   });
@@ -1298,6 +1314,8 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
   return result ? JSON.parse(result) : [];
 }
 
+
+
 async function getChatRelationshipSettings(chatId) {
   const fallback = { relationship_mode: "open", custom_rules: "" };
   if (chatId === null || chatId === undefined) {
@@ -2046,31 +2064,35 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const [history, memories, longTermMemories, privatePhoneContext, worldLifeContext, outgoingRelations, incomingRelations, archivedFactContext] = await Promise.all([
-  getMessages(story.id, 30),
-  getMemories(story.id, character.id),
-  getLongTermMemories(character.id),
-  getPrivatePhoneContext(story.id, character.id, chatId),
-  worldLife.getCharacterContext(story.world_id, character.id),
-  db("character_relationships", {
-    character_id: `eq.${character.id}`,
-    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-    limit: "100",
-  }),
-  db("character_relationships", {
-    target_character_id: `eq.${character.id}`,
-    select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-    limit: "100",
-  }),
-  getArchivedFactContext(story.id, character.id, groupPlan, {
-    characters: story.characters,
-    characterName: character.name,
-    chatId,
-    includeChatHistory: true,
-    sourceLimit: 12,
-    limit: 10,
-  }),
-]);
+  const replyContext = await loadCharacterReplyContext({
+    history: () => getMessages(story.id, 30),
+    memories: () => getMemories(story.id, character.id),
+    longTermMemories: () => getLongTermMemories(character.id),
+    privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
+    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id),
+    outgoingRelations: () => db("character_relationships", {
+      character_id: `eq.${character.id}`,
+      select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+      limit: "100",
+    }),
+    incomingRelations: () => db("character_relationships", {
+      target_character_id: `eq.${character.id}`,
+      select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
+      limit: "100",
+    }),
+    archivedFactContext: () => getArchivedFactContext(story.id, character.id, groupPlan, {
+      characters: story.characters,
+      characterName: character.name,
+      chatId,
+      includeChatHistory: true,
+      sourceLimit: 12,
+      limit: 10,
+    }),
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  const {
+    history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
+    outgoingRelations, incomingRelations, archivedFactContext,
+  } = replyContext;
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
 const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
@@ -3750,7 +3772,11 @@ async function processStoryMessage(ctx, story, text) {
     let lastMessage;
     if (portrait) {
       try {
-        lastMessage = await ctx.replyWithPhoto(portrait, {
+        const deliveryPortrait = await createSignedAdultPortraitUrl(portrait, {
+          supabaseUrl: SUPABASE_URL,
+          apiKey: SUPABASE_KEY,
+        });
+        lastMessage = await ctx.replyWithPhoto(deliveryPortrait, {
           caption: canFitCaption ? `${name}\n\n${answer}` : name,
         });
       } catch (error) {
@@ -4097,40 +4123,17 @@ async function processStoryMessage(ctx, story, text) {
       });
     }
 
-    const escapeRegExp = (value) =>
-      Array.from(String(value), (char) =>
-        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char
-      ).join("");
-    let isolatedAnswer = String(rawAnswer || "");
     const foreignSpeakers = [
       playerName,
       ...story.characters
         .filter((other) => String(other.id) !== String(character.id))
         .map((other) => other.name),
     ].filter(Boolean);
-    for (const speakerName of foreignSpeakers) {
-      // Remove any explicitly labelled foreign-speaker line, even when the
-      // model accidentally places it after prose on the same line.
-      const label = new RegExp(
-        "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(speakerName) +
-        "\s*:\s*(?:\\*\\*)?[^\n]*",
-        "giu"
-      );
-      isolatedAnswer = isolatedAnswer.replace(label, "");
-    }
-    // A user is never allowed to speak through a character response.
-    const userLabel = new RegExp(
-      "(?:^|\n)\s*(?:\\*\\*)?" + escapeRegExp(playerName) +
-      "\s*:\s*(?:\\*\\*)?[^\n]*",
-      "giu"
+    const isolatedAnswer = stripForeignSpeakerLabels(
+      rawAnswer,
+      foreignSpeakers,
+      character.name
     );
-    isolatedAnswer = isolatedAnswer.replace(userLabel, "");
-    const ownLabel = new RegExp(
-      "^\s*(?:\\*\\*)?" + escapeRegExp(character.name) +
-      "\s*:\s*(?:\\*\\*)?",
-      "iu"
-    );
-    isolatedAnswer = isolatedAnswer.replace(ownLabel, "");
     const cleanedAnswer = cleanReply(isolatedAnswer);
     // A provider safety refusal is not an in-character turn. Regenerate it as
     // a safe, story-native boundary or continuation instead of posting meta text.
@@ -5433,6 +5436,7 @@ bot.command("help", async (ctx) => {
     "/characters — выбрать участников истории\n" +
     "/editcharacter — редактировать персонажа\n" +
     "/setportrait — загрузить обычную или 18+ аватарку\n" +
+    "/secure_adult_portraits — перенести старые 18+ аватарки в приватное хранилище\n" +
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
@@ -6733,6 +6737,40 @@ async function showPortraitMenu(ctx) {
 bot.hears("🖼 Аватарки", showPortraitMenu);
 bot.command("setportrait", showPortraitMenu);
 
+bot.command("secure_adult_portraits", async (ctx) => {
+  if (!isAuthorizedPrivateChat(ctx)) {
+    await ctx.reply("Эта команда доступна только в личном чате разрешённого аккаунта.");
+    return;
+  }
+  try {
+    const characters = await db("characters", {
+      select: "id,name,portrait_18_url",
+      not: "portrait_18_url.is.null",
+      limit: "100",
+    });
+    const results = await migrateLegacyAdultPortraits(characters, {
+      supabaseUrl: SUPABASE_URL,
+      apiKey: SUPABASE_KEY,
+      updateCharacter: async (characterId, reference) => {
+        await db("characters", { id: `eq.${characterId}` }, "PATCH", { portrait_18_url: reference });
+      },
+    });
+    const migrated = results.filter((item) => item.status === "migrated").length;
+    const cleaned = results.filter((item) => item.status === "public_source_removed").length;
+    const alreadyPrivate = results.filter((item) => item.status === "already_private").length;
+    const remaining = results.filter((item) => item.status === "migrated_but_public_source_remains").length;
+    const failed = results.filter((item) => item.status === "failed" || item.status === "unsupported_legacy_url");
+    const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}`).join("\n");
+    await ctx.reply(
+      `Миграция 18+ портретов завершена. Перенесено: ${migrated}. Удалено старых публичных копий: ${cleaned}. Уже приватных: ${alreadyPrivate}. Публичных копий осталось: ${remaining}. Ошибки: ${failed.length}.` +
+      (details ? `\n\n${details}` : "")
+    );
+  } catch (error) {
+    logSafeError("Legacy adult portrait migration failed", error);
+    await ctx.reply("Не удалось выполнить перенос 18+ портретов. Исходные изображения не удалялись до успешного обновления записей.");
+  }
+});
+
 bot.callbackQuery(/^portraitmode_(normal|adult|call)$/, async (ctx) => {
   const mode = ctx.match[1];
   const characters = await db("characters", {
@@ -6834,9 +6872,10 @@ bot.on("message", async (ctx, next) => {
     const extension = detectedImage.extension;
     const contentType = detectedImage.mimeType;
     const objectPath = `${character.id}/${pending.mode}-${Date.now()}.${extension}`;
+    const storageBucket = pending.mode === "adult" ? "adult-character-portraits" : "character-portraits";
     stage = "upload_to_supabase_storage";
     const upload = await fetch(
-      `${SUPABASE_URL}/storage/v1/object/character-portraits/${objectPath}`,
+      `${SUPABASE_URL}/storage/v1/object/${storageBucket}/${objectPath}`,
       {
         method: "POST",
         signal: AbortSignal.timeout(12_000),
@@ -6854,10 +6893,12 @@ bot.on("message", async (ctx, next) => {
       throw new Error(`Supabase Storage upload failed (${upload.status}): ${detail.slice(0, 180)}`);
     }
 
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
+    const storedPortrait = pending.mode === "adult"
+      ? getAdultPortraitStorageReference(objectPath)
+      : `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
     const field = pending.mode === "adult" ? "portrait_18_url" : pending.mode === "call" ? "portrait_call_url" : "portrait_url";
     stage = "update_character_record";
-    await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
+    await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: storedPortrait });
     stage = "clear_pending_upload";
     await clearPendingPortraitUpload(ctx.chat.id);
     const label = pending.mode === "adult" ? "18+" : pending.mode === "call" ? "для телефонных звонков" : "обычная";
