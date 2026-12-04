@@ -61,10 +61,14 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
         }
       }
     }
+    // Knowledge cannot extend beyond the characters who participated in the
+    // source event or authored one of its messages. A model-provided known_by
+    // list is only a hint, never permission to disclose facts to the whole cast.
+    const eligibleKnowers = new Set([...participantIds, ...authorIds]);
     const knownBy = new Set(
       (Array.isArray(raw.known_by) ? raw.known_by : [])
         .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
+        .filter((id) => allowedCharacterIds.has(id) && eligibleKnowers.has(id))
     );
     for (const id of authorIds) knownBy.add(id);
     if (!knownBy.size) continue;
