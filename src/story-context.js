@@ -189,6 +189,65 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       + content.slice(-tailLength);
   };
 
+  const clipPrioritySystemContent = (value, limit) => {
+    const original = typeof value === "string" ? value : JSON.stringify(value ?? "");
+    const marker = /\[\[KEEP:([A-Z_]+)\]\]([\s\S]*?)\[\[\/KEEP\]\]/g;
+    const matches = [...original.matchAll(marker)];
+    if (!matches.length) return clip(original, limit);
+
+    const priorities = [
+      "SCENE_STATE",
+      "CHARACTER_MEMORY",
+      "LONG_TERM_MEMORY",
+      "PRIVATE_PHONE",
+      "ARCHIVED_FACTS",
+      "WORLD_LIFE",
+      "USER_PROFILE",
+      "RELATIONSHIP_METRICS",
+      "RELATIONSHIPS",
+      "STORY_SUMMARY",
+    ];
+    const sectionCaps = {
+      SCENE_STATE: 1_100,
+      CHARACTER_MEMORY: 700,
+      LONG_TERM_MEMORY: 700,
+      PRIVATE_PHONE: 800,
+      ARCHIVED_FACTS: 1_100,
+      WORLD_LIFE: 700,
+      USER_PROFILE: 500,
+      RELATIONSHIP_METRICS: 300,
+      RELATIONSHIPS: 500,
+      STORY_SUMMARY: 600,
+    };
+    const prefix = original.slice(0, matches[0].index);
+    const last = matches[matches.length - 1];
+    const suffix = original.slice(last.index + last[0].length);
+    if (original.length <= limit) return original.replace(marker, "$2");
+
+    const prefixBudget = Math.min(prefix.length, Math.floor(limit * 0.18), 1_800);
+    const suffixBudget = Math.min(suffix.length, Math.floor(limit * 0.12), 1_200);
+    const separator = "\n...[контекст сокращён с сохранением приоритетных данных]...\n";
+    let remaining = Math.max(0, limit - prefixBudget - suffixBudget - separator.length * 2);
+    const selected = new Map(matches.map((match) => [match[1], match[2].trim()]));
+    const kept = [];
+    for (const name of priorities) {
+      const block = selected.get(name);
+      if (!block || remaining <= 0) continue;
+      const allowance = Math.min(block.length, sectionCaps[name] || 500, remaining);
+      if (allowance <= 0) continue;
+      kept.push(block.length <= allowance ? block : clip(block, allowance));
+      remaining -= allowance;
+    }
+
+    const prefixText = prefix.length > prefixBudget ? clip(prefix, prefixBudget) : prefix;
+    const suffixText = suffix.length > suffixBudget ? suffix.slice(-suffixBudget) : suffix;
+    return [
+      prefixText,
+      ...kept,
+      suffixText,
+    ].filter(Boolean).join(separator).slice(0, limit);
+  };
+
   // System prompts can be large, but must never consume the entire budget.
   // Reserve room for the newest user instruction and recent dialogue.
   const requestedSystemBudget = Number(options?.systemBudgetChars);
@@ -202,7 +261,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     const original = typeof message.content === "string"
       ? message.content
       : JSON.stringify(message.content ?? "");
-    const content = clip(original, Math.min(original.length, systemRemaining));
+    const content = clipPrioritySystemContent(original, Math.min(original.length, systemRemaining));
     if (content) {
       keptSystem.push({ ...message, content });
       systemRemaining -= content.length;
