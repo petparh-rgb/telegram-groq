@@ -933,6 +933,7 @@ const withTelegramPollingLock = createChatLock({
 let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
+  resolveChatScope: (chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   bot,
   db,
   groq,
