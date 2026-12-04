@@ -120,3 +120,20 @@ test("identical Telegram message IDs from the two owner accounts remain separate
   assert.notEqual(first.id, second.id);
   assert.equal(rows.length, 2);
 });
+
+
+test("assistant reply keys also distinguish the two owner accounts", async () => {
+  const { db, rows } = createMemoryDb();
+  const persistence = createMessagePersistence(db);
+  const first = await persistence.saveMessage("shared-story", "sofia", "assistant", "Ответ первому", {
+    replyToTelegramChatId: "965384840",
+    replyToTelegramMessageId: 92,
+  });
+  const second = await persistence.saveMessage("shared-story", "sofia", "assistant", "Ответ второму", {
+    replyToTelegramChatId: "8881644748",
+    replyToTelegramMessageId: 92,
+  });
+
+  assert.notEqual(first.id, second.id);
+  assert.equal(rows.length, 2);
+});
