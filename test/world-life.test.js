@@ -310,7 +310,7 @@ test("reconcileStoryFacts upserts archived facts into the shared world ledger id
   const second = await system.reconcileStoryFacts(story);
 
   assert.deepEqual(first, { total: 1, upserted: 1 });
-  assert.deepEqual(second, { total: 1, copied: 1 });
+  assert.deepEqual(second, { total: 1, upserted: 1 });
   assert.equal(events.size, 1);
   const event = [...events.values()][0];
   assert.equal(event.event_type, "story_fact");
