@@ -1314,11 +1314,49 @@ async function getChatRelationshipSettings(chatId) {
     });
     // Defaults apply only when no settings row exists. A database/network error
     // must never silently replace the user's saved choices with defaults.
-    return rows[0] || fallback;
+    const settings = rows[0] || fallback;
+    const worldId = await getWorldIdForChat(chatId);
+    const worldRows = await db("bot_world_states", {
+      world_id: `eq.${worldId}`,
+      select: "world_state",
+      limit: "1",
+    });
+    const worldState = worldRows[0]?.world_state && typeof worldRows[0].world_state === "object"
+      ? worldRows[0].world_state
+      : {};
+    return { ...settings, sofia_roleplay_enabled: worldState.sofia_roleplay_enabled !== false };
   } catch (error) {
     logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
     throw new Error("Не удалось загрузить сохранённые настройки отношений. Ответ не сгенерирован, чтобы не подменять их значениями по умолчанию.", { cause: error });
   }
+}
+
+async function saveSofiaRoleplayEnabled(chatId, enabled) {
+  const worldId = await getWorldIdForChat(chatId);
+  return withChatLock("world:" + String(worldId), async () => {
+    const rows = await db("bot_world_states", {
+      world_id: `eq.${worldId}`,
+      select: "world_state",
+      limit: "1",
+    });
+    const current = rows[0]?.world_state && typeof rows[0].world_state === "object"
+      ? rows[0].world_state
+      : {};
+    const next = { ...current, sofia_roleplay_enabled: Boolean(enabled) };
+    if (rows.length) {
+      await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
+        world_state: next,
+        updated_at: new Date().toISOString(),
+      });
+    } else {
+      await db("bot_world_states", {}, "POST", {
+        world_id: String(worldId),
+        world_state: next,
+        last_simulated_at: new Date().toISOString(),
+      });
+    }
+    return Boolean(enabled);
+  });
 }
 
 async function saveChatRelationshipSettings(chatId, settings) {
@@ -4914,6 +4952,8 @@ async function showRelationshipSettings(ctx) {
     custom: "Индивидуальные правила",
   };
   const keyboard = new InlineKeyboard()
+    .text(settings.sofia_roleplay_enabled ? "👠 Госпожа / Раб: ВКЛ" : "👠 Госпожа / Раб: ВЫКЛ", "sofia_roleplay_toggle")
+    .row()
     .text("🕊 Свободные", "relationship_mode_open")
     .text("🔒 Моногамия", "relationship_mode_monogamous")
     .row()
@@ -4924,7 +4964,8 @@ async function showRelationshipSettings(ctx) {
   const rules = String(settings.custom_rules || "").trim();
   await ctx.reply(
     "❤️ Глобальные отношения Макса и Софии\n\n" +
-    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n\n" +
+    "Текущий режим: " + (modeLabels[settings.relationship_mode] || modeLabels.open) + "\n" +
+    "Ролевая динамика Софии: " + (settings.sofia_roleplay_enabled ? "включена" : "выключена") + "\n\n" +
     "Ручные правила:\n" + (rules || "Не заданы") +
     "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
@@ -5005,6 +5046,22 @@ bot.hears("❤️ Настройки отношений", async (ctx) => {
 });
 
 bot.hears("🧪 Черновик Софии", async (ctx) => showSofiaDraftMenu(ctx));
+
+bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    const current = await getChatRelationshipSettings(ctx.chat.id);
+    const enabled = !current.sofia_roleplay_enabled;
+    await saveSofiaRoleplayEnabled(ctx.chat.id, enabled);
+    await ctx.reply(enabled
+      ? "Ролевая динамика «Госпожа / Раб» включена для Софии. Настройка общая для обоих твоих аккаунтов."
+      : "Ролевая динамика «Госпожа / Раб» выключена. София сохранит характер и память, но будет общаться без этой роли.");
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not toggle Sofia roleplay mode", error);
+    await ctx.reply("Не удалось изменить режим. Сохранённая настройка не изменена.");
+  }
+});
 
 bot.callbackQuery("relationship_settings", async (ctx) => {
   await ctx.answerCallbackQuery();
