@@ -1,5 +1,11 @@
 export const FACT_ARCHIVE_BATCH_SIZE = 20;
 
+export function selectFactArchiveBatch(pendingMessages, batchSize = FACT_ARCHIVE_BATCH_SIZE, flushAll = false) {
+  if (!Array.isArray(pendingMessages) || !Number.isInteger(batchSize) || batchSize < 1) return [];
+  if (!pendingMessages.length || (!flushAll && pendingMessages.length < batchSize)) return [];
+  return pendingMessages.slice(0, batchSize);
+}
+
 function cleanJsonText(value) {
   return String(value || "")
     .trim()
