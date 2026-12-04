@@ -36,6 +36,13 @@ export async function runLegacyMemoryBackfill({
     }
     return withLock(chatId, task);
   };
+  const reportProgress = async (event) => {
+    try {
+      await onProgress(event);
+    } catch {
+      // A Telegram progress notification must not abort persistent memory work.
+    }
+  };
 
   for (let index = 0; index < result.totalStories; index += 1) {
     const candidate = stories[index] || {};
@@ -59,7 +66,7 @@ export async function runLegacyMemoryBackfill({
       if (!story) {
         result.skippedStories += 1;
         storyResult.status = "skipped";
-        await onProgress({ index: index + 1, total: result.totalStories, ...storyResult });
+        await reportProgress({ index: index + 1, total: result.totalStories, ...storyResult });
         continue;
       }
 
@@ -100,7 +107,7 @@ export async function runLegacyMemoryBackfill({
       result.failures.push({ storyId, title, error: storyResult.error });
     }
 
-    await onProgress({ index: index + 1, total: result.totalStories, ...storyResult });
+    await reportProgress({ index: index + 1, total: result.totalStories, ...storyResult });
   }
 
   return result;
