@@ -26,7 +26,7 @@ test("chat-scoped Supabase filters and payloads are normalized consistently", ()
   assert.equal(result.body.chat_id, "965384840");
 });
 
-test("RPC lock and active-story parameters use the same canonical world key", () => {
+test("chat_id IN filters normalize every authorized account without merging outsiders", () => {\n  const result = normalizeSharedWorldRequest("stories", { chat_id: "in.(965384840,8881644748,123456789)" }, null, options);\n  assert.equal(result.params.chat_id, "in.(965384840,965384840,123456789)");\n});\n\ntest("chat_id NOT IN filters normalize the authorized account", () => {\n  const result = normalizeSharedWorldRequest("stories", { chat_id: "not.in.(8881644748,123456789)" }, null, options);\n  assert.equal(result.params.chat_id, "not.in.(965384840,123456789)");\n});\n\ntest("RPC lock and active-story parameters use the same canonical world key", () => {
   const result = normalizeSharedWorldRequest(
     "rpc/set_bot_active_story",
     {},
