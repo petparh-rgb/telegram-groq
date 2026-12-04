@@ -31,6 +31,7 @@ export function createChatLock({
     let acquired = false;
     let heartbeatRunning = false;
     let lockLost = false;
+    let lastSuccessfulRenewalAt = 0;
     let heartbeatTimer;
 
     while (!acquired && Date.now() < deadline) {
@@ -47,6 +48,7 @@ export function createChatLock({
     if (!acquired) {
       throw new Error("Timed out waiting for the distributed chat lock");
     }
+    lastSuccessfulRenewalAt = Date.now();
 
     heartbeatTimer = setInterval(async () => {
       if (heartbeatRunning || lockLost) return;
@@ -57,9 +59,18 @@ export function createChatLock({
           p_lock_token: token,
           p_lease_seconds: leaseSeconds,
         });
-        if (renewed !== true) lockLost = true;
+        if (renewed !== true) {
+          lockLost = true;
+        } else {
+          lastSuccessfulRenewalAt = Date.now();
+        }
       } catch {
-        lockLost = true;
+        // A single transient DB/network error must not invalidate a still-live
+        // lease. Retry on the next heartbeat, but stop before the lease can expire.
+        const safeLeaseWindowMs = Math.max(1, leaseSeconds * 1000 * 0.75);
+        if (Date.now() - lastSuccessfulRenewalAt >= safeLeaseWindowMs) {
+          lockLost = true;
+        }
       } finally {
         heartbeatRunning = false;
       }
