@@ -1,3 +1,16 @@
+export async function loadActiveStoryForChat(chatId, {
+  getStoredActiveStoryState,
+  loadStoryForChat,
+  activeStories,
+} = {}) {
+  const state = await getStoredActiveStoryState(chatId);
+  if (!state) return activeStories.get(chatId) || null;
+  if (!state.active_story_id) return null;
+  const story = await loadStoryForChat(chatId, state.active_story_id);
+  if (story) activeStories.set(chatId, story);
+  return story;
+}
+
 export function formatPhoneTranscriptForStory(transcript = [], characterName = "Персонаж") {
   return (Array.isArray(transcript) ? transcript : [])
     .map((message) => ({

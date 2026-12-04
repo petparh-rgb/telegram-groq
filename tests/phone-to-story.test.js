@@ -6,6 +6,7 @@ import {
   buildPhoneStoryOpeningPrompt,
   buildPhoneStoryTransferContext,
   formatPhoneTranscriptForStory,
+  loadActiveStoryForChat,
   parsePhoneStoryExtraction,
 } from "../src/phone-to-story.js";
 
@@ -175,4 +176,50 @@ test("continuation prompt extends an existing scene and introduces selected char
   assert.match(prompt, /не начинай уже идущую сцену заново/);
   assert.match(prompt, /Артём \[ID: artem-id\]/);
   assert.match(prompt, /не слышали звонок/);
+});
+
+test("active story lookup loads the persisted story and refreshes the cache", async () => {
+  const cached = new Map();
+  const expected = { id: "story-1", characters: [] };
+  let loadedId = null;
+  const result = await loadActiveStoryForChat("chat-1", {
+    getStoredActiveStoryState: async (chatId) => {
+      assert.equal(chatId, "chat-1");
+      return { active_story_id: "story-1" };
+    },
+    loadStoryForChat: async (chatId, storyId) => {
+      assert.equal(chatId, "chat-1");
+      loadedId = storyId;
+      return expected;
+    },
+    activeStories: cached,
+  });
+  assert.equal(loadedId, "story-1");
+  assert.equal(result, expected);
+  assert.equal(cached.get("chat-1"), expected);
+});
+
+test("active story lookup returns the scoped cache only when no persisted state row exists", async () => {
+  const cachedStory = { id: "cached-story" };
+  const cached = new Map([["chat-1", cachedStory]]);
+  const result = await loadActiveStoryForChat("chat-1", {
+    getStoredActiveStoryState: async () => null,
+    loadStoryForChat: async () => {
+      throw new Error("must not load without a persisted active state");
+    },
+    activeStories: cached,
+  });
+  assert.equal(result, cachedStory);
+});
+
+test("active story lookup respects an explicitly cleared active story", async () => {
+  const cached = new Map([["chat-1", { id: "stale-story" }]]);
+  const result = await loadActiveStoryForChat("chat-1", {
+    getStoredActiveStoryState: async () => ({ active_story_id: null }),
+    loadStoryForChat: async () => {
+      throw new Error("must not load a cleared story");
+    },
+    activeStories: cached,
+  });
+  assert.equal(result, null);
 });
