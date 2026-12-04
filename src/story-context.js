@@ -207,6 +207,18 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "RELATIONSHIPS",
       "STORY_SUMMARY",
     ];
+    const sectionCaps = {
+      SCENE_STATE: 1_100,
+      CHARACTER_MEMORY: 700,
+      LONG_TERM_MEMORY: 700,
+      PRIVATE_PHONE: 800,
+      ARCHIVED_FACTS: 1_100,
+      WORLD_LIFE: 700,
+      USER_PROFILE: 500,
+      RELATIONSHIP_METRICS: 300,
+      RELATIONSHIPS: 500,
+      STORY_SUMMARY: 600,
+    };
     const prefix = original.slice(0, matches[0].index);
     const last = matches[matches.length - 1];
     const suffix = original.slice(last.index + last[0].length);
@@ -221,7 +233,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     for (const name of priorities) {
       const block = selected.get(name);
       if (!block || remaining <= 0) continue;
-      const allowance = Math.min(block.length, remaining);
+      const allowance = Math.min(block.length, sectionCaps[name] || 500, remaining);
       if (allowance <= 0) continue;
       kept.push(block.length <= allowance ? block : clip(block, allowance));
       remaining -= allowance;
