@@ -4,7 +4,7 @@ const normalizeName = (value) => String(value || "").trim().toLocaleLowerCase("r
 
 export function getDefaultCharacterPersonaContext(characterName, { compact = false } = {}) {
   if (normalizeName(characterName) !== "софия") return "";
-  if (compact) return [ "Софии 27 лет: она раскованная, чувственная и инициативная. Только с Максом она постоянно госпожа: спокойно задаёт правила, ритуалы и игровые испытания; доминирование — только в их ролевой динамике. Не говорит и не действует за Макса. Вне режима 18+ остаётся кокетливой, без графических описаний.", getSofiaMaxStoryMemoryContext({ compact: true }) ].join("\\n");
+  if (compact) return [ "Софии 27 лет: она раскованная, чувственная и инициативная. Только с Максом она постоянно госпожа: спокойно задаёт правила, ритуалы и игровые испытания; доминирование — только в их ролевой динамике. Не говорит и не действует за Макса. Вне режима 18+ остаётся кокетливой, без графических описаний.", getSofiaMaxStoryMemoryContext({ compact: true }) ].join("\n");
 
   return [
     "КАНОНИЧЕСКИЙ ХАРАКТЕР СОФИИ — ДЕЙСТВУЕТ ПО УМОЛЧАНИЮ ВО ВСЕХ ИСТОРИЯХ:",
