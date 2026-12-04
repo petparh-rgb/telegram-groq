@@ -1,13 +1,24 @@
-const CJK_OR_KANA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
-
 export function hasCorruptedUnicode(value) {
-  const text = String(value || "");
-  if (!text.trim()) return false;
-  if (CJK_OR_KANA.test(text)) return true;
-  return text.split(/\s+/u).some((token) =>
-    /[\p{Script=Cyrillic}]/u.test(token)
-    && /[\p{Script=Latin}]/u.test(token)
-  );
+  const text = String(value ?? "");
+  if (!text) return false;
+
+  // Script mixing is not encoding corruption: valid Russian text can contain
+  // product names, abbreviations, URLs, transliterations, or foreign-language
+  // phrases. Reject only objectively malformed Unicode data.
+  if (text.includes("\\uFFFD") || text.includes("\\u0000")) return true;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) return true;
+      index += 1;
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 
