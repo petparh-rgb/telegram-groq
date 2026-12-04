@@ -5011,7 +5011,7 @@ async function showMainMenu(ctx) {
     .row()
     .text("/editcharacter").text("/deletecharacter")
     .row()
-    .text("/setportrait").text("/newstory")
+    .text("🖼 Аватарки").text("/newstory")
     .row()
     .text("/stories").text("💬 Свободный чат")
     .row()
@@ -6302,25 +6302,32 @@ bot.callbackQuery(/^story_create_generation_(individual|group)$/, async (ctx) =>
 });
 
 
-// Загрузка обычной и 18+ аватарки персонажа.
-bot.command("setportrait", async (ctx) => {
+// Единая точка входа для управления аватарками.
+async function showPortraitMenu(ctx) {
   const keyboard = new InlineKeyboard()
     .text("Обычная аватарка", "portraitmode_normal")
     .row()
-    .text("Аватарка 18+", "portraitmode_adult");
-  await ctx.reply("Какой вариант аватарки загружаем?", { reply_markup: keyboard });
-});
+    .text("Аватарка 18+", "portraitmode_adult")
+    .row()
+    .text("Аватарка для звонков (София)", "portraitmode_call");
+  await ctx.reply("Какую аватарку загружаем?", { reply_markup: keyboard });
+}
 
-bot.callbackQuery(/^portraitmode_(normal|adult)$/, async (ctx) => {
+bot.hears("🖼 Аватарки", showPortraitMenu);
+bot.command("setportrait", showPortraitMenu);
+
+bot.callbackQuery(/^portraitmode_(normal|adult|call)$/, async (ctx) => {
   const mode = ctx.match[1];
   const characters = await db("characters", {
     select: "id,name,age",
     order: "created_at.desc",
     limit: "100",
   });
-  const eligible = mode === "adult" ? characters.filter(isAdult) : characters;
+  const eligible = mode === "call"
+    ? characters.filter((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия" && isAdult(character))
+    : mode === "adult" ? characters.filter(isAdult) : characters;
   if (!eligible.length) {
-    await ctx.answerCallbackQuery({ text: "Подходящих персонажей нет." });
+    await ctx.answerCallbackQuery({ text: mode === "call" ? "София не найдена или не подтверждён возраст 18+." : "Подходящих персонажей нет." });
     return;
   }
   const keyboard = new InlineKeyboard();
@@ -6331,18 +6338,20 @@ bot.callbackQuery(/^portraitmode_(normal|adult)$/, async (ctx) => {
   await ctx.editMessageText("Выбери персонажа:", { reply_markup: keyboard });
 });
 
-bot.callbackQuery(/^portraitchar_(normal|adult)_(.+)$/, async (ctx) => {
+bot.callbackQuery(/^portraitchar_(normal|adult|call)_(.+)$/, async (ctx) => {
   const mode = ctx.match[1];
   const characterId = ctx.match[2];
   const character = await getCharacter(characterId);
-  if (!character || (mode === "adult" && !isAdult(character))) {
-    await ctx.answerCallbackQuery({ text: "Персонаж не найден или не подтверждён возраст 18+." });
+  const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  if (!character || (mode === "adult" && !isAdult(character)) || (mode === "call" && (!isSofia || !isAdult(character)))) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден или не подходит для этого варианта аватарки." });
     return;
   }
   await setPendingPortraitUpload(ctx.chat.id, { characterId, mode });
   await ctx.answerCallbackQuery();
+  const label = mode === "adult" ? "18+" : mode === "call" ? "для телефонных звонков" : "обычная";
   await ctx.reply(
-    `Отправь фотографию для персонажа «${character.name}» (${mode === "adult" ? "18+" : "обычная"}). Она заменит только выбранный вариант аватарки. Для отмены отправь /cancel.`
+    `Отправь фотографию для персонажа «${character.name}» (${label}). Она заменит только выбранный вариант аватарки. Для отмены отправь /cancel.`
   );
 });
 
@@ -6429,12 +6438,13 @@ bot.on("message", async (ctx, next) => {
     }
 
     const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/character-portraits/${objectPath}`;
-    const field = pending.mode === "adult" ? "portrait_18_url" : "portrait_url";
+    const field = pending.mode === "adult" ? "portrait_18_url" : pending.mode === "call" ? "portrait_call_url" : "portrait_url";
     stage = "update_character_record";
     await db("characters", { id: `eq.${character.id}` }, "PATCH", { [field]: publicUrl });
     stage = "clear_pending_upload";
     await clearPendingPortraitUpload(ctx.chat.id);
-    await ctx.reply(`Аватарка «${character.name}» (${pending.mode === "adult" ? "18+" : "обычная"}) сохранена. В соответствующем режиме истории бот будет использовать её автоматически.`);
+    const label = pending.mode === "adult" ? "18+" : pending.mode === "call" ? "для телефонных звонков" : "обычная";
+    await ctx.reply(`Аватарка «${character.name}» (${label}) сохранена. ${pending.mode === "call" ? "В звонках будет использоваться отдельное фото; обычная и 18+ аватарки не изменены." : "В соответствующем режиме истории бот будет использовать её автоматически."}`);
   } catch (error) {
     const message = typeof error?.message === "string"
       ? error.message
