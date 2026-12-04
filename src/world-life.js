@@ -1,3 +1,5 @@
+import { withRelationshipLock } from "./relationship-lock.js";
+
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
@@ -334,25 +336,32 @@ export function createWorldLifeSystem({
       });
 
       for (const change of simulation.relationship_changes) {
-        const rows = await db("character_relationships", {
-          character_id: `eq.${change.character_id}`,
-          target_character_id: `eq.${change.target_character_id}`,
-          select: "*",
-          limit: "1",
-        });
-        const row = rows[0];
-        if (!row) continue;
-        const update = { updated_at: simulatedAt };
-        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
-          if (row[`${field}_manual`]) continue;
-          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
-        }
-        if (change.reason) {
-          update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
-        }
-        await db("character_relationships", {
-          id: `eq.${row.id}`,
-        }, "PATCH", update);
+        await withRelationshipLock(
+          withChatLock,
+          "pair",
+          [change.character_id, change.target_character_id],
+          async () => {
+          const rows = await db("character_relationships", {
+            character_id: `eq.${change.character_id}`,
+            target_character_id: `eq.${change.target_character_id}`,
+            select: "*",
+            limit: "1",
+          });
+          const row = rows[0];
+          if (!row) continue;
+          const update = { updated_at: simulatedAt };
+          for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
+            if (row[`${field}_manual`]) continue;
+            update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + change[field]));
+          }
+          if (change.reason) {
+            update.history = [row.history, change.reason].filter(Boolean).join("\n").slice(-2000);
+          }
+          await db("character_relationships", {
+            id: `eq.${row.id}`,
+          }, "PATCH", update);
+          }
+        );
       }
 
       const contact = simulation.incoming_call;
