@@ -381,7 +381,8 @@ export function createPhoneSystem({
       .text("⏸ Удержать звонок", "phone_hold")
       .text("❌ Завершить", "phone_hangup")
       .row()
-      .text("👥 Пригласить в сюжет", "phone_invite_menu");
+      .text("👤 В сюжет", "phone_story_current")
+      .text("👥 Другие персонажи", "phone_story_others");
   }
 
   async function removePreviousCallKeyboard(chatId, call) {
@@ -1286,6 +1287,46 @@ const characters = uniqueCharacters;
     return Boolean(restored);
   }
 
+  async function getActiveCallForStory(chatId) {
+    return enqueueCall(chatId, async () => {
+      await expireLocalCall(chatId, "active");
+      let call = activeCalls.get(chatId);
+      if (!call) {
+        call = await restoreCall(chatId, "active");
+        if (call) activeCalls.set(chatId, call);
+      }
+      if (!call) return null;
+      const transcript = await db("call_messages", {
+        call_id: "eq." + String(call.id),
+        select: "speaker_type,character_id,content,created_at",
+        order: "created_at.asc",
+        limit: "500",
+      });
+      return { call, transcript };
+    });
+  }
+
+  async function linkActiveCallToStory(chatId, story) {
+    if (!story?.id) return false;
+    return enqueueCall(chatId, async () => {
+      let call = activeCalls.get(chatId);
+      if (!call) {
+        call = await restoreCall(chatId, "active");
+        if (call) activeCalls.set(chatId, call);
+      }
+      if (!call) return false;
+      if (call.story?.id && String(call.story.id) !== String(story.id)) return false;
+      await db("calls", {
+        id: "eq." + String(call.id),
+        chat_id: "eq." + String(chatId),
+        status: "eq.active",
+      }, "PATCH", { story_id: String(story.id) });
+      call.story = story;
+      activeCalls.set(chatId, call);
+      return true;
+    });
+  }
+
   async function getActiveCallStoryId(chatId) {
     let call = activeCalls.get(chatId);
     if (!call) {
@@ -1304,6 +1345,8 @@ const characters = uniqueCharacters;
   }
 
   return {
+    getActiveCallForStory,
+    linkActiveCallToStory,
     getActiveCallStoryId,
     updateActiveCallStory,
     isCallActive,
