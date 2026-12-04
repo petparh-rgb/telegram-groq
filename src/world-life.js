@@ -339,9 +339,9 @@ export function createWorldLifeSystem({
       const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
-      // The central simulator is trusted orchestration code and needs each
-      // character's private notes to preserve continuity. Character-facing
-      // output is partitioned later by character ID and event known_by.
+      // Only non-secret continuity fields are shared with the central
+      // simulator. Per-character private notes are retained separately and
+      // exposed only by that character's own context loader.
       const storedPerCharacter = storedPreviousState.per_character
         && typeof storedPreviousState.per_character === "object"
         ? storedPreviousState.per_character
