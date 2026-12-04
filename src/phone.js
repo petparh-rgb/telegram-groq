@@ -392,7 +392,34 @@ export function createPhoneSystem({
 
   async function sendCallReply(ctx, call, text) {
     await removePreviousCallKeyboard(ctx.chat.id, call);
-    const sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+    const isSofia = String(call.character?.name || "")
+      .trim()
+      .toLocaleLowerCase("ru-RU")
+      .replace(/ё/g, "е") === "софия";
+    const portrait = call.character?.portrait_18_url || call.character?.portrait_url || "";
+    let sent;
+
+    if (isSofia && portrait && typeof ctx.replyWithPhoto === "function") {
+      try {
+        if (String(text).length <= 1024) {
+          sent = await ctx.replyWithPhoto(portrait, {
+            caption: text,
+            reply_markup: activeCallKeyboard(),
+          });
+        } else {
+          await ctx.replyWithPhoto(portrait);
+          sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+        }
+      } catch (error) {
+        console.warn("Could not send Sofia's phone portrait; falling back to text", {
+          characterId: String(call.character?.id || ""),
+        });
+        sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+      }
+    } else {
+      sent = await ctx.reply(text, { reply_markup: activeCallKeyboard() });
+    }
+
     call.controlsMessageId = sent.message_id;
     await db("calls", { id: "eq." + call.id, chat_id: "eq." + String(ctx.chat.id) }, "PATCH", {
       controls_message_id: sent.message_id,
