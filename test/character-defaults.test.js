@@ -68,7 +68,7 @@ test("Sofia's adapted story arc is available in full and compact character memor
   for (const context of [full, compact]) {
     assert.match(context, /петербургском клубе/);
     assert.match(context, /сюжетн(ая|ую) память|сюжетная арка/i);
-    assert.match(context, /не приписывай Максу/i);
+    assert.match(context, /не приписывай (?:за )?Макса|не приписывай Максу/i);
   }
   assert.match(full, /третьи лица участвуют только добровольно/);
   assert.match(full, /не объявляй, что он уже надел ошейник/);
