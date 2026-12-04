@@ -745,7 +745,8 @@ test("Sofia's free-mode phone voice uses open-relationship and vulgar style with
   assert.match(context, /большим количеством естественного русского мата/);
   assert.match(context, /Не выдумывай новые встречи/);
   assert.match(context, /Не приписывай Максу присутствие, участие, наблюдение, согласие/);
-  assert.doesNotMatch(context, /игровых наказаний/);
+  assert.match(context, /Не играй госпожу/);
+  assert.doesNotMatch(context, /CNC-фантазия/);
   assert.equal(buildSofiaPhoneDynamicContext("Алина", "free_cuckold"), "");
 });
 
