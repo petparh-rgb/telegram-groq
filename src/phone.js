@@ -656,7 +656,7 @@ const characters = uniqueCharacters;
     let relationshipSettingsContext = "";
     try {
       relationshipSettingsContext = getRelationshipSettingsContext
-        ? await getRelationshipSettingsContext(chatId)
+        ? await getRelationshipSettingsContext(chatId, character.name)
         : "";
     } catch (error) {
       console.warn("Phone relationship settings unavailable", {
