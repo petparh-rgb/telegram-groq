@@ -1949,7 +1949,7 @@ const maxRelations = telegramUserId
 const maxRelation = maxRelations[0];
 
 const relationshipSettings = await getChatRelationshipSettings(chatId);
-  const relationshipSettingsContext = "Частные договорённости Макса и Софии не передаются общему групповому генератору. Персонажи знают только то, что явно раскрыто им в общей хронологии.";
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
   ? defaultSofiaRelationship + (maxRelation
