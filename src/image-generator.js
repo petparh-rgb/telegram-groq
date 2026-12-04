@@ -425,7 +425,9 @@ let portraitQueue = Promise.resolve();
 
 function isCurrentFullBodyPortrait(url) {
   return typeof url === "string"
-    && new RegExp(`-${PORTRAIT_VERSION}\\\\.(?:png|jpe?g|webp)(?:$|[?#])`, "i").test(url);
+    && ["png", "jpg", "jpeg", "webp"].some((extension) =>
+      url.includes(`-${PORTRAIT_VERSION}.${extension}`)
+    );
 }
 
 export function getCharacterPortraitUpdate(character, url) {
