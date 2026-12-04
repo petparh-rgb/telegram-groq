@@ -118,6 +118,8 @@ test("private Sofia partner-circle context is scoped to the trusted world simula
   assert.match(context, /не являются общим знанием/);
   assert.match(context, /только тех, кто действительно знает о событии/);
   assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
+  assert.ok(context.includes("\n"));
+  assert.equal(context.includes("\\n"), false);
 });
 
 test("trusted world simulator receives private relationship mode and manual rules", () => {
