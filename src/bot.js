@@ -4422,56 +4422,79 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     return false;
   }
 
-  const worldId = await getWorldIdForChat(ctx.chat.id);
-  const story = await insert("stories", {
-    title: extraction.title,
-    scene: openingPrompt,
-    adult_mode: false,
-    profanity_level: null,
-    adult_scene_style: null,
-    chat_id: String(ctx.chat.id),
-    world_id: worldId,
-  });
-
-  await db("story_characters", {}, "POST", uniqueParticipants.map((character, index) => ({
-    story_id: story.id,
-    character_id: character.id,
-    sort_order: index,
-  })));
-  await saveStoryGenerationMode(story.id, ctx.chat.id, "group");
-
-  const activeStory = {
-    ...story,
-    characters: uniqueParticipants,
-    summary: "",
-    generation_mode: "group",
-  };
-
+  let activeStory = null;
+  let createdStory = false;
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
     const latestActive = await getActiveStory(ctx.chat.id);
     if (latestActive?.id) {
-      throw new Error("An active story appeared while transferring the phone call");
+      activeStory = latestActive;
+      return;
     }
+
+    const worldId = await getWorldIdForChat(ctx.chat.id);
+    const story = await insert("stories", {
+      title: extraction.title,
+      scene: openingPrompt,
+      adult_mode: false,
+      profanity_level: null,
+      adult_scene_style: null,
+      chat_id: String(ctx.chat.id),
+      world_id: worldId,
+    });
+
+    await db("story_characters", {}, "POST", uniqueParticipants.map((character, index) => ({
+      story_id: story.id,
+      character_id: character.id,
+      sort_order: index,
+    })));
+    await saveStoryGenerationMode(story.id, ctx.chat.id, "group");
+
+    activeStory = {
+      ...story,
+      characters: uniqueParticipants,
+      summary: "",
+      generation_mode: "group",
+    };
     activeStories.set(ctx.chat.id, activeStory);
     await setStoredActiveStory(ctx.chat.id, story.id);
+    createdStory = true;
   });
 
-  const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory);
-  if (!linked) {
-    await withChatLock(ctx.chat.id, async () => {
-      activeStories.delete(ctx.chat.id);
-      await clearStoredActiveStory(ctx.chat.id);
-    });
-    await ctx.reply("Звонок уже завершился или сменился. История не запущена; разговор сохранён.");
+  if (!activeStory?.id) {
+    await ctx.reply("Не удалось создать или восстановить историю. Звонок остаётся активным.");
     return false;
   }
 
-  await ctx.reply(
-    "История «" + extraction.title + "» создана из телефонного разговора.\n" +
-    "Участники: " + uniqueParticipants.map((character) => character.name).join(", ") +
-    ".\nКонтекст договорённости перенесён; сам частный разговор не раскрывается другим участникам."
-  );
+  if (!createdStory) {
+    for (const participant of uniqueParticipants) {
+      if (!activeStory.characters.some((item) => String(item.id) === String(participant.id))) {
+        const added = await addCharacterToStory(
+          ctx,
+          participant.id,
+          participant.id === call.character.id
+            ? "собеседник текущего телефонного разговора перенесён в сюжет"
+            : "Макс пригласил персонажа после договорённости по телефону",
+          activeStory.id
+        );
+        if (!added) return false;
+      }
+    }
+  }
+
+  const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory);
+  if (!linked) {
+    await ctx.reply("Звонок уже завершился или сменился. Сцена не запущена; разговор сохранён.");
+    return false;
+  }
+
+  if (createdStory) {
+    await ctx.reply(
+      "История «" + extraction.title + "» создана из телефонного разговора.\\n" +
+      "Участники: " + activeStory.characters.map((character) => character.name).join(", ") +
+      ".\\nКонтекст договорённости перенесён; сам частный разговор не раскрывается другим участникам."
+    );
+  }
 
   try {
     await replyInStory(ctx, activeStory, openingPrompt);
