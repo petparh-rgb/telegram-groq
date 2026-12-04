@@ -27,6 +27,7 @@ import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
+import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
