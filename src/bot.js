@@ -17,7 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
-import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, parsePhoneStoryExtraction } from "./phone-to-story.js";
+import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -1142,14 +1142,7 @@ const phone = createPhoneSystem({
       transcriptMessages: transcript.length,
     });
   },
-  getActiveStory: async (chatId) => {
-    const state = await getStoredActiveStoryState(chatId);
-    if (!state) return activeStories.get(chatId) || null;
-    if (!state.active_story_id) return null;
-    const story = await loadStoryForChat(chatId, state.active_story_id);
-    if (story) activeStories.set(chatId, story);
-    return story;
-  },
+  getActiveStory,
   getStory: async (storyId, chatId) => {
     const rows = await db("stories", {
       id: `eq.${storyId}`,
@@ -1742,6 +1735,14 @@ async function loadStoryForChat(chatId, storyId) {
     summary: summary.summary || "",
     generation_mode: generationMode,
   };
+}
+
+async function getActiveStory(chatId) {
+  return loadActiveStoryForChat(chatId, {
+    getStoredActiveStoryState,
+    loadStoryForChat,
+    activeStories,
+  });
 }
 
 async function getLatestStory(chatId) {
