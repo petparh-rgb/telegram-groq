@@ -2,9 +2,16 @@ export function hasCorruptedUnicode(value) {
   const text = String(value ?? "");
   if (!text) return false;
 
-  // Script mixing is not encoding corruption: valid Russian text can contain
-  // product names, abbreviations, URLs, transliterations, or foreign-language
-  // phrases. Reject only objectively malformed Unicode data.
+  // A quoted foreign-language phrase may be intentional. CJK fragments
+  // outside quotes and mixed-script words inside a token are usually model
+  // contamination in Russian prose; standalone Latin names and acronyms are fine.
+  const unquotedText = text.replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu, " ");
+  if (/[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]/u.test(unquotedText)) return true;
+  if (text.split(/\\s+/u).some((token) =>
+    /[\\p{Script=Cyrillic}]/u.test(token)
+    && /[\\p{Script=Latin}]/u.test(token)
+  )) return true;
+
   for (let index = 0; index < text.length; index += 1) {
     const code = text.charCodeAt(index);
     if (code === 0xFFFD || code === 0x0000) return true;
