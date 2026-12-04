@@ -242,7 +242,7 @@ test("provider compaction preserves player agency and character-specific rules b
     "[[KEEP:STORY_SUMMARY]]STORY_SUMMARY_FACT[[/KEEP]]",
     "LOW_PRIORITY_FILLER ".repeat(1200),
     "TAIL: keep the current turn open for the user.",
-  ].join("\\n");
+  ].join("\n");
   const limited = limitProviderMessages([
     { role: "system", content: system },
     { role: "user", content: "LATEST_USER_INSTRUCTION" },
@@ -260,6 +260,6 @@ test("provider compaction preserves player agency and character-specific rules b
   ]) {
     assert.ok(limited.some((item) => item.content.includes(token)), `missing ${token}`);
   }
-  assert.doesNotMatch(result, /\\[\\[KEEP:/);
+  assert.doesNotMatch(result, /\[\[KEEP:/);
   assert.ok(limited.reduce((sum, item) => sum + item.content.length, 0) <= 12_500);
 });
