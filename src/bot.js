@@ -4874,7 +4874,7 @@ bot.callbackQuery(/^story_scene_style_(auto|natural|bold|vulgar)$/, async (ctx) 
 
 bot.callbackQuery("story_profanity_settings", async (ctx) => {
   await ctx.answerCallbackQuery();
-  const story = activeStories.get(ctx.chat.id);
+  const story = await getLatestStory(ctx.chat.id);
   if (!story || !story.adult_mode) {
     await ctx.reply("Настройка доступна только в активной истории с включённым режимом 18+.");
     return;
@@ -4893,30 +4893,36 @@ bot.callbackQuery("story_profanity_settings", async (ctx) => {
 
 bot.callbackQuery(/^story_profanity_(mild|moderate|expressive|strong)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
-  const story = activeStories.get(ctx.chat.id);
+  let story = null;
+  try {
+    await withChatLock(ctx.chat.id, async () => {
+      const state = await getStoredActiveStoryState(ctx.chat.id);
+      const storyId = state?.active_story_id || null;
+      story = storyId ? await loadStoryForChat(ctx.chat.id, storyId) : null;
+      if (!story || !story.adult_mode) return;
+      const level = ctx.match[1];
+      await db("stories", { id: `eq.${story.id}` }, "PATCH", { profanity_level: level });
+      story.profanity_level = level;
+      activeStories.set(ctx.chat.id, story);
+    });
+  } catch (error) {
+    logSafeError("Failed to update story profanity level", error);
+    await ctx.reply("Не удалось изменить уровень. Попробуй ещё раз.");
+    return;
+  }
   if (!story || !story.adult_mode) {
     await ctx.reply("Активная история 18+ не найдена.");
     return;
   }
 
   const level = ctx.match[1];
-  try {
-    await db("stories", { id: `eq.${story.id}` }, "PATCH", {
-      profanity_level: level,
-    });
-    story.profanity_level = level;
-    activeStories.set(ctx.chat.id, story);
-    const labels = { mild: "мягкий", moderate: "умеренный", expressive: "выраженный", strong: "жёсткий" };
-    await ctx.reply(`Уровень ненормативной лексики изменён на «${labels[level]}». Настройка действует со следующих ответов персонажей.`);
-  } catch (error) {
-    logSafeError("Failed to update story profanity level", error);
-    await ctx.reply("Не удалось изменить уровень. Попробуй ещё раз.");
-  }
+  const labels = { mild: "мягкий", moderate: "умеренный", expressive: "выраженный", strong: "жёсткий" };
+  await ctx.reply(`Уровень ненормативной лексики изменён на «${labels[level]}». Настройка действует со следующих ответов персонажей.`);
 });
 bot.callbackQuery(/^story_action_(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
 
-  const story = activeStories.get(ctx.chat.id);
+  const story = await getLatestStory(ctx.chat.id);
 
   if (!story) {
     await ctx.reply("Сначала запусти или открой историю.");
