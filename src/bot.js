@@ -1172,7 +1172,7 @@ worldLife = createWorldLifeSystem({
     if (!characterIds.length) return [];
     return db("characters", {
       id: `in.(${characterIds.join(",")})`,
-      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
       limit: "100",
     });
   },
@@ -1194,6 +1194,9 @@ const characterFields = [
   ["attraction_preferences", "К кому испытываешь сексуальное влечение и насколько? Укажи конкретных персонажей или напиши «ко всем» либо «ни к кому». Опиши предпочтения и степень лояльности."],
   ["backstory", "Краткая биография?"],
   ["secrets", "Секреты персонажа?"],
+  ["goals", "Личные цели и планы персонажа?"],
+  ["initiative", "Уровень инициативы от 1 до 10 (8 — обычная инициатива)."],
+  ["behavior_rules", "Дополнительные поведенческие правила и ограничения?"],
 ];
 
 const fieldNames = {
@@ -1208,6 +1211,9 @@ const fieldNames = {
   attraction_preferences: "Сексуальное влечение и предпочтения",
   backstory: "Биография",
   secrets: "Секреты",
+  goals: "Цели и планы",
+  initiative: "Инициативность (1–10)",
+  behavior_rules: "Поведенческие правила",
 };const profileFields = [
   ["name", "Как тебя зовут?"],
   ["gender", "Пол?"],
@@ -2106,7 +2112,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
 Внешность: ${character.appearance || "не указана"}.
-Характер: ${character.personality || "не указан"}.\n${getDefaultCharacterPersonaContext(character.name)}
+Характер: ${character.personality || "не указан"}.\nЦели и планы, заданные владельцем: ${character.goals || "не заданы; формируй самостоятельные цели из характера и событий"}.\nУровень инициативы: ${Number(character.initiative) || 8}/10. Уважай это значение: не жди постоянных указаний при высокой инициативе, не форсируй события при низкой.\nДополнительные поведенческие правила: ${character.behavior_rules || "не заданы"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
 ${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
@@ -2438,7 +2444,7 @@ ${adultSceneWritingRules}
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
-    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
+    `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
     "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
   ].join("\n\n");
@@ -2747,7 +2753,7 @@ ${rejectedText}` : ""}
             content: [
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
-              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
+              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
               `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
@@ -5599,6 +5605,47 @@ bot.command("editcharacter", async (ctx) => {
   await showCharacters(ctx, "edit");
 });
 
+bot.command("character_controls", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  await showCharacters(ctx, "control");
+});
+
+bot.callbackQuery(/^control_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const character = await getCharacter(ctx.match[1]);
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const field of ["goals", "initiative", "behavior_rules", "speech_style"]) {
+    keyboard.text(fieldNames[field], "controlfield_" + character.id + "_" + field).row();
+  }
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    "Управление персонажем «" + character.name + "». Здесь задаются личные цели, самостоятельность и поведение. Ручные значения имеют приоритет над автоматической симуляцией.",
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^controlfield_([^_]+)_(goals|initiative|behavior_rules|speech_style)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const characterId = ctx.match[1];
+  const field = ctx.match[2];
+  const character = await getCharacter(characterId);
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+  wizards.set(ctx.chat.id, { type: "edit", characterId, field });
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    "Текущее значение «" + fieldNames[field] + "» для " + character.name + ":\n" +
+    (character[field] ?? "не задано") +
+    "\n\nОтправь новое значение. Для инициативы укажи целое число от 1 до 10."
+  );
+});
+
 bot.command("newstory", async (ctx) => {
   const selected = selectedCharacters.get(ctx.chat.id);
 
@@ -6522,12 +6569,16 @@ if (wizard?.type === "attraction") {
         );
         return;
       }
+      if (field === "initiative" && (!/^\d+$/.test(text.trim()) || Number(text) < 1 || Number(text) > 10)) {
+        await ctx.reply("Инициативность должна быть целым числом от 1 до 10.");
+        return;
+      }
 
       await db(
         "characters",
         { id: `eq.${characterId}` },
         "PATCH",
-        { [field]: text }
+        { [field]: field === "initiative" ? Number(text) : text }
       );
 
       const updatedCharacter = await getCharacter(characterId);
