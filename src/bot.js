@@ -27,6 +27,7 @@ import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
+import { SOFIA_FREE_CHAT_TITLE, buildSofiaFreeChatScene, isSofiaFreeChatStory } from "./sofia-free-chat.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -4535,6 +4536,81 @@ async function showRelationshipSettings(ctx) {
   );
 }
 
+async function startSofiaFreeChat(ctx) {
+  if (ctx.chat?.type !== "private" || !ALLOWED_USERS.has(ctx.from?.id)) {
+    await ctx.reply("Свободный чат доступен только в личном чате владельца.");
+    return;
+  }
+  if (await phone.isCallActive(ctx.chat.id)) {
+    await ctx.reply("Сначала заверши телефонный разговор, затем открой свободный чат.");
+    return;
+  }
+
+  const currentStory = await getLatestStory(ctx.chat.id);
+  if (isSofiaFreeChatStory(currentStory)) {
+    await ctx.reply("Свободный чат с Софией уже открыт. Продолжай писать ей.");
+    return;
+  }
+
+  const existingRows = await db("stories", {
+    title: `eq.${SOFIA_FREE_CHAT_TITLE}`,
+    chat_id: `eq.${String(ctx.chat.id)}`,
+    select: "id",
+    order: "created_at.desc",
+    limit: "1",
+  });
+  let activeStory = existingRows[0]
+    ? await loadStoryForChat(ctx.chat.id, existingRows[0].id)
+    : null;
+
+  if (!activeStory || !isSofiaFreeChatStory(activeStory)) {
+    const characters = await db("characters", {
+      select: "*",
+      order: "created_at.desc",
+      limit: "100",
+    });
+    const sofia = characters.find((character) =>
+      String(character.name || "").trim().toLocaleLowerCase("ru") === "софия"
+    );
+    if (!sofia || !isAdult(sofia)) {
+      await ctx.reply("Не удалось найти совершеннолетнего персонажа Софию в библиотеке.");
+      return;
+    }
+
+    const story = await insert("stories", {
+      title: SOFIA_FREE_CHAT_TITLE,
+      scene: buildSofiaFreeChatScene(),
+      adult_mode: false,
+      profanity_level: "moderate",
+      adult_scene_style: null,
+      chat_id: String(ctx.chat.id),
+    });
+    await db("story_characters", {}, "POST", [{
+      story_id: story.id,
+      character_id: sofia.id,
+      sort_order: 0,
+    }]);
+    await saveStoryGenerationMode(story.id, ctx.chat.id, "individual");
+    activeStory = {
+      ...story,
+      characters: [sofia],
+      summary: "",
+      generation_mode: "individual",
+    };
+  }
+
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    activeStories.set(ctx.chat.id, activeStory);
+    await setStoredActiveStory(ctx.chat.id, activeStory.id);
+  });
+
+  await ctx.reply(
+    "💬 Свободный чат с Софией открыт. Это обычный личный диалог, не сюжетная история. " +
+    "Текущая история сохранена и доступна через /stories. Напиши Софии сообщение."
+  );
+}
+
 async function showMainMenu(ctx) {
   const keyboard = new Keyboard()
     .text("/newcharacter").text("/characters")
@@ -4545,7 +4621,9 @@ async function showMainMenu(ctx) {
     .row()
     .text("/stories").text("📞 Телефон")
     .row()
-    .text("❤️ Настройки отношений").text("/hangup")
+    .text("💬 Чат с Софией").text("❤️ Настройки отношений")
+    .row()
+    .text("/hangup")
     .row()
     .text("🧪 Черновик Софии")
     .row()
@@ -4566,6 +4644,7 @@ bot.command("help", async (ctx) => {
     "/deletecharacter — удалить персонажа\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
+    "/sofia_chat — обычный личный чат с Софией\\n" +
     "/calls — список отложенных звонков\n" +
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +
@@ -4578,6 +4657,10 @@ bot.command("help", async (ctx) => {
     "Выбирай несколько персонажей в меню /characters, затем запускай /newstory."
   );
 });
+bot.command("sofia_chat", async (ctx) => startSofiaFreeChat(ctx));
+
+bot.hears("💬 Чат с Софией", async (ctx) => startSofiaFreeChat(ctx));
+
 bot.command("phone", async (ctx) => {
   await phone.sendPhoneMenu(ctx);
 });
