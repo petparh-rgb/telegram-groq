@@ -25,6 +25,7 @@ import { trackTelemetry } from "./telemetry.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
+import { normalizeSharedWorldDbRequest } from "./world-scope.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -1163,9 +1164,17 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  const scoped = normalizeSharedWorldDbRequest({
+    table,
+    params,
+    method,
+    body,
+    canonicalChatId: String(getSharedPlayerTelegramId()),
+    sharedChatIds: [...ALLOWED_USERS].map(String),
+  });
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
 
-  for (const [key, value] of Object.entries(params)) {
+  for (const [key, value] of Object.entries(scoped.params)) {
     url.searchParams.set(key, value);
   }
 
@@ -1178,7 +1187,7 @@ async function db(table, params = {}, method = "GET", body = null, prefer = "ret
       "Content-Type": "application/json",
       Prefer: prefer,
     },
-    body: body !== null ? JSON.stringify(body) : undefined,
+    body: scoped.body !== null ? JSON.stringify(scoped.body) : undefined,
   });
 
   if (!response.ok) {
