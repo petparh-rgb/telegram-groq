@@ -804,7 +804,7 @@ const characters = uniqueCharacters;
             buildPhoneContinuityContext(continuitySummary) + " " +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
-            buildPhoneAdultContext(character, isSofia && sofiaMode === "free_cuckold" ? "strong" : (isSofia ? "moderate" : (story?.profanity_level || "strong"))) + " " +
+            buildPhoneAdultContext(character, isSofia ? "strong" : (story?.profanity_level || "strong")) + " " +
             buildPhoneRequestedSpeechStyleContext(transcript) + " " +
             " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
