@@ -1,5 +1,5 @@
 export function formatPhoneTranscriptForStory(transcript = [], characterName = "Персонаж") {
-  return (Array.isArray(transcript) ? transcript : [])
+  return (Array.isArray(transcript) ? transcript.slice(-6) : [])
     .map((message) => ({
       speaker: message?.speaker_type === "user" ? "Макс" : characterName,
       text: String(message?.content || "").trim().slice(0, 1800),
