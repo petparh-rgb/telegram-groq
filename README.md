@@ -82,6 +82,12 @@ For cross-story character memory, also apply `supabase/migrations/20261202020000
 
 For per-story generation mode switching, apply `supabase/migrations/202612030001_story_generation_modes.sql` in the SQL Editor before deploying this revision. It creates `public.story_generation_modes`, which stores either `individual` (the default) or `group` mode per story. The table is restricted to `service_role`; existing stories continue in individual mode until changed from the story actions menu.
 
+### Continuous world identity
+
+A story transcript remains story-local, but every story now belongs to a stable `world_id`. The two authorized Telegram accounts map to the same `bot_worlds` row through `bot_world_accounts`. Off-screen state is stored in `bot_world_states`; knowledge-scoped events are stored in `bot_world_events` with source story, event type, participants, and explicit `known_by` character IDs.
+
+The one-time migration `supabase/migrations/20261204060000_continuous_world_id_ledger.sql` creates the world tables, assigns existing stories to the shared world, merges the latest state per character, and copies legacy events without deleting the story-local source rows. Apply and verify this migration before deploying code that reads or writes `world_id`.
+
 ### Migration history warning
 
 The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger contains only a subset of those historical changes. Do **not** run `supabase db push` or automatically replay the entire directory against production until a complete baseline/reconciliation plan has been reviewed against the live schema.
