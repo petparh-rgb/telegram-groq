@@ -24,6 +24,7 @@ import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveRespon
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
+import { createHealthServer } from "./health-server.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import { isStartCommandText } from "./telegram-commands.js";
@@ -6163,8 +6164,27 @@ bot.catch((error) => {
   logSafeError("Telegram update failed", error?.error || error);
 });
 
-process.once("SIGINT", () => bot.stop());
-process.once("SIGTERM", () => bot.stop());
+let pollingReady = false;
+const healthServer = createHealthServer(() => ({
+  ready: pollingReady,
+  sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
+}));
+const healthPort = Number(process.env.PORT) || 8080;
+healthServer.on("error", (error) => {
+  logSafeError("Health server failed", error);
+  process.exitCode = 1;
+});
+healthServer.listen(healthPort, "0.0.0.0", () => {
+  console.log("Health server listening", { port: healthPort });
+});
+
+const stopApplication = () => {
+  pollingReady = false;
+  healthServer.close();
+  bot.stop();
+};
+process.once("SIGINT", stopApplication);
+process.once("SIGTERM", stopApplication);
 
 function safePollingErrorValue(value) {
   if (typeof value !== "string") return undefined;
@@ -6198,8 +6218,14 @@ function logPollingError(error) {
 
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
-  await bot.start();
+  pollingReady = true;
+  try {
+    await bot.start();
+  } finally {
+    pollingReady = false;
+  }
 }).catch((error) => {
+  pollingReady = false;
   logPollingError(error);
   process.exitCode = 1;
 });
