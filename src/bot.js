@@ -2046,10 +2046,11 @@ ${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
 ${getDefaultRelationshipContext(character.name, playerName)}
+[[/KEEP]]
 Текущие показатели отношений с ${playerName}:
 [[KEEP:RELATIONSHIP_METRICS]]${maxRelationshipText}[[/KEEP]]
 Твои сексуальные предпочтения, влечение и лояльность: ${character.attraction_preferences || "не определены"}.
-Твои тайны: ${character.secrets || "не указаны"}.[[/KEEP]]
+Твои тайны: ${character.secrets || "не указаны"}.
 
 ИСТОРИЯ:
 ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
