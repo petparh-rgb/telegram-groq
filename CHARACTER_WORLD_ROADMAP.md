@@ -10,8 +10,8 @@ This document distinguishes shipped behavior from work still required. Productio
 - Archived confirmed facts are promoted to the shared world ledger when a story is finished, preserving participants and knowledge boundaries.
 - World simulation event writes use deterministic keys; relationship deltas carry retry markers to avoid being applied twice after a retry.
 - Private character-to-character messages are stored in a separate ledger. Only the sender and recipient receive message content in their character context. Private message text is kept out of the shared event ledger and shared summaries, with an exact-text leak guard.
-- Owner-only `/character_controls` panel for personal goals, initiative (1–10), behavior rules and speech style. These values are included in story, phone and background-simulation prompts.
-- Existing per-character relationship metrics and manual relationship settings remain available; the character panel does not yet consolidate every metric editor.
+- Owner-only `/character_controls` panel for personal goals, initiative (1–10), behavior rules, speech style and directional relationship metrics (trust, affection, tension, attraction). Each metric can be set manually or returned independently to automatic mode.
+- Manual relationship metric overrides are isolated: changing one metric does not overwrite the others.
 - Individual/group scenes, player-authorship checks, persistent phone calls and private call transcripts.
 - Owner-only `/fullbody` command for generating and saving full-body portraits.
 - Persistent shared Sofia draft storage in Supabase; the draft remains disconnected from live generation until explicitly promoted.
@@ -37,10 +37,10 @@ Acceptance criteria:
 The world simulator currently runs after an elapsed-time threshold and can generate off-screen events, private messages and an incoming call. Character goals and initiative are now configurable, and writes are idempotent.
 
 Remaining:
-- Add per-character cooldowns and event budgets for calls, invitations, private messages and major relationship changes.
+- Add event budgets for invitations and major relationship changes.
 - Require a concrete motivation and a valid recipient before generating contact.
 - Add deterministic guards for repeated invitations, impossible travel, contradictory locations and repetitive contact patterns.
-- Make cooldowns specific to the acting character while retaining a global contact budget.
+- Per-character autonomous-call cooldowns (24 hours), global call cooldown (12 hours), and pairwise private-message cooldowns (6 hours) are now enforced in shared world state.
 - Allow characters to initiate plans and conversations; never let the scheduler continue an interactive scene on behalf of Max.
 
 Acceptance criteria:
