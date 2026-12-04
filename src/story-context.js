@@ -197,6 +197,10 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
 
     const priorities = [
       "SCENE_STATE",
+      "PLAYER_AGENCY",
+      "RELATIONSHIP_RULES",
+      "CORE_RULES",
+      "CHARACTER_IDENTITY",
       "CHARACTER_MEMORY",
       "LONG_TERM_MEMORY",
       "PRIVATE_PHONE",
@@ -208,16 +212,20 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "STORY_SUMMARY",
     ];
     const sectionCaps = {
-      SCENE_STATE: 1_100,
-      CHARACTER_MEMORY: 700,
-      LONG_TERM_MEMORY: 700,
-      PRIVATE_PHONE: 800,
-      ARCHIVED_FACTS: 1_100,
-      WORLD_LIFE: 700,
-      USER_PROFILE: 500,
-      RELATIONSHIP_METRICS: 300,
-      RELATIONSHIPS: 500,
-      STORY_SUMMARY: 600,
+      SCENE_STATE: 450,
+      PLAYER_AGENCY: 700,
+      RELATIONSHIP_RULES: 900,
+      CORE_RULES: 1_200,
+      CHARACTER_IDENTITY: 400,
+      CHARACTER_MEMORY: 250,
+      LONG_TERM_MEMORY: 250,
+      PRIVATE_PHONE: 250,
+      ARCHIVED_FACTS: 300,
+      WORLD_LIFE: 200,
+      USER_PROFILE: 120,
+      RELATIONSHIP_METRICS: 80,
+      RELATIONSHIPS: 150,
+      STORY_SUMMARY: 120,
     };
     const prefix = original.slice(0, matches[0].index);
     const last = matches[matches.length - 1];
