@@ -10,9 +10,11 @@ function createMemoryDb() {
     if (method === "POST") {
       const duplicate = rows.find((row) =>
         (body.telegram_message_id && row.story_id === body.story_id
+          && row.telegram_chat_id === body.telegram_chat_id
           && row.telegram_message_id === body.telegram_message_id)
         || (body.reply_to_telegram_message_id && row.story_id === body.story_id
           && row.character_id === body.character_id
+          && row.reply_to_telegram_chat_id === body.reply_to_telegram_chat_id
           && row.reply_to_telegram_message_id === body.reply_to_telegram_message_id)
       );
       if (duplicate) {
@@ -34,7 +36,8 @@ function createMemoryDb() {
       Object.entries(params).every(([key, value]) => {
         if (["select", "order", "limit"].includes(key)) return true;
         if (key === "story_id" || key === "character_id" || key === "role"
-          || key === "telegram_message_id" || key === "reply_to_telegram_message_id") {
+          || key === "telegram_chat_id" || key === "telegram_message_id"
+          || key === "reply_to_telegram_chat_id" || key === "reply_to_telegram_message_id") {
           return String(row[key]) === String(value).replace(/^eq\./, "");
         }
         return true;
@@ -49,6 +52,7 @@ test("reprocessing the same Telegram user message returns the original row", asy
   const { db, rows } = createMemoryDb();
   const persistence = createMessagePersistence(db);
   const first = await persistence.saveMessage("story-1", null, "user", "Привет", {
+    telegramChatId: "965384840",
     telegramMessageId: 77,
   });
   const second = await persistence.saveMessage("story-1", null, "user", "Привет", {
@@ -63,6 +67,7 @@ test("assistant reply is unique per story, character, and Telegram turn", async 
   const { db, rows } = createMemoryDb();
   const persistence = createMessagePersistence(db);
   const first = await persistence.saveMessage("story-1", "sofia", "assistant", "Ответ", {
+    replyToTelegramChatId: "965384840",
     replyToTelegramMessageId: 77,
   });
   const second = await persistence.saveMessage("story-1", "sofia", "assistant", "Другой ответ", {
@@ -78,13 +83,15 @@ test("turn replies can be resumed and marked delivered/processed", async () => {
   const { db, rows } = createMemoryDb();
   const persistence = createMessagePersistence(db);
   const user = await persistence.saveMessage("story-1", null, "user", "Привет", {
+    telegramChatId: "965384840",
     telegramMessageId: 77,
   });
   const reply = await persistence.saveMessage("story-1", "sofia", "assistant", "Ответ", {
+    replyToTelegramChatId: "965384840",
     replyToTelegramMessageId: 77,
   });
 
-  assert.equal((await persistence.getTurnReplies("story-1", 77)).length, 1);
+  assert.equal((await persistence.getTurnReplies("story-1", "965384840", 77)).length, 1);
   await persistence.setTurnResponders(user.id, ["sofia", "anna"], "group");
   await persistence.markDelivered(reply.id);
   await persistence.markProcessed(user.id);
@@ -93,4 +100,21 @@ test("turn replies can be resumed and marked delivered/processed", async () => {
   assert.ok(rows.find((row) => row.id === user.id).processed_at);
   assert.deepEqual(rows.find((row) => row.id === user.id).turn_responder_ids, ["sofia", "anna"]);
   assert.equal(rows.find((row) => row.id === user.id).turn_generation_mode, "group");
+});
+
+
+test("identical Telegram message IDs from the two owner accounts remain separate turns", async () => {
+  const { db, rows } = createMemoryDb();
+  const persistence = createMessagePersistence(db);
+  const first = await persistence.saveMessage("shared-story", null, "user", "Первый аккаунт", {
+    telegramChatId: "965384840",
+    telegramMessageId: 91,
+  });
+  const second = await persistence.saveMessage("shared-story", null, "user", "Второй аккаунт", {
+    telegramChatId: "8881644748",
+    telegramMessageId: 91,
+  });
+
+  assert.notEqual(first.id, second.id);
+  assert.equal(rows.length, 2);
 });
