@@ -851,6 +851,10 @@ const characters = uniqueCharacters;
   }
 
   async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "") {
+    const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+    const sofiaMode = isSofia && typeof getSofiaMode === "function"
+      ? await getSofiaMode(story?.chat_id || null)
+      : "mistress_slave";
     try {
       const storyRows = story?.id
         ? await db("messages", {
