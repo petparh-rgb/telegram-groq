@@ -6,6 +6,7 @@ import {
   parseFactArchiveResponse,
   rankRelevantArchivedFacts,
   selectFactArchiveBatch,
+  buildFactArchiveCursorFilter,
 } from "../src/fact-archive.js";
 
 const messages = [
@@ -113,4 +114,18 @@ test("cross-story recall still excludes private facts Sofia does not know", () =
   ];
   const selected = rankRelevantArchivedFacts(facts, "sofia", "Что происходило с Дмитрием?", 10);
   assert.equal(selected.length, 0);
+});
+
+
+test("fact archive cursor advances past messages sharing the same timestamp", () => {
+  assert.deepEqual(
+    buildFactArchiveCursorFilter({
+      last_processed_created_at: "2026-12-04T02:00:00.000Z",
+      last_processed_message_id: "00000000-0000-0000-0000-000000000020",
+    }),
+    {
+      or: "(created_at.gt.2026-12-04T02:00:00.000Z,and(created_at.eq.2026-12-04T02:00:00.000Z,id.gt.00000000-0000-0000-0000-000000000020))",
+    }
+  );
+  assert.deepEqual(buildFactArchiveCursorFilter(null), {});
 });
