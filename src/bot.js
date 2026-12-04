@@ -4733,12 +4733,43 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
   }
 });
 
+async function loadSofiaDraftFromDatabase() {
+  const rows = await db("bot_sofia_drafts", {
+    draft_key: "eq.owner",
+    select: "draft",
+    limit: "1",
+  });
+  if (rows[0]?.draft && typeof rows[0].draft === "object") {
+    importSofiaDraft("owner", JSON.stringify(rows[0].draft));
+  }
+  return getSofiaDraft("owner");
+}
+
+async function saveSofiaDraftToDatabase() {
+  const draft = getSofiaDraft("owner");
+  await db(
+    "bot_sofia_drafts",
+    { on_conflict: "draft_key" },
+    "POST",
+    { draft_key: "owner", draft, updated_at: new Date().toISOString() },
+    "resolution=merge-duplicates,return=representation"
+  );
+  return draft;
+}
+
 async function showSofiaDraftMenu(ctx) {
   if (!isSofiaDraftPrivateAdmin(ctx)) {
     await ctx.reply("Раздел доступен только в личном чате владельца.");
     return;
   }
-  const draft = getSofiaDraft("owner");
+  let draft;
+  try {
+    draft = await loadSofiaDraftFromDatabase();
+  } catch (error) {
+    logSafeError("Sofia draft load failed", error);
+    await ctx.reply("Не удалось загрузить сохранённый черновик из базы. Изменения не будут перезаписаны.");
+    return;
+  }
   const fields = getSofiaDraftFields();
   const keyboard = new InlineKeyboard();
   for (const field of fields) {
@@ -4751,8 +4782,8 @@ async function showSofiaDraftMenu(ctx) {
     "Это отдельный черновик. Он не подключён к генерации ответов и не меняет общий бот. " +
     "Заполняй разделы по одному; текст можно менять сколько угодно раз.\n\n" +
     "Заполнено разделов: " + fields.filter((field) => draft[field.key].trim()).length + "/" + fields.length +
-    "\n\nДля сохранения черновика после перезапуска используй экспорт и сохрани JSON. " +
-    "Импортируй его командой /sofia_draft_import.",
+    "\n\nЧерновик автоматически сохраняется в общей базе для обоих твоих аккаунтов и переживает перезапуски. " +
+    "Экспорт и импорт JSON также доступны для резервной копии.",
     { reply_markup: keyboard }
   );
 }
@@ -4761,6 +4792,13 @@ bot.command("sofia_draft", async (ctx) => showSofiaDraftMenu(ctx));
 
 bot.command("sofia_draft_export", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  try {
+    await loadSofiaDraftFromDatabase();
+  } catch (error) {
+    logSafeError("Sofia draft export load failed", error);
+    await ctx.reply("Не удалось загрузить черновик из базы. Экспорт отменён.");
+    return;
+  }
   const payload = exportSofiaDraft("owner");
   const characters = Array.from(payload);
   const chunks = [];
@@ -4789,9 +4827,16 @@ bot.command("sofia_draft_import_done", async (ctx) => {
     return;
   }
   try {
+    const previous = exportSofiaDraft("owner");
     importSofiaDraft("owner", wizard.chunks.join(""));
+    try {
+      await saveSofiaDraftToDatabase();
+    } catch (error) {
+      importSofiaDraft("owner", previous);
+      throw error;
+    }
     wizards.delete(ctx.chat.id);
-    await ctx.reply("Экспериментальный черновик импортирован. Он не подключён к общему боту.");
+    await ctx.reply("Экспериментальный черновик импортирован и сохранён в общей базе. Он не подключён к генерации ответов.");
     await showSofiaDraftMenu(ctx);
   } catch (error) {
     await ctx.reply("JSON не принят: " + String(error?.message || "неверный формат") + ". Черновик не изменён.");
@@ -4803,6 +4848,13 @@ bot.callbackQuery(/^sofia_draft_edit_(.+)$/, async (ctx) => {
   const field = ctx.match[1];
   const entry = getSofiaDraftFields().find((item) => item.key === field);
   if (!entry) return;
+  try {
+    await loadSofiaDraftFromDatabase();
+  } catch (error) {
+    logSafeError("Sofia draft field load failed", error);
+    await ctx.answerCallbackQuery({ text: "Не удалось загрузить черновик." });
+    return;
+  }
   const current = getSofiaDraft("owner")[field];
   wizards.set(ctx.chat.id, { type: "sofia_draft_field", field });
   await ctx.reply(
@@ -6258,9 +6310,16 @@ bot.on("message:text", async (ctx) => {
       return;
     }
     try {
+      const previous = exportSofiaDraft("owner");
       setSofiaDraftField("owner", wizard.field, text === "—" || text === "-" ? "" : text);
+      try {
+        await saveSofiaDraftToDatabase();
+      } catch (error) {
+        importSofiaDraft("owner", previous);
+        throw error;
+      }
       wizards.delete(chatId);
-      await ctx.reply("Раздел черновика обновлён. В общий бот изменения не переданы.");
+      await ctx.reply("Раздел черновика сохранён в общей базе. В генерацию ответов изменения не переданы.");
       await showSofiaDraftMenu(ctx);
     } catch (error) {
       await ctx.reply("Не удалось обновить раздел: " + String(error?.message || "ошибка"));
