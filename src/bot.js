@@ -1194,6 +1194,9 @@ const characterFields = [
   ["attraction_preferences", "К кому испытываешь сексуальное влечение и насколько? Укажи конкретных персонажей или напиши «ко всем» либо «ни к кому». Опиши предпочтения и степень лояльности."],
   ["backstory", "Краткая биография?"],
   ["secrets", "Секреты персонажа?"],
+  ["goals", "Личные цели и планы персонажа?"],
+  ["initiative", "Уровень инициативы от 1 до 10 (8 — обычная инициатива)."],
+  ["behavior_rules", "Дополнительные поведенческие правила и ограничения?"],
 ];
 
 const fieldNames = {
@@ -1208,6 +1211,9 @@ const fieldNames = {
   attraction_preferences: "Сексуальное влечение и предпочтения",
   backstory: "Биография",
   secrets: "Секреты",
+  goals: "Цели и планы",
+  initiative: "Инициативность (1–10)",
+  behavior_rules: "Поведенческие правила",
 };const profileFields = [
   ["name", "Как тебя зовут?"],
   ["gender", "Пол?"],
@@ -5599,6 +5605,47 @@ bot.command("editcharacter", async (ctx) => {
   await showCharacters(ctx, "edit");
 });
 
+bot.command("character_controls", async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  await showCharacters(ctx, "control");
+});
+
+bot.callbackQuery(/^control_(.+)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const character = await getCharacter(ctx.match[1]);
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const field of ["goals", "initiative", "behavior_rules", "speech_style"]) {
+    keyboard.text(fieldNames[field], "controlfield_" + character.id + "_" + field).row();
+  }
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    "Управление персонажем «" + character.name + "». Здесь задаются личные цели, самостоятельность и поведение. Ручные значения имеют приоритет над автоматической симуляцией.",
+    { reply_markup: keyboard }
+  );
+});
+
+bot.callbackQuery(/^controlfield_([^_]+)_(goals|initiative|behavior_rules|speech_style)$/, async (ctx) => {
+  if (!isSofiaDraftPrivateAdmin(ctx)) return;
+  const characterId = ctx.match[1];
+  const field = ctx.match[2];
+  const character = await getCharacter(characterId);
+  if (!character) {
+    await ctx.answerCallbackQuery({ text: "Персонаж не найден." });
+    return;
+  }
+  wizards.set(ctx.chat.id, { type: "edit", characterId, field });
+  await ctx.answerCallbackQuery();
+  await ctx.reply(
+    "Текущее значение «" + fieldNames[field] + "» для " + character.name + ":\n" +
+    (character[field] ?? "не задано") +
+    "\n\nОтправь новое значение. Для инициативы укажи целое число от 1 до 10."
+  );
+});
+
 bot.command("newstory", async (ctx) => {
   const selected = selectedCharacters.get(ctx.chat.id);
 
@@ -6522,12 +6569,16 @@ if (wizard?.type === "attraction") {
         );
         return;
       }
+      if (field === "initiative" && (!/^\\d+$/.test(text.trim()) || Number(text) < 1 || Number(text) > 10)) {
+        await ctx.reply("Инициативность должна быть целым числом от 1 до 10.");
+        return;
+      }
 
       await db(
         "characters",
         { id: `eq.${characterId}` },
         "PATCH",
-        { [field]: text }
+        { [field]: field === "initiative" ? Number(text) : text }
       );
 
       const updatedCharacter = await getCharacter(characterId);
