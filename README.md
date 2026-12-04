@@ -94,6 +94,8 @@ A story transcript remains story-local, but every story now belongs to a stable 
 
 The production migration `supabase/migrations/20261204050543_continuous_world_id_ledger.sql` is applied and recorded in the Supabase ledger. Verification confirmed one world, two authorized accounts, all 25 stories assigned, one merged world-state row, and all 42 legacy events copied. The 14 original story-state rows and 42 original story-event rows remain intact.
 
+Confirmed facts from `story_fact_archive` are promoted to `bot_world_events` when a story is finished. Their source story, event time, participants, importance, and exact `known_by` list are preserved; private call transcripts remain in their separate private storage.
+
 ### Migration history warning
 
 The repository contains historical SQL files that were applied manually through the Supabase SQL Editor. The live Supabase migration ledger contains only a subset of those historical changes. Do **not** run `supabase db push` or automatically replay the entire directory against production until a complete baseline/reconciliation plan has been reviewed against the live schema.
@@ -107,6 +109,7 @@ The following production migrations have been applied and their filenames are al
 - `20261204045205_drop_duplicate_character_long_term_memory_index.sql` — removed one redundant index while retaining the identical index with higher observed usage.
 - `20261204050543_continuous_world_id_ledger.sql` — created the stable world UUID and global state/event ledger; verified all existing stories and legacy events were preserved.
 - `20261204051620_idempotent_story_turns.sql` — added account-scoped Telegram message IDs, reply links, delivery markers, and unique indexes so retries resume saved turns instead of duplicating them.
+- `20261204052205_story_facts_to_world_ledger.sql` — copies archived story facts into the shared world event ledger with stable keys and preserved `known_by` boundaries; production backfill verified 23/23 facts with zero mismatches.
 
 The historical phone-controls migration was applied manually and is not represented in the current Supabase ledger. Migration history therefore remains partially reconciled; do not treat the repository as a complete fresh-install baseline.
 
