@@ -28,6 +28,7 @@ test("world simulation keeps only events and knowledge belonging to story charac
   assert.deepEqual(result.events[0].participant_ids, ["sofia", "anna"]);
   assert.deepEqual(result.events[0].known_by, ["sofia"]);
   assert.equal(result.per_character.sofia.current_activity, "В кафе");
+  assert.equal(result.per_character.sofia.private_notes, "Секрет");
   assert.equal(result.per_character.stranger, undefined);
   assert.equal(result.incoming_call.character_id, "sofia");
 });
