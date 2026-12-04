@@ -1,3 +1,10 @@
+export function getFreeChatStoryOwnerChatId(existingStory, currentChatId) {
+  const storedChatId = existingStory?.chat_id;
+  return storedChatId === null || storedChatId === undefined || storedChatId === ""
+    ? currentChatId
+    : storedChatId;
+}
+
 const FREE_CHAT_MARKER = "FREECHAT_MODE_V1";
 
 export function isFreeChatStory(story) {
