@@ -5296,8 +5296,14 @@ bot.callbackQuery(/^phonedecline_(.+)$/, async (ctx) => {
 });
 bot.command("cancel", async (ctx) => {
   wizards.delete(ctx.chat.id);
+  pendingMemoryBackfill.delete(ctx.chat.id);
+  const memoryBackfillRunning = memoryBackfillJobs.has("owner");
   await clearPendingPortraitUpload(ctx.chat.id);
-  await ctx.reply("Текущее действие отменено.");
+  await ctx.reply(
+    memoryBackfillRunning
+      ? "Текущий ввод отменён. Уже запущенное восстановление памяти продолжает работу."
+      : "Текущее действие отменено."
+  );
   const activeStoryId = await getStoredActiveStoryId(ctx.chat.id).catch(() => null);
   if (!activeStoryId && !(await phone.isCallActive(ctx.chat.id))) await showMainMenu(ctx);
 });
