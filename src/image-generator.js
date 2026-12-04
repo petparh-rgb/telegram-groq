@@ -455,6 +455,13 @@ async function generateCharacterPortrait(character, style = "mistress_slave") {
   throw new Error("Время ожидания генерации истекло.");
 }
 
+export function getSofiaPortraitForMode(character, mode) {
+  if (mode === "free_cuckold") {
+    return character?.portrait_url || character?.portrait_18_url || "";
+  }
+  return character?.portrait_18_url || character?.portrait_url || "";
+}
+
 const PORTRAIT_VERSION = "fullbody-v6";
 const portraitJobs = new Map();
 let portraitQueue = Promise.resolve();
