@@ -398,6 +398,27 @@ test("prevents overlapping outgoing calls across the two shared-world accounts",
   assert.equal(sharedTables.calls[0].status, "active");
 });
 
+test("shares active-call cache across the two authorized world accounts", async () => {
+  const normalizeChatId = (value) =>
+    ["123", "456"].includes(String(value)) ? "shared-world" : String(value);
+  const { phone, tables, ctx } = makeHarness({
+    chatId: 123,
+    normalizeChatId,
+  });
+
+  await phone.startCall(ctx, "char-1");
+  assert.equal(tables.calls.length, 1);
+  assert.equal(tables.calls[0].status, "active");
+
+  // The second Telegram account must see and finish the same in-memory call.
+  ctx.chat.id = 456;
+  await phone.hangup(ctx);
+
+  assert.equal(tables.calls[0].status, "completed");
+  assert.equal(await phone.isCallActive(123), false);
+  assert.ok(ctx.replies.some((item) => /Звонок завершён/.test(item.message || "")));
+});
+
 test("prevents duplicate active calls when two start requests arrive together", async () => {
   const { phone, tables, ctx } = makeHarness({ providerDelayMs: 20 });
 
