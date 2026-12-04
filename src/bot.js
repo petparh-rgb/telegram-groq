@@ -5774,7 +5774,7 @@ bot.on("message:text", async (ctx) => {
       await ctx.reply("Одна часть слишком длинная. Отправь её без оформления Markdown.");
       return;
     }
-    wizard.chunks.push(text.replace(/^```(?:json)?\s*/, "").replace(/\s*```$/, ""));
+    wizard.chunks.push(text);
     await ctx.reply("Получена часть " + wizard.chunks.length + ". Когда отправишь все части, выполни /sofia_draft_import_done.");
     return;
   }
