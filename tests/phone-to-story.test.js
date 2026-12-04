@@ -89,7 +89,7 @@ test("continuation prompt extends an existing scene and introduces selected char
     },
     additionalCharacters: [{ name: "Артём" }],
   });
-  assert.match(prompt, /уже идущую историю/);
+  assert.match(prompt, /уже идущую историю/i);
   assert.match(prompt, /не начинай уже идущую сцену заново/);
   assert.match(prompt, /Артём/);
   assert.match(prompt, /не слышали звонок/);
