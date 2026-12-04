@@ -3730,7 +3730,9 @@ async function processStoryMessage(ctx, story, text) {
         logSafeError("Unified group scene delivery failed after persistence", deliveryError);
         await ctx.reply("Общая сцена сохранена в истории, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
       }
-      trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
+      if (!groupDeliveryIncomplete) {
+        trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
+      }
       console.log("Group scene delivered", {
         storyId: String(story.id),
         characterCount: groupItems.length,
@@ -4098,7 +4100,18 @@ async function processStoryMessage(ctx, story, text) {
 
   if (persistedUserMessage?.id && telegramMessageId) {
     const turnReplies = await messagePersistence.getTurnReplies(story.id, telegramMessageId);
-    if (turnReplies.length && turnReplies.every((reply) => Boolean(reply.delivered_at))) {
+    if (turnReplies.some((reply) => !reply.delivered_at)) {
+      console.warn("Story turn has persisted replies awaiting Telegram delivery", {
+        storyId: String(story.id),
+        telegramMessageId,
+        pendingCount: turnReplies.filter((reply) => !reply.delivered_at).length,
+      });
+      await ctx.reply("Ответ сохранён в истории, но Telegram не подтвердил его доставку. Повторная генерация не будет запускаться.");
+      return;
+    }
+    if (turnReplies.length) {
+      // Mark before derived state updates: a redelivered Telegram update must
+      // not apply relationship deltas or invitations a second time.
       await messagePersistence.markProcessed(persistedUserMessage.id);
     }
   }
