@@ -58,8 +58,8 @@ export function createArchivedFactContextLoader({
     if (!sourceMessageIds.length) {
       const context = relevantFacts.map((item) => {
         const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
-        return \`- \${occurredAt ? \`[\${occurredAt}] \` : ""}\${String(item.fact || "").trim()}\`;
-      }).join("\\n").slice(0, 9000);
+        return "- " + (occurredAt ? "[" + occurredAt + "] " : "") + String(item.fact || "").trim();
+      }).join("\n").slice(0, 9000);
       return { context, directEvidence: "" };
     }
 
