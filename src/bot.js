@@ -5183,7 +5183,7 @@ async function openFreeChat(ctx) {
     }
 
     const existing = await db("stories", {
-      chat_id: `eq.${String(ctx.chat.id)}`,
+      or: "(chat_id.eq.965384840,chat_id.eq.8881644748,chat_id.is.null)",
       scene: "like.*FREECHAT_MODE_V1*",
       select: "id,title",
       order: "created_at.desc",
@@ -5207,7 +5207,7 @@ async function openFreeChat(ctx) {
         adult_mode: false,
         profanity_level: null,
         adult_scene_style: null,
-        chat_id: String(ctx.chat.id),
+        chat_id: "965384840",
       });
       await db("story_characters", {}, "POST", [{
         story_id: created.id,
