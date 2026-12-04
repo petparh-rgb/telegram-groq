@@ -5164,7 +5164,7 @@ bot.command("newstory", async (ctx) => {
   await ctx.reply("Как назовём новую историю?", { reply_markup: { remove_keyboard: true } });
 });
 
-bot.command("freechat", async (ctx) => {
+async function openFreeChat(ctx) {
   await waitForStoryQueue(ctx.chat.id);
   await withChatLock(ctx.chat.id, async () => {
     wizards.delete(ctx.chat.id);
@@ -5228,7 +5228,11 @@ bot.command("freechat", async (ctx) => {
       "Свободный чат с Софией открыт. Предыдущая активная история сохранена; вернуться к ней можно через /stories. Пиши обычным сообщением."
     );
   });
-});
+}
+
+
+bot.command("freechat", openFreeChat);
+bot.hears("💬 Свободный чат", openFreeChat);
 
 bot.command("stories", async (ctx) => {
   const stories = await db("stories", {
