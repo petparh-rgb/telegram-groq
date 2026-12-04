@@ -824,6 +824,11 @@ test("Sofia phone calls refresh the active role mode on every reply", async () =
   assert.match(freePrompt, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
   assert.match(freePrompt, /Артём, Влад, Дмитрий и Илья/);
   assert.match(freePrompt, /большим количеством естественного русского мата/);
+
+  const recallVerification = requests.find((request) => request.model === "openai/gpt-oss-20b");
+  assert.ok(recallVerification, "phone recall verification should run after Sofia replies");
+  const recallSystemPrompt = recallVerification.messages.find((message) => message.role === "system").content;
+  assert.match(recallSystemPrompt, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
 });
 
 test("phone relationship context gives current global rules priority over call memories", () => {
