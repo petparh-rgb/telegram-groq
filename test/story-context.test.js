@@ -43,7 +43,7 @@ test("story transcripts preserve player action versus dialogue semantics", () =>
   const transcript = formatStoryTranscript([
     { role: "user", content: "Привет. **Макс обнимает Софию.**" },
   ], [], "Макс");
-  assert.match(transcript, /РЕПЛИКА\/ТЕКСТА МАКСА/);
+  assert.match(transcript, /РЕПЛИКА\/ТЕКСТ МАКСА/);
   assert.match(transcript, /ДЕЙСТВИЕ МАКСА — УЖЕ СОВЕРШЕНО/);
   assert.match(transcript, /Макс обнимает Софию/);
 });
