@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "./group-scene.js";
@@ -822,6 +823,9 @@ const ALLOWED_USERS = new Set([
   8881644748,
 ]);
 
+// Both authorized Telegram accounts represent one shared player identity and profile.
+const SHARED_PLAYER_TELEGRAM_ID = 965384840;
+
 bot.use(async (ctx, next) => {
   if (ctx.callbackQuery) {
     // Telegram requires callback queries to be acknowledged promptly. Some
@@ -911,7 +915,11 @@ const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
-const withChatLock = createChatLock({ db });
+const sharedWorldChatLock = createChatLock({ db });
+const withChatLock = (chatId, task) => sharedWorldChatLock(
+  getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
+  task
+);
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
 // its lease expires; per-chat locks continue to coordinate story operations.
@@ -1153,11 +1161,18 @@ const fieldNames = {
   ["goals", "Цели и мечты?"]
 ];
 
-// Both authorized Telegram accounts represent one shared player identity and profile.
-const SHARED_PLAYER_TELEGRAM_ID = 965384840;
-
 function getSharedPlayerTelegramId() {
   return SHARED_PLAYER_TELEGRAM_ID;
+}
+
+function getSharedWorldScopeOptions() {
+  return {
+    sharedWorldId: SHARED_PLAYER_TELEGRAM_ID,
+    // Enable only after the one-time production data migration is complete.
+    allowedUserIds: process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
+      ? ALLOWED_USERS
+      : new Set(),
+  };
 }
 
 async function getUserProfile(_userId) {
@@ -1171,6 +1186,12 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  ({ params, body } = normalizeSharedWorldRequest(
+    table,
+    params,
+    body,
+    getSharedWorldScopeOptions()
+  ));
   const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
 
   for (const [key, value] of Object.entries(params)) {
