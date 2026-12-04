@@ -3820,13 +3820,33 @@ async function processStoryMessage(ctx, story, text) {
     }
   }
 
+  if (generationMode !== "group" && existingTurnReplies.length) {
+    for (const character of respondingCharacters) {
+      const existingReply = existingRepliesByCharacter.get(String(character.id));
+      if (!existingReply || !String(existingReply.content || "").trim()) continue;
+      const item = { character, answer: String(existingReply.content) };
+      firstRound.push(item);
+      if (!existingReply.delivered_at) {
+        try {
+          lastStoryReplyMessage = await deliverCharacterReply(item);
+          await messagePersistence.markDelivered(existingReply.id);
+        } catch (error) {
+          logSafeError("Could not resume delivery of persisted character reply", error);
+        }
+      }
+    }
+  }
+  const charactersToGenerate = generationMode === "group"
+    ? []
+    : respondingCharacters.filter((character) => !existingRepliesByCharacter.has(String(character.id)));
+
   if (!groupModeSucceeded) {
   // Каждый участник получает гарантированную очередь. NONE и отфильтрованный
   // анти-повтором ответ запускают повторную генерацию, а не молчаливый пропуск.
-  for (let characterIndex = 0; characterIndex < respondingCharacters.length; characterIndex++) {
-    const character = respondingCharacters[characterIndex];
+  for (let characterIndex = 0; characterIndex < charactersToGenerate.length; characterIndex++) {
+    const character = charactersToGenerate[characterIndex];
     if (characterIndex % generationBatchSize === 0) {
-      const batchCharacters = respondingCharacters.slice(characterIndex, characterIndex + generationBatchSize);
+      const batchCharacters = charactersToGenerate.slice(characterIndex, characterIndex + generationBatchSize);
       console.log("Generating character replies in bounded batch", {
         storyId: String(story.id),
         batchSize: batchCharacters.length,
@@ -4008,18 +4028,22 @@ async function processStoryMessage(ctx, story, text) {
     }
     const answer = finalAnswer;
 
-    const item = { character, answer };
-    firstRound.push(item);
-
-    await saveMessage(
+    const savedReply = await saveMessage(
       story.id,
       character.id,
       "assistant",
-      answer
+      answer,
+      { replyToTelegramMessageId: telegramMessageId }
     );
+    const item = {
+      character,
+      answer: String(savedReply?.content || answer),
+    };
+    firstRound.push(item);
 
     try {
       lastStoryReplyMessage = await deliverCharacterReply(item);
+      if (savedReply?.id) await messagePersistence.markDelivered(savedReply.id);
       console.log("Character reply delivered", {
         storyId: String(story.id),
         characterId: String(character.id),
