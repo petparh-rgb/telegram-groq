@@ -272,6 +272,15 @@ test("exposes the ordered active call transcript and links the call to its story
   const linked = await phone.linkActiveCallToStory(123, { id: "story-from-call", characters: [] });
   assert.equal(linked, true);
   assert.equal(tables.calls[0].story_id, "story-from-call");
+
+  const restarted = makeHarness({
+    calls: [tables.calls[0]],
+    story: null,
+    sharedTables: tables,
+  });
+  const restored = await restarted.phone.getActiveCallForStory(123);
+  assert.equal(restored.call.storyHandoffStoryId, "story-from-call");
+  assert.equal(restored.call.callContext, "");
 });
 
 test("marks an old ringing call as missed instead of blocking new calls", async () => {
