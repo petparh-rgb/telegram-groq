@@ -4,7 +4,7 @@ import { getPhonePlayerAgencyViolationRules } from "../src/phone.js";
 
 test("phone replies cannot invent Max actions or dialogue", () => {
   const violations = getPhonePlayerAgencyViolationRules(
-    "Макс обнял её. Макс: Я согласен.",
+    "Макс обнял её.\nМакс: Я согласен.",
     [{ speaker_type: "user", content: "Что ты сейчас делаешь?" }],
     []
   );
