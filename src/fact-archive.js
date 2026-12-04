@@ -67,10 +67,13 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
         }
       }
     }
+    // Knowledge must be grounded in participation or direct authorship.
+    // The model cannot grant unrelated cast members access to a private fact
+    // merely by listing their IDs in known_by.
     const knownBy = new Set(
       (Array.isArray(raw.known_by) ? raw.known_by : [])
         .map(String)
-        .filter((id) => allowedCharacterIds.has(id))
+        .filter((id) => allowedCharacterIds.has(id) && participantIds.has(id))
     );
     for (const id of authorIds) knownBy.add(id);
     if (!knownBy.size) continue;
