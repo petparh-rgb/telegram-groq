@@ -4347,6 +4347,10 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   const { call, transcript } = snapshot;
+  if (call.storyHandoffStoryId && !additionalCharacterId) {
+    await ctx.reply("Этот разговор уже перенесён в сюжет. Чтобы добавить ещё одного участника, нажми «Другие персонажи».");
+    return true;
+  }
   if (transcript.length > 60 && (
     !String(call.continuitySummary || "").trim()
     || Number(call.continuityPendingMessages || 0) > 60
@@ -5707,6 +5711,11 @@ bot.callbackQuery("phone_invite_menu", async (ctx) => {
 bot.callbackQuery("phone_story_current", async (ctx) => {
   await ctx.answerCallbackQuery();
   await createStoryFromPhoneCall(ctx);
+});
+
+bot.callbackQuery("phone_story_already", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("Этот звонок уже связан с текущей историей. Для добавления участников используй кнопку «Другие персонажи».");
 });
 
 bot.callbackQuery("phone_story_others", async (ctx) => {
