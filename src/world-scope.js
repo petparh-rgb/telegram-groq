@@ -35,7 +35,7 @@ export function normalizeSharedWorldDbRequest({
 
   const nextParams = { ...params };
   const chatFilter = String(nextParams.chat_id || "");
-  const match = chatFilter.match(/^eq\\.(.+)$/);
+  const match = chatFilter.match(/^eq\.(.+)$/);
   if (match && isSharedChatId(match[1], shared)) {
     if (table === "stories") {
       const ids = [...shared].map((id) => `chat_id.eq.${id}`);
