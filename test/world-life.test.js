@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -114,3 +114,31 @@ test("shared world simulator does not treat an unknown event as public", () => {
   assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "unknown" }], ["sofia", "anna"]), []);
   assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "event", known_by: ["sofia"] }], []), []);
 });
+
+
+test("shared world simulation roster excludes secrets, backstory, and private relationship data", () => {
+  const context = buildWorldSimulationCharacterContext({
+    id: "sofia-1",
+    name: "София",
+    age: 28,
+    profession: "Врач",
+    personality: "Самостоятельная и решительная",
+    gender: "женский",
+    secrets: "Секретный факт",
+    backstory: "Личная биография",
+    relationship: "Частное соглашение",
+    attraction_preferences: "Приватные предпочтения",
+  });
+  assert.deepEqual(context, {
+    id: "sofia-1",
+    name: "София",
+    age: 28,
+    profession: "Врач",
+    personality: "Самостоятельная и решительная",
+    gender: "женский",
+  });
+  assert.equal("secrets" in context, false);
+  assert.equal("backstory" in context, false);
+  assert.equal("relationship" in context, false);
+});
+
