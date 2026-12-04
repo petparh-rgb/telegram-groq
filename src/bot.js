@@ -1058,6 +1058,7 @@ const phone = createPhoneSystem({
   },
   getRelationshipSettingsContext: async (chatId, characterName) =>
     buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), characterName),
+  getSofiaMode: async (chatId) => getSofiaInteractionMode(await getChatRelationshipSettings(chatId)),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -3697,9 +3698,25 @@ async function processStoryMessage(ctx, story, text) {
   let lastStoryReplyMessage = null;
   const deliverCharacterReply = async ({ character, answer }) => {
     const name = character.name;
-    const portrait = story.adult_mode
-      ? (character.portrait_18_url || character.portrait_url)
-      : character.portrait_url;
+    const isSofia = String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+    let portrait;
+    if (isSofia) {
+      try {
+        const mode = getSofiaInteractionMode(await getChatRelationshipSettings(ctx.chat.id));
+        portrait = mode === "free_cuckold"
+          ? (character.portrait_url || character.portrait_18_url)
+          : (character.portrait_18_url || character.portrait_url);
+      } catch (error) {
+        logSafeError("Could not load Sofia portrait mode; using story portrait fallback", error);
+        portrait = story.adult_mode
+          ? (character.portrait_18_url || character.portrait_url)
+          : character.portrait_url;
+      }
+    } else {
+      portrait = story.adult_mode
+        ? (character.portrait_18_url || character.portrait_url)
+        : character.portrait_url;
+    }
     const canFitCaption = answer.length + name.length + 2 <= 1024;
 
     let lastMessage;
