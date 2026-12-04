@@ -668,7 +668,7 @@ const characters = uniqueCharacters;
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
     const relationshipSettingsContext = getRelationshipSettingsContext
-      ? await getRelationshipSettingsContext(chatId)
+      ? await getRelationshipSettingsContext(chatId, character?.name || "")
       : "";
 
     // The role already identifies the speaker. Do not duplicate names inside
