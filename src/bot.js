@@ -3415,6 +3415,7 @@ async function generateGroupSceneContributions(
     });
 
     let answer;
+    let generationPhase = "primary_reply";
     try {
       answer = await generateReply(
         character,
@@ -3431,6 +3432,7 @@ async function generateGroupSceneContributions(
       );
       answer = String(answer || "").trim();
       if (!answer || answer.toUpperCase() === "NONE") {
+        generationPhase = "required_fallback";
         answer = await generateRequiredCharacterReply(
           character,
           story,
@@ -3442,11 +3444,15 @@ async function generateGroupSceneContributions(
         );
       }
     } catch (error) {
-      throw annotateGroupSceneCharacterError(error, character.name);
+      throw annotateGroupSceneCharacterError(error, character.name, generationPhase);
     }
     answer = String(answer || "").trim();
     if (!answer || answer.toUpperCase() === "NONE") {
-      throw new Error("Isolated group contribution is empty for " + String(character.id));
+      throw annotateGroupSceneCharacterError(
+        new Error("Isolated group contribution is empty for " + String(character.id)),
+        character.name,
+        "empty_reply"
+      );
     }
     contributions.push({
       character,
@@ -3880,7 +3886,7 @@ async function processStoryMessage(ctx, story, text) {
       const failureStage = error?.groupSceneStage || groupSceneStage;
       const failureStageLabels = {
         provider: "запрос к AI-провайдеру",
-        generation: "подготовка ответа персонажа",
+        generation: "генерация вклада персонажа",
         parse: "разбор ответа модели (JSON)",
         normalization: "подготовка текста",
         verification: "проверка безопасности и авторства",
@@ -3894,6 +3900,7 @@ async function processStoryMessage(ctx, story, text) {
         storyId: String(story.id),
         characterCount: respondingCharacters.length,
         ...(error?.groupSceneCharacterName ? { character: error.groupSceneCharacterName } : {}),
+        ...(error?.groupScenePhase ? { phase: error.groupScenePhase } : {}),
         ...(Array.isArray(error?.providerDiagnostics) ? { providerDiagnostics: error.providerDiagnostics } : {}),
       });
       logSafeError("Group scene generation or verification failed", error);
@@ -3947,9 +3954,21 @@ async function processStoryMessage(ctx, story, text) {
           ? " Причина: " + (verificationReasonLabels[reasonCode] || "проверка авторства или безопасности")
             + (ruleDetails ? " (" + ruleDetails + ")" : "") + "."
           : "";
+        const characterDetails = error?.groupSceneCharacterName
+          ? " Персонаж: " + String(error.groupSceneCharacterName).slice(0, 80) + "."
+          : "";
+        const generationPhaseLabels = {
+          primary_reply: "первичная генерация",
+          required_fallback: "повторная обязательная генерация",
+          empty_reply: "проверка пустого ответа",
+        };
+        const phaseDetails = generationPhaseLabels[error?.groupScenePhase]
+          ? " Подэтап: " + generationPhaseLabels[error.groupScenePhase] + "."
+          : "";
         await ctx.reply(
-          "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel +
-          (providerDetails ? ". Диагностика провайдеров: " + providerDetails : "") +
+          "Не удалось сформировать общую сцену. Сбой на этапе: " + stageLabel + "." +
+          characterDetails + phaseDetails +
+          (providerDetails ? " Диагностика провайдеров: " + providerDetails + "." : "") +
           parseDetails +
           verificationDetails +
           (failureStage === "provider" ? " Общая сцена не сохранена, режим истории не изменён. После восстановления доступности провайдеров можно повторить сообщение." : " Общая сцена не сохранена, режим истории не изменён. После устранения причины можно повторить сообщение.")
