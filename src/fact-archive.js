@@ -82,6 +82,13 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
     // A silent participant or a claimed recipient may be a real witness, but
     // without an authored source message we cannot safely grant them knowledge.
     const knownBy = new Set(authorIds);
+    // In a one-character story, a user message is necessarily addressed to
+    // that sole character. Preserve those direct disclosures even when the
+    // batch boundary separates the user message from the character's reply.
+    if (!knownBy.size && allowedCharacterIds.size === 1
+      && sourceMessageIds.some((id) => messageById.get(id)?.role === "user")) {
+      knownBy.add([...allowedCharacterIds][0]);
+    }
     if (!knownBy.size) continue;
     const factKey = normalizeFactKey(fact);
     if (!factKey || seen.has(factKey)) continue;
