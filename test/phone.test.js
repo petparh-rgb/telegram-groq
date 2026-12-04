@@ -792,7 +792,7 @@ test("phone replies refresh global relationship settings on every turn", async (
 test("Sofia's two modes are mutually exclusive and custom rules remain available", () => {
   const mistress = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
   assert.match(mistress, /Только с Максом ты — властная госпожа/);
-  assert.match(mistress, /куколд в этом режиме выключена/);
+  assert.match(mistress, /роли Макса-куколда в этом режиме выключена/);
   assert.doesNotMatch(mistress, /Артём, Влад, Дмитрий и Илья/);
 
   const free = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
