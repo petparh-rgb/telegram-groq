@@ -348,7 +348,7 @@ export function createWorldLifeSystem({
             limit: "1",
           });
           const row = rows[0];
-          if (!row) continue;
+          if (!row) return;
           const update = { updated_at: simulatedAt };
           for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
             if (row[`${field}_manual`]) continue;
