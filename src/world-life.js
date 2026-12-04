@@ -206,8 +206,9 @@ export function createWorldLifeSystem({
       const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
-      // Private notes are character-owned knowledge. Never feed them back to
-      // the shared simulator, which processes multiple characters together.
+      // The central simulator is trusted orchestration code and needs each
+      // character's private notes to preserve continuity. Character-facing
+      // output is partitioned later by character ID and event known_by.
       const previousState = {
         world_summary: clampText(storedPreviousState.world_summary, 2500),
         per_character: Object.fromEntries(
