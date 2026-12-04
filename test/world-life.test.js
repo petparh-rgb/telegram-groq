@@ -48,9 +48,9 @@ test("world simulation clamps elapsed time, importance and relationship deltas",
   const result = normalizeWorldSimulation({
     events: [{
       hours_ago: 100,
-      description: "Событие",
-      participant_ids: ["anna"],
-      known_by: ["anna"],
+      description: "София и Анна встретились.",
+      participant_ids: ["anna", "sofia"],
+      known_by: ["anna", "sofia"],
       importance: 99,
     }],
     relationship_changes: [{
