@@ -5,6 +5,7 @@ import {
   normalizeArchivedFacts,
   parseFactArchiveResponse,
   rankRelevantArchivedFacts,
+  selectFactArchiveBatch,
 } from "../src/fact-archive.js";
 
 const messages = [
@@ -14,6 +15,17 @@ const messages = [
 
 test("fact archive uses small batches instead of one extraction per reply", () => {
   assert.equal(FACT_ARCHIVE_BATCH_SIZE, 20);
+});
+
+test("fact archive waits for a full batch during normal turns but flushes the final tail", () => {
+  const pending = Array.from({ length: 7 }, (_, index) => ({ id: String(index + 1) }));
+  assert.deepEqual(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, false), []);
+  assert.deepEqual(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, true), pending);
+});
+
+test("fact archive flush remains bounded to one batch per extraction", () => {
+  const pending = Array.from({ length: 45 }, (_, index) => ({ id: String(index + 1) }));
+  assert.equal(selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, true).length, 20);
 });
 
 test("parses a JSON fact extraction response, including fenced JSON", () => {
