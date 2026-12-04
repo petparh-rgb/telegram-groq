@@ -19,7 +19,7 @@ test("free chat context keeps Sofia's initiative and Max's agency boundary", () 
 });
 
 test("free chat reload uses the stored owner chat until shared-world normalization is active", () => {
-  assert.equal(getFreeChatStoryOwnerChatId({ chat_id: "8881644748" }, 965384840), "8881644748");
-  assert.equal(getFreeChatStoryOwnerChatId({ chat_id: null }, 8881644748), 8881644748);
-  assert.equal(getFreeChatStoryOwnerChatId({}, 8881644748), 8881644748);
+  assert.equal(getFreeChatStoryOwnerChatId({ chat_id: "8881644748" }), "8881644748");
+  assert.equal(getFreeChatStoryOwnerChatId({ chat_id: null }), null);
+  assert.equal(getFreeChatStoryOwnerChatId({}), null);
 });
