@@ -2745,7 +2745,7 @@ async function saveMessage(storyId, characterId, role, content) {
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
-  if (messages.length < 30) return;
+  if (messages.length < 30) return false;
 
   const transcript = formatStoryTranscript(
     messages,
@@ -2783,8 +2783,9 @@ async function createMemory(story, character) {
       memory,
       importance: 2,
     });
-
+    return true;
   }
+  return false;
 }
 
 async function createLongTermMemory(story, character) {
