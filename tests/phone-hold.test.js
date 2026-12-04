@@ -32,7 +32,15 @@ const baseCall = {
   context: "initial context",
 };
 
-test("handed-off calls route later text to the story, including after restore", () => {\n  assert.equal(isPhoneCallHandedOffToStory({ storyHandoffStoryId: "story-1" }), true);\n  assert.equal(isPhoneCallHandedOffToStory({ context: "call context\\n[phone_story_handoff:story-1]" }), true);\n  assert.equal(isPhoneCallHandedOffToStory({ callContext: "[phone_story_handoff:story-2]" }), true);\n  assert.equal(isPhoneCallHandedOffToStory({ context: "ordinary call context" }), false);\n  assert.equal(isPhoneCallHandedOffToStory(null), false);\n});\n\ntest("hold preserves the same call, story, participants and transcript reference", async () => {
+test("handed-off calls route later text to the story, including after restore", () => {
+  assert.equal(isPhoneCallHandedOffToStory({ storyHandoffStoryId: "story-1" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ context: "call context\n[phone_story_handoff:story-1]" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ callContext: "[phone_story_handoff:story-2]" }), true);
+  assert.equal(isPhoneCallHandedOffToStory({ context: "ordinary call context" }), false);
+  assert.equal(isPhoneCallHandedOffToStory(null), false);
+});
+
+test("hold preserves the same call, story, participants and transcript reference", async () => {
   const { db, calls } = makeDb([baseCall]);
   const manager = createPhoneHoldManager({ db });
   const result = await manager.holdCall({ chatId: "chat-1", callId: "call-1" });
