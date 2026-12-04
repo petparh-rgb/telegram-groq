@@ -57,7 +57,7 @@ test("keeps speaker identity by character ID even when ID types differ", () => {
     [{ id: "12", name: "Алина" }],
     "Пользователь"
   );
-  assert.match(transcript, /Пользователь \[ПОЛЬЗОВАТЕЛЬ\]: Я здесь\./);
+  assert.match(transcript, /Пользователь \[ПОЛЬЗОВАТЕЛЬ\]:\n\[РЕПЛИКА\/ТЕКСТ МАКСА\]: Я здесь\./);
   assert.match(transcript, /Алина \[ID: 12\]: Я Алина\./);
 });
 
