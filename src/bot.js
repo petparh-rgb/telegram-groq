@@ -913,7 +913,8 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 const selectedCharacters = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 
 const activeStories = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
-const storyQueues = new Map();
+// Local turn queues and finish-story waiters must share the same world key too.
+const storyQueues = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 const wizards = new Map();
 const pendingStoryInvites = new Map();
 const sharedWorldChatLock = createChatLock({ db });
