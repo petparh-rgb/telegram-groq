@@ -4609,6 +4609,13 @@ async function startSofiaOrdinaryChat(ctx) {
     }, "return=minimal");
   }
 
+  await db("stories", {
+    id: `eq.${String(story.id)}`,
+  }, "PATCH", {
+    adult_mode: true,
+    profanity_level: "strong",
+    adult_scene_style: "natural",
+  });
   const loaded = await loadStoryForChat(chatId, story.id);
   story = loaded || { ...story, characters: [sofia], adult_mode: true, profanity_level: "strong", adult_scene_style: "natural" };
   story.generation_mode = await saveStoryGenerationMode(story.id, chatId, "individual");
