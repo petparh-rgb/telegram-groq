@@ -35,13 +35,17 @@ test("ВСЕ is capped to three speakers", () => {
   assert.equal(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", cast).length, 3);
 });
 
+test("unified group mode can explicitly include the full cast", () => {
+  assert.equal(selectStoryResponders("", cast, "", cast.length).length, cast.length);
+});
+
 test("empty cast returns no responders", () => {
   assert.deepEqual(selectStoryResponders("УЧАСТВУЮТ: ВСЕ", [], "Продолжаем"), []);
 });
 
 test("the player remains excluded because only attached AI characters are supplied", () => {
   const aiCast = cast.filter((c) => c.name !== "Макс");
-  assert.deepEqual(selectStoryResponders("", aiCast).map((c) => c.id), ["sofia-1", "anna-2", "dmitry-4", "vlad-5"]);
+  assert.deepEqual(selectStoryResponders("", aiCast, "", aiCast.length).map((c) => c.id), ["sofia-1", "anna-2", "dmitry-4", "vlad-5"]);
 });
 
 test("character batches run concurrently within the limit and preserve result order", async () => {
