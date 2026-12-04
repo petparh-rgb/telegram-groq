@@ -77,11 +77,7 @@ function logSafeError(label, error) {
     ...(code ? { code } : {}),
   });
   const stack = typeof error?.stack === "string"
-    ? error.stack
-      .replace(/Bearer\\s+[^\\s"'<>]+/gi, "Bearer [REDACTED]")
-      .replace(/bot\\d+:[A-Za-z0-9_-]+/g, "[REDACTED_BOT_TOKEN]")
-      .replace(/https?:\\/\\/[^\\s"'<>]+/g, "[REDACTED_URL]")
-      .slice(0, 2400)
+    ? safeErrorMessage({ message: error.stack })
     : undefined;
   console.error(label, {
     name,
