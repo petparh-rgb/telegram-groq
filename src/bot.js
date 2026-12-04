@@ -6137,7 +6137,10 @@ bot.catch((error) => {
 });
 
 let pollingReady = false;
-const healthServer = createHealthServer(() => ({ ready: pollingReady }));
+const healthServer = createHealthServer(() => ({
+  ready: pollingReady,
+  sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
+}));
 const healthPort = Number(process.env.PORT) || 8080;
 healthServer.on("error", (error) => {
   logSafeError("Health server failed", error);
