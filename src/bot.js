@@ -17,6 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
+import { buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -4338,6 +4339,178 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
   });
 }
 
+async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
+  const snapshot = await phone.getActiveCallForStory(ctx.chat.id);
+  if (!snapshot?.call?.character?.id) {
+    await ctx.reply("Активный звонок не найден. Разговор не изменён.");
+    return false;
+  }
+
+  const { call, transcript } = snapshot;
+  const additionalCharacter = additionalCharacterId
+    ? await getCharacter(additionalCharacterId)
+    : null;
+  if (additionalCharacterId && (!isAdult(additionalCharacter)
+    || String(additionalCharacter.id) === String(call.character.id))) {
+    await ctx.reply("Не удалось найти подходящего совершеннолетнего персонажа для приглашения.");
+    return false;
+  }
+
+  const additionalCharacters = additionalCharacter ? [additionalCharacter] : [];
+  const extractionMessages = buildPhoneStoryExtractionMessages({
+    transcript: transcript.length > 60 ? transcript.slice(-60) : transcript,
+    continuitySummary: call.continuitySummary || "",
+    characterName: call.character.name || "Персонаж",
+    additionalCharacterNames: additionalCharacters.map((character) => character.name),
+  });
+
+  let extraction;
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "openai/gpt-oss-20b",
+      messages: extractionMessages,
+      temperature: 0.1,
+      max_tokens: 700,
+    });
+    assertCompletionNotFiltered(completion, "phone_to_story_extraction");
+    extraction = parsePhoneStoryExtraction(completion.choices?.[0]?.message?.content || "");
+  } catch (error) {
+    logSafeError("Phone-to-story extraction failed", error);
+    await ctx.reply("Не удалось надёжно разобрать договорённости звонка. Звонок остаётся активным, история не создана.");
+    return false;
+  }
+
+  const openingPrompt = buildPhoneStoryOpeningPrompt({
+    extraction,
+    callerName: call.character.name || "Персонаж",
+    additionalCharacters,
+  });
+
+  // If the call began during an active story, continue that exact timeline.
+  // Otherwise create a new story from the agreed plan, not from a raw call transcript.
+  const currentStory = await getActiveStory(ctx.chat.id);
+  const callStoryMatches = !call.story?.id
+    || (currentStory?.id && String(currentStory.id) === String(call.story.id));
+  const existingStory = currentStory && callStoryMatches ? currentStory : null;
+
+  if (existingStory) {
+    const participants = [call.character, ...additionalCharacters];
+    for (const participant of participants) {
+      if (!existingStory.characters.some((item) => String(item.id) === String(participant.id))) {
+        const added = await addCharacterToStory(
+          ctx,
+          participant.id,
+          participant.id === call.character.id
+            ? "собеседник текущего телефонного разговора перенесён в сюжет"
+            : "Макс пригласил персонажа после договорённости по телефону",
+          existingStory.id
+        );
+        if (!added) return false;
+      }
+    }
+    await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
+    await replyInStory(ctx, existingStory, openingPrompt);
+    return true;
+  }
+
+  const participants = [call.character, ...additionalCharacters];
+  const uniqueParticipants = [...new Map(
+    participants.map((character) => [String(character.id), character])
+  ).values()];
+  if (!uniqueParticipants.every(isAdult)) {
+    await ctx.reply("В сюжет можно добавить только совершеннолетних персонажей.");
+    return false;
+  }
+
+  const worldId = await getWorldIdForChat(ctx.chat.id);
+  const story = await insert("stories", {
+    title: extraction.title,
+    scene: openingPrompt,
+    adult_mode: false,
+    profanity_level: null,
+    adult_scene_style: null,
+    chat_id: String(ctx.chat.id),
+    world_id: worldId,
+  });
+
+  await db("story_characters", {}, "POST", uniqueParticipants.map((character, index) => ({
+    story_id: story.id,
+    character_id: character.id,
+    sort_order: index,
+  })));
+  await saveStoryGenerationMode(story.id, ctx.chat.id, "group");
+
+  const activeStory = {
+    ...story,
+    characters: uniqueParticipants,
+    summary: "",
+    generation_mode: "group",
+  };
+
+  await waitForStoryQueue(ctx.chat.id);
+  await withChatLock(ctx.chat.id, async () => {
+    const latestActive = await getActiveStory(ctx.chat.id);
+    if (latestActive?.id) {
+      throw new Error("An active story appeared while transferring the phone call");
+    }
+    activeStories.set(ctx.chat.id, activeStory);
+    await setStoredActiveStory(ctx.chat.id, story.id);
+  });
+
+  const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory);
+  if (!linked) {
+    await withChatLock(ctx.chat.id, async () => {
+      activeStories.delete(ctx.chat.id);
+      await clearStoredActiveStory(ctx.chat.id);
+    });
+    await ctx.reply("Звонок уже завершился или сменился. История не запущена; разговор сохранён.");
+    return false;
+  }
+
+  await ctx.reply(
+    "История «" + extraction.title + "» создана из телефонного разговора.\n" +
+    "Участники: " + uniqueParticipants.map((character) => character.name).join(", ") +
+    ".\nКонтекст договорённости перенесён; сам частный разговор не раскрывается другим участникам."
+  );
+
+  try {
+    await replyInStory(ctx, activeStory, openingPrompt);
+  } catch (error) {
+    logSafeError("Phone-to-story scene generation failed", error);
+    await ctx.reply("История создана, но первый ответ не сгенерирован. Звонок и договорённость сохранены.");
+  }
+  return true;
+}
+
+async function showPhoneStoryAdditionalCharacters(ctx) {
+  const snapshot = await phone.getActiveCallForStory(ctx.chat.id);
+  if (!snapshot?.call?.character?.id) {
+    await ctx.reply("Активный звонок не найден.");
+    return;
+  }
+  const currentStory = await getActiveStory(ctx.chat.id);
+  const activeIds = new Set((currentStory?.characters || []).map((item) => String(item.id)));
+  activeIds.add(String(snapshot.call.character.id));
+  const library = await db("characters", {
+    select: "id,name,age",
+    order: "created_at.desc",
+    limit: "100",
+  });
+  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
+  if (!available.length) {
+    await ctx.reply("Нет других доступных совершеннолетних персонажей для приглашения.");
+    return;
+  }
+  const keyboard = new InlineKeyboard();
+  for (const item of available) {
+    keyboard.text(item.name, "phone_story_other_" + item.id).row();
+  }
+  await ctx.reply(
+    "Кого ещё пригласить к " + snapshot.call.character.name + "? Выбранный персонаж будет знать только цель и место встречи, а не содержание звонка.",
+    { reply_markup: keyboard }
+  );
+}
+
 async function maybeProposeStoryInvite(ctx, story, replies) {
   const invitationReplies = replies.filter((item) =>
     /приглас|позов|позвать|присоедин|пусть .*прид[её]т|зови .*сюда/i.test(item.answer)
@@ -5479,42 +5652,30 @@ bot.callbackQuery("phone_invite_menu", async (ctx) => {
     await ctx.reply("Активный звонок не найден.");
     return;
   }
-  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
-  const story = callStoryId ? await loadStoryForChat(ctx.chat.id, callStoryId) : null;
-  if (!story) {
-    await ctx.reply("Нет активной истории, связанной с этим звонком.");
-    return;
-  }
-  const activeIds = new Set(story.characters.map((item) => String(item.id)));
-  const library = await db("characters", {
-    select: "id,name,age",
-    order: "created_at.desc",
-    limit: "100",
-  });
-  const available = library.filter((item) => isAdult(item) && !activeIds.has(String(item.id)));
-  if (!available.length) {
-    await ctx.reply("Нет доступных совершеннолетних персонажей для приглашения.");
-    return;
-  }
-  const keyboard = new InlineKeyboard();
-  for (const item of available) {
-    keyboard.text(item.name, `phoneinvite_${item.id}`).row();
-  }
-  await ctx.reply("Кого пригласить в текущую историю?", { reply_markup: keyboard });
+  await ctx.reply(
+    "Перенести разговор в сюжет. Собеседник текущего звонка будет участником автоматически.",
+    {
+      reply_markup: new InlineKeyboard()
+        .text("👤 Только собеседник", "phone_story_current")
+        .row()
+        .text("👥 Собеседник и ещё персонаж", "phone_story_others"),
+    }
+  );
 });
 
-bot.callbackQuery(/^phoneinvite_(.+)$/, async (ctx) => {
+bot.callbackQuery("phone_story_current", async (ctx) => {
   await ctx.answerCallbackQuery();
-  if (!(await phone.isCallActive(ctx.chat.id))) {
-    await ctx.reply("Приглашение доступно только во время активного звонка.");
-    return;
-  }
-  const callStoryId = await phone.getActiveCallStoryId(ctx.chat.id);
-  if (!callStoryId) {
-    await ctx.reply("У звонка нет связанной активной истории.");
-    return;
-  }
-  await addCharacterToStory(ctx, ctx.match[1], "пользователь пригласил персонажа во время телефонного разговора", callStoryId);
+  await createStoryFromPhoneCall(ctx);
+});
+
+bot.callbackQuery("phone_story_others", async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await showPhoneStoryAdditionalCharacters(ctx);
+});
+
+bot.callbackQuery(/^phone_story_other_(.+)$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await createStoryFromPhoneCall(ctx, ctx.match[1]);
 });
 
 bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
