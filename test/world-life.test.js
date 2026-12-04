@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -94,4 +94,23 @@ test("world simulation advances after two hours, not only after six", () => {
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:00.000Z", now), true);
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
   assert.equal(isWorldSimulationDue(null, now), true);
+});
+
+
+test("shared world simulator receives only events known by every active story character", () => {
+  const events = [
+    { description: "Публичная встреча", known_by: ["sofia", "anna"] },
+    { description: "Частный телефонный разговор", known_by: ["sofia"] },
+    { description: "Секрет Анны", known_by: ["anna"] },
+    { description: "Событие с неполным списком знания", known_by: [] },
+  ];
+  assert.deepEqual(
+    filterWorldEventsVisibleToAll(events, ["sofia", "anna"]).map((event) => event.description),
+    ["Публичная встреча"]
+  );
+});
+
+test("shared world simulator does not treat an unknown event as public", () => {
+  assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "unknown" }], ["sofia", "anna"]), []);
+  assert.deepEqual(filterWorldEventsVisibleToAll([{ description: "event", known_by: ["sofia"] }], []), []);
 });
