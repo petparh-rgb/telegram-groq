@@ -4465,7 +4465,8 @@ bot.command("sofia_draft_export", async (ctx) => {
   if (!chunks.length) chunks.push("{}");
   await ctx.reply("Экспорт черновика: " + chunks.length + " частей. Скопируй содержимое блоков по порядку в один JSON-файл.");
   for (let index = 0; index < chunks.length; index += 1) {
-    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + "\n\n```json\n" + chunks[index] + "\n```");
+    await ctx.reply("Часть " + (index + 1) + "/" + chunks.length + ": скопируй следующее сообщение целиком.");
+    await ctx.reply(chunks[index]);
   }
 });
 
