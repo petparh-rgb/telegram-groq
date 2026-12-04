@@ -2760,7 +2760,15 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     getMessages(story.id, 16),
     worldLife.getCharacterContext(story.world_id, character.id),
   ]);
-  const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), character.name);
+  const relationshipSettings = await getChatRelationshipSettings(chatId);
+  const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
+  const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
+  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
+  const characterProfanityContext = buildProfanityContext(
+    character,
+    story.adult_mode || forceSofiaProfanity,
+    forceSofiaProfanity ? "strong" : story.profanity_level
+  );
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
@@ -2817,8 +2825,9 @@ ${rejectedText}` : ""}
             content: [
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
-              `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
-              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
+`Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
+              characterProfanityContext,
+              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${forceSofiaProfanity ? "жёсткий (для режима Софии)" : (story.profanity_level || "не указан")}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
           },
