@@ -1,0 +1,91 @@
+const RUSSIAN_WORD = /[\p{L}\p{N}]+/gu;
+
+function normalize(value) {
+  return String(value || "")
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function inflectedForms(value) {
+  const name = normalize(value);
+  if (!name) return [];
+  const forms = new Set([name]);
+  const parts = name.split(/\s+/);
+  const first = parts[0];
+  const add = (stem, endings) => endings.forEach((ending) => forms.add(stem + ending));
+
+  if (/[ая]$/.test(first)) {
+    const stem = first.slice(0, -1);
+    if (first.endsWith("а")) add(stem, ["ы", "е", "у", "ой", "ою"]);
+    else add(stem, ["и", "е", "ю", "ей", "ею"]);
+  } else if (first.endsWith("й")) {
+    add(first.slice(0, -1), ["я", "ю", "ем", "е"]);
+  } else if (first.endsWith("ь")) {
+    add(first.slice(0, -1), ["я", "ю", "ем", "е"]);
+  } else {
+    add(first, ["а", "у", "ом", "е"]);
+  }
+
+  for (const form of [...forms]) {
+    if (parts.length > 1) forms.add([form, ...parts.slice(1)].join(" "));
+  }
+  return [...forms].filter(Boolean);
+}
+
+export function resolveCharacterMentions(text, characters = []) {
+  const aliases = new Map();
+  for (const character of Array.isArray(characters) ? characters : []) {
+    if (!character?.id || !character?.name) continue;
+    const canonicalName = String(character.name).trim();
+    const firstName = canonicalName.split(/\s+/)[0];
+    const forms = new Set([
+      ...inflectedForms(firstName),
+      ...inflectedForms(canonicalName),
+    ]);
+    for (const part of canonicalName.split(/\s+/)) {
+      for (const form of inflectedForms(part)) forms.add(form);
+    }
+    for (const alias of forms) {
+      const key = normalize(alias);
+      if (!key) continue;
+      const matches = aliases.get(key) || new Map();
+      matches.set(String(character.id), { id: String(character.id), name: canonicalName });
+      aliases.set(key, matches);
+    }
+  }
+
+  const words = String(text || "").match(RUSSIAN_WORD) || [];
+  const resolved = new Map();
+  const ambiguous = new Map();
+  for (const rawWord of words) {
+    const word = normalize(rawWord);
+    const matches = aliases.get(word);
+    if (!matches) continue;
+    if (matches.size > 1) {
+      ambiguous.set(word, [...matches.values()]);
+      continue;
+    }
+    const match = [...matches.values()][0];
+    resolved.set(match.id, { ...match, matchedText: rawWord });
+  }
+
+  return {
+    mentions: [...resolved.values()],
+    ambiguous: [...ambiguous.entries()].map(([matchedText, matches]) => ({ matchedText, matches })),
+  };
+}
+
+export function formatCharacterMentionContext(resolution = {}) {
+  const mentions = Array.isArray(resolution.mentions) ? resolution.mentions : [];
+  const ambiguous = Array.isArray(resolution.ambiguous) ? resolution.ambiguous : [];
+  if (!mentions.length && !ambiguous.length) return "";
+  const lines = [
+    "РАСПОЗНАННЫЕ УПОМИНАНИЯ ПЕРСОНАЖЕЙ (КАНОНИЧЕСКИЕ ID):",
+    ...mentions.map((item) => "- «" + item.matchedText + "» = " + item.name + " [ID: " + item.id + "]"),
+    ...ambiguous.map((item) => "- «" + item.matchedText + "» неоднозначно: " + item.matches.map((entry) => entry.name + " [ID: " + entry.id + "]").join("; ")),
+    "Это только идентификация упомянутых лиц. Само упоминание НЕ добавляет персонажа в сцену, не означает его присутствие и не даёт ему знания о событиях. Присутствие, участие и осведомлённость определяются отдельно.",
+  ];
+  return lines.join("\n");
+}

@@ -39,6 +39,7 @@ import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
+import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
 
 function safeErrorMessage(error) {
   const raw = typeof error?.message === "string" ? error.message : "";
@@ -3642,6 +3643,10 @@ async function processStoryMessage(ctx, story, text) {
     });
     return;
   }
+  const mentionLibrary = await db("characters", { select: "id,name", order: "created_at.desc", limit: "100" });
+  const mentionResolution = resolveCharacterMentions(text, [...story.characters, ...mentionLibrary]);
+  const mentionContext = formatCharacterMentionContext(mentionResolution);
+  const generationText = mentionContext ? text + "\n\n" + mentionContext : text;
   const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
@@ -3659,14 +3664,14 @@ async function processStoryMessage(ctx, story, text) {
   let groupPlan = "";
   if (!freeChat) {
     try {
-      groupPlan = await createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id);
+      groupPlan = await createGroupPlan(story, generationText, storySummary, sceneState, ctx.chat.id);
     } catch (error) {
       logSafeError("Story responder planning failed; using deterministic fallback", error);
     }
   }
   let respondingCharacters = freeChat
     ? [story.characters.find((character) => String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия") || story.characters[0]].filter(Boolean)
-    : selectStoryResponders(groupPlan, story.characters, text, 3, telegramMessageId);
+    : selectStoryResponders(groupPlan, story.characters, generationText, 3, telegramMessageId);
 
   const savedResponderIds = Array.isArray(persistedUserMessage?.turn_responder_ids)
     ? persistedUserMessage.turn_responder_ids.map(String)
@@ -3790,7 +3795,7 @@ async function processStoryMessage(ctx, story, text) {
       const generatedContributions = await generateGroupSceneContributions(
         story,
         respondingCharacters,
-        text,
+        generationText,
         storySummary,
         playerName,
         userProfileText,
@@ -3808,7 +3813,7 @@ async function processStoryMessage(ctx, story, text) {
         cleanedContributions,
         story,
         playerName,
-        text,
+        generationText,
         sceneState,
         ctx.chat.id
       );
@@ -4427,7 +4432,11 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
         if (!added) return false;
       }
     }
-    await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
+    const linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
+    if (!linked) {
+      await ctx.reply("Звонок уже завершился или сменился. Участники истории сохранены, но перенос звонка не подтверждён.");
+      return false;
+    }
     const continuationPrompt = buildPhoneStoryContinuationPrompt({
       extraction,
       callerName: call.character.name || "Персонаж",
@@ -5710,7 +5719,7 @@ bot.callbackQuery("phone_invite_menu", async (ctx) => {
       reply_markup: new InlineKeyboard()
         .text("👤 Только собеседник", "phone_story_current")
         .row()
-        .text("👥 Собеседник и ещё персонаж", "phone_story_others"),
+        .text("👥 Собеседник и ещё персонаж", "phone_story_choose_additional"),
     }
   );
 });
@@ -5725,10 +5734,18 @@ bot.callbackQuery("phone_story_already", async (ctx) => {
   await ctx.reply("Этот звонок уже связан с текущей историей. Для добавления участников используй кнопку «Другие персонажи».");
 });
 
-bot.callbackQuery("phone_story_others", async (ctx) => {
-  await ctx.answerCallbackQuery();
-  await showPhoneStoryAdditionalCharacters(ctx);
-});
+async function handlePhoneStoryAdditionalCharactersCallback(ctx) {
+  await ctx.answerCallbackQuery({ text: "Загружаю список персонажей…" });
+  try {
+    await showPhoneStoryAdditionalCharacters(ctx);
+  } catch (error) {
+    logSafeError("Phone additional-character menu failed", error);
+    await ctx.reply("Не удалось открыть список персонажей. Звонок и история не изменены.");
+  }
+}
+
+bot.callbackQuery("phone_story_others", handlePhoneStoryAdditionalCharactersCallback);
+bot.callbackQuery("phone_story_choose_additional", handlePhoneStoryAdditionalCharactersCallback);
 
 bot.callbackQuery(/^phone_story_other_(.+)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
@@ -7043,41 +7060,28 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
-  if (!/\b(позови|пригласи|добавь)\b/i.test(userText)) {
-    return null;
-  }
+  const inviteVerb = /(?:^|[^\p{L}])(?:позови|пригласи|добавь)(?=$|[^\p{L}])/iu;
+  if (!inviteVerb.test(userText)) return null;
 
   const library = await db("characters", {
     select: "*",
     order: "created_at.desc",
     limit: "100",
   });
-
-  const words = userText
-    .toLowerCase()
-    .replace(/ё/g, "е")
-    .replace(/[^а-яa-z0-9]+/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-
-  const matches = library.filter((character) => {
-    const firstName = String(character.name || "")
-      .toLowerCase()
-      .replace(/ё/g, "е")
-      .split(/\s+/)[0];
-
-    const stem = firstName.replace(/[аяь]$/, "");
-
-    return stem.length >= 2 && words.some((word) => word.startsWith(stem));
-  });
-
-  if (!matches.length) return { status: "not_found" };
-
-  if (matches.length > 1) {
-    return { status: "ambiguous", names: matches.map((c) => c.name) };
+  const resolution = resolveCharacterMentions(userText, library);
+  if (resolution.ambiguous.length) {
+    return {
+      status: "ambiguous",
+      names: [...new Set(resolution.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+    };
   }
+  if (resolution.mentions.length > 1) {
+    return { status: "ambiguous", names: resolution.mentions.map((item) => item.name) };
+  }
+  if (!resolution.mentions.length) return { status: "not_found" };
 
-  const character = matches[0];
+  const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
+  if (!character) return { status: "not_found" };
 
   if (!isAdult(character)) {
     return { status: "underage", name: character.name };
