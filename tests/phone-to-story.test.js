@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildPhoneStoryContinuationPrompt,
+  getPhoneStoryInviteCandidates,
   buildPhoneStoryExtractionMessages,
   buildPhoneStoryOpeningPrompt,
   buildPhoneStoryTransferContext,
@@ -9,6 +10,17 @@ import {
   loadActiveStoryForChat,
   parsePhoneStoryExtraction,
 } from "../src/phone-to-story.js";
+
+test("phone invite picker includes existing story members but excludes the caller and minors", () => {
+  const candidates = getPhoneStoryInviteCandidates([
+    { id: "sofia", name: "София", adult: true },
+    { id: "artem", name: "Артём", adult: true },
+    { id: "darya", name: "Дарья", adult: true },
+    { id: "minor", name: "Несовершеннолетний", adult: false },
+    { id: "bad", name: "" , adult: true },
+  ], "sofia", (character) => character.adult);
+  assert.deepEqual(candidates.map((character) => character.id), ["artem", "darya"]);
+});
 
 test("phone story extraction preserves the supplied recent three pairs and speaker roles", () => {
   const messages = buildPhoneStoryExtractionMessages({
