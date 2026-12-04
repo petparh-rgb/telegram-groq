@@ -916,6 +916,8 @@ const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
+const pendingMemoryBackfill = new Map();
+const memoryBackfillJobs = new Map();
 const sharedWorldChatLock = createChatLock({ db });
 const withChatLock = (chatId, task) => sharedWorldChatLock(
   getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
