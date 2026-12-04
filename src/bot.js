@@ -17,7 +17,7 @@ import { requestAiHorde } from "./ai-horde.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
-import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, parsePhoneStoryExtraction } from "./phone-to-story.js";
+import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, getPhoneStoryInviteCandidates, parsePhoneStoryExtraction } from "./phone-to-story.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
@@ -4690,18 +4690,12 @@ async function showPhoneStoryAdditionalCharacters(ctx) {
     throw new Error("Character directory returned an invalid response");
   }
 
-  const activeIds = new Set([String(snapshot.call.character.id)]);
-  try {
-    const currentStory = await getActiveStory(ctx.chat.id);
-    for (const character of currentStory?.characters || []) {
-      if (character?.id) activeIds.add(String(character.id));
-    }
-  } catch (error) {
-    logSafeError("Phone participant picker could not load active story; showing directory anyway", error);
-  }
-
-  const available = library.filter((item) =>
-    item?.id && item?.name && isAdult(item) && !activeIds.has(String(item.id))
+  // Existing story members remain selectable: they may need an explicit
+  // invitation to this meeting even if they already belong to the story.
+  const available = getPhoneStoryInviteCandidates(
+    library,
+    snapshot.call.character.id,
+    isAdult
   );
   if (!available.length) {
     await ctx.reply("Нет других доступных совершеннолетних персонажей для приглашения.");
