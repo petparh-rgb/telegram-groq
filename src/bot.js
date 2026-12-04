@@ -815,6 +815,24 @@ const ALLOWED_USERS = new Set([
   8881644748,
 ]);
 
+// Both private Telegram accounts are one player and one persistent story world.
+const SHARED_PLAYER_CHAT_IDS = new Set(["965384840", "8881644748"]);
+const CANONICAL_PLAYER_CHAT_ID = String(SHARED_PLAYER_TELEGRAM_ID);
+
+function getWorldChatId(chatId) {
+  const value = String(chatId ?? "");
+  return SHARED_PLAYER_CHAT_IDS.has(value) ? CANONICAL_PLAYER_CHAT_ID : value;
+}
+
+function getSharedWorldChatFilter(chatId) {
+  if (!SHARED_PLAYER_CHAT_IDS.has(String(chatId))) {
+    return { chat_id: `eq.${String(chatId)}` };
+  }
+  return {
+    or: `(chat_id.eq.${CANONICAL_PLAYER_CHAT_ID},chat_id.eq.8881644748,chat_id.is.null)`,
+  };
+}
+
 bot.use(async (ctx, next) => {
   if (ctx.callbackQuery) {
     // Telegram requires callback queries to be acknowledged promptly. Some
@@ -904,7 +922,8 @@ const activeStories = new Map();
 const storyQueues = new Map();
 const wizards = new Map();
 const pendingStoryInvites = new Map();
-const withChatLock = createChatLock({ db });
+const withChatLockRaw = createChatLock({ db });
+const withChatLock = (chatId, task) => withChatLockRaw(getWorldChatId(chatId), task);
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
 // its lease expires; per-chat locks continue to coordinate story operations.
