@@ -14,7 +14,7 @@ import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGro
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
-import { ensureCharacterPortrait } from "./image-generator.js";
+import { ensureCharacterPortrait, getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
@@ -3705,9 +3705,7 @@ async function processStoryMessage(ctx, story, text) {
     if (isSofia) {
       try {
         const mode = getSofiaInteractionMode(await getChatRelationshipSettings(ctx.chat.id));
-        portrait = mode === "free_cuckold"
-          ? (character.portrait_url || character.portrait_18_url)
-          : (character.portrait_18_url || character.portrait_url);
+        portrait = getSofiaPortraitForMode(character, mode);
       } catch (error) {
         logSafeError("Could not load Sofia portrait mode; using story portrait fallback", error);
         portrait = story.adult_mode
