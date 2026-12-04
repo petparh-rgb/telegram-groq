@@ -3531,7 +3531,6 @@ async function processStoryMessage(ctx, story, text) {
         playerName,
         userProfileText,
         sceneState,
-        ctx.chat.id
         ctx.chat.id,
         groupPlan
       );
