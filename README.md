@@ -144,3 +144,15 @@ Do not paste API keys or bot tokens into GitHub issues, commits, or chat message
 ## Adult roleplay speech
 
 The optional Russian profanity dictionary lives in `data/profanity-dictionary-ru.json`. When creating an 18+ story, the user selects one of four profanity levels: mild, moderate, expressive, or strong. The selected level is stored on the story and injected into every character's system prompt, while each character retains their individual speech style. Apply `supabase/migrations/20261202030000_story_profanity_level.sql` before deploying this revision. The dictionary is guidance, not forced word insertion: wording should fit the character and scene. Provider content policies can still limit generated output.
+
+
+## Railway health checks
+
+The repository configures Railway to probe `/healthz` (liveness), not `/readyz`.
+
+The bot uses a distributed singleton lease so only one Railway replica polls Telegram. During a rolling deployment, the new replica may be unable to acquire that lease until the old replica is stopped. Using `/readyz` as Railway's deployment health check would make the new replica wait for the old one while Railway waits for the new replica to become ready. That can stall the rollout.
+
+- `/healthz` returns success once the HTTP process is alive, allowing Railway to complete the rollout and stop the old replica.
+- `/readyz` remains available for diagnostics and returns success only after this replica owns the Telegram polling lease.
+
+Do not change the Railway deployment health check to `/readyz` while the singleton polling lease is enabled.
