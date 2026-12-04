@@ -42,6 +42,9 @@ export function buildWorldSimulationCharacterContext(character) {
     profession: clampText(character.profession, 120),
     personality: clampText(character.personality, 500),
     gender: clampText(character.gender, 40),
+    goals: clampText(character.goals, 700),
+    initiative: Math.max(1, Math.min(10, Number(character.initiative) || 8)),
+    behavior_rules: clampText(character.behavior_rules, 700),
   };
 }
 
@@ -310,7 +313,7 @@ export function createWorldLifeSystem({
       const worldCharacters = typeof loadWorldCharacters === "function"
         ? await loadWorldCharacters(worldId)
         : await db("characters", {
-            select: "id,name,age,profession,personality,backstory,secrets,relationship,gender",
+            select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
             limit: "100",
           });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
@@ -339,6 +342,7 @@ export function createWorldLifeSystem({
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
               "Не создавай более трёх личных сообщений за один интервал; не используй их для навязчивого спама и повторов.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
