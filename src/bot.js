@@ -8,7 +8,7 @@ import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
@@ -1501,7 +1501,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
           character_id: message.character_id ? String(message.character_id) : null,
           speaker,
           created_at: message.created_at,
-          content: String(message.content || "").slice(0, 900),
+          content: (message.role === "user"
+            ? formatPlayerTurnForContext(message.content)
+            : String(message.content || "")).slice(0, 900),
         };
       });
 
