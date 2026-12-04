@@ -39,10 +39,17 @@ test("the author of a source message is included in their own knowledge boundary
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
-test("allows a character to know a fact they were told without being an event participant", () => {
+test("allows explicitly addressed recipients to know a disclosed fact", () => {
   const facts = normalizeArchivedFacts([
-    { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia"], known_by: ["sofia", "anna"] },
+    { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia", "anna"], known_by: ["sofia", "anna"] },
   ], messages, ["sofia", "anna"]);
+  assert.deepEqual(facts[0].known_by, ["sofia", "anna"]);
+});
+
+test("does not grant archived fact knowledge to uninvolved bystanders", () => {
+  const facts = normalizeArchivedFacts([
+    { fact: "София рассказала Анне о встрече в кафе.", source_message_ids: ["m2"], participant_ids: ["sofia", "anna"], known_by: ["sofia", "anna", "dmitry"] },
+  ], messages, ["sofia", "anna", "dmitry"]);
   assert.deepEqual(facts[0].known_by, ["sofia", "anna"]);
 });
 
