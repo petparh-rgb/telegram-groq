@@ -4476,10 +4476,11 @@ bot.command("memory_backfill", async (ctx) => {
     let totalMessages = 0;
     let estimatedArchiveBatches = 0;
     let estimatedMemoryCalls = 0;
+    let estimatedStoryMemoryCalls = 0;
     let staleSummaries = 0;
 
     for (const story of candidates) {
-      const [messages, members, summary] = await Promise.all([
+      const [messages, members, existingStoryMemories, summary] = await Promise.all([
         db("messages", {
           story_id: "eq." + String(story.id),
           select: "id,character_id,role",
@@ -4490,6 +4491,11 @@ bot.command("memory_backfill", async (ctx) => {
           select: "character_id",
           limit: "100",
         }),
+        db("memories", {
+          story_id: "eq." + String(story.id),
+          select: "character_id",
+          limit: "1000",
+        }),
         getStorySummary(story.id),
       ]);
       const participantIds = new Set([
@@ -4499,6 +4505,10 @@ bot.command("memory_backfill", async (ctx) => {
       totalMessages += messages.length;
       estimatedArchiveBatches += Math.ceil(messages.length / 20);
       estimatedMemoryCalls += participantIds.size;
+      if (messages.length >= 30) {
+        const existingMemoryIds = new Set(existingStoryMemories.map((row) => String(row.character_id || "")));
+        estimatedStoryMemoryCalls += [...participantIds].filter((id) => !existingMemoryIds.has(id)).length;
+      }
       if (!summary.summary || Number(summary.last_message_count || 0) < messages.length) {
         staleSummaries += 1;
       }
@@ -4520,6 +4530,7 @@ bot.command("memory_backfill", async (ctx) => {
       totalMessages,
       estimatedArchiveBatches,
       estimatedMemoryCalls,
+      estimatedStoryMemoryCalls,
       staleSummaries,
     };
     pendingMemoryBackfill.set(ctx.chat.id, preview);
@@ -4597,6 +4608,11 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
       },
       updateStorySummary,
       createLongTermMemory,
+      createStoryMemoryIfMissing: async (story, character) => {
+        const existing = await getMemories(story.id, character.id);
+        if (existing.length) return false;
+        return createMemory(story, character);
+      },
       onProgress: async (event) => {
         if (event.index === 1 || event.index % 5 === 0 || event.index === event.total) {
           const line = event.status === "failed"
@@ -4618,10 +4634,11 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         "Историй обработано: " + result.completedStories + "/" + result.totalStories,
         "Пропущено: " + result.skippedStories,
         "Ошибок: " + result.failedStories,
-        "Сообщений добавлено в архив фактов: " + result.archivedMessages,
+        "Сообщений обработано архиватором фактов: " + result.archivedMessages,
         "Пакетов архива: " + result.archiveBatches,
         "Резюме обновлено: " + result.summariesUpdated,
         "Персональных воспоминаний обработано: " + result.memoriesUpdated,
+        "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
       ];
       if (result.failures.length) {
         report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
