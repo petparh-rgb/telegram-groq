@@ -817,7 +817,7 @@ const ALLOWED_USERS = new Set([
 
 // Both private Telegram accounts are one player and one persistent story world.
 const SHARED_PLAYER_CHAT_IDS = new Set(["965384840", "8881644748"]);
-const CANONICAL_PLAYER_CHAT_ID = String(SHARED_PLAYER_TELEGRAM_ID);
+const CANONICAL_PLAYER_CHAT_ID = "965384840";
 
 function getWorldChatId(chatId) {
   const value = String(chatId ?? "");
