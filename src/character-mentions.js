@@ -100,3 +100,24 @@ export function formatCharacterMentionContext(resolution = {}) {
   ];
   return lines.join("\n");
 }
+
+export function formatCharacterIdentityRules(characters = [], playerName = "Макс") {
+  const unique = new Map();
+  for (const character of Array.isArray(characters) ? characters : []) {
+    const id = String(character?.id || "").trim();
+    const name = String(character?.name || "").trim();
+    if (!id || !name) continue;
+    unique.set(id, { id, name });
+  }
+  const lines = [...unique.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+    .map((item) => `- «${item.name}» — единственное каноническое имя персонажа [ID: ${item.id}]. Сохраняй написание и соответствие имени ID.`);
+  return [
+    "СТРОГАЯ ФИКСАЦИЯ ИМЁН И ЛИЧНОСТЕЙ:",
+    ...lines,
+    `- «${String(playerName || "Макс").trim()}» — пользователь-человек, а не персонаж ИИ и не псевдоним другого персонажа. Не создавай для него character_id.`,
+    "- Не придумывай персонажам другие имена, фамилии, прозвища или альтернативные личности. Не заменяй одного участника другим.",
+    "- Если в источнике встречается имя, которого нет в реестре, не приписывай его существующему персонажу и не сохраняй такой факт как достоверный.",
+    "- При упоминании участника используй его каноническое имя из реестра; ID важнее сходства имён.",
+  ].join("\\n");
+}
