@@ -12,8 +12,8 @@ section{padding:16px;background:var(--tg-theme-secondary-bg-color,#fff);border-r
 <body><header><div><small>MEMORY AI</small><h1>Живой город</h1></div><button id="refresh">Обновить</button></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <svg id="map" viewBox="0 0 360 480" role="group" aria-label="Интерактивная карта города"></svg>
-<section><h2 id="location">Выберите здание</h2><p id="description"></p><div id="visitors"></div></section>
-<p class="muted">Первая версия карты: просмотр локаций. Перемещения и встречи пока через меню бота.</p>
+<section><h2 id="location">Выберите здание</h2><p id="description"></p><div id="visitors"></div><button id="move" disabled>Перейти</button></section>
+<p class="muted">Выберите соседнее здание и нажмите «Перейти». Встречи пока открываются через меню бота.</p>
 <button id="close">Вернуться в бот</button></body></html>`;
 
 export const cityMiniScript = `
@@ -31,7 +31,7 @@ export const cityMiniScript = `
     center:["🏙","Центр"], office:["🏢","Работа"], cafe:["☕","Кафе"], restaurant:["🍽","Ресторан"],
     mall:["🛍","ТЦ"], gym:["🏋","Фитнес"], reception:["🛎","Ресепшен"], gymlounge:["🛋","Отдых"]
   };
-  let data, selected;
+  let data, selected, busy = false;
   const svg = (tag, attrs = {}) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
     for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
@@ -66,6 +66,10 @@ export const cityMiniScript = `
     const loc = data.locations.find(item=>item.id===selected);
     byId("location").textContent=loc?.name || "Город";
     byId("description").textContent=(loc?.id===data.currentId?"📍 Сейчас здесь Макс. ":"")+(loc?.description||"");
+    const current=data.locations.find(item=>item.id===data.currentId);
+    const move=byId("move");
+    move.disabled=busy || data.paused || !current?.links.includes(selected);
+    move.textContent=data.paused?"Перемещения приостановлены":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти":"Нет прямого маршрута";
     const panel=byId("visitors");panel.replaceChildren();
     if(loc?.id===data.currentId){
       const p=document.createElement("p");p.textContent="По расписанию здесь могут быть:";panel.append(p);
@@ -77,7 +81,8 @@ export const cityMiniScript = `
   }
   async function load(){
     if(!app?.initData){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
-    byId("refresh").disabled=true;
+    if(busy)return;
+    busy=true;byId("refresh").disabled=true;byId("move").disabled=true;
     try{
       const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
@@ -85,8 +90,22 @@ export const cityMiniScript = `
       byId("status").textContent="Время города (UTC): "+data.clock+(data.paused?" · Активная история":"");
       render();
     }catch(error){byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
-    finally{byId("refresh").disabled=false;}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
+  async function move(){
+    if(busy||!data||!app?.initData||data.paused)return;
+    const from=data.currentId,to=selected;
+    if(!data.locations.find(x=>x.id===from)?.links.includes(to))return;
+    busy=true;byId("refresh").disabled=true;byId("move").disabled=true;
+    try{
+      const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw new Error(String(response.status));
+      data=await response.json();selected=data.currentId;
+      byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города (UTC): "+data.clock;
+    }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();}
+  }
+  byId("move").addEventListener("click",move);
   byId("refresh").addEventListener("click",load);
   byId("close").addEventListener("click",()=>app?.close());
   app?.ready();app?.expand();load();
