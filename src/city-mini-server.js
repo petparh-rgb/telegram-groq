@@ -2,7 +2,7 @@ import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS } from "./city-navigation.js";
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, loadCalendar, loadJournal, isReady = () => true }) {
   const headers = {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
@@ -10,7 +10,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-calendar","/city-journal"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -22,6 +22,20 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if (path === "/city-calendar" || path === "/city-journal") {
+      const calendar = path === "/city-calendar";
+      const loader = calendar ? loadCalendar : loadJournal;
+      if (typeof loader !== "function") {json(503,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>loader(userId)).then(rows=>{
+        if (!Array.isArray(rows)) throw new Error("Invalid city list");
+        if (calendar) {
+          json(200,{plans:rows.slice(0,100).map(({name,locationName,activity,startsAt,endsAt})=>({name,locationName,activity,startsAt,endsAt}))});
+        } else {
+          json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
+        }
+      }).catch(()=>json(503,{error:"unavailable"}));
+      return true;
+    }
     const moving = path === "/city-move";
     const from = request.headers["x-city-from"];
     const to = request.headers["x-city-to"];
