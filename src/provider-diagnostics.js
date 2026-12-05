@@ -3,6 +3,18 @@ const SAFE_PROVIDER_CODE = /^[A-Za-z0-9_.:-]{1,48}$/;
 export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
   const status = Number(error?.status ?? error?.response?.status);
+
+  // The provider router wraps exhausted fallback chains in one aggregate error.
+  // Preserve the most useful transient category so durable jobs can retry it.
+  if (Array.isArray(error?.providerDiagnostics)) {
+    const categories = error.providerDiagnostics
+      .filter((item) => item && item.outcome !== "not_configured" && item.outcome !== "disabled" && item.outcome !== "skipped")
+      .map((item) => String(item.category || ""));
+    for (const category of ["rate_limited", "timeout", "network", "upstream_error", "cooldown"]) {
+      if (categories.includes(category)) return category;
+    }
+  }
+
   if (message.includes("cooldown")) return "cooldown";
   if (error?.code === "CONTENT_FILTERED") return "content_filtered";
   if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
@@ -15,6 +27,7 @@ export function classifyProviderError(error) {
   if (status >= 500) return "upstream_error";
   if (/econnreset|econnrefused|enotfound|eai_again|network|fetch failed|socket hang up/.test(message)
       || /^E(?:CONN|HOST|NET|AI)_/.test(String(error?.code || ""))) return "network";
+  if (/truncat|incomplete response|invalid json|empty response/.test(message)) return "upstream_error";
   return "provider_error";
 }
 
