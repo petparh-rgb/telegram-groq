@@ -12,6 +12,7 @@ import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
+import { isPhoneCallExpired as isMiniPhoneCallExpired } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -7880,12 +7881,41 @@ async function cityInvitationTick() {
     cityInvitationRunning = false;
   }
 }
+async function loadMiniPhone(chatId) {
+  return withChatLock(chatId,async()=>{
+    const [roster,live,recent]=await Promise.all([
+      db("characters",{select:"id,name,age,portrait_url",order:"name.asc,id.asc",limit:"100"}),
+      db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at",order:"started_at.desc",limit:"50"}),
+      db("calls",{chat_id:"eq."+chatId,status:"not.in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,ended_at",order:"started_at.desc",limit:"30"}),
+    ]);
+    if(![roster,live,recent].every(Array.isArray))throw new Error("Invalid phone state");
+    const contacts=roster.filter(c=>/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(c=>({id:String(c.id),name:c.name,portraitUrl:c.portrait_url}));
+    const normalize=row=>{
+      const characterId=String(row.call_type==="incoming"?row.caller_id:row.receiver_id);
+      const character=contacts.find(c=>c.id===characterId);
+      return {id:String(row.id),characterId,name:character?.name||"Персонаж",status:row.status,direction:row.call_type,startedAt:row.started_at,endedAt:row.ended_at||null};
+    };
+    return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
+      live:live.filter(row=>!isMiniPhoneCallExpired(row,row.status)).map(normalize),recent:recent.map(normalize)};
+  });
+}
+async function runMiniPhoneAction(chatId,action,id){
+  const ctx={
+    chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
+    reply:(text,options)=>bot.api.sendMessage(chatId,text,options),
+    answerCallbackQuery:async()=>true,
+    editMessageText:(text,options)=>bot.api.sendMessage(chatId,text,options),
+  };
+  return phone.runMiniAction(ctx,action,id,()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
   portraitOrigin: SUPABASE_URL,
+  loadPhone:loadMiniPhone,
+  phoneAction:runMiniPhoneAction,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
