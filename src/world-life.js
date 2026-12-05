@@ -6,7 +6,7 @@ import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation } from "./city-world-location.js";
-import { readPublicGroupPlans, mergePublicGroupPlans } from "./city-group-plans.js";
+import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
@@ -558,6 +558,7 @@ export function createWorldLifeSystem({
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
@@ -566,7 +567,7 @@ export function createWorldLifeSystem({
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":""}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":""}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "group_plan_results":[{"plan_id":"из входных данных","status":"unconfirmed","event_description":""}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
               "Не возвращай private_notes: личные заметки хранятся отдельно и не доступны центральному симулятору.",
               "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
@@ -578,7 +579,7 @@ export function createWorldLifeSystem({
               `ИСТОРИЯ: ${story.title}`,
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
               `ТЕКУЩЕЕ ВРЕМЯ UTC: ${new Date(now).toISOString()}`,
-              `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans)}`,
+              `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ: ${JSON.stringify(publicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
@@ -722,6 +723,11 @@ export function createWorldLifeSystem({
             }])
         ),
         public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(now)),
+        public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
+          resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
+            ...eventRows.filter(e=>e.event_type==="offscreen"),
+            ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
+          ],new Date(now)),simulationCharacters,new Date(now)),
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mergePublicGroupPlans,readPublicGroupPlans,projectPublicGroupPlans} from "../src/city-group-plans.js";
+import {mergePublicGroupPlans,readPublicGroupPlans,projectPublicGroupPlans,groupPlanId,resolvePublicGroupPlans,mergePublicPlanResults,projectPublicPlanResults} from "../src/city-group-plans.js";
 const roster=[{id:"s",name:"София",age:27},{id:"d",name:"Дмитрий",age:29},{id:"a",name:"Анна",age:17},{id:"m",name:"Макс",age:35}];
 const now=new Date("2026-12-07T18:00:00Z");
 const base={participant_ids:["s","d"],location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T19:00:00Z",ends_at:"2026-12-07T20:00:00Z"};
@@ -21,4 +21,23 @@ test("joint plans accept only known adult participants, public locations and non
  assert.deepEqual(projectPublicGroupPlans(plans,roster,now,{active:true,occupiedIds:["s"]}),[]);
  assert.deepEqual(readPublicGroupPlans(plans,roster,new Date("2026-12-07T20:01:00Z")),[]);
  assert.deepEqual(projectPublicGroupPlans(plans,roster,new Date("2026-12-07T20:01:00Z")),[]);
+});
+
+test("ended plans need an explicit matching simulated event, not merely elapsed time",()=>{
+ const plan=mergePublicGroupPlans([],[base],roster,now)[0],id=groupPlanId(plan);
+ const later=new Date("2026-12-07T20:30:00Z");
+ const decision={plan_id:id,status:"completed",event_description:"Встреча за кофе состоялась"};
+ const event={description:decision.event_description,participant_ids:["s","d"],occurred_at:"2026-12-07T19:30:00Z"};
+ assert.deepEqual(resolvePublicGroupPlans([plan],[decision],[event],now),[]);
+ for(const events of [[],[{...event,participant_ids:["s"]}],[{...event,occurred_at:"2026-12-07T18:30:00Z"}]])assert.equal(resolvePublicGroupPlans([plan],[decision],events,later)[0].status,"unconfirmed");
+ assert.equal(resolvePublicGroupPlans([plan],[decision,decision],[event],later)[0].status,"unconfirmed");
+ const confirmed=resolvePublicGroupPlans([plan],[decision],[event],later);
+ assert.equal(confirmed[0].status,"completed");
+ assert.equal(confirmed[0].event_description,undefined);
+ assert.equal(resolvePublicGroupPlans([plan],[{plan_id:id,status:"cancelled"}],[],later)[0].status,"cancelled");
+ const history=mergePublicPlanResults(confirmed,confirmed,roster,later);
+ assert.equal(history.length,1);
+ assert.equal(projectPublicPlanResults(history,roster,later).length,2);
+ assert.deepEqual(projectPublicPlanResults(history,roster,later,{active:true,occupiedIds:["s"]}),[]);
+ assert.deepEqual(projectPublicPlanResults(history,roster,new Date("2026-12-09T20:30:00Z")),[]);
 });

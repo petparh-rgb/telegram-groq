@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getCityLocation } from "./city-navigation.js";
 import { getCityRoutine } from "./city-routines.js";
 
@@ -63,4 +64,67 @@ export function projectPublicGroupPlans(raw,characters,now=new Date(),storyState
     }
   }
   return rows;
+}
+
+// A stable ID identifies the agreement, not the actual event. Do not copy
+// private event descriptions into the calendar's public result history.
+export function groupPlanId(plan){
+  return createHash("sha256").update(JSON.stringify([plan.participant_ids.slice().sort(),plan.location_id,plan.activity,plan.starts_at,plan.ends_at])).digest("hex").slice(0,32);
+}
+const resultStates=new Set(["completed","cancelled","unconfirmed"]);
+export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
+  const output=[];
+  const nowMs=now.getTime();
+  const candidates=Array.isArray(decisions)?decisions.slice(0,16):[];
+  for(const plan of plans||[]){
+    if(Date.parse(plan.ends_at)>nowMs)continue;
+    const planId=groupPlanId(plan);
+    const matches=candidates.filter(d=>d?.plan_id===planId);
+    const decision=matches.length===1?matches[0]:null;
+    let status="unconfirmed";
+    if(decision?.status==="cancelled")status="cancelled";
+    if(decision?.status==="completed"&&typeof decision.event_description==="string"&&decision.event_description.trim()){
+      const expected=plan.participant_ids.slice().sort().join("|");
+      const event=(events||[]).find(e=>{
+        const occurred=Date.parse(e.occurred_at);
+        return e.description===decision.event_description.trim()
+          &&Array.isArray(e.participant_ids)&&[...new Set(e.participant_ids)].sort().join("|")===expected
+          &&Number.isFinite(occurred)&&occurred>=Date.parse(plan.starts_at)&&occurred<=Date.parse(plan.ends_at);
+      });
+      if(event)status="completed";
+    }
+    output.push({...plan,plan_id:planId,status,resolved_at:now.toISOString()});
+  }
+  return output;
+}
+export function mergePublicPlanResults(previous,results,characters,now=new Date()){
+  const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
+  const output=new Map(),timestamp=now.getTime();
+  for(const row of [...(Array.isArray(previous)?previous.slice(0,40):[]),...(Array.isArray(results)?results:[])]){
+    if(!row||!resultStates.has(row.status))continue;
+    const resolved=date(row.resolved_at);
+    if(!Number.isFinite(resolved)||resolved>timestamp||timestamp-resolved>7*DAY)continue;
+    // Validate the historical interval against its original end time, not
+    // today's forecast window.
+    const end=date(row.ends_at);
+    if(!Number.isFinite(end)||end>resolved||resolved-end>DAY)continue;
+    const plan=validatePlan(row,roster,end,true,end-DAY);
+    if(!plan)continue;
+    const id=groupPlanId(plan);
+    if(row.plan_id!==id||output.has(id))continue;
+    output.set(id,{...plan,plan_id:id,status:row.status,resolved_at:new Date(resolved).toISOString()});
+  }
+  return [...output.values()].sort((a,b)=>b.resolved_at.localeCompare(a.resolved_at)).slice(0,40);
+}
+export function projectPublicPlanResults(raw,characters,now=new Date(),storyState={}){
+  const occupied=new Set((storyState.occupiedIds||[]).map(String));
+  if(storyState.uncertain||(storyState.active&&!occupied.size))return [];
+  const names=new Map((characters||[]).filter(adult).map(c=>[String(c.id),String(c.name)]));
+  return mergePublicPlanResults(raw,[],characters,now)
+    .filter(p=>now.getTime()-Date.parse(p.ends_at)<=DAY&&!p.participant_ids.some(id=>occupied.has(id)))
+    .slice(0,8).flatMap(p=>p.participant_ids.map(id=>({
+      characterId:id,name:names.get(id),locationName:getCityLocation(p.location_id).name,
+      activity:ACTIVITIES[p.activity],startsAt:p.starts_at,endsAt:p.ends_at,
+      kind:"group_result",status:p.status,companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
+    })));
 }

@@ -405,7 +405,7 @@ export const cityMiniScript = `
   };
   function renderCalendar(){
     const panel=byId("city-list");panel.replaceChildren();
-    panel.append(element("p","Ближайшие 24 часа · UTC. Расписание и совместные планы, не состоявшиеся события.","list-note"));
+    panel.append(element("p","UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
     const plans=calendarPlans.filter(p=>!calendarPerson||p.name===calendarPerson);
     if(!plans.length){panel.append(element("p","Нет доступных планов.","entry"));return;}
     let lastDay="";
@@ -421,6 +421,7 @@ export const cityMiniScript = `
       const info=element("div","","calendar-info");
       info.append(element("strong",plan.name),element("small",plan.activity),element("small",plan.locationName));
       if(plan.kind==="group_plan")info.append(element("small","Совместный план · "+(plan.companions||[]).join(", ")));
+      if(plan.kind==="group_result")info.append(element("small",({completed:"Состоялась в симуляции",cancelled:"Отменена",unconfirmed:"Не подтверждена"})[plan.status]||"Не подтверждена"),element("small","Участники плана: "+(plan.companions||[]).join(", ")));
       const location=(data?.locations||[]).find(l=>l.name===plan.locationName);
       if(location){
         const open=element("button","Локация ›","secondary");
