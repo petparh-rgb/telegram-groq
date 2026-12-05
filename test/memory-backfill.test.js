@@ -38,7 +38,10 @@ test("backfills archive batches before summaries and per-character long-term mem
       events.push("storyMemory:" + character.id);
       return character.id === "a";
     },
-    createLongTermMemory: async (_story, character) => events.push("memory:" + character.id),
+    createLongTermMemory: async (_story, character) => {
+      events.push("memory:" + character.id);
+      return character.id === "a" ? "created" : "updated";
+    },
   });
 
   assert.deepEqual(result, {
@@ -50,6 +53,10 @@ test("backfills archive batches before summaries and per-character long-term mem
     archiveBatches: 2,
     summariesUpdated: 3,
     memoriesUpdated: 2,
+    longTermMemoryAttempts: 2,
+    longTermMemoriesCreated: 1,
+    longTermMemoriesUpdated: 1,
+    longTermMemoryNoops: 0,
     storyMemoriesCreated: 1,
     worldFactsReconciled: 14,
     failures: [],
@@ -82,7 +89,7 @@ test("continues after an individual story fails and reports it", async () => {
     archiveStoryFacts: async () => 0,
     shouldUpdateSummary: async () => false,
     updateStorySummary: async () => {},
-    createLongTermMemory: async () => {},
+    createLongTermMemory: async () => "skipped",
   });
 
   assert.equal(result.failedStories, 1);
