@@ -1,3 +1,4 @@
+import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -887,6 +888,46 @@ bot.use(async (ctx, next) => {
   await next();
 });
 
+
+// City navigation is private, separate from story generation and archive work.
+const cityNavigation = createCityNavigation({
+  db, resolveWorldId: getWorldIdForChat,
+  runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
+});
+function isPrivateCityUser(ctx) {
+  return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
+}
+async function showCity(ctx, destination = null, map = false) {
+  if (!isPrivateCityUser(ctx)) return;
+  try {
+    const view = destination ? await cityNavigation.move(ctx.chat.id, destination) : await cityNavigation.view(ctx.chat.id);
+    const keyboard = new InlineKeyboard();
+    for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
+    keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
+    const text = [
+      "🏙 Живой город",
+      "Время города (UTC): " + view.clock,
+      "Ты находишься: " + view.location.name,
+      destination && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
+      map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
+      "Куда пойти?",
+    ].filter(Boolean).join("\n\n");
+    await ctx.reply(text, { reply_markup: keyboard });
+  } catch (error) {
+    logSafeError("City navigation failed", error);
+    await ctx.reply("Город временно недоступен. Попробуй /city ещё раз.");
+  }
+}
+bot.on("message:text", async (ctx, next) => {
+  const text = String(ctx.message?.text || "").trim();
+  const command = text.split(/\s+/, 1)[0].split("@", 1)[0];
+  if (command !== "/city" && text !== "🏙 Город") return next();
+  await showCity(ctx);
+});
+bot.callbackQuery(/^city_(move_([a-z]+)|map|refresh)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  await showCity(ctx, ctx.match[2] || null, ctx.match[1] === "map");
+});
 
 // Handle /start from raw Telegram text before command and conversation handlers.
 // This also accepts /start@botname and deep-link payloads from Telegram clients.
@@ -5595,6 +5636,8 @@ async function showMainMenu(ctx) {
     .row()
     .text("🧪 Черновик Софии")
     .row()
+    .text("🏙 Город")
+    .row()
     .text("/cancel").text("/help")
     .resized()
     .persistent();
@@ -5611,6 +5654,7 @@ bot.command("help", async (ctx) => {
     "/setportrait — загрузить обычную или 18+ аватарку\n" +
     "/secure_adult_portraits — перенести старые 18+ аватарки в приватное хранилище\n" +
     "/deletecharacter — удалить персонажа\n" +
+    "/city — карта города и перемещения\n" +
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
     "/freechat — свободный разговор с Софией\n" +
