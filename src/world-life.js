@@ -313,6 +313,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     characters,
     previousEvents,
     elapsedHours
+  ).filter((transfer) =>
+    !findCharacterIdentityConflicts(transfer.message_text, characters, "Макс").length
   );
 
   return {
@@ -350,7 +352,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
           character_id: ids.has(String(result.incoming_call.character_id))
             ? String(result.incoming_call.character_id)
             : null,
-          reason: containsPrivateMessageText(result.incoming_call.reason) ? "" : clampText(result.incoming_call.reason, 500),
+          reason: containsPrivateMessageText(result.incoming_call.reason)\n            || findCharacterIdentityConflicts(result.incoming_call.reason, characters, "Макс").length\n            ? ""\n            : clampText(result.incoming_call.reason, 500),
         }
       : null,
   };
