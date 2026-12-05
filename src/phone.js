@@ -1082,7 +1082,7 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function handleCallMessageNow(ctx, message) {
+  async function handleCallMessageNow(ctx, message, { mini = false } = {}) {
     await expireLocalCall(ctx.chat.id, "active");
     let call = activeCalls.get(ctx.chat.id);
 
@@ -1163,7 +1163,8 @@ const characters = uniqueCharacters;
     await incrementPhoneContinuityPending(call, ctx.chat.id);
     await refreshPhoneContinuity(call, ctx.chat.id);
 
-    await sendCallReply(ctx, call, call.character.name + ": " + reply);
+    // The Mini App reads the same saved transcript; don't send a duplicate reply.
+    if(!mini)await sendCallReply(ctx, call, call.character.name + ": " + reply);
 
     return true;
   }
@@ -1453,7 +1454,30 @@ const characters = uniqueCharacters;
     });
   }
 
+  async function runMiniMessage(ctx, callId, message, expectedLastId, canProceed = () => true) {
+    const chatId=ctx.chat.id;
+    return enqueueCall(chatId, async () => {
+      if(!await canProceed())return false;
+      if(typeof message!=="string"||!message.trim()||message.length>2000)return false;
+      await expireLocalCall(chatId,"active");
+      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+callId,status:"eq.active",select:"id,status,started_at,last_resumed_at,context",limit:"1"});
+      if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],"active")||isPhoneCallHandedOffToStory(rows[0]))return false;
+      const cached=activeCalls.get(chatId);
+      if(cached&&String(cached.id)!==String(callId))return false;
+      if(!cached){
+        const restored=await restoreCall(chatId,"active",callId);
+        if(!restored||String(restored.id)!==String(callId))return false;
+        activeCalls.set(chatId,restored);
+      }
+      if(isPhoneCallHandedOffToStory(activeCalls.get(chatId)))return false;
+      const latest=await db("call_messages",{call_id:"eq."+callId,select:"id",order:"created_at.desc,id.desc",limit:"1"});
+      if(!Array.isArray(latest)||String(latest[0]?.id||"")!==String(expectedLastId||""))return false;
+      return handleCallMessageNow(ctx,message.trim(),{mini:true});
+    });
+  }
+
   return {
+    runMiniMessage,
     runMiniAction,
     getActiveCallForStory,
     linkActiveCallToStory,
