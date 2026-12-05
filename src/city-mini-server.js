@@ -1,6 +1,6 @@
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
-import { CITY_LOCATIONS } from "./city-navigation.js";
+import { CITY_LOCATIONS, validateCityMove } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -207,7 +207,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
-          locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home")?c.locationId:null,
+          locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
+          parentLocationId:CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,
           activity:String(c.activity||"").slice(0,120),
           profile:sanitizeCityProfile(c.profile),
           observedLocation:sanitizeWorldLocation(c.observedLocation),
@@ -216,12 +217,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         })),
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description})=>({id,name,links,description})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),
         initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
           ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
-        visitors:state.visitors.map(({name,activity,characterId})=>({
+        visitors:(state.view.location.private?[]:state.visitors).map(({name,activity,characterId})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
         })),
       });

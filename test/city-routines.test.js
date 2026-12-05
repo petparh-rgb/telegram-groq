@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getCityRoutine, getCityVisitors } from "../src/city-routines.js";
+import { getCityRoutine, getCityVisitors, getCityZoneRoutine } from "../src/city-routines.js";
 
 const sofia = {id:"sofia",name:"София",age:"27"};
 const roman = {id:"roman",name:"Роман",age:"32"};
@@ -61,4 +61,29 @@ test("daily variation leaves fixed work and exercise slots unchanged", () => {
     }
   }
   assert.equal(getCityRoutine({...sofia,age:"121"},at("2026-12-07T16:30:00")),null);
+});
+
+test("public zone forecasts stay within their parent and never disclose private rooms",()=>{
+  const people=[sofia,roman,{id:"alina",name:"Алина",age:27}];
+  const time=at("2026-12-07T16:30:00");
+  for(const person of people){
+    const base=getCityRoutine(person,time),zone=getCityZoneRoutine(person,time);
+    assert.equal(zone.parentLocationId,base.locationId);
+    assert.deepEqual(zone,getCityZoneRoutine(person,at("2026-12-07T16:59:00")));
+    assert.ok(getCityVisitors([person],zone.locationId,time).some(v=>v.characterId===person.id));
+  }
+  for(const room of ["gymchanging","gymshower","homebedroom","clubstallone","parkrestroom"])assert.deepEqual(getCityVisitors(people,room,time),[]);
+});
+
+test("optional nightlife is stable across midnight and never scheduled in closed hours",()=>{
+  let found=0,stayedHome=0;
+  for(let day=1;day<=30;day++){
+    const evening=new Date(Date.UTC(2026,11,day,23)),morning=new Date(evening.getTime()+2*3600000);
+    const routine=getCityRoutine(sofia,evening);
+    assert.equal(routine.locationId,getCityRoutine(sofia,morning).locationId);
+    if(routine.locationId==="nightclub"){found++;assert.ok(["clubdance","clubbar","clublounge"].includes(getCityZoneRoutine(sofia,evening).locationId));}
+    else stayedHome++;
+    assert.notEqual(getCityRoutine(sofia,new Date(Date.UTC(2026,11,day,6))).locationId,"nightclub");
+  }
+  assert.ok(found>0&&stayedHome>0);
 });

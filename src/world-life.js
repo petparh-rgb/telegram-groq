@@ -8,6 +8,7 @@ import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relati
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
+import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
 import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
@@ -551,8 +552,8 @@ export function createWorldLifeSystem({
       const publicRoutines=simulationCharacters.map(c=>({id:String(c.id),hours:Array.from({length:24},(_,i)=>{
         const time=new Date(Math.floor(cityNow/3600000)*3600000+(i+1)*3600000);
         const routine=getCityRoutine(c,time);
-        return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно"};
-      }).filter(h=>h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно")}));
+        return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно",...(routine?.locationId==="nightclub"?{optional_location:"nightclub"}:{})};
+      }) .filter(h=>h.optional_location||(h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно"))}));
 
       // Read only numeric social signals within the simulated roster. They
       // rank optional encounters locally and are never added to model context.
@@ -609,6 +610,7 @@ export function createWorldLifeSystem({
               "Не создавай более трёх личных сообщений за один интервал и не отправляй сообщения одной и той же паре персонажей чаще одного раза за шесть часов; не используй их для навязчивого спама и повторов.",
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
+              "Ночной клуб открыт по игровому UTC с 22:00 до 06:00. Вечернее расписание является возможностью, а не обязательством. Посещения, выпивка и сон происходят независимо от Макса; не связывай употребление алкоголя с согласием, интимными действиями или автоматическими изменениями отношений. Для реально состоявшегося нейтрального события употребления напитков в клубе или завершённого сна можешь вернуть club_operations: [{character_id, event_index, type: drink или sleep, location_id, drinks: целое 1–3 только для drink}]. event_index — индекс соответствующего события в events, начиная с нуля. Не добавляй операции без подтверждающего события. Сон, а не течение времени, сбрасывает условное игровое опьянение. Не меняй Макса или занятых историей персонажей.",
               "Верни только валидный JSON без Markdown:",
               '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":""}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "character_desire":{}, "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "group_plan_results":[{"plan_id":"из входных данных","status":"unconfirmed","event_description":""}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
@@ -684,6 +686,9 @@ export function createWorldLifeSystem({
         throw error;
       }
 
+      for(const value of Object.values(simulation.per_character)){
+        if(isClubRoom(value.public_location_id)&&!isNightClubOpen(new Date(cityNow)))value.public_location_id="";
+      }
       const simulatedAt = new Date(now).toISOString();
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
       const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
@@ -860,6 +865,7 @@ export function createWorldLifeSystem({
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
+        nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
