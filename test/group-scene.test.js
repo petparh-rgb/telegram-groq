@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deliverGroupSceneItems, formatGroupSceneAllowedCharacterRoster, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
+import { deliverGroupSceneItems, isGroupScenePersistenceComplete, formatGroupSceneAllowedCharacterRoster, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -212,4 +212,19 @@ test("group delivery failure leaves later characters resumable without replaying
   });
   assert.deepEqual(delivered, ["a1", "b2"]);
   assert.equal(sent.filter((message) => message.startsWith("София:")).length, 1);
+});
+
+
+test("sparse group scenes are complete after delivery starts, because all contributions were persisted first", () => {
+  const oneOfThree = [{ id: "m1", character_id: "a1", delivered_at: null }];
+  assert.equal(isGroupScenePersistenceComplete(oneOfThree, 3), false);
+  assert.equal(isGroupScenePersistenceComplete([
+    { ...oneOfThree[0], delivered_at: "2026-12-05T00:00:00.000Z" },
+  ], 3), true);
+  assert.equal(isGroupScenePersistenceComplete([
+    ...oneOfThree,
+    { id: "m2", character_id: "b2", delivered_at: null },
+    { id: "m3", character_id: "c3", delivered_at: null },
+  ], 3), true);
+  assert.equal(isGroupScenePersistenceComplete([], 3), false);
 });
