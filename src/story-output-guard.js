@@ -321,10 +321,7 @@ const NON_SPEAKER_LABELS = new Set([
 ]);
 
 export function findUnknownSpeakerLabels(answer, characters = [], playerName = "Макс", trustedContext = "") {
-  const roster = [
-    ...(Array.isArray(characters) ? characters : []),
-    { id: "__player__", name: String(playerName || "Макс") },
-  ];
+  const roster = buildIdentityRoster(characters, playerName);
   const unknown = [];
   const pattern = /^\s*(?:\*\*)?([\p{Lu}][\p{L}-]{2,})(?:\*\*)?\s*:\s*\S/gmu;
   for (const match of String(answer || "").matchAll(pattern)) {
