@@ -312,7 +312,7 @@ const NON_SPEAKER_LABELS = new Set([
   "мысли", "описание", "пользователь", "система", "assistant", "user",
 ]);
 
-export function findUnknownSpeakerLabels(answer, characters = [], playerName = "Макс") {
+export function findUnknownSpeakerLabels(answer, characters = [], playerName = "Макс", trustedContext = "") {
   const roster = [
     ...(Array.isArray(characters) ? characters : []),
     { id: "__player__", name: String(playerName || "Макс") },
@@ -322,6 +322,9 @@ export function findUnknownSpeakerLabels(answer, characters = [], playerName = "
   for (const match of String(answer || "").matchAll(pattern)) {
     const label = match[1];
     if (NON_SPEAKER_LABELS.has(label.toLocaleLowerCase("ru-RU"))) continue;
+    const escapedLabel = escapeRegExp(normalizeSceneText(label));
+    const trustedNamePattern = new RegExp("(?:^|[^а-яё])" + escapedLabel + "(?:$|[^а-яё])", "u");
+    if (trustedNamePattern.test(normalizeSceneText(trustedContext))) continue;
     const resolution = resolveCharacterMentions(label, roster);
     if (resolution.mentions.length !== 1 || resolution.ambiguous.length) {
       unknown.push(label);
@@ -339,7 +342,7 @@ export function getStoryOutputViolation(answer, {
 } = {}) {
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
   const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
-  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName);
+  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName, [scene, userInstruction].join("\\n"));
   if (unknownSpeakers.length) return { type: "unknown_character_identity", names: unknownSpeakers };
   if (identityConflicts.length) return { type: "character_identity", names: identityConflicts };
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
