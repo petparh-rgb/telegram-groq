@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildPerCharacterKnowledgeContext,
+  filterCharacterVisibleWorldEvents,
   canCharactersShareKnowledge,
   normalizeKnowledgeTransfers,
 } from "../src/social-knowledge.js";
@@ -118,4 +119,29 @@ test("legacy story facts cannot grant knowledge beyond their direct participants
     message_text: "Рассказываю.",
   }], [sofia, artem, dima], events, 3);
   assert.deepEqual(transfer, []);
+});
+
+
+test("world event visibility allows verified disclosures but not widened source story facts", () => {
+  const events = [
+    {
+      event_key: "source-fact",
+      event_type: "story_fact",
+      participant_ids: ["sofia"],
+      known_by: ["sofia", "anna"],
+      description: "Исходный факт.",
+    },
+    {
+      event_key: "disclosure",
+      event_type: "knowledge_transfer",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+      description: "София рассказала Анне.",
+    },
+  ];
+
+  assert.deepEqual(
+    filterCharacterVisibleWorldEvents(events, "anna").map((event) => event.event_key),
+    ["disclosure"]
+  );
 });
