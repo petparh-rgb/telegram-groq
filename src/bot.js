@@ -1,6 +1,7 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
 import { projectWorldLocation } from "./city-world-location.js";
+import { projectPublicGroupPlans } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
@@ -8103,7 +8104,17 @@ const cityMiniHandler = createCityMiniHandler({
         db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
         readCityStoryState({ db, chatId, worldId }),
       ]);
-      return buildCityCalendar(roster, new Date(), storyState);
+      const now=new Date();
+      const scheduled=buildCityCalendar(roster,now,storyState);
+      let group=[];
+      try{
+        const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
+        group=projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState);
+      }catch(error){logSafeError("Public city plans unavailable",error);}
+      // A group plan is a forecast, not proof of attendance. Keep the
+      // baseline routine distinct; suppress overlapping leisure rows.
+      const remaining=scheduled.filter(p=>!group.some(g=>g.characterId===p.characterId&&g.startsAt<p.endsAt&&p.startsAt<g.endsAt&&p.activity==="Свободное время"));
+      return [...group,...remaining].sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"));
     });
   },
 });
