@@ -54,6 +54,8 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
   for (const raw of Array.isArray(rawFacts) ? rawFacts : []) {
     const fact = String(raw?.fact || "").trim().slice(0, 350);
     if (fact.length < 12) continue;
+    // Do not store a model-generated fact that explicitly renames a registered person.
+    if (findCharacterIdentityConflicts(fact, characterRoster, "Макс").length) continue;
 
     const sourceMessageIds = [...new Set(
       (Array.isArray(raw.source_message_ids) ? raw.source_message_ids : [])
