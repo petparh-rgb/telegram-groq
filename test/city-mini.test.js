@@ -47,7 +47,7 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     const state=await result.json();
     assert.equal(state.currentId,"home");
     assert.equal(state.locations.length,79);
-    assert.deepEqual(state.visitors,[{name:"Тест",activity:"Прогулка"}]);
+    assert.deepEqual(state.visitors,[]); // private home must not expose visitors
     assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
     assert.equal(reads,1);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
