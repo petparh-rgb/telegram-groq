@@ -6,5 +6,5 @@ export function isStartCommandText(value) {
 
 export function isMemoryBackfillCommandText(value) {
   if (typeof value !== "string") return false;
-  return /^\/memory_backfill(?:@[a-z0-9_]+)?(?:\\s|$)/i.test(value.trim());
+  return /^\/memory_backfill(?:@[a-z0-9_]+)?(?:\s|$)/i.test(value.trim());
 }
