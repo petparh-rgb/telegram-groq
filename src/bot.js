@@ -917,6 +917,7 @@ async function showCity(ctx, destination = null, map = false) {
       "🏙 Живой город",
       "Время города (UTC): " + view.clock,
       "Ты находишься: " + view.location.name,
+      view.location.description || "",
       visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
       destination && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
       map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
