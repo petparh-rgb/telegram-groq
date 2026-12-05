@@ -12,7 +12,7 @@ import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
-import { isPhoneCallExpired as isMiniPhoneCallExpired } from "./phone-hold.js";
+import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -7885,7 +7885,7 @@ async function loadMiniPhone(chatId) {
   return withChatLock(chatId,async()=>{
     const [roster,live,recent]=await Promise.all([
       db("characters",{select:"id,name,age,portrait_url",order:"name.asc,id.asc",limit:"100"}),
-      db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at",order:"started_at.desc",limit:"50"}),
+      db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at,context",order:"started_at.desc",limit:"50"}),
       db("calls",{chat_id:"eq."+chatId,status:"not.in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,ended_at",order:"started_at.desc",limit:"30"}),
     ]);
     if(![roster,live,recent].every(Array.isArray))throw new Error("Invalid phone state");
@@ -7895,8 +7895,17 @@ async function loadMiniPhone(chatId) {
       const character=contacts.find(c=>c.id===characterId);
       return {id:String(row.id),characterId,name:character?.name||"Персонаж",status:row.status,direction:row.call_type,startedAt:row.started_at,endedAt:row.ended_at||null};
     };
+    const available=live.filter(row=>!isMiniPhoneCallExpired(row,row.status));
+    const active=available.find(row=>row.status==="active");
+    let dialogue=null;
+    if(active){
+      const handoff=isPhoneCallHandedOffToStory(active);
+      const messages=await db("call_messages",{call_id:"eq."+active.id,select:"id,speaker_type,content,created_at",order:"created_at.desc,id.desc",limit:"60"});
+      if(!Array.isArray(messages))throw new Error("Invalid phone transcript");
+      dialogue={callId:String(active.id),name:normalize(active).name,handoff,lastId:messages[0]?.id?String(messages[0].id):null,messages:messages.reverse().map(m=>({speaker:m.speaker_type,text:m.content,createdAt:m.created_at}))};
+    }
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
-      live:live.filter(row=>!isMiniPhoneCallExpired(row,row.status)).map(normalize),recent:recent.map(normalize)};
+      live:available.map(normalize),recent:recent.map(normalize),dialogue};
   });
 }
 async function runMiniPhoneAction(chatId,action,id){
@@ -7908,6 +7917,11 @@ async function runMiniPhoneAction(chatId,action,id){
   };
   return phone.runMiniAction(ctx,action,id,()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
 }
+async function runMiniPhoneMessage(chatId,callId,message,lastId){
+  // No Telegram message is emitted for a Mini App dialogue turn.
+  return phone.runMiniMessage({chat:{id:chatId,type:"private"}},callId,message,lastId,
+    ()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -7916,6 +7930,7 @@ const cityMiniHandler = createCityMiniHandler({
   portraitOrigin: SUPABASE_URL,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
+  phoneMessage:runMiniPhoneMessage,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
