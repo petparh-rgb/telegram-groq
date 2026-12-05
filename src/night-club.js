@@ -80,5 +80,19 @@ export function canEnterClubRoom(from,to,cityNow){
   const destination=NIGHT_CLUB_LAYOUT.find(r=>r.id===to);
   if(!destination)return false;
   if(!destination.links.includes(from))return false;
-  return isNightClubOpen(cityNow);
+  if(isNightClubOpen(cityNow))return true;
+  // Closing must never trap the player. Permit only steps toward the exit.
+  if(!isClubRoom(from))return false;
+  const distance=id=>{
+    const queue=[[id,0]],seen=new Set([id]);
+    while(queue.length){
+      const [current,steps]=queue.shift();
+      if(current===NIGHT_CLUB_ID)return steps;
+      for(const link of NIGHT_CLUB_LAYOUT.find(r=>r.id===current)?.links||[]){
+        if(isClubRoom(link)&&!seen.has(link)){seen.add(link);queue.push([link,steps+1]);}
+      }
+    }
+    return Infinity;
+  };
+  return distance(to)<distance(from);
 }
