@@ -54,6 +54,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   rankRelevantArchivedFacts,
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
+import { filterCharacterVisibleHistory } from "./character-history.js";
 import { findForeignSpeakerLabels, stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
@@ -1507,6 +1508,16 @@ async function getMessages(storyId, limit = 20) {
 
   return rows.reverse();
 }
+
+async function getCharacterVisibleStoryHistory(storyId, characterId, limit = 30) {
+  const rows = await db("messages", {
+    story_id: `eq.${storyId}`,
+    select: "role,content,created_at,character_id,telegram_message_id,reply_to_telegram_message_id,turn_responder_ids",
+    order: "created_at.desc,id.desc",
+    limit: "200",
+  });
+  return filterCharacterVisibleHistory(rows.reverse(), characterId, limit);
+}
 const factArchiveJobs = new Map();
 
 async function archiveStoryFacts(story, { flushAll = false } = {}) {
@@ -2146,7 +2157,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const replyContext = await loadCharacterReplyContext({
-    history: () => getMessages(story.id, 30),
+    history: () => getCharacterVisibleStoryHistory(story.id, character.id, 30),
     memories: () => getMemories(story.id, character.id),
     longTermMemories: () => getLongTermMemories(character.id, groupPlan),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
