@@ -922,7 +922,7 @@ bot.on("message:text", async (ctx, next) => {
 
 // Handle maintenance commands before active-story text handlers and conversations.
 bot.on("message:text", async (ctx, next) => {
-  const command = String(ctx.message?.text || "").trim().split(/\\s+/, 1)[0].split("@", 1)[0];
+  const command = String(ctx.message?.text || "").trim().split(" ", 1)[0].split("@", 1)[0];
   if (command !== "/secure_adult_portraits") return next();
   if (ctx.chat?.type !== "private" || !ALLOWED_USERS.has(ctx.from?.id)) {
     await ctx.reply("Эта команда доступна только в личном чате разрешённого аккаунта.");
