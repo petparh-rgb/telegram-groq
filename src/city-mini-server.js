@@ -2,13 +2,14 @@ import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
+import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { sanitizeWorldLocation, sanitizePublicMovement } from "./city-world-location.js";
 import { validStoryCursor } from "./city-story-dialogue.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, portraitOrigin, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, portraitOrigin, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -28,18 +29,32 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
     };
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
-    if(request.method!==(["/city-move","/city-meet","/city-phone-action","/city-phone-message","/city-story-action","/city-story-message"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
+    if(request.method!==(["/city-move","/city-meet","/city-phone-action","/city-phone-message","/city-story-action","/city-story-message","/city-desire"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
     if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
     if(path==="/city-app.js"){send(200,"application/javascript",cityMiniScript);return true;}
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-desire"){
+      if(typeof desireAction!=="function"){json(503,{error:"unavailable"});return true;}
+      if(!/^application\/json(?:\s*;|$)/i.test(String(request.headers["content-type"]||""))){json(415,{error:"invalid_content_type"});return true;}
+      void (async()=>{
+        let bytes=0;const chunks=[];let tooLarge=false;
+        for await(const chunk of request){bytes+=chunk.length;if(bytes>4096){tooLarge=true;continue;}chunks.push(chunk);}
+        if(tooLarge){json(413,{error:"too_large"});return;}
+        let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
+        const edit=desireEdit(body);
+        if(!edit){json(400,{error:"invalid_desire"});return;}
+        const result=await desireAction(userId,edit);
+        json(result?200:409,result?{ok:true,desire:readDesire(result)}:{ok:false});
+      })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
+    }
     if(path==="/city-phone"){
       if(typeof loadPhone!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>loadPhone(userId)).then(state=>{

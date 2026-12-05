@@ -1,5 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
+import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
@@ -8085,11 +8086,38 @@ async function loadMiniStoryTranscript(chatId,id){
       messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
+async function runMiniDesireEdit(chatId,edit){
+  if(!ALLOWED_USERS.has(Number(chatId)))return null;
+  return withChatLock(chatId,async()=>{
+    if(!pollingReady||memoryBackfillJobs.has("owner")||wizards.has(chatId)||storyQueues.has(chatId))return null;
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)return null;
+    const storyState=await readCityStoryState({db,chatId,worldId});
+    if(storyState.active||storyState.uncertain||await phone.isCallActive(chatId))return null;
+    const character=await getCharacter(edit.id);
+    if(!character||!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return null;
+    const result=await withChatLock("world-state:"+String(worldId),async()=>{
+      const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
+      const state=rows[0]?.world_state||{};
+      const current=state.character_desire||{};
+      const updated=applyDesireEdit(current[edit.id],edit);
+      if(!updated)return null;
+      const next={...state,character_desire:{...current,[edit.id]:updated}};
+      const written=rows.length?await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:next,updated_at:new Date().toISOString()}):
+        await db("bot_world_states",{},"POST",{world_id:String(worldId),world_state:next,last_simulated_at:new Date().toISOString()});
+      if(!Array.isArray(written)||written[0]?.world_state?.character_desire?.[edit.id]?.value!==updated.value||written[0]?.world_state?.character_desire?.[edit.id]?.manual!==updated.manual)throw new Error("Desire write not confirmed");
+      return updated;
+    });
+    if(result)worldLife.invalidateWorldContext(worldId);
+    return result;
+  });
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  desireAction:runMiniDesireEdit,
   portraitOrigin: SUPABASE_URL,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,

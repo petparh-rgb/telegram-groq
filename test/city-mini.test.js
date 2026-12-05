@@ -180,7 +180,7 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
     assert.equal(result.characters[1].portraitUrl,null);
     assert.equal(result.characters[1].locationId,null);
     assert.equal(result.characters[2].portraitUrl,null);
-    assert.deepEqual(result.characters[0].profile,{age:29,profession:"Врач",personality:null,mood:null,trust:0,affection:56,tension:null});
+    assert.deepEqual(result.characters[0].profile,{age:29,profession:"Врач",personality:null,mood:null,trust:0,affection:56,tension:null,desire:{value:null,manual:false}});
     assert.equal(result.characters[1].profile.trust,null);
     assert.deepEqual((await (await fetch(url+"/city-stories",{headers})).json()).stories,[{title:"Тест",active:true,createdAt:"2026-12-05"}]);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
@@ -299,4 +299,21 @@ test("story message endpoint validates identity, cursor and message",async()=>{
     assert.equal((await post({id,lastId:"stale",message:"Привет"})).status,409);
     assert.equal(calls,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("desire endpoint requires verified user and valid individual metric",async()=>{
+ const id="12345678-1234-1234-1234-123456789abc";
+ const body={id,mode:"manual",value:100,expectedValue:null,expectedManual:false};
+ let calls=0;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,desireAction:async(user,edit)=>{
+   assert.equal(user,123);assert.equal(edit.id,id);calls++;return {value:edit.value,manual:true};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-desire";
+ const send=(payload,auth=true)=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...(auth?{"X-Telegram-Init-Data":signed()}:{})},body:JSON.stringify(payload)});
+ try{
+   assert.equal((await send(body,false)).status,401);
+   for(const bad of [{...body,value:101},{...body,id:"unknown"},{...body,expectedManual:null}])assert.equal((await send(bad)).status,400);
+   const response=await send(body);assert.equal(response.status,200);assert.deepEqual((await response.json()).desire,{value:100,manual:true});assert.equal(calls,1);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
