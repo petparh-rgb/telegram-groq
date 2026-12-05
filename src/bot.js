@@ -3009,8 +3009,10 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return false;
 
+  const ownMessages = messages.filter(message => message.role === 'assistant' && String(message.character_id) === String(character.id));
+  if (!ownMessages.length) return false;
   const transcript = formatStoryTranscript(
-    messages,
+    ownMessages,
     story.characters,
     "ПОЛЬЗОВАТЕЛЬ"
   );
@@ -3038,13 +3040,14 @@ async function createMemory(story, character) {
 
   const memory = result.choices[0]?.message?.content?.trim();
 
-  if (memory && memory !== "NONE") {
-    await insert("memories", {
+  if (memory && !/^NONE$/i.test(memory)) {
+    const created = await insert("memories", {
       story_id: story.id,
       character_id: character.id,
       memory,
       importance: 2,
     });
+    if (!created?.id) throw new Error("Personal memory insert was not confirmed");
     return true;
   }
   return false;
