@@ -3905,11 +3905,16 @@ async function processStoryMessage(ctx, story, text) {
   let groupDeliveryIncomplete = false;
   if (generationMode === "group" && existingTurnReplies.length) {
     groupModeSucceeded = true;
-    const existingGroupItems = respondingCharacters.map((character) => {
-      const row = existingRepliesByCharacter.get(String(character.id));
-      return row ? { character, answer: String(row.content || ""), row } : null;
-    });
-    if (!isGroupScenePersistenceComplete(existingTurnReplies, respondingCharacters.length) || existingGroupItems.some((item) => !item || !item.answer)) {
+    // Unified group scenes intentionally allow selected characters to stay
+    // silent. Reconstruct only persisted contributors; requiring one row per
+    // selected responder would misclassify a valid sparse scene as incomplete.
+    const existingGroupItems = existingTurnReplies.map((row) => {
+      const character = respondingCharacters.find((item) => String(item.id) === String(row.character_id));
+      return character ? { character, answer: String(row.content || ""), row } : null;
+    }).filter(Boolean);
+    if (!isGroupScenePersistenceComplete(existingTurnReplies, respondingCharacters.length)
+        || existingGroupItems.length !== existingTurnReplies.length
+        || existingGroupItems.some((item) => !item.answer)) {
       groupPersistenceIncomplete = true;
       await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
     } else {
