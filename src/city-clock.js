@@ -40,3 +40,32 @@ export function elapsedCityHours(lastCityMs, currentCityMs) {
     return null;
   return (currentCityMs-lastCityMs)/HOUR;
 }
+
+// Keep the actual checkpoint and virtual checkpoint distinct. An interval
+// projects fictional event offsets onto the real elapsed interval for storage
+// in the existing real-time ledger. Virtual plan validation uses city dates.
+export function citySimulationWindow(state, lastRealMs, realNow) {
+  const clock=readCityClock(state?.city_clock);
+  if(!validTime(realNow))throw new TypeError("Invalid real time");
+  const previous=validTime(lastRealMs)?Math.min(lastRealMs,realNow):realNow;
+  const cityNow=cityTimeAt(clock,realNow).getTime();
+  const lastCity=clock&&validTime(state?.city_clock_checkpoint_ms)
+    ? Math.min(cityNow,state.city_clock_checkpoint_ms)
+    : Math.min(cityNow,previous);
+  return {clock,realStart:previous,realEnd:realNow,cityStart:lastCity,cityEnd:cityNow,
+    elapsedHours:(cityNow-lastCity)/HOUR};
+}
+export function eventRealTime(window,hoursAgo){
+  const citySpan=window.cityEnd-window.cityStart;
+  const fraction=citySpan>0?Math.max(0,Math.min(1,1-Number(hoursAgo)*HOUR/citySpan)):1;
+  return new Date(Math.round(window.realStart+(window.realEnd-window.realStart)*fraction));
+}
+export function eventCityTime(window,realTime){
+  const realSpan=window.realEnd-window.realStart;
+  const fraction=realSpan>0?Math.max(0,Math.min(1,(realTime-window.realStart)/realSpan)):1;
+  return new Date(Math.round(window.cityStart+(window.cityEnd-window.cityStart)*fraction));
+}
+export function cityClockPending(state){
+  const clock=readCityClock(state?.city_clock);
+  return Boolean(clock&&clock.revision>(state.city_clock_processed_revision??0));
+}
