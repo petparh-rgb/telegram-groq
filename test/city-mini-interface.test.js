@@ -41,9 +41,15 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("show-map").events.click();
   assert.equal(elements.get("map-shell").hidden,false);
   assert.match(elements.get("position").textContent,/Дом/);
-  const neighbor=nodes().find(el=>el.attrs["aria-label"]==="Жилой район");
+  const distant=nodes().find(el=>el.attrs["aria-label"]==="Кафе");
+  distant.events.click();
+  assert.equal(elements.get("move").disabled,true);
+  assert.match(elements.get("route-hint").children[0].textContent,/Дом.*Жилой район.*Центр.*Кафе/);
+  const neighbor=nodes().find(el=>el.attrs["aria-label"].startsWith("Жилой район"));
+  assert.match(neighbor.attrs["aria-label"],/София/);
   neighbor.events.click();
   assert.equal(elements.get("move").disabled,false);
+  assert.ok(elements.get("visitors").children.some(el=>el.textContent==="В этой локации по расписанию"));
   await elements.get("move").events.click();
   assert.equal(currentId,"residential");
   assert.match(elements.get("position").textContent,/Жилой район/);
