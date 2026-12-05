@@ -236,3 +236,19 @@ export async function deliverGroupSceneItems(items = [], {
 
   return lastMessage;
 }
+
+
+/**
+ * Group scenes may intentionally contain fewer replies than selected responders:
+ * silence is a valid contribution. A delivery marker proves the entire
+ * persistence loop finished, because delivery starts only after every
+ * generated contribution has been saved. Without such a marker, require the
+ * full responder count before treating a retry as safe to deliver.
+ */
+export function isGroupScenePersistenceComplete(existingReplies = [], expectedResponderCount = 0) {
+  const rows = Array.isArray(existingReplies) ? existingReplies : [];
+  if (!rows.length) return false;
+  if (rows.some((row) => Boolean(row?.delivered_at))) return true;
+  const expected = Number(expectedResponderCount);
+  return Number.isInteger(expected) && expected > 0 && rows.length >= expected;
+}
