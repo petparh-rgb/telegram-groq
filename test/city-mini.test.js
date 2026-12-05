@@ -157,7 +157,7 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
   const id="12345678-1234-1234-1234-123456789abc";
   const origin="https://project.supabase.co";
   const state={view:cityView({location_id:"cafe"}),paused:false,visitors:[],characters:[
-    {characterId:id,name:"Тест",locationId:"cafe",activity:"Отдых",portraitUrl:origin+"/storage/v1/object/public/character-portraits/a.webp"},
+    {characterId:id,name:"Тест",locationId:"cafe",activity:"Отдых",portraitUrl:origin+"/storage/v1/object/public/character-portraits/a.webp",profile:{age:29,profession:"Врач",trust:0,affection:56,tension:110,secrets:"hidden"}},
     {characterId:id,name:"Тест 2",locationId:"home",activity:"",portraitUrl:origin+"/storage/v1/object/public/private-portraits/a.webp"},
     {characterId:id,name:"Тест 3",locationId:"park",activity:"",portraitUrl:"https://external.test/storage/v1/object/public/character-portraits/a.webp"},
   ]};
@@ -177,6 +177,8 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
     assert.equal(result.characters[1].portraitUrl,null);
     assert.equal(result.characters[1].locationId,null);
     assert.equal(result.characters[2].portraitUrl,null);
+    assert.deepEqual(result.characters[0].profile,{age:29,profession:"Врач",personality:null,mood:null,trust:0,affection:56,tension:null});
+    assert.equal(result.characters[1].profile.trust,null);
     assert.deepEqual((await (await fetch(url+"/city-stories",{headers})).json()).stories,[{title:"Тест",active:true,createdAt:"2026-12-05"}]);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });

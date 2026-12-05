@@ -1,4 +1,5 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
+import { projectCityProfile } from "./city-profile.js";
 import { getCityVisitors, getCityRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
@@ -7800,8 +7801,16 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         ? await cityNavigation.move(chatId, to)
         : current;
       const roster = await db("characters", {
-        select: "id,name,age,portrait_url", order: "name.asc,id.asc", limit: "100",
+        select: "id,name,age,portrait_url,profession,personality", order: "name.asc,id.asc", limit: "100",
       });
+      // Optional display-only data: failure must not block city navigation.
+      const [relationResult,stateResult]=await Promise.allSettled([
+        db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
+        db("bot_world_states",{world_id:"eq."+worldId,select:"world_state,last_simulated_at",limit:"1"}),
+      ]);
+      const relations=relationResult.status==="fulfilled"&&Array.isArray(relationResult.value)?relationResult.value:[];
+      const byCharacter=new Map(relations.map(row=>[String(row.character_id),row]));
+      const profileWorld=stateResult.status==="fulfilled"&&Array.isArray(stateResult.value)?stateResult.value[0]:null;
       const now = new Date();
       const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, now), storyState);
       const initiative = paused ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
@@ -7810,6 +7819,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const routine = getCityRoutine(person, now);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
+          profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           locationId:unavailable?null:routine?.locationId||null,
           activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
       });
