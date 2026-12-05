@@ -3584,15 +3584,28 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   for (const item of contributions) {
     const character = story.characters.find((entry) => String(entry.id) === String(item.character_id));
     const corruptedUnicode = hasCorruptedUnicode(item.text);
-    if (!character || corruptedUnicode) {
+    const foreignLabels = character
+      ? findForeignSpeakerLabels(
+          item.text,
+          [
+            playerName,
+            ...(story.characters || [])
+              .filter((entry) => String(entry.id) !== String(character.id))
+              .map((entry) => entry.name),
+          ],
+          character.name
+        )
+      : [];
+    if (!character || corruptedUnicode || foreignLabels.length) {
       console.error("Group scene contribution integrity check failed", {
         characterId: String(item.character_id || "").slice(0, 80),
         characterFound: Boolean(character),
         characterName: String(character?.name || "").slice(0, 80),
         corruptedUnicode,
+        foreignSpeakers: foreignLabels.slice(0, 8),
         textLength: String(item.text || "").length,
       });
-      throw new Error("Group scene contains an invalid character contribution");
+      throw new Error("Group scene contains an invalid or foreign character contribution");
     }
     const violation = getStoryOutputViolation(item.text, {
       scene: currentSceneReference,
