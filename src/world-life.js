@@ -542,7 +542,6 @@ export function createWorldLifeSystem({
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ АКТИВНОЙ ИСТОРИИ: ${JSON.stringify(recentEvents)}`,
             ].join("\n\n"),
           },
-        ],
       ];
 
       let parsed = null;
