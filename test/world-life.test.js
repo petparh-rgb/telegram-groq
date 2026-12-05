@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -937,4 +937,10 @@ test("public location IDs are validated separately from private location text",(
   assert.equal(result.per_character.sofia.public_location_id,"cafe");
   assert.equal(result.per_character.anna.public_location_id,"");
   assert.equal(result.per_character.stranger,undefined);
+});
+
+test("relationship changes require a current-run event and a unique direction",()=>{
+ const a={character_id:"s",target_character_id:"d",affection:2},b={character_id:"d",target_character_id:"s",trust:1},c={character_id:"s",target_character_id:"a",trust:1};
+ assert.deepEqual(filterCurrentRelationshipChanges([a,b,c],[]),[]);
+ assert.deepEqual(filterCurrentRelationshipChanges([a,a,b,c],[{participant_ids:["s","d"]}]),[a,b]);
 });
