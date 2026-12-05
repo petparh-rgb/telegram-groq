@@ -180,3 +180,29 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
     assert.deepEqual((await (await fetch(url+"/city-stories",{headers})).json()).stories,[{title:"Тест",active:true,createdAt:"2026-12-05"}]);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("phone routes enforce Telegram identity and validate actions without exposing private context",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";
+  let actions=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    loadPhone:async userId=>{assert.equal(userId,123);return {contacts:[{id,name:"Тест",secret:"hidden"}],live:[{id,characterId:id,name:"Тест",status:"active",direction:"outgoing",context:"private"}],recent:[]};},
+    phoneAction:async(userId,action,target)=>{assert.equal(userId,123);assert.equal(target,id);actions++;return action==="hangup";}
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed(),"X-Phone-Action":"hangup","X-Phone-Id":id};
+  try{
+    assert.equal((await fetch(url+"/city-phone")).status,401);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST"})).status,401);
+    assert.equal((await fetch(url+"/city-phone-action",{headers})).status,405);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...headers,"X-Phone-Id":"bad"}})).status,400);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...headers,"X-Phone-Action":"unknown"}})).status,400);
+    assert.equal(actions,0);
+    const state=await (await fetch(url+"/city-phone",{headers})).json();
+    assert.equal(state.contacts[0].secret,undefined);assert.equal(state.live[0].context,undefined);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers})).status,200);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...headers,"X-Phone-Action":"hold"}})).status,409);
+    assert.equal(actions,2);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
