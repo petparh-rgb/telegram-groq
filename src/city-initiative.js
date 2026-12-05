@@ -33,3 +33,35 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
   const selected=candidates[0];
   return selected?{characterId:selected.characterId,offerId:selected.offerId}:null;
 }
+
+export const CITY_INVITATION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+
+export function cityInvitationDue(state, now = new Date()) {
+  const time = now.getTime();
+  if (!Number.isFinite(time)) return false;
+  return [state?.last_city_invitation_at, state?.last_contact_at].every(value => {
+    const previous = Date.parse(value || "");
+    return !Number.isFinite(previous) || time - previous >= CITY_INVITATION_COOLDOWN_MS;
+  });
+}
+
+// Select at most one invitation across public locations, only from an
+// established relationship. This does not move Max or open a story.
+export function chooseCityInvitation({worldId,currentLocationId,visitors=[],relations=[],moods={},now=new Date(),state={},paused=false}) {
+  if(paused || !cityInvitationDue(state,now)) return null;
+  const known = relations.filter(row => bounded(row.trust,0)>=35);
+  const knownIds = new Set(known.map(row=>String(row.character_id)));
+  const locations = [...new Set(visitors.map(v=>v.locationId).filter(id=>id&&id!=="home"))].sort();
+  const candidates = [];
+  for(const locationId of locations){
+    const people=visitors.filter(v=>v.locationId===locationId&&knownIds.has(String(v.characterId)));
+    const offer=chooseCityInitiative({worldId,locationId,visitors:people,relations:known,moods,now});
+    const person=people.find(v=>v.characterId===offer?.characterId);
+    if(person)candidates.push({...offer,locationId,name:person.name,activity:person.activity});
+  }
+  candidates.sort((a,b)=>{
+    const local=Number(b.locationId===currentLocationId)-Number(a.locationId===currentLocationId);
+    return local||unit(worldId+"|"+a.offerId+"|"+a.characterId)-unit(worldId+"|"+b.offerId+"|"+b.characterId)||a.characterId.localeCompare(b.characterId);
+  });
+  return candidates[0]||null;
+}
