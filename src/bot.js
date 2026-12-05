@@ -2027,27 +2027,28 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
       ? { chat_id: `eq.${String(chatId)}` }
       : { story_id: `eq.${storyId}` }),
     status: "eq.completed",
-    select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
+    select: "id,story_id,caller_id,receiver_id,call_type,started_at,continuity_summary",
+    or: `(and(call_type.eq.incoming,caller_id.eq.${String(characterId)}),and(call_type.neq.incoming,receiver_id.eq.${String(characterId)}))`,
     order: "started_at.desc",
     limit: "100",
   };
   const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
     String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
-  ).slice(0, 12);
+  ).sort((a, b) => Number(String(b.story_id) === String(storyId)) - Number(String(a.story_id) === String(storyId))).slice(0, 12);
   const transcripts = await Promise.all(relevant.map(async (call) => {
     const rows = await db("call_messages", {
       call_id: `eq.${call.id}`,
       select: "speaker_type,content,created_at",
-      order: "created_at.asc",
+      order: "created_at.desc,id.desc",
       limit: "100",
     });
-    const transcript = formatPrivatePhoneTranscript("Ты", rows);
+    const transcript = formatPrivatePhoneTranscript("Ты", rows.reverse());
     const summary = String(call.continuity_summary || "").trim();
-    return [summary ? "СВОДКА ЗВОНКА (весь разговор):\n" + summary : "", transcript]
+    return [transcript.slice(-6000), summary ? "СВОДКА ЗВОНКА (предыдущие детали):\n" + summary.slice(0, 2000) : ""]
       .filter(Boolean).join("\n\n");
   }));
-  return transcripts.filter(Boolean).join("\n\n").slice(-12000);
+  return transcripts.filter(Boolean).join("\n\n").slice(0, 12000);
 }
 
 async function verifyCharacterOutputIntegrity(character, answer, story, playerName = "Макс", sceneState = "", transcript = "", currentUserInstruction = "", verificationSources = {}) {

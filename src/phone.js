@@ -1260,24 +1260,29 @@ const characters = uniqueCharacters;
       status: "completed",
       ended_at: new Date().toISOString(),
     });
+    try {
     if (typeof onCallCompleted === "function") {
       const transcript = await db("call_messages", {
         call_id: `eq.${call.id}`,
         select: "speaker_type,character_id,content,created_at",
-        order: "created_at.asc",
+        order: "created_at.desc,id.desc",
         limit: "100",
       });
       await onCallCompleted({
         chatId: ctx.chat.id,
         call,
-        transcript,
+        transcript: transcript.reverse(),
         status: "completed",
         ctx,
       });
     }
 
-    await removePreviousCallKeyboard(ctx.chat.id, call);
+    } catch (error) {
+      console.warn("Call completed but shared event synchronization failed", { callId: String(call.id) });
+    }
+
     activeCalls.delete(ctx.chat.id);
+    await removePreviousCallKeyboard(ctx.chat.id, call);
 
     await ctx.reply(
       "☎️ Звонок завершён. Разговор сохранён в истории звонков."
