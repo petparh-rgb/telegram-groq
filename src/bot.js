@@ -3031,7 +3031,7 @@ async function rollbackUndeliveredGroupTurn(storyId, chatId, telegramMessageId, 
   return deleteMessageById(userMessageId);
 }
 async function createMemory(story, character) {
-  const messages = await getMessages(story.id, 30);
+  const messages = await getCharacterVisibleStoryHistory(story.id, character.id, 30);
 
   if (messages.length < 30) return false;
 
@@ -3086,9 +3086,7 @@ async function createLongTermMemory(story, character) {
   const marker = `[story_id:${String(story.id)}]`;
   const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
 
-  const messages = await getMessages(story.id, 100);
-  if (!messages.length) return;
-  const summary = await getStorySummary(story.id);
+  const messages = await getCharacterVisibleStoryHistory(story.id, character.id, 100);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
@@ -3098,6 +3096,7 @@ async function createLongTermMemory(story, character) {
     sourceLimit: 20,
   });
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  if (!transcript && !archived.context) return;
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -3107,7 +3106,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nПОСЛЕДНИЕ СООБЩЕНИЯ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nОБЩЕЕ РЕЗЮМЕ НЕ ИСПОЛЬЗУЕТСЯ КАК ЛИЧНОЕ ЗНАНИЕ.\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nТВОЯ ХРОНОЛОГИЯ УЧАСТИЯ:\n${transcript || "Нет сообщений, в которых ты участвовал."}`,
       },
     ],
     temperature: 0.1,
