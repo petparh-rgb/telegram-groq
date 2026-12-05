@@ -1,9 +1,13 @@
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
-import { buildPerCharacterKnowledgeContext, normalizeKnowledgeTransfers } from "./social-knowledge.js";
+import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
+import { formatCharacterIdentityRules } from "./character-mentions.js";
+import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
+const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
+const SIMULATION_RETRY_MAX_MS = 6 * 60 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
 const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
@@ -27,6 +31,11 @@ function isAdultCharacter(character) {
 export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
   const lastAt = Date.parse(lastSimulatedAt || "");
   return !Number.isFinite(lastAt) || Number(now) - lastAt >= MIN_SIMULATION_GAP_MS;
+}
+
+export function getWorldSimulationRetryDelayMs(failureCount) {
+  const count = Math.max(1, Math.min(5, Math.floor(Number(failureCount) || 1)));
+  return Math.min(SIMULATION_RETRY_MAX_MS, SIMULATION_RETRY_BASE_MS * (2 ** (count - 1)));
 }
 
 export function filterWorldPrivateMessagesByCooldown(
@@ -198,6 +207,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       )];
       const description = clampText(event.description, 700);
       if (!description || !participantIds.length) return null;
+      if (findCharacterIdentityConflicts(description, characters, "Макс").length) return null;
       const hoursAgo = Math.max(0, Math.min(
         Number(elapsedHours) || 0,
         Number(event.hours_ago) || 0
@@ -217,10 +227,10 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     for (const [id, value] of Object.entries(result.per_character)) {
       if (!ids.has(String(id)) || !value || typeof value !== "object") continue;
       perCharacter[String(id)] = {
-        current_activity: clampText(value.current_activity, 300),
-        current_mood: clampText(value.current_mood, 180),
-        current_goal: clampText(value.current_goal, 300),
-        location: clampText(value.location, 180),
+        current_activity: findCharacterIdentityConflicts(value.current_activity, characters, "Макс").length ? "" : clampText(value.current_activity, 300),
+        current_mood: findCharacterIdentityConflicts(value.current_mood, characters, "Макс").length ? "" : clampText(value.current_mood, 180),
+        current_goal: findCharacterIdentityConflicts(value.current_goal, characters, "Макс").length ? "" : clampText(value.current_goal, 300),
+        location: findCharacterIdentityConflicts(value.location, characters, "Макс").length ? "" : clampText(value.location, 180),
       };
     }
   }
@@ -240,7 +250,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       if (!ids.has(message.sender_character_id)
         || !ids.has(message.recipient_character_id)
         || message.sender_character_id === message.recipient_character_id
-        || !message.message_text) return false;
+        || !message.message_text
+        || findCharacterIdentityConflicts(message.message_text, characters, "Макс").length) return false;
       return isAdultCharacter(characterById.get(message.sender_character_id))
         && isAdultCharacter(characterById.get(message.recipient_character_id));
     });
@@ -287,10 +298,14 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     id,
     Object.fromEntries(Object.entries(value).map(([field, text]) => [
       field,
-      containsPrivateMessageText(text) ? "" : text,
+      containsPrivateMessageText(text)
+        || findCharacterIdentityConflicts(text, characters, "Макс").length
+        ? ""
+        : text,
     ])),
   ]));
   const safeWorldSummary = containsPrivateMessageText(result.world_summary)
+    || findCharacterIdentityConflicts(result.world_summary, characters, "Макс").length
     ? ""
     : clampText(result.world_summary, 2500);
   const knowledgeTransfers = normalizeKnowledgeTransfers(
@@ -298,6 +313,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     characters,
     previousEvents,
     elapsedHours
+  ).filter((transfer) =>
+    !findCharacterIdentityConflicts(transfer.message_text, characters, "Макс").length
   );
 
   return {
@@ -335,7 +352,10 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
           character_id: ids.has(String(result.incoming_call.character_id))
             ? String(result.incoming_call.character_id)
             : null,
-          reason: containsPrivateMessageText(result.incoming_call.reason) ? "" : clampText(result.incoming_call.reason, 500),
+          reason: containsPrivateMessageText(result.incoming_call.reason)
+            || findCharacterIdentityConflicts(result.incoming_call.reason, characters, "Макс").length
+            ? ""
+            : clampText(result.incoming_call.reason, 500),
         }
       : null,
   };
@@ -400,6 +420,46 @@ export function createWorldLifeSystem({
       const lastAt = Date.parse(stateRow.last_simulated_at || stateRow.created_at || "");
       const now = Date.now();
       if (!isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at, now)) return;
+      const stateBeforeSimulation = stateRow.world_state && typeof stateRow.world_state === "object"
+        ? stateRow.world_state
+        : {};
+      const retryAfter = Date.parse(stateBeforeSimulation.simulation_retry_after || "");
+      if (Number.isFinite(retryAfter) && now < retryAfter) return;
+      const recordSimulationFailure = async (error) => {
+        try {
+          await withChatLock("world-state:" + String(worldId), async () => {
+            const latestRows = await db("bot_world_states", {
+              world_id: `eq.${worldId}`,
+              select: "world_state",
+              limit: "1",
+            });
+            const latestState = latestRows[0]?.world_state && typeof latestRows[0].world_state === "object"
+              ? latestRows[0].world_state
+              : stateBeforeSimulation;
+            const failureCount = Math.max(0, Number(latestState.simulation_failure_count) || 0) + 1;
+            const retryAt = new Date(now + getWorldSimulationRetryDelayMs(failureCount)).toISOString();
+            await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
+              world_state: {
+                ...latestState,
+                simulation_failure_count: failureCount,
+                simulation_retry_after: retryAt,
+              },
+              updated_at: new Date().toISOString(),
+            });
+            logger.warn("World-life simulation deferred after generation failure", {
+              storyId: String(storyId),
+              failureCount,
+              retryAfter: retryAt,
+              message: String(error?.message || error).slice(0, 220),
+            });
+          });
+        } catch (persistError) {
+          logger.warn("Could not persist world-life retry backoff", {
+            storyId: String(storyId),
+            message: String(persistError?.message || persistError).slice(0, 180),
+          });
+        }
+      };
 
       const elapsedHours = Math.max(1, Math.min(
         MAX_SIMULATED_GAP_HOURS,
@@ -461,15 +521,12 @@ export function createWorldLifeSystem({
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
-      const characterKnowledge = buildPerCharacterKnowledgeContext(recentEventRows, simulationCharacters, 10);
-
-      const completion = await groq.chat.completions.create({
-        model: "qwen/qwen3.8-27b",
-        messages: [
+      const simulationMessages = [
           {
             role: "system",
             content: [
               "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
+              formatCharacterIdentityRules(simulationCharacters, "Макс"),
               relationshipSettingsContext,
 
               "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
@@ -482,7 +539,7 @@ export function createWorldLifeSystem({
               "Сохраняй точные роли и направленность высказанных желаний: не подменяй, кто хотел действовать, кто был объектом желания, а кто наблюдателем. Не делай из одной реплики вывод о реальных отношениях или действиях третьих лиц.",
               "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
-              "БЛОКИ ИНДИВИДУАЛЬНЫХ ЗНАНИЙ разделены по ID. Не переноси сведения из блока одного персонажа в события, планы, реплики или состояние другого персонажа, пока не произошло явное раскрытие информации. Поле world_summary может содержать только факты из событий, известных всем персонажам активной истории; если таких фактов нет, оставь его пустым.",
+              "Это общий симулятор мира, а не хранилище личных знаний персонажей. Входной журнал содержит только события, известные всем активным участникам. Не используй и не выводи частные воспоминания, личные разговоры или секреты, которых нет в этом общем журнале. Персонажи могут взаимодействовать на основе публичных профилей и общих событий, но не должны действовать так, будто знают чужую частную информацию.",
               "Разрешённые круги доверия: Дмитрий/Дима и Артём могут делиться друг с другом; все женские персонажи могут делиться друг с другом. Это разрешение не означает автоматическую утечку: передача должна быть естественной и явно происходить в переписке или разговоре.",
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
@@ -507,18 +564,55 @@ export function createWorldLifeSystem({
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ АКТИВНОЙ ИСТОРИИ: ${JSON.stringify(recentEvents)}`,
-              `ИНДИВИДУАЛЬНЫЕ БЛОКИ ЗНАНИЙ (каждый персонаж знает только свой блок): ${JSON.stringify(characterKnowledge)}`,
             ].join("\n\n"),
           },
-        ],
-        temperature: 0.75,
-        max_tokens: 1500,
-      });
+      ];
 
-      const parsed = parseJsonObject(completion.choices?.[0]?.message?.content);
+      let parsed = null;
+      let lastGenerationError = null;
+      let lastResponseText = "";
+      for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
+        const messages = attempt === 0
+          ? simulationMessages
+          : [
+              ...simulationMessages,
+              { role: "assistant", content: lastResponseText.slice(0, 3500) || "Ответ не был получен." },
+              { role: "user", content: "Предыдущая попытка не вернула корректный JSON. Повтори задачу и верни только один полный валидный JSON-объект по заданной схеме. Не обрывай ответ и не добавляй Markdown." },
+            ];
+        try {
+          const completion = await groq.chat.completions.create({
+            model: "qwen/qwen3.8-27b",
+            messages,
+            temperature: attempt === 0 ? 0.65 : 0.2,
+            max_tokens: attempt === 0 ? 3200 : 3600,
+            skipAiHorde: true,
+          });
+          lastGenerationError = null;
+          lastResponseText = String(completion.choices?.[0]?.message?.content || "");
+          parsed = parseJsonObject(lastResponseText);
+          if (!parsed && attempt === 0) {
+            logger.warn("World-life simulator returned malformed JSON; retrying once", {
+              storyId: String(storyId),
+              responseLength: lastResponseText.length,
+              finishReason: String(completion.choices?.[0]?.finish_reason || "unknown"),
+            });
+          }
+        } catch (error) {
+          lastGenerationError = error;
+          if (attempt === 0) {
+            logger.warn("World-life simulator request failed; retrying once", {
+              storyId: String(storyId),
+              message: String(error?.message || error).slice(0, 180),
+            });
+          }
+        }
+      }
+
       const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
-        throw new Error("World-life simulator returned invalid JSON");
+        const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
+        await recordSimulationFailure(error);
+        throw error;
       }
 
       const simulatedAt = new Date(now).toISOString();
@@ -600,6 +694,8 @@ export function createWorldLifeSystem({
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };
+      delete nextState.simulation_failure_count;
+      delete nextState.simulation_retry_after;
       for (const change of simulation.relationship_changes) {
         await withRelationshipLock(
           withChatLock,

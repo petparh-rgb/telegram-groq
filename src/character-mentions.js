@@ -44,6 +44,13 @@ export function resolveCharacterMentions(text, characters = []) {
       ...inflectedForms(firstName),
       ...inflectedForms(canonicalName),
     ]);
+    const approvedAliases = {
+      "дмитрий": ["Дима", "Димка"],
+      "сюзи": ["Сузи", "Сьюзи"],
+    };
+    for (const alias of approvedAliases[normalize(canonicalName)] || []) {
+      for (const form of inflectedForms(alias)) forms.add(form);
+    }
     for (const part of canonicalName.split(/\s+/)) {
       for (const form of inflectedForms(part)) forms.add(form);
     }
@@ -99,4 +106,31 @@ export function formatCharacterMentionContext(resolution = {}) {
     "Это идентификация упомянутых лиц. Обычное упоминание само по себе НЕ добавляет персонажа в сцену. Исключение — распознанное авторское событие прибытия в звёздочках: такой персонаж включается в текущую историю до генерации ответа. Упоминание не даёт персонажу знания о событиях, которых он не видел и о которых ему не рассказали.",
   ];
   return lines.join("\n");
+}
+
+export function formatCharacterIdentityRules(characters = [], playerName = "Макс") {
+  const unique = new Map();
+  for (const character of Array.isArray(characters) ? characters : []) {
+    const id = String(character?.id || "").trim();
+    const name = String(character?.name || "").trim();
+    if (!id || !name) continue;
+    unique.set(id, { id, name });
+  }
+  const lines = [...unique.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+    .map((item) => {
+      const aliases = {
+        "дмитрий": ["Дима", "Димка"],
+        "сюзи": ["Сузи", "Сьюзи"],
+      }[normalize(item.name)] || [];
+      return `- «${item.name}» — единственное каноническое имя персонажа [ID: ${item.id}]. Допустимые обращения: ${[item.name, ...aliases].join(", ")}. В повествовании используй каноническое имя.`;
+    });
+  return [
+    "СТРОГАЯ ФИКСАЦИЯ ИМЁН И ЛИЧНОСТЕЙ:",
+    ...lines,
+    `- «${String(playerName || "Макс").trim()}» — пользователь-человек, а не персонаж ИИ и не псевдоним другого персонажа. Не создавай для него character_id.`,
+    "- Не придумывай персонажам другие имена, фамилии, прозвища или альтернативные личности. Не заменяй одного участника другим.",
+    "- Если в источнике встречается имя, которого нет в реестре, не приписывай его существующему персонажу и не сохраняй такой факт как достоверный.",
+    "- При упоминании участника используй его каноническое имя из реестра; ID важнее сходства имён.",
+  ].join("\n");
 }

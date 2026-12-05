@@ -1,3 +1,5 @@
+import { resolveCharacterMentions } from "./character-mentions.js";
+
 export function hasCorruptedUnicode(value) {
   const text = String(value ?? "");
   if (!text) return false;
@@ -280,6 +282,62 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   return getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction).length > 0;
 }
 
+
+function buildIdentityRoster(characters = [], playerName = "Макс") {
+  const registered = (Array.isArray(characters) ? characters : [])
+    .filter((character) => character?.name)
+    .map((character, index) => ({
+      ...character,
+      id: String(character.id || "__character_" + index),
+    }));
+  registered.push({ id: "__player__", name: String(playerName || "Макс") });
+  return registered;
+}
+
+export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
+  const roster = buildIdentityRoster(characters, playerName);
+  const conflicts = [];
+  const pattern = /([\p{Lu}][\p{L}-]{2,})\s*\(\s*([\p{Lu}][\p{L}-]{2,})\s*\)/gu;
+  for (const match of String(answer || "").matchAll(pattern)) {
+    const first = resolveCharacterMentions(match[1], roster).mentions;
+    const second = resolveCharacterMentions(match[2], roster).mentions;
+    const firstIds = new Set(first.map((item) => item.id));
+    const secondIds = new Set(second.map((item) => item.id));
+    if (!firstIds.size && !secondIds.size) continue;
+    if (firstIds.size !== 1 || secondIds.size !== 1
+      || [...firstIds][0] !== [...secondIds][0]) {
+      const canonical = second[0]?.name || first[0]?.name || "реестр персонажей";
+      const unknown = first[0]?.name && !second[0]?.name ? match[2] : match[1];
+      conflicts.push(unknown + " → " + canonical);
+    }
+  }
+  return [...new Set(conflicts)];
+}
+
+
+const NON_SPEAKER_LABELS = new Set([
+  "важно", "примечание", "сцена", "ответ", "итог", "план", "события",
+  "мысли", "описание", "пользователь", "система", "assistant", "user",
+]);
+
+export function findUnknownSpeakerLabels(answer, characters = [], playerName = "Макс", trustedContext = "") {
+  const roster = buildIdentityRoster(characters, playerName);
+  const unknown = [];
+  const pattern = /^\s*(?:\*\*)?([\p{Lu}][\p{L}-]{2,})(?:\*\*)?\s*:\s*\S/gmu;
+  for (const match of String(answer || "").matchAll(pattern)) {
+    const label = match[1];
+    if (NON_SPEAKER_LABELS.has(label.toLocaleLowerCase("ru-RU"))) continue;
+    const escapedLabel = escapeRegExp(normalizeSceneText(label));
+    const trustedNamePattern = new RegExp("(?:^|[^а-яё])" + escapedLabel + "(?:$|[^а-яё])", "u");
+    if (trustedNamePattern.test(normalizeSceneText(trustedContext))) continue;
+    const resolution = resolveCharacterMentions(label, roster);
+    if (resolution.mentions.length !== 1 || resolution.ambiguous.length) {
+      unknown.push(label);
+    }
+  }
+  return [...new Set(unknown)];
+}
+
 export function getStoryOutputViolation(answer, {
   scene = "",
   characters = [],
@@ -288,6 +346,10 @@ export function getStoryOutputViolation(answer, {
   userInstruction = "",
 } = {}) {
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
+  const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
+  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName, [scene, userInstruction].join("\n"));
+  if (unknownSpeakers.length) return { type: "unknown_character_identity", names: unknownSpeakers };
+  if (identityConflicts.length) return { type: "character_identity", names: identityConflicts };
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };

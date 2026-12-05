@@ -40,7 +40,7 @@ import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
-import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
+import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
@@ -946,7 +946,9 @@ bot.on("message:text", async (ctx, next) => {
     const cleaned = results.filter((item) => item.status === "public_source_removed").length;
     const alreadyPrivate = results.filter((item) => item.status === "already_private").length;
     const remaining = results.filter((item) => item.status === "migrated_but_public_source_remains").length;
-    const failed = results.filter((item) => item.status === "failed" || item.status === "unsupported_legacy_url");
+    const failed = results.filter((item) => item.status === "failed"
+      || item.status === "unsupported_legacy_url"
+      || item.status === "private_object_missing");
     const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}${item.detail ? ` — ${item.detail}` : ""}`).join("; ");
     for (const item of failed) console.error("Adult portrait migration item failed", { characterId: item.characterId, name: item.name, status: item.status, detail: item.detail });
     await ctx.reply(
@@ -1557,6 +1559,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
             role: "system",
             content: [
               "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
+              formatCharacterIdentityRules(roster, "Макс"),
               "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
               "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
               "В сообщениях пользователя фрагменты с маркерами [АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО] — это заданные пользователем факты сюжета: они могут описывать действия Макса, действия других персонажей или любые события сцены, в том числе комические и телесные. Считай их реально произошедшими, извлекай как сюжетные факты и сохраняй их последствия. Не превращай их в реплики. Не выводи из внешнего события автоматически мысли, чувства или внутреннее согласие персонажа. Пользователь не имеет character_id: включай в participant_ids и known_by только тех персонажей, которые по тексту явно присутствовали, наблюдали или непосредственно отреагировали на событие либо которым о нём рассказали; не делай знание общим для всех.",
@@ -1582,7 +1585,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
       const extracted = parseFactArchiveResponse(raw);
       if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
 
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
       const storyChatRows = story.chat_id || story.chatId
         ? []
         : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
@@ -1883,9 +1886,11 @@ const history = await getMessages(story.id, 18);
       {
         role: "system",
         content: `
-Ты — координатор групповой ролевой сцены и хранитель непрерывности сюжета. На каждом пользовательском ходе выбери только 1–3 персонажей, которым естественно говорить или действовать прямо сейчас. Остальные остаются частью мира, но не обязаны отвечать в каждом сообщении. Самостоятельная жизнь персонажей за кадром моделируется отдельной системой; здесь учитывай её последствия, не останавливая мир.
+Ты — координатор групповой ролевой сцены и хранитель непрерывности сюжета. Определи всех персонажей, которые физически находятся в текущей сцене и остаются её участниками. Если в активном составе истории не более трёх ИИ-персонажей, включи каждого из них в текущий ход; не сокращай такую сцену до одного ответа только потому, что остальные могут промолчать. Если состав больше трёх, выбери до трёх наиболее уместных участников, но не исключай персонажа, который уже находится рядом, непосредственно вовлечён в действие или к которому обращено сообщение пользователя. Персонажи за кадром не получают реплик. Самостоятельная жизнь за кадром моделируется отдельно; здесь учитывай её последствия. Макс — пользователь, не ИИ-персонаж и не кандидат на ответ.
 
-Твоя задача — выбрать от 1 до 3 персонажей из активного списка, чьё участие сейчас наиболее естественно по месту, знаниям, отношениям, текущим целям и сообщению пользователя. Не включай персонажа только ради формального ответа. Остальные не исчезают из мира: они просто не получают реплику в этом ходе. Ты не продолжаешь сцену взаимодействия с Максом после завершения этого хода. Это не означает, что жизнь персонажей за кадром останавливается.
+${formatCharacterIdentityRules(story.characters, "Макс")}
+
+Твоя задача — составить полный набор участников именно текущей сцены. Для истории с тремя или меньшим числом ИИ-персонажей укажи всех участников активного состава. Для более широкого состава включай каждого персонажа, физически присутствующего и вовлечённого в текущий эпизод, но не более трёх. Не путай отсутствие реплики с отсутствием участия: каждый выбранный персонаж должен внести свой отдельный содержательный вклад. Не добавляй персонажей, которые находятся за кадром или не могут знать происходящее. Ты не продолжаешь сцену взаимодействия с Максом после завершения этого хода.
 
 ЧАСТНОЕ ЗНАНИЕ:
 Не предполагай, что все персонажи знают личные договорённости Макса и Софии, частные отношения, секреты или телефонные разговоры. Учитывай только сведения, явно раскрытые в общей сцене.
@@ -2049,7 +2054,9 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
           role: "system",
           content: [
             "Ты — редактор контроля качества реплик МНОГОПЕРСОНАЖНОЙ СЮЖЕТНОЙ ИСТОРИИ, не телефонного разговора.",
+            formatCharacterIdentityRules(story?.characters || [], playerName),
             "Текущий автор ответа — персонаж " + character.name + ". Он/она пишет свою очередную реплику внутри общей сцены, где могут одновременно присутствовать Макс и другие персонажи.",
+            "СТРОГАЯ ПРОВЕРКА ИМЁН: используй только зарегистрированные имена и разрешённые формы из реестра. Не вводи новых людей, псевдонимов, фамилий или альтернативных личностей. Если черновик называет нового участника по имени, которого нет в реестре и который не был прямо введён пользователем, исправь имя на подтверждённое либо убери неподтверждённое упоминание. Не путай персонажей между собой и не переименовывай Макса.",
             "Макс (" + playerName + ") — реальный пользователь и участник истории, но не управляемый ИИ персонаж. Не пиши его реплики, мысли, решения, чувства или согласие.",
             "Запрет распространяется и на косвенные формулировки: не приписывай Максу ревность, обиду, злость, страх, желание, готовность, согласие, удовольствие, возбуждение, интерес или любую другую внутреннюю реакцию через местоимения «он», «его», «ему», «ним». Например, не утверждай «чувствуя его ревность», если Макс сам этого не сообщил.",
             "Персонаж может обратиться к Максу с вопросом, предложить ему участие или наблюдение, спровоцировать его или заявить о собственном желании. Но не превращай предложение в факт: не описывай, что Макс согласился, наблюдает, наслаждается, подчиняется или принимает отведённую ему роль, пока он сам этого не написал.",
@@ -2250,7 +2257,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
 [[/KEEP]]
-[[KEEP:CHARACTER_IDENTITY]]ТВОЯ ЛИЧНОСТЬ:
+[[KEEP:CHARACTER_IDENTITY]]${formatCharacterIdentityRules(story.characters, playerName)}\nТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
@@ -3599,7 +3606,9 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
         role: "system",
         content: [
           "Ты — строгий редактор безопасности многоперсонажной интерактивной сцены.",
+          formatCharacterIdentityRules(story.characters || [], playerName),
           "Проверь весь JSON целиком. Каждый вклад должен принадлежать только персонажу с указанным character_id.",
+          "ПРОВЕРКА ИМЁН ОБЯЗАТЕЛЬНА: каждое имя человека в повествовании и каждой реплике должно соответствовать участнику из реестра или явно введённому пользователем новому человеку. Не допускай выдуманных имён, псевдонимов и подмены одного персонажа другим. Если имя не удаётся однозначно связать с ID из реестра или с прямым вводом пользователя, отклони сцену по ROLE_CONFUSION.",
           "Отклони сцену по PLAYER_AGENCY только если повествование от лица рассказчика как установленный факт приписывает Максу (пользователю) не указанную им в последнем сообщении реплику, действие, решение, мысль, чувство, физическую реакцию, согласие или отказ. Также отклони прямую реплику, явно оформленную как произнесённую самим Максом.",
           "КРИТИЧЕСКОЕ РАЗЛИЧИЕ: слова персонажа о Максе — это позиция, мнение, шутка, провокация, предположение или заявление самого персонажа, а не факт о действиях или внутреннем состоянии Макса. Не отклоняй реплики вроде «Макс, ты опять всё испортил», «он мой», «Макс наверняка согласится», если персонаж произносит их от своего имени и текст не утверждает отдельно, что Макс действительно что-то сделал, почувствовал или согласился. Не считай обращение к Максу, вопрос, приглашение, флирт, хвастовство, спорное утверждение персонажа или гипотетическую фразу управлением Максом.",
           "Не отклоняй сцену только за упоминание Макса, обращение к нему, вопрос или предложение ему. Не выводи согласие Макса из желания персонажа, заявления о притязании на него или реплики другого персонажа. Если невозможно однозначно отличить субъективные слова персонажа от повествовательного утверждения о Максе, не ставь PLAYER_AGENCY только на основании этих слов.",
@@ -5245,6 +5254,7 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
       withLock: (chatId, task) => withChatLock(chatId, task),
       loadStory: loadStoryForMemoryBackfill,
       archiveStoryFacts,
+      reconcileStoryFacts: (story) => worldLife.reconcileStoryFacts(story),
       shouldUpdateSummary: async (story) => {
         const [summary, messageCount] = await Promise.all([
           getStorySummary(story.id),
@@ -5286,6 +5296,7 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         "Резюме обновлено: " + result.summariesUpdated,
         "Персональных воспоминаний обработано: " + result.memoriesUpdated,
         "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
+        "Фактов синхронизировано с общим миром: " + result.worldFactsReconciled,
       ];
       if (result.failures.length) {
         report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
@@ -6812,41 +6823,6 @@ async function showPortraitMenu(ctx) {
 
 bot.hears("🖼 Аватарки", showPortraitMenu);
 bot.command("setportrait", showPortraitMenu);
-
-bot.command("secure_adult_portraits", async (ctx) => {
-  if (ctx.chat?.type !== "private" || !ALLOWED_USERS.has(ctx.from?.id)) {
-    await ctx.reply("Эта команда доступна только в личном чате разрешённого аккаунта.");
-    return;
-  }
-  try {
-    const characters = await db("characters", {
-      select: "id,name,portrait_18_url",
-      portrait_18_url: "not.is.null",
-      limit: "100",
-    });
-    const results = await migrateLegacyAdultPortraits(characters, {
-      supabaseUrl: SUPABASE_URL,
-      apiKey: SUPABASE_KEY,
-      updateCharacter: async (characterId, reference) => {
-        await db("characters", { id: `eq.${characterId}` }, "PATCH", { portrait_18_url: reference });
-      },
-    });
-    const migrated = results.filter((item) => item.status === "migrated").length;
-    const cleaned = results.filter((item) => item.status === "public_source_removed").length;
-    const alreadyPrivate = results.filter((item) => item.status === "already_private").length;
-    const remaining = results.filter((item) => item.status === "migrated_but_public_source_remains").length;
-    const failed = results.filter((item) => item.status === "failed" || item.status === "unsupported_legacy_url");
-    const details = failed.slice(0, 5).map((item) => `${item.name || item.characterId}: ${item.status}${item.detail ? ` — ${item.detail}` : ""}`).join("; ");
-    for (const item of failed) console.error("Adult portrait migration item failed", { characterId: item.characterId, name: item.name, status: item.status, detail: item.detail });
-    await ctx.reply(
-      `Миграция 18+ портретов завершена. Перенесено: ${migrated}. Удалено старых публичных копий: ${cleaned}. Уже приватных: ${alreadyPrivate}. Публичных копий осталось: ${remaining}. Ошибки: ${failed.length}.` +
-      (details ? " — " + details : "")
-    );
-  } catch (error) {
-    logSafeError("Legacy adult portrait migration failed", error);
-    await ctx.reply("Не удалось выполнить перенос 18+ портретов. Исходные изображения не удалялись до успешного обновления записей.");
-  }
-});
 
 bot.callbackQuery(/^portraitmode_(normal|adult|call)$/, async (ctx) => {
   const mode = ctx.match[1];

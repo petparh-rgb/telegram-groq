@@ -120,19 +120,48 @@ export async function migrateLegacyAdultPortraits(characters, {
 
     try {
       if (isAlreadyPrivate) {
+        const privateInfo = await storageRequest(
+          fetchImpl,
+          `${baseUrl}/storage/v1/object/info/${PRIVATE_BUCKET}/${encodeObjectPath(sourcePath)}`,
+          secret,
+          { method: "GET" }
+        );
+        let privateMissing = privateInfo.status === 404;
+        if (privateInfo.status === 400) {
+          const detail = await privateInfo.text();
+          let errorCode = "";
+          try { errorCode = JSON.parse(detail)?.code || ""; } catch {}
+          if (errorCode === "NoSuchKey") privateMissing = true;
+          else throw new Error(`Private portrait verification failed (${privateInfo.status}): ${detail.slice(0, 120)}`);
+        } else if (!privateInfo.ok && !privateMissing) {
+          const detail = await privateInfo.text();
+          throw new Error(`Private portrait verification failed (${privateInfo.status}): ${detail.slice(0, 120)}`);
+        }
+        if (privateMissing) {
+          results.push({ characterId: String(character.id), name: String(character.name || ""), status: "private_object_missing" });
+          continue;
+        }
+
         const publicInfo = await storageRequest(
           fetchImpl,
           `${baseUrl}/storage/v1/object/info/character-portraits/${encodeObjectPath(sourcePath)}`,
           secret,
           { method: "GET" }
         );
-        if (publicInfo.status === 404) {
-          results.push({ characterId: String(character.id), name: String(character.name || ""), status: "already_private" });
-          continue;
-        }
-        if (!publicInfo.ok) {
+        let publicMissing = publicInfo.status === 404;
+        if (publicInfo.status === 400) {
+          const detail = await publicInfo.text();
+          let errorCode = "";
+          try { errorCode = JSON.parse(detail)?.code || ""; } catch {}
+          if (errorCode === "NoSuchKey") publicMissing = true;
+          else throw new Error(`Legacy public object check failed (${publicInfo.status}): ${detail.slice(0, 120)}`);
+        } else if (!publicInfo.ok && !publicMissing) {
           const detail = await publicInfo.text();
           throw new Error(`Legacy public object check failed (${publicInfo.status}): ${detail.slice(0, 120)}`);
+        }
+        if (publicMissing) {
+          results.push({ characterId: String(character.id), name: String(character.name || ""), status: "already_private" });
+          continue;
         }
         const removed = await storageRequest(
           fetchImpl,

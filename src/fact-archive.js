@@ -1,3 +1,5 @@
+import { findCharacterIdentityConflicts } from "./story-output-guard.js";
+
 export const FACT_ARCHIVE_BATCH_SIZE = 20;
 
 export function selectFactArchiveBatch(pendingMessages, batchSize = FACT_ARCHIVE_BATCH_SIZE, flushAll = false) {
@@ -41,7 +43,7 @@ function normalizeFactKey(value) {
     .slice(0, 240);
 }
 
-export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
+export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = []) {
   const messages = Array.isArray(sourceMessages) ? sourceMessages : [];
   const allowedMessageIds = new Set(messages.map((message) => String(message.id)).filter(Boolean));
   const allowedCharacterIds = new Set((characterIds || []).map(String));
@@ -52,6 +54,8 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds) {
   for (const raw of Array.isArray(rawFacts) ? rawFacts : []) {
     const fact = String(raw?.fact || "").trim().slice(0, 350);
     if (fact.length < 12) continue;
+    // Do not store a model-generated fact that explicitly renames a registered person.
+    if (findCharacterIdentityConflicts(fact, characterRoster, "Макс").length) continue;
 
     const sourceMessageIds = [...new Set(
       (Array.isArray(raw.source_message_ids) ? raw.source_message_ids : [])

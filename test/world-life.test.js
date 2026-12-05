@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -136,6 +136,16 @@ test("world simulation advances after two hours, not only after six", () => {
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:00.000Z", now), true);
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
   assert.equal(isWorldSimulationDue(null, now), true);
+});
+
+test("world simulation retry backoff grows exponentially and is capped", () => {
+  assert.equal(getWorldSimulationRetryDelayMs(0), 30 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(1), 30 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(2), 60 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(3), 120 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(4), 240 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(5), 360 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(99), 360 * 60_000);
 });
 
 
@@ -684,7 +694,13 @@ test("central world simulation cannot read or rewrite per-character private note
     relationship_changes: [],
     incoming_call: null,
   };
-  const eventRows = [];
+  const eventRows = [{
+    description: "Частное событие Софии, известное только ей.",
+    participant_ids: ["sofia"],
+    known_by: ["sofia"],
+    occurred_at: "2026-12-04T08:00:00.000Z",
+    importance: 3,
+  }];
   let modelRequest = null;
   let midSimulationContext = "";
   let worldStateRow = {
@@ -747,11 +763,13 @@ test("central world simulation cannot read or rewrite per-character private note
   const initialContext = await system.getCharacterContext("world-private-state", "sofia");
   assert.match(initialContext, /Старое состояние Софии/);
   assert.match(initialContext, /Только Софии/);
+  assert.match(initialContext, /Частное событие Софии/, "the owner character can still recall their own private event");
 
   await system.tick();
 
   const promptText = JSON.stringify(modelRequest.messages);
   assert.doesNotMatch(promptText, /Только Софии/);
+  assert.doesNotMatch(promptText, /Частное событие Софии/, "the shared simulator must not receive character-scoped events");
   assert.doesNotMatch(promptText, /Посторонняя тайна/);
   assert.match(midSimulationContext, /Старое состояние Софии/, "a concurrent read may temporarily see the pre-commit state");
   assert.match(midSimulationContext, /Только Софии/);
@@ -776,4 +794,88 @@ test("world-life recall ranks relevant older events while enforcing character kn
   assert.match(selected[0].description, /договорились о поездке/);
   assert.ok(selected.some((event) => /купила кофе/.test(event.description)));
   assert.ok(selected.every((event) => !/Анна тайно/.test(event.description)));
+});
+
+
+test("invalid world simulation JSON is retried once and then deferred with persistent backoff", async () => {
+  const oldTimestamp = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+  const story = {
+    id: "story-invalid-json",
+    world_id: "world-invalid-json",
+    title: "Тест повторной генерации",
+    characters: [{ id: "sofia", name: "София", age: 28 }],
+  };
+  let worldStateRow = {
+    world_id: story.world_id,
+    last_simulated_at: oldTimestamp,
+    world_state: {},
+  };
+  let generationCalls = 0;
+  const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_chat_state" && method === "GET") {
+      return [{ chat_id: "123", active_story_id: story.id }];
+    }
+    if (table === "bot_world_states" && method === "GET") return [worldStateRow];
+    if (table === "bot_world_events" && method === "GET") return [];
+    if (table === "bot_world_states" && method === "PATCH") {
+      worldStateRow = { ...worldStateRow, ...body };
+      return [];
+    }
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: {
+      chat: {
+        completions: {
+          create: async () => {
+            generationCalls += 1;
+            return { choices: [{ finish_reason: "length", message: { content: "{ invalid" } }] };
+          },
+        },
+      },
+    },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadWorldCharacters: async () => story.characters,
+    logger: { error() {}, warn() {}, log() {} },
+  });
+
+  await system.tick();
+  assert.equal(generationCalls, 2, "one malformed response triggers exactly one retry");
+  assert.equal(worldStateRow.last_simulated_at, oldTimestamp, "failed simulation must not advance the checkpoint");
+  assert.equal(worldStateRow.world_state.simulation_failure_count, 1);
+  assert.ok(Date.parse(worldStateRow.world_state.simulation_retry_after) > Date.now());
+
+  await system.tick();
+  assert.equal(generationCalls, 2, "retry backoff prevents another provider request on the next 15-minute tick");
+});
+
+test("world simulation rejects events and state that rename registered people", () => {
+  const roster = [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "dmitry", name: "Дмитрий", age: 30 },
+  ];
+  const normalized = normalizeWorldSimulation({
+    world_summary: "Алексей (Макс) встретился с Дерекс (Дмитрий).",
+    per_character: {
+      sofia: {
+        current_activity: "Разговаривает с Алексей (Макс).",
+        current_mood: "Спокойна",
+        current_goal: "Встретиться с Дерекс (Дмитрий).",
+        location: "Кафе",
+      },
+    },
+    events: [{
+      description: "Алексей (Макс) и Дерекс (Дмитрий) пришли в кафе.",
+      participant_ids: ["sofia", "dmitry"],
+      known_by: ["sofia", "dmitry"],
+      hours_ago: 1,
+    }],
+  }, roster, 2);
+  assert.deepEqual(normalized.events, []);
+  assert.equal(normalized.world_summary, "");
+  assert.equal(normalized.per_character.sofia.current_activity, "");
+  assert.equal(normalized.per_character.sofia.current_goal, "");
+  assert.equal(normalized.per_character.sofia.current_mood, "Спокойна");
 });

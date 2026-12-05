@@ -23,6 +23,10 @@ test("backfills archive batches before summaries and per-character long-term mem
       events.push("archive");
       return remaining.get(story.id).shift();
     },
+    reconcileStoryFacts: async (story) => {
+      events.push("reconcile:" + story.id);
+      return { total: 14, upserted: 14 };
+    },
     shouldUpdateSummary: async () => summariesRemaining > 0,
     updateStorySummary: async (_story, options) => {
       assert.equal(options.flushAll, true);
@@ -47,12 +51,14 @@ test("backfills archive batches before summaries and per-character long-term mem
     summariesUpdated: 3,
     memoriesUpdated: 2,
     storyMemoriesCreated: 1,
+    worldFactsReconciled: 14,
     failures: [],
   });
   assert.deepEqual(events.filter((item) => item !== "lock"), [
     "archive",
     "archive",
     "archive",
+    "reconcile:story-1",
     "summary",
     "summary",
     "summary",
