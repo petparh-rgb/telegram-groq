@@ -44,11 +44,20 @@ export function createArchivedFactContextLoader({
       if (!factById.has(key)) factById.set(key, row);
     }
     const factRows = [...factById.values()];
-    let relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, query, limit);
+    // A story fact is directly known only by characters listed as both
+    // witnesses/participants and knowledge holders. Explicit disclosures are
+    // represented separately in the world-event ledger.
+    const characterVisibleFacts = factRows.filter((item) =>
+      Array.isArray(item.participant_ids)
+      && item.participant_ids.map(String).includes(characterKey)
+      && Array.isArray(item.known_by)
+      && item.known_by.map(String).includes(characterKey)
+    );
+    let relevantFacts = rankRelevantArchivedFacts(characterVisibleFacts, characterKey, query, limit);
     // Keep a small autobiographical baseline when current wording does not
     // share literal tokens with older facts. Knowledge boundaries remain strict.
     if (!relevantFacts.length && options.includeBaselineMemories) {
-      relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, "", Math.min(4, limit));
+      relevantFacts = rankRelevantArchivedFacts(characterVisibleFacts, characterKey, "", Math.min(4, limit));
     }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
 
@@ -72,29 +81,9 @@ export function createArchivedFactContextLoader({
       limit: String(sourceLimit),
     });
 
-    let roster = Array.isArray(options.characters) ? [...options.characters] : [];
-    const authorIds = [...new Set(
-      sourceMessages
-        .filter((message) => message.role === "assistant" && message.character_id)
-        .map((message) => String(message.character_id))
-    )];
-    const missingAuthorIds = authorIds.filter((id) =>
-      !roster.some((item) => String(item.id) === id)
-    );
-    if (missingAuthorIds.length) {
-      try {
-        const authors = await db("characters", {
-          id: `in.(${missingAuthorIds.join(",")})`,
-          select: "id,name",
-          limit: String(missingAuthorIds.length),
-        });
-        roster = [...roster, ...authors];
-      } catch {
-        // Preserve the supplied roster; unknown authors remain explicitly labeled.
-      }
-    }
+    const roster = Array.isArray(options.characters) ? [...options.characters] : [];
     if (options.characterName && !roster.some((item) => String(item.id) === characterKey)) {
-      roster = [...roster, { id: characterKey, name: String(options.characterName) }];
+      roster.push({ id: characterKey, name: String(options.characterName) });
     }
 
     const storyIds = [...new Set(relevantFacts.map((item) => String(item.story_id || "")).filter(Boolean))];
@@ -118,17 +107,12 @@ export function createArchivedFactContextLoader({
       return `- ${occurredAt ? `[${occurredAt}]` : ""}${source} ${String(item.fact || "").trim()}`;
     }).join("\n").slice(0, 9000);
 
-    const allowedAuthors = new Set(
-      relevantFacts.flatMap((item) => Array.isArray(item.known_by) ? item.known_by.map(String) : [])
-    );
-    // Never replay the full user-authored message into a character prompt.
-    // One user message can contain several starred events with different
-    // witnesses; granting access to one archived fact must not expose the rest.
-    // The extracted, character-scoped fact summaries above are the safe record
-    // of authorial events. Direct evidence is limited to messages authored by
-    // characters who are explicitly allowed to know the selected facts.
+    // Direct evidence is stricter than fact visibility: only replay the
+    // current character's own source messages. A different witness may be
+    // allowed to know the extracted fact, but must not receive the author's
+    // entire message, which can contain unrelated private details.
     const visibleSourceMessages = sourceMessages.filter((message) =>
-      message.role === "assistant" && allowedAuthors.has(String(message.character_id || ""))
+      message.role === "assistant" && String(message.character_id || "") === characterKey
     );
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)
