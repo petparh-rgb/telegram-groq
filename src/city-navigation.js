@@ -8,7 +8,9 @@ export const CITY_LOCATIONS = Object.freeze([
   { id: "cafe", name: "Кафе", links: ["center"] },
   { id: "office", name: "Деловой квартал", links: ["center"] },
   { id: "mall", name: "Торговый центр", links: ["center", "gym"] },
-  { id: "gym", name: "Тренажёрный зал (ТЦ)", links: ["mall"] },
+  { id: "gym", name: "Тренажёрный зал (ТЦ)", links: ["mall", "reception", "gymlounge"], description: "Тренировочная зона. В клубе есть стойка регистрации, зона отдыха, раздевалки и душевые для посетителей." },
+  { id: "reception", name: "Ресепшен фитнес-клуба", links: ["gym"] },
+  { id: "gymlounge", name: "Зона отдыха фитнес-клуба", links: ["gym"] },
   { id: "restaurant", name: "Ресторан", links: ["center"] },
   { id: "waterfront", name: "Набережная", links: ["park", "center"] },
 ].map(location => Object.freeze({ ...location, links: Object.freeze(location.links) })));
