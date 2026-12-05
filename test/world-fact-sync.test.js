@@ -48,3 +48,18 @@ test("invalid or incomplete archived facts are not promoted to world canon", () 
 
   assert.deepEqual(rows, []);
 });
+
+
+test("a legacy widened known_by list is reduced to direct story participants", () => {
+  const rows = buildStoryFactWorldEventRows([{
+    fact_key: "legacy-shared-fact",
+    fact: "Факт из старого архива.",
+    occurred_at: "2026-12-04T05:21:54.264Z",
+    participant_ids: ["sofia"],
+    known_by: ["sofia", "artem"],
+    importance: 3,
+  }], { worldId: "world-1", storyId: "story-1" });
+
+  assert.deepEqual(rows[0].participant_ids, ["sofia"]);
+  assert.deepEqual(rows[0].known_by, ["sofia"]);
+});
