@@ -90,3 +90,28 @@ test("character batches run concurrently within the limit and preserve result or
 test("character batches reject invalid limits", async () => {
   await assert.rejects(() => mapInBatches([1], 0, async (value) => value), /batchSize/);
 });
+
+test("rotation gives every eligible speaker a chance, including the third planned speaker", () => {
+  const members = [
+    {id:"a", name:"Анна"}, {id:"b", name:"Борис"}, {id:"c", name:"Виктор"},
+    {id:"d", name:"Дарья"}, {id:"e", name:"Елена"}
+  ];
+  const seen = new Set();
+  for (let seed = 0; seed < 100; seed++) {
+    const chosen = selectStoryResponders("УЧАСТВУЮТ: a b c", members, "", 3, seed);
+    assert.deepEqual(chosen.slice(0, 2).map(c => c.id), ["a", "b"]);
+    assert.equal(new Set(chosen.map(c => c.id)).size, 3);
+    seen.add(chosen[2].id);
+  }
+  assert.deepEqual([...seen].sort(), ["c", "d", "e"]);
+});
+test("rotation preserves direct addressees", () => {
+  const members = [
+    {id:"a", name:"Анна"}, {id:"b", name:"Борис"}, {id:"c", name:"Виктор"},
+    {id:"d", name:"Дарья"}, {id:"e", name:"Елена"}
+  ];
+  for (let seed = 0; seed < 20; seed++) {
+    const chosen = selectStoryResponders("УЧАСТВУЮТ: a b c", members, "Дарья, Елена, что думаете?", 3, seed);
+    assert.deepEqual(chosen.slice(0, 2).map(c => c.id), ["d", "e"]);
+  }
+});
