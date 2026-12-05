@@ -1488,20 +1488,21 @@ async function getMessages(storyId, limit = 20) {
 }
 const factArchiveJobs = new Map();
 
-async function archiveStoryFacts(story, { flushAll = false } = {}) {
+async function archiveStoryFacts(story, { flushAll = false, replay = false } = {}) {
   const storyId = String(story?.id || "");
   if (!storyId) return 0;
+  const stateTable = replay ? "story_fact_archive_replay_state" : "story_fact_archive_state";
 
   const existingJob = factArchiveJobs.get(storyId);
   if (existingJob) {
     const processed = await existingJob;
     if (!flushAll) return processed;
-    return archiveStoryFacts(story, { flushAll: true });
+    return archiveStoryFacts(story, { flushAll: true, replay });
   }
 
   const job = (async () => {
     try {
-      const stateRows = await db("story_fact_archive_state", {
+      const stateRows = await db(stateTable, {
         story_id: `eq.${storyId}`,
         select: "last_processed_created_at,last_processed_message_id",
         limit: "1",
@@ -1592,11 +1593,11 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
       if (normalized.length) {
         await db("story_fact_archive", { on_conflict: "story_id,fact_key" }, "POST",
           normalized.map((item) => ({ story_id: storyId, chat_id: String(chatId), ...item })),
-          "resolution=merge-duplicates,return=minimal"
+          replay ? "resolution=ignore-duplicates,return=minimal" : "resolution=merge-duplicates,return=minimal"
         );
       }
       const last = batch[batch.length - 1];
-      await db("story_fact_archive_state", { on_conflict: "story_id" }, "POST", {
+      await db(stateTable, { on_conflict: "story_id" }, "POST", {
         story_id: storyId,
         last_processed_created_at: last.created_at,
         last_processed_message_id: String(last.id),
@@ -1607,6 +1608,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         processedMessages: batch.length,
         savedFacts: normalized.length,
         flushAll,
+        replay,
       });
       return batch.length;
     } catch (error) {
@@ -7558,7 +7560,7 @@ const adminMaintenanceTick = createAdminMaintenanceWorker({
   db,
   isReady: () => pollingReady && !memoryBackfillJobs.has("owner"),
   runExclusive: task => withChatLock(SHARED_PLAYER_TELEGRAM_ID, task),
-  archiveBatch: async (storyId) => {
+  archiveBatch: async (storyId, operation) => {
       if (!pollingReady || memoryBackfillJobs.has("owner")) throw new Error("Maintenance unavailable");
       const activeStates = await db("bot_chat_state", {
         or: getAllowedWorldChatFilter(),
@@ -7570,7 +7572,7 @@ const adminMaintenanceTick = createAdminMaintenanceWorker({
       }
       const story = await loadStoryForMemoryBackfill({ id: storyId });
       if (!story) throw new Error("Story unavailable");
-      return archiveStoryFacts(story, { flushAll: true });
+      return archiveStoryFacts(story, { flushAll: true, replay: operation === "archive_replay_batch" });
   },
   onError: error => logSafeError("Admin maintenance worker failed", error),
 });

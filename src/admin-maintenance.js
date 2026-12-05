@@ -36,8 +36,8 @@ export function createAdminMaintenanceWorker({
         let status = "completed";
         let result;
         try {
-          if (job.operation !== "archive_batch") throw new Error("Unsupported operation");
-          const count = await archiveBatch(job.story_id);
+          if (!["archive_batch", "archive_replay_batch"].includes(job.operation)) throw new Error("Unsupported operation");
+          const count = await archiveBatch(job.story_id, job.operation);
           if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid count");
           result = { processed: count };
         } catch {
