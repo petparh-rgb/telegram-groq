@@ -140,7 +140,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loader(userId)).then(rows=>{
         if (!Array.isArray(rows)) throw new Error("Invalid city list");
         if (calendar) {
-          json(200,{plans:rows.slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions})=>({name,locationName,activity,startsAt,endsAt,...(kind==="group_plan"?{kind,companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
+          json(200,{plans:rows.slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
         } else {
           json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
         }
