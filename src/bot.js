@@ -3212,8 +3212,14 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
 
 async function updateRelationshipDynamics(story, userText, replies) {
   try {
-    const characters = story.characters || [];
-    if (characters.length < 2 || !replies.length) return;
+    // Only characters who actually contributed to this turn can have their
+    // relationship with another participant changed by this scene.
+    const characters = [...new Map(
+      (replies || [])
+        .filter((reply) => reply?.character?.id)
+        .map((reply) => [String(reply.character.id), reply.character])
+    ).values()];
+    if (characters.length < 2) return;
 
     const roster = characters.map(c => ({
       id: c.id,
