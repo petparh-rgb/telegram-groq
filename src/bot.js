@@ -1,5 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
+import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -910,6 +911,7 @@ async function showCity(ctx, destination = null, map = false) {
     const visitors = getCityVisitors(roster, view.location.id, new Date());
     const keyboard = new InlineKeyboard();
     for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
+    for (const item of cityMeetingButtons(visitors, view.location.id)) keyboard.text(item.label, item.callback).row();
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
     const text = [
       "🏙 Живой город",
@@ -935,6 +937,51 @@ bot.on("message:text", async (ctx, next) => {
 bot.callbackQuery(/^city_(move_([a-z]+)|map|refresh)$/, async ctx => {
   await ctx.answerCallbackQuery();
   await showCity(ctx, ctx.match[2] || null, ctx.match[1] === "map");
+});
+
+// A public meeting can open an ordinary story only when no other story or
+// conversation is in progress. Recheck the schedule and location on click.
+bot.callbackQuery(/^city_meet_([a-z]+)_([0-9a-f-]{36})$/i, async ctx => {
+  await ctx.answerCallbackQuery();
+  if (!isPrivateCityUser(ctx)) return;
+  const chatId = ctx.chat.id;
+  const [expectedLocationId, characterId] = ctx.match.slice(1);
+  try {
+    await waitForStoryQueue(chatId);
+    await withChatLock(chatId, async () => {
+      const worldId = await getWorldIdForChat(chatId);
+      await sharedWorldChatLock("city:" + worldId, async () => {
+        if (wizards.has(chatId) || await getStoredActiveStoryId(chatId) || await phone.isCallActive(chatId)) {
+          await ctx.reply("Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён.");
+          return;
+        }
+        const view = await cityNavigation.view(chatId);
+        const character = await getCharacter(characterId);
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now: new Date() });
+        if (!meeting) {
+          await ctx.reply("Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city.");
+          return;
+        }
+        const story = await insert("stories", {
+          title: meeting.title, scene: meeting.scene,
+          adult_mode: false, profanity_level: null, adult_scene_style: null,
+          chat_id: String(chatId), world_id: worldId,
+        });
+        if (!story?.id) throw new Error("City story insert was not confirmed");
+        const links = await db("story_characters", {}, "POST", [{
+          story_id: story.id, character_id: meeting.characterId, sort_order: 0,
+        }]);
+        if (!Array.isArray(links) || links.length !== 1) throw new Error("City story membership was not confirmed");
+        const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
+        await setStoredActiveStory(chatId, story.id);
+        activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
+        await ctx.reply("Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора.");
+      });
+    });
+  } catch (error) {
+    logSafeError("City meeting failed", error);
+    await ctx.reply("Не удалось открыть встречу. Проверь /stories и /city.");
+  }
 });
 
 // Handle /start from raw Telegram text before command and conversation handlers.
