@@ -30,6 +30,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .route-hint{margin:8px 0;color:#d4b8fa;font-size:12px;line-height:1.45}.route-next{width:100%;margin-top:5px;font-size:13px}.location-person{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #443651}.mini-portrait{width:42px;height:48px;flex-shrink:0;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:#423052;color:#e4c9ff}.mini-portrait img{width:100%;height:100%;object-fit:cover}.location-person strong{display:block;font-size:13px}.location-person small{display:block}.map-people{fill:#bda0ff;stroke:#271c38;stroke-width:1.2}.map-person-text{fill:#181123!important;font-size:9px!important;font-weight:800!important}.empty-state{grid-column:1/-1;color:var(--muted);padding:10px 0;font-size:12px}
 
 .bottom{grid-template-columns:repeat(6,minmax(0,1fr));width:min(97%,560px)}.bottom button{font-size:clamp(8px,2.4vw,10px)}.bottom .phone-icon svg{height:22px;width:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.phone-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #443651}.phone-info{flex:1;min-width:0}.phone-info strong,.phone-info small{display:block}.phone-row button{font-size:12px;padding:7px 10px;min-height:44px}.phone-controls{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.phone-controls button{flex:1;font-size:13px}.phone-hero{padding:18px;border:1px solid #76549c;background:radial-gradient(ellipse at 70% 0%,#503079,#1c162b 65%);border-radius:16px}.phone-hero h2{font-size:20px}#phone-status{min-height:20px;color:var(--muted);font-size:12px}
+
+.dialogue{margin-top:12px;padding:12px;border:1px solid #6c4a8f;border-radius:16px;background:#171020}.dialogue h2{margin-bottom:8px}.dialogue-messages{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow:auto;overscroll-behavior:contain;padding:7px 2px}.bubble{max-width:90%;padding:10px 12px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-size:14px;background:#332744;align-self:flex-start}.bubble.mine{background:#7544aa;color:white;align-self:flex-end}.compose{display:flex;gap:8px;align-items:end;margin-top:8px}.compose textarea{width:100%;min-height:44px;max-height:120px;resize:vertical;border-radius:12px;padding:10px;background:#241b32;color:#fff;border:1px solid #5d4976;font:16px system-ui}.compose button{flex-shrink:0;min-height:44px}.compose textarea:disabled{opacity:.55}
 </style></head>
 <body><main>
 <header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -45,7 +47,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="characters-panel" hidden><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><div class="person-grid" id="character-cards"></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><div id="story-list"></div><button id="open-stories">Открыть истории в боте</button></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="city-list" aria-live="polite"></div></section></div>
-<div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Продолжить разговор в Telegram</button></div>
+<div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main></body></html>`;
@@ -324,7 +326,7 @@ export const cityMiniScript = `
   }
   let activeTab="map-tab";
   const navKeys=["map-tab","characters-tab","stories-tab","phone-tab","journal","settings-tab"];
-  let phoneData=null,phoneBusy=false,phoneVersion=0,phoneNeedsRefresh=false;
+  let phoneData=null,phoneBusy=false,phoneVersion=0,phoneNeedsRefresh=false,dialogueCallId=null;
   const phoneLabels={active:"Активный звонок",ringing:"Входящий звонок",held:"На удержании",completed:"Завершён",missed:"Пропущен",declined:"Отклонён",cancelled:"Отменён"};
   function renderPhone(){
     if(!phoneData)return;
@@ -359,7 +361,46 @@ export const cityMiniScript = `
       row.append(details);recent.append(row);
     }
     if(!phoneData.recent.length)recent.append(element("p","История звонков пуста.","muted"));
+    renderDialogue();
   }
+  function renderDialogue(){
+    const d=phoneData?.dialogue;
+    const panel=byId("phone-dialogue"),draft=byId("dialogue-draft"),send=byId("dialogue-send"),messages=byId("dialogue-messages");
+    panel.hidden=!d;
+    if(dialogueCallId!==(d?.callId||null)){draft.value="";dialogueCallId=d?.callId||null;}
+    if(!d)return;
+    byId("dialogue-title").textContent="Разговор · "+d.name;
+    messages.replaceChildren();
+    for(const message of d.messages)messages.append(element("div",message.text,"bubble"+(message.speaker==="user"?" mine":"")));
+    if(!d.messages.length)messages.append(element("p","Сообщений пока нет.","muted"));
+    messages.scrollTop=messages.scrollHeight;
+    byId("dialogue-note").textContent=d.handoff?"Разговор перешёл в историю. Продолжи сюжет в Telegram.":phoneBusy?"Персонаж отвечает…":phoneNeedsRefresh?"Обнови разговор перед отправкой.":"Сообщения сохраняются в памяти звонка.";
+    const blocked=phoneBusy||phoneNeedsRefresh||phoneData.blocked||d.handoff;
+    draft.disabled=blocked;send.disabled=blocked||!String(draft.value||"").trim();
+  }
+  async function sendDialogue(){
+    const d=phoneData?.dialogue,draft=byId("dialogue-draft");
+    const message=String(draft.value||"").trim();
+    if(!app?.initData||!d||d.handoff||phoneBusy||phoneNeedsRefresh||phoneData.blocked||!message||message.length>2000)return;
+    phoneBusy=true;renderPhone();byId("phone-status").textContent="Персонаж отвечает…";
+    try{
+      const response=await fetch("/city-phone-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({callId:d.callId,message,lastId:d.lastId}),cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw Error(String(response.status));
+      const result=await response.json();
+      if(result.ok)draft.value="";
+      phoneBusy=false;await loadPhone();
+      if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Ответ получен.":"Разговор изменился. Проверь сообщения перед отправкой.";
+    }catch{
+      // The write may have succeeded before a network failure. Never retry automatically.
+      draft.value="";phoneBusy=false;phoneNeedsRefresh=true;renderPhone();
+      byId("phone-status").textContent="Отправка не подтверждена. Обнови разговор и проверь переписку.";
+    }
+  }
+  byId("dialogue-draft").addEventListener("input",()=>{
+    const draft=byId("dialogue-draft"),d=phoneData?.dialogue;
+    byId("dialogue-send").disabled=!d||d.handoff||phoneBusy||phoneNeedsRefresh||phoneData.blocked||!String(draft.value||"").trim();
+  });
+  byId("dialogue-send").addEventListener("click",sendDialogue);
   async function loadPhone(){
     if(!app?.initData||phoneBusy)return;
     const version=++phoneVersion;
