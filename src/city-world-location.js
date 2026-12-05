@@ -1,9 +1,9 @@
 import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
 // Only explicitly public locations. Never infer a place from private prose.
 // "home" is Max's home, not a public location for other characters.
-export const PUBLIC_CITY_LOCATIONS=Object.freeze(CITY_LOCATIONS.filter(l=>l.id!=="home"));
+export const PUBLIC_CITY_LOCATIONS=Object.freeze(CITY_LOCATIONS.filter(l=>l.id!=="home"&&!l.private));
 export function normalizePublicLocation(value){
-  return typeof value==="string"&&value!=="home"&&getCityLocation(value)?value:null;
+  return typeof value==="string"&&value!=="home"&&getCityLocation(value)&&!getCityLocation(value).private?value:null;
 }
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
