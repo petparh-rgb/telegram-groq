@@ -795,3 +795,58 @@ test("world-life recall ranks relevant older events while enforcing character kn
   assert.ok(selected.some((event) => /купила кофе/.test(event.description)));
   assert.ok(selected.every((event) => !/Анна тайно/.test(event.description)));
 });
+
+
+test("invalid world simulation JSON is retried once and then deferred with persistent backoff", async () => {
+  const oldTimestamp = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+  const story = {
+    id: "story-invalid-json",
+    world_id: "world-invalid-json",
+    title: "Тест повторной генерации",
+    characters: [{ id: "sofia", name: "София", age: 28 }],
+  };
+  let worldStateRow = {
+    world_id: story.world_id,
+    last_simulated_at: oldTimestamp,
+    world_state: {},
+  };
+  let generationCalls = 0;
+  const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_chat_state" && method === "GET") {
+      return [{ chat_id: "123", active_story_id: story.id }];
+    }
+    if (table === "bot_world_states" && method === "GET") return [worldStateRow];
+    if (table === "bot_world_events" && method === "GET") return [];
+    if (table === "bot_world_states" && method === "PATCH") {
+      worldStateRow = { ...worldStateRow, ...body };
+      return [];
+    }
+    return [];
+  };
+  const system = createWorldLifeSystem({
+    db,
+    groq: {
+      chat: {
+        completions: {
+          create: async () => {
+            generationCalls += 1;
+            return { choices: [{ finish_reason: "length", message: { content: "{ invalid" } }] };
+          },
+        },
+      },
+    },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadWorldCharacters: async () => story.characters,
+    logger: { error() {}, warn() {}, log() {} },
+  });
+
+  await system.tick();
+  assert.equal(generationCalls, 2, "one malformed response triggers exactly one retry");
+  assert.equal(worldStateRow.last_simulated_at, oldTimestamp, "failed simulation must not advance the checkpoint");
+  assert.equal(worldStateRow.world_state.simulation_failure_count, 1);
+  assert.ok(Date.parse(worldStateRow.world_state.simulation_retry_after) > Date.now());
+
+  await system.tick();
+  assert.equal(generationCalls, 2, "retry backoff prevents another provider request on the next 15-minute tick");
+});
