@@ -1,6 +1,7 @@
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS } from "./city-navigation.js";
+import { sanitizeCityProfile } from "./city-profile.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -134,6 +135,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
           locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home")?c.locationId:null,
           activity:String(c.activity||"").slice(0,120),
+          profile:sanitizeCityProfile(c.profile),
         })),
         locations:CITY_LOCATIONS.map(({id,name,links,description})=>({id,name,links,description})),
         initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
