@@ -18,10 +18,10 @@ test("planner-selected speakers are limited to three validated cast members", ()
 });
 
 test("all characters participate when the active group contains three or fewer AI characters", () => {
-  const smallCast = cast.slice(0, 3);
+  const smallCast = [cast[0], cast[1], cast[3]];
   assert.deepEqual(
     selectStoryResponders("УЧАСТВУЮТ: sofia-1", smallCast, "Продолжаем", 3).map((c) => c.id),
-    ["sofia-1", "anna-2", "max-3"],
+    ["sofia-1", "anna-2", "dmitry-4"],
   );
 });
 
