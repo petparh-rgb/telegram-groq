@@ -14,6 +14,8 @@ test("isolated character context contains only the shared plan and public prior 
   assert.match(context, /София сказала/);
   assert.match(context, /пиши только от лица Анна/);
   assert.match(context, /Используй только собственную память/);
+  assert.match(context, /План координатора — только режиссура текущего хода/);
+  assert.match(context, /не считай события других сцен известными автоматически/);
 });
 
 test("isolated context does not include another character's private memory fields", () => {
