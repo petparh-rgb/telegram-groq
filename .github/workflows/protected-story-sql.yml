@@ -1,0 +1,76 @@
+name: Protected story SQL
+on:
+  pull_request:
+  push:
+    branches: [fix/archive-invalid-json-retry]
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: test-only
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create isolated fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE stories (id uuid PRIMARY KEY, title text);
+          DO $$
+          DECLARE t text;
+          BEGIN
+            FOREACH t IN ARRAY ARRAY['messages','memories','story_characters','story_fact_archive','calls','story_world_events']
+            LOOP
+              EXECUTE format('CREATE TABLE %I (id serial PRIMARY KEY, story_id uuid REFERENCES stories(id) ON DELETE CASCADE, body text)',t);
+            END LOOP;
+          END $$;
+          SQL
+      - name: Install guard
+        run: psql -v ON_ERROR_STOP=1 -f sql/protect-story-draft.sql
+      - name: Verify protected and ordinary operations
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            p uuid := '65093068-5fc5-4f16-b74a-97b0a6bdda36';
+            u uuid := '00000000-0000-0000-0000-000000000001';
+            t text;
+          BEGIN
+            INSERT INTO stories VALUES (p,'Protected'),(u,'Ordinary');
+            UPDATE stories SET title='Renamed' WHERE id=p;
+            FOREACH t IN ARRAY ARRAY['messages','memories','story_characters','story_fact_archive','calls','story_world_events']
+            LOOP
+              EXECUTE format('INSERT INTO %I(story_id,body) VALUES ($1,''test''),($2,''test'')',t) USING p,u;
+              EXECUTE format('UPDATE %I SET body=''updated'' WHERE story_id=$1',t) USING p;
+              BEGIN
+                EXECUTE format('DELETE FROM %I WHERE story_id=$1',t) USING p;
+                RAISE EXCEPTION 'Guard failed on %',t;
+              EXCEPTION WHEN check_violation THEN NULL;
+              END;
+            END LOOP;
+            BEGIN
+              DELETE FROM stories WHERE id=p;
+              RAISE EXCEPTION 'Protected story deletion succeeded';
+            EXCEPTION WHEN check_violation THEN NULL;
+            END;
+            DELETE FROM stories WHERE id=u;
+            IF NOT EXISTS (SELECT 1 FROM stories WHERE id=p) THEN
+              RAISE EXCEPTION 'Protected story missing';
+            END IF;
+          END $$;
+          SQL
