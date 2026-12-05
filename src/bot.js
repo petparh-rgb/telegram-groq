@@ -3,7 +3,7 @@
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
-import { createChatLock } from "./chat-lock.js";
+import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
@@ -1333,6 +1333,9 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  if (!["GET", "HEAD"].includes(method.toUpperCase()) && table !== "rpc/release_bot_chat_lock") {
+    assertChatLockActive();
+  }
   ({ params, body } = normalizeSharedWorldRequest(
     table,
     params,
