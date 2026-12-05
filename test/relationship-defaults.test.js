@@ -15,7 +15,7 @@ test("private Sofia relationship settings are not exposed to other characters", 
 
 test("Sofia's default relationship context does not assume either optional mode", () => {
   const context = getDefaultRelationshipContext("София");
-  assert.match(context, /девушка Макса/);
+  assert.match(context, /София — жена Макса/);
   assert.match(context, /формат отношений задаётся отдельными глобальными настройками/);
   assert.match(context, /Не предполагай свободные отношения, роль куколда/);
   assert.doesNotMatch(context, /Ты живёшь в постоянной динамике/iu);
@@ -107,4 +107,16 @@ test("world simulator retains custom rules without leaking them into character c
   assert.match(context, /Не создавай встречи без прямого указания/);
   assert.match(context, /Частные подробности сохраняй в per_character\.private_notes/);
   assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
+});
+
+test("marriage is the default in direct, story and background contexts without inventing history",()=>{
+  for(const settings of [{},{sofia_mode:"free_cuckold"},{sofia_mode:"mistress_slave"}]){
+    for(const context of [getDefaultRelationshipContext("София"),buildRelationshipSettingsContext(settings,"София"),buildWorldSimulationRelationshipContext(settings)]){
+      assert.match(context,/София и Макс — супруги/);
+      assert.match(context,/пока пользователь явно не изменит/);
+      assert.match(context,/Не придумывай дату свадьбы/);
+      assert.doesNotMatch(context,/София — девушка Макса/);
+    }
+    assert.doesNotMatch(buildRelationshipSettingsContext(settings,"Дмитрий"),/София и Макс — супруги/);
+  }
 });
