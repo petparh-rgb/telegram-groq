@@ -172,3 +172,21 @@ test("group scene direction prioritizes coherent beats, distinct voices, and nat
   assert.match(rules, /естественным русским языком/);
   assert.match(rules, /действия Макса/);
 });
+
+
+test("rejects bold markdown player and foreign character labels", () => {
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "**Макс:**\nЯ согласен." },
+  ] }), characters), /Player dialogue/);
+
+  assert.throws(() => parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "**Анна**:\nЯ отвечаю за неё." },
+  ] }), characters), /Foreign character dialogue/);
+});
+
+test("strips a bold own label with the closing marker before the colon", () => {
+  const result = parseGroupSceneOutput(JSON.stringify({ contributions: [
+    { character_id: "a1", text: "**София**: Я отвечаю." },
+  ] }), characters);
+  assert.deepEqual(result, [{ character_id: "a1", text: "Я отвечаю." }]);
+});
