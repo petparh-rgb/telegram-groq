@@ -273,3 +273,24 @@ test("allows canonical names and explicitly approved character nicknames", async
     assert.equal(getStoryOutputViolation(answer, { characters }), null, answer);
   }
 });
+
+test("rejects speaker labels for people outside the registered character roster", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const characters = [
+    { id: "sofia", name: "София" },
+    { id: "dmitry", name: "Дмитрий" },
+    { id: "suzy", name: "Сюзи" },
+  ];
+  assert.deepEqual(
+    getStoryOutputViolation("Алексей: Я уже здесь.", { characters }),
+    { type: "unknown_character_identity", names: ["Алексей"] }
+  );
+  assert.equal(
+    getStoryOutputViolation("Дима: Я уже здесь.", { characters }),
+    null
+  );
+  assert.equal(
+    getStoryOutputViolation("Важно: София уже здесь.", { characters }),
+    null
+  );
+});
