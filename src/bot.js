@@ -1,5 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
+import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
@@ -3949,6 +3950,12 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
 }
 
 async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
+  // The persisted rows are the Mini App delivery channel. Keep the existing
+  // per-item completion bookkeeping without duplicating dialogue in Telegram.
+  if(ctx.miniStory){
+    for(const item of items)await onItemDelivered(item);
+    return null;
+  }
   return deliverGroupSceneItems(items, {
     sendMessage: (message) => ctx.reply(message),
     onItemDelivered,
@@ -3970,6 +3977,7 @@ async function processStoryMessage(ctx, story, text) {
     telegramChatId: ctx.chat.id,
     telegramMessageId,
   });
+  if(ctx.miniStory&&!persistedUserMessage?.id)throw new Error("Mini story user message not confirmed");
   const generationMode = normalizeStoryGenerationMode(
     persistedUserMessage?.turn_generation_mode || defaultGenerationMode
   );
@@ -4075,6 +4083,7 @@ async function processStoryMessage(ctx, story, text) {
   const deliverCharacterReply = async ({ character, answer }) => {
     answer = stripInternalPlannerText(answer);
     if (!answer) throw new Error("Character reply contained only internal planning text");
+    if(ctx.miniStory)return null;
     const name = character.name;
     const isSofia = String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
     let portrait;
@@ -4696,6 +4705,7 @@ if (persistedUserMessage?.id) {
   }
   // One background extraction per 20-message batch; does not delay the Telegram reply.
   void archiveStoryFacts(story);
+  return true;
 }
 
 
@@ -7986,6 +7996,38 @@ async function runMiniStoryAction(chatId, action, payload) {
     return {ok:true,message:"История создана. Напиши первую реплику в Telegram."};
   });
 }
+async function miniStoryBlockReason(chatId){
+  if(!pollingReady||wizards.has(chatId)||storyQueues.has(chatId)||memoryBackfillJobs.has("owner"))
+    return "Сначала заверши настройку или дождись ответа истории.";
+  if(await phone.isCallActive(chatId))return "Сначала заверши или удержи текущий звонок.";
+  const ringing=await db("calls",{chat_id:"eq."+String(chatId),status:"eq.ringing",select:"id,started_at",limit:"20"});
+  if(!Array.isArray(ringing))throw new Error("Invalid ringing state");
+  if(ringing.some(row=>!isMiniPhoneCallExpired(row,"ringing")))return "Ответь на входящий звонок или отклони его.";
+  return null;
+}
+async function runMiniStoryMessage(chatId,id,lastId,message){
+  return withChatLock(chatId,()=>runMiniStoryTurn({id,lastId,message,db,
+    blocked:()=>miniStoryBlockReason(chatId),
+    loadActive:async expected=>{
+      if(String(await getStoredActiveStoryId(chatId)||"")!==expected)return null;
+      const worldId=await getWorldIdForChat(chatId);
+      const story=await loadStoryForChat(chatId,expected);
+      if(!worldId||!story||String(story.world_id)!==String(worldId))return null;
+      activeStories.set(chatId,story);return story;
+    },
+    process:async(story,text)=>{
+      const notices=[];
+      const ctx={miniStory:true,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
+        reply:async(value,options)=>{
+          // Interactive invitations retain their real Telegram buttons.
+          if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
+          notices.push(String(value));return null;
+        }};
+      const completed=await processStoryMessage(ctx,story,text);
+      return {ok:completed===true,message:notices.join(" ").slice(0,400)|| (completed===true?"Ответы сохранены.":"Ход не завершён. Проверь сохранённые реплики.")};
+    }
+  }));
+}
 async function loadMiniStoryTranscript(chatId,id){
   return withChatLock(chatId,async()=>{
     const worldId=await getWorldIdForChat(chatId);
@@ -8000,7 +8042,10 @@ async function loadMiniStoryTranscript(chatId,id){
     const messages=await db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"});
     if(!Array.isArray(messages))throw new Error("Invalid transcript");
     const activeId=await getStoredActiveStoryId(chatId);
-    return {id,title:story.title,scene:story.scene,active:String(activeId)===id,hasOlder:messages.length>60,
+    const active=String(activeId)===id;
+    const blockReason=active?await miniStoryBlockReason(chatId):null;
+    const lastId=await readStoryCursor(db,id);
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,
       participants:characters.map(c=>({name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
@@ -8016,6 +8061,7 @@ const cityMiniHandler = createCityMiniHandler({
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
   loadStoryTranscript:loadMiniStoryTranscript,
+  storyMessage:runMiniStoryMessage,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");

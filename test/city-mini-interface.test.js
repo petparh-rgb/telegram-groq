@@ -20,12 +20,14 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const characterId="12345678-1234-1234-1234-123456789abc";
   const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}}]});
   let storyActive=true;
+  const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
   let phoneActive=false,phoneHeld=false;
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
     if(path==="/city-move")currentId=options.headers["X-City-To"];
-    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,participants:[{name:"София"}],messages:[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}]})};}
+    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,lastId:storyMessages.length===2?"m2":"m4",blocked:false,participants:[{name:"София"}],messages:storyMessages})};}
+    if(path==="/city-story-message"){const body=JSON.parse(options.body);assert.deepEqual(body,{id:characterId,lastId:"m2",message:"Как дела?"});storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true,message:"Ответы сохранены."})};}
     if(path==="/city-story-action"){const body=JSON.parse(options.body);assert.equal(body.action,"finish");assert.equal(body.id,characterId);storyActive=false;return {ok:true,status:200,json:async()=>({ok:true,message:"История завершена."})};}
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
@@ -118,6 +120,12 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("story-transcript").hidden,false);
   assert.equal(elements.get("story-transcript-messages").children.length,2);
   assert.equal(elements.get("story-transcript-title").textContent,"Тест");
+  const storyDraft=elements.get("story-draft");storyDraft.value="Как дела?";storyDraft.events.input();
+  assert.equal(elements.get("story-send").disabled,false);
+  await elements.get("story-send").events.click();await flush();
+  assert.ok(requests.includes("/city-story-message"));
+  assert.equal(elements.get("story-transcript-messages").children.length,4);
+  assert.equal(storyDraft.value,"");
   elements.get("story-transcript-back").events.click();
   assert.equal(elements.get("story-transcript").hidden,true);
   await elements.get("story-list").children[0].children.find(el=>el.tag==="button").events.click();await flush();
