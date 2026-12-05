@@ -159,8 +159,9 @@ test("public-source cleanup can be retried after the database reference is alrea
     },
   });
   assert.equal(second[0].status, "public_source_removed");
-  assert.equal(secondCalls.length, 2);
-  assert.equal(secondCalls[1].options.method, "DELETE");
+  assert.equal(secondCalls.length, 3);
+  assert.equal(secondCalls[0].options.method, "GET", "private destination is verified first");
+  assert.equal(secondCalls[2].options.method, "DELETE");
 });
 
 test("private portrait references with no remaining public object are left unchanged", async () => {
