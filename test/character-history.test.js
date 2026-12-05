@@ -5,12 +5,12 @@ import { filterCharacterVisibleHistory } from "../src/character-history.js";
 test("keeps only user turns and character replies from turns the character participated in", () => {
   const rows = [
     { role: "user", telegram_chat_id: "chat-a", telegram_message_id: 10, turn_responder_ids: ["sofia", "anna"], content: "Вопрос обоим." },
-    { role: "assistant", character_id: "anna", reply_to_telegram_chat_id: "chat-a", telegram_message_id: 10, content: "Анна отвечает." },
-    { role: "assistant", character_id: "sofia", reply_to_telegram_chat_id: "chat-a", telegram_message_id: 10, content: "София отвечает." },
+    { role: "assistant", character_id: "anna", reply_to_telegram_chat_id: "chat-a", reply_to_telegram_message_id: 10, content: "Анна отвечает." },
+    { role: "assistant", character_id: "sofia", reply_to_telegram_chat_id: "chat-a", reply_to_telegram_message_id: 10, content: "София отвечает." },
     { role: "user", telegram_chat_id: "chat-a", telegram_message_id: 11, turn_responder_ids: ["anna"], content: "Личный вопрос Анне." },
-    { role: "assistant", character_id: "anna", reply_to_telegram_chat_id: "chat-a", telegram_message_id: 11, content: "Анна отвечает лично." },
+    { role: "assistant", character_id: "anna", reply_to_telegram_chat_id: "chat-a", reply_to_telegram_message_id: 11, content: "Анна отвечает лично." },
     { role: "user", telegram_chat_id: "chat-a", telegram_message_id: 12, turn_responder_ids: ["sofia"], content: "Вопрос Софии." },
-    { role: "assistant", character_id: "sofia", reply_to_telegram_chat_id: "chat-a", telegram_message_id: 12, content: "София отвечает снова." },
+    { role: "assistant", character_id: "sofia", reply_to_telegram_chat_id: "chat-a", reply_to_telegram_message_id: 12, content: "София отвечает снова." },
   ];
 
   const visible = filterCharacterVisibleHistory(rows, "sofia", 30);
