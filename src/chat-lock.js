@@ -1,4 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const lockScope = new AsyncLocalStorage();
+export function assertChatLockActive() {
+  for (const check of lockScope.getStore() || []) check();
+}
 
 const LEASE_SECONDS = 180;
 const HEARTBEAT_MS = 45_000;
@@ -78,10 +84,13 @@ export function createChatLock({
     heartbeatTimer.unref?.();
 
     try {
-      const result = await task();
-      if (lockLost) {
-        throw new Error("The distributed chat lock lease was lost");
-      }
+      const check = () => {
+        if (lockLost || Date.now() - lastSuccessfulHeartbeatAt >= leaseSeconds * 1000) {
+          throw new Error("The distributed chat lock lease was lost");
+        }
+      };
+      const result = await lockScope.run([...(lockScope.getStore() || []), check], task);
+      check();
       return result;
     } finally {
       clearInterval(heartbeatTimer);
