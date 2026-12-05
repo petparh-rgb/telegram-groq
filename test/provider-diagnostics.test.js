@@ -72,3 +72,30 @@ test("explains why AI Horde is skipped for a long unified scene", () => {
   });
   assert.equal(formatProviderDiagnostics([diagnostic]), "ai_horde: пропущен (лимит вывода 1024 токена недостаточен для общей сцены)");
 });
+
+
+test("classifies an exhausted provider chain using transient provider diagnostics", () => {
+  const aggregate = new Error("All AI providers failed");
+  aggregate.providerDiagnostics = [
+    { provider: "groq", outcome: "cooldown", category: "cooldown", retry_after_ms: 60_000 },
+    { provider: "sensenova", outcome: "failed", category: "timeout", retry_after_ms: 90_000 },
+    { provider: "yandex", outcome: "failed", category: "authentication" },
+  ];
+  assert.equal(classifyProviderError(aggregate), "timeout");
+});
+
+test("does not retry aggregate chains containing only permanent failures", () => {
+  const aggregate = new Error("All AI providers failed");
+  aggregate.providerDiagnostics = [
+    { provider: "groq", outcome: "failed", category: "authentication" },
+    { provider: "sensenova", outcome: "failed", category: "content_filtered" },
+  ];
+  assert.equal(classifyProviderError(aggregate), "provider_error");
+});
+
+test("classifies a response that remains truncated after retry as upstream failure", () => {
+  assert.equal(
+    classifyProviderError(new Error("SenseNova response remained truncated after retry")),
+    "upstream_error"
+  );
+});
