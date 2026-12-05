@@ -3274,7 +3274,9 @@ ${dialogue}`
             ...change,
             history: marker + " " + String(change.history || "Story relationship update"),
           });
-          if (created) await insert("character_relationships", created);
+          if (!created) throw new Error("Could not build initial character relationship row");
+          const inserted = await insert("character_relationships", created);
+          if (!inserted?.id) throw new Error("Initial character relationship insert was not confirmed");
           return;
         }
 
@@ -3295,9 +3297,10 @@ ${dialogue}`
         update.history = [row.history, marker + " " + String(change.history || "Story relationship update").slice(0, 250)]
           .filter(Boolean).join("\n").slice(-2000);
   
-        await db("character_relationships", {
+        const updatedRows = await db("character_relationships", {
           id: `eq.${row.id}`
         }, "PATCH", update);
+        if (!updatedRows.length) throw new Error("Character relationship update was not confirmed");
       });
     }
     return true;
@@ -3406,11 +3409,12 @@ ID бери только из списка.
         ].filter(Boolean).join("\n").slice(-2000);
   
         if (rows.length) {
-          await db("character_user_relationships", {
+          const updatedRows = await db("character_user_relationships", {
             id: `eq.${row.id}`
           }, "PATCH", update);
+          if (!updatedRows.length) throw new Error("Player relationship update was not confirmed");
         } else {
-          await insert("character_user_relationships", {
+          const inserted = await insert("character_user_relationships", {
             character_id: character.id,
             telegram_user_id: telegramUserId,
             trust: update.trust ?? 50,
@@ -3420,6 +3424,7 @@ ID бери только из списка.
             relationship: update.relationship || null,
             history: update.history || null
           });
+          if (!inserted?.id) throw new Error("Player relationship insert was not confirmed");
         }
       });
     }
