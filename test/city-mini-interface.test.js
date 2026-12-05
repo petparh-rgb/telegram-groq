@@ -18,7 +18,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let currentId="home";
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}}]});
+  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}}]});
   let storyActive=true;
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
   let phoneActive=false,phoneHeld=false;
@@ -100,6 +100,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("profile-activity").textContent,"Прогулка");
   assert.match(elements.get("profile-observed-location").textContent,/Кафе · 12:15 UTC/);
   assert.equal(elements.get("profile-observed-map").hidden,false);
+  assert.equal(elements.get("profile-movement").hidden,false);
+  assert.match(elements.get("profile-movement-title").textContent,/Парк|парк/);
+  assert.match(elements.get("profile-movement-route").textContent,/Промежуточные посещения не подтверждены/);
   assert.equal(elements.get("profile-age").textContent,"29");
   assert.equal(elements.get("profile-profession").textContent,"Врач");
   assert.equal(elements.get("profile-personality").textContent,"Спокойная");
