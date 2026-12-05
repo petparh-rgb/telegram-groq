@@ -11,6 +11,7 @@ export async function runLegacyMemoryBackfill({
   createLongTermMemory,
   createStoryMemoryIfMissing,
   onProgress = async () => {},
+  onStoryFailure,
   maxArchiveBatchesPerStory = 500,
   maxSummaryBatchesPerStory = 500,
   maxOperationAttempts = 4,
@@ -46,7 +47,13 @@ export async function runLegacyMemoryBackfill({
     archivedMessages: 0,
     archiveBatches: 0,
     summariesUpdated: 0,
+    // memoriesUpdated is retained as a compatibility total, but now counts
+    // confirmed writes only (created + updated), never model-call attempts.
     memoriesUpdated: 0,
+    longTermMemoryAttempts: 0,
+    longTermMemoriesCreated: 0,
+    longTermMemoriesUpdated: 0,
+    longTermMemoryNoops: 0,
     storyMemoriesCreated: 0,
     worldFactsReconciled: 0,
     failures: [],
@@ -105,6 +112,10 @@ export async function runLegacyMemoryBackfill({
       archiveBatches: 0,
       summariesUpdated: 0,
       memoriesUpdated: 0,
+      longTermMemoryAttempts: 0,
+      longTermMemoriesCreated: 0,
+      longTermMemoriesUpdated: 0,
+      longTermMemoryNoops: 0,
       error: null,
     };
 
@@ -166,9 +177,26 @@ export async function runLegacyMemoryBackfill({
           const created = await runLocked(chatId, () => createStoryMemoryIfMissing(story, character));
           if (created) result.storyMemoriesCreated += 1;
         }
-        await runLocked(chatId, () => createLongTermMemory(story, character));
-        storyResult.memoriesUpdated += 1;
-        result.memoriesUpdated += 1;
+        storyResult.longTermMemoryAttempts += 1;
+        result.longTermMemoryAttempts += 1;
+        const memoryOutcome = await runLocked(chatId, () => createLongTermMemory(story, character));
+        const memoryStatus = typeof memoryOutcome === "string"
+          ? memoryOutcome
+          : memoryOutcome?.status;
+        if (memoryStatus === "created") {
+          storyResult.longTermMemoriesCreated += 1;
+          result.longTermMemoriesCreated += 1;
+          storyResult.memoriesUpdated += 1;
+          result.memoriesUpdated += 1;
+        } else if (memoryStatus === "updated") {
+          storyResult.longTermMemoriesUpdated += 1;
+          result.longTermMemoriesUpdated += 1;
+          storyResult.memoriesUpdated += 1;
+          result.memoriesUpdated += 1;
+        } else {
+          storyResult.longTermMemoryNoops += 1;
+          result.longTermMemoryNoops += 1;
+        }
       }
 
       result.completedStories += 1;
@@ -177,6 +205,13 @@ export async function runLegacyMemoryBackfill({
       storyResult.status = "failed";
       storyResult.error = String(error?.message || "Unknown error").slice(0, 180);
       result.failures.push({ storyId, title, error: storyResult.error });
+      if (typeof onStoryFailure === "function") {
+        try {
+          await onStoryFailure({ storyId, title, error: storyResult.error });
+        } catch {
+          // Failure reporting must never interrupt recovery of later stories.
+        }
+      }
     }
 
     await reportProgress({ index: index + 1, total: result.totalStories, ...storyResult });

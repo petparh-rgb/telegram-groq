@@ -4,6 +4,7 @@ import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
+import { buildInitialRelationshipChange } from "./relationship-controls.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -709,9 +710,22 @@ export function createWorldLifeSystem({
             limit: "1",
           });
           const row = rows[0];
-          if (!row) return;
           const changeKey = runKey + ":relationship:" + change.character_id + ":" + change.target_character_id;
           const marker = "[" + changeKey + "]";
+          if (!row) {
+            // Do not discard a valid background relationship change merely
+            // because this directed pair has never been initialized. Store the
+            // run marker in the new row so a retry after partial persistence is
+            // idempotent.
+            const created = buildInitialRelationshipChange({
+              ...change,
+              history: marker + " " + String(change.reason || "Background simulation relationship update"),
+            }, simulatedAt);
+            if (!created) throw new Error("Could not build initial background relationship row");
+            const inserted = await db("character_relationships", {}, "POST", created);
+            if (!inserted.length) throw new Error("Initial background relationship insert was not confirmed");
+            return;
+          }
           if (String(row.history || "").includes(marker)) return;
           const update = { updated_at: simulatedAt };
           for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
@@ -720,9 +734,10 @@ export function createWorldLifeSystem({
           }
           update.history = [row.history, marker + " " + String(change.reason || "Background simulation relationship update")]
             .filter(Boolean).join("\n").slice(-2000);
-          await db("character_relationships", {
+          const updatedRows = await db("character_relationships", {
             id: `eq.${row.id}`,
           }, "PATCH", update);
+          if (!updatedRows.length) throw new Error("Background relationship update was not confirmed");
           }
         );
       }
@@ -745,13 +760,16 @@ export function createWorldLifeSystem({
         for (const key of ["sofia_mode", "sofia_roleplay_enabled"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
-        await db("bot_world_states", {
+        const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
           world_state: nextState,
           last_simulated_at: simulatedAt,
           updated_at: simulatedAt,
         });
+        if (!Array.isArray(checkpointRows) || !checkpointRows.length) {
+          throw new Error("World simulation checkpoint update was not confirmed");
+        }
       });
       // A concurrent character generation may have cached the old state after
       // the pre-write invalidation. Invalidate again after the commit.

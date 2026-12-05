@@ -11,7 +11,7 @@ import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
+import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -39,7 +39,8 @@ import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProvide
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
-import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
+import { isProtectedStory } from "./protected-stories.js";
+import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch, buildInitialRelationshipChange } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
@@ -204,7 +205,7 @@ const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = String(process.env.AI_HORDE_CHAT_ENABLED || "").toLowerCase() === "true";
-const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
+const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || process.env.AI_HORDE_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
   : undefined;
@@ -3033,17 +3034,21 @@ async function createMemory(story, character) {
 }
 
 async function createLongTermMemory(story, character) {
+  const marker = `[story_id:${String(story.id)}]`;
+  // Search by the exact story marker instead of scanning only the latest 100
+  // memories; otherwise an old story can be inserted twice after enough newer
+  // memories have accumulated.
   const existing = await db("character_long_term_memories", {
     character_id: `eq.${String(character.id)}`,
+    memory: `ilike.*${marker}*`,
     select: "id,memory",
     order: "created_at.desc",
-    limit: "100",
+    limit: "1",
   });
-  const marker = `[story_id:${String(story.id)}]`;
-  const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
+  const existingStoryMemory = existing[0] || null;
 
   const messages = await getMessages(story.id, 100);
-  if (!messages.length) return;
+  if (!messages.length) return { status: "skipped", reason: "no_messages" };
   const summary = await getStorySummary(story.id);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
@@ -3070,20 +3075,28 @@ async function createLongTermMemory(story, character) {
     max_tokens: 350,
   });
   const memory = result.choices[0]?.message?.content?.trim();
-  if (!memory || /^NONE$/i.test(memory)) return;
+  if (!memory || /^NONE$/i.test(memory)) {
+    return { status: "skipped", reason: "no_relevant_memory" };
+  }
 
   const memoryText = `${marker} История «${story.title}»: ${memory}`;
   if (existingStoryMemory?.id) {
-    await db("character_long_term_memories", {
+    const updated = await db("character_long_term_memories", {
       id: `eq.${String(existingStoryMemory.id)}`,
     }, "PATCH", { memory: memoryText });
-  } else {
-    await insert("character_long_term_memories", {
-      character_id: String(character.id),
-      memory: memoryText,
-      importance: 3,
-    });
+    if (!Array.isArray(updated) || !updated.length) {
+      throw new Error("Long-term memory update was not confirmed");
+    }
+    return { status: "updated" };
   }
+
+  const created = await insert("character_long_term_memories", {
+    character_id: String(character.id),
+    memory: memoryText,
+    importance: 3,
+  });
+  if (!created?.id) throw new Error("Long-term memory insert was not confirmed");
+  return { status: "created" };
 }
 
 async function countStoryMessages(storyId) {
@@ -3191,10 +3204,11 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
   throw new Error("Story summary exceeded the full-refresh batch safety limit");
 }
 
-async function updateRelationshipDynamics(story, userText, replies) {
+async function updateRelationshipDynamics(story, userText, replies, turnId) {
   try {
     const characters = story.characters || [];
-    if (characters.length < 2 || !replies.length) return;
+    if (characters.length < 2 || !replies.length) return true;
+    if (!turnId) throw new Error("Missing turn ID for idempotent relationship update");
 
     const roster = characters.map(c => ({
       id: c.id,
@@ -3242,10 +3256,10 @@ ${dialogue}`
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) return false;
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) return false;
 
     for (const change of parsed.changes) {
       if (
@@ -3262,10 +3276,21 @@ ${dialogue}`
           limit: "1"
         });
   
-        if (!rows.length) return;
-  
-        const row = rows[0];
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
+        const marker = "[turn:" + String(turnId) + "]";
+        if (!rows.length) {
+          const created = buildInitialRelationshipChange({
+            ...change,
+            history: marker + " " + String(change.history || "Story relationship update"),
+          });
+          if (!created) throw new Error("Could not build initial character relationship row");
+          const inserted = await insert("character_relationships", created);
+          if (!inserted?.id) throw new Error("Initial character relationship insert was not confirmed");
+          return;
+        }
+
+        const row = rows[0];
+        if (String(row.history || "").includes(marker)) return;
         const update = {
           updated_at: new Date().toISOString()
         };
@@ -3278,25 +3303,25 @@ ${dialogue}`
           update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
         }
   
-        if (change.history && String(change.history).trim()) {
-          update.history = [row.history, String(change.history).slice(0, 250)]
-            .filter(Boolean)
-            .join("\n")
-            .slice(-2000);
-        }
+        update.history = [row.history, marker + " " + String(change.history || "Story relationship update").slice(0, 250)]
+          .filter(Boolean).join("\n").slice(-2000);
   
-        await db("character_relationships", {
+        const updatedRows = await db("character_relationships", {
           id: `eq.${row.id}`
         }, "PATCH", update);
+        if (!updatedRows.length) throw new Error("Character relationship update was not confirmed");
       });
     }
+    return true;
   } catch (error) {
     logSafeError("Relationship dynamics update failed", error);
+    return false;
   }
 }
-async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
+async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName, turnId) {
   try {
-    if (!replies.length) return;
+    if (!replies.length) return true;
+    if (!turnId) throw new Error("Missing turn ID for idempotent player relationship update");
 
     const characters = replies.map(r => ({
       id: r.character.id,
@@ -3363,8 +3388,11 @@ ID бери только из списка.
           trust: 50,
           affection: 0,
           tension: 0,
-          sexual_attraction: 0
+          sexual_attraction: 0,
+          history: "",
         };
+        const marker = "[turn:" + String(turnId) + "]";
+        if (String(row.history || "").includes(marker)) return;
   
         const update = {
           updated_at: new Date().toISOString()
@@ -3384,19 +3412,18 @@ ID бери только из списка.
           update.relationship = String(change.relationship).slice(0, 500);
         }
   
-        if (change.history) {
-          update.history = [
-            row.history,
-            String(change.history).slice(0, 250)
-          ].filter(Boolean).join("\n").slice(-2000);
-        }
+        update.history = [
+          row.history,
+          marker + " " + String(change.history || "Player relationship update").slice(0, 250)
+        ].filter(Boolean).join("\n").slice(-2000);
   
         if (rows.length) {
-          await db("character_user_relationships", {
+          const updatedRows = await db("character_user_relationships", {
             id: `eq.${row.id}`
           }, "PATCH", update);
+          if (!updatedRows.length) throw new Error("Player relationship update was not confirmed");
         } else {
-          await insert("character_user_relationships", {
+          const inserted = await insert("character_user_relationships", {
             character_id: character.id,
             telegram_user_id: telegramUserId,
             trust: update.trust ?? 50,
@@ -3406,11 +3433,14 @@ ID бери только из списка.
             relationship: update.relationship || null,
             history: update.history || null
           });
+          if (!inserted?.id) throw new Error("Player relationship insert was not confirmed");
         }
       });
     }
+    return true;
   } catch (error) {
     logSafeError("User relationship dynamics update failed", error);
+    return false;
   }
 }
 
@@ -3699,25 +3729,12 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   return contributions;
 }
 
-async function deliverGroupSceneReply(ctx, items) {
-  const message = formatGroupSceneReply(items.map((item) => ({
-    character: item.character,
-    answer: item.answer,
-  })));
-  if (!message) throw new Error("Group scene has no deliverable text");
-
-  let remaining = message;
-  let lastMessage = null;
-  while (remaining.length > 3900) {
-    let splitAt = remaining.lastIndexOf("\n\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
-    if (splitAt < 1800) splitAt = 3900;
-    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
-  }
-  if (remaining) lastMessage = await ctx.reply(remaining);
-  return lastMessage;
+async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
+  return deliverGroupSceneItems(items, {
+    sendMessage: (message) => ctx.reply(message),
+    onItemDelivered,
+    maxMessageLength: 3900,
+  });
 }
 
 async function processStoryMessage(ctx, story, text) {
@@ -3897,20 +3914,33 @@ async function processStoryMessage(ctx, story, text) {
   let groupDeliveryIncomplete = false;
   if (generationMode === "group" && existingTurnReplies.length) {
     groupModeSucceeded = true;
-    const existingGroupItems = respondingCharacters.map((character) => {
-      const row = existingRepliesByCharacter.get(String(character.id));
-      return row ? { character, answer: String(row.content || ""), row } : null;
-    });
-    if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
+    // Unified group scenes intentionally allow selected characters to stay
+    // silent. Reconstruct only persisted contributors; requiring one row per
+    // selected responder would misclassify a valid sparse scene as incomplete.
+    const expectedGroupIds = savedResponderIds.length
+      ? savedResponderIds
+      : respondingCharacters.map((character) => String(character.id));
+    const existingGroupItems = existingTurnReplies.map((row) => {
+      const character = story.characters.find((item) => String(item.id) === String(row.character_id));
+      return character ? { character, answer: String(row.content || ""), row } : null;
+    }).filter(Boolean);
+    if (!isGroupScenePersistenceComplete(existingTurnReplies, expectedGroupIds.length)
+        || existingGroupItems.length !== existingTurnReplies.length
+        || existingGroupItems.some((item) => !item.answer)
+        || existingTurnReplies.some((row) => !expectedGroupIds.includes(String(row.character_id)))) {
       groupPersistenceIncomplete = true;
       await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
     } else {
       const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
       firstRound.push(...groupItems);
-      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+      const undeliveredItems = existingGroupItems.filter((item) => !item.row.delivered_at);
+      if (undeliveredItems.length) {
         try {
-          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
-          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, undeliveredItems, async (item) => {
+            const row = existingRepliesByCharacter.get(String(item.character.id));
+            if (!row?.id) throw new Error("Missing persisted group reply row during delivery recovery");
+            await messagePersistence.markDelivered(row.id);
+          });
         } catch (error) {
           groupDeliveryIncomplete = true;
           logSafeError("Could not resume delivery of persisted group scene", error);
@@ -3956,6 +3986,16 @@ async function processStoryMessage(ctx, story, text) {
         return { character, answer };
       });
 
+      // Persist the exact contributors before any reply insert. Group scenes
+      // intentionally allow silence, so the selected responder roster is not
+      // the same as the set of characters whose contributions must be saved.
+      if (persistedUserMessage?.id) {
+        await messagePersistence.setTurnResponders(
+          persistedUserMessage.id,
+          groupItems.map((item) => item.character.id),
+          "group"
+        );
+      }
       const persistedGroupItems = [];
       const persistedGroupRows = [];
       for (const item of groupItems) {
@@ -3967,19 +4007,24 @@ async function processStoryMessage(ctx, story, text) {
           replyToTelegramChatId: ctx.chat.id,
           replyToTelegramMessageId: telegramMessageId,
         });
+        if (!saved?.id) throw new Error("Group reply insert was not confirmed by Supabase");
         const persistedItem = {
           character: item.character,
-          answer: String(saved?.content || item.answer),
+          answer: String(saved.content || item.answer),
         };
         persistedGroupItems.push(persistedItem);
-        if (saved?.id) persistedGroupRows.push(saved);
+        persistedGroupRows.push(saved);
         firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
-        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
+        const rowsByCharacter = new Map(persistedGroupRows.map((row) => [String(row.character_id), row]));
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems, async (item) => {
+          const row = rowsByCharacter.get(String(item.character.id));
+          if (!row?.id) throw new Error("Missing persisted group reply row during delivery");
+          await messagePersistence.markDelivered(row.id);
+        });
         trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
         groupDeliveryIncomplete = true;
@@ -4357,24 +4402,32 @@ async function processStoryMessage(ctx, story, text) {
       await ctx.reply("Ответ сохранён в истории, но Telegram не подтвердил его доставку. Повторная генерация не будет запускаться.");
       return;
     }
-    if (turnReplies.length) {
-      // Mark before derived state updates: a redelivered Telegram update must
-      // not apply relationship deltas or invitations a second time.
-      await messagePersistence.markProcessed(persistedUserMessage.id);
-    }
+    // The turn is marked processed only after its derived relationship updates
+    // have been persisted successfully. Per-turn markers make those writes
+    // idempotent if Telegram redelivers this update during recovery.
+
   }
 
 // Save the completed scene after every user turn, independently of the slower general summary.
 await updateSceneContinuityState(story, sceneState, text);
 
-await updateRelationshipDynamics(story, text, firstRound);  
-await updateCharacterRelationsWithMax(
+const storyRelationshipsSaved = await updateRelationshipDynamics(
+  story, text, firstRound, persistedUserMessage?.id
+);
+const playerRelationshipsSaved = await updateCharacterRelationsWithMax(
   story,
   text,
   firstRound,
   getSharedPlayerTelegramId(),
-  playerName
+  playerName,
+  persistedUserMessage?.id
 );
+if (!storyRelationshipsSaved || !playerRelationshipsSaved) {
+  throw new Error("Story turn derived relationship updates were not fully persisted");
+}
+if (persistedUserMessage?.id) {
+  await messagePersistence.markProcessed(persistedUserMessage.id);
+}
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
@@ -5276,6 +5329,13 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         if (existing.length) return false;
         return createMemory(story, character);
       },
+      onStoryFailure: ({ storyId, title, error }) => {
+        console.error("Memory backfill story failed", {
+          storyId,
+          title,
+          error: safeErrorMessage({ message: error }),
+        });
+      },
       onProgress: async (event) => {
         if (event.index === 1 || event.index % 5 === 0 || event.index === event.total) {
           const line = event.status === "failed"
@@ -5300,12 +5360,19 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         "Сообщений обработано архиватором фактов: " + result.archivedMessages,
         "Пакетов архива: " + result.archiveBatches,
         "Резюме обновлено: " + result.summariesUpdated,
-        "Персональных воспоминаний обработано: " + result.memoriesUpdated,
+        "Долговременных воспоминаний: создано " + result.longTermMemoriesCreated +
+          ", обновлено " + result.longTermMemoriesUpdated +
+          ", без изменений (NONE/нет данных) " + result.longTermMemoryNoops +
+          ", попыток " + result.longTermMemoryAttempts,
+        "Подтверждённых записей долговременной памяти: " + result.memoriesUpdated,
         "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
         "Фактов синхронизировано с общим миром: " + result.worldFactsReconciled,
       ];
       if (result.failures.length) {
-        report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
+        report.push("Проблемные истории: " + result.failures
+          .slice(0, 8)
+          .map((item) => item.title + " — " + item.error)
+          .join("; "));
       }
       await ctx.api.sendMessage(ctx.chat.id, report.join("\n"));
     }).catch(async (error) => {
@@ -6450,6 +6517,17 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
         await ctx.answerCallbackQuery({
           text: "Персонаж или история не найдены.",
         });
+        return;
+      }
+
+      if (isProtectedStory(story)) {
+        await ctx.answerCallbackQuery({
+          text: "Эта история защищена от удаления её содержимого.",
+          show_alert: true,
+        });
+        await ctx.editMessageText(
+          "«Ждущий пёсик» защищён: персонажей, сообщения и воспоминания этой истории нельзя удалять через меню."
+        );
         return;
       }
 

@@ -157,6 +157,7 @@ test("restores and accepts an incoming call after process restart", async () => 
 
   assert.equal(tables.calls[0].status, "active");
   assert.equal(tables.call_messages.length, 1);
+  assert.equal(tables.calls[0].continuity_pending_messages, 1, "incoming call greeting must be included in continuity");
   assert.match(ctx.replies.map((item) => item.message || "").join(" "), /Алина/);
   const controlMessage = ctx.replies.find((item) => item.options?.reply_markup?.inline_keyboard);
   assert.ok(controlMessage, "accepted call should show persistent controls");
@@ -361,6 +362,7 @@ test("keeps a call active and returns a fallback when AI providers fail", async 
 
   assert.equal(tables.calls.length, 1);
   assert.equal(tables.calls[0].status, "active");
+  assert.equal(tables.calls[0].continuity_pending_messages, 1, "outgoing call greeting must be included in continuity");
   assert.ok(tables.call_messages.some((message) =>
     message.content.includes("Связь немного прерывается")
   ));

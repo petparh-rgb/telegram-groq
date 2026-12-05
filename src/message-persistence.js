@@ -118,26 +118,35 @@ export function createMessagePersistence(db) {
 
   async function setTurnResponders(messageId, characterIds, generationMode) {
     if (!messageId) return false;
-    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+    const rows = await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       turn_responder_ids: [...new Set((characterIds || []).map((id) => String(id)).filter(Boolean))],
       ...(generationMode ? { turn_generation_mode: String(generationMode) } : {}),
     });
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error("Turn responder metadata update was not confirmed");
+    }
     return true;
   }
 
   async function markDelivered(messageId) {
     if (!messageId) return false;
-    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+    const rows = await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       delivered_at: new Date().toISOString(),
     });
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error("Message delivery marker was not confirmed");
+    }
     return true;
   }
 
   async function markProcessed(messageId) {
     if (!messageId) return false;
-    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+    const rows = await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       processed_at: new Date().toISOString(),
     });
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error("Message processed marker was not confirmed");
+    }
     return true;
   }
 

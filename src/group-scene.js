@@ -68,7 +68,7 @@ export function parseGroupSceneOutput(raw, characters = []) {
     for (const other of characters) {
       if (String(other.id) === id || !other.name) continue;
       const foreignLabel = new RegExp(
-        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "\\s*:",
+        "(?:^|\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "\\s*:",
         "iu"
       );
       if (foreignLabel.test(content)) {
@@ -204,4 +204,51 @@ export function annotateGroupSceneCharacterError(error, characterName, phase = "
     annotated.groupScenePhase = String(phase).slice(0, 48);
   }
   return annotated;
+}
+
+
+export async function deliverGroupSceneItems(items = [], {
+  sendMessage,
+  onItemDelivered,
+  maxMessageLength = 3900,
+} = {}) {
+  if (typeof sendMessage !== "function") throw new TypeError("sendMessage callback is required");
+  const limit = Math.max(100, Math.floor(Number(maxMessageLength) || 3900));
+  let lastMessage = null;
+
+  for (const item of Array.isArray(items) ? items : []) {
+    const name = String(item?.character?.name || "Персонаж").trim();
+    const text = stripInternalPlannerText(item?.answer || "");
+    if (!text) throw new Error("Group scene item has no deliverable text");
+    let remaining = name + ":\n" + text;
+
+    while (remaining.length > limit) {
+      let splitAt = remaining.lastIndexOf("\n\n", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf("\n", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf(" ", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = limit;
+      lastMessage = await sendMessage(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) lastMessage = await sendMessage(remaining);
+    if (typeof onItemDelivered === "function") await onItemDelivered(item);
+  }
+
+  return lastMessage;
+}
+
+
+/**
+ * Group scenes may intentionally contain fewer replies than selected responders:
+ * silence is a valid contribution. A delivery marker proves the entire
+ * persistence loop finished, because delivery starts only after every
+ * generated contribution has been saved. Without such a marker, require the
+ * full responder count before treating a retry as safe to deliver.
+ */
+export function isGroupScenePersistenceComplete(existingReplies = [], expectedResponderCount = 0) {
+  const rows = Array.isArray(existingReplies) ? existingReplies : [];
+  if (!rows.length) return false;
+  if (rows.some((row) => Boolean(row?.delivered_at))) return true;
+  const expected = Number(expectedResponderCount);
+  return Number.isInteger(expected) && expected > 0 && rows.length >= expected;
 }

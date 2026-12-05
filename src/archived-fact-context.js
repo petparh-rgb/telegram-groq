@@ -72,6 +72,23 @@ export function createArchivedFactContextLoader({
       limit: String(sourceLimit),
     });
 
+    // Treat stored known_by as a claim, not proof. A character may recall an
+    // archived fact only when at least one cited source is their own saved
+    // assistant message. This fails closed for legacy rows with over-broad
+    // grants and prevents a bad archive record from exposing another cast
+    // member's private event.
+    const authoredSourceIds = new Set(sourceMessages
+      .filter((message) => message.role === "assistant"
+        && String(message.character_id || "") === characterKey)
+      .map((message) => String(message.id)));
+    relevantFacts = relevantFacts.filter((item) =>
+      Array.isArray(item.known_by)
+      && item.known_by.map(String).includes(characterKey)
+      && Array.isArray(item.source_message_ids)
+      && item.source_message_ids.some((id) => authoredSourceIds.has(String(id)))
+    );
+    if (!relevantFacts.length) return { context: "", directEvidence: "" };
+
     let roster = Array.isArray(options.characters) ? [...options.characters] : [];
     const authorIds = [...new Set(
       sourceMessages
@@ -118,17 +135,11 @@ export function createArchivedFactContextLoader({
       return `- ${occurredAt ? `[${occurredAt}]` : ""}${source} ${String(item.fact || "").trim()}`;
     }).join("\n").slice(0, 9000);
 
-    const allowedAuthors = new Set(
-      relevantFacts.flatMap((item) => Array.isArray(item.known_by) ? item.known_by.map(String) : [])
-    );
     // Never replay the full user-authored message into a character prompt.
-    // One user message can contain several starred events with different
-    // witnesses; granting access to one archived fact must not expose the rest.
-    // The extracted, character-scoped fact summaries above are the safe record
-    // of authorial events. Direct evidence is limited to messages authored by
-    // characters who are explicitly allowed to know the selected facts.
+    // Direct evidence is restricted to this character's own source messages;
+    // a legacy or malformed known_by array must not widen the evidence set.
     const visibleSourceMessages = sourceMessages.filter((message) =>
-      message.role === "assistant" && allowedAuthors.has(String(message.character_id || ""))
+      message.role === "assistant" && String(message.character_id || "") === characterKey
     );
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)

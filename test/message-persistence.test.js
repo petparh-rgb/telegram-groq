@@ -137,3 +137,23 @@ test("assistant reply keys also distinguish the two owner accounts", async () =>
   assert.notEqual(first.id, second.id);
   assert.equal(rows.length, 2);
 });
+
+
+test("delivery and processed markers fail when Supabase confirms no updated message row", async () => {
+  const persistence = createMessagePersistence(async (_table, _params, method) => {
+    return method === "PATCH" ? [] : [];
+  });
+  await assert.rejects(persistence.markDelivered("missing"), /not confirmed/);
+  await assert.rejects(persistence.markProcessed("missing"), /not confirmed/);
+});
+
+
+test("turn responder metadata fails closed when Supabase confirms no updated row", async () => {
+  const persistence = createMessagePersistence(async (_table, _params, method) => {
+    return method === "PATCH" ? [] : [];
+  });
+  await assert.rejects(
+    persistence.setTurnResponders("missing", ["sofia"], "group"),
+    /Turn responder metadata update was not confirmed/
+  );
+});

@@ -38,7 +38,10 @@ test("backfills archive batches before summaries and per-character long-term mem
       events.push("storyMemory:" + character.id);
       return character.id === "a";
     },
-    createLongTermMemory: async (_story, character) => events.push("memory:" + character.id),
+    createLongTermMemory: async (_story, character) => {
+      events.push("memory:" + character.id);
+      return character.id === "a" ? "created" : "updated";
+    },
   });
 
   assert.deepEqual(result, {
@@ -50,6 +53,10 @@ test("backfills archive batches before summaries and per-character long-term mem
     archiveBatches: 2,
     summariesUpdated: 3,
     memoriesUpdated: 2,
+    longTermMemoryAttempts: 2,
+    longTermMemoriesCreated: 1,
+    longTermMemoriesUpdated: 1,
+    longTermMemoryNoops: 0,
     storyMemoriesCreated: 1,
     worldFactsReconciled: 14,
     failures: [],
@@ -70,6 +77,7 @@ test("backfills archive batches before summaries and per-character long-term mem
 });
 
 test("continues after an individual story fails and reports it", async () => {
+  const reportedFailures = [];
   const result = await runLegacyMemoryBackfill({
     stories: [
       { id: "bad", title: "С ошибкой", chat_id: "world" },
@@ -82,13 +90,19 @@ test("continues after an individual story fails and reports it", async () => {
     archiveStoryFacts: async () => 0,
     shouldUpdateSummary: async () => false,
     updateStorySummary: async () => {},
-    createLongTermMemory: async () => {},
+    createLongTermMemory: async () => "skipped",
+    onStoryFailure: async (failure) => reportedFailures.push(failure),
   });
 
   assert.equal(result.failedStories, 1);
   assert.equal(result.completedStories, 1);
   assert.equal(result.failures[0].storyId, "bad");
   assert.equal(result.failures[0].error, "archive source unavailable");
+  assert.deepEqual(reportedFailures, [{
+    storyId: "bad",
+    title: "С ошибкой",
+    error: "archive source unavailable",
+  }]);
 });
 
 test("skips stories that cannot be loaded and enforces a finite archive batch limit", async () => {
@@ -185,4 +199,22 @@ test("does not retry permanent provider errors", async () => {
   assert.equal(calls, 1);
   assert.equal(result.failedStories, 1);
   assert.equal(result.completedStories, 0);
+});
+
+test("counts skipped long-term memory generation as a no-op, not a saved memory", async () => {
+  const result = await runLegacyMemoryBackfill({
+    stories: [{ id: "no-op", title: "Без значимых фактов", chat_id: "world" }],
+    loadStory: async () => ({ id: "no-op", characters: [{ id: "a" }, { id: "b" }] }),
+    archiveStoryFacts: async () => 0,
+    shouldUpdateSummary: async () => false,
+    updateStorySummary: async () => {},
+    createLongTermMemory: async (_story, character) =>
+      character.id === "a" ? { status: "skipped", reason: "no_relevant_memory" } : { status: "updated" },
+  });
+
+  assert.equal(result.longTermMemoryAttempts, 2);
+  assert.equal(result.longTermMemoryNoops, 1);
+  assert.equal(result.longTermMemoriesUpdated, 1);
+  assert.equal(result.longTermMemoriesCreated, 0);
+  assert.equal(result.memoriesUpdated, 1);
 });
