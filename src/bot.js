@@ -7558,8 +7558,8 @@ let pollingReady = false;
 const adminMaintenanceTick = createAdminMaintenanceWorker({
   db,
   isReady: () => pollingReady && !memoryBackfillJobs.has("owner"),
+  runExclusive: task => withChatLock(SHARED_PLAYER_TELEGRAM_ID, task),
   archiveBatch: async (storyId) => {
-    return withChatLock(SHARED_PLAYER_TELEGRAM_ID, async () => {
       if (!pollingReady || memoryBackfillJobs.has("owner")) throw new Error("Maintenance unavailable");
       const activeStates = await db("bot_chat_state", {
         or: getAllowedWorldChatFilter(),
@@ -7572,7 +7572,6 @@ const adminMaintenanceTick = createAdminMaintenanceWorker({
       const story = await loadStoryForMemoryBackfill({ id: storyId });
       if (!story) throw new Error("Story unavailable");
       return archiveStoryFacts(story, { flushAll: true });
-    });
   },
   onError: error => logSafeError("Admin maintenance worker failed", error),
 });
