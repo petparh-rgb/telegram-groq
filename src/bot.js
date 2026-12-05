@@ -4493,7 +4493,7 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
       role: "eq.user",
       select: "id,content",
       order: "created_at.desc",
-      limit: "200",
+      limit: "10000",
     });
     const arrivalEventAlreadySaved = arrivalEvents.some((message) =>
       String(message.content || "").includes(arrivalEventMarker)
