@@ -184,3 +184,17 @@ test("archive retrieval matches Russian inflected forms of the same event", () =
   assert.equal(selected.length, 1);
   assert.match(selected[0].fact, /договорились о поездке/);
 });
+
+test("does not archive facts that assign invented names to registered people", () => {
+  const facts = normalizeArchivedFacts([
+    {
+      fact: "Алексей (Макс) и Дерекс (Дмитрий) пришли на встречу.",
+      source_message_ids: ["m1", "m2"],
+      importance: 4,
+    },
+  ], messages, ["sofia", "dmitry"], [
+    { id: "sofia", name: "София" },
+    { id: "dmitry", name: "Дмитрий" },
+  ]);
+  assert.deepEqual(facts, []);
+});
