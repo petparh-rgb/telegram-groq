@@ -413,31 +413,32 @@ export function createWorldLifeSystem({
       const retryAfter = Date.parse(stateBeforeSimulation.simulation_retry_after || "");
       if (Number.isFinite(retryAfter) && now < retryAfter) return;
       const recordSimulationFailure = async (error) => {
-        let latestState = stateBeforeSimulation;
         try {
-          const latestRows = await db("bot_world_states", {
-            world_id: `eq.${worldId}`,
-            select: "world_state",
-            limit: "1",
-          });
-          if (latestRows[0]?.world_state && typeof latestRows[0].world_state === "object") {
-            latestState = latestRows[0].world_state;
-          }
-          const failureCount = Math.max(0, Number(latestState.simulation_failure_count) || 0) + 1;
-          const retryAt = new Date(now + getWorldSimulationRetryDelayMs(failureCount)).toISOString();
-          await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
-            world_state: {
-              ...latestState,
-              simulation_failure_count: failureCount,
-              simulation_retry_after: retryAt,
-            },
-            updated_at: new Date().toISOString(),
-          });
-          logger.warn("World-life simulation deferred after generation failure", {
-            storyId: String(storyId),
-            failureCount,
-            retryAfter: retryAt,
-            message: String(error?.message || error).slice(0, 220),
+          await withChatLock("world-state:" + String(worldId), async () => {
+            const latestRows = await db("bot_world_states", {
+              world_id: `eq.${worldId}`,
+              select: "world_state",
+              limit: "1",
+            });
+            const latestState = latestRows[0]?.world_state && typeof latestRows[0].world_state === "object"
+              ? latestRows[0].world_state
+              : stateBeforeSimulation;
+            const failureCount = Math.max(0, Number(latestState.simulation_failure_count) || 0) + 1;
+            const retryAt = new Date(now + getWorldSimulationRetryDelayMs(failureCount)).toISOString();
+            await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
+              world_state: {
+                ...latestState,
+                simulation_failure_count: failureCount,
+                simulation_retry_after: retryAt,
+              },
+              updated_at: new Date().toISOString(),
+            });
+            logger.warn("World-life simulation deferred after generation failure", {
+              storyId: String(storyId),
+              failureCount,
+              retryAfter: retryAt,
+              message: String(error?.message || error).slice(0, 220),
+            });
           });
         } catch (persistError) {
           logger.warn("Could not persist world-life retry backoff", {
