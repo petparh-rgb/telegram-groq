@@ -894,3 +894,36 @@ test("world simulation rejects events and state that rename registered people", 
   assert.equal(normalized.per_character.sofia.current_goal, "");
   assert.equal(normalized.per_character.sofia.current_mood, "Спокойна");
 });
+
+test("world simulation defers when the owner is interacting, and central context is scoped to the full expanded roster", async () => {
+  const story={id:"story",world_id:"world",title:"Test",characters:[{id:"sofia",name:"София",age:27}]};
+  const outsiders=[{id:"dmitry",name:"Дмитрий",age:30}];
+  const event={description:"PRIVATE_SOFIA_EVENT",participant_ids:["sofia"],known_by:["sofia"]};
+  let ready=false,requests=0,writes=0,loads=0;
+  const system=createWorldLifeSystem({
+    db:async(table,query,method="GET")=>{
+      if(method!=="GET"){writes++;return [{}];}
+      if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
+      if(table==="bot_world_states")return [{world_state:{},last_simulated_at:new Date(Date.now()-3*3600000).toISOString()}];
+      if(table==="bot_world_events")return [event];
+      return [];
+    },
+    withChatLock:async(_key,fn)=>fn(),
+    canSimulate:async()=>ready,
+    loadStoryForChat:async()=>{loads++;return story;},
+    loadWorldCharacters:async()=>outsiders,
+    groq:{chat:{completions:{create:async request=>{
+      requests++;
+      assert.match(JSON.stringify(request.messages),/Дмитрий/);
+      assert.doesNotMatch(JSON.stringify(request.messages),/PRIVATE_SOFIA_EVENT/);
+      ready=false;
+      return {choices:[{message:{content:JSON.stringify({events:[],per_character:{}})}}]};
+    }}}},
+    logger:{log(){},warn(){},error(){}}
+  });
+  await system.tick();
+  assert.equal(loads,0);assert.equal(requests,0);assert.equal(writes,0);
+  ready=true;
+  await system.tick();
+  assert.equal(loads,1);assert.equal(requests,1);assert.equal(writes,0,"no state changes after player activity interrupts generation");
+});

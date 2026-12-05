@@ -1441,10 +1441,18 @@ worldLife = createWorldLifeSystem({
     });
   },
   phone,
+  canSimulate: async (chatId) => {
+    if (!pollingReady || memoryBackfillJobs.has("owner")) return false;
+    const ids = process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
+      ? [...ALLOWED_USERS] : [Number(chatId)];
+    for (const id of ids) {
+      if (wizards.has(id) || storyQueues.has(id) || await phone.isCallActive(id)) return false;
+    }
+    return pollingReady;
+  },
   getRelationshipSettingsContext: async (chatId) =>
     buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
 });
-worldLife.start();
 
 const characterFields = [
   ["name", "Имя персонажа?"],
@@ -8112,6 +8120,7 @@ healthServer.listen(healthPort, "0.0.0.0", () => {
 
 const stopApplication = () => {
   pollingReady = false;
+  worldLife.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   if (cityInvitationTimer) clearInterval(cityInvitationTimer);
   healthServer.close();
@@ -8153,6 +8162,7 @@ function logPollingError(error) {
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
   pollingReady = true;
+  worldLife.start();
   if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
     cityInvitationTimer = setInterval(()=>{void cityInvitationTick();},5*60*1000);
     cityInvitationTimer.unref();
@@ -8168,6 +8178,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     await bot.start();
   } finally {
     pollingReady = false;
+    worldLife.stop();
     if (cityInvitationTimer) clearInterval(cityInvitationTimer);
   }
 }).catch((error) => {
