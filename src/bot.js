@@ -54,7 +54,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   rankRelevantArchivedFacts,
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
-import { stripForeignSpeakerLabels } from "./reply-isolation.js";
+import { findForeignSpeakerLabels, stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
@@ -2029,6 +2029,20 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   const draft = String(answer || "").trim();
   if (!draft) return "";
   if (hasCorruptedUnicode(draft)) return "";
+  const foreignSpeakers = [
+    playerName,
+    ...(story?.characters || [])
+      .filter((item) => String(item.id) !== String(character?.id))
+      .map((item) => item.name),
+  ];
+  const foreignLabels = findForeignSpeakerLabels(draft, foreignSpeakers, character?.name || "");
+  if (foreignLabels.length) {
+    console.warn("Character reply rejected because it contains a foreign speaker block", {
+      characterName: String(character?.name || "").slice(0, 80),
+      foreignSpeakers: foreignLabels.slice(0, 8),
+    });
+    return "";
+  }
   const sceneGuardOptions = {
     scene: story?.scene || "",
     characters: story?.characters || [],
