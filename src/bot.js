@@ -56,6 +56,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { filterCharacterVisibleHistory } from "./character-history.js";
+import { deliverGroupSceneItems } from "./group-scene-delivery.js";
 import { findForeignSpeakerLabels, stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
@@ -3758,15 +3759,13 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
 }
 
 async function deliverGroupSceneReply(ctx, items, deliverCharacterReply) {
-  let lastMessage = null;
-  for (const item of items) {
-    // Deliver each character independently so their portrait is shown and
-    // delivery can resume at the first unconfirmed character without replaying
-    // contributions Telegram has already accepted.
-    lastMessage = await deliverCharacterReply(item);
-    if (item.row?.id) await messagePersistence.markDelivered(item.row.id);
-  }
-  return lastMessage;
+  // Deliver each character independently so their portrait is shown and
+  // delivery can resume at the first unconfirmed character without replaying
+  // contributions Telegram has already accepted.
+  return deliverGroupSceneItems(items, {
+    deliverCharacterReply,
+    markDelivered: (messageId) => messagePersistence.markDelivered(messageId),
+  });
 }
 
 async function processStoryMessage(ctx, story, text) {
