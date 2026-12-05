@@ -1,8 +1,9 @@
+import {attachCityZones} from "./city-zones.js";
 import {NIGHT_CLUB_LAYOUT,isClubRoom,canEnterClubRoom} from "./night-club.js";
 // A lightweight city layer. It does not generate dialogue, simulate private
 // encounters, or write to the story, relationship or memory tables.
-export const CITY_LOCATIONS = Object.freeze([
-  { id: "home", name: "Дом", links: ["residential"] },
+export const CITY_LOCATIONS = Object.freeze(attachCityZones([
+  { id: "home", name: "Дом", private:true, links: ["residential"] },
   { id: "residential", name: "Жилой район", links: ["home", "park", "center"] },
   { id: "park", name: "Городской парк", links: ["residential", "waterfront"] },
   { id: "center", name: "Центр города", links: ["residential", "cafe", "office", "mall", "restaurant", "waterfront", "nightclub"] },
@@ -15,7 +16,7 @@ export const CITY_LOCATIONS = Object.freeze([
   { id: "restaurant", name: "Ресторан", links: ["center"] },
   { id: "waterfront", name: "Набережная", links: ["park", "center"] },
   ...NIGHT_CLUB_LAYOUT.map(room=>({...room,description:room.id==="nightclub"?"Открыто с 22:00 до 06:00 по времени города. Выход доступен всегда.":undefined})),
-].map(location => Object.freeze({ ...location, links: Object.freeze(location.links) })));
+]).map(location => Object.freeze({ ...location, links: Object.freeze(location.links) })));
 
 const locationsById = new Map(CITY_LOCATIONS.map(location => [location.id, location]));
 
