@@ -1,7 +1,3 @@
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^$|()[\]\\]/g, "\\$&");
-}
-
 function normalizeSpeakerName(value) {
   return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 }
@@ -18,10 +14,10 @@ function buildSpeakerLookup(names = []) {
 function parseSpeakerLabel(line, speakerLookup) {
   // Accept both **Name:** and **Name**: styles, with optional inline text.
   const match = String(line || "").match(
-    /^[\\t ]*(?:\\*\\*)?([^:\\n]+?)(?:\\*\\*)?[\\t ]*:[\\t ]*(?:\\*\\*)?(.*)$/u
+    /^[\t ]*(?:\*\*)?([^:\n]+?)(?:\*\*)?[\t ]*:[\t ]*(?:\*\*)?(.*)$/u
   );
   if (!match) return null;
-  const suppliedName = match[1].replace(/\\*/g, "").trim();
+  const suppliedName = match[1].replace(/\*/g, "").trim();
   const canonicalName = speakerLookup.get(normalizeSpeakerName(suppliedName));
   return canonicalName ? { name: canonicalName, content: match[2] || "" } : null;
 }
@@ -30,7 +26,7 @@ export function findForeignSpeakerLabels(rawAnswer, foreignSpeakers = [], ownSpe
   const ownName = normalizeSpeakerName(ownSpeaker);
   const lookup = buildSpeakerLookup(foreignSpeakers);
   const found = new Set();
-  for (const line of String(rawAnswer || "").split(/\\r?\\n/u)) {
+  for (const line of String(rawAnswer || "").split(/\r?\n/u)) {
     const label = parseSpeakerLabel(line, lookup);
     if (label && normalizeSpeakerName(label.name) !== ownName) found.add(label.name);
   }
@@ -44,7 +40,7 @@ export function stripForeignSpeakerLabels(rawAnswer, foreignSpeakers = [], ownSp
   const output = [];
   let skippingForeignBlock = false;
 
-  for (const line of answer.split(/\\r?\\n/u)) {
+  for (const line of answer.split(/\r?\n/u)) {
     const label = parseSpeakerLabel(line, lookup);
     if (label) {
       const isOwnSpeaker = normalizeSpeakerName(label.name) === ownName;
@@ -64,5 +60,5 @@ export function stripForeignSpeakerLabels(rawAnswer, foreignSpeakers = [], ownSp
     output.push(line);
   }
 
-  return output.join("\\n").replace(/\\n{3,}/g, "\\n\\n").trim();
+  return output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
