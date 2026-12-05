@@ -57,7 +57,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
-<div id="map-shell" hidden><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
+<div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
 <section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
@@ -96,7 +96,7 @@ export const cityMiniScript = `
     gymlounge:"M-14 2 V-5 Q-14 -8 -9 -8 H9 Q14 -8 14 -5 V2 M-14 2 H14 V10 H-14 Z M-11 10 V13 M11 10 V13"
   };
   let data, selected, busy = false;
-  let cityFilter="all", autoTimer=null;
+  let cityFilter="all", autoTimer=null, overviewMap=false;
   const ignoredOffers=new Set();
   const svg = (tag, attrs = {}) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
@@ -374,11 +374,12 @@ export const cityMiniScript = `
   function render() {
     renderClock();
     const map=byId("map");map.replaceChildren();
-    const indoors=data.currentId==="nightclub"||data.currentId.startsWith("club");
+    const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
     const currentArea=data.locations.find(l=>l.id===data.currentId);
     const parent=currentArea?.parent||data.currentId;
     const subareas=data.locations.filter(l=>l.parent===parent);
-    const local=!indoors&&subareas.length>0;
+    const local=!overviewMap&&!indoors&&subareas.length>0;
+    byId("map-scale").textContent=overviewMap?"Карта текущей локации":"Общая карта города";
     const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
     map.append(svg("rect",{width:360,height:350,fill:indoors?"#251d37":local?"#233439":"#1d3638"}));
     if(!indoors&&!local){
@@ -404,7 +405,7 @@ export const cityMiniScript = `
       if(!coords[loc.id])continue;
       const [x,y]=coords[loc.id],compact=["reception","gymlounge"].includes(loc.id)||loc.id.startsWith("clubstall");
       const width=loc.id.startsWith("clubstall")?30:compact?62:88,height=compact?44:52;
-      const isCurrent=loc.id===data.currentId,reachable=current?.links.includes(loc.id)&&!data.paused;
+      const isCurrent=loc.id===data.currentId||(overviewMap&&loc.id===parent)||(overviewMap&&data.currentId.startsWith("club")&&loc.id==="nightclub"),reachable=current?.links.includes(loc.id)&&!data.paused;
       const group=svg("g",{tabindex:"0",role:"button","aria-label":loc.name+(isCurrent?", здесь Макс":""),"aria-pressed":String(loc.id===selected),class:"node"+(isCurrent?" current":"")+(loc.id===selected?" selected":"")+(reachable?" reachable":"")});
       group.append(svg("rect",{class:"tile",x:x-width/2,y:y-height/2,width,height,rx:9}));
       group.append(svg("path",{class:"building",d:symbols[loc.id]||symbols.center,transform:"translate("+x+" "+(y-(compact?7:8))+") scale("+(compact?.65:.82)+")"}));
@@ -888,6 +889,7 @@ export const cityMiniScript = `
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
   for(const [key,value] of [["all-filter","all"],["places-filter","places"],["people-filter","people"],["meetings-filter","meetings"]])byId(key).addEventListener("click",()=>{if(!data||busy)return;cityFilter=value;if(value==="meetings")selected=data.currentId;render();});
+  byId("map-scale").addEventListener("click",()=>{overviewMap=!overviewMap;if(data)render();});
   byId("show-map").addEventListener("click",()=>{const panel=byId("map-shell");panel.hidden=!panel.hidden;byId("show-map").textContent=panel.hidden?"На карте ›":"Скрыть карту";});
   byId("show-people").addEventListener("click",()=>selectTab("characters-tab"));
   byId("move").addEventListener("click",move);
