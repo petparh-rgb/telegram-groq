@@ -300,3 +300,21 @@ test("story message endpoint validates identity, cursor and message",async()=>{
     assert.equal(calls,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("relationship edits require signed identity and strict directed metric payloads",async()=>{
+ const fromId="12345678-1234-1234-1234-123456789abc",toId="12345678-1234-1234-1234-123456789abd";
+ const body={fromId,toId,field:"trust",mode:"manual",value:0,expectedValue:50,expectedManual:false};
+ let calls=0;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,relationshipEdit:async(id,edit)=>{
+   assert.equal(id,123);calls++;assert.deepEqual(edit.patch,{trust:0,trust_manual:true});
+   return {fromId,toId,trust:0,affection:55,tension:10,manual:{trust:true}};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-relationship-edit";
+ const send=(payload,auth=true)=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...(auth?{"X-Telegram-Init-Data":signed()}:{})},body:JSON.stringify(payload)});
+ try{
+   assert.equal((await send(body,false)).status,401);
+   for(const bad of [{...body,toId:fromId},{...body,value:101},{...body,field:"history"},{...body,expectedManual:null}])assert.equal((await send(bad)).status,400);
+   const response=await send(body);assert.equal(response.status,200);assert.equal((await response.json()).edge.manual.trust,true);assert.equal(calls,1);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
