@@ -1,0 +1,94 @@
+export const cityMiniHtml = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Memory AI — Город</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="/city-app.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px 14px 32px;background:var(--tg-theme-bg-color,#f3f5f2);color:var(--tg-theme-text-color,#202b32);font:15px system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:23px;margin:0}small,.muted{color:var(--tg-theme-hint-color,#64748b)}button{font:inherit;border:0;border-radius:12px;padding:12px;background:var(--tg-theme-button-color,#286c91);color:var(--tg-theme-button-text-color,#fff);cursor:pointer}button:disabled{opacity:.5}
+#map{display:block;width:100%;height:auto;margin:16px 0;border-radius:20px;background:#dce7dc}#map text{font:600 10px system-ui,sans-serif;fill:#162c37;pointer-events:none}#map g{cursor:pointer}#map g:focus rect{stroke:#1565c0;stroke-width:3}#map rect.node{fill:#fff;stroke:#9eaca4;stroke-width:1.2}#map g.selected rect.node{stroke:#1565c0;stroke-width:3}#map g.current rect.node{fill:#bae6fd;stroke:#0369a1;stroke-width:2}#map line{stroke:#99aca8;stroke-width:5;stroke-linecap:round}
+section{padding:16px;background:var(--tg-theme-secondary-bg-color,#fff);border-radius:16px;margin:12px 0}h2{font-size:18px;margin:0 0 8px}p{line-height:1.5;margin:8px 0}#visitors p{margin:6px 0}
+</style></head>
+<body><header><div><small>MEMORY AI</small><h1>Живой город</h1></div><button id="refresh">Обновить</button></header>
+<p id="status" role="status">Подключение к Telegram…</p>
+<svg id="map" viewBox="0 0 360 480" role="group" aria-label="Интерактивная карта города"></svg>
+<section><h2 id="location">Выберите здание</h2><p id="description"></p><div id="visitors"></div></section>
+<p class="muted">Первая версия карты: просмотр локаций. Перемещения и встречи пока через меню бота.</p>
+<button id="close">Вернуться в бот</button></body></html>`;
+
+export const cityMiniScript = `
+(() => {
+  "use strict";
+  const app = window.Telegram?.WebApp;
+  const byId = id => document.getElementById(id);
+  const coords = {
+    home:[56,42], residential:[56,125], park:[56,215], waterfront:[56,320],
+    center:[180,215], office:[180,42], cafe:[180,125], restaurant:[180,320],
+    mall:[304,215], gym:[304,320], reception:[238,426], gymlounge:[304,426]
+  };
+  const labels = {
+    home:["🏠","Дом"], residential:["🏘","Жилой","район"], park:["🌳","Парк"], waterfront:["🌊","Набережная"],
+    center:["🏙","Центр"], office:["🏢","Работа"], cafe:["☕","Кафе"], restaurant:["🍽","Ресторан"],
+    mall:["🛍","ТЦ"], gym:["🏋","Фитнес"], reception:["🛎","Ресепшен"], gymlounge:["🛋","Отдых"]
+  };
+  let data, selected;
+  const svg = (tag, attrs = {}) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
+    return node;
+  };
+  function render() {
+    const map = byId("map"); map.replaceChildren();
+    const seen = new Set();
+    for(const loc of data.locations) for(const target of loc.links) {
+      const key = [loc.id,target].sort().join("|");
+      if(seen.has(key) || !coords[loc.id] || !coords[target]) continue;
+      seen.add(key);
+      const [x1,y1] = coords[loc.id], [x2,y2] = coords[target];
+      map.append(svg("line",{x1,y1,x2,y2}));
+    }
+    for(const loc of data.locations) {
+      if(!coords[loc.id]) continue;
+      const [x,y] = coords[loc.id];
+      const width = ["reception","gymlounge"].includes(loc.id) ? 61 : 99;
+      const group = svg("g",{tabindex:"0",role:"button","aria-label":loc.name,
+        "aria-pressed":String(loc.id===selected),class:(loc.id===data.currentId?"current ":"")+(loc.id===selected?"selected":"")});
+      group.append(svg("rect",{class:"node",x:x-width/2,y:y-30,width,height:60,rx:11}));
+      const label = labels[loc.id] || ["",loc.name];
+      for(const [i,line] of label.entries()){
+        const t=svg("text",{x,y:y-9+i*13,"text-anchor":"middle"});t.textContent=line;group.append(t);
+      }
+      const choose=()=>{selected=loc.id;render();};
+      group.addEventListener("click",choose);
+      group.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose();}});
+      map.append(group);
+    }
+    const loc = data.locations.find(item=>item.id===selected);
+    byId("location").textContent=loc?.name || "Город";
+    byId("description").textContent=(loc?.id===data.currentId?"📍 Сейчас здесь Макс. ":"")+(loc?.description||"");
+    const panel=byId("visitors");panel.replaceChildren();
+    if(loc?.id===data.currentId){
+      const p=document.createElement("p");p.textContent="По расписанию здесь могут быть:";panel.append(p);
+      for(const visitor of data.visitors){const row=document.createElement("p");row.textContent=visitor.name+" — "+visitor.activity;panel.append(row);}
+      if(!data.visitors.length){const p=document.createElement("p");p.textContent="Нет доступных встреч по расписанию.";panel.append(p);}
+    } else {
+      const p=document.createElement("p");p.textContent="Соседние локации: "+(loc?.links||[]).map(id=>data.locations.find(item=>item.id===id)?.name||id).join(", ");panel.append(p);
+    }
+  }
+  async function load(){
+    if(!app?.initData){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
+    byId("refresh").disabled=true;
+    try{
+      const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      if(!response.ok)throw new Error(String(response.status));
+      data=await response.json();selected=data.currentId;
+      byId("status").textContent="Время города (UTC): "+data.clock+(data.paused?" · Активная история":"");
+      render();
+    }catch(error){byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
+    finally{byId("refresh").disabled=false;}
+  }
+  byId("refresh").addEventListener("click",load);
+  byId("close").addEventListener("click",()=>app?.close());
+  app?.ready();app?.expand();load();
+})();
+`;

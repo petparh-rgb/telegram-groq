@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
 
-export function createHealthServer(getStatus = () => ({ ready: false })) {
+export function createHealthServer(getStatus = () => ({ ready: false }), handleExtra = null) {
   return createServer((request, response) => {
     const path = String(request.url || "").split("?", 1)[0];
+    if (handleExtra?.(request, response, path)) return;
     if (request.method !== "GET" || !["/healthz", "/readyz"].includes(path)) {
       response.writeHead(404, { "content-type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ status: "not_found" }));
