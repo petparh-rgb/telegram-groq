@@ -72,3 +72,15 @@ test("explains why AI Horde is skipped for a long unified scene", () => {
   });
   assert.equal(formatProviderDiagnostics([diagnostic]), "ai_horde: пропущен (лимит вывода 1024 токена недостаточен для общей сцены)");
 });
+
+test("recognizes transport failures nested in fetch causes", () => {
+  for (const code of ["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]) {
+    assert.equal(classifyProviderError({ cause: { code } }), "timeout");
+    assert.equal(isTransientProviderFailure({ cause: { code } }), true);
+  }
+  for (const code of ["ECONNRESET", "ENOTFOUND", "EPIPE", "UND_ERR_SOCKET"]) {
+    assert.equal(classifyProviderError({ cause: { code } }), "network");
+    assert.equal(isTransientProviderFailure({ cause: { code } }), true);
+  }
+  assert.equal(classifyProviderError({ status: 401, cause: { code: "ECONNRESET" } }), "authentication");
+});
