@@ -3,6 +3,7 @@ export async function runLegacyMemoryBackfill({
   loadStory,
   withLock,
   archiveStoryFacts,
+  reconcileStoryFacts,
   shouldUpdateSummary,
   updateStorySummary,
   createLongTermMemory,
