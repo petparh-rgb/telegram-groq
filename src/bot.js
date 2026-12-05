@@ -4486,12 +4486,25 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
     if (!alreadyInMemory) story.characters.push(character);
     activeStories.set(ctx.chat.id, story);
     phone.updateActiveCallStory?.(ctx.chat.id, story);
-    if (!alreadyLinked) {
+    const arrivalEventMarker = `[story_participant_added:${story.id}:${character.id}]`;
+    const arrivalEventPrefix = `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}]`;
+    const arrivalEvents = await db("messages", {
+      story_id: "eq." + String(story.id),
+      role: "eq.user",
+      select: "id,content",
+      order: "created_at.desc",
+      limit: "200",
+    });
+    const arrivalEventAlreadySaved = arrivalEvents.some((message) =>
+      String(message.content || "").includes(arrivalEventMarker)
+      || String(message.content || "").includes(arrivalEventPrefix)
+    );
+    if (!arrivalEventAlreadySaved) {
       await saveMessage(
         story.id,
         null,
         "user",
-        `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
+        arrivalEventMarker + "\n" + arrivalEventPrefix + ` приглашён(а) в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
       );
     }
     await ctx.reply(alreadyLinked
