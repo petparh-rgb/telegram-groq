@@ -52,3 +52,37 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(reads,1);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("movement requires signed identity and valid route arguments, and returns confirmed or conflicting state",async()=>{
+  let moves=0;
+  let current="home";
+  const state=()=>({view:cityView({location_id:current}),paused:false,visitors:[]});
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>state(),
+    moveState:async(id,from,to)=>{
+      assert.equal(id,123);moves++;
+      if(from!==current||!cityView({location_id:current}).location.links.includes(to))return state();
+      current=to;
+      return {...state(),view:{...state().view,moved:true}};
+    }
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-move";
+  const headers={"X-Telegram-Init-Data":signed(),"X-City-From":"home","X-City-To":"residential"};
+  try {
+    assert.equal((await fetch(url)).status,405);
+    assert.equal((await fetch(url,{method:"POST"})).status,401);
+    assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-To":"invalid"}})).status,400);
+    assert.equal(moves,0);
+    const rejected=await fetch(url,{method:"POST",headers:{...headers,"X-City-To":"gym"}});
+    assert.equal(rejected.status,409);
+    assert.equal((await rejected.json()).currentId,"home");
+    const moved=await fetch(url,{method:"POST",headers});
+    assert.equal(moved.status,200);
+    assert.equal((await moved.json()).currentId,"residential");
+    const stale=await fetch(url,{method:"POST",headers});
+    assert.equal(stale.status,409);
+    assert.equal((await stale.json()).currentId,"residential");
+    assert.equal(moves,3);
+  } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
