@@ -142,6 +142,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("story-people").children[0].events.click();
   assert.equal(elements.get("mini-story-create").disabled,false);
   elements.get("mini-story-cancel").events.click();
+  elements.get("characters-tab").events.click();
+  elements.get("open-rel-map").events.click();
+  assert.equal(elements.get("relationship-map").hidden,false);
+  assert.equal(elements.get("character-list").hidden,true);
+  elements.get("close-rel-map").events.click();
+  assert.equal(elements.get("relationship-map").hidden,true);
+  assert.equal(elements.get("character-list").hidden,false);
   elements.get("phone-tab").events.click();await flush();
   assert.equal(elements.get("phone-panel").hidden,false);
   assert.equal(elements.get("phone-contacts").children.length,1);

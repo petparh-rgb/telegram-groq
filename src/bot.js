@@ -1,5 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
+import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
@@ -7852,7 +7853,15 @@ async function loadCityMiniState(chatId, from = null, to = null) {
           locationId:unavailable?null:routine?.locationId||null,
           activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
       });
-      return { view, paused, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters };
+      let relationshipEdges=[],relationshipMapReady=false;
+      const ids=characters.map(c=>c.characterId).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));
+      if(ids.length<2)relationshipMapReady=true;
+      else try{
+        const scope="in.("+ids.join(",")+")";
+        const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
+        if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
+      }catch(error){logSafeError("City relationship map unavailable",error);}
+      return { view, paused, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The

@@ -2,6 +2,7 @@ import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
+import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { sanitizeWorldLocation, sanitizePublicMovement } from "./city-world-location.js";
 import { validStoryCursor } from "./city-story-dialogue.js";
 
@@ -184,6 +185,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           observedMovement:sanitizeWorldLocation(c.observedLocation)?.locationId===c.observedMovement?.toId
             ?sanitizePublicMovement(c.observedMovement):null,
         })),
+        relationshipMapReady:state.relationshipMapReady===true,
+        relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
         locations:CITY_LOCATIONS.map(({id,name,links,description})=>({id,name,links,description})),
         initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
