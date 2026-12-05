@@ -24,7 +24,12 @@ test("lease rejection prevents subsequent guarded side effects", async () => {
   });
   await assert.rejects(lock("test", async () => {
     assertChatLockActive();
-    await rejected;
+    const keepAlive = setTimeout(() => {}, 2000);
+    try {
+      await rejected;
+    } finally {
+      clearTimeout(keepAlive);
+    }
     await new Promise(resolve => setTimeout(resolve, 20));
     assertChatLockActive();
     writes++;
