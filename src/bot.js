@@ -3033,14 +3033,18 @@ async function createMemory(story, character) {
 }
 
 async function createLongTermMemory(story, character) {
+  const marker = `[story_id:${String(story.id)}]`;
+  // Search by the exact story marker instead of scanning only the latest 100
+  // memories; otherwise an old story can be inserted twice after enough newer
+  // memories have accumulated.
   const existing = await db("character_long_term_memories", {
     character_id: `eq.${String(character.id)}`,
+    memory: `ilike.*${marker}*`,
     select: "id,memory",
     order: "created_at.desc",
-    limit: "100",
+    limit: "1",
   });
-  const marker = `[story_id:${String(story.id)}]`;
-  const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
+  const existingStoryMemory = existing[0] || null;
 
   const messages = await getMessages(story.id, 100);
   if (!messages.length) return;
