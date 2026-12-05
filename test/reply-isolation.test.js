@@ -16,7 +16,7 @@ test("removes complete multiline foreign speaker blocks", () => {
     "Анна : Я всё слышала.",
     "Я подошла к окну.",
     "",
-    "Продолжение сцены от Софии."
+    "**София:** Продолжение сцены от Софии."
   ].join("\n");
 
   const result = stripForeignSpeakerLabels(raw, ["Макс", "Анна"], "София");
@@ -47,7 +47,7 @@ test("removes own leading label without removing character name in prose", () =>
 
 test("escapes speaker names containing regular-expression punctuation", () => {
   assert.equal(
-    stripForeignSpeakerLabels("**Анна (VIP):** Привет.\n\nГотово.", ["Анна (VIP)"], "София"),
+    stripForeignSpeakerLabels("**Анна (VIP):** Привет.\n\n**София:** Готово.", ["Анна (VIP)"], "София"),
     "Готово."
   );
 });
