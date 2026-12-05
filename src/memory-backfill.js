@@ -32,6 +32,7 @@ export async function runLegacyMemoryBackfill({
     summariesUpdated: 0,
     memoriesUpdated: 0,
     storyMemoriesCreated: 0,
+    worldFactsReconciled: 0,
     failures: [],
   };
 
@@ -91,6 +92,12 @@ export async function runLegacyMemoryBackfill({
         storyResult.archivedMessages += processed;
         result.archiveBatches += 1;
         result.archivedMessages += processed;
+      }
+
+      // Restore archived facts to the shared-world ledger as part of historical backfill.
+      if (typeof reconcileStoryFacts === "function") {
+        const reconciled = await runLocked(chatId, () => reconcileStoryFacts(story));
+        result.worldFactsReconciled += Math.max(0, Number(reconciled?.total) || 0);
       }
 
       if (typeof shouldUpdateSummary !== "function") {
