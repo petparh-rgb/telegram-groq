@@ -1,0 +1,23 @@
+// Read-only presentation of stored character facts. Never expose private memories,
+// secrets, hidden motives, or infer a relationship from a missing row.
+const text=(value,max)=>typeof value==="string"&&value.trim()?value.trim().slice(0,max):null;
+const metric=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))&&Number(value)>=0&&Number(value)<=100?Number(value):null;
+export function projectCityProfile(person,relation,state,now=new Date()){
+  const age=Number(person?.age);
+  const elapsed=now.getTime()-Date.parse(state?.last_simulated_at||"");
+  const fresh=Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=4*3600000;
+  return {
+    age:Number.isInteger(age)&&age>=18&&age<=120?age:null,
+    profession:text(person?.profession,180),
+    personality:text(person?.personality,2000),
+    mood:fresh?text(state?.world_state?.per_character?.[String(person?.id)]?.current_mood,160):null,
+    trust:metric(relation?.trust),affection:metric(relation?.affection),tension:metric(relation?.tension),
+  };
+}
+export function sanitizeCityProfile(profile){
+  return {
+    age:Number.isInteger(profile?.age)&&profile.age>=18&&profile.age<=120?profile.age:null,
+    profession:text(profile?.profession,180),personality:text(profile?.personality,2000),mood:text(profile?.mood,160),
+    trust:metric(profile?.trust),affection:metric(profile?.affection),tension:metric(profile?.tension),
+  };
+}
