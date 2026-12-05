@@ -301,7 +301,7 @@ export const cityMiniScript = `
     byId("hero-position").textContent="Макс · "+(current?.name||"Город")+" · "+(data.paused?"Пауза":"Свободное перемещение");
     const placePanel=byId("place-cards");placePanel.replaceChildren();
     byId("places-title").textContent=cityFilter==="places"?"Все локации":"Ближайшие локации";
-    const ids=cityFilter==="places"?locs.map(l=>l.id):[data.currentId,...(current?.links||[])];
+    const ids=cityFilter==="places"?locs.filter(l=>!l.parent&&!l.id.startsWith("club")).map(l=>l.id):[data.currentId,...(current?.links||[])];
     for(const id of ids){
       const loc=locs.find(l=>l.id===id);if(!loc)continue;
       const button=element("button","","place"+(id===selected?" active":""));button.disabled=busy;
@@ -375,9 +375,13 @@ export const cityMiniScript = `
     renderClock();
     const map=byId("map");map.replaceChildren();
     const indoors=data.currentId==="nightclub"||data.currentId.startsWith("club");
-    const coords=indoors?indoorCoords:outdoorCoords;
-    map.append(svg("rect",{width:360,height:350,fill:indoors?"#251d37":"#1d3638"}));
-    if(!indoors){
+    const currentArea=data.locations.find(l=>l.id===data.currentId);
+    const parent=currentArea?.parent||data.currentId;
+    const subareas=data.locations.filter(l=>l.parent===parent);
+    const local=!indoors&&subareas.length>0;
+    const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
+    map.append(svg("rect",{width:360,height:350,fill:indoors?"#251d37":local?"#233439":"#1d3638"}));
+    if(!indoors&&!local){
     map.append(svg("path",{d:"M0 217 Q18 234 12 278 Q9 315 0 350 H22 Q38 306 31 272 Q27 240 0 201Z",fill:"#27566a"}));
     for(const [x,y,w,h] of [[91,15,51,53],[222,12,105,67],[94,82,48,62],[222,87,104,55],[94,208,46,40],[222,210,47,37],[91,291,114,42]]){
       map.append(svg("rect",{x,y,width:w,height:h,rx:9,fill:"#254245",stroke:"#365155","stroke-width":.6}));
@@ -404,7 +408,7 @@ export const cityMiniScript = `
       const group=svg("g",{tabindex:"0",role:"button","aria-label":loc.name+(isCurrent?", здесь Макс":""),"aria-pressed":String(loc.id===selected),class:"node"+(isCurrent?" current":"")+(loc.id===selected?" selected":"")+(reachable?" reachable":"")});
       group.append(svg("rect",{class:"tile",x:x-width/2,y:y-height/2,width,height,rx:9}));
       group.append(svg("path",{class:"building",d:symbols[loc.id]||symbols.center,transform:"translate("+x+" "+(y-(compact?7:8))+") scale("+(compact?.65:.82)+")"}));
-      const t=svg("text",{x,y:y+(compact?15:19),"text-anchor":"middle"});t.textContent=labels[loc.id]||loc.name;group.append(t);
+      const t=svg("text",{x,y:y+(compact?15:19),"text-anchor":"middle"});t.textContent=labels[loc.id]||loc.name.slice(0,15);group.append(t);
       if(isCurrent){
         group.append(svg("circle",{class:"pin",cx:x+width/2-5,cy:y-height/2+3,r:9}));
         const pin=svg("text",{class:"pintext",x:x+width/2-5,y:y-height/2+5.5,"text-anchor":"middle"});pin.textContent="М";group.append(pin);
