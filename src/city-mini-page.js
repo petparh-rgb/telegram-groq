@@ -46,9 +46,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-transcript{margin:12px 0;padding:12px;background:#1f162d;border:1px solid #634a80;border-radius:16px}.story-transcript h3{margin:10px 0}.story-transcript-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cebadf}.story-transcript-messages{display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;padding:10px 0}.story-message{align-self:flex-start;border-radius:14px;background:#31223f;padding:10px;max-width:90%;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}.story-message.mine{align-self:flex-end;background:#573079}.story-message strong{display:block;color:#e3c9ff;font-size:12px;margin-bottom:5px}.story-message p{margin:0}.story-roster{display:flex;flex-wrap:wrap;gap:8px}.story-roster-person{display:flex;align-items:center;gap:6px;font-size:12px}
 
 .story-send-row{display:flex;align-items:flex-end;gap:8px;margin-top:12px}.story-send-row textarea{flex:1;min-width:0;min-height:44px;background:#281d36;color:#fff;border:1px solid #634a80;border-radius:12px;font:16px system-ui;padding:10px;box-sizing:border-box;resize:vertical}.story-send-row button{min-height:44px;flex-shrink:0}
+
+.call-header{text-align:center}.call-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#d9c9ee;font-variant-numeric:tabular-nums}.call-connection{display:inline-flex;align-items:center;gap:6px;min-width:0}.call-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#79e0ad;box-shadow:0 0 9px #79e0ad88;flex:none}.call-dot.waiting{background:#e2bf7b;box-shadow:none}.call-topline button{padding:0;width:38px;min-height:36px;font-size:19px;flex-shrink:0}.call-avatar{display:flex;justify-content:center;margin:10px auto 6px}.call-avatar .mini-portrait{height:84px;width:84px;border-radius:50%;overflow:hidden;border:2px solid #aa7ad8;box-shadow:0 0 18px #9562c44d;background:#51316c;flex-shrink:0}.call-avatar .mini-portrait img{width:100%;height:100%;object-fit:cover;object-position:center 25%}.call-avatar .mini-portrait span{font-size:30px}.call-header h2{margin:4px 0;font-size:24px}.phone-hero.call-focused{padding:10px 14px;text-align:center}.call-focused #phone-status{min-height:0;margin:3px 0}.call-focused #phone-live .entry{text-align:left}.call-dock{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:4;display:flex;gap:10px;padding:10px 0 6px;background:#100b19}.call-dock button{flex:1;min-height:46px;border-radius:24px;font-weight:650}.call-dock .call-hangup{background:#bc3047;border-color:#e35a6c;color:white}.call-dock .call-hold{background:#413052;border-color:#775797;color:white}#phone-panel .dialogue{margin-top:8px}#phone-panel .dialogue-messages{max-height:46vh;max-height:46dvh}
 </style></head>
 <body><main>
-<header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
+<header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
@@ -61,7 +63,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button></div><h3 id="story-transcript-title"></h3><div id="story-transcript-roster" class="story-roster"></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="story-transcript-messages" class="story-transcript-messages"></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
-<div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
+<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main></body></html>`;
@@ -453,6 +455,24 @@ export const cityMiniScript = `
   let activeTab="map-tab";
   const navKeys=["map-tab","characters-tab","stories-tab","phone-tab","journal","settings-tab"];
   let phoneData=null,phoneBusy=false,phoneVersion=0,phoneNeedsRefresh=false,dialogueCallId=null;
+  let callTimer=null,callAvatarKey=null;
+  function updateCallDuration(){
+    const active=phoneData?.live.find(c=>c.status==="active");
+    const start=Date.parse(active?.startedAt||"");
+    const elapsed=Math.floor((Date.now()-start)/1000);
+    if(!active||!Number.isFinite(elapsed)||elapsed<0){byId("call-duration").textContent="—";return;}
+    const hours=Math.floor(elapsed/3600),minutes=Math.floor(elapsed/60)%60,seconds=elapsed%60;
+    byId("call-duration").textContent=(hours?String(hours)+":":"")+String(minutes).padStart(2,"0")+":"+String(seconds).padStart(2,"0");
+  }
+  function syncPhoneScreen(){
+    const focused=activeTab==="phone-tab"&&Boolean(phoneData?.live.some(c=>c.status==="active"));
+    byId("screen-header").hidden=focused;byId("status").hidden=focused;
+    if(focused){
+      updateCallDuration();
+      if(callTimer===null&&typeof window.setInterval==="function")callTimer=window.setInterval(updateCallDuration,1000);
+    }else if(callTimer!==null){window.clearInterval?.(callTimer);callTimer=null;}
+  }
+  byId("call-refresh").addEventListener("click",loadPhone);
   const phoneLabels={active:"Активный звонок",ringing:"Входящий звонок",held:"На удержании",completed:"Завершён",missed:"Пропущен",declined:"Отклонён",cancelled:"Отменён"};
   function renderPhone(){
     if(!phoneData)return;
@@ -460,9 +480,24 @@ export const cityMiniScript = `
     live.replaceChildren();contacts.replaceChildren();recent.replaceChildren();
     const blocking=phoneBusy||phoneNeedsRefresh||phoneData.blocked;
     const occupied=phoneData.live.some(c=>["active","ringing"].includes(c.status));
-    const focused=phoneData.live.some(c=>c.status==="active");
+    const active=phoneData.live.find(c=>c.status==="active"),focused=Boolean(active);
     byId("phone-contacts-section").hidden=focused;
     byId("phone-recent-section").hidden=focused;
+    byId("phone-intro").hidden=focused;byId("call-header").hidden=!focused;
+    byId("phone-return").hidden=focused;
+    byId("phone-hero").className="phone-hero"+(focused?" call-focused":"");
+    const dock=byId("call-dock");dock.replaceChildren();dock.hidden=!focused;
+    if(active){
+      const person=phoneData.contacts.find(c=>c.id===active.characterId)||{name:active.name};
+      const key=active.id+"|"+person.name+"|"+(person.portraitUrl||"");
+      if(key!==callAvatarKey){callAvatarKey=key;byId("call-avatar").replaceChildren(portraitThumbnail(person));}
+      byId("call-name").textContent=active.name;
+      byId("call-indicator").textContent=phoneNeedsRefresh?"Уточнение связи":phoneBusy?"Обработка…":"На связи";
+      byId("call-dot").className="call-dot"+(phoneNeedsRefresh||phoneBusy?" waiting":"");
+      byId("call-refresh").disabled=phoneBusy;
+      updateCallDuration();
+    }else{callAvatarKey=null;byId("call-avatar").replaceChildren();}
+    syncPhoneScreen();
     const actionButton=(label,action,id,disabled=false)=>{
       const b=element("button",label,action==="hangup"||action==="decline"?"secondary":"");
       b.disabled=blocking||disabled;b.addEventListener("click",()=>performPhone(action,id));return b;
@@ -471,11 +506,16 @@ export const cityMiniScript = `
       const row=element("div","","entry");
       row.append(element("strong",call.name),element("p",phoneLabels[call.status]||call.status,"muted"));
       const controls=element("div","","phone-controls");
-      if(call.status==="active")controls.append(actionButton("Удержать","hold",call.id),actionButton("Завершить","hangup",call.id));
+      if(call.status==="active"){
+        const hold=actionButton("Ⅱ  Удержать","hold",call.id),hangup=actionButton("Завершить","hangup",call.id);
+        hold.className="call-hold";hangup.className="call-hangup";dock.append(hold,hangup);
+        continue;
+      }
       if(call.status==="ringing")controls.append(actionButton("Ответить","accept",call.id),actionButton("Отклонить","decline",call.id));
       if(call.status==="held")controls.append(actionButton("Продолжить","resume",call.id,occupied));
       row.append(controls);live.append(row);
     }
+    live.hidden=focused&&!phoneData.live.some(c=>c.status!=="active");
     if(!phoneData.live.length)live.append(element("p","Нет активных звонков.","muted"));
     for(const person of phoneData.contacts){
       const row=element("div","","phone-row"),details=element("div","","phone-info");
@@ -498,6 +538,7 @@ export const cityMiniScript = `
     panel.hidden=!d;
     if(dialogueCallId!==(d?.callId||null)){draft.value="";dialogueCallId=d?.callId||null;}
     if(!d)return;
+    byId("dialogue-title").hidden=Boolean(phoneData.live.some(c=>c.status==="active"));
     byId("dialogue-title").textContent="Разговор · "+d.name;
     messages.replaceChildren();
     for(const message of d.messages)messages.append(element("div",message.text,"bubble"+(message.speaker==="user"?" mine":"")));
@@ -698,6 +739,7 @@ export const cityMiniScript = `
   function selectTab(id){
     const previous=activeTab;
     activeTab=id;
+    syncPhoneScreen();
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id)));
     for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["phone-tab","phone-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
