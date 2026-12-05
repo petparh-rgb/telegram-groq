@@ -1,5 +1,3 @@
-import { resolveCharacterMentions } from "./character-mentions.js";
-
 export function hasCorruptedUnicode(value) {
   const text = String(value ?? "");
   if (!text) return false;
@@ -68,15 +66,15 @@ export function findAbsentCharacterPresence(answer, scene, characters = []) {
       "u"
     );
     const appearsAtEnd = new RegExp(
-      "(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит)\s+(?:к ним|рядом|сюда|в кафе|в комнату|в зал)?[^.!?]{0,30}?(?:^|[^а-я])" + inflectedName + "(?:$|[^а-я])",
+      "(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась|сел|села|сидит|стоит|находится|лежит)\\s+(?:к ним|рядом|сюда|в кафе|в комнату|в зал)?[^.!?]{0,30}?(?:^|[^а-я])" + inflectedName + "(?:$|[^а-я])",
       "u"
     );
     const entersBeforeName = new RegExp(
-      "(?:^|[^а-я])(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась)\s+(?:в кафе\s+|в комнату\s+|в зал\s+)?" + inflectedName + "(?:$|[^а-я])",
+      "(?:^|[^а-я])(?:вошел|вошла|пришел|пришла|подошел|подошла|появился|появилась|присоединился|присоединилась)\\s+(?:в кафе\\s+|в комнату\\s+|в зал\\s+)?" + inflectedName + "(?:$|[^а-я])",
       "u"
     );
     const speaksAsCharacter = new RegExp(
-      "(?:^|\\n)\s*"+inflectedName+"\s*:",
+      "(?:^|\\n)\\s*"+inflectedName+"\\s*:",
       "u"
     );
     return appearsAsActor.test(normalizedAnswer)
@@ -98,7 +96,7 @@ function isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName) {
   const output = normalizeSceneText(answer);
   const instruction = normalizeSceneText(userInstruction);
   if (!name || !output || !instruction) return false;
-  const labelledLines = [...output.matchAll(new RegExp("(?:^|\\n)\s*" + name + "\s*:\s*([^\\n]{1,300})", "gu"))]
+  const labelledLines = [...output.matchAll(new RegExp("(?:^|\\n)\\s*" + name + "\\s*:\\s*([^\\n]{1,300})", "gu"))]
     .map((match) => match[1].trim());
   if (labelledLines.length) return labelledLines.every((line) => instruction.includes(line));
   const quotedSpeech = [...output.matchAll(new RegExp(
@@ -119,7 +117,7 @@ function getNamedPlayerActionVerbs(text, playerName, allowFirstPerson = false, c
       const firstName = normalizeSceneText(character?.name).trim().split(/\s+/)[0];
       if (!firstName || firstName.length < 3) return null;
       const stem = escapeRegExp(firstName.replace(/[аяь]$/, ""));
-      return new RegExp("(?:^|[^а-я])" + stem + "(?:а|я|у|ю|ом|ем|е|ы|и|ой)?\s+(?:" + PLAYER_ACTION_VERBS + ")", "u");
+      return new RegExp("(?:^|[^а-я])" + stem + "(?:а|я|у|ю|ом|ем|е|ы|и|ой)?\\s+(?:" + PLAYER_ACTION_VERBS + ")", "u");
     })
     .filter(Boolean);
   for (const sentence of normalized.split(/(?<=[.!?])\s+|[;\n]+/u)) {
@@ -176,8 +174,8 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // another character's feelings after mentioning Max.
   const subjectStatePattern = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s*,?\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
-      + "\s+(?:не\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\s+)?"
+      + "(?:\\s*,?\\s*(?:явно|очевидно|сильно|немного|уже|все еще|тоже|сам|действительно)){0,3}"
+      + "\\s+(?:не\\s+)?(?:(?:был|была|стал|стала|оказался|оказалась)\\s+)?"
       + PLAYER_STATE_TERMS,
     "u"
   );
@@ -189,9 +187,9 @@ function hasUnsupportedPlayerState(answer, userInstruction, playerName) {
   // Explicit genitive constructions are unambiguous ("ревность Макса",
   // "Макса охватила ревность") and remain blocked.
   const genitiveStatePattern = new RegExp(
-    "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)\s+(?:макса|"
+    "(?:ревность|обида|злость|страх|радость|чувства|желание|готовность|согласие|удовольствие|возбуждение|волнение|раздражение|интерес)\\s+(?:макса|"
       + name + "(?:а|у|ом|е)?)"
-      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\s+(?:охватил|охватила|переполнял|переполняла|испытывал|испытывала)\s+"
+      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\\s+(?:охватил|охватила|переполнял|переполняла|испытывал|испытывала)\\s+"
       + "(?:ревность|обида|злость|страх|радость|волнение|раздражение)",
     "u"
   );
@@ -232,25 +230,25 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
   const name = escapeRegExp(normalizeSceneText(playerName));
   const namedPlayerAction = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s+(?:сам|сама|тихо|медленно|быстро|сразу|вдруг|осторожно|неожиданно)){0,3}"
-      + "\s+" + PLAYER_ACTION_VERBS,
+      + "(?:\\s+(?:сам|сама|тихо|медленно|быстро|сразу|вдруг|осторожно|неожиданно)){0,3}"
+      + "\\s+" + PLAYER_ACTION_VERBS,
     "u"
   ).test(text);
   // Catch player-authored dialogue embedded in prose, e.g. "— ... — отвечает Макс"
   // and explicit speech attributions such as "Макс спрашивает" / "Макс добавляет".
   const playerSpeechAttribution = new RegExp(
     "(?:^|[^а-я])" + name
-      + "(?:\s*,?\s*(?:который|которая|сам|сама)){0,1}"
-      + "\s+(?:говорит|говорил|говорила|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула)",
+      + "(?:\\s*,?\\s*(?:который|которая|сам|сама)){0,1}"
+      + "\\s+(?:говорит|говорил|говорила|отвечает|отвечал|отвечала|спрашивает|спрашивал|спрашивала|добавляет|добавил|добавила|подчеркивает|подчеркнул|подчеркнула|произносит|произнес|произнесла|замечает|заметил|заметила|шепчет|прошептал|прошептала|кричит|крикнул|крикнула)",
     "u"
   ).test(text);
   // Participial actions are also authored actions when Max is their subject.
   const namedPlayerParticiple = new RegExp(
     "(?:^|[^а-я])" + name
-      + "\s*,?\s+(?:не\s+)?(?:отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)\\b",
+      + "\\s*,?\\s+(?:не\\s+)?(?:отводя|глядя|чувствуя|понимая|готовясь|улыбаясь|смеясь)\\b",
     "u"
   ).test(text);
-  const namedPlayerDialogue = new RegExp("(?:^|\\n)\s*" + name + "\s*:", "u").test(text);
+  const namedPlayerDialogue = new RegExp("(?:^|\\n)\\s*" + name + "\\s*:", "u").test(text);
   const explicitlyAuthoredSpeech = isExplicitlyAuthoredPlayerSpeech(answer, userInstruction, playerName);
   const relationshipNarration = text
     .replace(/[«“„"][^»””"]*[»””"]/gu, " ")
@@ -258,8 +256,8 @@ export function getPlayerAgencyViolationRules(answer, playerName = "Макс", s
     .filter((line) => !/^\s*[—–-]\s*/u.test(line))
     .join(" ");
   const unsupportedPlayerRelationship = new RegExp(
-    "(?:роль|статус)\s+" + name + "(?:а|у|ом|е)?\s+как\s+(?:любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)[^.!?]{0,55}?(?:был\\w*|была\\w*|стал\\w*|стала\\w*|являл\\w*|оказал\\w*|оставал\\w*)"
-      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\s+(?:стал\\w*|стала|перестал\\w*|перестала|оказал\\w*)\s+(?:бывш\\w*|любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)",
+    "(?:роль|статус)\\s+" + name + "(?:а|у|ом|е)?\\s+как\\s+(?:любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)[^.!?]{0,55}?(?:был\\w*|была\\w*|стал\\w*|стала\\w*|являл\\w*|оказал\\w*|оставал\\w*)"
+      + "|(?:^|[^а-я])" + name + "(?:а|у|ом|е)?\\s+(?:стал\\w*|стала|перестал\\w*|перестала|оказал\\w*)\\s+(?:бывш\\w*|любовник\\w*|любовниц\\w*|партнер\\w*|партнёр\\w*|парень\\w*|девушк\\w*|муж\\w*|жен\\w*)",
     "u"
   ).test(relationshipNarration);
   // Relationship status is validated by the contextual scene verifier using
@@ -283,9 +281,7 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
 }
 
 
-function normalizeIdentityName(value) {
-  return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
-}
+import { resolveCharacterMentions } from "./character-mentions.js";
 
 export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
   const roster = [
@@ -304,7 +300,7 @@ export function findCharacterIdentityConflicts(answer, characters = [], playerNa
       || [...firstIds][0] !== [...secondIds][0]) {
       const canonical = second[0]?.name || first[0]?.name || "реестр персонажей";
       const unknown = first[0]?.name && !second[0]?.name ? match[2] : match[1];
-      conflicts.push(`${unknown} → ${canonical}`);
+      conflicts.push(unknown + " → " + canonical);
     }
   }
   return [...new Set(conflicts)];
@@ -318,6 +314,8 @@ export function getStoryOutputViolation(answer, {
   userInstruction = "",
 } = {}) {
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
+  const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
+  if (identityConflicts.length) return { type: "character_identity", names: identityConflicts };
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
   if (unexpectedLatin.length) return { type: "unexpected_latin", words: unexpectedLatin };
