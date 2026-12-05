@@ -1033,3 +1033,19 @@ test("an active phone call receives the refreshed story roster after a new parti
   const prompt = requests.map((request) => request.messages.map((message) => message.content).join("\n")).join("\n");
   assert.match(prompt, /Анна вошла в кафе/, "the call character must see the latest story journal");
 });
+
+test("Mini App sends one phone turn without duplicate Telegram replies and rejects stale or handed-off conversations",async()=>{
+  const call={id:"call-mini",chat_id:123,story_id:"story-1",receiver_id:"char-1",call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+  const {phone,tables,ctx,replies}=makeHarness({calls:[call]});
+  assert.equal(await phone.runMiniMessage(ctx,"wrong-call","Привет",null),false);
+  assert.equal(await phone.runMiniMessage(ctx,call.id,"Привет",null,()=>false),false);
+  assert.equal(tables.call_messages.length,0);
+  assert.equal(await phone.runMiniMessage(ctx,call.id,"Привет",null),true);
+  assert.deepEqual(tables.call_messages.map(m=>m.speaker_type),["user","character"]);
+  assert.equal(replies.length,0);
+  assert.equal(await phone.runMiniMessage(ctx,call.id,"Привет",null),false);
+  assert.equal(tables.call_messages.length,2);
+  assert.equal(await phone.linkActiveCallToStory(ctx.chat.id,{id:"story-1"}),true);
+  assert.equal(await phone.runMiniMessage(ctx,call.id,"Ещё сообщение",tables.call_messages[0].id),false);
+  assert.equal(tables.call_messages.length,2);
+});
