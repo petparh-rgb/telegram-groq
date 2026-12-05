@@ -166,14 +166,40 @@ test("public-source cleanup can be retried after the database reference is alrea
 test("private portrait references with no remaining public object are left unchanged", async () => {
   const { migrateLegacyAdultPortraits } = await import("../src/adult-portrait-storage.js");
   let updateCalled = false;
+  const calls = [];
   const result = await migrateLegacyAdultPortraits([
     { id: "sofia", name: "София", portrait_18_url: "private:sofia/adult.png" },
   ], {
     supabaseUrl: "https://example.supabase.co",
     apiKey: "server-secret",
     updateCharacter: async () => { updateCalled = true; },
-    fetchImpl: async () => ({ ok: false, status: 404, text: async () => "" }),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return calls.length === 1
+        ? { ok: true, status: 200, text: async () => "" }
+        : { ok: false, status: 404, text: async () => "" };
+    },
   });
   assert.equal(result[0].status, "already_private");
   assert.equal(updateCalled, false);
+  assert.equal(calls.length, 2, "private destination is verified before checking the public source");
+});
+
+test("missing private destination never causes the public portrait to be deleted", async () => {
+  const { migrateLegacyAdultPortraits } = await import("../src/adult-portrait-storage.js");
+  const calls = [];
+  const result = await migrateLegacyAdultPortraits([
+    { id: "sofia", name: "София", portrait_18_url: "private:sofia/adult.png" },
+  ], {
+    supabaseUrl: "https://example.supabase.co",
+    apiKey: "server-secret",
+    updateCharacter: async () => { throw new Error("private reference must not be rewritten"); },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return { ok: false, status: 404, text: async () => "" };
+    },
+  });
+  assert.equal(result[0].status, "private_object_missing");
+  assert.equal(calls.length, 1, "the public source is not inspected or deleted when the private object is absent");
+  assert.equal(calls.some((call) => call.options.method === "DELETE"), false);
 });
