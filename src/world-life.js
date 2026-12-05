@@ -207,6 +207,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       )];
       const description = clampText(event.description, 700);
       if (!description || !participantIds.length) return null;
+      if (findCharacterIdentityConflicts(description, characters, "Макс").length) return null;
       const hoursAgo = Math.max(0, Math.min(
         Number(elapsedHours) || 0,
         Number(event.hours_ago) || 0
@@ -226,10 +227,10 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     for (const [id, value] of Object.entries(result.per_character)) {
       if (!ids.has(String(id)) || !value || typeof value !== "object") continue;
       perCharacter[String(id)] = {
-        current_activity: clampText(value.current_activity, 300),
-        current_mood: clampText(value.current_mood, 180),
-        current_goal: clampText(value.current_goal, 300),
-        location: clampText(value.location, 180),
+        current_activity: findCharacterIdentityConflicts(value.current_activity, characters, "Макс").length ? "" : clampText(value.current_activity, 300),
+        current_mood: findCharacterIdentityConflicts(value.current_mood, characters, "Макс").length ? "" : clampText(value.current_mood, 180),
+        current_goal: findCharacterIdentityConflicts(value.current_goal, characters, "Макс").length ? "" : clampText(value.current_goal, 300),
+        location: findCharacterIdentityConflicts(value.location, characters, "Макс").length ? "" : clampText(value.location, 180),
       };
     }
   }
@@ -297,10 +298,14 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     id,
     Object.fromEntries(Object.entries(value).map(([field, text]) => [
       field,
-      containsPrivateMessageText(text) ? "" : text,
+      containsPrivateMessageText(text)
+        || findCharacterIdentityConflicts(text, characters, "Макс").length
+        ? ""
+        : text,
     ])),
   ]));
   const safeWorldSummary = containsPrivateMessageText(result.world_summary)
+    || findCharacterIdentityConflicts(result.world_summary, characters, "Макс").length
     ? ""
     : clampText(result.world_summary, 2500);
   const knowledgeTransfers = normalizeKnowledgeTransfers(
@@ -516,6 +521,7 @@ export function createWorldLifeSystem({
             role: "system",
             content: [
               "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
+              formatCharacterIdentityRules(simulationCharacters, "Макс"),
               relationshipSettingsContext,
 
               "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
