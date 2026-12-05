@@ -102,6 +102,18 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
   return normalized.slice(0, 20);
 }
 
+
+/** A rejected extraction must not be mistaken for an intentionally empty batch. */
+export function validateArchiveBatchResult(rawFacts, normalizedFacts) {
+  if (!Array.isArray(rawFacts) || !Array.isArray(normalizedFacts)) {
+    throw new TypeError("Invalid archive batch result");
+  }
+  if (rawFacts.length > 0 && normalizedFacts.length === 0) {
+    throw new Error("All extracted archive facts failed source validation");
+  }
+  return normalizedFacts;
+}
+
 function searchTokens(value) {
   return new Set(
     String(value || "")
