@@ -5,7 +5,6 @@ export const NIGHT_CLUB_OPEN_HOUR=22;
 export const NIGHT_CLUB_CLOSE_HOUR=6;
 export const CLUB_ROOMS=Object.freeze(["nightclub","clubfoyer","clubdance","clubbar","clublounge","clubvip","clubhall","clubrestroom","clubstallone","clubstalltwo","clubstallthree","clubcloakroom"]);
 export const CLUB_PRIVATE_ROOMS=Object.freeze(["clubstallone","clubstalltwo","clubstallthree"]);
-const HOUR=3600000;
 const validLevel=n=>Number.isInteger(n)&&n>=0&&n<=100;
 export const isClubRoom=id=>CLUB_ROOMS.includes(id);
 export const isClubPrivateRoom=id=>CLUB_PRIVATE_ROOMS.includes(id);
@@ -27,15 +26,12 @@ export function readClubIntoxication(raw){
   if(!validLevel(raw?.level)||!Number.isSafeInteger(at)||at<0)return null;
   return {level:raw.level,cityAtMs:at,carryEffect:raw.carryEffect===true&&raw.level>0};
 }
-// The decay uses game hours, with no accumulation caused by a mere forecast
-// of a visit or by a location read. The caller must persist only confirmed
-// drinking or sleep events, not guesses about a character's activity.
+// Fictional recovery is tied to a confirmed completed sleep event only.
+// Time skips, location reads and leaving the club do not clear this state.
 export function projectClubIntoxication(raw,cityNow){
   const prior=readClubIntoxication(raw),now=cityNow instanceof Date?cityNow.getTime():NaN;
   if(!prior||!Number.isFinite(now)||now<prior.cityAtMs)return null;
-  const hours=Math.floor((now-prior.cityAtMs)/HOUR);
-  const level=Math.max(0,prior.level-hours*15);
-  return {level,cityAtMs:prior.cityAtMs+hours*HOUR,carryEffect:prior.carryEffect&&level>0};
+  return prior;
 }
 export function updateClubIntoxication(raw,character,{cityNow,confirmedLocationId,confirmedDrinks=0,confirmedSleep=false}={}){
   if(!eligibleNightClubVisitor(character)||!(cityNow instanceof Date)||!Number.isSafeInteger(cityNow.getTime())||cityNow.getTime()<0)return null;
