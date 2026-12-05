@@ -1,7 +1,9 @@
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
-import { normalizeKnowledgeTransfers } from "./social-knowledge.js";\nimport { formatCharacterIdentityRules } from "./character-mentions.js";\nimport { findCharacterIdentityConflicts } from "./story-output-guard.js";
+import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
+import { formatCharacterIdentityRules } from "./character-mentions.js";
+import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -247,7 +249,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       if (!ids.has(message.sender_character_id)
         || !ids.has(message.recipient_character_id)
         || message.sender_character_id === message.recipient_character_id
-        || !message.message_text\n        || findCharacterIdentityConflicts(message.message_text, characters, "Макс").length) return false;
+        || !message.message_text
+        || findCharacterIdentityConflicts(message.message_text, characters, "Макс").length) return false;
       return isAdultCharacter(characterById.get(message.sender_character_id))
         && isAdultCharacter(characterById.get(message.recipient_character_id));
     });
