@@ -857,7 +857,7 @@ test("world simulation rejects events and state that rename registered people", 
     { id: "dmitry", name: "Дмитрий", age: 30 },
   ];
   const normalized = normalizeWorldSimulation({
-    world_summary: "Алексей (Макс) встретился с Дерексом (Дмитрием).",
+    world_summary: "Алексей (Макс) встретился с Дерекс (Дмитрий).",
     per_character: {
       sofia: {
         current_activity: "Разговаривает с Алексей (Макс).",
