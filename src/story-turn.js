@@ -28,6 +28,11 @@ export function selectStoryResponders(
   const limit = Number.isInteger(maxResponders) && maxResponders > 0
     ? Math.min(maxResponders, characters.length)
     : Math.min(3, characters.length);
+  // A small group is the active cast by definition: do not let the planner
+  // silently reduce a three-person scene to a solo reply. Max is not in this
+  // array because the human player is never an AI responder.
+  if (characters.length <= limit) return [...characters];
+
   const roster = new Map(characters.map((character) => [String(character.id), character]));
   const plan = String(groupPlan || "");
   const firstLine = plan.split(/\r?\n/, 1)[0] || "";
