@@ -5,9 +5,32 @@ const HOUR=3600000, COOLDOWN=6*HOUR, RETENTION=7*24*HOUR;
 const adult=c=>c?.id!=null&&/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const pairKey=ids=>JSON.stringify(ids.slice().sort());
 const rank=(seed,key)=>createHash("sha256").update(seed+"|"+key).digest("hex");
+const metric=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100?Number(v):null;
+// Directional relationship values only influence the internal selection.
+// Never expose relationship scores, history or private details to the central model.
+export function buildEncounterWeights(rows,characters){
+ const roster=new Set((characters||[]).filter(adult).map(c=>String(c.id)));
+ const weights=new Map(),seen=new Set();
+ for(const row of Array.isArray(rows)?rows:[]){
+   const a=String(row.character_id||""),b=String(row.target_character_id||"");
+   if(a===b||!roster.has(a)||!roster.has(b))continue;
+   const directed=JSON.stringify([a,b]);
+   if(seen.has(directed))continue;seen.add(directed);
+   const trust=metric(row.trust),affection=metric(row.affection),tension=metric(row.tension);
+   if(trust===null&&affection===null&&tension===null)continue;
+   const key=pairKey([a,b]);
+   const score=((trust??50)-50)*0.004+((affection??50)-50)*0.004-((tension??0)*0.003);
+   weights.set(key,(weights.get(key)||0)+score);
+ }
+ return weights;
+}
+const weightedRank=(seed,key,weights)=>{
+ const value=parseInt(rank(seed,key).slice(0,12),16)/0x1000000000000;
+ return value-Math.max(-0.4,Math.min(0.4,weights.get(key)||0));
+};
 // Opportunities are derived from overlapping forecast leisure intervals,
 // NOT an assertion that the two people were actually present or interacted.
-export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},seed=""}){
+export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},relationshipRows=[],seed=""}){
  const start=Date.parse(from),end=Date.parse(to);
  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return {opportunities:[],cooldowns:{}};
  const occupied=new Set(occupiedIds.map(String));
@@ -36,8 +59,8 @@ export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[
      }
    }
  }
- const opportunities=[],used=new Set();
- for(const [key,candidate] of [...candidates].sort((a,b)=>rank(seed,a[0]).localeCompare(rank(seed,b[0])))){
+ const opportunities=[],used=new Set(),weights=buildEncounterWeights(relationshipRows,roster);
+ for(const [key,candidate] of [...candidates].sort((a,b)=>weightedRank(seed,a[0],weights)-weightedRank(seed,b[0],weights)||a[0].localeCompare(b[0]))){
    if(opportunities.length>=3)break;
    if(candidate.participant_ids.some(id=>used.has(id)))continue;
    opportunities.push(candidate);candidate.participant_ids.forEach(id=>used.add(id));
