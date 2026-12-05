@@ -367,6 +367,17 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   };
 }
 
+export function filterCurrentRelationshipChanges(changes,events){
+  const seen=new Set();
+  return (changes||[]).filter(change=>{
+    const a=String(change.character_id),b=String(change.target_character_id);
+    const key=JSON.stringify([a,b]);
+    if(a===b||seen.has(key))return false;
+    const grounded=(events||[]).some(e=>Array.isArray(e.participant_ids)&&e.participant_ids.includes(a)&&e.participant_ids.includes(b));
+    if(grounded)seen.add(key);
+    return grounded;
+  });
+}
 export function buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt) {
   const world = String(worldId || "").trim();
   const story = String(storyId || "").trim();
@@ -538,12 +549,25 @@ export function createWorldLifeSystem({
         return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно"};
       }).filter(h=>h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно")}));
 
+      // Read only numeric social signals within the simulated roster. They
+      // rank optional encounters locally and are never added to model context.
+      let encounterRelations=[];
+      const encounterIds=simulationCharacters.map(c=>String(c.id)).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));
+      if(encounterIds.length>1){
+        try{
+          const scope="in.("+encounterIds.join(",")+")";
+          const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,
+            select:"character_id,target_character_id,trust,affection,tension",limit:"1000"});
+          if(Array.isArray(rows))encounterRelations=rows;
+        }catch(error){logger.warn("Encounter relationship signals unavailable",{storyId:String(storyId)});}
+      }
       const chances=buildChanceEncounters({
         characters:simulationCharacters,
         from:Number.isFinite(lastAt)?new Date(lastAt).toISOString():new Date(now).toISOString(),
         to:new Date(now).toISOString(),
         occupiedIds:hasActiveStory?story.characters.map(c=>String(c.id)):[],
         plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
+        relationshipRows:encounterRelations,
         seed:String(worldId)+"|"+String(stateRow.last_simulated_at||"")
       });
       const simulationMessages = [
@@ -750,7 +774,14 @@ export function createWorldLifeSystem({
       };
       delete nextState.simulation_failure_count;
       delete nextState.simulation_retry_after;
-      for (const change of simulation.relationship_changes) {
+      // A repeated historical event must not drive relationship drift in a
+      // new cycle. Only events from this exact run (including partial retries)
+      // can ground its directional relationship updates.
+      const currentRunEvents=[
+        ...eventRows.filter(e=>e.event_type==="offscreen"),
+        ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
+      ];
+      for (const change of filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents)) {
         await withRelationshipLock(
           withChatLock,
           "pair",

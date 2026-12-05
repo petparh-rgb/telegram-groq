@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildChanceEncounters} from "../src/city-chance-encounters.js";
+import {buildChanceEncounters,buildEncounterWeights} from "../src/city-chance-encounters.js";
 import {getCityRoutine} from "../src/city-routines.js";
 const chars=["София","Алина","Анна","Артём","Дмитрий","Илья","Виктория","Влад","Дарья","Сюзи"].map((name,i)=>({name,id:"c"+i,age:28}));
 const from="2026-12-06T12:00:00Z",to="2026-12-06T15:00:00Z";
@@ -27,4 +27,19 @@ test("chance encounters are bounded forecast opportunities, not events",()=>{
  assert.deepEqual(buildChanceEncounters({...options,characters:chars.map(c=>({...c,age:17}))}).opportunities,[]);
  assert.deepEqual(buildChanceEncounters({...options,plans:[{participant_ids:chars.map(c=>c.id),starts_at:from,ends_at:to}]}).opportunities,[]);
  assert.deepEqual(buildChanceEncounters({...options,from:to}).opportunities,[]);
+});
+
+test("relationship preferences remain internal, directional and bounded to the roster",()=>{
+ const a=chars[0].id,b=chars[1].id;
+ const rows=[{character_id:a,target_character_id:b,trust:100,affection:100,tension:0,history:"PRIVATE"},
+ {character_id:b,target_character_id:a,trust:0,affection:0,tension:100},
+ {character_id:a,target_character_id:"outside",trust:100},
+ {character_id:a,target_character_id:b,trust:100,affection:100,tension:0}];
+ const weights=buildEncounterWeights(rows,chars);
+ assert.equal(weights.size,1);
+ assert.ok(Math.abs(weights.get(JSON.stringify([a,b].sort()))+0.3)<1e-8);
+ const options={characters:chars,from,to,seed:"world",relationshipRows:rows};
+ const result=buildChanceEncounters(options);
+ assert.deepEqual(result,buildChanceEncounters(options));
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|affection|trust|tension/);
 });
