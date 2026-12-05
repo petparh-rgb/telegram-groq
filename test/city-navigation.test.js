@@ -61,7 +61,7 @@ test("the gym connects to the mall and its public facilities", () => {
   assert.equal(validateCityMove("mall", "gym").id, "gym");
   assert.equal(validateCityMove("gym", "mall").id, "mall");
   assert.equal(validateCityMove("center", "gym"), null);
-  assert.deepEqual(cityView({location_id: "gym"}).neighbors.map(x => x.id), ["mall", "reception", "gymlounge"]);
+  assert.deepEqual(cityView({location_id: "gym"}).neighbors.map(x => x.id), ["mall", "reception", "gymlounge", "gymcardio", "gymweights", "gymstudio", "gymchanging", "gymshower", "gymrestroom"]);
   assert.equal(validateCityMove("gym", "reception").id, "reception");
   assert.equal(validateCityMove("gym", "gymlounge").id, "gymlounge");
   assert.equal(validateCityMove("mall", "gymlounge"), null);
@@ -86,4 +86,19 @@ test("nightclub uses virtual opening hours and allows exit even after closure",a
   for(const id of ["clubrestroom","clubhall","clubfoyer","nightclub","center"])
     assert.equal((await city.move(1,id)).moved,true);
   assert.equal((await city.move(1,"nightclub")).moved,false);
+});
+
+test("each district has local zones connected to its parent",()=>{
+  for(const id of ["home","residential","park","center","cafe","office","mall","gym","restaurant","waterfront"]){
+    const areas=CITY_LOCATIONS.filter(l=>l.parent===id);
+    assert.ok(areas.length>=4);
+    for(const area of areas){
+      assert.equal(validateCityMove(id,area.id)?.id,area.id);
+      assert.equal(validateCityMove(area.id,id)?.id,id);
+    }
+  }
+  assert.equal(getCityLocation("homebedroom").private,true);
+  assert.equal(getCityLocation("gymshower").private,true);
+  assert.equal(getCityLocation("parkfountain").private,false);
+  assert.equal(validateCityMove("parkalley","gymshower"),null);
 });
