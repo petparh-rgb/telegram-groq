@@ -52,7 +52,7 @@ test("private message paraphrases and short exact phrases are blocked from share
       { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Встреча назначена на субботу в кафе у вокзала" },
       { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Забыла ключи" },
     ],
-  }, characters, 4);
+  }, characters.map((character) => ({ ...character, age: 28 })), 4);
   assert.deepEqual(result.events, []);
   assert.equal(result.world_summary, "");
 });
