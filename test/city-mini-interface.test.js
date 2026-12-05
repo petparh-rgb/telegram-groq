@@ -20,11 +20,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const characterId="12345678-1234-1234-1234-123456789abc";
   const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp"}]});
   let phoneActive=false;
+  let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
     if(path==="/city-move")currentId=options.headers["X-City-To"];
     if(path==="/city-phone-action"){assert.equal(options.headers["X-Phone-Action"],"start");assert.equal(options.headers["X-Phone-Id"],characterId);phoneActive=true;return {ok:true,status:200,json:async()=>({ok:true})};}
-    const phoneState={contacts:[{id:characterId,name:"София"}],live:phoneActive?[{id:characterId,name:"София",status:"active"}]:[],recent:[]};
+    if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
+    const phoneState={contacts:[{id:characterId,name:"София"}],live:phoneActive?[{id:characterId,name:"София",status:"active"}]:[],recent:[],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
     const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{title:"Тест",active:true}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
@@ -81,6 +83,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   await flush();
   assert.ok(requests.includes("/city-phone-action"));
   assert.equal(elements.get("phone-live").children[0].children[0].textContent,"София");
+  assert.equal(elements.get("phone-dialogue").hidden,false);
+  const draft=elements.get("dialogue-draft");draft.value="Как дела?";draft.events.input();
+  assert.equal(elements.get("dialogue-send").disabled,false);
+  await elements.get("dialogue-send").events.click();await flush();
+  assert.ok(requests.includes("/city-phone-message"));
+  assert.equal(elements.get("dialogue-messages").children.length,3);
+  assert.equal(draft.value,"");
   elements.get("settings-tab").events.click();
   assert.equal(elements.get("settings-panel").hidden,false);
 });
