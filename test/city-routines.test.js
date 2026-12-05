@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getCityRoutine, getCityVisitors } from "../src/city-routines.js";
+
+const sofia = {id:"sofia",name:"София",age:"27"};
+const roman = {id:"roman",name:"Роман",age:"32"};
+const at = value => new Date(value + "Z");
+
+test("Sofia trains while Roman works on Monday and Saturday", () => {
+  for (const date of ["2026-12-07", "2026-12-05"]) {
+    const time = at(date + "T16:30:00");
+    assert.equal(getCityRoutine(sofia,time).activity,"Тренировка");
+    assert.equal(getCityRoutine(roman,time).activity,"Работа в зале");
+    assert.deepEqual(getCityVisitors([sofia,roman],"gym",time).map(x=>x.characterId),["roman","sofia"]);
+  }
+});
+test("Sunday is not a training or work day for either character", () => {
+  assert.deepEqual(getCityVisitors([sofia,roman],"gym",at("2026-12-06T16:30:00")),[]);
+});
+test("training start is inclusive, end exclusive, without any AI or persisted activity claims", () => {
+  assert.equal(getCityRoutine(sofia,at("2026-12-07T15:59:00")).locationId,null);
+  assert.equal(getCityRoutine(sofia,at("2026-12-07T16:00:00")).locationId,"gym");
+  assert.equal(getCityRoutine(sofia,at("2026-12-07T18:00:00")).locationId,null);
+});
+test("all eleven existing adult characters have schedules with valid public locations", () => {
+  for (const name of ["Алина","Анна","Артём","Виктория","Влад","Дарья","Дмитрий","Илья","Роман","София","Сюзи"]) {
+    const result = getCityRoutine({id:name,name,age:"27"},at("2026-12-07T13:00:00"));
+    assert.ok(result?.locationId,name);
+  }
+});
+test("private homes are not exposed; unknown, minor, missing age and player records are excluded", () => {
+  const time = at("2026-12-07T16:30:00");
+  assert.deepEqual(getCityVisitors([sofia,roman],"home",time),[]);
+  assert.deepEqual(getCityVisitors([{...sofia,age:"17"},{...roman,age:null},{id:"max",name:"Макс",age:"35"},{id:"new",name:"constructor",age:"30"}],"gym",time),[]);
+  assert.equal(getCityVisitors([sofia,sofia],"gym",time).length,1);
+});
