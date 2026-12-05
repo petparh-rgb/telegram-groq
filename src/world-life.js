@@ -760,13 +760,16 @@ export function createWorldLifeSystem({
         for (const key of ["sofia_mode", "sofia_roleplay_enabled"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
-        await db("bot_world_states", {
+        const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
           world_state: nextState,
           last_simulated_at: simulatedAt,
           updated_at: simulatedAt,
         });
+        if (!Array.isArray(checkpointRows) || !checkpointRows.length) {
+          throw new Error("World simulation checkpoint update was not confirmed");
+        }
       });
       // A concurrent character generation may have cached the old state after
       // the pre-write invalidation. Invalidate again after the commit.
