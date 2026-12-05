@@ -1,3 +1,5 @@
+import { resolveCharacterMentions } from "./character-mentions.js";
+
 export function hasCorruptedUnicode(value) {
   const text = String(value ?? "");
   if (!text) return false;
@@ -281,8 +283,6 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
 }
 
 
-import { resolveCharacterMentions } from "./character-mentions.js";
-
 export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
   const roster = [
     ...(Array.isArray(characters) ? characters : []),
@@ -306,6 +306,30 @@ export function findCharacterIdentityConflicts(answer, characters = [], playerNa
   return [...new Set(conflicts)];
 }
 
+
+const NON_SPEAKER_LABELS = new Set([
+  "важно", "примечание", "сцена", "ответ", "итог", "план", "события",
+  "мысли", "описание", "пользователь", "система", "assistant", "user",
+]);
+
+export function findUnknownSpeakerLabels(answer, characters = [], playerName = "Макс") {
+  const roster = [
+    ...(Array.isArray(characters) ? characters : []),
+    { id: "__player__", name: String(playerName || "Макс") },
+  ];
+  const unknown = [];
+  const pattern = /^\s*(?:\*\*)?([\p{Lu}][\p{L}-]{2,})(?:\*\*)?\s*:\s*\S/gmu;
+  for (const match of String(answer || "").matchAll(pattern)) {
+    const label = match[1];
+    if (NON_SPEAKER_LABELS.has(label.toLocaleLowerCase("ru-RU"))) continue;
+    const resolution = resolveCharacterMentions(label, roster);
+    if (resolution.mentions.length !== 1 || resolution.ambiguous.length) {
+      unknown.push(label);
+    }
+  }
+  return [...new Set(unknown)];
+}
+
 export function getStoryOutputViolation(answer, {
   scene = "",
   characters = [],
@@ -315,6 +339,8 @@ export function getStoryOutputViolation(answer, {
 } = {}) {
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
   const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
+  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName);
+  if (unknownSpeakers.length) return { type: "unknown_character_identity", names: unknownSpeakers };
   if (identityConflicts.length) return { type: "character_identity", names: identityConflicts };
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
   const unexpectedLatin = findUnexpectedLatinWords(answer, referenceText);
