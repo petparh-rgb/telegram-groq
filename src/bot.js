@@ -1,4 +1,5 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
+import { getCityVisitors } from "./city-routines.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -901,6 +902,12 @@ async function showCity(ctx, destination = null, map = false) {
   if (!isPrivateCityUser(ctx)) return;
   try {
     const view = destination ? await cityNavigation.move(ctx.chat.id, destination) : await cityNavigation.view(ctx.chat.id);
+    const roster = await db("characters", {
+      select: "id,name,age",
+      order: "name.asc,id.asc",
+      limit: "100",
+    });
+    const visitors = getCityVisitors(roster, view.location.id, new Date());
     const keyboard = new InlineKeyboard();
     for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
@@ -908,6 +915,7 @@ async function showCity(ctx, destination = null, map = false) {
       "🏙 Живой город",
       "Время города (UTC): " + view.clock,
       "Ты находишься: " + view.location.name,
+      visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
       destination && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
       map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
       "Куда пойти?",
