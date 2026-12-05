@@ -27,7 +27,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     if(path==="/city-phone-action"){assert.equal(options.headers["X-Phone-Action"],"start");assert.equal(options.headers["X-Phone-Id"],characterId);phoneActive=true;return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
     const phoneState={contacts:[{id:characterId,name:"София"}],live:phoneActive?[{id:characterId,name:"София",status:"active"}]:[],recent:[],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
-    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{title:"Тест",active:true}]}:state();
+    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{title:"Тест",active:true}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
   const window={Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){}}}};
@@ -62,8 +62,15 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("map-panel").hidden,true);
   assert.equal(elements.get("list-panel").hidden,false);
   assert.equal(elements.get("calendar").attrs["aria-selected"],"true");
+  assert.equal(elements.get("calendar-filters").hidden,false);
+  assert.equal(elements.get("calendar-person").children.length,3);
+  assert.equal(elements.get("city-list").children.filter(el=>el.className==="calendar-day").length,2);
+  elements.get("calendar-person").value="София";
+  elements.get("calendar-person").events.change();
+  assert.equal(elements.get("city-list").children.filter(el=>el.className==="calendar-event").length,1);
   elements.get("journal").events.click();await flush();
   assert.ok(requests.includes("/city-journal"));
+  assert.equal(elements.get("calendar-filters").hidden,true);
   elements.get("map-tab").events.click();
   assert.equal(elements.get("map-panel").hidden,false);
   assert.equal(elements.get("list-panel").hidden,true);

@@ -38,6 +38,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .profile-metrics{display:grid;gap:12px;margin:12px 0}.metric-caption{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d9cbe8}.metric-track{height:6px;border-radius:20px;overflow:hidden;background:#3a2b48;margin-top:6px}.metric-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#7646bb,#d5a5ff)}.profile-fact strong{white-space:pre-wrap;overflow-wrap:anywhere}.profile-subheading{font-size:16px;margin:16px 0 6px}
 
 .character-filter{margin:10px 0 14px;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none}.character-filter button{white-space:nowrap;min-height:40px;padding:8px 13px;border-radius:22px;border:1px solid #554363;background:#251c35;color:#ddd0ee;font-size:12px}.character-filter button[aria-pressed="true"]{background:#713dab;color:#fff;border-color:#ad77e1}.character-presence{color:#c8afe9;font-size:11px;line-height:1.35}.character-list-summary{font-size:12px;color:#b9a5ce;margin:5px 0 12px}.profile-empty{grid-column:1/-1;background:#241a31;border:1px solid #473553;border-radius:15px;padding:16px;font-size:13px;color:#d0c0e0}
+
+.calendar-filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.calendar-filter{width:100%;min-height:44px;background:#281d37;color:#eee;border:1px solid #67517c;border-radius:12px;padding:8px;font:14px system-ui}.calendar-day{font-size:14px;color:#d9b8ff;margin:18px 0 8px}.calendar-event{display:flex;gap:12px;padding:12px 0;border-top:1px solid #463450;align-items:flex-start}.calendar-time{min-width:78px;font-size:12px;color:#d9b8ff;line-height:1.55}.calendar-info{flex:1;min-width:0}.calendar-info strong,.calendar-info small{display:block;overflow-wrap:anywhere}.calendar-info small{margin-top:4px;color:#c1b2d2}.calendar-info button{font-size:12px;margin-top:8px;padding:7px 10px;min-height:36px}.calendar-portrait{width:42px;height:48px;flex-shrink:0;border-radius:10px;overflow:hidden;background:#3a294c}
 </style></head>
 <body><main>
 <header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -52,7 +54,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><div id="story-list"></div><button id="open-stories">Открыть истории в боте</button></section></div>
-<div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="city-list" aria-live="polite"></div></section></div>
+<div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
@@ -378,11 +380,47 @@ export const cityMiniScript = `
     }catch(error){byId("status").textContent="Не удалось подтвердить встречу. Проверьте активную историю в боте и обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
-  let listVersion=0;
+  let listVersion=0,calendarPlans=[],calendarReady=false,calendarPerson="";
+  const calendarTime=value=>{
+    const d=new Date(value);
+    return Number.isFinite(d.getTime())?d.toISOString():null;
+  };
+  function renderCalendar(){
+    const panel=byId("city-list");panel.replaceChildren();
+    panel.append(element("p","Ближайшие 24 часа · UTC. Расписание, не подтверждённые события.","list-note"));
+    const plans=calendarPlans.filter(p=>!calendarPerson||p.name===calendarPerson);
+    if(!plans.length){panel.append(element("p","Нет доступных планов.","entry"));return;}
+    let lastDay="";
+    for(const plan of plans){
+      const start=calendarTime(plan.startsAt),end=calendarTime(plan.endsAt);
+      if(!start||!end)continue;
+      const day=start.slice(0,10);
+      if(day!==lastDay){panel.append(element("h3",day.slice(8,10)+"."+day.slice(5,7)+"."+day.slice(0,4),"calendar-day"));lastDay=day;}
+      const row=element("div","","calendar-event");
+      row.append(element("div",start.slice(11,16)+" – "+(end.slice(0,10)!==day?end.slice(8,10)+"."+end.slice(5,7)+" ":"")+end.slice(11,16),"calendar-time"));
+      const person=(data?.characters||[]).find(c=>c.name===plan.name);
+      if(person)row.append(portraitThumbnail(person));
+      const info=element("div","","calendar-info");
+      info.append(element("strong",plan.name),element("small",plan.activity),element("small",plan.locationName));
+      const location=(data?.locations||[]).find(l=>l.name===plan.locationName);
+      if(location){
+        const open=element("button","Локация ›","secondary");
+        open.addEventListener("click",()=>selectLocation(location.id));info.append(open);
+      }
+      row.append(info);panel.append(row);
+    }
+  }
+  byId("calendar-person").addEventListener("change",()=>{
+    if(!calendarReady||activeTab!=="calendar")return;
+    calendarPerson=String(byId("calendar-person").value||"");renderCalendar();
+  });
   async function loadList(kind){
     if(!app?.initData)return;
     const version=++listVersion;
     const panel=byId("city-list");panel.textContent="Загрузка…";
+    byId("calendar-filters").hidden=kind!=="calendar";
+    byId("calendar-person").disabled=true;
+    calendarReady=false;
     try{
       const response=await fetch(kind==="calendar"?"/city-calendar":"/city-journal",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
@@ -391,10 +429,14 @@ export const cityMiniScript = `
       panel.replaceChildren();
       const add=(text,note=false)=>{const p=document.createElement("p");p.className=note?"list-note":"entry";p.textContent=text;panel.append(p);};
       if(kind==="calendar"){
-        add("Ближайшие 24 часа · UTC. Предполагаемые планы, не состоявшиеся события.",true);
-        const format=iso=>new Date(iso).toISOString().slice(5,16).replace("T"," ");
-        for(const plan of result.plans)add(format(plan.startsAt)+" – "+format(plan.endsAt)+": "+plan.name+" — "+plan.activity+", "+plan.locationName);
-        if(!result.plans.length)add("Нет доступных планов.");
+        calendarPlans=result.plans.filter(p=>calendarTime(p.startsAt)&&calendarTime(p.endsAt)).sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"));
+        const names=[...new Set(calendarPlans.map(p=>p.name))].sort((a,b)=>a.localeCompare(b,"ru"));
+        if(!names.includes(calendarPerson))calendarPerson="";
+        const select=byId("calendar-person");select.replaceChildren();
+        const all=element("option","Все персонажи");all.value="";select.append(all);
+        for(const name of names){const option=element("option",name);option.value=name;select.append(option);}
+        select.value=calendarPerson;select.disabled=false;calendarReady=true;
+        renderCalendar();
       }else{
         add("Последние 15 подтверждённых перемещений · UTC.",true);
         for(const entry of result.entries)add(entry);
