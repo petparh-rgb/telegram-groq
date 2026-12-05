@@ -294,3 +294,14 @@ test("rejects speaker labels for people outside the registered character roster"
     null
   );
 });
+
+test("allows a speaker explicitly introduced by the user even if not in the cast", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  assert.equal(
+    getStoryOutputViolation("Алексей: Я уже здесь.", {
+      characters: [{ id: "sofia", name: "София" }],
+      userInstruction: "В комнату входит Алексей, старый знакомый Софии."
+    }),
+    null
+  );
+});
