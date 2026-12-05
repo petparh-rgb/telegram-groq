@@ -13,7 +13,7 @@ section{padding:16px;background:var(--tg-theme-secondary-bg-color,#fff);border-r
 <p id="status" role="status">Подключение к Telegram…</p>
 <svg id="map" viewBox="0 0 360 480" role="group" aria-label="Интерактивная карта города"></svg>
 <section><h2 id="location">Выберите здание</h2><p id="description"></p><div id="visitors"></div><button id="move" disabled>Перейти</button></section>
-<p class="muted">Выберите соседнее здание и нажмите «Перейти». Встречи пока открываются через меню бота.</p>
+<p class="muted">Выберите соседнее здание и нажмите «Перейти». В текущей локации можно подойти к доступному персонажу и продолжить разговор в боте.</p>
 <section><h2>Планы и журнал</h2><nav style="display:flex;gap:8px;flex-wrap:wrap"><button id="calendar">📅 Планы</button><button id="journal">📖 Журнал</button></nav><div id="city-list" aria-live="polite"></div></section>
 <button id="close">Вернуться в бот</button></body></html>`;
 
@@ -74,7 +74,13 @@ export const cityMiniScript = `
     const panel=byId("visitors");panel.replaceChildren();
     if(loc?.id===data.currentId){
       const p=document.createElement("p");p.textContent="По расписанию здесь могут быть:";panel.append(p);
-      for(const visitor of data.visitors){const row=document.createElement("p");row.textContent=visitor.name+" — "+visitor.activity;panel.append(row);}
+      for(const visitor of data.visitors){
+        const row=document.createElement("p");row.textContent=visitor.name+" — "+visitor.activity;panel.append(row);
+        if(visitor.characterId && !data.paused){
+          const button=document.createElement("button");button.textContent="Подойти: "+visitor.name;button.disabled=busy;
+          button.addEventListener("click",()=>meet(visitor.characterId));panel.append(button);
+        }
+      }
       if(!data.visitors.length){const p=document.createElement("p");p.textContent="Нет доступных встреч по расписанию.";panel.append(p);}
     } else {
       const p=document.createElement("p");p.textContent="Соседние локации: "+(loc?.links||[]).map(id=>data.locations.find(item=>item.id===id)?.name||id).join(", ");panel.append(p);
@@ -104,6 +110,26 @@ export const cityMiniScript = `
       data=await response.json();selected=data.currentId;
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города (UTC): "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();}
+  }
+  async function meet(characterId){
+    if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
+    if(!data.visitors.some(v=>v.characterId===characterId))return;
+    busy=true;byId("refresh").disabled=true;render();
+    try{
+      const response=await fetch("/city-meet",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":data.currentId,"X-City-Character":characterId},cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw new Error(String(response.status));
+      const result=await response.json();
+      byId("status").textContent=result.message||"Встреча недоступна.";
+      if(result.opened){
+        data.paused=true;data.visitors=[];
+        if(result.notified)app.close();
+        else byId("status").textContent="Встреча открыта. Вернитесь в бот и напишите персонажу.";
+      }else{
+        const refreshed=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+        if(refreshed.ok){data=await refreshed.json();selected=data.currentId;}
+      }
+    }catch(error){byId("status").textContent="Не удалось подтвердить встречу. Проверьте активную историю в боте и обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
   let listVersion=0;

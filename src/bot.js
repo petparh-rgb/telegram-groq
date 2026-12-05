@@ -1014,26 +1014,20 @@ bot.callbackQuery("city_journal", async ctx => {
 
 // A public meeting can open an ordinary story only when no other story or
 // conversation is in progress. Recheck the schedule and location on click.
-bot.callbackQuery(/^city_meet_([a-z]+)_([0-9a-f-]{36})$/i, async ctx => {
-  await ctx.answerCallbackQuery();
-  if (!isPrivateCityUser(ctx)) return;
-  const chatId = ctx.chat.id;
-  const [expectedLocationId, characterId] = ctx.match.slice(1);
-  try {
+async function openCityMeeting(chatId, expectedLocationId, characterId) {
     await waitForStoryQueue(chatId);
-    await withChatLock(chatId, async () => {
+    return withChatLock(chatId, async () => {
       const worldId = await getWorldIdForChat(chatId);
-      await sharedWorldChatLock("city:" + worldId, async () => {
+      if (!worldId) throw new Error("Missing city world scope");
+      return sharedWorldChatLock("city:" + worldId, async () => {
         if (wizards.has(chatId) || await getStoredActiveStoryId(chatId) || await phone.isCallActive(chatId)) {
-          await ctx.reply("Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён.");
-          return;
+          return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
         const view = await cityNavigation.view(chatId);
         const character = await getCharacter(characterId);
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now: new Date() });
-        if (!meeting) {
-          await ctx.reply("Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city.");
-          return;
+        if (!meeting || view.location.id === "home") {
+          return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
         const story = await insert("stories", {
           title: meeting.title, scene: meeting.scene,
@@ -1048,9 +1042,16 @@ bot.callbackQuery(/^city_meet_([a-z]+)_([0-9a-f-]{36})$/i, async ctx => {
         const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
         await setStoredActiveStory(chatId, story.id);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
-        await ctx.reply("Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора.");
+        return { opened: true, message: "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
     });
+}
+bot.callbackQuery(/^city_meet_([a-z]+)_([0-9a-f-]{36})$/i, async ctx => {
+  await ctx.answerCallbackQuery();
+  if (!isPrivateCityUser(ctx)) return;
+  try {
+    const result = await openCityMeeting(ctx.chat.id, ...ctx.match.slice(1));
+    await ctx.reply(result.message);
   } catch (error) {
     logSafeError("City meeting failed", error);
     await ctx.reply("Не удалось открыть встречу. Проверь /stories и /city.");
@@ -7778,6 +7779,17 @@ const cityMiniHandler = createCityMiniHandler({
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
+  meetState: async (chatId, locationId, characterId) => {
+    const result = await openCityMeeting(chatId, locationId, characterId);
+    if (!result.opened) return result;
+    try {
+      await bot.api.sendMessage(chatId, result.message);
+      return { ...result, notified: true };
+    } catch (error) {
+      logSafeError("City meeting notification failed", error);
+      return { ...result, notified: false };
+    }
+  },
   loadJournal: readCityJournal,
   loadCalendar: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
