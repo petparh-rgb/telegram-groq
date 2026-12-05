@@ -41,7 +41,7 @@ import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, 
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
-import { resolveAuthorialArrivals } from "./story-arrivals.js";
+import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
@@ -7336,9 +7336,9 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
-  const inviteVerb = /(?:^|[^\p{L}])(?:позови|пригласи|добавь)(?=$|[^\p{L}])/iu;
+  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
   const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
-  if (!inviteVerb.test(userText) && !hasArrival) return null;
+  if (!hasInvitation && !hasArrival) return null;
 
   const library = await db("characters", {
     select: "*",
