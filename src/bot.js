@@ -3005,6 +3005,18 @@ async function deleteMessageById(messageId) {
   const rows = await db("messages", { id: `eq.${String(messageId)}` }, "DELETE");
   return Array.isArray(rows) ? rows.length > 0 : true;
 }
+
+async function rollbackUndeliveredGroupTurn(storyId, chatId, telegramMessageId, userMessageId) {
+  if (!storyId || !chatId || !telegramMessageId || !userMessageId) return false;
+  const rows = await messagePersistence.getTurnReplies(storyId, chatId, telegramMessageId);
+  // Never erase a contribution after Telegram has confirmed that the user saw it.
+  if (rows.some((row) => row.delivered_at)) return false;
+
+  await Promise.all(rows.map((row) => deleteMessageById(row.id)));
+  const remaining = await messagePersistence.getTurnReplies(storyId, chatId, telegramMessageId);
+  if (remaining.length) return false;
+  return deleteMessageById(userMessageId);
+}
 async function createMemory(story, character) {
   const messages = await getMessages(story.id, 30);
 
@@ -3738,23 +3750,14 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
 }
 
 async function deliverGroupSceneReply(ctx, items) {
-  const message = formatGroupSceneReply(items.map((item) => ({
-    character: item.character,
-    answer: item.answer,
-  })));
-  if (!message) throw new Error("Group scene has no deliverable text");
-
-  let remaining = message;
   let lastMessage = null;
-  while (remaining.length > 3900) {
-    let splitAt = remaining.lastIndexOf("\n\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
-    if (splitAt < 1800) splitAt = 3900;
-    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
+  for (const item of items) {
+    // Deliver each character independently so their portrait is shown and
+    // delivery can resume at the first unconfirmed character without replaying
+    // contributions Telegram has already accepted.
+    lastMessage = await deliverCharacterReply(item);
+    if (item.row?.id) await messagePersistence.markDelivered(item.row.id);
   }
-  if (remaining) lastMessage = await ctx.reply(remaining);
   return lastMessage;
 }
 
@@ -3940,19 +3943,34 @@ async function processStoryMessage(ctx, story, text) {
       return row ? { character, answer: String(row.content || ""), row } : null;
     });
     if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
+      let rolledBack = false;
+      try {
+        rolledBack = await rollbackUndeliveredGroupTurn(
+          story.id,
+          ctx.chat.id,
+          telegramMessageId,
+          persistedUserMessage?.id
+        );
+      } catch (error) {
+        logSafeError("Could not roll back an incomplete group scene", error);
+      }
+      if (rolledBack) {
+        await ctx.reply("Общая сцена сохранилась не полностью. Незавершённый ход удалён из истории; отправь сообщение ещё раз.");
+        return;
+      }
       groupPersistenceIncomplete = true;
-      await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
+      await ctx.reply("Часть общей сцены уже сохранена и не может быть безопасно отменена. Проверь историю перед следующим ходом.");
     } else {
-      const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
+      const groupItems = existingGroupItems.map(({ character, answer, row }) => ({ character, answer, row }));
       firstRound.push(...groupItems);
-      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+      const pendingGroupItems = groupItems.filter((item) => !item.row.delivered_at);
+      if (pendingGroupItems.length) {
         try {
-          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
-          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, pendingGroupItems);
         } catch (error) {
           groupDeliveryIncomplete = true;
           logSafeError("Could not resume delivery of persisted group scene", error);
-          await ctx.reply("Общая сцена сохранена, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
+          await ctx.reply("Общая сцена сохранена, но часть ответов ещё не доставлена. Повторная генерация не запускается.");
         }
       }
     }
@@ -4008,6 +4026,7 @@ async function processStoryMessage(ctx, story, text) {
         const persistedItem = {
           character: item.character,
           answer: String(saved?.content || item.answer),
+          row: saved,
         };
         persistedGroupItems.push(persistedItem);
         if (saved?.id) persistedGroupRows.push(saved);
@@ -4017,7 +4036,6 @@ async function processStoryMessage(ctx, story, text) {
       groupSceneStage = "delivery";
       try {
         lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
-        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
         trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
         groupDeliveryIncomplete = true;
@@ -4059,11 +4077,26 @@ async function processStoryMessage(ctx, story, text) {
       });
       logSafeError("Group scene generation or verification failed", error);
       if (groupSaveAttempted || firstRound.length > 0) {
+        let rolledBack = false;
+        try {
+          rolledBack = await rollbackUndeliveredGroupTurn(
+            story.id,
+            ctx.chat.id,
+            telegramMessageId,
+            persistedUserMessage?.id
+          );
+        } catch (rollbackError) {
+          logSafeError("Could not roll back partially persisted group scene", rollbackError);
+        }
+        if (rolledBack) {
+          await ctx.reply("Общая сцена сохранилась не полностью. Незавершённый ход удалён из истории; отправь сообщение ещё раз.");
+          return;
+        }
         groupModeSucceeded = true;
         groupPersistenceIncomplete = true;
         await ctx.reply(
           "Не удалось подтвердить полное сохранение общей сцены (" + firstRound.length + " из " + respondingCharacters.length +
-          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
+          " реплик подтверждены). Автоматическая отмена не удалась; проверь историю перед следующим ходом."
         );
       } else {
         const stageLabel = failureStageLabels[failureStage] || "неизвестный этап";
