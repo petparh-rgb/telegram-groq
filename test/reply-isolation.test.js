@@ -9,6 +9,8 @@ test("removes complete multiline foreign speaker blocks", () => {
     "**Макс:** Я обнял её.",
     "Я почувствовал, как она дрожит.",
     "",
+    "Я отвёл взгляд и сделал шаг назад.",
+    "",
     "**София:** Она отступила на шаг.",
     "",
     "Анна : Я всё слышала.",
@@ -21,6 +23,7 @@ test("removes complete multiline foreign speaker blocks", () => {
   assert.doesNotMatch(result, /Макс\s*:/u);
   assert.doesNotMatch(result, /Анна\s*:/u);
   assert.doesNotMatch(result, /Я почувствовал, как она дрожит/u);
+  assert.doesNotMatch(result, /Я отвёл взгляд и сделал шаг назад/u);
   assert.doesNotMatch(result, /Я подошла к окну/u);
   assert.match(result, /София внимательно посмотрела/u);
   assert.match(result, /Она отступила на шаг/u);
