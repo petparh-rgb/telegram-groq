@@ -378,6 +378,7 @@ export function createWorldLifeSystem({
   loadWorldCharacters,
   phone,
   getRelationshipSettingsContext,
+  canSimulate = async () => true,
   logger = console,
 }) {
   let timer = null;
@@ -386,6 +387,7 @@ export function createWorldLifeSystem({
 
   async function simulateStory(chatId, storyId) {
     const pendingContact = await withChatLock(chatId, async () => {
+      if (!(await canSimulate(chatId))) return;
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
       const worldId = getWorldIdFromStory(story);
@@ -506,12 +508,6 @@ export function createWorldLifeSystem({
         order: "occurred_at.desc",
         limit: "40",
       });
-      // The shared simulator is not a private per-character model. Never show it
-      // event descriptions unless every active story character is allowed to know them.
-      const recentEvents = filterWorldEventsVisibleToAll(
-        recentEventRows,
-        story.characters.map((character) => String(character.id))
-      ).slice(0, 16);
       const worldCharacters = typeof loadWorldCharacters === "function"
         ? await loadWorldCharacters(worldId)
         : await db("characters", {
@@ -519,6 +515,12 @@ export function createWorldLifeSystem({
             limit: "100",
           });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
+      // The central simulator represents the complete expanded roster, not just
+      // the active story. Do not expose events that only scene participants know.
+      const recentEvents = filterWorldEventsVisibleToAll(
+        recentEventRows,
+        simulationCharacters.map(character => String(character.id))
+      ).slice(0,16);
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
@@ -540,7 +542,7 @@ export function createWorldLifeSystem({
               "Сохраняй точные роли и направленность высказанных желаний: не подменяй, кто хотел действовать, кто был объектом желания, а кто наблюдателем. Не делай из одной реплики вывод о реальных отношениях или действиях третьих лиц.",
               "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
-              "Это общий симулятор мира, а не хранилище личных знаний персонажей. Входной журнал содержит только события, известные всем активным участникам. Не используй и не выводи частные воспоминания, личные разговоры или секреты, которых нет в этом общем журнале. Персонажи могут взаимодействовать на основе публичных профилей и общих событий, но не должны действовать так, будто знают чужую частную информацию.",
+              "Это общий симулятор мира, а не хранилище личных знаний персонажей. Входной журнал содержит только события, известные всем персонажам симуляционного состава. Не используй и не выводи частные воспоминания, личные разговоры или секреты, которых нет в этом общем журнале. Персонажи могут взаимодействовать на основе публичных профилей и общих событий, но не должны действовать так, будто знают чужую частную информацию.",
               "Разрешённые круги доверия: Дмитрий/Дима и Артём могут делиться друг с другом; все женские персонажи могут делиться друг с другом. Это разрешение не означает автоматическую утечку: передача должна быть естественной и явно происходить в переписке или разговоре.",
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
@@ -564,7 +566,7 @@ export function createWorldLifeSystem({
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
-              `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ АКТИВНОЙ ИСТОРИИ: ${JSON.stringify(recentEvents)}`,
+              `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ СИМУЛЯЦИИ: ${JSON.stringify(recentEvents)}`,
             ].join("\n\n"),
           },
       ];
@@ -609,6 +611,10 @@ export function createWorldLifeSystem({
         }
       }
 
+      // A shutdown or newly requested player turn may have occurred during
+      // generation. Discard this uncommitted simulation rather than compete
+      // with the player's live interaction.
+      if (!(await canSimulate(chatId))) return;
       const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
         const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
@@ -808,12 +814,13 @@ export function createWorldLifeSystem({
 
     // Release the distributed chat lock before entering the phone subsystem,
     // which acquires the same lock for call state transitions.
-    if (!pendingContact || !phone?.initiateIncomingCall) return;
+    if (!pendingContact || !phone?.initiateIncomingCall || !(await canSimulate(chatId))) return;
     const started = await phone.initiateIncomingCall(
       chatId,
       pendingContact.caller,
       pendingContact.story,
       async () => {
+        if (!(await canSimulate(chatId))) return false;
         const active = await db("bot_chat_state", {
           chat_id: `eq.${String(chatId)}`,
           select: "active_story_id",
