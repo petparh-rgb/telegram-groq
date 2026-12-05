@@ -3908,13 +3908,17 @@ async function processStoryMessage(ctx, story, text) {
     // Unified group scenes intentionally allow selected characters to stay
     // silent. Reconstruct only persisted contributors; requiring one row per
     // selected responder would misclassify a valid sparse scene as incomplete.
+    const expectedGroupIds = savedResponderIds.length
+      ? savedResponderIds
+      : respondingCharacters.map((character) => String(character.id));
     const existingGroupItems = existingTurnReplies.map((row) => {
-      const character = respondingCharacters.find((item) => String(item.id) === String(row.character_id));
+      const character = story.characters.find((item) => String(item.id) === String(row.character_id));
       return character ? { character, answer: String(row.content || ""), row } : null;
     }).filter(Boolean);
-    if (!isGroupScenePersistenceComplete(existingTurnReplies, respondingCharacters.length)
+    if (!isGroupScenePersistenceComplete(existingTurnReplies, expectedGroupIds.length)
         || existingGroupItems.length !== existingTurnReplies.length
-        || existingGroupItems.some((item) => !item.answer)) {
+        || existingGroupItems.some((item) => !item.answer)
+        || existingTurnReplies.some((row) => !expectedGroupIds.includes(String(row.character_id)))) {
       groupPersistenceIncomplete = true;
       await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
     } else {
@@ -3973,6 +3977,16 @@ async function processStoryMessage(ctx, story, text) {
         return { character, answer };
       });
 
+      // Persist the exact contributors before any reply insert. Group scenes
+      // intentionally allow silence, so the selected responder roster is not
+      // the same as the set of characters whose contributions must be saved.
+      if (persistedUserMessage?.id) {
+        await messagePersistence.setTurnResponders(
+          persistedUserMessage.id,
+          groupItems.map((item) => item.character.id),
+          "group"
+        );
+      }
       const persistedGroupItems = [];
       const persistedGroupRows = [];
       for (const item of groupItems) {
