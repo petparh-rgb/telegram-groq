@@ -2127,6 +2127,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
     const checked = result.choices[0]?.message?.content?.trim() || "";
     if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
     if (hasCorruptedUnicode(checked)) return "";
+    if (findForeignSpeakerLabels(checked, foreignSpeakers, character?.name || "").length) return "";
     const checkedViolation = getStoryOutputViolation(checked, sceneGuardOptions);
     if (checkedViolation) {
       console.warn("Story output verifier result rejected by deterministic scene guard", {
@@ -4013,7 +4014,6 @@ async function processStoryMessage(ctx, story, text) {
       });
 
       const persistedGroupItems = [];
-      const persistedGroupRows = [];
       for (const item of groupItems) {
         // A timeout can happen after Supabase committed the insert but before
         // the client received confirmation. The Telegram source message and
@@ -4029,7 +4029,6 @@ async function processStoryMessage(ctx, story, text) {
           row: saved,
         };
         persistedGroupItems.push(persistedItem);
-        if (saved?.id) persistedGroupRows.push(saved);
         firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
