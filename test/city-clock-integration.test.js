@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createWorldLifeSystem} from "../src/world-life.js";
+import {createCityClock,skipCityClock,cityClockPending} from "../src/city-clock.js";
+const H=3600000;
+test("a forward skip runs before the old real-time threshold and commits its virtual checkpoint",async()=>{
+  const start=Date.now()-60000,clock=skipCityClock(createCityClock(start),start+1000,6,0);
+  const story={id:"story",world_id:"world",title:"Test",characters:[{id:"sofia",name:"София",age:27}]};
+  let row={world_id:"world",last_simulated_at:new Date(start).toISOString(),world_state:{
+    city_clock:clock,city_clock_checkpoint_ms:start,city_clock_processed_revision:0
+  }};
+  let calls=0;
+  const events=[],errors=[];
+  const system=createWorldLifeSystem({
+    db:async(table,params={},method="GET",body=null)=>{
+      if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
+      if(table==="stories")return [{id:"story"}];
+      if(table==="bot_world_states"&&method==="GET")return [row];
+      if(table==="bot_world_states"&&method==="PATCH"){row={...row,...body};return [row];}
+      if(table==="bot_world_events"&&method==="POST"){events.push(...body);return body;}
+      return [];
+    },
+    withChatLock:async(_key,fn)=>fn(),
+    loadStoryForChat:async()=>story,loadWorldCharacters:async()=>story.characters,
+    getRelationshipSettingsContext:async()=>"",
+    groq:{chat:{completions:{create:async request=>{
+      calls++;
+      assert.match(JSON.stringify(request.messages),/6\.[01] часов игрового времени/);
+      return {choices:[{message:{content:JSON.stringify({world_summary:"Обычный день.",
+        per_character:{sofia:{current_activity:"Читает книгу"}},
+        events:[{description:"София сходила в кафе.",participant_ids:["sofia"],known_by:["sofia"],hours_ago:3,importance:1}],
+        relationship_changes:[],private_messages:[],incoming_call:null})}}]};
+    }}}},
+    logger:{log(){},warn(){},error(...args){errors.push(args)}}
+  });
+  await system.tick();
+  assert.equal(calls,1);
+  assert.deepEqual(errors,[]);
+  assert.equal(cityClockPending(row.world_state),false);
+  assert.equal(row.world_state.city_clock_processed_revision,1);
+  assert.ok(row.world_state.city_clock_checkpoint_ms>=start+6*H);
+  assert.deepEqual(row.world_state.city_clock,clock);
+  assert.ok(Date.parse(row.last_simulated_at)<=Date.now());
+  assert.equal(events.length,1);
+  assert.ok(Date.parse(events[0].occurred_at)>=start);
+  assert.ok(Date.parse(events[0].occurred_at)<=Date.now());
+  await system.tick();
+  assert.equal(calls,1);
+});
