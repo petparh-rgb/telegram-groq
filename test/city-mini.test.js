@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { once } from "node:events";
+import { verifyCityInitData } from "../src/city-mini-auth.js";
+import { createCityMiniHandler } from "../src/city-mini-server.js";
+import { createHealthServer } from "../src/health-server.js";
+import { cityView } from "../src/city-navigation.js";
+
+const token = "test-token";
+const allowed = new Set([123]);
+const signed = (id=123, time=Math.floor(Date.now()/1000)) => {
+  const params = new URLSearchParams({user:JSON.stringify({id}),auth_date:String(time),query_id:"test"});
+  const check=[...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
+  const secret=createHmac("sha256","WebAppData").update(token).digest();
+  params.set("hash",createHmac("sha256",secret).update(check).digest("hex"));
+  return params.toString();
+};
+test("Mini App verifies signature, freshness, duplicates and allowed identity",()=>{
+  const data=signed();
+  assert.equal(verifyCityInitData(data,token,allowed),123);
+  assert.equal(verifyCityInitData(signed(456),token,allowed),null);
+  assert.equal(verifyCityInitData(signed(123,1),token,allowed),null);
+  assert.equal(verifyCityInitData(data.replace("test","fake"),token,allowed),null);
+  assert.equal(verifyCityInitData(data+"&auth_date=1",token,allowed),null);
+  assert.equal(verifyCityInitData(data,"wrong",allowed),null);
+});
+test("HTTP API exposes state only to verified users; health checks remain available",async()=>{
+  let reads=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async id=>{
+    assert.equal(id,123);reads++;
+    return {view:cityView({location_id:"home"}),paused:false,visitors:[{name:"Тест",activity:"Прогулка",characterId:"hidden"}]};
+  }});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  try {
+    assert.equal((await fetch(url+"/healthz")).status,200);
+    assert.equal((await fetch(url+"/city-app")).status,200);
+    assert.equal((await fetch(url+"/city-app.js")).status,200);
+    assert.equal((await fetch(url+"/city-api")).status,401);
+    assert.equal(reads,0);
+    const auth={"X-Telegram-Init-Data":signed()};
+    const result=await fetch(url+"/city-api",{headers:auth});
+    assert.equal(result.status,200);
+    assert.equal(result.headers.get("cache-control"),"no-store");
+    const state=await result.json();
+    assert.equal(state.currentId,"home");
+    assert.equal(state.locations.length,12);
+    assert.deepEqual(state.visitors,[{name:"Тест",activity:"Прогулка"}]);
+    assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
+    assert.equal(reads,1);
+  } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
