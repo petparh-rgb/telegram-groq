@@ -13,7 +13,7 @@ const dmitry = {
 
 test("recognizes infinitive invitation wording", () => {
   assert.equal(hasExplicitCharacterInvitationIntent("Пора позвать Дмитрия"), true);
-  assert.equal(hasExplicitCharacterInvitationIntent("Давай пригласим Дмитрия"), false);
+  assert.equal(hasExplicitCharacterInvitationIntent("Давай пригласим Дмитрия"), true);
   assert.equal(hasExplicitCharacterInvitationIntent("Добавь Дмитрия"), true);
 });
 
