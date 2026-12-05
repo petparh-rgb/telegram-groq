@@ -152,3 +152,31 @@ test("meeting endpoint authenticates identity, checks input and reports conflict
     assert.equal(calls,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("city catalog only exposes public portrait paths and scoped story fields",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";
+  const origin="https://project.supabase.co";
+  const state={view:cityView({location_id:"cafe"}),paused:false,visitors:[],characters:[
+    {characterId:id,name:"Тест",locationId:"cafe",activity:"Отдых",portraitUrl:origin+"/storage/v1/object/public/character-portraits/a.webp"},
+    {characterId:id,name:"Тест 2",locationId:"home",activity:"",portraitUrl:origin+"/storage/v1/object/public/private-portraits/a.webp"},
+    {characterId:id,name:"Тест 3",locationId:"park",activity:"",portraitUrl:"https://external.test/storage/v1/object/public/character-portraits/a.webp"},
+  ]};
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,portraitOrigin:origin,loadState:async()=>state,
+    loadStories:async userId=>{assert.equal(userId,123);return [{title:"Тест",active:true,createdAt:"2026-12-05",secret:"hidden"}];}
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed()};
+  try{
+    assert.equal((await fetch(url+"/city-stories")).status,401);
+    const response=await fetch(url+"/city-api",{headers});
+    assert.match(response.headers.get("content-security-policy"),/img-src 'self' data: https:\/\/project\.supabase\.co/);
+    const result=await response.json();
+    assert.equal(result.characters[0].portraitUrl,state.characters[0].portraitUrl);
+    assert.equal(result.characters[1].portraitUrl,null);
+    assert.equal(result.characters[1].locationId,null);
+    assert.equal(result.characters[2].portraitUrl,null);
+    assert.deepEqual((await (await fetch(url+"/city-stories",{headers})).json()).stories,[{title:"Тест",active:true,createdAt:"2026-12-05"}]);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
