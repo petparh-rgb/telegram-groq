@@ -4373,24 +4373,32 @@ async function processStoryMessage(ctx, story, text) {
       await ctx.reply("Ответ сохранён в истории, но Telegram не подтвердил его доставку. Повторная генерация не будет запускаться.");
       return;
     }
-    if (turnReplies.length) {
-      // Mark before derived state updates: a redelivered Telegram update must
-      // not apply relationship deltas or invitations a second time.
-      await messagePersistence.markProcessed(persistedUserMessage.id);
-    }
+    // The turn is marked processed only after its derived relationship updates
+    // have been persisted successfully. Per-turn markers make those writes
+    // idempotent if Telegram redelivers this update during recovery.
+
   }
 
 // Save the completed scene after every user turn, independently of the slower general summary.
 await updateSceneContinuityState(story, sceneState, text);
 
-await updateRelationshipDynamics(story, text, firstRound);  
-await updateCharacterRelationsWithMax(
+const storyRelationshipsSaved = await updateRelationshipDynamics(
+  story, text, firstRound, persistedUserMessage?.id
+);
+const playerRelationshipsSaved = await updateCharacterRelationsWithMax(
   story,
   text,
   firstRound,
   getSharedPlayerTelegramId(),
-  playerName
+  playerName,
+  persistedUserMessage?.id
 );
+if (!storyRelationshipsSaved || !playerRelationshipsSaved) {
+  throw new Error("Story turn derived relationship updates were not fully persisted");
+}
+if (persistedUserMessage?.id) {
+  await messagePersistence.markProcessed(persistedUserMessage.id);
+}
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
