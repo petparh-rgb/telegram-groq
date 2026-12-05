@@ -4491,14 +4491,11 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
     const arrivalEvents = await db("messages", {
       story_id: "eq." + String(story.id),
       role: "eq.user",
-      select: "id,content",
-      order: "created_at.desc",
-      limit: "10000",
+      content: `like.*${arrivalEventPrefix}*`,
+      select: "id",
+      limit: "1",
     });
-    const arrivalEventAlreadySaved = arrivalEvents.some((message) =>
-      String(message.content || "").includes(arrivalEventMarker)
-      || String(message.content || "").includes(arrivalEventPrefix)
-    );
+    const arrivalEventAlreadySaved = arrivalEvents.length > 0;
     if (!arrivalEventAlreadySaved) {
       await saveMessage(
         story.id,
