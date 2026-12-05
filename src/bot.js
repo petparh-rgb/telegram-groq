@@ -1,5 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
+import { projectWorldLocation } from "./city-world-location.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
@@ -7845,6 +7846,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
+          observedLocation:projectWorldLocation(profileWorld,person.id,now,unavailable),
           locationId:unavailable?null:routine?.locationId||null,
           activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
       });
