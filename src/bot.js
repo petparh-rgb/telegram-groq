@@ -2150,10 +2150,16 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
+  const historyPromise = getMessages(story.id, 30);
+  const recallQuery = async () => {
+    const history = await historyPromise;
+    const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
+    return String(latest?.content || groupPlan || "");
+  };
   const replyContext = await loadCharacterReplyContext({
-    history: () => getMessages(story.id, 30),
+    history: () => historyPromise,
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: () => getLongTermMemories(character.id, groupPlan),
+    longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id, groupPlan),
     outgoingRelations: () => db("character_relationships", {
@@ -2166,7 +2172,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
     }),
-    archivedFactContext: () => getArchivedFactContext(story.id, character.id, groupPlan, {
+    archivedFactContext: async () => getArchivedFactContext(story.id, character.id, await recallQuery(), {
       characters: story.characters,
       characterName: character.name,
       chatId,
