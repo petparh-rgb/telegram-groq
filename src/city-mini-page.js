@@ -224,6 +224,8 @@ export const cityMiniScript = `
     const panel=byId("profile-desire");panel.replaceChildren();
     const d=person.profile?.desire||{value:null,manual:false},valid=Number.isInteger(d.value)&&d.value>=0&&d.value<=100;
     const caption=element("div","","metric-caption");caption.append(element("span","Похоть"),element("span",valid?String(d.value)+" / 100":"Нет данных"));panel.append(caption,element("small",d.manual?"Ручной режим":"Автоматический режим","muted"));
+    if(person.profile?.clubEffect===true)panel.append(element("small","Временный клубный эффект: 100 / 100. Базовое значение ниже не изменено.","muted"));
+    if(Number.isInteger(person.profile?.intoxication))panel.append(element("small","Опьянение (игровое): "+person.profile.intoxication+" / 100 · сброс после сна","muted"));
     if(valid){const track=element("div","","metric-track"),fill=element("div","","metric-fill");fill.setAttribute("style","width:"+d.value+"%");track.append(fill);panel.append(track);}
     const select=element("select");select.setAttribute("aria-label","Похоть");
     for(let n=0;n<=100;n++){const option=element("option",String(n));option.value=String(n);select.append(option);}
