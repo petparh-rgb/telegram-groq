@@ -28,6 +28,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .bottom{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(94%,540px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px;border:1px solid #554564;border-radius:25px;background:#211a2ce8;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 8px 30px #000a}.bottom button{background:none;border:0;border-radius:20px;color:#bdb2cf;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px;padding:6px 0;font-size:10px;letter-spacing:-.25px}.bottom button span{font-size:21px;line-height:1.1}.bottom button[aria-selected="true"]{background:radial-gradient(ellipse,#633696,#36224d);color:#fff;box-shadow:0 0 10px #9c50d94d}.bottom button[aria-selected="true"] span{color:#e1b5ff}
 
 .route-hint{margin:8px 0;color:#d4b8fa;font-size:12px;line-height:1.45}.route-next{width:100%;margin-top:5px;font-size:13px}.location-person{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #443651}.mini-portrait{width:42px;height:48px;flex-shrink:0;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:#423052;color:#e4c9ff}.mini-portrait img{width:100%;height:100%;object-fit:cover}.location-person strong{display:block;font-size:13px}.location-person small{display:block}.map-people{fill:#bda0ff;stroke:#271c38;stroke-width:1.2}.map-person-text{fill:#181123!important;font-size:9px!important;font-weight:800!important}.empty-state{grid-column:1/-1;color:var(--muted);padding:10px 0;font-size:12px}
+
+.bottom{grid-template-columns:repeat(6,minmax(0,1fr));width:min(97%,560px)}.bottom button{font-size:clamp(8px,2.4vw,10px)}.bottom .phone-icon svg{height:22px;width:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.phone-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #443651}.phone-info{flex:1;min-width:0}.phone-info strong,.phone-info small{display:block}.phone-row button{font-size:12px;padding:7px 10px;min-height:44px}.phone-controls{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.phone-controls button{flex:1;font-size:13px}.phone-hero{padding:18px;border:1px solid #76549c;background:radial-gradient(ellipse at 70% 0%,#503079,#1c162b 65%);border-radius:16px}.phone-hero h2{font-size:20px}#phone-status{min-height:20px;color:var(--muted);font-size:12px}
 </style></head>
 <body><main>
 <header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -43,8 +45,9 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="characters-panel" hidden><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><div class="person-grid" id="character-cards"></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><div id="story-list"></div><button id="open-stories">Открыть истории в боте</button></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="city-list" aria-live="polite"></div></section></div>
+<div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Продолжить разговор в Telegram</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
-<nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
+<nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main></body></html>`;
 
 export const cityMiniScript = `
@@ -320,7 +323,69 @@ export const cityMiniScript = `
     }catch(error){if(version===listVersion)panel.textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось загрузить список.";}
   }
   let activeTab="map-tab";
-  const navKeys=["map-tab","characters-tab","stories-tab","journal","settings-tab"];
+  const navKeys=["map-tab","characters-tab","stories-tab","phone-tab","journal","settings-tab"];
+  let phoneData=null,phoneBusy=false,phoneVersion=0,phoneNeedsRefresh=false;
+  const phoneLabels={active:"Активный звонок",ringing:"Входящий звонок",held:"На удержании",completed:"Завершён",missed:"Пропущен",declined:"Отклонён",cancelled:"Отменён"};
+  function renderPhone(){
+    if(!phoneData)return;
+    const live=byId("phone-live"),contacts=byId("phone-contacts"),recent=byId("phone-recent");
+    live.replaceChildren();contacts.replaceChildren();recent.replaceChildren();
+    const blocking=phoneBusy||phoneNeedsRefresh||phoneData.blocked;
+    const occupied=phoneData.live.some(c=>["active","ringing"].includes(c.status));
+    const actionButton=(label,action,id,disabled=false)=>{
+      const b=element("button",label,action==="hangup"||action==="decline"?"secondary":"");
+      b.disabled=blocking||disabled;b.addEventListener("click",()=>performPhone(action,id));return b;
+    };
+    for(const call of phoneData.live){
+      const row=element("div","","entry");
+      row.append(element("strong",call.name),element("p",phoneLabels[call.status]||call.status,"muted"));
+      const controls=element("div","","phone-controls");
+      if(call.status==="active")controls.append(actionButton("Удержать","hold",call.id),actionButton("Завершить","hangup",call.id));
+      if(call.status==="ringing")controls.append(actionButton("Ответить","accept",call.id),actionButton("Отклонить","decline",call.id));
+      if(call.status==="held")controls.append(actionButton("Продолжить","resume",call.id,occupied));
+      row.append(controls);live.append(row);
+    }
+    if(!phoneData.live.length)live.append(element("p","Нет активных звонков.","muted"));
+    for(const person of phoneData.contacts){
+      const row=element("div","","phone-row"),details=element("div","","phone-info");
+      details.append(element("strong",person.name));
+      row.append(portraitThumbnail(person),details,actionButton("Позвонить","start",person.id,occupied));contacts.append(row);
+    }
+    if(!phoneData.contacts.length)contacts.append(element("p","Нет контактов.","muted"));
+    for(const call of phoneData.recent){
+      const row=element("div","","phone-row"),details=element("div","","phone-info");
+      const date=String(call.startedAt||"").slice(0,16).replace("T"," ");
+      details.append(element("strong",call.name),element("small",(call.direction==="incoming"?"Входящий":"Исходящий")+" · "+(phoneLabels[call.status]||"Завершён")+" · "+date+" UTC"));
+      row.append(details);recent.append(row);
+    }
+    if(!phoneData.recent.length)recent.append(element("p","История звонков пуста.","muted"));
+  }
+  async function loadPhone(){
+    if(!app?.initData||phoneBusy)return;
+    const version=++phoneVersion;
+    phoneNeedsRefresh=true;renderPhone();byId("phone-status").textContent="Обновление…";
+    try{
+      const response=await fetch("/city-phone",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const result=await response.json();if(version!==phoneVersion)return;
+      phoneData=result;phoneNeedsRefresh=false;renderPhone();
+      byId("phone-status").textContent=result.blocked?"Заверши текущую настройку или дождись ответа истории.":"Готов к звонкам";
+    }catch{if(version===phoneVersion)byId("phone-status").textContent="Не удалось обновить телефон. Нажми обновление.";}
+  }
+  async function performPhone(action,id){
+    if(phoneBusy||phoneNeedsRefresh||!phoneData||phoneData.blocked||!app?.initData)return;
+    phoneBusy=true;renderPhone();byId("phone-status").textContent="Выполняется действие…";
+    try{
+      const response=await fetch("/city-phone-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-Phone-Action":action,"X-Phone-Id":id},cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw Error(String(response.status));
+      const result=await response.json();phoneBusy=false;
+      await loadPhone();
+      if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Состояние звонка обновлено.":"Действие недоступно. Проверь состояние звонка.";
+    }catch{
+      phoneBusy=false;phoneNeedsRefresh=true;renderPhone();
+      byId("phone-status").textContent="Результат не подтверждён. Обнови телефон перед повтором.";
+    }
+  }
   async function loadStories(){
     if(!app?.initData)return;
     const panel=byId("story-list");panel.textContent="Загрузка…";
@@ -333,14 +398,15 @@ export const cityMiniScript = `
     }catch{panel.textContent="Не удалось загрузить истории.";}
   }
   function selectTab(id){
+    const previous=activeTab;
     activeTab=id;
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id)));
-    for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
+    for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["phone-tab","phone-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
-    byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
+    byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")loadStories();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous==="phone-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
@@ -348,8 +414,8 @@ export const cityMiniScript = `
   byId("show-map").addEventListener("click",()=>{const panel=byId("map-shell");panel.hidden=!panel.hidden;byId("show-map").textContent=panel.hidden?"На карте ›":"Скрыть карту";});
   byId("show-people").addEventListener("click",()=>selectTab("characters-tab"));
   byId("move").addEventListener("click",move);
-  byId("refresh").addEventListener("click",()=>["journal","calendar"].includes(activeTab)?loadList(activeTab):activeTab==="stories-tab"?loadStories():load());
-  for(const key of ["close","open-stories","open-settings"])byId(key).addEventListener("click",()=>app?.close());
+  byId("refresh").addEventListener("click",()=>["journal","calendar"].includes(activeTab)?loadList(activeTab):activeTab==="stories-tab"?loadStories():activeTab==="phone-tab"?loadPhone():load());
+  for(const key of ["close","open-stories","open-settings","phone-return"])byId(key).addEventListener("click",()=>app?.close());
   byId("auto-refresh").addEventListener("click",()=>{
     if(autoTimer!==null){clearInterval(autoTimer);autoTimer=null;}else autoTimer=setInterval(()=>{if(!busy&&["map-tab","characters-tab"].includes(activeTab)&&!document.hidden)load();},60000);
     byId("auto-refresh").textContent=autoTimer===null?"Автообновление: выкл.":"Автообновление: вкл.";
