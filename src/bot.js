@@ -3078,14 +3078,14 @@ async function createMemory(story, character) {
 }
 
 async function createLongTermMemory(story, character) {
-  const existing = await db("character_long_term_memories", {
-    character_id: `eq.${String(character.id)}`,
-    select: "id,memory",
-    order: "created_at.desc",
-    limit: "100",
-  });
   const marker = `[story_id:${String(story.id)}]`;
-  const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
+  const existingRows = await db("character_long_term_memories", {
+    character_id: `eq.${String(character.id)}`,
+    source_story_id: `eq.${String(story.id)}`,
+    select: "id,memory",
+    limit: "1",
+  });
+  const existingStoryMemory = existingRows[0] || null;
 
   const messages = await getCharacterVisibleStoryHistory(story.id, character.id, 100);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
@@ -3120,10 +3120,11 @@ async function createLongTermMemory(story, character) {
   if (existingStoryMemory?.id) {
     await db("character_long_term_memories", {
       id: `eq.${String(existingStoryMemory.id)}`,
-    }, "PATCH", { memory: memoryText });
+    }, "PATCH", { memory: memoryText, source_story_id: String(story.id) });
   } else {
     await insert("character_long_term_memories", {
       character_id: String(character.id),
+      source_story_id: String(story.id),
       memory: memoryText,
       importance: 3,
     });
