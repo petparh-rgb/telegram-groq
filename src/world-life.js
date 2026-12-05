@@ -5,7 +5,7 @@ import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange } from "./relationship-controls.js";
-import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation } from "./city-world-location.js";
+import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
 
@@ -501,6 +501,8 @@ export function createWorldLifeSystem({
             current_mood: clampText(value?.current_mood, 180),
             current_goal: clampText(value?.current_goal, 300),
             location: clampText(value?.location, 180),
+            public_location_id: normalizePublicLocation(value?.public_location_id)||"",
+            public_location_at: value?.public_location_at||null,
             last_contact_at: value?.last_contact_at || null,
           }])
         ),
@@ -558,6 +560,7 @@ export function createWorldLifeSystem({
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Учитывай географию публичных локаций и реальные промежутки времени. Соседние публичные места: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+" → "+l.links.filter(id=>id!=="home").join(",")).join("; ")+". Переход через несколько мест возможен, если прошло достаточно времени. Не выдумывай остановки, знакомства или встречи на промежуточных точках. Не перемещай Макса без его действий.",
               "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
@@ -719,6 +722,8 @@ export function createWorldLifeSystem({
               public_location_at: Object.hasOwn(simulation.per_character,id)
                 ? (normalizePublicLocation(simulation.per_character[id].public_location_id)?simulatedAt:null)
                 : storedPerCharacter[id]?.public_location_at||null,
+              public_movement:updatePublicMovement(storedPerCharacter[id],
+                simulation.per_character[id]?.public_location_id,simulatedAt,Object.hasOwn(simulation.per_character,id)),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
