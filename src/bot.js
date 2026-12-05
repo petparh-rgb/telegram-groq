@@ -7752,18 +7752,22 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
   ? setInterval(() => { void adminMaintenanceTick(); }, 15000)
   : null;
 adminMaintenanceTimer?.unref();
-async function loadCityMiniState(chatId) {
+async function loadCityMiniState(chatId, from = null, to = null) {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
     return withChatLock(chatId, async () => {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
-      const view = await cityNavigation.view(chatId);
+      const paused = storyState.active || callActive || wizards.has(chatId);
+      const current = await cityNavigation.view(chatId);
+      const view = to && !paused && current.location.id === from
+        ? await cityNavigation.move(chatId, to)
+        : current;
       const roster = await db("characters", {
         select: "id,name,age", order: "name.asc,id.asc", limit: "100",
       });
       return {
-        view, paused: storyState.active || callActive,
+        view, paused,
         visitors: filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState),
       };
     });
@@ -7773,6 +7777,7 @@ const cityMiniHandler = createCityMiniHandler({
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
 });
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
