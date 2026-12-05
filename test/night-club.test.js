@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isNightClubOpen,nightClubDesire} from "../src/night-club.js";
+import {isNightClubOpen,nightClubDesire,updateClubIntoxication,projectClubIntoxication,CLUB_ROOMS,isClubPrivateRoom} from "../src/night-club.js";
 const at=time=>new Date("2026-12-06T"+time+":00Z");
 const adult={id:"person",name:"Персонаж",age:27};
 test("club opens at 22 and closes at 06 city time",()=>{
@@ -20,4 +20,25 @@ test("confirmed adult visitors receive a temporary maximum without changing save
 test("effect excludes minors, unknown ages and the player",()=>{
   for(const character of [{...adult,age:17},{...adult,age:null},{...adult,name:"Макс"}])
     assert.equal(nightClubDesire(character,{value:40},{confirmedLocationId:"nightclub",cityNow:at("23:00")}).nightClubEffect,false);
+});
+
+test("confirmed drinking in club preserves the effect outside until sober or confirmed sleep",()=>{
+  const base={value:35,manual:true};
+  const drunk=updateClubIntoxication(null,adult,{cityNow:at("23:00"),confirmedLocationId:"clubbar",confirmedDrinks:2});
+  assert.equal(drunk.level,50);
+  const next=hours=>new Date(at("23:00").getTime()+hours*3600000);
+  assert.equal(nightClubDesire(adult,base,{cityNow:next(1),confirmedLocationId:"park",intoxication:drunk}).effectiveValue,100);
+  assert.equal(nightClubDesire(adult,base,{cityNow:next(3),confirmedLocationId:"home",intoxication:drunk}).effectiveValue,100);
+  assert.equal(projectClubIntoxication(drunk,next(4)).level,0);
+  assert.equal(nightClubDesire(adult,base,{cityNow:next(4),confirmedLocationId:"home",intoxication:drunk}).effectiveValue,35);
+  const slept=updateClubIntoxication(drunk,adult,{cityNow:next(1),confirmedSleep:true});
+  assert.equal(slept.level,0);
+  assert.equal(nightClubDesire(adult,base,{cityNow:next(1),intoxication:slept}).effectiveValue,35);
+  assert.equal(updateClubIntoxication(null,adult,{cityNow:at("23:00"),confirmedLocationId:"park",confirmedDrinks:2}),null);
+  assert.equal(updateClubIntoxication(null,{...adult,age:17},{cityNow:at("23:00"),confirmedLocationId:"clubbar",confirmedDrinks:2}),null);
+});
+test("club includes internal rooms and keeps stall identities private",()=>{
+  for(const id of CLUB_ROOMS)assert.equal(nightClubDesire(adult,{value:20},{cityNow:at("23:00"),confirmedLocationId:id}).effectiveValue,100);
+  assert.equal(isClubPrivateRoom("clubstallone"),true);
+  assert.equal(isClubPrivateRoom("clubbar"),false);
 });
