@@ -157,7 +157,7 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
   const id="12345678-1234-1234-1234-123456789abc";
   const origin="https://project.supabase.co";
   const state={view:cityView({location_id:"cafe"}),paused:false,visitors:[],characters:[
-    {characterId:id,name:"Тест",locationId:"cafe",activity:"Отдых",portraitUrl:origin+"/storage/v1/object/public/character-portraits/a.webp",profile:{age:29,profession:"Врач",trust:0,affection:56,tension:110,secrets:"hidden"}},
+    {characterId:id,name:"Тест",locationId:"cafe",observedLocation:{locationId:"park",observedAt:new Date().toISOString(),secret:"hidden"},activity:"Отдых",portraitUrl:origin+"/storage/v1/object/public/character-portraits/a.webp",profile:{age:29,profession:"Врач",trust:0,affection:56,tension:110,secrets:"hidden"}},
     {characterId:id,name:"Тест 2",locationId:"home",activity:"",portraitUrl:origin+"/storage/v1/object/public/private-portraits/a.webp"},
     {characterId:id,name:"Тест 3",locationId:"park",activity:"",portraitUrl:"https://external.test/storage/v1/object/public/character-portraits/a.webp"},
   ]};
@@ -174,6 +174,9 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
     assert.match(response.headers.get("content-security-policy"),/img-src 'self' data: https:\/\/project\.supabase\.co/);
     const result=await response.json();
     assert.equal(result.characters[0].portraitUrl,state.characters[0].portraitUrl);
+    assert.equal(result.characters[0].observedLocation.locationId,"park");
+    assert.equal(result.characters[0].observedLocation.secret,undefined);
+    assert.equal(result.characters[1].observedLocation,null);
     assert.equal(result.characters[1].portraitUrl,null);
     assert.equal(result.characters[1].locationId,null);
     assert.equal(result.characters[2].portraitUrl,null);
