@@ -1,4 +1,5 @@
 import { getCityLocation } from "./city-navigation.js";
+import { CITY_ZONE_GROUPS } from "./city-zones.js";
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
 // Public co-location is a meeting opportunity, never proof of a conversation.
@@ -62,12 +63,34 @@ export function getCityRoutine(character, now = new Date()) {
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
 }
 
+// Preserve the building-level routine for calendars and established plans.
+ // A finer forecast chooses one public zone per hour, never a private room.
+export function getCityZoneRoutine(character,now=new Date()){
+  const routine=getCityRoutine(character,now);
+  if(!routine?.locationId)return routine;
+  let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);
+  if(routine.locationId==="gym"){
+    candidates=routine.activity==="Тренировка"?["gymcardio","gymweights","gymstudio"]:
+      ["reception","gymweights","gymstudio","gymlounge"];
+  }else if(routine.locationId==="office"&&routine.activity==="Рабочие дела"){
+    candidates=["officework","officework","officework","officebreak"];
+  }
+  if(!candidates.length)return routine;
+  const key=String(character.id)+"|"+Math.floor(now.getTime()/3600000);
+  let hash=2166136261;
+  for(const ch of key)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+  return {...routine,parentLocationId:routine.locationId,locationId:candidates[hash%candidates.length]};
+}
+
 export function getCityVisitors(characters, locationId, now = new Date()) {
-  if (!getCityLocation(locationId) || locationId === "home") return [];
+  const location=getCityLocation(locationId);
+  if(!location||location.private||locationId==="home")return [];
   const unique = new Map();
   for (const character of characters || []) {
     const routine = getCityRoutine(character, now);
+    const zone=getCityZoneRoutine(character,now);
     if (routine?.locationId === locationId) unique.set(routine.characterId, routine);
+    else if(zone?.locationId===locationId)unique.set(zone.characterId,zone);
   }
   return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
 }
