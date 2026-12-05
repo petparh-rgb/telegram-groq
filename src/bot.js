@@ -1,7 +1,7 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
-import { chooseCityInitiative } from "./city-initiative.js";
+import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
@@ -7807,6 +7807,71 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       return { view, paused, visitors, initiative };
     });
 }
+// Only the primary authorized account receives background invitations. The
+// shared chat lock also serializes them with story creation and city moves.
+let cityInvitationTimer = null;
+let cityInvitationRunning = false;
+async function cityInvitationTick() {
+  if (!pollingReady || cityInvitationRunning || process.env.CITY_BACKGROUND_INVITATIONS_ENABLED === "false") return;
+  if (process.env.SHARED_WORLD_SCOPE_ENABLED !== "true") return;
+  cityInvitationRunning = true;
+  const chatId = SHARED_PLAYER_TELEGRAM_ID;
+  try {
+    await withChatLock(chatId, async () => {
+      if (!pollingReady || memoryBackfillJobs.has("owner") || storyQueues.has(chatId)) return;
+      for (const id of ALLOWED_USERS) {
+        if (wizards.has(id) || await getStoredActiveStoryId(id) || await phone.isCallActive(id)) return;
+      }
+      const worldId = await getWorldIdForChat(chatId);
+      if (!worldId) return;
+      const invitation = await withChatLock("world-state:" + String(worldId), async () => {
+        const states = await db("bot_world_states", {
+          world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
+        });
+        if (!Array.isArray(states) || !states[0]) return null;
+        const row = states[0];
+        const state = row.world_state && typeof row.world_state === "object" ? row.world_state : {};
+        const now = new Date();
+        if (!cityInvitationDue(state,now)) return null;
+        const [view, roster, relations] = await Promise.all([
+          cityNavigation.view(chatId),
+          db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+          db("character_user_relationships", {
+            telegram_user_id: "eq." + getSharedPlayerTelegramId(),
+            select: "character_id,trust,affection,tension", limit: "100",
+          }),
+        ]);
+        if (!Array.isArray(roster) || !Array.isArray(relations)) return null;
+        const visitors = CITY_LOCATIONS.flatMap(location=>getCityVisitors(roster,location.id,now));
+        const age = now.getTime()-Date.parse(row.last_simulated_at||"");
+        const moods = age>=0 && age<=4*3600000 ? state.per_character||{} : {};
+        const offer = chooseCityInvitation({worldId,currentLocationId:view.location.id,visitors,relations,moods,now,state});
+        if (!offer || !pollingReady) return null;
+        // Reserve the cooldown before sending: a restart or an ambiguous
+        // Telegram response must not cause duplicate notifications.
+        const saved = await db("bot_world_states",{world_id:"eq."+worldId},"PATCH",{
+          world_state:{...state,last_city_invitation_at:now.toISOString()},
+          updated_at:now.toISOString(),
+        });
+        if (!Array.isArray(saved) || !saved.length) throw new Error("City invitation cooldown not confirmed");
+        return offer;
+      });
+      if (!invitation || !pollingReady) return;
+      const location = CITY_LOCATIONS.find(x=>x.id===invitation.locationId);
+      if (!location) return;
+      const name = String(invitation.name||"").replace(/[\r\n]+/g," ").slice(0,80);
+      const keyboard = new InlineKeyboard().text("🏙 Открыть город","city_refresh");
+      await bot.api.sendMessage(chatId,
+        name + " хочет увидеться с Максом.\nМесто: " + location.name +
+        ".\nПо текущему расписанию персонаж может быть там. Открой город, чтобы проверить доступность встречи. Макс остаётся на своём месте.",
+        {reply_markup:keyboard});
+    });
+  } catch (error) {
+    logSafeError("Background city invitation failed",error);
+  } finally {
+    cityInvitationRunning = false;
+  }
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -7853,6 +7918,7 @@ healthServer.listen(healthPort, "0.0.0.0", () => {
 const stopApplication = () => {
   pollingReady = false;
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
+  if (cityInvitationTimer) clearInterval(cityInvitationTimer);
   healthServer.close();
   bot.stop();
 };
@@ -7892,6 +7958,10 @@ function logPollingError(error) {
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
   pollingReady = true;
+  if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
+    cityInvitationTimer = setInterval(()=>{void cityInvitationTick();},5*60*1000);
+    cityInvitationTimer.unref();
+  }
   // A bounded one-time startup check, with no production writes or user content.
   void runCityDiagnostics({
     readState: () => loadCityMiniState(SHARED_PLAYER_TELEGRAM_ID),
@@ -7903,6 +7973,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     await bot.start();
   } finally {
     pollingReady = false;
+    if (cityInvitationTimer) clearInterval(cityInvitationTimer);
   }
 }).catch((error) => {
   pollingReady = false;
