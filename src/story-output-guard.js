@@ -342,7 +342,7 @@ export function getStoryOutputViolation(answer, {
 } = {}) {
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
   const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
-  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName, [scene, userInstruction].join("\\n"));
+  const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName, [scene, userInstruction].join("\n"));
   if (unknownSpeakers.length) return { type: "unknown_character_identity", names: unknownSpeakers };
   if (identityConflicts.length) return { type: "character_identity", names: identityConflicts };
   if (absentMentions.length) return { type: "absent_character_presence", names: absentMentions };
