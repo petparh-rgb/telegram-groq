@@ -55,13 +55,7 @@ export function createArchivedFactContextLoader({
     const sourceMessageIds = [...new Set(
       relevantFacts.flatMap((item) => Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : [])
     )].slice(0, sourceLimit);
-    if (!sourceMessageIds.length) {
-      const context = relevantFacts.map((item) => {
-        const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
-        return "- " + (occurredAt ? "[" + occurredAt + "] " : "") + String(item.fact || "").trim();
-      }).join("\n").slice(0, 9000);
-      return { context, directEvidence: "" };
-    }
+    if (!sourceMessageIds.length) return { context: "", directEvidence: "" };
 
     // Message IDs are globally unique, so evidence for a recalled fact may
     // belong to an older story. Never filter it back to the active story.
