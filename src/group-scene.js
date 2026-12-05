@@ -205,3 +205,34 @@ export function annotateGroupSceneCharacterError(error, characterName, phase = "
   }
   return annotated;
 }
+
+
+export async function deliverGroupSceneItems(items = [], {
+  sendMessage,
+  onItemDelivered,
+  maxMessageLength = 3900,
+} = {}) {
+  if (typeof sendMessage !== "function") throw new TypeError("sendMessage callback is required");
+  const limit = Math.max(100, Math.floor(Number(maxMessageLength) || 3900));
+  let lastMessage = null;
+
+  for (const item of Array.isArray(items) ? items : []) {
+    const name = String(item?.character?.name || "Персонаж").trim();
+    const text = stripInternalPlannerText(item?.answer || "");
+    if (!text) throw new Error("Group scene item has no deliverable text");
+    let remaining = name + ":\\n" + text;
+
+    while (remaining.length > limit) {
+      let splitAt = remaining.lastIndexOf("\\n\\n", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf("\\n", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf(" ", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = limit;
+      lastMessage = await sendMessage(remaining.slice(0, splitAt).trim());
+      remaining = remaining.slice(splitAt).trim();
+    }
+    if (remaining) lastMessage = await sendMessage(remaining);
+    if (typeof onItemDelivered === "function") await onItemDelivered(item);
+  }
+
+  return lastMessage;
+}
