@@ -1728,12 +1728,19 @@ async function getMemories(storyId, characterId) {
   });
 }
 async function getLongTermMemories(characterId, query = "") {
-  const rows = await db("character_long_term_memories", {
-    character_id: `eq.${String(characterId)}`,
-    select: "memory,importance,created_at",
-    order: "importance.desc,created_at.desc",
-    limit: "100",
-  });
+  const rows = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await db("character_long_term_memories", {
+      character_id: `eq.${String(characterId)}`,
+      select: "id,memory,importance,created_at",
+      order: "importance.desc,created_at.desc,id.desc",
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    rows.push(...page);
+    if (page.length < pageSize || !String(query || "").trim()) break;
+  }
   return rankRelevantCharacterMemories(rows, query, 16);
 }
 async function getStoryCharacters(storyId) {
@@ -2143,10 +2150,16 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 }
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
+  const historyPromise = getMessages(story.id, 30);
+  const recallQuery = async () => {
+    const history = await historyPromise;
+    const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
+    return String(latest?.content || groupPlan || "");
+  };
   const replyContext = await loadCharacterReplyContext({
-    history: () => getMessages(story.id, 30),
+    history: () => historyPromise,
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: () => getLongTermMemories(character.id, groupPlan),
+    longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id, groupPlan),
     outgoingRelations: () => db("character_relationships", {
@@ -2159,7 +2172,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
     }),
-    archivedFactContext: () => getArchivedFactContext(story.id, character.id, groupPlan, {
+    archivedFactContext: async () => getArchivedFactContext(story.id, character.id, await recallQuery(), {
       characters: story.characters,
       characterName: character.name,
       chatId,
@@ -2509,7 +2522,8 @@ ${groupPlan}
 
 ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ ИЗ ПРЕДЫДУЩИХ ИСТОРИЙ:
 [[KEEP:LONG_TERM_MEMORY]]${longTermMemoryText}[[/KEEP]]
-Эти воспоминания принадлежат только тебе. Считай их прошлым личным опытом, а не событиями текущей истории. Не приписывай другим персонажам знание этих фактов, если они не присутствовали или им не рассказали.
+Эти воспоминания принадлежат только тебе. Считай их прошлым личным опытом, а не событиями текущей истории.
+Воспринимай прошлое как непрерывную биографию. Если собеседник напоминает о людях или событиях, отвечай по существу на основе доступных личных воспоминаний и подтверждённых фактов, без требования назвать историю. Не упоминай названия историй, архивы или механизм поиска, если собеседник сам об этом не спрашивает. Различай произошедшее, планы, предположения и фантазии. При неполных или противоречивых сведениях выражай конкретную неопределённость естественной речью, не обвиняй собеседника во лжи и не подменяй вопрос сменой темы. Не приписывай другим персонажам знание этих фактов, если они не присутствовали или им не рассказали.
 
 СТРОГИЕ ПРАВИЛА ФОРМИРОВАНИЯ ОТВЕТА:
 

@@ -38,6 +38,13 @@ export function selectStoryResponders(
   const directlyAddressed = characters.filter((character) =>
     character.name && input.includes(String(character.name).toLocaleLowerCase("ru"))
   );
+  const seed = rotationSeed === null || rotationSeed === undefined
+    ? input
+    : String(rotationSeed);
+  let hash = 0;
+  for (const char of seed) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+  const offset = characters.length ? hash % characters.length : 0;
+  const rotated = characters.map((_, index) => characters[(offset + index) % characters.length]);
   const plan = String(groupPlan || "");
   const firstLine = plan.split(/\r?\n/, 1)[0] || "";
   const match = firstLine.match(/^\s*(?:УЧАСТВУЮТ|ОТВЕЧАЮТ)\s*:\s*(.+?)\s*$/iu);
@@ -46,16 +53,18 @@ export function selectStoryResponders(
       .filter((id) => roster.has(id))
       .slice(0, limit)
       .map((id) => roster.get(id));
-    if (selected.length) return [...new Set([...directlyAddressed, ...selected])].slice(0, limit);
+    if (selected.length) {
+      const priority = [...new Set([...directlyAddressed, ...selected])];
+      // Reserve one slot for an independent participant in larger scenes,
+      // but never displace a direct addressee or the sole planned responder.
+      if (rotationSeed != null && limit >= 3 && priority.length >= limit && directlyAddressed.length < limit - 1) {
+        const initiative = rotated.find(character => !priority.includes(character));
+        if (initiative) return [...priority.slice(0, limit - 1), initiative];
+      }
+      return priority.slice(0, limit);
+    }
   }
 
-  const seed = rotationSeed === null || rotationSeed === undefined
-    ? input
-    : String(rotationSeed);
-  let hash = 0;
-  for (const char of seed) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
-  const offset = characters.length ? hash % characters.length : 0;
-  const rotated = characters.map((_, index) => characters[(offset + index) % characters.length]);
   const fallback = [
     ...directlyAddressed,
     ...rotated.filter((character) => !directlyAddressed.includes(character)),
