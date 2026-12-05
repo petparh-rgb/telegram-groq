@@ -749,7 +749,7 @@ test("central world simulation cannot read or rewrite per-character private note
     }
     if (table === "bot_world_states" && method === "PATCH") {
       worldStateRow = { ...worldStateRow, ...body };
-      return [];
+      return [worldStateRow];
     }
     return [];
   };
