@@ -310,7 +310,7 @@ export const cityMiniScript = `
         const icon=svg("svg",{viewBox:"-20 -20 40 40","aria-hidden":"true"});icon.append(svg("path",{d:symbols[id]||symbols.center}));art.append(icon);
       }
       const body=element("div","","card-body");body.append(element("strong",loc.name),element("small",id===data.currentId?"Вы здесь":current?.links.includes(id)?"Доступен переход":"Дальняя локация"));
-      const occupants=loc.private?[]:people.filter(p=>p.locationId===id);
+      const occupants=loc.private?[]:people.filter(p=>p.locationId===id||p.parentLocationId===id);
       body.append(element("small",loc.private?"Приватная зона":occupants.length?"По расписанию: "+occupants.map(p=>p.name).join(", "):"Нет персонажей по расписанию"));
       const observed=people.filter(p=>p.observedLocation?.locationId===id);
       if(observed.length)body.append(element("small","Недавно в симуляции: "+observed.map(p=>p.name).join(", ")));
@@ -414,7 +414,7 @@ export const cityMiniScript = `
         group.append(svg("circle",{class:"pin",cx:x+width/2-5,cy:y-height/2+3,r:9}));
         const pin=svg("text",{class:"pintext",x:x+width/2-5,y:y-height/2+5.5,"text-anchor":"middle"});pin.textContent="М";group.append(pin);
       }
-      const occupants=(data.characters||[]).filter(person=>person.locationId===loc.id);
+      const occupants=(data.characters||[]).filter(person=>person.locationId===loc.id||(overviewMap&&person.parentLocationId===loc.id));
       if(occupants.length){
         group.append(svg("circle",{class:"map-people",cx:x-width/2+6,cy:y-height/2+4,r:9}));
         const count=svg("text",{class:"map-person-text",x:x-width/2+6,y:y-height/2+7,"text-anchor":"middle"});count.textContent=String(occupants.length);group.append(count);
