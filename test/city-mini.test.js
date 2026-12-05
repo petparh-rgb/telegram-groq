@@ -234,3 +234,28 @@ test("phone dialogue requires signed identity, bounded JSON and exact call targe
     assert.equal(calls,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("story management requires signed user, validates creation and rejects stale story IDs",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";
+  let calls=[];
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    loadStories:async()=>[{id,title:"Тест",active:true,secret:"hidden"}],
+    storyAction:async(userId,action,payload)=>{assert.equal(userId,123);calls.push({action,payload});return {ok:action!=="finish",message:"Тест"};}
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port,headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+  const post=(body,h=headers)=>fetch(url+"/city-story-action",{method:"POST",headers:h,body:JSON.stringify(body)});
+  try{
+    assert.equal((await post({action:"resume",id},{"Content-Type":"application/json"})).status,401);
+    assert.equal((await post({action:"resume",id:"bad"})).status,400);
+    assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id,id]})).status,400);
+    assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[]})).status,400);
+    assert.equal(calls.length,0);
+    const list=await (await fetch(url+"/city-stories",{headers})).json();
+    assert.equal(list.stories[0].id,id);assert.equal(list.stories[0].secret,undefined);
+    assert.equal((await post({action:"resume",id})).status,200);
+    assert.equal((await post({action:"finish",id})).status,409);
+    assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id],adult_mode:true})).status,200);
+    assert.deepEqual(calls[2],{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id]}});
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

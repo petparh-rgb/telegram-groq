@@ -5926,6 +5926,54 @@ bot.command("hangup", async (ctx) => {
   await phone.hangup(ctx);
 });
 
+// Shared finalization for Telegram and Mini App. Caller owns the chat lock.
+async function archiveFinishedStory(storyToArchive) {
+  let memorySaveIncomplete = false;
+  let factArchiveReady = true;
+  try {
+    let processed;
+    do {
+      processed = await archiveStoryFacts(storyToArchive, { flushAll: true });
+    } while (processed > 0);
+  } catch (error) {
+    factArchiveReady = false;
+    memorySaveIncomplete = true;
+    logSafeError("Final story fact archive flush failed", error);
+  }
+
+  if (factArchiveReady) {
+    try {
+      const synced = await worldLife.reconcileStoryFacts(storyToArchive);
+      console.log("Archived story facts reconciled into shared world ledger", {
+        storyId: String(storyToArchive.id),
+        totalFacts: synced.total,
+        upsertedFacts: synced.upserted,
+      });
+    } catch (error) {
+      memorySaveIncomplete = true;
+      logSafeError("Could not reconcile archived facts into shared world ledger", error);
+    }
+  }
+
+  try {
+    const finalSummary = await refreshStorySummaryFully(storyToArchive);
+    if (finalSummary) storyToArchive.summary = finalSummary;
+  } catch (error) {
+    memorySaveIncomplete = true;
+    logSafeError("Final story summary refresh failed", error);
+  }
+
+  for (const character of storyToArchive.characters || []) {
+    try {
+      await createLongTermMemory(storyToArchive, character);
+    } catch (error) {
+      memorySaveIncomplete = true;
+      logSafeError("Long-term character memory save failed", error);
+    }
+  }
+  return memorySaveIncomplete;
+}
+
 bot.callbackQuery("finish_story", async (ctx) => {
   await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
   await waitForStoryQueue(ctx.chat.id);
@@ -5948,48 +5996,7 @@ bot.callbackQuery("finish_story", async (ctx) => {
 
     if (storyToArchive) {
       await ctx.answerCallbackQuery({ text: "Сохраняю память персонажей..." });
-      let factArchiveReady = true;
-      try {
-        let processed;
-        do {
-          processed = await archiveStoryFacts(storyToArchive, { flushAll: true });
-        } while (processed > 0);
-      } catch (error) {
-        factArchiveReady = false;
-        memorySaveIncomplete = true;
-        logSafeError("Final story fact archive flush failed", error);
-      }
-
-      if (factArchiveReady) {
-        try {
-          const synced = await worldLife.reconcileStoryFacts(storyToArchive);
-          console.log("Archived story facts reconciled into shared world ledger", {
-            storyId: String(storyToArchive.id),
-            totalFacts: synced.total,
-            upsertedFacts: synced.upserted,
-          });
-        } catch (error) {
-          memorySaveIncomplete = true;
-          logSafeError("Could not reconcile archived facts into shared world ledger", error);
-        }
-      }
-
-      try {
-        const finalSummary = await refreshStorySummaryFully(storyToArchive);
-        if (finalSummary) storyToArchive.summary = finalSummary;
-      } catch (error) {
-        memorySaveIncomplete = true;
-        logSafeError("Final story summary refresh failed", error);
-      }
-
-      for (const character of storyToArchive.characters || []) {
-        try {
-          await createLongTermMemory(storyToArchive, character);
-        } catch (error) {
-          memorySaveIncomplete = true;
-          logSafeError("Long-term character memory save failed", error);
-        }
-      }
+      if (await archiveFinishedStory(storyToArchive)) memorySaveIncomplete = true;
     }
 
     activeStories.delete(ctx.chat.id);
@@ -7932,6 +7939,53 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
   return phone.runMiniMessage({chat:{id:chatId,type:"private"}},callId,message,lastId,
     ()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
 }
+async function runMiniStoryAction(chatId, action, payload) {
+  return withChatLock(chatId,async()=>{
+    if(!pollingReady||wizards.has(chatId)||storyQueues.has(chatId)||memoryBackfillJobs.has("owner"))
+      return {ok:false,message:"Сначала заверши текущую настройку или дождись ответа истории."};
+    if(await phone.isCallActive(chatId))
+      return {ok:false,message:"Сначала заверши или удержи текущий звонок."};
+    const ringing=await db("calls",{chat_id:"eq."+String(chatId),status:"eq.ringing",select:"id,started_at",limit:"20"});
+    if(!Array.isArray(ringing))throw new Error("Invalid ringing state");
+    if(ringing.some(row=>!isMiniPhoneCallExpired(row,"ringing")))
+      return {ok:false,message:"Сначала ответь на входящий звонок или отклони его."};
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)throw new Error("Missing story world scope");
+    const activeId=await getStoredActiveStoryId(chatId);
+    if(action==="finish"){
+      if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась. Обнови список."};
+      const story=await loadStoryForChat(chatId,payload.id);
+      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
+      const incomplete=await archiveFinishedStory(story);
+      await clearStoredActiveStory(chatId);
+      activeStories.delete(chatId);
+      return {ok:true,message:incomplete?"История завершена. Сообщения сохранены, но часть долговременной памяти не обновилась.":"История завершена и сохранена."};
+    }
+    if(activeId)return {ok:false,message:"Сначала заверши активную историю. Она не будет заменена автоматически."};
+    if(action==="resume"){
+      const story=await loadStoryForChat(chatId,payload.id);
+      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
+      await setStoredActiveStory(chatId,story.id);
+      activeStories.set(chatId,story);
+      selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
+      return {ok:true,message:"История открыта. Продолжи диалог в Telegram."};
+    }
+    if(action!=="create")return {ok:false,message:"Неизвестное действие."};
+    const characters=await Promise.all(payload.characterIds.map(getCharacter));
+    if(characters.some(c=>!c||!isAdult(c)||String(c.name||"").trim().toLocaleLowerCase("ru-RU")==="макс"))
+      return {ok:false,message:"Один из участников недоступен."};
+    const story=await insert("stories",{title:payload.title,scene:payload.scene,adult_mode:false,profanity_level:null,adult_scene_style:null,
+      chat_id:String(chatId),world_id:worldId});
+    if(!story?.id)throw new Error("Story insert not confirmed");
+    const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));
+    if(!Array.isArray(links)||links.length!==characters.length)throw new Error("Story membership not confirmed");
+    const generationMode=await saveStoryGenerationMode(story.id,chatId,"individual");
+    await setStoredActiveStory(chatId,story.id);
+    activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
+    selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
+    return {ok:true,message:"История создана. Напиши первую реплику в Telegram."};
+  });
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -7941,6 +7995,7 @@ const cityMiniHandler = createCityMiniHandler({
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,
+  storyAction:runMiniStoryAction,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
@@ -7948,7 +8003,7 @@ const cityMiniHandler = createCityMiniHandler({
       const activeId = await getStoredActiveStoryId(chatId);
       const rows = await db("stories",{chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
         select:"id,title,created_at",order:"created_at.desc",limit:"30"});
-      return rows.map(row=>({title:row.title,createdAt:row.created_at,active:String(row.id)===String(activeId)}));
+      return rows.map(row=>({id:String(row.id),title:row.title,createdAt:row.created_at,active:String(row.id)===String(activeId)}));
     });
   },
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
