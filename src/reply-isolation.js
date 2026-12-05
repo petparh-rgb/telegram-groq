@@ -52,7 +52,7 @@ export function stripForeignSpeakerLabels(rawAnswer, foreignSpeakers = [], ownSp
       }
 
       skippingForeignBlock = false;
-      if (label.content.trim()) output.push(label.content);
+      if (label.content.trim()) output.push(label.content.trimStart());
       continue;
     }
 
