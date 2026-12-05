@@ -757,7 +757,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         const checkpointRows = await db("bot_world_states", {
@@ -777,9 +777,11 @@ export function createWorldLifeSystem({
 
       const contact = simulation.incoming_call;
       const lastContactAt = Date.parse(nextState.last_contact_at || "");
+      const lastCityInvitationAt = Date.parse(nextState.last_city_invitation_at || "");
       const canContact = contact?.character_id
         && contact.reason
-        && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS);
+        && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS)
+        && (!Number.isFinite(lastCityInvitationAt) || now - lastCityInvitationAt >= CONTACT_COOLDOWN_MS);
       const candidateCaller = canContact
         ? simulationCharacters.find((character) => String(character.id) === contact.character_id)
         : null;
