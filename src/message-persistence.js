@@ -127,17 +127,23 @@ export function createMessagePersistence(db) {
 
   async function markDelivered(messageId) {
     if (!messageId) return false;
-    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+    const rows = await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       delivered_at: new Date().toISOString(),
     });
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error("Message delivery marker was not confirmed");
+    }
     return true;
   }
 
   async function markProcessed(messageId) {
     if (!messageId) return false;
-    await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
+    const rows = await db("messages", { id: `eq.${String(messageId)}` }, "PATCH", {
       processed_at: new Date().toISOString(),
     });
+    if (!Array.isArray(rows) || !rows.length) {
+      throw new Error("Message processed marker was not confirmed");
+    }
     return true;
   }
 
