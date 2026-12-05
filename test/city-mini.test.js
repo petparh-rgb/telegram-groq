@@ -317,3 +317,32 @@ test("desire endpoint requires verified user and valid individual metric",async(
    const response=await send(body);assert.equal(response.status,200);assert.deepEqual((await response.json()).desire,{value:100,manual:true});assert.equal(calls,1);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("clock skips require signed identity, allowed duration and current revision",async()=>{
+  let revision=0,calls=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,
+    loadState:async()=>({view:cityView({location_id:"home"}),paused:false,visitors:[],cityTime:{rate:4,revision,pending:false}}),
+    clockAction:async(user,hours,expected)=>{
+      assert.equal(user,123);assert.equal(hours,6);calls++;
+      if(expected!==revision)return false;
+      revision++;return true;
+    }
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const auth={"X-Telegram-Init-Data":signed()};
+  const headers={...auth,"X-City-Skip-Hours":"6","X-City-Clock-Revision":"0"};
+  const post=h=>fetch(url+"/city-clock-skip",{method:"POST",headers:h});
+  try{
+    assert.equal((await fetch(url+"/city-clock-skip",{headers:auth})).status,405);
+    assert.equal((await post({})).status,401);
+    assert.equal((await post({...headers,"X-City-Skip-Hours":"-6"})).status,400);
+    assert.equal((await post({...headers,"X-City-Clock-Revision":"x"})).status,400);
+    assert.equal(calls,0);
+    assert.equal((await post(headers)).status,200);
+    assert.equal((await post(headers)).status,409);
+    assert.equal(revision,1);
+    const state=await (await fetch(url+"/city-api",{headers:auth})).json();
+    assert.deepEqual(state.cityTime,{rate:4,revision:1,pending:false});
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
