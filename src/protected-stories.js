@@ -1,3 +1,4 @@
+const PROTECTED_STORY_IDS = new Set(["65093068-5fc5-4f16-b74a-97b0a6bdda36"]);
 const PROTECTED_STORY_TITLES = new Set(["ждущий песик"]);
 
 export function normalizeStoryTitle(value) {
@@ -11,5 +12,7 @@ export function normalizeStoryTitle(value) {
 }
 
 export function isProtectedStory(story) {
-  return PROTECTED_STORY_TITLES.has(normalizeStoryTitle(story?.title));
+  const storyId = String(story?.id || "");
+  return PROTECTED_STORY_IDS.has(storyId)
+    || PROTECTED_STORY_TITLES.has(normalizeStoryTitle(story?.title));
 }
