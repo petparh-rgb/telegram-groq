@@ -5245,6 +5245,7 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
       withLock: (chatId, task) => withChatLock(chatId, task),
       loadStory: loadStoryForMemoryBackfill,
       archiveStoryFacts,
+      reconcileStoryFacts: (story) => worldLife.reconcileStoryFacts(story),
       shouldUpdateSummary: async (story) => {
         const [summary, messageCount] = await Promise.all([
           getStorySummary(story.id),
@@ -5286,6 +5287,7 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         "Резюме обновлено: " + result.summariesUpdated,
         "Персональных воспоминаний обработано: " + result.memoriesUpdated,
         "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
+        "Фактов синхронизировано с общим миром: " + result.worldFactsReconciled,
       ];
       if (result.failures.length) {
         report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
