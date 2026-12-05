@@ -1421,7 +1421,40 @@ const characters = uniqueCharacters;
     return true;
   }
 
+  // Mini App actions reuse the same serialized phone transitions as Telegram.
+  // Never apply a stale control to a different active conversation.
+  async function runMiniAction(ctx, action, id, canProceed = () => true) {
+    const chatId=ctx.chat.id;
+    return enqueueCall(chatId, async () => {
+      if(!await canProceed())return false;
+      if(action==="start"){
+        const character=await getCharacter(id);
+        if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return false;
+        await expireLocalCall(chatId,"active");
+        await expireLocalCall(chatId,"ringing");
+        const rows=await db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing)",select:"id,status,started_at,last_resumed_at",limit:"20"});
+        if(!Array.isArray(rows)||rows.some(row=>!isExpiredCall(row,row.status)))return false;
+        await startCallNow(ctx,id);
+        return String(activeCalls.get(chatId)?.character?.id||"")===String(id);
+      }
+      const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
+      if(!expected)return false;
+      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,status:"eq."+expected,select:"id,status,started_at,last_resumed_at",limit:"1"});
+      if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
+      const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
+      if(cached&&String(cached.id)!==String(id))return false;
+      if(action==="hold")await holdCallNow(ctx);
+      if(action==="hangup")await hangupNow(ctx);
+      if(action==="accept")await acceptIncomingCallNow(ctx,id);
+      if(action==="decline")await declineIncomingCallNow(ctx,id);
+      if(action==="resume")await resumeHeldCallNow(ctx,id);
+      const after=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,select:"status",limit:"1"});
+      return Array.isArray(after)&&after[0]?.status===({hold:"held",hangup:"completed",accept:"active",decline:"declined",resume:"active"})[action];
+    });
+  }
+
   return {
+    runMiniAction,
     getActiveCallForStory,
     linkActiveCallToStory,
     getActiveCallStoryId,
