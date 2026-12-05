@@ -4,6 +4,7 @@ import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
+import { buildInitialRelationshipChange } from "./relationship-controls.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -709,9 +710,20 @@ export function createWorldLifeSystem({
             limit: "1",
           });
           const row = rows[0];
-          if (!row) return;
           const changeKey = runKey + ":relationship:" + change.character_id + ":" + change.target_character_id;
           const marker = "[" + changeKey + "]";
+          if (!row) {
+            // Do not discard a valid background relationship change merely
+            // because this directed pair has never been initialized. Store the
+            // run marker in the new row so a retry after partial persistence is
+            // idempotent.
+            const created = buildInitialRelationshipChange({
+              ...change,
+              history: marker + " " + String(change.reason || "Background simulation relationship update"),
+            }, simulatedAt);
+            if (created) await db("character_relationships", {}, "POST", created);
+            return;
+          }
           if (String(row.history || "").includes(marker)) return;
           const update = { updated_at: simulatedAt };
           for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
