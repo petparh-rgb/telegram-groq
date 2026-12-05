@@ -11,7 +11,7 @@ import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
+import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -43,6 +43,7 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { getRelationshipParticipantRoster } from "./relationship-participants.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 
@@ -54,7 +55,9 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   rankRelevantArchivedFacts,
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
-import { stripForeignSpeakerLabels } from "./reply-isolation.js";
+import { filterCharacterVisibleHistory } from "./character-history.js";
+import { deliverGroupSceneItems } from "./group-scene-delivery.js";
+import { findForeignSpeakerLabels, stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
@@ -204,7 +207,7 @@ const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = String(process.env.AI_HORDE_CHAT_ENABLED || "").toLowerCase() === "true";
-const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
+const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || process.env.AI_HORDE_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
   : undefined;
@@ -844,6 +847,11 @@ const groq = {
         });
         const error = new Error("All AI providers failed");
         error.providerDiagnostics = providerDiagnostics;
+        const retryAfterValues = providerDiagnostics
+          .filter((item) => ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(item.category))
+          .map((item) => Number(item.retry_after_ms))
+          .filter((value) => Number.isFinite(value) && value > 0);
+        if (retryAfterValues.length) error.retryAfterMs = Math.min(...retryAfterValues);
         throw error;
       },
     },
@@ -1502,6 +1510,16 @@ async function getMessages(storyId, limit = 20) {
 
   return rows.reverse();
 }
+
+async function getCharacterVisibleStoryHistory(storyId, characterId, limit = 30) {
+  const rows = await db("messages", {
+    story_id: `eq.${storyId}`,
+    select: "role,content,created_at,character_id,telegram_chat_id,telegram_message_id,reply_to_telegram_chat_id,reply_to_telegram_message_id,turn_responder_ids",
+    order: "created_at.desc,id.desc",
+    limit: "200",
+  });
+  return filterCharacterVisibleHistory(rows.reverse(), characterId, limit);
+}
 const factArchiveJobs = new Map();
 
 async function archiveStoryFacts(story, { flushAll = false } = {}) {
@@ -2029,6 +2047,20 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   const draft = String(answer || "").trim();
   if (!draft) return "";
   if (hasCorruptedUnicode(draft)) return "";
+  const foreignSpeakers = [
+    playerName,
+    ...(story?.characters || [])
+      .filter((item) => String(item.id) !== String(character?.id))
+      .map((item) => item.name),
+  ];
+  const foreignLabels = findForeignSpeakerLabels(draft, foreignSpeakers, character?.name || "");
+  if (foreignLabels.length) {
+    console.warn("Character reply rejected because it contains a foreign speaker block", {
+      characterName: String(character?.name || "").slice(0, 80),
+      foreignSpeakers: foreignLabels.slice(0, 8),
+    });
+    return "";
+  }
   const sceneGuardOptions = {
     scene: story?.scene || "",
     characters: story?.characters || [],
@@ -2108,6 +2140,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
     const checked = result.choices[0]?.message?.content?.trim() || "";
     if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
     if (hasCorruptedUnicode(checked)) return "";
+    if (findForeignSpeakerLabels(checked, foreignSpeakers, character?.name || "").length) return "";
     const checkedViolation = getStoryOutputViolation(checked, sceneGuardOptions);
     if (checkedViolation) {
       console.warn("Story output verifier result rejected by deterministic scene guard", {
@@ -2126,7 +2159,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
 
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
   const replyContext = await loadCharacterReplyContext({
-    history: () => getMessages(story.id, 30),
+    history: () => getCharacterVisibleStoryHistory(story.id, character.id, 30),
     memories: () => getMemories(story.id, character.id),
     longTermMemories: () => getLongTermMemories(character.id, groupPlan),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
@@ -2282,8 +2315,8 @@ ${getDefaultRelationshipContext(character.name, playerName)}
 Твои тайны: ${character.secrets || "не указаны"}.
 
 ИСТОРИЯ:
-ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:
-[[KEEP:STORY_SUMMARY]]${storySummary || "История только началась."}[[/KEEP]]
+ГЛОБАЛЬНОЕ РЕЗЮМЕ ИСТОРИИ НЕ ПЕРЕДАЁТСЯ КАК ЛИЧНОЕ ЗНАНИЕ. Используй собственные воспоминания, долгосрочную память, подтверждённые архивные факты и доступную тебе хронологию. Сведения о сценах, в которых ты не участвовал и о которых тебе не сообщили, не считай известными.
+План координатора и снимок сцены помогают организовать текущую постановку, но не дают доступа к чужим личным воспоминаниям или событиям за кадром.
 Название: ${story.title}.
 Начальная сцена (это стартовая точка, а не обязательно текущее место; поздние события и резюме важнее): ${story.scene}.
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}.
@@ -2986,8 +3019,20 @@ async function deleteMessageById(messageId) {
   const rows = await db("messages", { id: `eq.${String(messageId)}` }, "DELETE");
   return Array.isArray(rows) ? rows.length > 0 : true;
 }
+
+async function rollbackUndeliveredGroupTurn(storyId, chatId, telegramMessageId, userMessageId) {
+  if (!storyId || !chatId || !telegramMessageId || !userMessageId) return false;
+  const rows = await messagePersistence.getTurnReplies(storyId, chatId, telegramMessageId);
+  // Never erase a contribution after Telegram has confirmed that the user saw it.
+  if (rows.some((row) => row.delivered_at)) return false;
+
+  await Promise.all(rows.map((row) => deleteMessageById(row.id)));
+  const remaining = await messagePersistence.getTurnReplies(storyId, chatId, telegramMessageId);
+  if (remaining.length) return false;
+  return deleteMessageById(userMessageId);
+}
 async function createMemory(story, character) {
-  const messages = await getMessages(story.id, 30);
+  const messages = await getCharacterVisibleStoryHistory(story.id, character.id, 30);
 
   if (messages.length < 30) return false;
 
@@ -3033,18 +3078,16 @@ async function createMemory(story, character) {
 }
 
 async function createLongTermMemory(story, character) {
-  const existing = await db("character_long_term_memories", {
-    character_id: `eq.${String(character.id)}`,
-    select: "id,memory",
-    order: "created_at.desc",
-    limit: "100",
-  });
   const marker = `[story_id:${String(story.id)}]`;
-  const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
+  const existingRows = await db("character_long_term_memories", {
+    character_id: `eq.${String(character.id)}`,
+    source_story_id: `eq.${String(story.id)}`,
+    select: "id,memory",
+    limit: "1",
+  });
+  const existingStoryMemory = existingRows[0] || null;
 
-  const messages = await getMessages(story.id, 100);
-  if (!messages.length) return;
-  const summary = await getStorySummary(story.id);
+  const messages = await getCharacterVisibleStoryHistory(story.id, character.id, 100);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
@@ -3054,6 +3097,7 @@ async function createLongTermMemory(story, character) {
     sourceLimit: 20,
   });
   const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  if (!transcript && !archived.context) return;
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -3063,7 +3107,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nПОСЛЕДНИЕ СООБЩЕНИЯ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nОБЩЕЕ РЕЗЮМЕ НЕ ИСПОЛЬЗУЕТСЯ КАК ЛИЧНОЕ ЗНАНИЕ.\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nТВОЯ ХРОНОЛОГИЯ УЧАСТИЯ:\n${transcript || "Нет сообщений, в которых ты участвовал."}`,
       },
     ],
     temperature: 0.1,
@@ -3076,10 +3120,11 @@ async function createLongTermMemory(story, character) {
   if (existingStoryMemory?.id) {
     await db("character_long_term_memories", {
       id: `eq.${String(existingStoryMemory.id)}`,
-    }, "PATCH", { memory: memoryText });
+    }, "PATCH", { memory: memoryText, source_story_id: String(story.id) });
   } else {
     await insert("character_long_term_memories", {
       character_id: String(character.id),
+      source_story_id: String(story.id),
       memory: memoryText,
       importance: 3,
     });
@@ -3193,8 +3238,10 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
 
 async function updateRelationshipDynamics(story, userText, replies) {
   try {
-    const characters = story.characters || [];
-    if (characters.length < 2 || !replies.length) return;
+    // Only characters who actually contributed to this turn can have their
+    // relationship with another participant changed by this scene.
+    const characters = getRelationshipParticipantRoster(replies);
+    if (characters.length < 2) return;
 
     const roster = characters.map(c => ({
       id: c.id,
@@ -3570,15 +3617,28 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   for (const item of contributions) {
     const character = story.characters.find((entry) => String(entry.id) === String(item.character_id));
     const corruptedUnicode = hasCorruptedUnicode(item.text);
-    if (!character || corruptedUnicode) {
+    const foreignLabels = character
+      ? findForeignSpeakerLabels(
+          item.text,
+          [
+            playerName,
+            ...(story.characters || [])
+              .filter((entry) => String(entry.id) !== String(character.id))
+              .map((entry) => entry.name),
+          ],
+          character.name
+        )
+      : [];
+    if (!character || corruptedUnicode || foreignLabels.length) {
       console.error("Group scene contribution integrity check failed", {
         characterId: String(item.character_id || "").slice(0, 80),
         characterFound: Boolean(character),
         characterName: String(character?.name || "").slice(0, 80),
         corruptedUnicode,
+        foreignSpeakers: foreignLabels.slice(0, 8),
         textLength: String(item.text || "").length,
       });
-      throw new Error("Group scene contains an invalid character contribution");
+      throw new Error("Group scene contains an invalid or foreign character contribution");
     }
     const violation = getStoryOutputViolation(item.text, {
       scene: currentSceneReference,
@@ -3699,25 +3759,14 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   return contributions;
 }
 
-async function deliverGroupSceneReply(ctx, items) {
-  const message = formatGroupSceneReply(items.map((item) => ({
-    character: item.character,
-    answer: item.answer,
-  })));
-  if (!message) throw new Error("Group scene has no deliverable text");
-
-  let remaining = message;
-  let lastMessage = null;
-  while (remaining.length > 3900) {
-    let splitAt = remaining.lastIndexOf("\n\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
-    if (splitAt < 1800) splitAt = 3900;
-    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
-  }
-  if (remaining) lastMessage = await ctx.reply(remaining);
-  return lastMessage;
+async function deliverGroupSceneReply(ctx, items, deliverCharacterReply) {
+  // Deliver each character independently so their portrait is shown and
+  // delivery can resume at the first unconfirmed character without replaying
+  // contributions Telegram has already accepted.
+  return deliverGroupSceneItems(items, {
+    deliverCharacterReply,
+    markDelivered: (messageId) => messagePersistence.markDelivered(messageId),
+  });
 }
 
 async function processStoryMessage(ctx, story, text) {
@@ -3902,19 +3951,22 @@ async function processStoryMessage(ctx, story, text) {
       return row ? { character, answer: String(row.content || ""), row } : null;
     });
     if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
+      // On a replay we cannot prove that a row with delivered_at=null was never
+      // shown: Telegram may have accepted it before the delivery acknowledgement
+      // was persisted. The initial save-failure path performs the safe rollback.
       groupPersistenceIncomplete = true;
-      await ctx.reply("Часть общей сцены уже сохранена. Повторная генерация остановлена, чтобы не создавать дубли. Проверь историю перед следующим ходом.");
+      await ctx.reply("Часть общей сцены уже сохранена, но подтверждения полного набора реплик нет. Автоматическая повторная генерация остановлена, чтобы не потерять или не продублировать показанный текст.");
     } else {
-      const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
+      const groupItems = existingGroupItems.map(({ character, answer, row }) => ({ character, answer, row }));
       firstRound.push(...groupItems);
-      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+      const pendingGroupItems = groupItems.filter((item) => !item.row.delivered_at);
+      if (pendingGroupItems.length) {
         try {
-          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
-          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, pendingGroupItems, deliverCharacterReply);
         } catch (error) {
           groupDeliveryIncomplete = true;
           logSafeError("Could not resume delivery of persisted group scene", error);
-          await ctx.reply("Общая сцена сохранена, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
+          await ctx.reply("Общая сцена сохранена, но часть ответов ещё не доставлена. Повторная генерация не запускается.");
         }
       }
     }
@@ -3957,7 +4009,6 @@ async function processStoryMessage(ctx, story, text) {
       });
 
       const persistedGroupItems = [];
-      const persistedGroupRows = [];
       for (const item of groupItems) {
         // A timeout can happen after Supabase committed the insert but before
         // the client received confirmation. The Telegram source message and
@@ -3970,16 +4021,15 @@ async function processStoryMessage(ctx, story, text) {
         const persistedItem = {
           character: item.character,
           answer: String(saved?.content || item.answer),
+          row: saved,
         };
         persistedGroupItems.push(persistedItem);
-        if (saved?.id) persistedGroupRows.push(saved);
         firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
-        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems, deliverCharacterReply);
         trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
         groupDeliveryIncomplete = true;
@@ -4021,11 +4071,26 @@ async function processStoryMessage(ctx, story, text) {
       });
       logSafeError("Group scene generation or verification failed", error);
       if (groupSaveAttempted || firstRound.length > 0) {
+        let rolledBack = false;
+        try {
+          rolledBack = await rollbackUndeliveredGroupTurn(
+            story.id,
+            ctx.chat.id,
+            telegramMessageId,
+            persistedUserMessage?.id
+          );
+        } catch (rollbackError) {
+          logSafeError("Could not roll back partially persisted group scene", rollbackError);
+        }
+        if (rolledBack) {
+          await ctx.reply("Общая сцена сохранилась не полностью. Незавершённый ход удалён из истории; отправь сообщение ещё раз.");
+          return;
+        }
         groupModeSucceeded = true;
         groupPersistenceIncomplete = true;
         await ctx.reply(
           "Не удалось подтвердить полное сохранение общей сцены (" + firstRound.length + " из " + respondingCharacters.length +
-          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
+          " реплик подтверждены). Автоматическая отмена не удалась; проверь историю перед следующим ходом."
         );
       } else {
         const stageLabel = failureStageLabels[failureStage] || "неизвестный этап";

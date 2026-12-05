@@ -186,3 +186,27 @@ test("does not retry permanent provider errors", async () => {
   assert.equal(result.failedStories, 1);
   assert.equal(result.completedStories, 0);
 });
+
+
+test("retries a truncated model response instead of abandoning the story", async () => {
+  let calls = 0;
+  const delays = [];
+  const result = await runLegacyMemoryBackfill({
+    stories: [{ id: "truncated", title: "Обрезанный ответ", chat_id: "world" }],
+    loadStory: async () => ({ id: "truncated", characters: [{ id: "a" }] }),
+    archiveStoryFacts: async () => 0,
+    shouldUpdateSummary: async () => false,
+    updateStorySummary: async () => {},
+    createLongTermMemory: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("SenseNova response remained truncated after retry");
+    },
+    retryDelaysMs: [0, 0, 0],
+    sleep: async (delay) => delays.push(delay),
+  });
+
+  assert.equal(calls, 2);
+  assert.equal(result.completedStories, 1);
+  assert.equal(result.failedStories, 0);
+  assert.deepEqual(delays, [0]);
+});

@@ -63,7 +63,7 @@ export async function runLegacyMemoryBackfill({
       } catch (error) {
         const category = classifyProviderError(error);
         const retryable = ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(category)
-          || /invalid json|empty response/i.test(String(error?.message || ""));
+          || /invalid json|empty response|truncat|incomplete response/i.test(String(error?.message || ""));
         if (!retryable || attempt >= maxOperationAttempts) throw error;
 
         const configuredDelay = Number(retryDelaysMs[attempt - 1] ?? retryDelaysMs.at(-1) ?? 0);

@@ -567,8 +567,11 @@ const characters = uniqueCharacters;
     const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext, ctx.chat.id);
 
     await saveCallMessage(call.id, character, greeting);
+    const activeCall = activeCalls.get(ctx.chat.id);
+    await incrementPhoneContinuityPending(activeCall, ctx.chat.id);
+    await refreshPhoneContinuity(activeCall, ctx.chat.id);
 
-    await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
+    await sendCallReply(ctx, activeCall, character.name + ": " + greeting);
     await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
   }
 
@@ -711,6 +714,8 @@ const characters = uniqueCharacters;
     );
 
     await saveCallMessage(call.id, call.character, greeting);
+    await incrementPhoneContinuityPending(call, ctx.chat.id);
+    await refreshPhoneContinuity(call, ctx.chat.id);
 
     await sendCallReply(ctx, call, call.character.name + ": " + greeting);
     await ctx.reply("Разговор начат. Пиши сообщения как обычно.");

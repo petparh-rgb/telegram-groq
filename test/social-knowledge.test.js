@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildPerCharacterKnowledgeContext,
+  filterCharacterVisibleWorldEvents,
   canCharactersShareKnowledge,
   normalizeKnowledgeTransfers,
 } from "../src/social-knowledge.js";
@@ -96,4 +97,51 @@ test("a transfer cannot be inferred from a missing or unknown source key", () =>
     message_text: "Я тебе расскажу.",
   }], [dima, artem], [], 4);
   assert.deepEqual(accepted, []);
+});
+
+
+test("legacy story facts cannot grant knowledge beyond their direct participants", () => {
+  const events = [{
+    event_key: "legacy-fact",
+    event_type: "story_fact",
+    description: "София пережила событие.",
+    participant_ids: ["sofia"],
+    known_by: ["sofia", "artem"],
+  }];
+  const blocks = buildPerCharacterKnowledgeContext(events, [sofia, artem]);
+  assert.deepEqual(blocks.sofia.map((event) => event.source_event_key), ["legacy-fact"]);
+  assert.deepEqual(blocks.artem, []);
+
+  const transfer = normalizeKnowledgeTransfers([{
+    source_event_key: "legacy-fact",
+    sender_character_id: "artem",
+    recipient_character_id: "dima",
+    message_text: "Рассказываю.",
+  }], [sofia, artem, dima], events, 3);
+  assert.deepEqual(transfer, []);
+});
+
+
+test("world event visibility allows verified disclosures but not widened source story facts", () => {
+  const events = [
+    {
+      event_key: "source-fact",
+      event_type: "story_fact",
+      participant_ids: ["sofia"],
+      known_by: ["sofia", "anna"],
+      description: "Исходный факт.",
+    },
+    {
+      event_key: "disclosure",
+      event_type: "knowledge_transfer",
+      participant_ids: ["sofia", "anna"],
+      known_by: ["sofia", "anna"],
+      description: "София рассказала Анне.",
+    },
+  ];
+
+  assert.deepEqual(
+    filterCharacterVisibleWorldEvents(events, "anna").map((event) => event.event_key),
+    ["disclosure"]
+  );
 });

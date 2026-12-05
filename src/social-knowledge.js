@@ -33,14 +33,23 @@ export function canCharactersShareKnowledge(sender, recipient) {
  * may propose a disclosure, but the validator below checks the source event and
  * the social relationship before anything is persisted.
  */
+export function filterCharacterVisibleWorldEvents(events, characterId) {
+  const id = String(characterId || "");
+  if (!id) return [];
+  return (Array.isArray(events) ? events : []).filter((event) =>
+    Array.isArray(event?.known_by)
+    && event.known_by.map(String).includes(id)
+    && (event.event_type !== "story_fact"
+      || (Array.isArray(event.participant_ids) && event.participant_ids.map(String).includes(id)))
+  );
+}
+
 export function buildPerCharacterKnowledgeContext(events, characters, limit = 10) {
   const result = {};
   for (const character of Array.isArray(characters) ? characters : []) {
     const id = String(character?.id || "");
     if (!id) continue;
-    const known = (Array.isArray(events) ? events : [])
-      .filter((event) => Array.isArray(event?.known_by)
-        && event.known_by.map(String).includes(id))
+    const known = filterCharacterVisibleWorldEvents(events, id)
       .sort((a, b) => Date.parse(b.occurred_at || "") - Date.parse(a.occurred_at || ""))
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 10)))
       .map((event) => ({
@@ -80,6 +89,8 @@ export function normalizeKnowledgeTransfers(transfers, characters, sourceEvents,
       || seen.has(pairKey)
       || !Array.isArray(source.known_by)
       || !source.known_by.map(String).includes(senderId)
+      || (source.event_type === "story_fact"
+        && (!Array.isArray(source.participant_ids) || !source.participant_ids.map(String).includes(senderId)))
       || source.known_by.map(String).includes(recipientId)
       || !canCharactersShareKnowledge(sender, recipient)) continue;
 

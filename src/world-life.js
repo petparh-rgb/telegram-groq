@@ -1,7 +1,7 @@
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
-import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
+import { filterCharacterVisibleWorldEvents, normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 
@@ -919,7 +919,7 @@ export function createWorldLifeSystem({
           }),
           db("bot_world_events", {
             world_id: `eq.${key}`,
-            select: "description,participant_ids,known_by,occurred_at,importance,source_story_id",
+            select: "event_type,description,participant_ids,known_by,occurred_at,importance,source_story_id",
             order: "occurred_at.desc",
             limit: "200",
           }),
@@ -937,8 +937,12 @@ export function createWorldLifeSystem({
         }
       }
 
-      const characterState = cached.state.per_character?.[String(characterId)] || null;
-      const knownEvents = rankCharacterKnownWorldEvents(cached.events, characterId, query, 16)
+      const characterKey = String(characterId);
+      const characterState = cached.state.per_character?.[characterKey] || null;
+      // Legacy story_fact rows may contain widened known_by arrays. Only a
+      // verified disclosure event can grant knowledge to a nonparticipant.
+      const visibleEvents = filterCharacterVisibleWorldEvents(cached.events, characterKey);
+      const knownEvents = rankCharacterKnownWorldEvents(visibleEvents, characterKey, query, 16)
         .reverse();
       const sourceStoryIds = [...new Set(knownEvents.map((event) => String(event.source_story_id || "")).filter(Boolean))];
       let sourceStories = [];
