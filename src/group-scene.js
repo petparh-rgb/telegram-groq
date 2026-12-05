@@ -54,13 +54,13 @@ export function parseGroupSceneOutput(raw, characters = []) {
 
     if (!id) throw new Error("Unknown character ID");
     if (seen.has(id)) throw new Error("Duplicate character contribution");
-    if (/^\s*(?:Макс|ПОЛЬЗОВАТЕЛЬ)\s*:/imu.test(content)) {
+    if (/^\s*(?:\*\*)?(?:Макс|ПОЛЬЗОВАТЕЛЬ)(?:\*\*)?\s*:/imu.test(content)) {
       throw new Error("Player dialogue label is not allowed");
     }
 
     const author = characters.find((character) => String(character.id) === id);
     const ownLabel = new RegExp(
-      "^\\s*(?:\\*\\*)?" + escapeRegExp(author ? author.name || "" : "") + "\\s*:\\s*(?:\\*\\*)?",
+      "^\\s*(?:\\*\\*)?" + escapeRegExp(author ? author.name || "" : "") + "(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?",
       "iu"
     );
     content = content.replace(ownLabel, "").trim();
@@ -68,7 +68,7 @@ export function parseGroupSceneOutput(raw, characters = []) {
     for (const other of characters) {
       if (String(other.id) === id || !other.name) continue;
       const foreignLabel = new RegExp(
-        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "\\s*:",
+        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "(?:\\*\\*)?\\s*:",
         "iu"
       );
       if (foreignLabel.test(content)) {
