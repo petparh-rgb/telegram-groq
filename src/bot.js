@@ -27,7 +27,7 @@ import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
-import { FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch, buildFactArchiveCursorFilter } from "./fact-archive.js";
+import { validateArchiveBatchResult, FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch, buildFactArchiveCursorFilter } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
@@ -1583,6 +1583,8 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
       }
 
       const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
+      console.log("Archive fact validation counts", { storyId, extractedFacts: extracted.length, acceptedFacts: normalized.length });
+      validateArchiveBatchResult(extracted, normalized);
       const storyChatRows = story.chat_id || story.chatId
         ? []
         : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
