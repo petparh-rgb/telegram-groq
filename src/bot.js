@@ -1,6 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
-import { projectWorldLocation } from "./city-world-location.js";
+import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityRoutine } from "./city-routines.js";
@@ -7848,6 +7848,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           observedLocation:projectWorldLocation(profileWorld,person.id,now,unavailable),
+          observedMovement:projectPublicMovement(profileWorld,person.id,now,unavailable),
           locationId:unavailable?null:routine?.locationId||null,
           activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
       });
