@@ -1,0 +1,25 @@
+import { getCityLocation } from "./city-navigation.js";
+import { getCityVisitors } from "./city-routines.js";
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date() }) {
+  const location = getCityLocation(locationId);
+  if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
+  const visitor = getCityVisitors([character], location.id, now)[0];
+  if (!visitor || !/^\d{1,3}$/.test(String(character.age).trim()) || Number(character.age) > 120) return null;
+  const name = String(character.name).replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+  return {
+    characterId: visitor.characterId,
+    title: "Встреча в городе — " + name,
+    scene: "Локация: " + location.name + ". Макс подходит к персонажу " + name + " и хочет поздороваться. Персонаж вправе продолжить свои дела, ответить или отказаться от разговора. Ранее установленные знакомства сохраняются. Начало обычной беседы в общественном месте.",
+  };
+}
+
+export function cityMeetingButtons(visitors, locationId) {
+  if (!getCityLocation(locationId) || locationId === "home") return [];
+  return visitors.filter(item => uuidPattern.test(String(item.characterId || ""))).map(item => ({
+    label: "Подойти: " + String(item.name).slice(0, 64),
+    callback: "city_meet_" + locationId + "_" + item.characterId,
+  }));
+}
