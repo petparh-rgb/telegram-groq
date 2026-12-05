@@ -1,3 +1,4 @@
+import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
@@ -129,35 +130,6 @@ function assertCompletionNotFiltered(completion, stage) {
   if (completion?.choices?.[0]?.finish_reason === "content_filter") {
     throw new ContentFilteredError(stage);
   }
-}
-
-function getHeader(headers, name) {
-  if (!headers) return null;
-  if (typeof headers.get === "function") return headers.get(name);
-  const key = Object.keys(headers).find((item) => item.toLowerCase() === name.toLowerCase());
-  return key ? String(headers[key]) : null;
-}
-
-function parseRetryAfterMs(headers) {
-  const retryAfter = getHeader(headers, "retry-after");
-  if (retryAfter) {
-    const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds)) return Math.max(1000, seconds * 1000);
-    const dateMs = Date.parse(retryAfter);
-    if (Number.isFinite(dateMs)) return Math.max(1000, dateMs - Date.now());
-  }
-  const reset = getHeader(headers, "x-ratelimit-reset-requests")
-    || getHeader(headers, "x-ratelimit-reset-tokens");
-  if (reset) {
-    const match = String(reset).match(/^(\d+(?:\.\d+)?)(ms|s|m)?$/i);
-    if (match) {
-      const multiplier = match[2]?.toLowerCase() === "m" ? 60_000
-        : match[2]?.toLowerCase() === "s" ? 1000
-        : match[2]?.toLowerCase() === "ms" ? 1 : 1000;
-      return Math.max(1000, Number(match[1]) * multiplier);
-    }
-  }
-  return 60_000;
 }
 
 function makeProviderHttpError(provider, response, bodyText = "") {
