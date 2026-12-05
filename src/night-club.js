@@ -92,3 +92,38 @@ export function canEnterClubRoom(from,to,cityNow){
   };
   return distance(to)<distance(from);
 }
+
+// Persist only explicit, validated simulation events. The structured
+// operation references a normalized event; it is not inferred from a routine.
+export function advanceClubIntoxication(previous,characters,operations,events,cityStart,cityEnd){
+  const next={...(previous&&typeof previous==="object"?previous:{})};
+  if(!Number.isSafeInteger(cityStart)||!Number.isSafeInteger(cityEnd)||cityStart>cityEnd||!Array.isArray(operations))return next;
+  const roster=new Map((characters||[]).filter(eligibleNightClubVisitor).map(c=>[String(c.id),c]));
+  const validated=[];
+  for(const op of operations.slice(0,20)){
+    if(!op||!roster.has(String(op.character_id))||!Number.isInteger(op.event_index)||op.event_index<0)continue;
+    const event=events?.[op.event_index];
+    if(!event?.participant_ids?.includes(String(op.character_id))||!Number.isFinite(event.hours_ago))continue;
+    const cityAt=Math.round(cityEnd-event.hours_ago*3600000);
+    if(cityAt<cityStart||cityAt>cityEnd)continue;
+    if(op.type==="sleep"){
+      if(!/(?:поспал|выспал|проснул|после сна)/iu.test(event.description||""))continue;
+    }else if(op.type==="drink"){
+      if(!["clubbar","clublounge","clubdance","clubvip","nightclub"].includes(op.location_id)||!isNightClubOpen(new Date(cityAt))||
+        !/(?:выпил|выпила|выпили|алкогол|коктейл|пиво|вино)/iu.test(event.description||""))continue;
+      if(!Number.isInteger(op.drinks)||op.drinks<1||op.drinks>3)continue;
+    }else continue;
+    validated.push({...op,cityAt});
+  }
+  const seen=new Set();
+  for(const op of validated.sort((a,b)=>a.cityAt-b.cityAt)){
+    const id=String(op.character_id),key=id+"|"+op.event_index;
+    if(seen.has(key))continue;seen.add(key);
+    const updated=updateClubIntoxication(next[id],roster.get(id),{
+      cityNow:new Date(op.cityAt),confirmedLocationId:op.location_id,
+      confirmedDrinks:op.type==="drink"?op.drinks:0,confirmedSleep:op.type==="sleep"
+    });
+    if(updated)next[id]=updated;
+  }
+  return next;
+}
