@@ -14,6 +14,7 @@ section{padding:16px;background:var(--tg-theme-secondary-bg-color,#fff);border-r
 <svg id="map" viewBox="0 0 360 480" role="group" aria-label="Интерактивная карта города"></svg>
 <section><h2 id="location">Выберите здание</h2><p id="description"></p><div id="visitors"></div><button id="move" disabled>Перейти</button></section>
 <p class="muted">Выберите соседнее здание и нажмите «Перейти». Встречи пока открываются через меню бота.</p>
+<section><h2>Планы и журнал</h2><nav style="display:flex;gap:8px;flex-wrap:wrap"><button id="calendar">📅 Планы</button><button id="journal">📖 Журнал</button></nav><div id="city-list" aria-live="polite"></div></section>
 <button id="close">Вернуться в бот</button></body></html>`;
 
 export const cityMiniScript = `
@@ -105,6 +106,32 @@ export const cityMiniScript = `
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
+  let listVersion=0;
+  async function loadList(kind){
+    if(!app?.initData)return;
+    const version=++listVersion;
+    const panel=byId("city-list");panel.textContent="Загрузка…";
+    try{
+      const response=await fetch(kind==="calendar"?"/city-calendar":"/city-journal",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      if(!response.ok)throw new Error(String(response.status));
+      const result=await response.json();
+      if(version!==listVersion)return;
+      panel.replaceChildren();
+      const add=text=>{const p=document.createElement("p");p.textContent=text;panel.append(p);};
+      if(kind==="calendar"){
+        add("Ближайшие 24 часа (UTC). Предполагаемые планы, не состоявшиеся события.");
+        const format=iso=>new Date(iso).toISOString().slice(5,16).replace("T"," ");
+        for(const plan of result.plans)add(format(plan.startsAt)+" – "+format(plan.endsAt)+": "+plan.name+" — "+plan.activity+", "+plan.locationName);
+        if(!result.plans.length)add("Нет доступных планов.");
+      }else{
+        add("Последние 15 подтверждённых перемещений (UTC).");
+        for(const entry of result.entries)add(entry);
+        if(!result.entries.length)add("Перемещений пока нет.");
+      }
+    }catch(error){if(version===listVersion)panel.textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось загрузить список.";}
+  }
+  byId("calendar").addEventListener("click",()=>loadList("calendar"));
+  byId("journal").addEventListener("click",()=>loadList("journal"));
   byId("move").addEventListener("click",move);
   byId("refresh").addEventListener("click",load);
   byId("close").addEventListener("click",()=>app?.close());
