@@ -3951,23 +3951,11 @@ async function processStoryMessage(ctx, story, text) {
       return row ? { character, answer: String(row.content || ""), row } : null;
     });
     if (existingTurnReplies.length !== respondingCharacters.length || existingGroupItems.some((item) => !item || !item.answer)) {
-      let rolledBack = false;
-      try {
-        rolledBack = await rollbackUndeliveredGroupTurn(
-          story.id,
-          ctx.chat.id,
-          telegramMessageId,
-          persistedUserMessage?.id
-        );
-      } catch (error) {
-        logSafeError("Could not roll back an incomplete group scene", error);
-      }
-      if (rolledBack) {
-        await ctx.reply("Общая сцена сохранилась не полностью. Незавершённый ход удалён из истории; отправь сообщение ещё раз.");
-        return;
-      }
+      // On a replay we cannot prove that a row with delivered_at=null was never
+      // shown: Telegram may have accepted it before the delivery acknowledgement
+      // was persisted. The initial save-failure path performs the safe rollback.
       groupPersistenceIncomplete = true;
-      await ctx.reply("Часть общей сцены уже сохранена и не может быть безопасно отменена. Проверь историю перед следующим ходом.");
+      await ctx.reply("Часть общей сцены уже сохранена, но подтверждения полного набора реплик нет. Автоматическая повторная генерация остановлена, чтобы не потерять или не продублировать показанный текст.");
     } else {
       const groupItems = existingGroupItems.map(({ character, answer, row }) => ({ character, answer, row }));
       firstRound.push(...groupItems);
