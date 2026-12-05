@@ -90,9 +90,16 @@ export function parseGroupSceneOutput(raw, characters = []) {
 export function formatGroupSceneReply(items = []) {
   return items.map((item) => {
     const name = String(item && item.character && item.character.name || "Персонаж").trim();
-    const text = String(item && item.answer || "").trim();
+    const text = stripInternalPlannerText(item && item.answer || "");
     return text ? name + ":\n" + text : "";
   }).filter(Boolean).join("\n\n");
+}
+
+function stripInternalPlannerText(value) {
+  return String(value || "")
+    .replace(/(^|\\n)[ \\t]*\\*{0,2}ПЛАН ПЕРСОНАЖЕЙ:\\*{0,2}[^\\n]*(?:\\n(?![ \\t]*\\n)[^\\n]*)*/giu, "$1")
+    .replace(/\\n{3,}/g, "\\n\\n")
+    .trim();
 }
 
 
