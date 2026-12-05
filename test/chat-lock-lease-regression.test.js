@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createChatLock, assertChatLockActive } from "../src/chat-lock.js";
+
+test("lease rejection prevents subsequent guarded side effects", async () => {
+  let acquisitions = 0;
+  let released = false;
+  let writes = 0;
+  let notify;
+  const rejected = new Promise(resolve => { notify = resolve; });
+  const lock = createChatLock({
+    leaseSeconds: 1,
+    heartbeatMs: 10,
+    acquireTimeoutMs: 2000,
+    db: async table => {
+      if (table === "rpc/release_bot_chat_lock") {
+        released = true;
+        return true;
+      }
+      if (++acquisitions === 1) return true;
+      notify();
+      return false;
+    }
+  });
+  await assert.rejects(lock("test", async () => {
+    assertChatLockActive();
+    const keepAlive = setTimeout(() => {}, 2000);
+    try {
+      await rejected;
+    } finally {
+      clearTimeout(keepAlive);
+    }
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assertChatLockActive();
+    writes++;
+  }), /lease was lost/);
+  assert.equal(writes, 0);
+  assert.equal(released, true);
+  assert.doesNotThrow(assertChatLockActive);
+});

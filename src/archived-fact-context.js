@@ -20,23 +20,25 @@ export function createArchivedFactContextLoader({
     const sourceLimit = Math.max(1, Math.min(30, Number(options.sourceLimit) || 12));
     // Query the active story and all previous stories in this authorized chat.
     // Previously, storyId took precedence and silently hid every older plot.
+    async function readArchivePages(filter) {
+      const rows = [];
+      const pageSize = 500;
+      for (let offset = 0; ; offset += pageSize) {
+        const page = await db("story_fact_archive", {
+          ...filter,
+          select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
+          order: "occurred_at.desc,id.desc",
+          limit: String(pageSize),
+          offset: String(offset),
+        });
+        if (!Array.isArray(page)) throw new Error("Invalid archive page");
+        rows.push(...page);
+        if (page.length < pageSize) return rows;
+      }
+    }
     const archiveQueries = [];
-    if (chatId) {
-      archiveQueries.push(db("story_fact_archive", {
-        chat_id: `eq.${chatId}`,
-        select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
-        order: "occurred_at.desc",
-        limit: "1000",
-      }));
-    }
-    if (storyId) {
-      archiveQueries.push(db("story_fact_archive", {
-        story_id: `eq.${String(storyId)}`,
-        select: "id,story_id,chat_id,fact,fact_key,source_message_ids,participant_ids,known_by,importance,occurred_at",
-        order: "occurred_at.desc",
-        limit: "1000",
-      }));
-    }
+    if (chatId) archiveQueries.push(readArchivePages({ chat_id: `eq.${chatId}` }));
+    if (storyId) archiveQueries.push(readArchivePages({ story_id: `eq.${String(storyId)}` }));
     const archivePages = await Promise.all(archiveQueries);
     const factById = new Map();
     for (const row of archivePages.flat()) {
@@ -55,13 +57,7 @@ export function createArchivedFactContextLoader({
     const sourceMessageIds = [...new Set(
       relevantFacts.flatMap((item) => Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : [])
     )].slice(0, sourceLimit);
-    if (!sourceMessageIds.length) {
-      const context = relevantFacts.map((item) => {
-        const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
-        return "- " + (occurredAt ? "[" + occurredAt + "] " : "") + String(item.fact || "").trim();
-      }).join("\n").slice(0, 9000);
-      return { context, directEvidence: "" };
-    }
+    if (!sourceMessageIds.length) return { context: "", directEvidence: "" };
 
     // Message IDs are globally unique, so evidence for a recalled fact may
     // belong to an older story. Never filter it back to the active story.

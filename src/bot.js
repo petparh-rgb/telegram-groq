@@ -3,7 +3,7 @@
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
-import { createChatLock } from "./chat-lock.js";
+import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
@@ -852,6 +852,12 @@ const groq = {
 };
 
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
+bot.api.config.use(async (prev, method, payload, signal) => {
+  if (/^(send|editMessage|deleteMessage|copyMessage|forwardMessage)/.test(method)) {
+    assertChatLockActive();
+  }
+  return prev(method, payload, signal);
+});
 const ALLOWED_USERS = new Set([
   965384840,
   8881644748,
@@ -1333,6 +1339,9 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  if (!["GET", "HEAD"].includes(method.toUpperCase()) && table !== "rpc/release_bot_chat_lock") {
+    assertChatLockActive();
+  }
   ({ params, body } = normalizeSharedWorldRequest(
     table,
     params,
@@ -1536,7 +1545,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         .filter((message) => message.id && String(message.content || "").trim())
         .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
           || String(a.id).localeCompare(String(b.id)));
-      const batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
+      let batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
       if (!batch.length) return 0;
 
       const roster = (story.characters || []).map((character) => ({
@@ -1558,7 +1567,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         };
       });
 
-      const completion = await groq.chat.completions.create({
+      let extracted = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+      const request = {
         model: "qwen/qwen3.8-27b",
         messages: [
           {
@@ -1581,15 +1592,21 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
           },
           {
             role: "user",
-            content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
+            content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript.slice(0, batch.length))}`,
           },
         ],
         temperature: 0.1,
-        max_tokens: 1100,
-      });
+        max_tokens: 2200,
+      };
+      const completion = await groq.chat.completions.create(request);
       const raw = completion.choices[0]?.message?.content || "";
-      const extracted = parseFactArchiveResponse(raw);
-      if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
+      extracted = parseFactArchiveResponse(raw);
+      if (Array.isArray(extracted) && completion.choices[0]?.finish_reason !== "length") break;
+      extracted = null;
+      if (attempt === 2 || batch.length <= 2) throw new Error("Fact archive returned invalid or truncated JSON");
+      batch = batch.slice(0, Math.max(2, Math.ceil(batch.length / 2)));
+      console.warn("Retrying fact archive with smaller batch", { storyId, batchSize: batch.length });
+      }
 
       const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
       const storyChatRows = story.chat_id || story.chatId
@@ -2992,8 +3009,10 @@ async function createMemory(story, character) {
 
   if (messages.length < 30) return false;
 
+  const ownMessages = messages.filter(message => message.role === 'assistant' && String(message.character_id) === String(character.id));
+  if (!ownMessages.length) return false;
   const transcript = formatStoryTranscript(
-    messages,
+    ownMessages,
     story.characters,
     "ПОЛЬЗОВАТЕЛЬ"
   );
@@ -3021,13 +3040,14 @@ async function createMemory(story, character) {
 
   const memory = result.choices[0]?.message?.content?.trim();
 
-  if (memory && memory !== "NONE") {
-    await insert("memories", {
+  if (memory && !/^NONE$/i.test(memory)) {
+    const created = await insert("memories", {
       story_id: story.id,
       character_id: character.id,
       memory,
       importance: 2,
     });
+    if (!created?.id) throw new Error("Personal memory insert was not confirmed");
     return true;
   }
   return false;
@@ -3049,7 +3069,6 @@ async function createLongTermMemory(story, character) {
 
   const messages = await getMessages(story.id, 100);
   if (!messages.length) return { status: "skipped", reason: "no_messages" };
-  const summary = await getStorySummary(story.id);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
     characterName: character.name || "Персонаж",
@@ -3058,7 +3077,9 @@ async function createLongTermMemory(story, character) {
     limit: 20,
     sourceLimit: 20,
   });
-  const transcript = formatStoryTranscript(messages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
+  const ownMessages = messages.filter(message => message.role === "assistant" && String(message.character_id) === String(character.id));
+  if (!ownMessages.length && !archived.context) return { status: "skipped", reason: "no_personal_evidence" };
+  const transcript = formatStoryTranscript(ownMessages, story.characters, "ПОЛЬЗОВАТЕЛЬ");
   const result = await groq.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
@@ -3068,7 +3089,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nРЕЗЮМЕ: ${summary.summary || "нет"}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nПОСЛЕДНИЕ СООБЩЕНИЯ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nСОБСТВЕННЫЕ СОХРАНЁННЫЕ РЕПЛИКИ:\n${transcript}`,
       },
     ],
     temperature: 0.1,
@@ -6453,25 +6474,31 @@ async function openFreeChat(ctx) {
 bot.command("freechat", openFreeChat);
 bot.hears("💬 Свободный чат", openFreeChat);
 
-bot.command("stories", async (ctx) => {
+async function showStoriesPage(ctx, page = 0) {
+  const size = 20;
   const stories = await db("stories", {
-  select: "id,title,created_at",
-  chat_id: `eq.${String(ctx.chat.id)}`,
-  order: "created_at.desc",
-  limit: "20",
-});
-  if (!stories.length) {
+    select: "id,title,created_at",
+    chat_id: `eq.${String(ctx.chat.id)}`,
+    order: "created_at.desc,id.desc",
+    limit: String(size + 1),
+    offset: String(page * size),
+  });
+  const keyboard = new InlineKeyboard();
+  for (const story of stories.slice(0, size)) {
+    keyboard.text(story.title, `story_${story.id}`).row();
+  }
+  if (page > 0) keyboard.text("← Назад", `storiespage_${page - 1}`);
+  if (stories.length > size) keyboard.text("Далее →", `storiespage_${page + 1}`);
+  if (!stories.length && page === 0) {
     await ctx.reply("Историй пока нет. Используй /newstory.");
     return;
   }
-
-  const keyboard = new InlineKeyboard();
-
-  for (const story of stories) {
-    keyboard.text(story.title, `story_${story.id}`).row();
-  }
-
-  await ctx.reply("Выбери историю:", { reply_markup: keyboard });
+  await ctx.reply(`Выбери историю (страница ${page + 1}):`, { reply_markup: keyboard });
+}
+bot.command("stories", async (ctx) => showStoriesPage(ctx));
+bot.callbackQuery(/^storiespage_(\d{1,5})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await showStoriesPage(ctx, Number(ctx.match[1]));
 });
 
 // Удаление персонажа
