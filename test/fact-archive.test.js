@@ -73,6 +73,22 @@ test("model cannot add a silent story-roster character as a participant or witne
   assert.deepEqual(facts[0].known_by, ["sofia"]);
 });
 
+test("a starred user-authored event is archived only for characters whose replies acknowledge it", () => {
+  const authorialMessages = [
+    { id: "event", role: "user", content: "[АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО]: Артём пукает в компот.", created_at: "2026-12-01T10:00:00Z" },
+    { id: "sofia-reply", role: "assistant", character_id: "sofia", content: "София отодвинула стакан и посмотрела на Артёма.", created_at: "2026-12-01T10:00:01Z" },
+  ];
+  const facts = normalizeArchivedFacts([{
+    fact: "Артём пукнул в компот, и София это заметила.",
+    source_message_ids: ["event", "sofia-reply"],
+    participant_ids: ["artem", "sofia", "anna"],
+    known_by: ["artem", "sofia", "anna"],
+  }], authorialMessages, ["artem", "sofia", "anna"]);
+  assert.equal(facts.length, 1);
+  assert.deepEqual(facts[0].participant_ids, ["sofia"]);
+  assert.deepEqual(facts[0].known_by, ["sofia"]);
+});
+
 test("facts sourced only from a user message are not assigned to an AI character without acknowledgment", () => {
   const facts = normalizeArchivedFacts([
     {
