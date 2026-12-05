@@ -86,3 +86,32 @@ test("movement requires signed identity and valid route arguments, and returns c
     assert.equal(moves,3);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("calendar and journal require signed identity and expose only bounded public fields",async()=>{
+  let reads=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>{throw new Error("unexpected state read");},
+    loadCalendar:async id=>{
+      assert.equal(id,123);reads++;
+      return [{name:"Тест",locationName:"Парк",activity:"Прогулка",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z",characterId:"hidden"}];
+    },
+    loadJournal:async id=>{assert.equal(id,123);reads++;return Array.from({length:20},(_,i)=>"move "+i);},
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed()};
+  try {
+    for(const path of ["/city-calendar","/city-journal"]){
+      assert.equal((await fetch(url+path)).status,401);
+      assert.equal((await fetch(url+path,{method:"POST",headers})).status,405);
+    }
+    assert.equal(reads,0);
+    const calendar=await fetch(url+"/city-calendar",{headers});
+    assert.equal(calendar.status,200);
+    assert.deepEqual((await calendar.json()).plans,[{name:"Тест",locationName:"Парк",activity:"Прогулка",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"}]);
+    const journal=await fetch(url+"/city-journal",{headers});
+    assert.equal(journal.status,200);
+    assert.equal((await journal.json()).entries.length,15);
+    assert.equal(reads,2);
+  } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
