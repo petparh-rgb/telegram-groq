@@ -1,5 +1,6 @@
 import { getCityLocation } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
+import {isNightClubOpen} from "./night-club.js";
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
 // Public co-location is a meeting opportunity, never proof of a conversation.
@@ -60,6 +61,16 @@ export function getCityRoutine(character, now = new Date()) {
   } else if (!working && hour >= 12 && hour < 15) {
     locationId = dailyLeisureLocation(character.id, plan.weekend, now); activity = "Свободное время";
   }
+  // Optional evening outing, stable for one night across midnight.
+  // This is a forecast only: not proof of attendance or alcohol consumption.
+  if(!locationId&&isNightClubOpen(now)&&(hour>=22||hour<2)){
+    const night=new Date(now.getTime()-(hour<6?86400000:0));
+    const key=String(character.id)+"|"+night.toISOString().slice(0,10)+"|nightclub";
+    let hash=2166136261;
+    for(const ch of key)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+    const chance=[5,6].includes(night.getUTCDay())?30:12;
+    if(hash%100<chance){locationId="nightclub";activity="Свободное время";}
+  }
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
 }
 
@@ -69,7 +80,9 @@ export function getCityZoneRoutine(character,now=new Date()){
   const routine=getCityRoutine(character,now);
   if(!routine?.locationId)return routine;
   let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);
-  if(routine.locationId==="gym"){
+  if(routine.locationId==="nightclub"){
+    candidates=["clubdance","clubbar","clublounge"];
+  }else if(routine.locationId==="gym"){
     candidates=routine.activity==="Тренировка"?["gymcardio","gymweights","gymstudio"]:
       ["reception","gymweights","gymstudio","gymlounge"];
   }else if(routine.locationId==="office"&&routine.activity==="Рабочие дела"){
