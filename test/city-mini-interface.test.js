@@ -19,10 +19,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
   const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp"}]});
+  let phoneActive=false;
   const fetch=async(path,options)=>{
     requests.push(path);
     if(path==="/city-move")currentId=options.headers["X-City-To"];
-    const body=path==="/city-calendar"?{plans:[]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{title:"Тест",active:true}]}:state();
+    if(path==="/city-phone-action"){assert.equal(options.headers["X-Phone-Action"],"start");assert.equal(options.headers["X-Phone-Id"],characterId);phoneActive=true;return {ok:true,status:200,json:async()=>({ok:true})};}
+    const phoneState={contacts:[{id:characterId,name:"София"}],live:phoneActive?[{id:characterId,name:"София",status:"active"}]:[],recent:[]};
+    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{title:"Тест",active:true}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
   const window={Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){}}}};
@@ -70,6 +73,14 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("stories-panel").hidden,false);
   assert.ok(requests.includes("/city-stories"));
   assert.equal(elements.get("story-list").children.length,1);
+  elements.get("phone-tab").events.click();await flush();
+  assert.equal(elements.get("phone-panel").hidden,false);
+  assert.equal(elements.get("phone-contacts").children.length,1);
+  const contact=elements.get("phone-contacts").children[0];
+  await contact.children.find(el=>el.tag==="button").events.click();
+  await flush();
+  assert.ok(requests.includes("/city-phone-action"));
+  assert.equal(elements.get("phone-live").children[0].children[0].textContent,"София");
   elements.get("settings-tab").events.click();
   assert.equal(elements.get("settings-panel").hidden,false);
 });
