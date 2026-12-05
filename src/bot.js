@@ -1002,8 +1002,8 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
-  getCharacterMemoryContext: async (characterId, chatId, activeStory) => {
-    const memories = await getLongTermMemories(characterId);
+  getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
+    const memories = await getLongTermMemories(characterId, query);
     let memoryStory = activeStory || null;
 
     // Use the latest story timeline for this chat when no story is currently active.
@@ -1082,11 +1082,12 @@ const phone = createPhoneSystem({
     // Include a broader, chronological window; per-call summaries preserve older details
     // while raw excerpts remain available for exact wording and source attribution.
     const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-16000);
-    const archivedFacts = await getArchivedFactContext(null, characterId, "", {
+    const archivedFacts = await getArchivedFactContext(memoryStory?.id || null, characterId, query, {
       chatId,
       characterName: memoryCharacter?.name || "Персонаж",
       limit: 12,
-      sourceLimit: 12,
+      sourceLimit: 24,
+      includeBaselineMemories: true,
     });
     const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), memoryCharacter?.name || "");
     const profanityLevel = memoryStory?.profanity_level || "strong";

@@ -1121,12 +1121,24 @@ const characters = uniqueCharacters;
       });
     }
 
+    // Refresh personal recall using the current question, not just call-opening context.
+    let turnMemoryContext = call.characterMemoryContext || "";
+    if (getCharacterMemoryContext) {
+      try {
+        turnMemoryContext = await getCharacterMemoryContext(
+          call.character.id, ctx.chat.id, call.story, String(message || "")
+        );
+      } catch {
+        console.warn("Phone turn memory refresh unavailable; using existing context");
+      }
+    }
+
     const reply = await generateCharacterReplySafely(
       call.character,
       call.story,
       currentTranscript,
       "",
-      call.characterMemoryContext || "",
+      turnMemoryContext,
       ctx.chat.id,
       call.continuitySummary || "",
       mentionContext
