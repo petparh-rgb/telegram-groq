@@ -31,3 +31,17 @@ test("clock rejects backward, malformed, unsupported and stale changes",()=>{
   assert.equal(readCityClock({...clock,revision:-1}),null);
   assert.equal(elapsedCityHours(t+H,t),null);
 });
+
+test("virtual intervals and event storage do not move real timestamps into the future",async()=>{
+  const {citySimulationWindow,eventRealTime,eventCityTime,cityClockPending}=await import("../src/city-clock.js");
+  const original=createCityClock(t),clock=skipCityClock(original,t+H/4,6,0);
+  const state={city_clock:clock,city_clock_checkpoint_ms:t,city_clock_processed_revision:0};
+  const w=citySimulationWindow(state,t,t+H/4);
+  assert.equal(w.elapsedHours,7);
+  assert.equal(w.cityEnd,t+7*H);
+  assert.equal(eventRealTime(w,7).getTime(),t);
+  assert.equal(eventRealTime(w,0).getTime(),t+H/4);
+  assert.equal(eventCityTime(w,t+H/4).getTime(),t+7*H);
+  assert.equal(cityClockPending(state),true);
+  assert.equal(cityClockPending({...state,city_clock_processed_revision:1}),false);
+});
