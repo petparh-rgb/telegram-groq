@@ -355,6 +355,7 @@ export const cityMiniScript = `
     byId("city-clock-label").textContent=data.clock+" · ×"+clock.rate;
     for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.pending;
     if(clock.pending)byId("clock-skip-status").textContent="Город обрабатывает прошедшее время.";
+    else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
   }
   async function skipClock(hours){
     if(busy||desireSaving||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
