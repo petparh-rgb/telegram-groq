@@ -216,7 +216,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         })),
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description,private:isPrivate})=>({id,name,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),
         initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
