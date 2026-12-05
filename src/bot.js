@@ -6461,25 +6461,30 @@ async function openFreeChat(ctx) {
 bot.command("freechat", openFreeChat);
 bot.hears("💬 Свободный чат", openFreeChat);
 
-bot.command("stories", async (ctx) => {
+async function showStoriesPage(ctx, page = 0) {
+  const size = 20;
   const stories = await db("stories", {
-  select: "id,title,created_at",
-  chat_id: `eq.${String(ctx.chat.id)}`,
-  order: "created_at.desc",
-  limit: "20",
-});
-  if (!stories.length) {
+    select: "id,title,created_at",
+    chat_id: `eq.${String(ctx.chat.id)}`,
+    order: "created_at.desc,id.desc",
+    limit: String(size + 1),
+    offset: String(page * size),
+  });
+  const keyboard = new InlineKeyboard();
+  for (const story of stories.slice(0, size)) {
+    keyboard.text(story.title, `story_${story.id}`).row();
+  }
+  if (page > 0) keyboard.text("← Назад", `storiespage_${page - 1}`);
+  if (stories.length > size) keyboard.text("Далее →", `storiespage_${page + 1}`);
+  if (!stories.length && page === 0) {
     await ctx.reply("Историй пока нет. Используй /newstory.");
     return;
   }
-
-  const keyboard = new InlineKeyboard();
-
-  for (const story of stories) {
-    keyboard.text(story.title, `story_${story.id}`).row();
-  }
-
-  await ctx.reply("Выбери историю:", { reply_markup: keyboard });
+  await ctx.reply(`Выбери историю (страница ${page + 1}):`, { reply_markup: keyboard });
+}
+bot.command("stories", async (ctx) => showStoriesPage(ctx));
+bot.callbackQuery(/^storiespage_(\d{1,5})$/, async (ctx) => {
+  await showStoriesPage(ctx, Number(ctx.match[1]));
 });
 
 // Удаление персонажа
