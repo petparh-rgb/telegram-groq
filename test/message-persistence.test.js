@@ -146,3 +146,14 @@ test("delivery and processed markers fail when Supabase confirms no updated mess
   await assert.rejects(persistence.markDelivered("missing"), /not confirmed/);
   await assert.rejects(persistence.markProcessed("missing"), /not confirmed/);
 });
+
+
+test("turn responder metadata fails closed when Supabase confirms no updated row", async () => {
+  const persistence = createMessagePersistence(async (_table, _params, method) => {
+    return method === "PATCH" ? [] : [];
+  });
+  await assert.rejects(
+    persistence.setTurnResponders("missing", ["sofia"], "group"),
+    /Turn responder metadata update was not confirmed/
+  );
+});
