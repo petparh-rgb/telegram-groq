@@ -195,3 +195,37 @@ test("active story lookup merges prior plots from the same chat and loads old so
   assert.ok(calls.some((call) => call.table === "messages"
     && !Object.hasOwn(call.params, "story_id")));
 });
+
+
+test("legacy known_by grants cannot expose a fact without the character's own source reply", async () => {
+  let messagesQueried = false;
+  const load = createArchivedFactContextLoader({
+    db: async (table) => {
+      if (table === "story_fact_archive") return [{
+        id: "legacy-leak",
+        story_id: "old-story",
+        fact: "Анна тайно встретилась с Дмитрием.",
+        source_message_ids: ["anna-source"],
+        known_by: ["sofia", "anna"],
+        participant_ids: ["anna"],
+        importance: 5,
+      }];
+      if (table === "messages") {
+        messagesQueried = true;
+        return [{
+          id: "anna-source",
+          role: "assistant",
+          character_id: "anna",
+          content: "Я тайно встретилась с Дмитрием.",
+        }];
+      }
+      return [];
+    },
+    formatStoryTranscript: (messages) => messages.map((message) => message.content).join("\\n"),
+    rankRelevantArchivedFacts: (rows, characterId) => rows.filter((row) => row.known_by.includes(characterId)),
+  });
+
+  const result = await load("current-story", "sofia");
+  assert.equal(messagesQueried, true);
+  assert.deepEqual(result, { context: "", directEvidence: "" });
+});
