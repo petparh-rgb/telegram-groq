@@ -2,6 +2,7 @@ import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { createCityJournal } from "./city-journal.js";
+import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -904,16 +905,29 @@ function isPrivateCityUser(ctx) {
 async function showCity(ctx, destination = null, map = false) {
   if (!isPrivateCityUser(ctx)) return;
   try {
-    const view = destination ? await cityNavigation.move(ctx.chat.id, destination) : await cityNavigation.view(ctx.chat.id);
+    const chatId = ctx.chat.id;
+    const worldId = await getWorldIdForChat(chatId);
+    // Acquire the same outer lock as story creation before any city move.
+    const { view, storyState, callActive } = await withChatLock(chatId, async () => {
+      const storyState = await readCityStoryState({ db, chatId, worldId });
+      const callActive = await phone.isCallActive(chatId);
+      const view = destination && !storyState.active && !callActive
+        ? await cityNavigation.move(chatId, destination)
+        : await cityNavigation.view(chatId);
+      return { view, storyState, callActive };
+    });
+    const cityPaused = storyState.active || callActive;
     const roster = await db("characters", {
       select: "id,name,age",
       order: "name.asc,id.asc",
       limit: "100",
     });
-    const visitors = getCityVisitors(roster, view.location.id, new Date());
+    const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState);
     const keyboard = new InlineKeyboard();
-    for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
-    for (const item of cityMeetingButtons(visitors, view.location.id)) keyboard.text(item.label, item.callback).row();
+    if (!cityPaused) {
+      for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
+      for (const item of cityMeetingButtons(visitors, view.location.id)) keyboard.text(item.label, item.callback).row();
+    }
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
     keyboard.row().text("Журнал перемещений", "city_journal");
     const text = [
@@ -922,9 +936,10 @@ async function showCity(ctx, destination = null, map = false) {
       "Ты находишься: " + view.location.name,
       view.location.description || "",
       visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
-      destination && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
+      cityPaused ? "Активная история или звонок имеет приоритет. Перемещения и новые встречи доступны после завершения." : "",
+      destination && !cityPaused && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
       map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
-      "Куда пойти?",
+      cityPaused ? "Карта доступна для просмотра." : "Куда пойти?",
     ].filter(Boolean).join("\n\n");
     await ctx.reply(text, { reply_markup: keyboard });
   } catch (error) {
