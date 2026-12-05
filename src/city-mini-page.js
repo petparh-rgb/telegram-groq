@@ -478,7 +478,7 @@ export const cityMiniScript = `
     if(data.paused){
       const reason=data.storyActive?"Завершите активную историю":data.callActive?"Завершите звонок":data.wizardActive?"Завершите настройку":"Завершите текущий разговор или настройку";
       add(panel,"p",reason+". Карта остаётся доступной.","muted");
-      if(data.storyActive){const resume=add(panel,"button","Продолжить активную историю");resume.addEventListener("click",async()=>{selectTab("stories-tab");await loadStories();const active=storyData.find(s=>s.active);if(active?.id)await openStoryTranscript(active.id);});}
+      if(data.storyActive){const resume=add(panel,"button","Продолжить активную историю");resume.addEventListener("click",async()=>{await selectTab("stories-tab");const active=storyNeedsRefresh?null:storyData.find(s=>s.active);if(active?.id)await openStoryTranscript(active.id);});}
     }
   }
   async function load(){
@@ -519,7 +519,7 @@ export const cityMiniScript = `
       if(result.opened){
         data.paused=true;data.visitors=[];data.initiative=null;
         data.storyActive=true;
-        selectTab("stories-tab");
+        await selectTab("stories-tab");
         if(result.storyId)await openStoryTranscript(result.storyId);
         else byId("story-status").textContent="Встреча открыта. Выбери активную историю.";
       }else{
@@ -892,7 +892,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous==="phone-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous==="phone-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
