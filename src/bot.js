@@ -1140,7 +1140,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
         await setStoredActiveStory(chatId, story.id);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
-        return { opened: true, message: offerId !== null
+        return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и первым начинает разговор: «Привет, Макс!»\nНапиши свой ответ."
           : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
@@ -8079,7 +8079,7 @@ async function runMiniStoryAction(chatId, action, payload) {
       await setStoredActiveStory(chatId,story.id);
       activeStories.set(chatId,story);
       selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
-      return {ok:true,message:"История открыта. Продолжи диалог в Telegram."};
+      return {ok:true,storyId:String(story.id),message:"История открыта. Продолжи диалог в приложении."};
     }
     if(action!=="create")return {ok:false,message:"Неизвестное действие."};
     const characters=await Promise.all(payload.characterIds.map(getCharacter));
@@ -8094,7 +8094,7 @@ async function runMiniStoryAction(chatId, action, payload) {
     await setStoredActiveStory(chatId,story.id);
     activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
     selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
-    return {ok:true,message:"История создана. Напиши первую реплику в Telegram."};
+    return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
   });
 }
 async function miniStoryBlockReason(chatId){
@@ -8204,14 +8204,7 @@ const cityMiniHandler = createCityMiniHandler({
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId);
-    if (!result.opened) return result;
-    try {
-      await bot.api.sendMessage(chatId, result.message);
-      return { ...result, notified: true };
-    } catch (error) {
-      logSafeError("City meeting notification failed", error);
-      return { ...result, notified: false };
-    }
+    return result; // Mini App opens the confirmed story in its own transcript.
   },
   loadJournal: readCityJournal,
   loadCalendar: async chatId => {
