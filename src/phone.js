@@ -94,22 +94,33 @@ export function buildSofiaPhoneDynamicContext(characterName = "", mode = "mistre
     "Не пиши за Макса и не приписывай ему слова, действия, мысли, чувства, решения, желание, согласие, отказ или физические реакции. Если он не ответил, оставь его реакцию открытой."
   ].join("\n");
 }
+// Lexical similarity is a bounded heuristic, not a semantic fact checker.
+function phoneRecallWords(text) {
+  return new Set(text.split(" ").filter(word => word.length > 3)
+    .map(word => word.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ая|яя|ое|ее|ые|ие|ой|ей|ом|ем|ам|ям|ах|ях|ов|ев|ы|и|а|я|у|ю|е|о)$/u, "")));
+}
+
 export function isPhoneReplyRepetition(reply, transcript = []) {
   const candidate = normalizePhoneText(reply);
   if (candidate.length < 35) return false;
-  const previous = [...(Array.isArray(transcript) ? transcript : [])]
-    .reverse()
-    .find((message) => message.speaker_type !== "user" && String(message.content || "").trim());
-  if (!previous) return false;
-  const prior = normalizePhoneText(previous.content);
-  if (prior.length < 35) return false;
-  if (candidate === prior) return true;
-  if (candidate.includes(prior) || prior.includes(candidate)) return true;
-  const candidateWords = new Set(candidate.split(" ").filter((word) => word.length > 3));
-  const priorWords = new Set(prior.split(" ").filter((word) => word.length > 3));
-  if (candidateWords.size < 8 || priorWords.size < 8) return false;
-  const intersection = [...candidateWords].filter((word) => priorWords.has(word)).length;
-  return intersection / Math.min(candidateWords.size, priorWords.size) >= 0.82;
+  const recent = (Array.isArray(transcript) ? transcript : [])
+    .filter(message => message.speaker_type !== "user" && String(message.content || "").trim())
+    .slice(-6);
+  const candidateWords = phoneRecallWords(candidate);
+  return recent.some(message => {
+    const prior = normalizePhoneText(message.content);
+    if (prior.length < 35) return false;
+    if (candidate === prior) return true;
+    // Allow genuinely expanded answers instead of rejecting any shared sentence.
+    if ((candidate.includes(prior) || prior.includes(candidate))
+      && Math.min(candidate.length, prior.length) / Math.max(candidate.length, prior.length) >= 0.75) return true;
+    const priorWords = phoneRecallWords(prior);
+    if (candidateWords.size < 8 || priorWords.size < 8) return false;
+    const intersection = [...candidateWords].filter(word => priorWords.has(word)).length;
+    // Symmetric overlap avoids flagging a much longer answer with new information.
+    return intersection / candidateWords.size >= 0.72
+      && intersection / priorWords.size >= 0.72;
+  });
 }
 
 function normalizePhoneText(value) {
@@ -146,7 +157,7 @@ export function buildPhoneReplyInstruction(transcript = [], characterName = "П�
     "ОБЯЗАТЕЛЬНО ОТВЕТЬ ИМЕННО НА ПОСЛЕДНЮЮ РЕПЛИКУ МАКСА, А НЕ НА ПРЕДЫДУЩИЕ ТЕМЫ.",
     "Последняя реплика Макса: «" + latestText + "».",
     buildFollowUpContinuityContext({ latestUserMessage: latestText, previousCharacterMessage: previousText, characterName }),
-    "Не копируй предыдущий ответ целиком, но используй его как обязательный смысловой контекст. Если Макс задаёт короткий уточняющий вопрос, объясни конкретную предыдущую фразу, на которую он ссылается. Не меняй смысл и участников описанной тобой фантазии или желания. Не используй неподтверждённое обозначение отношений с третьим лицом как отвлекающее заверение.",
+    "Не повторяй недавние ответы, даже другими словами. Используй предыдущую реплику как контекст разговора, но не как доказательство события. Если надёжные источники ей противоречат, прямо уточни или исправь прежнее утверждение. Если Макс задаёт короткий уточняющий вопрос, объясни конкретную предыдущую фразу, на которую он ссылается. Не меняй смысл и участников описанной тобой фантазии или желания. Не используй неподтверждённое обозначение отношений с третьим лицом как отвлекающее заверение.",
     "Скажи новую, конкретную реплику по существу последнего вопроса. Если вопрос о желании, чувствах или выборе — дай прямой ответ. Если фактов не знаешь, честно скажи об этом."
   ].filter(Boolean).join("\n");
 }
@@ -970,6 +981,10 @@ const characters = uniqueCharacters;
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
+      if (isPhoneReplyRepetition(finalReply, transcript)) {
+        console.warn("Phone recall verification returned a repeated reply");
+        return "Не могу сейчас сформулировать новый ответ.";
+      }
       const finalAgencyViolations = getPhonePlayerAgencyViolationRules(finalReply, transcript, story?.characters || []);
       if (finalAgencyViolations.length > 0) {
         console.warn("Phone verification introduced unsupported Max actions or states; using safe fallback", {
