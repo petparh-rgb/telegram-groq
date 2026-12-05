@@ -18,9 +18,24 @@ const plans = {
 const normalWorkdays = [1, 2, 3, 4, 5];
 const normalize = name => String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 
+// Stable daily variation for ordinary leisure only. Calendar forecasts,
+// location views and meeting validation all use the same calculation.
+const leisureAlternatives = Object.freeze(["park", "cafe", "mall", "waterfront", "restaurant"]);
+function dailyLeisureLocation(characterId, preferred, now) {
+  // Keep the preferred activity on roughly half of days. Do not change
+  // a scheduled training session or working hours.
+  if (!leisureAlternatives.includes(preferred)) return preferred;
+  const key = String(characterId) + "|" + now.toISOString().slice(0, 10);
+  let hash = 2166136261;
+  for (const ch of key) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
+  if (hash % 2 === 0) return preferred;
+  const choices = leisureAlternatives.filter(id => id !== preferred);
+  return choices[Math.floor(hash / 2) % choices.length];
+}
+
 function isAdult(character) {
   const age = String(character?.age ?? "").trim();
-  return /^\d+$/.test(age) && Number(age) >= 18;
+  return /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 120;
 }
 
 export function getCityRoutine(character, now = new Date()) {
@@ -40,9 +55,9 @@ export function getCityRoutine(character, now = new Date()) {
     locationId = plan.work;
     activity = name === "роман" ? "Работа в зале" : ["анна", "сюзи"].includes(name) ? "Личные дела" : "Рабочие дела";
   } else if (working && name !== "софия" && hour >= plan.from && hour < plan.until) {
-    locationId = plan.after; activity = "Свободное время";
+    locationId = dailyLeisureLocation(character.id, plan.after, now); activity = "Свободное время";
   } else if (!working && hour >= 12 && hour < 15) {
-    locationId = plan.weekend; activity = "Свободное время";
+    locationId = dailyLeisureLocation(character.id, plan.weekend, now); activity = "Свободное время";
   }
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
 }

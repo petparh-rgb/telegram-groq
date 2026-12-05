@@ -34,3 +34,31 @@ test("private homes are not exposed; unknown, minor, missing age and player reco
   assert.deepEqual(getCityVisitors([{...sofia,age:"17"},{...roman,age:null},{id:"max",name:"Макс",age:"35"},{id:"new",name:"constructor",age:"30"}],"gym",time),[]);
   assert.equal(getCityVisitors([sofia,sofia],"gym",time).length,1);
 });
+
+test("public leisure varies across days but remains stable within each time slot", () => {
+  const character = {id:"alina",name:"Алина",age:"27"};
+  const places = new Set();
+  for (let day = 1; day <= 31; day++) {
+    const time = new Date(Date.UTC(2026,11,day,17,5));
+    if ([0,6].includes(time.getUTCDay())) continue;
+    const first = getCityRoutine(character,time);
+    const later = getCityRoutine(character,new Date(time.getTime()+30*60000));
+    assert.deepEqual(first,later);
+    assert.equal(first.activity,"Свободное время");
+    assert.ok(["park","cafe","mall","waterfront","restaurant"].includes(first.locationId));
+    assert.equal(getCityVisitors([character],first.locationId,time).length,1);
+    places.add(first.locationId);
+  }
+  assert.ok(places.size > 1);
+});
+
+test("daily variation leaves fixed work and exercise slots unchanged", () => {
+  for (let day=1;day<=31;day++) {
+    const time = new Date(Date.UTC(2026,11,day,16,30));
+    if ([1,2,4,6].includes(time.getUTCDay())) {
+      assert.equal(getCityRoutine(sofia,time).locationId,"gym");
+      assert.equal(getCityRoutine(roman,time).locationId,"gym");
+    }
+  }
+  assert.equal(getCityRoutine({...sofia,age:"121"},at("2026-12-07T16:30:00")),null);
+});
