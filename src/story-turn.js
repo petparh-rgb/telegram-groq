@@ -34,6 +34,10 @@ export function selectStoryResponders(
   if (characters.length <= limit) return [...characters];
 
   const roster = new Map(characters.map((character) => [String(character.id), character]));
+  const input = String(userText || "").toLocaleLowerCase("ru");
+  const directlyAddressed = characters.filter((character) =>
+    character.name && input.includes(String(character.name).toLocaleLowerCase("ru"))
+  );
   const plan = String(groupPlan || "");
   const firstLine = plan.split(/\r?\n/, 1)[0] || "";
   const match = firstLine.match(/^\s*(?:УЧАСТВУЮТ|ОТВЕЧАЮТ)\s*:\s*(.+?)\s*$/iu);
@@ -42,13 +46,9 @@ export function selectStoryResponders(
       .filter((id) => roster.has(id))
       .slice(0, limit)
       .map((id) => roster.get(id));
-    if (selected.length) return selected;
+    if (selected.length) return [...new Set([...directlyAddressed, ...selected])].slice(0, limit);
   }
 
-  const input = String(userText || "").toLocaleLowerCase("ru");
-  const directlyAddressed = characters.filter((character) =>
-    character.name && input.includes(String(character.name).toLocaleLowerCase("ru"))
-  );
   const seed = rotationSeed === null || rotationSeed === undefined
     ? input
     : String(rotationSeed);
