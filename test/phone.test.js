@@ -889,8 +889,8 @@ test("Sofia's two role styles are exclusive while the open-relationship agreemen
   assert.match(custom, /Оба заранее сообщают друг другу/);
 });
 
-test("Sofia's girlfriend status is separate from the configurable relationship agreement", () => {
-  assert.match(getDefaultRelationshipContext("София"), /девушка Макса/);
+test("Sofia's marital status is separate from the configurable relationship agreement", () => {
+  assert.match(getDefaultRelationshipContext("София"), /София — жена Макса/);
   assert.doesNotMatch(getDefaultRelationshipContext("София"), /Свободные отношения/);
   assert.equal(getDefaultRelationshipContext("Алина"), "");
 });
