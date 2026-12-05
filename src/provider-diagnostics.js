@@ -2,19 +2,22 @@ const SAFE_PROVIDER_CODE = /^[A-Za-z0-9_.:-]{1,48}$/;
 
 export function classifyProviderError(error) {
   const message = String(error?.message || "").toLowerCase();
+  const causeCode = String(error?.cause?.code || "").toUpperCase();
+  const transportCode = String(error?.code || "").toUpperCase();
   const status = Number(error?.status ?? error?.response?.status);
   if (message.includes("cooldown")) return "cooldown";
   if (error?.code === "CONTENT_FILTERED") return "content_filtered";
   if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
   if (status === 401 || status === 403) return "authentication";
   if (status === 408 || status === 504 || error?.name === "TimeoutError" || error?.name === "AbortError"
+      || [transportCode, causeCode].some(code => /^(?:ETIMEDOUT|UND_ERR_(?:CONNECT|HEADERS|BODY)_TIMEOUT)$/.test(code))
       || /timed? ?out|timeout|aborted/.test(message)) return "timeout";
   if (status === 413) return "request_too_large";
   if (status === 429) return "rate_limited";
   if (status === 400 || status === 404 || status === 422) return "invalid_request";
   if (status >= 500) return "upstream_error";
   if (/econnreset|econnrefused|enotfound|eai_again|network|fetch failed|socket hang up/.test(message)
-      || /^E(?:CONN|HOST|NET|AI)_/.test(String(error?.code || ""))) return "network";
+      || [transportCode, causeCode].some(code => /^(?:E(?:CONN|HOST|NET|AI)|ENOTFOUND|EPIPE|UND_ERR_SOCKET)/.test(code))) return "network";
   return "provider_error";
 }
 
