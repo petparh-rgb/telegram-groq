@@ -58,6 +58,7 @@ test("a transfer is accepted only when sender knows its persisted source and rec
   assert.equal(accepted[0].sender_name, "Дмитрий");
   assert.equal(accepted[0].recipient_name, "Артём");
   assert.equal(accepted[0].importance, 4);
+  assert.equal(accepted[0].message_text, sourceEvents[0].description, "the persisted disclosure must use only the verified source fact");
 });
 
 test("a character cannot disclose an event they do not know or to an outsider", () => {

@@ -245,12 +245,27 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
         && isAdultCharacter(characterById.get(message.recipient_character_id));
     });
 
+  const normalizePrivateText = (value) => String(value || "")
+    .toLocaleLowerCase("ru-RU")
+    .replace(/ё/g, "е")
+    .replace(/[^а-яa-z0-9]+/giu, " ")
+    .trim()
+    .replace(/\\s+/g, " ");
   const privateMessageText = privateMessages
-    .map((message) => message.message_text.toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/giu, " ").trim())
-    .filter((message) => message.length >= 20);
+    .map((message) => normalizePrivateText(message.message_text))
+    .filter(Boolean);
   const containsPrivateMessageText = (value) => {
-    const normalized = String(value || "").toLocaleLowerCase("ru-RU").replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/giu, " ").trim();
-    return privateMessageText.some((message) => normalized.includes(message));
+    const normalized = normalizePrivateText(value);
+    if (!normalized) return false;
+    const candidateTokens = new Set(normalized.split(" ").filter((token) => token.length >= 4));
+    return privateMessageText.some((message) => {
+      if (normalized.includes(message)) return true;
+      if (message.length < 20) return false;
+      const tokens = [...new Set(message.split(" ").filter((token) => token.length >= 4))];
+      if (tokens.length < 2) return false;
+      const matches = tokens.filter((token) => candidateTokens.has(token)).length;
+      return matches >= Math.min(3, tokens.length) && matches / tokens.length >= 0.6;
+    });
   };
   // Keep the current simulation's validated event candidates for relationship
   // grounding even when an identical event was already persisted by a previous
@@ -436,13 +451,6 @@ export function createWorldLifeSystem({
         recentEventRows,
         story.characters.map((character) => String(character.id))
       ).slice(0, 16);
-      const transcript = await db("messages", {
-        story_id: `eq.${String(storyId)}`,
-        select: "role,content,character_id,created_at",
-        order: "created_at.desc",
-        limit: "16",
-      });
-
       const worldCharacters = typeof loadWorldCharacters === "function"
         ? await loadWorldCharacters(worldId)
         : await db("characters", {
@@ -500,7 +508,6 @@ export function createWorldLifeSystem({
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ АКТИВНОЙ ИСТОРИИ: ${JSON.stringify(recentEvents)}`,
               `ИНДИВИДУАЛЬНЫЕ БЛОКИ ЗНАНИЙ (каждый персонаж знает только свой блок): ${JSON.stringify(characterKnowledge)}`,
-              `ПОСЛЕДНЯЯ ХРОНОЛОГИЯ ИСТОРИИ: ${transcript.reverse().map((item) => `${item.role === "user" ? "Макс" : (roster.find((c) => c.id === String(item.character_id))?.name || "Персонаж")}: ${item.content}`).join("\n")}`,
             ].join("\n\n"),
           },
         ],
@@ -537,7 +544,7 @@ export function createWorldLifeSystem({
           event_type: "disclosure",
           occurred_at: new Date(now - transfer.hours_ago * 3_600_000).toISOString(),
           description: transfer.sender_name + " рассказал(а) " + transfer.recipient_name
-            + ": «" + transfer.message_text + "» (источник: " + transfer.source_description + ")",
+            + " только следующий факт: " + transfer.source_description,
           participant_ids: [transfer.sender_character_id, transfer.recipient_character_id],
           known_by: [transfer.sender_character_id, transfer.recipient_character_id],
           importance: transfer.importance,

@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { resolveWorldIdForChat } from "./world-id.js";
@@ -960,9 +961,10 @@ const withChatLock = (chatId, task) => sharedWorldChatLock(
 // its lease expires; per-chat locks continue to coordinate story operations.
 const withTelegramPollingLock = createChatLock({
   db,
-  leaseSeconds: 180,
-  heartbeatMs: 45_000,
-  retryDelayMs: 30_000,
+  // Bound failover time if Railway terminates a replica before graceful release.
+  leaseSeconds: 45,
+  heartbeatMs: 10_000,
+  retryDelayMs: 5_000,
   acquireTimeoutMs: 24 * 60 * 60 * 1000,
 });
 let worldLife = null;
@@ -1521,6 +1523,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
               "Сохраняй события, встречи, места, решения, обещания, отказы, договорённости, важные предпочтения, изменения отношений и незавершённые планы. Не сохраняй пустяковые жесты, повторения и обычные фразы. Фантазии, желания и ролевые сценарии записывай только как высказанные конкретным персонажем фантазии/желания, с точным сохранением того, кто что хотел, кто участвовал и кто наблюдал; не записывай их как произошедшие события.",
               "Не превращай намерение или предложение в свершившееся событие. Отличай факт, план, гипотезу и желание.",
               "participant_ids — только персонажи, прямо участвовавшие в факте или явно присутствовавшие свидетели. known_by — только участники/свидетели из participant_ids или персонажи, которым факт явно сообщили в исходных сообщениях. Не делай знание общим для всего состава.",
+              "Если факт задан в авторском событии Макса между звёздочками, включай ID сообщения Макса в source_message_ids, но обязательно добавляй также ID ответа персонажа, который явно отреагировал на это событие. В known_by и participant_ids попадут только авторы этих подтверждающих ответов. Не архивируй такой факт как знание персонажей, если никто из них не отреагировал или не сообщил о нём.",
               "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
               "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
               'На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.',
@@ -2871,7 +2874,7 @@ ${rejectedText}` : ""}
           },
           { role: "system", content: sceneInstructionContext },
           {
-            role: "system",
+            role: "user",
             content: attempt === 0 || !lastRejectedAnswer
               ? prompt
               : prompt + "\n\nПРЕДЫДУЩАЯ ПОПЫТКА БЫЛА ОТКЛОНЕНА ПРОВЕРКОЙ. Не повторяй её и не описывай никаких действий, слов, мыслей, чувств или решений Макса. Говори только о собственных действиях и репликах персонажа " + character.name + ". Предыдущий отклонённый вариант:\n" + lastRejectedAnswer
@@ -2922,7 +2925,8 @@ ${rejectedText}` : ""}
 const messagePersistence = createMessagePersistence(db);
 
 async function saveMessage(storyId, characterId, role, content, options = {}) {
-  return messagePersistence.saveMessage(storyId, characterId, role, content, options);
+  const safeContent = role === "assistant" ? stripInternalPlannerText(content) : content;
+  return messagePersistence.saveMessage(storyId, characterId, role, safeContent, options);
 }
 
 async function deleteMessageById(messageId) {
@@ -3779,6 +3783,8 @@ async function processStoryMessage(ctx, story, text) {
   // later character/provider from hiding replies that are already ready.
   let lastStoryReplyMessage = null;
   const deliverCharacterReply = async ({ character, answer }) => {
+    answer = stripInternalPlannerText(answer);
+    if (!answer) throw new Error("Character reply contained only internal planning text");
     const name = character.name;
     const isSofia = String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
     let portrait;

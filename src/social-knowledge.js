@@ -70,7 +70,9 @@ export function normalizeKnowledgeTransfers(transfers, characters, sourceEvents,
     const source = sourceByKey.get(sourceEventKey);
     const sender = characterById.get(senderId);
     const recipient = characterById.get(recipientId);
-    const messageText = String(transfer?.message_text || "").trim().slice(0, 700);
+    // Persist only the exact source fact. Model-authored wording could add
+    // unrelated information that the sender never knew.
+    const messageText = String(source?.description || "").trim().slice(0, 700);
     const pairKey = [senderId, recipientId, sourceEventKey].sort().join(":");
 
     if (!sender || !recipient || !source || !messageText
