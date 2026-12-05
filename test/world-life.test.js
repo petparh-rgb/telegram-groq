@@ -33,6 +33,30 @@ test("world simulation keeps only events and knowledge belonging to story charac
   assert.equal(result.incoming_call.character_id, "sofia");
 });
 
+test("private message paraphrases and short exact phrases are blocked from shared world events", () => {
+  const result = normalizeWorldSimulation({
+    world_summary: "Анна и София обсуждали встречу в кафе у вокзала в субботу.",
+    events: [
+      {
+        description: "Анна и София обсуждали встречу в кафе у вокзала в субботу.",
+        participant_ids: ["sofia", "anna"],
+        known_by: ["sofia", "anna"],
+      },
+      {
+        description: "София повторила Анне: Забыла ключи.",
+        participant_ids: ["sofia", "anna"],
+        known_by: ["sofia", "anna"],
+      },
+    ],
+    private_messages: [
+      { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Встреча назначена на субботу в кафе у вокзала" },
+      { sender_character_id: "sofia", recipient_character_id: "anna", message_text: "Забыла ключи" },
+    ],
+  }, characters, 4);
+  assert.deepEqual(result.events, []);
+  assert.equal(result.world_summary, "");
+});
+
 test("world simulation cannot grant knowledge to a nonparticipant", () => {
   const result = normalizeWorldSimulation({
     events: [{
