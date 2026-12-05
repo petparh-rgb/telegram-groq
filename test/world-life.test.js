@@ -927,3 +927,14 @@ test("world simulation defers when the owner is interacting, and central context
   await system.tick();
   assert.equal(loads,1);assert.equal(requests,1);assert.equal(writes,0,"no state changes after player activity interrupts generation");
 });
+
+test("public location IDs are validated separately from private location text",()=>{
+  const result=normalizeWorldSimulation({per_character:{
+    sofia:{location:"Личное место",public_location_id:"cafe"},
+    anna:{location:"Ресторан",public_location_id:"home"},
+    stranger:{public_location_id:"park"}
+  }},characters,2);
+  assert.equal(result.per_character.sofia.public_location_id,"cafe");
+  assert.equal(result.per_character.anna.public_location_id,"");
+  assert.equal(result.per_character.stranger,undefined);
+});
