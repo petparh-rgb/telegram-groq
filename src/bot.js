@@ -1,6 +1,6 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { projectCityProfile } from "./city-profile.js";
-import { projectCityRelationshipEdges } from "./city-relationship-map.js";
+import { projectCityRelationshipEdges, saveCityRelationshipEdit } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
@@ -7858,7 +7858,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       if(ids.length<2)relationshipMapReady=true;
       else try{
         const scope="in.("+ids.join(",")+")";
-        const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
+        const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension,trust_manual,affection_manual,tension_manual",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
       return { view, paused, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
@@ -8071,11 +8071,25 @@ async function loadMiniStoryTranscript(chatId,id){
       messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
+async function runMiniRelationshipEdit(chatId,edit){
+  if(!ALLOWED_USERS.has(Number(chatId)))return null;
+  return withChatLock(chatId,async()=>{
+    if(!pollingReady||memoryBackfillJobs.has("owner")||wizards.has(chatId)||storyQueues.has(chatId))return null;
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)return null;
+    const storyState=await readCityStoryState({db,chatId,worldId});
+    if(storyState.active||storyState.uncertain||await phone.isCallActive(chatId))return null;
+    const roster=await db("characters",{id:"in.("+edit.fromId+","+edit.toId+")",select:"id,name,age",limit:"2"});
+    if(![edit.fromId,edit.toId].every(id=>roster.some(c=>String(c.id)===id&&isAdult(c)&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс")))return null;
+    return withRelationshipLock(withChatLock,"pair",[edit.fromId,edit.toId],()=>saveCityRelationshipEdit(db,edit));
+  });
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  relationshipEdit:runMiniRelationshipEdit,
   portraitOrigin: SUPABASE_URL,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
