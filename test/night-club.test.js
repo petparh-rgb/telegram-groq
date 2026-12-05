@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isNightClubOpen,nightClubDesire,updateClubIntoxication,projectClubIntoxication,CLUB_ROOMS,isClubPrivateRoom,NIGHT_CLUB_LAYOUT,canEnterClubRoom} from "../src/night-club.js";
+import {isNightClubOpen,nightClubDesire,updateClubIntoxication,projectClubIntoxication,CLUB_ROOMS,isClubPrivateRoom,NIGHT_CLUB_LAYOUT,canEnterClubRoom,advanceClubIntoxication} from "../src/night-club.js";
 const at=time=>new Date("2026-12-06T"+time+":00Z");
 const adult={id:"person",name:"Персонаж",age:27};
 test("club opens at 22 and closes at 06 city time",()=>{
@@ -57,4 +57,21 @@ test("club layout is connected and every interior edge is reciprocal",()=>{
   assert.equal(canEnterClubRoom("clubrestroom","clubhall",at("06:00")),true);
   assert.equal(canEnterClubRoom("clubhall","clubfoyer",at("06:00")),true);
   assert.equal(canEnterClubRoom("clubfoyer","nightclub",at("06:00")),true);
+});
+
+test("confirmed simulation events update fictional intoxication and preserve absent characters",()=>{
+  const start=at("22:00").getTime(),end=at("23:00").getTime();
+  const drink={character_id:"person",event_index:0,type:"drink",location_id:"clubbar",drinks:2};
+  const events=[{participant_ids:["person"],description:"Персонаж выпил коктейль в баре клуба.",hours_ago:0.5}];
+  const initial={other:{level:50,cityAtMs:start,carryEffect:true}};
+  assert.deepEqual(advanceClubIntoxication(initial,[adult],[drink],[],start,end),initial);
+  const next=advanceClubIntoxication(initial,[adult],[drink,drink],events,start,end);
+  assert.equal(next.person.level,50);
+  assert.deepEqual(next.other,initial.other);
+  assert.equal(advanceClubIntoxication(next,[adult],[],[],end,end+24*3600000).person.level,50);
+  const sleep={character_id:"person",event_index:0,type:"sleep"};
+  const after=advanceClubIntoxication(next,[adult],[sleep],[{participant_ids:["person"],description:"Персонаж проснулся после сна.",hours_ago:0}],end,end+8*3600000);
+  assert.equal(after.person.level,0);
+  assert.equal(after.person.carryEffect,false);
+  assert.deepEqual(advanceClubIntoxication(initial,[adult],[{...drink,location_id:"clubstallone"}],events,start,end),initial);
 });
