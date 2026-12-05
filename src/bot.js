@@ -39,6 +39,7 @@ import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProvide
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
+import { isProtectedStory } from "./protected-stories.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch, buildInitialRelationshipChange } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
@@ -3047,7 +3048,7 @@ async function createLongTermMemory(story, character) {
   const existingStoryMemory = existing[0] || null;
 
   const messages = await getMessages(story.id, 100);
-  if (!messages.length) return;
+  if (!messages.length) return { status: "skipped", reason: "no_messages" };
   const summary = await getStorySummary(story.id);
   const archived = await getArchivedFactContext(story.id, character.id, "", {
     characters: story.characters || [],
@@ -3074,20 +3075,28 @@ async function createLongTermMemory(story, character) {
     max_tokens: 350,
   });
   const memory = result.choices[0]?.message?.content?.trim();
-  if (!memory || /^NONE$/i.test(memory)) return;
+  if (!memory || /^NONE$/i.test(memory)) {
+    return { status: "skipped", reason: "no_relevant_memory" };
+  }
 
   const memoryText = `${marker} История «${story.title}»: ${memory}`;
   if (existingStoryMemory?.id) {
-    await db("character_long_term_memories", {
+    const updated = await db("character_long_term_memories", {
       id: `eq.${String(existingStoryMemory.id)}`,
     }, "PATCH", { memory: memoryText });
-  } else {
-    await insert("character_long_term_memories", {
-      character_id: String(character.id),
-      memory: memoryText,
-      importance: 3,
-    });
+    if (!Array.isArray(updated) || !updated.length) {
+      throw new Error("Long-term memory update was not confirmed");
+    }
+    return { status: "updated" };
   }
+
+  const created = await insert("character_long_term_memories", {
+    character_id: String(character.id),
+    memory: memoryText,
+    importance: 3,
+  });
+  if (!created?.id) throw new Error("Long-term memory insert was not confirmed");
+  return { status: "created" };
 }
 
 async function countStoryMessages(storyId) {
@@ -5320,6 +5329,13 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         if (existing.length) return false;
         return createMemory(story, character);
       },
+      onStoryFailure: ({ storyId, title, error }) => {
+        console.error("Memory backfill story failed", {
+          storyId,
+          title,
+          error: safeErrorMessage({ message: error }),
+        });
+      },
       onProgress: async (event) => {
         if (event.index === 1 || event.index % 5 === 0 || event.index === event.total) {
           const line = event.status === "failed"
@@ -5344,12 +5360,19 @@ bot.callbackQuery("memory_backfill_confirm", async (ctx) => {
         "Сообщений обработано архиватором фактов: " + result.archivedMessages,
         "Пакетов архива: " + result.archiveBatches,
         "Резюме обновлено: " + result.summariesUpdated,
-        "Персональных воспоминаний обработано: " + result.memoriesUpdated,
+        "Долговременных воспоминаний: создано " + result.longTermMemoriesCreated +
+          ", обновлено " + result.longTermMemoriesUpdated +
+          ", без изменений (NONE/нет данных) " + result.longTermMemoryNoops +
+          ", попыток " + result.longTermMemoryAttempts,
+        "Подтверждённых записей долговременной памяти: " + result.memoriesUpdated,
         "Новых воспоминаний внутри историй: " + result.storyMemoriesCreated,
         "Фактов синхронизировано с общим миром: " + result.worldFactsReconciled,
       ];
       if (result.failures.length) {
-        report.push("Проблемные истории: " + result.failures.map((item) => item.title).slice(0, 8).join("; "));
+        report.push("Проблемные истории: " + result.failures
+          .slice(0, 8)
+          .map((item) => item.title + " — " + item.error)
+          .join("; "));
       }
       await ctx.api.sendMessage(ctx.chat.id, report.join("\n"));
     }).catch(async (error) => {
@@ -6494,6 +6517,17 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
         await ctx.answerCallbackQuery({
           text: "Персонаж или история не найдены.",
         });
+        return;
+      }
+
+      if (isProtectedStory(story)) {
+        await ctx.answerCallbackQuery({
+          text: "Эта история защищена от удаления её содержимого.",
+          show_alert: true,
+        });
+        await ctx.editMessageText(
+          "«Ждущий пёсик» защищён: персонажей, сообщения и воспоминания этой истории нельзя удалять через меню."
+        );
         return;
       }
 
