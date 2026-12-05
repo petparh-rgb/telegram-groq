@@ -68,7 +68,7 @@ export function parseGroupSceneOutput(raw, characters = []) {
     for (const other of characters) {
       if (String(other.id) === id || !other.name) continue;
       const foreignLabel = new RegExp(
-        "(?:^|\\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "\\s*:",
+        "(?:^|\n)\\s*(?:\\*\\*)?" + escapeRegExp(other.name) + "\\s*:",
         "iu"
       );
       if (foreignLabel.test(content)) {
@@ -220,11 +220,11 @@ export async function deliverGroupSceneItems(items = [], {
     const name = String(item?.character?.name || "Персонаж").trim();
     const text = stripInternalPlannerText(item?.answer || "");
     if (!text) throw new Error("Group scene item has no deliverable text");
-    let remaining = name + ":\\n" + text;
+    let remaining = name + ":\n" + text;
 
     while (remaining.length > limit) {
-      let splitAt = remaining.lastIndexOf("\\n\\n", limit);
-      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf("\\n", limit);
+      let splitAt = remaining.lastIndexOf("\n\n", limit);
+      if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf("\n", limit);
       if (splitAt < Math.floor(limit * 0.45)) splitAt = remaining.lastIndexOf(" ", limit);
       if (splitAt < Math.floor(limit * 0.45)) splitAt = limit;
       lastMessage = await sendMessage(remaining.slice(0, splitAt).trim());
