@@ -279,6 +279,7 @@ export const cityMiniScript = `
   }
   function selectTab(id){
     activeTab=id;
+    byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id)));
     for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
