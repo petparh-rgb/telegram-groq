@@ -721,7 +721,9 @@ export function createWorldLifeSystem({
               ...change,
               history: marker + " " + String(change.reason || "Background simulation relationship update"),
             }, simulatedAt);
-            if (created) await db("character_relationships", {}, "POST", created);
+            if (!created) throw new Error("Could not build initial background relationship row");
+            const inserted = await db("character_relationships", {}, "POST", created);
+            if (!inserted.length) throw new Error("Initial background relationship insert was not confirmed");
             return;
           }
           if (String(row.history || "").includes(marker)) return;
@@ -732,9 +734,10 @@ export function createWorldLifeSystem({
           }
           update.history = [row.history, marker + " " + String(change.reason || "Background simulation relationship update")]
             .filter(Boolean).join("\n").slice(-2000);
-          await db("character_relationships", {
+          const updatedRows = await db("character_relationships", {
             id: `eq.${row.id}`,
           }, "PATCH", update);
+          if (!updatedRows.length) throw new Error("Background relationship update was not confirmed");
           }
         );
       }
