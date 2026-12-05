@@ -27,7 +27,7 @@ export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
-  const plan = plans[name];
+  const plan = Object.hasOwn(plans, name) ? plans[name] : null;
   if (!plan) return null;
   const day = now.getUTCDay();
   const hour = now.getUTCHours() + now.getUTCMinutes() / 60;
