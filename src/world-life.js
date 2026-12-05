@@ -445,12 +445,6 @@ export function createWorldLifeSystem({
             message: String(persistError?.message || persistError).slice(0, 180),
           });
         }
-        logger.warn("World-life simulation deferred after generation failure", {
-          storyId: String(storyId),
-          failureCount,
-          retryAfter: retryAt,
-          message: String(error?.message || error).slice(0, 220),
-        });
       };
 
       const elapsedHours = Math.max(1, Math.min(
