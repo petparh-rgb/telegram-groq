@@ -1512,7 +1512,7 @@ async function getMessages(storyId, limit = 20) {
 async function getCharacterVisibleStoryHistory(storyId, characterId, limit = 30) {
   const rows = await db("messages", {
     story_id: `eq.${storyId}`,
-    select: "role,content,created_at,character_id,telegram_message_id,reply_to_telegram_message_id,turn_responder_ids",
+    select: "role,content,created_at,character_id,telegram_chat_id,telegram_message_id,reply_to_telegram_chat_id,reply_to_telegram_message_id,turn_responder_ids",
     order: "created_at.desc,id.desc",
     limit: "200",
   });
