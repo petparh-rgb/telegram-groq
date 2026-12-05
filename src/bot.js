@@ -6484,6 +6484,7 @@ async function showStoriesPage(ctx, page = 0) {
 }
 bot.command("stories", async (ctx) => showStoriesPage(ctx));
 bot.callbackQuery(/^storiespage_(\d{1,5})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
   await showStoriesPage(ctx, Number(ctx.match[1]));
 });
 
