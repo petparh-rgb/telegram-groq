@@ -4,15 +4,27 @@ import { CITY_LOCATIONS } from "./city-navigation.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, portraitOrigin, isReady = () => true }) {
+  let imageOrigin = "";
+  try {
+    const origin = new URL(portraitOrigin);
+    if(origin.protocol==="https:"&&!origin.username&&!origin.password) imageOrigin=origin.origin;
+  }catch{}
+  const safePortrait = value => {
+    try {
+      const url=new URL(value);
+      if(imageOrigin && url.origin===imageOrigin && !url.username && !url.password && url.pathname.startsWith("/storage/v1/object/public/character-portraits/") && !url.search && !url.hash)return url.href;
+    }catch{}
+    return null;
+  };
   const headers = {
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
-    "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+    "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -24,6 +36,14 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-stories"){
+      if(typeof loadStories!=="function"){json(503,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>loadStories(userId)).then(rows=>{
+        if(!Array.isArray(rows))throw new Error("Invalid stories");
+        json(200,{stories:rows.slice(0,30).map(row=>({title:String(row.title||"История").slice(0,200),createdAt:row.createdAt,active:Boolean(row.active)}))});
+      }).catch(()=>json(503,{error:"unavailable"}));
+      return true;
+    }
     if (path === "/city-calendar" || path === "/city-journal") {
       const calendar = path === "/city-calendar";
       const loader = calendar ? loadCalendar : loadJournal;
@@ -65,6 +85,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
+        storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
+        characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
+          characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
+          locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home")?c.locationId:null,
+          activity:String(c.activity||"").slice(0,120),
+        })),
         locations:CITY_LOCATIONS.map(({id,name,links,description})=>({id,name,links,description})),
         initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&

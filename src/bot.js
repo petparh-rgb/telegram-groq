@@ -1,5 +1,5 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
-import { getCityVisitors } from "./city-routines.js";
+import { getCityVisitors, getCityRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
@@ -7799,12 +7799,20 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         ? await cityNavigation.move(chatId, to)
         : current;
       const roster = await db("characters", {
-        select: "id,name,age", order: "name.asc,id.asc", limit: "100",
+        select: "id,name,age,portrait_url", order: "name.asc,id.asc", limit: "100",
       });
       const now = new Date();
       const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, now), storyState);
       const initiative = paused ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
-      return { view, paused, visitors, initiative };
+      const occupied = new Set(storyState.occupiedIds || []);
+      const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
+        const routine = getCityRoutine(person, now);
+        const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
+        return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
+          locationId:unavailable?null:routine?.locationId||null,
+          activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
+      });
+      return { view, paused, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters };
     });
 }
 // Only the primary authorized account receives background invitations. The
@@ -7877,6 +7885,17 @@ const cityMiniHandler = createCityMiniHandler({
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  portraitOrigin: SUPABASE_URL,
+  loadStories: async chatId => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) throw new Error("Missing world scope");
+    return withChatLock(chatId, async () => {
+      const activeId = await getStoredActiveStoryId(chatId);
+      const rows = await db("stories",{chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
+        select:"id,title,created_at",order:"created_at.desc",limit:"30"});
+      return rows.map(row=>({title:row.title,createdAt:row.created_at,active:String(row.id)===String(activeId)}));
+    });
+  },
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId);
