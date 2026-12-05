@@ -184,7 +184,7 @@ test("group delivery marks each character only after that character's messages a
     sendMessage: async (message) => { sent.push(message); return { message_id: sent.length }; },
     onItemDelivered: async (item) => { delivered.push(item.character.id); },
   });
-  assert.deepEqual(sent, ["София:\\nОтвет Софии.", "Анна:\\nОтвет Анны."]);
+  assert.deepEqual(sent, ["София:\nОтвет Софии.", "Анна:\nОтвет Анны."]);
   assert.deepEqual(delivered, ["a1", "b2"]);
 });
 
