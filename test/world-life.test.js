@@ -624,7 +624,7 @@ test("world simulation applies relationship deltas before checkpoint and retries
     if (table === "character_relationships" && method === "PATCH") {
       operations.push("relationship");
       relationshipRow = { ...relationshipRow, ...body };
-      return [];
+      return [relationshipRow];
     }
     if (table === "bot_world_states" && method === "PATCH") {
       operations.push("checkpoint");
