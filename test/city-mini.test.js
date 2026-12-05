@@ -277,3 +277,23 @@ test("story transcript is authenticated and returns only projected dialogue",asy
     assert.equal((await fetch(url,{headers:{...headers,"X-Story-Id":"22345678-1234-1234-1234-123456789abc"}})).status,404);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("story message endpoint validates identity, cursor and message",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";
+  let calls=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    storyMessage:async(userId,storyId,lastId,message)=>{assert.equal(userId,123);assert.equal(storyId,id);assert.equal(message,"Привет");calls++;return {ok:lastId===null,message:"Проверено"};}});
+  const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-story-message",headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+  const post=(body,h=headers)=>fetch(url,{method:"POST",headers:h,body:JSON.stringify(body)});
+  try{
+    assert.equal((await post({id,lastId:null,message:"Привет"},{"Content-Type":"application/json"})).status,401);
+    assert.equal((await post({id,message:"Привет"})).status,400);
+    assert.equal((await post({id,lastId:"bad cursor",message:"Привет"})).status,400);
+    assert.equal((await post({id,lastId:null,message:"x".repeat(2001)})).status,400);
+    assert.equal(calls,0);
+    assert.equal((await post({id,lastId:null,message:" Привет "})).status,200);
+    assert.equal((await post({id,lastId:"stale",message:"Привет"})).status,409);
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
