@@ -40,7 +40,7 @@ import { isStartCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
-import { resolveCharacterMentions, formatCharacterMentionContext } from "./character-mentions.js";
+import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
@@ -1558,7 +1558,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
           {
             role: "system",
             content: [
-              "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",
+              "Ты — индексатор фактов интерактивной истории. Извлекай только устойчивые, полезные для будущего воспоминания факты из переданных прямых сообщений.",\n              formatCharacterIdentityRules(roster, "Макс"),
               "Это пакетная фоновая задача: не создавай художественный текст, не продолжай сюжет и не делай выводов по правдоподобию.",
               "Каждый факт обязан ссылаться на один или несколько точных source_message_ids из входного пакета. Если точного источника нет, факт не сохраняй.",
               "В сообщениях пользователя фрагменты с маркерами [АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО] — это заданные пользователем факты сюжета: они могут описывать действия Макса, действия других персонажей или любые события сцены, в том числе комические и телесные. Считай их реально произошедшими, извлекай как сюжетные факты и сохраняй их последствия. Не превращай их в реплики. Не выводи из внешнего события автоматически мысли, чувства или внутреннее согласие персонажа. Пользователь не имеет character_id: включай в participant_ids и known_by только тех персонажей, которые по тексту явно присутствовали, наблюдали или непосредственно отреагировали на событие либо которым о нём рассказали; не делай знание общим для всех.",
@@ -1584,7 +1584,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
       const extracted = parseFactArchiveResponse(raw);
       if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
 
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id));
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
       const storyChatRows = story.chat_id || story.chatId
         ? []
         : await db("stories", { id: `eq.${storyId}`, select: "chat_id", limit: "1" });
@@ -2252,7 +2252,7 @@ ${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
 - Все имена, названия отелей и другие собственные названия копируй без изменения из контекста. Не смешивай кириллицу и латиницу внутри одного русского слова. Пиши только на русском, кроме явно необходимых иностранных названий.
 
 [[/KEEP]]
-[[KEEP:CHARACTER_IDENTITY]]ТВОЯ ЛИЧНОСТЬ:
+[[KEEP:CHARACTER_IDENTITY]]${formatCharacterIdentityRules(story.characters, playerName)}\nТВОЯ ЛИЧНОСТЬ:
 Возраст: ${character.age}.
 Пол: ${character.gender || "не указан"}.
 Профессия: ${character.profession || "не указана"}.
