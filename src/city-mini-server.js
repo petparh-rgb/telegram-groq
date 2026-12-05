@@ -208,6 +208,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
           locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
+          parentLocationId:CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,
           activity:String(c.activity||"").slice(0,120),
           profile:sanitizeCityProfile(c.profile),
           observedLocation:sanitizeWorldLocation(c.observedLocation),
