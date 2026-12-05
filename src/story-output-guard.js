@@ -280,6 +280,44 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
   return getPlayerAgencyViolationRules(answer, playerName, scene, userInstruction).length > 0;
 }
 
+
+function normalizeIdentityName(value) {
+  return String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
+}
+
+export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
+  const canonical = new Map();
+  for (const character of Array.isArray(characters) ? characters : []) {
+    const name = String(character?.name || "").trim();
+    if (name) canonical.set(normalizeIdentityName(name), name);
+  }
+  if (String(playerName || "").trim()) canonical.set(normalizeIdentityName(playerName), String(playerName).trim());
+
+  const approvedAliases = new Map([
+    ["дмитрий", new Set(["дима", "димка"])],
+    ["сюзи", new Set(["сузи", "сьюзи"])],
+    ["артем", new Set(["артём"])],
+  ]);
+  const conflicts = [];
+  const pattern = /([\p{Lu}][\p{L}-]{2,})\\s*\\(\\s*([\p{Lu}][\p{L}-]{2,})\\s*\\)/gu;
+  for (const match of String(answer || "").matchAll(pattern)) {
+    const first = normalizeIdentityName(match[1]);
+    const second = normalizeIdentityName(match[2]);
+    const firstCanonical = canonical.get(first);
+    const secondCanonical = canonical.get(second);
+    if (secondCanonical && !firstCanonical
+      && !approvedAliases.get(second)?.has(first)) {
+      conflicts.push(`${match[1]} → ${secondCanonical}`);
+      continue;
+    }
+    if (firstCanonical && !secondCanonical
+      && !approvedAliases.get(first)?.has(second)) {
+      conflicts.push(`${match[2]} → ${firstCanonical}`);
+    }
+  }
+  return [...new Set(conflicts)];
+}
+
 export function getStoryOutputViolation(answer, {
   scene = "",
   characters = [],
