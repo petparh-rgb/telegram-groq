@@ -34,6 +34,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .dialogue{margin-top:12px;padding:12px;border:1px solid #6c4a8f;border-radius:16px;background:#171020}.dialogue h2{margin-bottom:8px}.dialogue-messages{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow:auto;overscroll-behavior:contain;padding:7px 2px}.bubble{max-width:90%;padding:10px 12px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;font-size:14px;background:#332744;align-self:flex-start}.bubble.mine{background:#7544aa;color:white;align-self:flex-end}.compose{display:flex;gap:8px;align-items:end;margin-top:8px}.compose textarea{width:100%;min-height:44px;max-height:120px;resize:vertical;border-radius:12px;padding:10px;background:#241b32;color:#fff;border:1px solid #5d4976;font:16px system-ui}.compose button{flex-shrink:0;min-height:44px}.compose textarea:disabled{opacity:.55}
 
 .profile-detail{overflow:hidden;padding:0;border-color:#7855a1;box-shadow:0 12px 30px #0005}.profile-detail-art{height:clamp(240px,45vh,420px);background:radial-gradient(ellipse at 50% 30%,#5f427a,#21192f 75%);display:flex;align-items:center;justify-content:center;overflow:hidden}.profile-detail-art img{width:100%;height:100%;object-fit:contain;object-position:center;background:#191321}.profile-detail-art span{font-size:64px;color:#e5c7ff}.profile-detail-body{padding:16px}.profile-detail-body h2{font-size:25px;margin-bottom:8px}.profile-facts{display:grid;gap:8px;margin:12px 0}.profile-fact{background:#251d34;border:1px solid #443453;border-radius:12px;padding:12px}.profile-fact small{display:block;color:#b8a8ca;font-size:11px;margin-bottom:3px}.profile-fact strong{display:block;font-size:14px}.profile-detail-actions{display:grid;gap:8px}.profile-back{margin-top:5px;width:100%}.profile-detail-note{font-size:12px;line-height:1.5;color:var(--muted);margin:10px 0}
+
+.profile-metrics{display:grid;gap:12px;margin:12px 0}.metric-caption{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#d9cbe8}.metric-track{height:6px;border-radius:20px;overflow:hidden;background:#3a2b48;margin-top:6px}.metric-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#7646bb,#d5a5ff)}.profile-fact strong{white-space:pre-wrap;overflow-wrap:anywhere}.profile-subheading{font-size:16px;margin:16px 0 6px}
 </style></head>
 <body><main>
 <header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -46,7 +48,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
-<div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><div class="person-grid" id="character-cards"></div></div><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
+<div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><div class="person-grid" id="character-cards"></div></div><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><div id="story-list"></div><button id="open-stories">Открыть истории в боте</button></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
@@ -142,12 +144,28 @@ export const cityMiniScript = `
       }else fallback();
     }
     byId("profile-name").textContent=person.name;
+    const profile=person.profile||{};
+    byId("profile-age").textContent=profile.age==null?"Не указан":String(profile.age);
+    byId("profile-profession").textContent=profile.profession||"Не указана";
+    byId("profile-personality").textContent=profile.personality||"Не указан";
+    byId("profile-mood").textContent=profile.mood||"Нет свежих данных";
+    const metrics=byId("profile-metrics");metrics.replaceChildren();
+    for(const [key,label] of [["trust","Доверие"],["affection","Симпатия"],["tension","Напряжение"]]){
+      const value=profile[key],valid=typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=100;
+      const row=element("div","","profile-fact"),caption=element("div","","metric-caption");
+      caption.append(element("span",label),element("span",valid?String(value)+" / 100":"Нет данных"));row.append(caption);
+      if(valid){
+        const track=element("div","","metric-track"),fill=element("div","","metric-fill");
+        fill.setAttribute("style","width:"+value+"%");track.append(fill);row.append(track);
+      }
+      metrics.append(row);
+    }
     byId("profile-location").textContent=loc?.name||"Местоположение неизвестно";
     byId("profile-activity").textContent=person.activity||"Нет данных о занятии";
     const visitor=(data.visitors||[]).some(v=>v.characterId===person.characterId);
     const nearby=Boolean(loc&&loc.id===data.currentId);
     byId("profile-availability").textContent=data.paused?"Встречи приостановлены":nearby&&visitor?"Можно подойти":nearby?"Встреча не подтверждена":loc?"Сначала перейди в локацию":"Нет данных о доступности";
-    byId("profile-note").textContent="Данные основаны на расписании мира. Это не подтверждённое физическое присутствие персонажа.";
+    byId("profile-note").textContent="Карточка и отношения — сохранённые данные мира. Локация и занятие показываются по расписанию; настроение — только из недавнего обновления.";
     byId("profile-show-place").disabled=busy||!loc;
     byId("profile-show-place").textContent=nearby&&visitor&&!data.paused?"Перейти к встрече":"Посмотреть локацию";
   }
