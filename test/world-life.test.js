@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents } from "../src/world-life.js";
+import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs } from "../src/world-life.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -136,6 +136,16 @@ test("world simulation advances after two hours, not only after six", () => {
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:00.000Z", now), true);
   assert.equal(isWorldSimulationDue("2026-12-04T10:00:01.000Z", now), false);
   assert.equal(isWorldSimulationDue(null, now), true);
+});
+
+test("world simulation retry backoff grows exponentially and is capped", () => {
+  assert.equal(getWorldSimulationRetryDelayMs(0), 30 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(1), 30 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(2), 60 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(3), 120 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(4), 240 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(5), 360 * 60_000);
+  assert.equal(getWorldSimulationRetryDelayMs(99), 360 * 60_000);
 });
 
 
@@ -684,7 +694,13 @@ test("central world simulation cannot read or rewrite per-character private note
     relationship_changes: [],
     incoming_call: null,
   };
-  const eventRows = [];
+  const eventRows = [{
+    description: "Частное событие Софии, известное только ей.",
+    participant_ids: ["sofia"],
+    known_by: ["sofia"],
+    occurred_at: "2026-12-04T08:00:00.000Z",
+    importance: 3,
+  }];
   let modelRequest = null;
   let midSimulationContext = "";
   let worldStateRow = {
@@ -747,11 +763,13 @@ test("central world simulation cannot read or rewrite per-character private note
   const initialContext = await system.getCharacterContext("world-private-state", "sofia");
   assert.match(initialContext, /Старое состояние Софии/);
   assert.match(initialContext, /Только Софии/);
+  assert.match(initialContext, /Частное событие Софии/, "the owner character can still recall their own private event");
 
   await system.tick();
 
   const promptText = JSON.stringify(modelRequest.messages);
   assert.doesNotMatch(promptText, /Только Софии/);
+  assert.doesNotMatch(promptText, /Частное событие Софии/, "the shared simulator must not receive character-scoped events");
   assert.doesNotMatch(promptText, /Посторонняя тайна/);
   assert.match(midSimulationContext, /Старое состояние Софии/, "a concurrent read may temporarily see the pre-commit state");
   assert.match(midSimulationContext, /Только Софии/);
