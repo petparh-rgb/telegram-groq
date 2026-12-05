@@ -36,7 +36,7 @@ import { createHealthServer } from "./health-server.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
-import { isStartCommandText } from "./telegram-commands.js";
+import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch } from "./relationship-controls.js";
@@ -918,6 +918,11 @@ bot.on("message:text", async (ctx, next) => {
     logSafeError("Start command failed", error);
     await ctx.reply("Не удалось открыть главное меню. Попробуй ещё раз: /start");
   }
+});
+
+bot.on("message:text", async (ctx, next) => {
+  if (!isMemoryBackfillCommandText(ctx.message?.text)) return next();
+  await handleMemoryBackfillCommand(ctx);
 });
 
 // Handle maintenance commands before active-story text handlers and conversations.
@@ -5099,7 +5104,7 @@ async function loadStoryForMemoryBackfill(candidate) {
   };
 }
 
-bot.command("memory_backfill", async (ctx) => {
+async function handleMemoryBackfillCommand(ctx) {
   if (!isSofiaDraftPrivateAdmin(ctx)) {
     await ctx.reply("Восстановление памяти доступно только владельцу в личном чате.");
     return;
@@ -5109,6 +5114,8 @@ bot.command("memory_backfill", async (ctx) => {
     return;
   }
 
+  const statusMessage = await ctx.reply("Проверяю завершённые истории для восстановления памяти…");
+  console.log("Memory backfill command started", { chatType: ctx.chat?.type, authorized: ALLOWED_USERS.has(ctx.from?.id) });
   try {
     const chatFilter = getAllowedWorldChatFilter();
     const [stories, activeStates] = await Promise.all([
@@ -5175,9 +5182,9 @@ bot.command("memory_backfill", async (ctx) => {
     }
 
     if (!candidates.length) {
-      await ctx.reply(
+      await ctx.api.editMessageText(ctx.chat.id, statusMessage.message_id,
         uniqueStories.length
-          ? "Все найденные истории сейчас активны или не требуют восстановления. Заверши активную историю и повтори /memory_backfill."
+          ? "Все найденные истории сейчас активны или не требуют восстановления. Активную историю завершать не нужно — повтори команду позже."
           : "Старые истории для восстановления не найдены."
       );
       return;
@@ -5195,7 +5202,7 @@ bot.command("memory_backfill", async (ctx) => {
     const keyboard = new InlineKeyboard()
       .text("▶️ Запустить восстановление", "memory_backfill_confirm")
       .text("Отмена", "memory_backfill_cancel");
-    await ctx.reply(
+    await ctx.api.editMessageText(ctx.chat.id, statusMessage.message_id,
       "Проверка завершена. Найдено завершённых историй: " + candidates.length +
       "\nСообщений в выбранных историях: " + totalMessages +
       "\nВерхняя оценка пакетных запросов архива: до " + estimatedArchiveBatches +
@@ -5208,10 +5215,9 @@ bot.command("memory_backfill", async (ctx) => {
     );
   } catch (error) {
     logSafeError("Memory backfill preview failed", error);
-    await ctx.reply("Не удалось подготовить восстановление памяти. Данные не изменены.");
+    await ctx.api.editMessageText(ctx.chat.id, statusMessage.message_id, "Не удалось подготовить восстановление памяти. Данные не изменены.").catch(() => {});
   }
-});
-
+}
 bot.callbackQuery("memory_backfill_cancel", async (ctx) => {
   if (!isSofiaDraftPrivateAdmin(ctx)) return;
   pendingMemoryBackfill.delete(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()));
