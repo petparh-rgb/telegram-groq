@@ -115,3 +115,36 @@ test("calendar and journal require signed identity and expose only bounded publi
     assert.equal(reads,2);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("meeting endpoint authenticates identity, checks input and reports conflicts",async()=>{
+  const characterId="12345678-1234-1234-1234-123456789abc";
+  let calls=0, opened=false;
+  const state=()=>({view:cityView({location_id:"cafe"}),paused:opened,visitors:[{name:"Тест",activity:"Отдых",characterId}]});
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>state(),
+    meetState:async(id,location,character)=>{
+      assert.equal(id,123);assert.equal(location,"cafe");assert.equal(character,characterId);calls++;
+      if(opened)return {opened:false,message:"Busy"};
+      opened=true;return {opened:true,notified:true,message:"Opened"};
+    }
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed(),"X-City-Location":"cafe","X-City-Character":characterId};
+  try{
+    assert.equal((await fetch(url+"/city-meet",{headers})).status,405);
+    assert.equal((await fetch(url+"/city-meet",{method:"POST"})).status,401);
+    assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Location":"home"}})).status,400);
+    assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Character":"bad"}})).status,400);
+    assert.equal(calls,0);
+    const before=await (await fetch(url+"/city-api",{headers})).json();
+    assert.equal(before.visitors[0].characterId,characterId);
+    const success=await fetch(url+"/city-meet",{method:"POST",headers});
+    assert.equal(success.status,200);assert.equal((await success.json()).notified,true);
+    const duplicate=await fetch(url+"/city-meet",{method:"POST",headers});
+    assert.equal(duplicate.status,409);
+    const after=await (await fetch(url+"/city-api",{headers})).json();
+    assert.equal(after.visitors[0].characterId,undefined);
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
