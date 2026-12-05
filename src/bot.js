@@ -3266,10 +3266,32 @@ ${dialogue}`
           limit: "1"
         });
   
-        if (!rows.length) return;
-  
-        const row = rows[0];
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
+        if (!rows.length) {
+          // A directed relationship row may not exist yet. Initialize it with
+          // the same DB defaults used by manual relationship controls, then
+          // apply this turn's bounded delta instead of silently discarding it.
+          const initial = {
+            trust: 50,
+            affection: 0,
+            tension: 0,
+            sexual_attraction: 0,
+          };
+          const created = {
+            character_id: String(change.character_id),
+            target_character_id: String(change.target_character_id),
+            updated_at: new Date().toISOString(),
+            history: String(change.history || "").trim().slice(0, 250),
+          };
+          for (const field of fields) {
+            const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
+            created[field] = Math.max(0, Math.min(100, initial[field] + delta));
+          }
+          await insert("character_relationships", created);
+          return;
+        }
+
+        const row = rows[0];
         const update = {
           updated_at: new Date().toISOString()
         };
