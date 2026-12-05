@@ -1,3 +1,5 @@
+import { resolveCharacterMentions } from "./character-mentions.js";
+
 export function hasCorruptedUnicode(value) {
   const text = String(value ?? "");
   if (!text) return false;
@@ -286,33 +288,23 @@ function normalizeIdentityName(value) {
 }
 
 export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
-  const canonical = new Map();
-  for (const character of Array.isArray(characters) ? characters : []) {
-    const name = String(character?.name || "").trim();
-    if (name) canonical.set(normalizeIdentityName(name), name);
-  }
-  if (String(playerName || "").trim()) canonical.set(normalizeIdentityName(playerName), String(playerName).trim());
-
-  const approvedAliases = new Map([
-    ["дмитрий", new Set(["дима", "димка"])],
-    ["сюзи", new Set(["сузи", "сьюзи"])],
-    ["артем", new Set(["артём"])],
-  ]);
+  const roster = [
+    ...(Array.isArray(characters) ? characters : []),
+    { id: "__player__", name: String(playerName || "Макс") },
+  ];
   const conflicts = [];
   const pattern = /([\p{Lu}][\p{L}-]{2,})\s*\(\s*([\p{Lu}][\p{L}-]{2,})\s*\)/gu;
   for (const match of String(answer || "").matchAll(pattern)) {
-    const first = normalizeIdentityName(match[1]);
-    const second = normalizeIdentityName(match[2]);
-    const firstCanonical = canonical.get(first);
-    const secondCanonical = canonical.get(second);
-    if (secondCanonical && !firstCanonical
-      && !approvedAliases.get(second)?.has(first)) {
-      conflicts.push(`${match[1]} → ${secondCanonical}`);
-      continue;
-    }
-    if (firstCanonical && !secondCanonical
-      && !approvedAliases.get(first)?.has(second)) {
-      conflicts.push(`${match[2]} → ${firstCanonical}`);
+    const first = resolveCharacterMentions(match[1], roster).mentions;
+    const second = resolveCharacterMentions(match[2], roster).mentions;
+    const firstIds = new Set(first.map((item) => item.id));
+    const secondIds = new Set(second.map((item) => item.id));
+    if (!firstIds.size && !secondIds.size) continue;
+    if (firstIds.size !== 1 || secondIds.size !== 1
+      || [...firstIds][0] !== [...secondIds][0]) {
+      const canonical = second[0]?.name || first[0]?.name || "реестр персонажей";
+      const unknown = first[0]?.name && !second[0]?.name ? match[2] : match[1];
+      conflicts.push(`${unknown} → ${canonical}`);
     }
   }
   return [...new Set(conflicts)];
