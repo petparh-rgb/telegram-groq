@@ -3757,7 +3757,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   return contributions;
 }
 
-async function deliverGroupSceneReply(ctx, items) {
+async function deliverGroupSceneReply(ctx, items, deliverCharacterReply) {
   let lastMessage = null;
   for (const item of items) {
     // Deliver each character independently so their portrait is shown and
@@ -3974,7 +3974,7 @@ async function processStoryMessage(ctx, story, text) {
       const pendingGroupItems = groupItems.filter((item) => !item.row.delivered_at);
       if (pendingGroupItems.length) {
         try {
-          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, pendingGroupItems);
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, pendingGroupItems, deliverCharacterReply);
         } catch (error) {
           groupDeliveryIncomplete = true;
           logSafeError("Could not resume delivery of persisted group scene", error);
@@ -4041,7 +4041,7 @@ async function processStoryMessage(ctx, story, text) {
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems, deliverCharacterReply);
         trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
         groupDeliveryIncomplete = true;
