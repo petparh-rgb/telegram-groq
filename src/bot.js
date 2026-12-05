@@ -1728,12 +1728,19 @@ async function getMemories(storyId, characterId) {
   });
 }
 async function getLongTermMemories(characterId, query = "") {
-  const rows = await db("character_long_term_memories", {
-    character_id: `eq.${String(characterId)}`,
-    select: "memory,importance,created_at",
-    order: "importance.desc,created_at.desc",
-    limit: "100",
-  });
+  const rows = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await db("character_long_term_memories", {
+      character_id: `eq.${String(characterId)}`,
+      select: "id,memory,importance,created_at",
+      order: "importance.desc,created_at.desc,id.desc",
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    rows.push(...page);
+    if (page.length < pageSize || !String(query || "").trim()) break;
+  }
   return rankRelevantCharacterMemories(rows, query, 16);
 }
 async function getStoryCharacters(storyId) {
