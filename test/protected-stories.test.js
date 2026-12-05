@@ -8,6 +8,13 @@ test("protects the Ждущий пёсик story regardless of case, ё spelling
   assert.equal(isProtectedStory({ title: "  Ждущий   пёсик  " }), true);
 });
 
+test("protects the original story by its stable database ID even if its title changes", () => {
+  assert.equal(isProtectedStory({
+    id: "65093068-5fc5-4f16-b74a-97b0a6bdda36",
+    title: "Переименованная история",
+  }), true);
+});
+
 test("does not protect unrelated stories", () => {
   assert.equal(isProtectedStory({ title: "Другая история" }), false);
   assert.equal(isProtectedStory({ title: "Ждущий котик" }), false);
