@@ -633,7 +633,7 @@ test("world simulation applies relationship deltas before checkpoint and retries
         throw new Error("Simulated checkpoint write failure");
       }
       worldStateRow = { ...worldStateRow, ...body };
-      return [];
+      return [worldStateRow];
     }
     return [];
   };
