@@ -7,6 +7,7 @@ const facts = [
     id: "f1",
     fact: "София обещала приехать в субботу.",
     source_message_ids: ["m1", "m2"],
+    participant_ids: ["sofia"],
     known_by: ["sofia"],
     importance: 5,
     occurred_at: "2026-12-01T10:00:00Z",
@@ -15,6 +16,7 @@ const facts = [
     id: "f2",
     fact: "Анна тайно встретилась с Дмитрием.",
     source_message_ids: ["m3"],
+    participant_ids: ["anna"],
     known_by: ["anna"],
     importance: 5,
     occurred_at: "2026-12-02T10:00:00Z",
@@ -69,6 +71,7 @@ test("a known fact never exposes unrelated private details from the same user me
         story_id: "current-story",
         fact: "София пообещала приехать в субботу.",
         source_message_ids: ["mixed-user-message", "sofia-reply"],
+        participant_ids: ["sofia"],
         known_by: ["sofia"],
         importance: 5,
       }];
@@ -194,4 +197,28 @@ test("active story lookup merges prior plots from the same chat and loads old so
   assert.match(result.directEvidence, /Я помню обещание/);
   assert.ok(calls.some((call) => call.table === "messages"
     && !Object.hasOwn(call.params, "story_id")));
+});
+
+
+test("does not grant archive access when known_by includes a nonparticipant", async () => {
+  let messagesQueried = false;
+  const load = createArchivedFactContextLoader({
+    db: async (table) => {
+      if (table === "story_fact_archive") return [{
+        id: "misattributed-fact",
+        story_id: "story-1",
+        fact: "Чужой персонаж знает секрет.",
+        source_message_ids: ["source-1"],
+        participant_ids: ["anna"],
+        known_by: ["anna", "sofia"],
+      }];
+      if (table === "messages") messagesQueried = true;
+      return [];
+    },
+    formatStoryTranscript: () => "",
+    rankRelevantArchivedFacts: (rows, characterId) => rows.filter((row) => row.known_by.includes(characterId)),
+  });
+
+  assert.deepEqual(await load("story-1", "sofia"), { context: "", directEvidence: "" });
+  assert.equal(messagesQueried, false);
 });
