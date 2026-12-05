@@ -15,7 +15,7 @@ export async function runLegacyMemoryBackfill({
   maxSummaryBatchesPerStory = 500,
   maxOperationAttempts = 4,
   retryDelaysMs = [2_000, 10_000, 30_000],
-  maxRetryDelayMs = 120_000,
+  maxRetryDelayMs = 900_000,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   if (typeof loadStory !== "function") throw new TypeError("loadStory is required");
@@ -62,7 +62,8 @@ export async function runLegacyMemoryBackfill({
         return await (typeof withLock === "function" ? withLock(chatId, task) : task());
       } catch (error) {
         const category = classifyProviderError(error);
-        const retryable = ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(category);
+        const retryable = ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(category)
+          || /invalid json|empty response/i.test(String(error?.message || ""));
         if (!retryable || attempt >= maxOperationAttempts) throw error;
 
         const configuredDelay = Number(retryDelaysMs[attempt - 1] ?? retryDelaysMs.at(-1) ?? 0);
