@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatGroupSceneAllowedCharacterRoster, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
+import { deliverGroupSceneItems, formatGroupSceneAllowedCharacterRoster, formatGroupSceneCharacterContexts, formatGroupSceneReply, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput } from "../src/group-scene.js";
 
 const characters = [{ id: "a1", name: "София" }, { id: "b2", name: "Анна" }];
 
@@ -171,4 +171,45 @@ test("group scene direction prioritizes coherent beats, distinct voices, and nat
   assert.match(rules, /механические повторы/);
   assert.match(rules, /естественным русским языком/);
   assert.match(rules, /действия Макса/);
+});
+
+
+test("group delivery marks each character only after that character's messages are sent", async () => {
+  const sent = [];
+  const delivered = [];
+  await deliverGroupSceneItems([
+    { character: characters[0], answer: "Ответ Софии." },
+    { character: characters[1], answer: "Ответ Анны." },
+  ], {
+    sendMessage: async (message) => { sent.push(message); return { message_id: sent.length }; },
+    onItemDelivered: async (item) => { delivered.push(item.character.id); },
+  });
+  assert.deepEqual(sent, ["София:\\nОтвет Софии.", "Анна:\\nОтвет Анны."]);
+  assert.deepEqual(delivered, ["a1", "b2"]);
+});
+
+test("group delivery failure leaves later characters resumable without replaying completed ones", async () => {
+  const sent = [];
+  const delivered = [];
+  const items = [
+    { character: characters[0], answer: "Ответ Софии." },
+    { character: characters[1], answer: "Ответ Анны." },
+  ];
+  await assert.rejects(deliverGroupSceneItems(items, {
+    sendMessage: async (message) => {
+      sent.push(message);
+      if (sent.length === 2) throw new Error("Telegram timeout");
+      return { message_id: sent.length };
+    },
+    onItemDelivered: async (item) => { delivered.push(item.character.id); },
+  }), /Telegram timeout/);
+  assert.deepEqual(delivered, ["a1"]);
+
+  const resumed = items.filter((item) => !delivered.includes(item.character.id));
+  await deliverGroupSceneItems(resumed, {
+    sendMessage: async (message) => { sent.push(message); return { message_id: sent.length }; },
+    onItemDelivered: async (item) => { delivered.push(item.character.id); },
+  });
+  assert.deepEqual(delivered, ["a1", "b2"]);
+  assert.equal(sent.filter((message) => message.startsWith("София:")).length, 1);
 });
