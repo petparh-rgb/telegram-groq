@@ -4,7 +4,7 @@ import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
-import { buildInitialRelationshipChange } from "./relationship-controls.js";
+import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
@@ -806,6 +806,7 @@ export function createWorldLifeSystem({
               history: marker + " " + String(change.reason || "Background simulation relationship update"),
             }, simulatedAt);
             if (!created) throw new Error("Could not build initial background relationship row");
+            Object.assign(created,defaultSofiaAttraction(simulationCharacters.find(c=>String(c.id)===String(change.character_id)),simulationCharacters.find(c=>String(c.id)===String(change.target_character_id))));
             const inserted = await db("character_relationships", {}, "POST", created);
             if (!inserted.length) throw new Error("Initial background relationship insert was not confirmed");
             return;

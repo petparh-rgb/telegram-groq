@@ -63,3 +63,19 @@ test("initial relationship rows apply bounded automatic deltas to database defau
     target_character_id: "sofia",
   }), null);
 });
+
+test("new Sofia pair defaults are directional and restricted to adults",async()=>{
+ const {defaultSofiaAttraction,buildNewCharacterSofiaPairs}=await import("../src/relationship-controls.js");
+ const s={id:"s",name:"София",age:"27",gender:"Женский"},m={id:"m",name:"Роман",age:"32",gender:"мужской"},a={id:"a",name:"Алина",age:"29",gender:"Женский"};
+ const expected={sexual_attraction:100,sexual_attraction_manual:true};
+ assert.deepEqual(defaultSofiaAttraction(s,m),expected);
+ assert.deepEqual(defaultSofiaAttraction(m,s),expected);
+ assert.deepEqual(defaultSofiaAttraction(s,a),expected);
+ assert.deepEqual(defaultSofiaAttraction(a,s),{});
+ assert.deepEqual(defaultSofiaAttraction(s,{...m,age:17}),{});
+ assert.deepEqual(defaultSofiaAttraction(s,{...m,name:"Макс"}),{});
+ assert.deepEqual(defaultSofiaAttraction(s,s),{});
+ assert.deepEqual(defaultSofiaAttraction(m,a),{});
+ assert.equal(buildNewCharacterSofiaPairs(m,[s,m,s]).length,2);
+ assert.equal(buildNewCharacterSofiaPairs(a,[s,m]).length,1);
+});

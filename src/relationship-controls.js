@@ -43,3 +43,27 @@ export function buildInitialRelationshipChange(change, updatedAt = new Date().to
   }
   return row;
 }
+
+const normalized=v=>String(v||"").trim().toLocaleLowerCase("ru-RU").replace(/ё/g,"е");
+const validAdult=c=>c?.id!=null&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&normalized(c.name)!=="макс";
+export function defaultSofiaAttraction(from,to){
+ if(!validAdult(from)||!validAdult(to)||String(from.id)===String(to.id))return {};
+ const a=normalized(from.name),b=normalized(to.name);
+ if(a==="софия"&&b!=="софия"||b==="софия"&&a!=="софия"&&["мужской","мужчина","м","male","man"].includes(normalized(from.gender))){
+   return {sexual_attraction:100,sexual_attraction_manual:true};
+ }
+ return {};
+}
+export function buildNewCharacterSofiaPairs(character,roster){
+ const result=[],seen=new Set();
+ for(const other of roster||[]){
+   for(const [from,to] of [[character,other],[other,character]]){
+     const patch=defaultSofiaAttraction(from,to);
+     if(!Object.keys(patch).length)continue;
+     const key=JSON.stringify([String(from.id),String(to.id)]);
+     if(seen.has(key))continue;seen.add(key);
+     result.push({...buildInitialRelationshipChange({character_id:from.id,target_character_id:to.id}),...patch});
+   }
+ }
+ return result;
+}

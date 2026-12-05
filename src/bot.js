@@ -57,7 +57,7 @@ import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-comm
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
 import { isProtectedStory } from "./protected-stories.js";
-import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch, buildInitialRelationshipChange } from "./relationship-controls.js";
+import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMetricPatch, buildInitialRelationshipChange, defaultSofiaAttraction, buildNewCharacterSofiaPairs } from "./relationship-controls.js";
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
@@ -3515,6 +3515,7 @@ ${dialogue}`
             history: marker + " " + String(change.history || "Story relationship update"),
           });
           if (!created) throw new Error("Could not build initial character relationship row");
+          Object.assign(created,defaultSofiaAttraction(characters.find(c=>String(c.id)===String(change.character_id)),characters.find(c=>String(c.id)===String(change.target_character_id))));
           const inserted = await insert("character_relationships", created);
           if (!inserted?.id) throw new Error("Initial character relationship insert was not confirmed");
           return;
@@ -7585,9 +7586,22 @@ if (wizard?.type === "attraction") {
 
       selectedCharacters.get(chatId).add(character.id);
       wizards.delete(chatId);
+      let defaultsSaved=true;
+      try{
+        const roster=await db("characters",{select:"id,name,age,gender",limit:"100"});
+        for(const row of buildNewCharacterSofiaPairs(character,roster)){
+          await withRelationshipLock(withChatLock,"pair",[row.character_id,row.target_character_id],async()=>{
+            const existing=await db("character_relationships",{character_id:"eq."+row.character_id,target_character_id:"eq."+row.target_character_id,select:"id",limit:"1"});
+            if(existing.length)return;
+            const saved=await insert("character_relationships",row);
+            if(!saved?.id)throw new Error("Default relationship insert was not confirmed");
+          });
+        }
+      }catch(error){defaultsSaved=false;logSafeError("Could not initialize new character Sofia relationship defaults",error);}
 
       await ctx.reply(
         `Персонаж ${character.name} создан и добавлен в выбор.\n` +
+        (defaultsSaved?"":"Не удалось полностью инициализировать настройки отношений. Проверь их вручную.\n")+
         "Можешь создать ещё персонажей или начать историю через /newstory."
       );
 
