@@ -10,7 +10,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { getCityRoutine } from "./city-routines.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
-import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime } from "./city-clock.js";
+import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -1102,6 +1102,7 @@ export function createWorldLifeSystem({
       if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
         cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
