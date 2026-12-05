@@ -8,6 +8,7 @@ import { buildInitialRelationshipChange } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
+import { buildChanceEncounters } from "./city-chance-encounters.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -389,7 +390,7 @@ export function createWorldLifeSystem({
   let running = false;
   const contextCache = new Map();
 
-  async function simulateStory(chatId, storyId) {
+  async function simulateStory(chatId, storyId, hasActiveStory = false) {
     const pendingContact = await withChatLock(chatId, async () => {
       if (!(await canSimulate(chatId))) return;
       const story = await loadStoryForChat(chatId, storyId);
@@ -537,6 +538,14 @@ export function createWorldLifeSystem({
         return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно"};
       }).filter(h=>h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно")}));
 
+      const chances=buildChanceEncounters({
+        characters:simulationCharacters,
+        from:Number.isFinite(lastAt)?new Date(lastAt).toISOString():new Date(now).toISOString(),
+        to:new Date(now).toISOString(),
+        occupiedIds:hasActiveStory?story.characters.map(c=>String(c.id)):[],
+        plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
+        seed:String(worldId)+"|"+String(stateRow.last_simulated_at||"")
+      });
       const simulationMessages = [
           {
             role: "system",
@@ -554,6 +563,7 @@ export function createWorldLifeSystem({
               "Отличай слова персонажа, фантазии, желания, гипотезы и предложения от реальных событий. Не превращай высказанную фантазию в состоявшуюся встречу или действие, если хронология прямо не подтверждает, что участники это сделали.",
               "Сохраняй точные роли и направленность высказанных желаний: не подменяй, кто хотел действовать, кто был объектом желания, а кто наблюдателем. Не делай из одной реплики вывод о реальных отношениях или действиях третьих лиц.",
               "События должны быть конкретными и правдоподобными, не превращай каждый интервал в драму.",
+              "Возможности случайных встреч — лишь совпадения свободного времени и места по расписанию, не факты. При естественной причине можешь разыграть одну из них как новое конкретное событие в events, со всеми реальными участниками и временем в указанном интервале. Не обязан использовать ни одной возможности. Не считай совпадение расписания знакомством, встречей или изменением отношений. Уважай личные планы, характеры и границы знаний. Макс не участвует в таких встречах; не отвлекай участников активной истории.",
               "Сохраняй границы знаний: персонаж знает только то, что пережил, увидел или узнал от другого.",
               "Это общий симулятор мира, а не хранилище личных знаний персонажей. Входной журнал содержит только события, известные всем персонажам симуляционного состава. Не используй и не выводи частные воспоминания, личные разговоры или секреты, которых нет в этом общем журнале. Персонажи могут взаимодействовать на основе публичных профилей и общих событий, но не должны действовать так, будто знают чужую частную информацию.",
               "Разрешённые круги доверия: Дмитрий/Дима и Артём могут делиться друг с другом; все женские персонажи могут делиться друг с другом. Это разрешение не означает автоматическую утечку: передача должна быть естественной и явно происходить в переписке или разговоре.",
@@ -583,6 +593,7 @@ export function createWorldLifeSystem({
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
               `ТЕКУЩЕЕ ВРЕМЯ UTC: ${new Date(now).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
+              `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ: ${JSON.stringify(publicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
@@ -733,6 +744,7 @@ export function createWorldLifeSystem({
             ...eventRows.filter(e=>e.event_type==="offscreen"),
             ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
           ],new Date(now)),simulationCharacters,new Date(now)),
+        chance_encounter_cooldowns:chances.cooldowns,
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };
@@ -911,7 +923,7 @@ export function createWorldLifeSystem({
             storyId = String(latestStories[0]?.id || "");
           }
           if (!storyId) continue;
-          await simulateStory(String(row.chat_id), storyId);
+          await simulateStory(String(row.chat_id), storyId, Boolean(row.active_story_id));
         } catch (error) {
           logger.error("Background character life tick failed", {
             storyId: String(row.active_story_id || "latest"),
