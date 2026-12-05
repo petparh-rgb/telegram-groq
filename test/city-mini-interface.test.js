@@ -73,6 +73,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("characters-panel").hidden,false);
   const card=elements.get("character-cards").children[0];
   const beforeProfile=requests.length;
+  elements.get("char-unknown").events.click();
+  assert.equal(elements.get("char-unknown").attrs["aria-pressed"],"true");
+  assert.match(elements.get("character-summary").textContent,/0 из 1/);
+  assert.match(elements.get("character-cards").children[0].textContent,/нет персонажей/);
+  elements.get("char-near").events.click();
+  assert.match(elements.get("character-summary").textContent,/1 из 1/);
+  elements.get("char-all").events.click();
   card.events.click();
   assert.equal(elements.get("character-detail").hidden,false);
   assert.equal(elements.get("character-list").hidden,true);
