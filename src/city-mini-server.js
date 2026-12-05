@@ -41,11 +41,15 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     if (path === "/city-meet") {
       const location = request.headers["x-city-location"];
       const character = request.headers["x-city-character"];
+      const offerId = request.headers["x-city-offer"] ?? null;
+      if (offerId !== null && (typeof offerId !== "string" || !/^\d{1,12}$/.test(offerId))) {
+        json(400,{error:"invalid_offer"});return true;
+      }
       if (!CITY_LOCATIONS.some(x=>x.id===location && x.id!=="home") || typeof character!=="string" || !meetingId.test(character)) {
         json(400,{error:"invalid_meeting"});return true;
       }
       if (typeof meetState !== "function") {json(503,{error:"unavailable"});return true;}
-      void Promise.resolve().then(()=>meetState(userId,location,character)).then(result=>{
+      void Promise.resolve().then(()=>meetState(userId,location,character,offerId)).then(result=>{
         json(result.opened ? 200 : 409,{opened:Boolean(result.opened),notified:Boolean(result.notified),message:result.message});
       }).catch(()=>json(503,{error:"unavailable"}));
       return true;
@@ -62,6 +66,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         moved: moving && Boolean(state.view.moved),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
         locations:CITY_LOCATIONS.map(({id,name,links,description})=>({id,name,links,description})),
+        initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
+          state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
+          meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
+          ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
         visitors:state.visitors.map(({name,activity,characterId})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
         })),

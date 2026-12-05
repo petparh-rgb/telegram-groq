@@ -1,6 +1,7 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
+import { chooseCityInitiative } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
@@ -1014,7 +1015,29 @@ bot.callbackQuery("city_journal", async ctx => {
 
 // A public meeting can open an ordinary story only when no other story or
 // conversation is in progress. Recheck the schedule and location on click.
-async function openCityMeeting(chatId, expectedLocationId, characterId) {
+async function readCityInitiative(worldId, locationId, visitors, now) {
+  if (!visitors.length || locationId === "home") return null;
+  try {
+    const [relations, states] = await Promise.all([
+      db("character_user_relationships", {
+        telegram_user_id: "eq." + getSharedPlayerTelegramId(),
+        select: "character_id,trust,affection,tension", limit: "100",
+      }),
+      db("bot_world_states", {
+        world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
+      }),
+    ]);
+    if (!Array.isArray(relations) || !Array.isArray(states)) return null;
+    const state = states[0];
+    const age = now.getTime() - Date.parse(state?.last_simulated_at || "");
+    const moods = age >= 0 && age <= 4 * 3600000 ? state?.world_state?.per_character || {} : {};
+    return chooseCityInitiative({ worldId, locationId, visitors, relations, moods, now });
+  } catch (error) {
+    logSafeError("City initiative unavailable", error);
+    return null;
+  }
+}
+async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null) {
     await waitForStoryQueue(chatId);
     return withChatLock(chatId, async () => {
       const worldId = await getWorldIdForChat(chatId);
@@ -1025,7 +1048,16 @@ async function openCityMeeting(chatId, expectedLocationId, characterId) {
         }
         const view = await cityNavigation.view(chatId);
         const character = await getCharacter(characterId);
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now: new Date() });
+        const now = new Date();
+        if (offerId !== null) {
+          const roster = await db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" });
+          const visitors = getCityVisitors(roster, view.location.id, now);
+          const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
+          if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
+            return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
+          }
+        }
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now, initiatedByCharacter: offerId !== null });
         if (!meeting || view.location.id === "home") {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
@@ -1042,7 +1074,9 @@ async function openCityMeeting(chatId, expectedLocationId, characterId) {
         const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
         await setStoredActiveStory(chatId, story.id);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
-        return { opened: true, message: "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
+        return { opened: true, message: offerId !== null
+          ? character.name + " замечает Макса и первым начинает разговор: «Привет, Макс!»\nНапиши свой ответ."
+          : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
     });
 }
@@ -7767,10 +7801,10 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const roster = await db("characters", {
         select: "id,name,age", order: "name.asc,id.asc", limit: "100",
       });
-      return {
-        view, paused,
-        visitors: filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState),
-      };
+      const now = new Date();
+      const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, now), storyState);
+      const initiative = paused ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
+      return { view, paused, visitors, initiative };
     });
 }
 const cityMiniHandler = createCityMiniHandler({
@@ -7779,8 +7813,8 @@ const cityMiniHandler = createCityMiniHandler({
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
-  meetState: async (chatId, locationId, characterId) => {
-    const result = await openCityMeeting(chatId, locationId, characterId);
+  meetState: async (chatId, locationId, characterId, offerId = null) => {
+    const result = await openCityMeeting(chatId, locationId, characterId, offerId);
     if (!result.opened) return result;
     try {
       await bot.api.sendMessage(chatId, result.message);

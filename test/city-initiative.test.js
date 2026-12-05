@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chooseCityInitiative } from "../src/city-initiative.js";
+import { buildCityMeeting } from "../src/city-meetings.js";
+const id="12345678-1234-1234-1234-123456789abc";
+const visitor={characterId:id,activity:"Свободное время"};
+const common={worldId:"world",locationId:"cafe",visitors:[visitor],relations:[{character_id:id,trust:100,affection:100,tension:0}]};
+test("city initiative is stable within a slot and excludes paused, busy and tense characters",()=>{
+  let found=null;
+  for(let i=0;i<48;i++){
+    const now=new Date(Date.UTC(2026,11,5,0,i*30));
+    const input={...common,now};
+    const result=chooseCityInitiative(input);
+    assert.deepEqual(chooseCityInitiative({...input,now:new Date(+now+60000)}),result);
+    if(result)found=result;
+    assert.equal(chooseCityInitiative({...input,paused:true}),null);
+    assert.equal(chooseCityInitiative({...input,locationId:"home"}),null);
+    assert.equal(chooseCityInitiative({...input,visitors:[{...visitor,activity:"Тренировка"}]}),null);
+    assert.equal(chooseCityInitiative({...input,relations:[{character_id:id,trust:100,affection:100,tension:90}]}),null);
+    assert.equal(chooseCityInitiative({...input,moods:{[id]:{current_mood:"устала"}}}),null);
+  }
+  assert.equal(found.characterId,id);
+});
+test("character-initiated scene keeps Max's response open",()=>{
+  const character={id,name:"Роман",age:30};
+  const now=new Date("2026-12-05T19:30:00Z");
+  // Daily leisure may vary; find the matching public location for this date.
+  const meeting=["cafe","park","restaurant","mall","waterfront"].map(locationId=>buildCityMeeting({character,locationId,expectedLocationId:locationId,now,initiatedByCharacter:true})).find(Boolean);
+  assert.ok(meeting);
+  assert.match(meeting.scene,/самостоятельно обращается/);
+  assert.match(meeting.scene,/Макс ещё не ответил/);
+});

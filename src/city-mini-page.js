@@ -33,6 +33,7 @@ export const cityMiniScript = `
     mall:["🛍","ТЦ"], gym:["🏋","Фитнес"], reception:["🛎","Ресепшен"], gymlounge:["🛋","Отдых"]
   };
   let data, selected, busy = false;
+  const ignoredOffers=new Set();
   const svg = (tag, attrs = {}) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
     for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
@@ -73,6 +74,16 @@ export const cityMiniScript = `
     move.textContent=data.paused?"Перемещения приостановлены":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти":"Нет прямого маршрута";
     const panel=byId("visitors");panel.replaceChildren();
     if(loc?.id===data.currentId){
+      const offer=data.initiative;
+      const offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
+      const offerKey=offer?offer.characterId+":"+offer.offerId:"";
+      if(!data.paused && offerVisitor && !ignoredOffers.has(offerKey)){
+        const invitation=document.createElement("p");invitation.textContent=offerVisitor.name+" хочет поздороваться с Максом.";panel.append(invitation);
+        const accept=document.createElement("button");accept.textContent="Поговорить";accept.disabled=busy;
+        accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));panel.append(accept);
+        const ignore=document.createElement("button");ignore.textContent="Не сейчас";ignore.disabled=busy;
+        ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});panel.append(ignore);
+      }
       const p=document.createElement("p");p.textContent="По расписанию здесь могут быть:";panel.append(p);
       for(const visitor of data.visitors){
         const row=document.createElement("p");row.textContent=visitor.name+" — "+visitor.activity;panel.append(row);
@@ -112,17 +123,17 @@ export const cityMiniScript = `
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
-  async function meet(characterId){
+  async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
     if(!data.visitors.some(v=>v.characterId===characterId))return;
     busy=true;byId("refresh").disabled=true;render();
     try{
-      const response=await fetch("/city-meet",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":data.currentId,"X-City-Character":characterId},cache:"no-store"});
+      const response=await fetch("/city-meet",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":data.currentId,"X-City-Character":characterId,...(offerId?{"X-City-Offer":offerId}:{})},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
       const result=await response.json();
       byId("status").textContent=result.message||"Встреча недоступна.";
       if(result.opened){
-        data.paused=true;data.visitors=[];
+        data.paused=true;data.visitors=[];data.initiative=null;
         if(result.notified)app.close();
         else byId("status").textContent="Встреча открыта. Вернитесь в бот и напишите персонажу.";
       }else{

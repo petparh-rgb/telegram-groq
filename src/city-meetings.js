@@ -3,7 +3,7 @@ import { getCityVisitors } from "./city-routines.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date() }) {
+export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false }) {
   const location = getCityLocation(locationId);
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
   const visitor = getCityVisitors([character], location.id, now)[0];
@@ -12,7 +12,9 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
   return {
     characterId: visitor.characterId,
     title: "Встреча в городе — " + name,
-    scene: "Локация: " + location.name + ". Макс подходит к персонажу " + name + " и хочет поздороваться. Персонаж вправе продолжить свои дела, ответить или отказаться от разговора. Ранее установленные знакомства сохраняются. Начало обычной беседы в общественном месте.",
+    scene: "Локация: " + location.name + ". " + (initiatedByCharacter
+      ? name + " замечает Макса, самостоятельно обращается к нему и говорит: «Привет, Макс!» Макс ещё не ответил. Продолжай с учётом характера, актуальных дел и ранее установленных отношений. Не приписывай Максу действий, слов или чувств."
+      : "Макс подходит к персонажу " + name + " и хочет поздороваться. Персонаж вправе продолжить свои дела, ответить или отказаться от разговора.") + " Ранее установленные знакомства сохраняются. Начало обычной беседы в общественном месте.",
   };
 }
 

@@ -119,10 +119,11 @@ test("calendar and journal require signed identity and expose only bounded publi
 test("meeting endpoint authenticates identity, checks input and reports conflicts",async()=>{
   const characterId="12345678-1234-1234-1234-123456789abc";
   let calls=0, opened=false;
-  const state=()=>({view:cityView({location_id:"cafe"}),paused:opened,visitors:[{name:"Тест",activity:"Отдых",characterId}]});
+  const state=()=>({view:cityView({location_id:"cafe"}),paused:opened,visitors:[{name:"Тест",activity:"Отдых",characterId}],initiative:{characterId,offerId:"123"}});
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>state(),
-    meetState:async(id,location,character)=>{
+    meetState:async(id,location,character,offerId)=>{
       assert.equal(id,123);assert.equal(location,"cafe");assert.equal(character,characterId);calls++;
+      assert.equal(offerId,calls===1?"123":null);
       if(opened)return {opened:false,message:"Busy"};
       opened=true;return {opened:true,notified:true,message:"Opened"};
     }
@@ -139,12 +140,15 @@ test("meeting endpoint authenticates identity, checks input and reports conflict
     assert.equal(calls,0);
     const before=await (await fetch(url+"/city-api",{headers})).json();
     assert.equal(before.visitors[0].characterId,characterId);
-    const success=await fetch(url+"/city-meet",{method:"POST",headers});
+    assert.deepEqual(before.initiative,{characterId,offerId:"123"});
+    assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Offer":"bad"}})).status,400);
+    const success=await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Offer":"123"}});
     assert.equal(success.status,200);assert.equal((await success.json()).notified,true);
     const duplicate=await fetch(url+"/city-meet",{method:"POST",headers});
     assert.equal(duplicate.status,409);
     const after=await (await fetch(url+"/city-api",{headers})).json();
     assert.equal(after.visitors[0].characterId,undefined);
+    assert.equal(after.initiative,null);
     assert.equal(calls,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
