@@ -3262,32 +3262,53 @@ ${dialogue}`
           limit: "1"
         });
   
-        if (!rows.length) return;
-  
-        const row = rows[0];
+        const row = rows[0] || {
+          trust: 50,
+          affection: 0,
+          tension: 0,
+          sexual_attraction: 0,
+          trust_manual: false,
+          affection_manual: false,
+          tension_manual: false,
+          sexual_attraction_manual: false,
+          history: "",
+        };
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
         const update = {
           updated_at: new Date().toISOString()
         };
-  
+
         for (const field of fields) {
           const manualField = `${field}_manual`;
           if (row[manualField]) continue;
-  
+
           const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
           update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
         }
-  
+
         if (change.history && String(change.history).trim()) {
           update.history = [row.history, String(change.history).slice(0, 250)]
             .filter(Boolean)
             .join("\n")
             .slice(-2000);
         }
-  
-        await db("character_relationships", {
-          id: `eq.${row.id}`
-        }, "PATCH", update);
+
+        if (rows.length) {
+          await db("character_relationships", {
+            id: `eq.${row.id}`
+          }, "PATCH", update);
+        } else {
+          await insert("character_relationships", {
+            character_id: change.character_id,
+            target_character_id: change.target_character_id,
+            trust: update.trust ?? row.trust,
+            affection: update.affection ?? row.affection,
+            tension: update.tension ?? row.tension,
+            sexual_attraction: update.sexual_attraction ?? row.sexual_attraction,
+            history: update.history || null,
+            updated_at: update.updated_at,
+          });
+        }
       });
     }
   } catch (error) {
