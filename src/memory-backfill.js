@@ -53,9 +53,7 @@ export async function runLegacyMemoryBackfill({
   };
 
   const runLocked = async (chatId, task) => {
-    if (typeof withLock !== "function" && (chatId === null || chatId === undefined || chatId === "")) {
-      // A lock is optional for isolated tests, but production always supplies one.
-    } else if (typeof withLock === "function" && (chatId === null || chatId === undefined || chatId === "")) {
+    if (typeof withLock === "function" && (chatId === null || chatId === undefined || chatId === "")) {
       throw new TypeError("A chat ID is required for memory backfill locking");
     }
 
