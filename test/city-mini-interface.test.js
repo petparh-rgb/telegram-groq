@@ -18,7 +18,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let currentId="home";
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp"}]});
+  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}}]});
   let phoneActive=false;
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
@@ -79,6 +79,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("profile-name").textContent,"София");
   assert.match(elements.get("profile-location").textContent,/Жилой район/);
   assert.equal(elements.get("profile-activity").textContent,"Прогулка");
+  assert.equal(elements.get("profile-age").textContent,"29");
+  assert.equal(elements.get("profile-profession").textContent,"Врач");
+  assert.equal(elements.get("profile-personality").textContent,"Спокойная");
+  assert.equal(elements.get("profile-mood").textContent,"Хорошее");
+  const metrics=elements.get("profile-metrics").children;
+  assert.equal(metrics[0].children[0].children[1].textContent,"0 / 100");
+  assert.equal(metrics[2].children[0].children[1].textContent,"Нет данных");
   assert.equal(elements.get("profile-photo").children[0].src,"https://example.test/portrait.webp");
   assert.equal(requests.length,beforeProfile,"opening a profile must not start a call or move the player");
   elements.get("profile-back").events.click();
