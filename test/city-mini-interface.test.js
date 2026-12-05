@@ -31,7 +31,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     if(path==="/city-story-action"){const body=JSON.parse(options.body);assert.equal(body.action,"finish");assert.equal(body.id,characterId);storyActive=false;return {ok:true,status:200,json:async()=>({ok:true,message:"История завершена."})};}
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
-    const phoneState={contacts:[{id:characterId,name:"София"}],live:phoneActive?[{id:characterId,name:"София",status:"active"}]:phoneHeld?[{id:characterId,name:"София",status:"held"}]:[],recent:[],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
+    const phoneState={contacts:[{id:characterId,name:"София",portraitUrl:"https://example.test/portrait.webp"}],live:phoneActive?[{id:characterId,characterId,name:"София",status:"active",startedAt:new Date(Date.now()-65000).toISOString()}]:phoneHeld?[{id:characterId,name:"София",status:"held"}]:[],recent:[],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
     const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
@@ -146,7 +146,12 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   await contact.children.find(el=>el.tag==="button").events.click();
   await flush();
   assert.ok(requests.includes("/city-phone-action"));
-  assert.equal(elements.get("phone-live").children[0].children[0].textContent,"София");
+  assert.equal(elements.get("call-name").textContent,"София");
+  assert.equal(elements.get("call-header").hidden,false);
+  assert.equal(elements.get("screen-header").hidden,true);
+  assert.equal(elements.get("call-dock").hidden,false);
+  assert.equal(elements.get("call-avatar").children[0].children[0].src,"https://example.test/portrait.webp");
+  assert.match(elements.get("call-duration").textContent,/^01:0[5-9]$/);
   assert.equal(elements.get("phone-dialogue").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,true);
   assert.equal(elements.get("phone-recent-section").hidden,true);
@@ -156,14 +161,20 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.ok(requests.includes("/city-phone-message"));
   assert.equal(elements.get("dialogue-messages").children.length,3);
   assert.equal(draft.value,"");
-  const callButton=label=>elements.get("phone-live").children[0].children.flatMap(el=>el.children).find(el=>el.textContent===label);
+  const callButton=label=>[...elements.get("call-dock").children,...elements.get("phone-live").children.flatMap(row=>row.children.flatMap(el=>el.children))].find(el=>el.textContent.includes(label));
   await callButton("Удержать").events.click();await flush();
+  assert.equal(elements.get("call-header").hidden,true);
+  assert.equal(elements.get("call-dock").hidden,true);
+  assert.equal(elements.get("screen-header").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,false);
   assert.equal(elements.get("phone-recent-section").hidden,false);
   await callButton("Продолжить").events.click();await flush();
+  assert.equal(elements.get("call-dock").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,true);
   assert.equal(elements.get("phone-recent-section").hidden,true);
   await callButton("Завершить").events.click();await flush();
+  assert.equal(elements.get("call-dock").hidden,true);
+  assert.equal(elements.get("screen-header").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,false);
   assert.equal(elements.get("phone-recent-section").hidden,false);
   elements.get("settings-tab").events.click();
