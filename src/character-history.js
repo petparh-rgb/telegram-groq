@@ -15,10 +15,14 @@ function normalizeResponderIds(value) {
   return [];
 }
 
+function turnKey(chatId, messageId) {
+  return normalizeId(chatId) + ":" + normalizeId(messageId);
+}
+
 /**
  * Restrict a character's recent transcript to turns they participated in.
- * Legacy turns without responder metadata remain visible only to the character
- * who authored an assistant message in that turn.
+ * Telegram message IDs are only unique inside a chat, so both chat and
+ * message IDs are part of the key in this shared-world bot.
  */
 export function filterCharacterVisibleHistory(messages, characterId, limit = 30) {
   const characterKey = normalizeId(characterId);
@@ -30,24 +34,24 @@ export function filterCharacterVisibleHistory(messages, characterId, limit = 30)
     if (message?.role === "user") {
       const responders = normalizeResponderIds(message.turn_responder_ids);
       if (responders.includes(characterKey) && message.telegram_message_id != null) {
-        visibleTurnIds.add(normalizeId(message.telegram_message_id));
+        visibleTurnIds.add(turnKey(message.telegram_chat_id, message.telegram_message_id));
       }
     } else if (message?.role === "assistant"
       && normalizeId(message.character_id) === characterKey
       && message.reply_to_telegram_message_id != null) {
-      visibleTurnIds.add(normalizeId(message.reply_to_telegram_message_id));
+      visibleTurnIds.add(turnKey(message.reply_to_telegram_chat_id, message.reply_to_telegram_message_id));
     }
   }
 
   const visible = rows.filter((message) => {
     if (message?.role === "user") {
       return message.telegram_message_id != null
-        && visibleTurnIds.has(normalizeId(message.telegram_message_id));
+        && visibleTurnIds.has(turnKey(message.telegram_chat_id, message.telegram_message_id));
     }
     if (message?.role !== "assistant") return false;
     if (normalizeId(message.character_id) === characterKey) return true;
     return message.reply_to_telegram_message_id != null
-      && visibleTurnIds.has(normalizeId(message.reply_to_telegram_message_id));
+      && visibleTurnIds.has(turnKey(message.reply_to_telegram_chat_id, message.reply_to_telegram_message_id));
   });
 
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 30));
