@@ -1,6 +1,7 @@
 import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
+import { createCityJournal } from "./city-journal.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -896,6 +897,7 @@ const cityNavigation = createCityNavigation({
   db, resolveWorldId: getWorldIdForChat,
   runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
 });
+const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat });
 function isPrivateCityUser(ctx) {
   return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
 }
@@ -913,6 +915,7 @@ async function showCity(ctx, destination = null, map = false) {
     for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
     for (const item of cityMeetingButtons(visitors, view.location.id)) keyboard.text(item.label, item.callback).row();
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
+    keyboard.row().text("Журнал перемещений", "city_journal");
     const text = [
       "🏙 Живой город",
       "Время города (UTC): " + view.clock,
@@ -938,6 +941,20 @@ bot.on("message:text", async (ctx, next) => {
 bot.callbackQuery(/^city_(move_([a-z]+)|map|refresh)$/, async ctx => {
   await ctx.answerCallbackQuery();
   await showCity(ctx, ctx.match[2] || null, ctx.match[1] === "map");
+});
+
+bot.callbackQuery("city_journal", async ctx => {
+  await ctx.answerCallbackQuery();
+  if (!isPrivateCityUser(ctx)) return;
+  try {
+    const lines = await readCityJournal(ctx.chat.id);
+    const keyboard = new InlineKeyboard().text("Назад в город", "city_refresh");
+    await ctx.reply("📖 Журнал перемещений Макса (UTC)\n\n" +
+      (lines.length ? lines.join("\n") : "Подтверждённых перемещений пока нет."), { reply_markup: keyboard });
+  } catch (error) {
+    logSafeError("City journal failed", error);
+    await ctx.reply("Журнал временно недоступен.");
+  }
 });
 
 // A public meeting can open an ordinary story only when no other story or
