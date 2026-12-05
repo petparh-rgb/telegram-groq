@@ -1,3 +1,5 @@
+import { classifyProviderError } from "./provider-diagnostics.js";
+
 export async function runLegacyMemoryBackfill({
   stories = [],
   loadStory,
@@ -11,6 +13,10 @@ export async function runLegacyMemoryBackfill({
   onProgress = async () => {},
   maxArchiveBatchesPerStory = 500,
   maxSummaryBatchesPerStory = 500,
+  maxOperationAttempts = 4,
+  retryDelaysMs = [2_000, 10_000, 30_000],
+  maxRetryDelayMs = 120_000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   if (typeof loadStory !== "function") throw new TypeError("loadStory is required");
   if (typeof archiveStoryFacts !== "function") throw new TypeError("archiveStoryFacts is required");
@@ -21,6 +27,15 @@ export async function runLegacyMemoryBackfill({
   }
   if (!Number.isInteger(maxSummaryBatchesPerStory) || maxSummaryBatchesPerStory < 1) {
     throw new TypeError("maxSummaryBatchesPerStory must be a positive integer");
+  }
+  if (!Number.isInteger(maxOperationAttempts) || maxOperationAttempts < 1) {
+    throw new TypeError("maxOperationAttempts must be a positive integer");
+  }
+  if (!Array.isArray(retryDelaysMs) || retryDelaysMs.some((value) => !Number.isFinite(value) || value < 0)) {
+    throw new TypeError("retryDelaysMs must contain non-negative numbers");
+  }
+  if (!Number.isFinite(maxRetryDelayMs) || maxRetryDelayMs < 0 || typeof sleep !== "function") {
+    throw new TypeError("maxRetryDelayMs and sleep are invalid");
   }
 
   const result = {
@@ -37,12 +52,38 @@ export async function runLegacyMemoryBackfill({
     failures: [],
   };
 
-  const runLocked = (chatId, task) => {
-    if (typeof withLock !== "function") return task();
-    if (chatId === null || chatId === undefined || chatId === "") {
+  const runLocked = async (chatId, task) => {
+    if (typeof withLock !== "function" && (chatId === null || chatId === undefined || chatId === "")) {
+      // A lock is optional for isolated tests, but production always supplies one.
+    } else if (typeof withLock === "function" && (chatId === null || chatId === undefined || chatId === "")) {
       throw new TypeError("A chat ID is required for memory backfill locking");
     }
-    return withLock(chatId, task);
+
+    for (let attempt = 1; attempt <= maxOperationAttempts; attempt += 1) {
+      try {
+        return await (typeof withLock === "function" ? withLock(chatId, task) : task());
+      } catch (error) {
+        const category = classifyProviderError(error);
+        const retryable = ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(category);
+        if (!retryable || attempt >= maxOperationAttempts) throw error;
+
+        const configuredDelay = Number(retryDelaysMs[attempt - 1] ?? retryDelaysMs.at(-1) ?? 0);
+        const providerDelay = Number(error?.retryAfterMs);
+        const delay = Math.min(
+          maxRetryDelayMs,
+          Math.max(configuredDelay, Number.isFinite(providerDelay) ? providerDelay : 0)
+        );
+        console.warn("Memory backfill operation will retry", {
+          attempt,
+          nextAttempt: attempt + 1,
+          maxAttempts: maxOperationAttempts,
+          category,
+          delayMs: delay,
+        });
+        await sleep(delay);
+      }
+    }
+    throw new Error("Memory backfill retry loop ended unexpectedly");
   };
   const reportProgress = async (event) => {
     try {
