@@ -3195,10 +3195,11 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
   throw new Error("Story summary exceeded the full-refresh batch safety limit");
 }
 
-async function updateRelationshipDynamics(story, userText, replies) {
+async function updateRelationshipDynamics(story, userText, replies, turnId) {
   try {
     const characters = story.characters || [];
-    if (characters.length < 2 || !replies.length) return;
+    if (characters.length < 2 || !replies.length) return true;
+    if (!turnId) throw new Error("Missing turn ID for idempotent relationship update");
 
     const roster = characters.map(c => ({
       id: c.id,
@@ -3246,10 +3247,10 @@ ${dialogue}`
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) return false;
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) return false;
 
     for (const change of parsed.changes) {
       if (
@@ -3267,16 +3268,18 @@ ${dialogue}`
         });
   
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
+        const marker = "[turn:" + String(turnId) + "]";
         if (!rows.length) {
-          // A directed relationship row may not exist yet. Initialize it with
-          // the same DB defaults used by manual relationship controls, then
-          // apply this turn's bounded delta instead of silently discarding it.
-          const created = buildInitialRelationshipChange(change);
+          const created = buildInitialRelationshipChange({
+            ...change,
+            history: marker + " " + String(change.history || "Story relationship update"),
+          });
           if (created) await insert("character_relationships", created);
           return;
         }
 
         const row = rows[0];
+        if (String(row.history || "").includes(marker)) return;
         const update = {
           updated_at: new Date().toISOString()
         };
@@ -3289,25 +3292,24 @@ ${dialogue}`
           update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
         }
   
-        if (change.history && String(change.history).trim()) {
-          update.history = [row.history, String(change.history).slice(0, 250)]
-            .filter(Boolean)
-            .join("\n")
-            .slice(-2000);
-        }
+        update.history = [row.history, marker + " " + String(change.history || "Story relationship update").slice(0, 250)]
+          .filter(Boolean).join("\n").slice(-2000);
   
         await db("character_relationships", {
           id: `eq.${row.id}`
         }, "PATCH", update);
       });
     }
+    return true;
   } catch (error) {
     logSafeError("Relationship dynamics update failed", error);
+    return false;
   }
 }
-async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
+async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName, turnId) {
   try {
-    if (!replies.length) return;
+    if (!replies.length) return true;
+    if (!turnId) throw new Error("Missing turn ID for idempotent player relationship update");
 
     const characters = replies.map(r => ({
       id: r.character.id,
@@ -3374,8 +3376,11 @@ ID бери только из списка.
           trust: 50,
           affection: 0,
           tension: 0,
-          sexual_attraction: 0
+          sexual_attraction: 0,
+          history: "",
         };
+        const marker = "[turn:" + String(turnId) + "]";
+        if (String(row.history || "").includes(marker)) return;
   
         const update = {
           updated_at: new Date().toISOString()
@@ -3395,12 +3400,10 @@ ID бери только из списка.
           update.relationship = String(change.relationship).slice(0, 500);
         }
   
-        if (change.history) {
-          update.history = [
-            row.history,
-            String(change.history).slice(0, 250)
-          ].filter(Boolean).join("\n").slice(-2000);
-        }
+        update.history = [
+          row.history,
+          marker + " " + String(change.history || "Player relationship update").slice(0, 250)
+        ].filter(Boolean).join("\n").slice(-2000);
   
         if (rows.length) {
           await db("character_user_relationships", {
@@ -3420,8 +3423,10 @@ ID бери только из списка.
         }
       });
     }
+    return true;
   } catch (error) {
     logSafeError("User relationship dynamics update failed", error);
+    return false;
   }
 }
 
