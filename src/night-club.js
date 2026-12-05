@@ -3,6 +3,12 @@ import {readDesire} from "./character-desire.js";
 export const NIGHT_CLUB_ID="nightclub";
 export const NIGHT_CLUB_OPEN_HOUR=22;
 export const NIGHT_CLUB_CLOSE_HOUR=6;
+export const CLUB_ROOMS=Object.freeze(["nightclub","clubfoyer","clubdance","clubbar","clublounge","clubvip","clubhall","clubrestroom","clubstallone","clubstalltwo","clubstallthree","clubcloakroom"]);
+export const CLUB_PRIVATE_ROOMS=Object.freeze(["clubstallone","clubstalltwo","clubstallthree"]);
+const HOUR=3600000;
+const validLevel=n=>Number.isInteger(n)&&n>=0&&n<=100;
+export const isClubRoom=id=>CLUB_ROOMS.includes(id);
+export const isClubPrivateRoom=id=>CLUB_PRIVATE_ROOMS.includes(id);
 
 export function isNightClubOpen(cityNow){
   const hour=cityNow instanceof Date?cityNow.getUTCHours():NaN;
@@ -15,10 +21,41 @@ export function eligibleNightClubVisitor(character){
     !["макс","max"].includes(String(character?.name||"").trim().toLocaleLowerCase("ru-RU"))&&Boolean(character?.id);
 }
 
-// The temporary setting applies to confirmed presence, not a calendar
-// forecast. Never overwrite the owner's saved value or automatic/manual mode.
-export function nightClubDesire(character,base,{confirmedLocationId,cityNow}={}){
+// Fictional game state, not an estimate of real blood alcohol or recovery.
+export function readClubIntoxication(raw){
+  const at=raw?.cityAtMs;
+  if(!validLevel(raw?.level)||!Number.isSafeInteger(at)||at<0)return null;
+  return {level:raw.level,cityAtMs:at,carryEffect:raw.carryEffect===true&&raw.level>0};
+}
+// The decay uses game hours, with no accumulation caused by a mere forecast
+// of a visit or by a location read. The caller must persist only confirmed
+// drinking or sleep events, not guesses about a character's activity.
+export function projectClubIntoxication(raw,cityNow){
+  const prior=readClubIntoxication(raw),now=cityNow instanceof Date?cityNow.getTime():NaN;
+  if(!prior||!Number.isFinite(now)||now<prior.cityAtMs)return null;
+  const hours=Math.floor((now-prior.cityAtMs)/HOUR);
+  const level=Math.max(0,prior.level-hours*15);
+  return {level,cityAtMs:prior.cityAtMs+hours*HOUR,carryEffect:prior.carryEffect&&level>0};
+}
+export function updateClubIntoxication(raw,character,{cityNow,confirmedLocationId,confirmedDrinks=0,confirmedSleep=false}={}){
+  if(!eligibleNightClubVisitor(character)||!(cityNow instanceof Date)||!Number.isSafeInteger(cityNow.getTime())||cityNow.getTime()<0)return null;
+  const prior=readClubIntoxication(raw);
+  if(prior&&cityNow.getTime()<prior.cityAtMs)return null;
+  const current=projectClubIntoxication(raw,cityNow)||{level:0,cityAtMs:cityNow.getTime(),carryEffect:false};
+  if(confirmedSleep===true)return {level:0,cityAtMs:cityNow.getTime(),carryEffect:false};
+  if(!Number.isInteger(confirmedDrinks)||confirmedDrinks<0||confirmedDrinks>3)return null;
+  if(!confirmedDrinks)return current;
+  if(!isClubRoom(confirmedLocationId)||!isNightClubOpen(cityNow))return null;
+  const level=Math.min(100,current.level+confirmedDrinks*25);
+  return {level,cityAtMs:cityNow.getTime(),carryEffect:current.carryEffect||level>=40};
+}
+
+// A temporary game statistic, not consent or permission for any interaction.
+// Never overwrite the owner's saved value or automatic/manual mode.
+export function nightClubDesire(character,base,{confirmedLocationId,cityNow,intoxication}={}){
   const saved=readDesire(base);
-  const active=eligibleNightClubVisitor(character)&&confirmedLocationId===NIGHT_CLUB_ID&&isNightClubOpen(cityNow);
+  const eligible=eligibleNightClubVisitor(character);
+  const current=eligible?projectClubIntoxication(intoxication,cityNow):null;
+  const active=eligible&&((isClubRoom(confirmedLocationId)&&isNightClubOpen(cityNow))||Boolean(current?.carryEffect));
   return {...saved,effectiveValue:active?100:saved.value,nightClubEffect:active};
 }
