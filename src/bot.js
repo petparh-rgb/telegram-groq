@@ -43,6 +43,7 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { getRelationshipParticipantRoster } from "./relationship-participants.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 
@@ -3238,11 +3239,7 @@ async function updateRelationshipDynamics(story, userText, replies) {
   try {
     // Only characters who actually contributed to this turn can have their
     // relationship with another participant changed by this scene.
-    const characters = [...new Map(
-      (replies || [])
-        .filter((reply) => reply?.character?.id)
-        .map((reply) => [String(reply.character.id), reply.character])
-    ).values()];
+    const characters = getRelationshipParticipantRoster(replies);
     if (characters.length < 2) return;
 
     const roster = characters.map(c => ({
