@@ -1515,10 +1515,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
       };
       Object.assign(messageParams, buildFactArchiveCursorFilter(cursor));
       const loadedMessages = await db("messages", messageParams);
+      // Preserve database cursor order, including microseconds and numeric message IDs.
       const pending = loadedMessages
-        .filter((message) => message.id && String(message.content || "").trim())
-        .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
-          || String(a.id).localeCompare(String(b.id)));
+        .filter((message) => message.id && String(message.content || "").trim());
       let batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
       if (!batch.length) return 0;
 
