@@ -852,6 +852,12 @@ const groq = {
 };
 
 const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
+bot.api.config.use(async (prev, method, payload, signal) => {
+  if (/^(send|editMessage|deleteMessage|copyMessage|forwardMessage)/.test(method)) {
+    assertChatLockActive();
+  }
+  return prev(method, payload, signal);
+});
 const ALLOWED_USERS = new Set([
   965384840,
   8881644748,
