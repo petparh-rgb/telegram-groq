@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
 import { createChatLock } from "./chat-lock.js";
+import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
 import { resolveWorldIdForChat } from "./world-id.js";
@@ -2924,7 +2925,8 @@ ${rejectedText}` : ""}
 const messagePersistence = createMessagePersistence(db);
 
 async function saveMessage(storyId, characterId, role, content, options = {}) {
-  return messagePersistence.saveMessage(storyId, characterId, role, content, options);
+  const safeContent = role === "assistant" ? stripInternalPlannerText(content) : content;
+  return messagePersistence.saveMessage(storyId, characterId, role, safeContent, options);
 }
 
 async function deleteMessageById(messageId) {
@@ -3781,6 +3783,8 @@ async function processStoryMessage(ctx, story, text) {
   // later character/provider from hiding replies that are already ready.
   let lastStoryReplyMessage = null;
   const deliverCharacterReply = async ({ character, answer }) => {
+    answer = stripInternalPlannerText(answer);
+    if (!answer) throw new Error("Character reply contained only internal planning text");
     const name = character.name;
     const isSofia = String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
     let portrait;
