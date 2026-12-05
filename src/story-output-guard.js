@@ -283,11 +283,19 @@ export function hasUnsupportedPlayerAction(answer, playerName = "Макс", scen
 }
 
 
+function buildIdentityRoster(characters = [], playerName = "Макс") {
+  const registered = (Array.isArray(characters) ? characters : [])
+    .filter((character) => character?.name)
+    .map((character, index) => ({
+      ...character,
+      id: String(character.id || "__character_" + index),
+    }));
+  registered.push({ id: "__player__", name: String(playerName || "Макс") });
+  return registered;
+}
+
 export function findCharacterIdentityConflicts(answer, characters = [], playerName = "Макс") {
-  const roster = [
-    ...(Array.isArray(characters) ? characters : []),
-    { id: "__player__", name: String(playerName || "Макс") },
-  ];
+  const roster = buildIdentityRoster(characters, playerName);
   const conflicts = [];
   const pattern = /([\p{Lu}][\p{L}-]{2,})\s*\(\s*([\p{Lu}][\p{L}-]{2,})\s*\)/gu;
   for (const match of String(answer || "").matchAll(pattern)) {
