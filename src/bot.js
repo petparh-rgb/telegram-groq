@@ -7778,6 +7778,18 @@ const cityMiniHandler = createCityMiniHandler({
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
+  loadJournal: readCityJournal,
+  loadCalendar: async chatId => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) throw new Error("Missing world scope");
+    return withChatLock(chatId, async () => {
+      const [roster, storyState] = await Promise.all([
+        db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+        readCityStoryState({ db, chatId, worldId }),
+      ]);
+      return buildCityCalendar(roster, new Date(), storyState);
+    });
+  },
 });
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
