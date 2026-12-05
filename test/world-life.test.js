@@ -850,3 +850,32 @@ test("invalid world simulation JSON is retried once and then deferred with persi
   await system.tick();
   assert.equal(generationCalls, 2, "retry backoff prevents another provider request on the next 15-minute tick");
 });
+
+test("world simulation rejects events and state that rename registered people", () => {
+  const roster = [
+    { id: "sofia", name: "София", age: 28 },
+    { id: "dmitry", name: "Дмитрий", age: 30 },
+  ];
+  const normalized = normalizeWorldSimulation({
+    world_summary: "Алексей (Макс) встретился с Дерексом (Дмитрием).",
+    per_character: {
+      sofia: {
+        current_activity: "Разговаривает с Алексей (Макс).",
+        current_mood: "Спокойна",
+        current_goal: "Встретиться с Дерекс (Дмитрий).",
+        location: "Кафе",
+      },
+    },
+    events: [{
+      description: "Алексей (Макс) и Дерекс (Дмитрий) пришли в кафе.",
+      participant_ids: ["sofia", "dmitry"],
+      known_by: ["sofia", "dmitry"],
+      hours_ago: 1,
+    }],
+  }, roster, 2);
+  assert.deepEqual(normalized.events, []);
+  assert.equal(normalized.world_summary, "");
+  assert.equal(normalized.per_character.sofia.current_activity, "");
+  assert.equal(normalized.per_character.sofia.current_goal, "");
+  assert.equal(normalized.per_character.sofia.current_mood, "Спокойна");
+});
