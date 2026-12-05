@@ -7,7 +7,7 @@ const plans = {
   "роман": { work: "gym", start: 9, end: 19, after: "cafe", from: 19, until: 20, days: [1, 2, 3, 4, 5, 6], weekend: "park" },
   "алина": { work: "office", start: 10, end: 17, after: "cafe", from: 17, until: 19, weekend: "park" },
   "анна": { work: "center", start: 12, end: 16, after: "mall", from: 16, until: 18, weekend: "cafe" },
-  "артём": { work: "office", start: 9, end: 18, after: "restaurant", from: 19, until: 21, weekend: "waterfront" },
+  "артем": { work: "office", start: 9, end: 18, after: "restaurant", from: 19, until: 21, weekend: "waterfront" },
   "виктория": { work: "office", start: 9, end: 17, after: "mall", from: 18, until: 19, weekend: "cafe" },
   "влад": { work: "office", start: 10, end: 18, after: "gym", from: 18, until: 20, weekend: "park" },
   "дарья": { work: "center", start: 10, end: 16, after: "waterfront", from: 16, until: 19, weekend: "park" },
