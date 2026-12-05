@@ -4,7 +4,7 @@ import { CITY_LOCATIONS } from "./city-navigation.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, portraitOrigin, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, loadPhone, phoneAction, portraitOrigin, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -24,18 +24,38 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
     };
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
-    if(request.method!==(["/city-move","/city-meet"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
+    if(request.method!==(["/city-move","/city-meet","/city-phone-action"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
     if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
     if(path==="/city-app.js"){send(200,"application/javascript",cityMiniScript);return true;}
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-phone"){
+      if(typeof loadPhone!=="function"){json(503,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>loadPhone(userId)).then(state=>{
+        const projectCall=row=>({id:row.id,characterId:row.characterId,name:String(row.name||"Персонаж").slice(0,80),
+          status:row.status,direction:row.direction,startedAt:row.startedAt,endedAt:row.endedAt||null});
+        json(200,{blocked:Boolean(state.blocked),
+          contacts:state.contacts.slice(0,100).filter(c=>meetingId.test(String(c.id||""))).map(c=>({id:c.id,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl)})),
+          live:state.live.slice(0,50).filter(c=>meetingId.test(String(c.id||""))&&["active","ringing","held"].includes(c.status)).map(projectCall),
+          recent:state.recent.slice(0,30).filter(c=>meetingId.test(String(c.id||""))).map(projectCall)});
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
+    if(path==="/city-phone-action"){
+      const action=request.headers["x-phone-action"],id=request.headers["x-phone-id"];
+      if(!["start","hold","hangup","accept","decline","resume"].includes(action)||typeof id!=="string"||!meetingId.test(id)){
+        json(400,{error:"invalid_phone_action"});return true;
+      }
+      if(typeof phoneAction!=="function"){json(503,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>phoneAction(userId,action,id)).then(ok=>json(ok?200:409,{ok:Boolean(ok)})).catch(()=>json(503,{error:"unavailable"}));
+      return true;
+    }
     if(path==="/city-stories"){
       if(typeof loadStories!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>loadStories(userId)).then(rows=>{
