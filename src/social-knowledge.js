@@ -40,7 +40,9 @@ export function buildPerCharacterKnowledgeContext(events, characters, limit = 10
     if (!id) continue;
     const known = (Array.isArray(events) ? events : [])
       .filter((event) => Array.isArray(event?.known_by)
-        && event.known_by.map(String).includes(id))
+        && event.known_by.map(String).includes(id)
+        && (event.event_type !== "story_fact"
+          || (Array.isArray(event.participant_ids) && event.participant_ids.map(String).includes(id))))
       .sort((a, b) => Date.parse(b.occurred_at || "") - Date.parse(a.occurred_at || ""))
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 10)))
       .map((event) => ({
@@ -80,6 +82,8 @@ export function normalizeKnowledgeTransfers(transfers, characters, sourceEvents,
       || seen.has(pairKey)
       || !Array.isArray(source.known_by)
       || !source.known_by.map(String).includes(senderId)
+      || (source.event_type === "story_fact"
+        && (!Array.isArray(source.participant_ids) || !source.participant_ids.map(String).includes(senderId)))
       || source.known_by.map(String).includes(recipientId)
       || !canCharactersShareKnowledge(sender, recipient)) continue;
 
