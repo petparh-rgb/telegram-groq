@@ -97,3 +97,25 @@ test("a transfer cannot be inferred from a missing or unknown source key", () =>
   }], [dima, artem], [], 4);
   assert.deepEqual(accepted, []);
 });
+
+
+test("legacy story facts cannot grant knowledge beyond their direct participants", () => {
+  const events = [{
+    event_key: "legacy-fact",
+    event_type: "story_fact",
+    description: "София пережила событие.",
+    participant_ids: ["sofia"],
+    known_by: ["sofia", "artem"],
+  }];
+  const blocks = buildPerCharacterKnowledgeContext(events, [sofia, artem]);
+  assert.deepEqual(blocks.sofia.map((event) => event.source_event_key), ["legacy-fact"]);
+  assert.deepEqual(blocks.artem, []);
+
+  const transfer = normalizeKnowledgeTransfers([{
+    source_event_key: "legacy-fact",
+    sender_character_id: "artem",
+    recipient_character_id: "dima",
+    message_text: "Рассказываю.",
+  }], [sofia, artem, dima], events, 3);
+  assert.deepEqual(transfer, []);
+});
