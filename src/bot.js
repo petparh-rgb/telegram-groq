@@ -41,6 +41,7 @@ import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStor
 import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
+import { createCityMiniHandler } from "./city-mini-server.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
@@ -932,6 +933,10 @@ async function showCity(ctx, destination = null, map = false) {
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
     keyboard.row().text("Журнал перемещений", "city_journal");
     keyboard.row().text("Планы города", "city_calendar");
+    const miniHost = String(process.env.RAILWAY_PUBLIC_DOMAIN || "").trim();
+    if (/^[a-z0-9][a-z0-9.-]*\.up\.railway\.app$/i.test(miniHost)) {
+      keyboard.row().webApp("🗺 Открыть карту", "https://" + miniHost + "/city-app");
+    }
     const text = [
       "🏙 Живой город",
       "Время города (UTC): " + view.clock,
@@ -7746,10 +7751,31 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
   ? setInterval(() => { void adminMaintenanceTick(); }, 15000)
   : null;
 adminMaintenanceTimer?.unref();
+const cityMiniHandler = createCityMiniHandler({
+  botToken: process.env.TELEGRAM_BOT_TOKEN,
+  allowedUsers: ALLOWED_USERS,
+  isReady: () => pollingReady,
+  loadState: async chatId => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) throw new Error("Missing world scope");
+    return withChatLock(chatId, async () => {
+      const storyState = await readCityStoryState({ db, chatId, worldId });
+      const callActive = await phone.isCallActive(chatId);
+      const view = await cityNavigation.view(chatId);
+      const roster = await db("characters", {
+        select: "id,name,age", order: "name.asc,id.asc", limit: "100",
+      });
+      return {
+        view, paused: storyState.active || callActive,
+        visitors: filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState),
+      };
+    });
+  },
+});
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
   sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
-}));
+}), cityMiniHandler);
 const healthPort = Number(process.env.PORT) || 8080;
 healthServer.on("error", (error) => {
   logSafeError("Health server failed", error);
