@@ -206,3 +206,29 @@ test("phone routes enforce Telegram identity and validate actions without exposi
     assert.equal(actions,2);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("phone dialogue requires signed identity, bounded JSON and exact call target",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";let calls=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    loadPhone:async()=>({contacts:[],live:[],recent:[],dialogue:{callId:id,name:"Тест",lastId:"m1",messages:[{speaker:"character",text:"Привет",privateContext:"hidden"}]}}),
+    phoneMessage:async(userId,callId,message,lastId)=>{assert.equal(userId,123);assert.equal(callId,id);assert.equal(message,"Привет");calls++;return lastId==="m1";}
+  });
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+  const post=(body,h=headers)=>fetch(url+"/city-phone-message",{method:"POST",headers:h,body:JSON.stringify(body)});
+  try{
+    assert.equal((await post({callId:id,message:"Привет",lastId:"m1"},{"Content-Type":"application/json"})).status,401);
+    assert.equal((await post({callId:"bad",message:"Привет",lastId:"m1"})).status,400);
+    assert.equal((await post({callId:id,message:" ".repeat(20),lastId:"m1"})).status,400);
+    assert.equal((await post({callId:id,message:"a".repeat(2001),lastId:"m1"})).status,400);
+    assert.equal(calls,0);
+    const state=await (await fetch(url+"/city-phone",{headers})).json();
+    assert.equal(state.dialogue.messages[0].text,"Привет");
+    assert.equal(state.dialogue.messages[0].privateContext,undefined);
+    assert.equal((await post({callId:id,message:"Привет",lastId:"m1"})).status,200);
+    assert.equal((await post({callId:id,message:"Привет",lastId:"old"})).status,409);
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
