@@ -58,8 +58,9 @@ export function selectStoryResponders(
       // Reserve one slot for an independent participant in larger scenes,
       // but never displace a direct addressee or the sole planned responder.
       if (rotationSeed != null && limit >= 3 && priority.length >= limit && directlyAddressed.length < limit - 1) {
-        const initiative = rotated.find(character => !priority.includes(character));
-        if (initiative) return [...priority.slice(0, limit - 1), initiative];
+        const fixed = priority.slice(0, limit - 1);
+        const initiative = rotated.find(character => !fixed.includes(character));
+        if (initiative) return [...fixed, initiative];
       }
       return priority.slice(0, limit);
     }
