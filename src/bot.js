@@ -1536,7 +1536,7 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         .filter((message) => message.id && String(message.content || "").trim())
         .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)
           || String(a.id).localeCompare(String(b.id)));
-      const batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
+      let batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
       if (!batch.length) return 0;
 
       const roster = (story.characters || []).map((character) => ({
@@ -1558,7 +1558,9 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
         };
       });
 
-      const completion = await groq.chat.completions.create({
+      let extracted = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+      const request = {
         model: "qwen/qwen3.8-27b",
         messages: [
           {
@@ -1581,15 +1583,21 @@ async function archiveStoryFacts(story, { flushAll = false } = {}) {
           },
           {
             role: "user",
-            content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript)}`,
+            content: `История: ${String(story.title || "Без названия")}\nСостав: ${JSON.stringify(roster)}\nПакет сообщений (хронология):\n${JSON.stringify(transcript.slice(0, batch.length))}`,
           },
         ],
         temperature: 0.1,
-        max_tokens: 1100,
-      });
+        max_tokens: 2200,
+      };
+      const completion = await groq.chat.completions.create(request);
       const raw = completion.choices[0]?.message?.content || "";
-      const extracted = parseFactArchiveResponse(raw);
-      if (!Array.isArray(extracted)) throw new Error("Fact archive returned invalid JSON");
+      extracted = parseFactArchiveResponse(raw);
+      if (Array.isArray(extracted) && completion.choices[0]?.finish_reason !== "length") break;
+      extracted = null;
+      if (attempt === 2 || batch.length <= 2) throw new Error("Fact archive returned invalid or truncated JSON");
+      batch = batch.slice(0, Math.max(2, Math.ceil(batch.length / 2)));
+      console.warn("Retrying fact archive with smaller batch", { storyId, batchSize: batch.length });
+      }
 
       const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
       const storyChatRows = story.chat_id || story.chatId
