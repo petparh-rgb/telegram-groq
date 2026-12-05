@@ -7986,6 +7986,25 @@ async function runMiniStoryAction(chatId, action, payload) {
     return {ok:true,message:"История создана. Напиши первую реплику в Telegram."};
   });
 }
+async function loadMiniStoryTranscript(chatId,id){
+  return withChatLock(chatId,async()=>{
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)throw new Error("Missing world scope");
+    const rows=await db("stories",{id:"eq."+id,chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
+      select:"id,title,scene,world_id",limit:"1"});
+    if(!Array.isArray(rows)||!rows[0]||String(rows[0].id)!==id||String(rows[0].world_id)!==String(worldId))return null;
+    const story=rows[0];
+    const characters=await getStoryCharacters(id);
+    if(!characters.length||!characters.every(isAdult))return null;
+    const names=new Map(characters.map(c=>[String(c.id),c.name]));
+    const messages=await db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"});
+    if(!Array.isArray(messages))throw new Error("Invalid transcript");
+    const activeId=await getStoredActiveStoryId(chatId);
+    return {id,title:story.title,scene:story.scene,active:String(activeId)===id,hasOlder:messages.length>60,
+      participants:characters.map(c=>({name:c.name,portraitUrl:c.portrait_url})),
+      messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+  });
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -7996,6 +8015,7 @@ const cityMiniHandler = createCityMiniHandler({
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
+  loadStoryTranscript:loadMiniStoryTranscript,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");

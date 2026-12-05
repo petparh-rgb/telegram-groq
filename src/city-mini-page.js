@@ -42,6 +42,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .calendar-filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.calendar-filter{width:100%;min-height:44px;background:#281d37;color:#eee;border:1px solid #67517c;border-radius:12px;padding:8px;font:14px system-ui}.calendar-day{font-size:14px;color:#d9b8ff;margin:18px 0 8px}.calendar-event{display:flex;gap:12px;padding:12px 0;border-top:1px solid #463450;align-items:flex-start}.calendar-time{min-width:78px;font-size:12px;color:#d9b8ff;line-height:1.55}.calendar-info{flex:1;min-width:0}.calendar-info strong,.calendar-info small{display:block;overflow-wrap:anywhere}.calendar-info small{margin-top:4px;color:#c1b2d2}.calendar-info button{font-size:12px;margin-top:8px;padding:7px 10px;min-height:36px}.calendar-portrait{width:42px;height:48px;flex-shrink:0;border-radius:10px;overflow:hidden;background:#3a294c}
 
 .story-controls{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.story-controls button{min-height:44px;flex:1}.story-compose textarea{width:100%;box-sizing:border-box;border:1px solid #634a80;border-radius:12px;background:#281d36;color:#fff;padding:10px;font:16px system-ui;resize:vertical;margin:5px 0 10px}.story-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.story-people button{display:flex;align-items:center;gap:6px;min-width:0;padding:7px;font-size:12px}.story-people button[aria-pressed="true"]{border:1px solid #c395ff;background:#563282}.story-state{font-size:12px;color:#cebadf;min-height:20px;white-space:pre-wrap}
+
+.story-transcript{margin:12px 0;padding:12px;background:#1f162d;border:1px solid #634a80;border-radius:16px}.story-transcript h3{margin:10px 0}.story-transcript-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cebadf}.story-transcript-messages{display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;padding:10px 0}.story-message{align-self:flex-start;border-radius:14px;background:#31223f;padding:10px;max-width:90%;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}.story-message.mine{align-self:flex-end;background:#573079}.story-message strong{display:block;color:#e3c9ff;font-size:12px;margin-bottom:5px}.story-message p{margin:0}.story-roster{display:flex;flex-wrap:wrap;gap:8px}.story-roster-person{display:flex;align-items:center;gap:6px;font-size:12px}
 </style></head>
 <body><main>
 <header><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -55,7 +57,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
-<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
+<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button></div><h3 id="story-transcript-title"></h3><div id="story-transcript-roster" class="story-roster"></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="story-transcript-messages" class="story-transcript-messages"></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" hidden><div class="phone-hero"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><section><h2>Контакты</h2><div id="phone-contacts"></div></section><section><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
@@ -551,6 +553,37 @@ export const cityMiniScript = `
   }
   let storyData=[],storyBusy=false,storyNeedsRefresh=true,storyVersion=0,storyComposer=false;
   const storySelected=new Set();
+  let transcriptId=null,transcriptVersion=0;
+  function closeStoryTranscript(){
+    transcriptId=null;transcriptVersion++;byId("story-transcript").hidden=true;
+    byId("story-list").hidden=false;
+  }
+  async function openStoryTranscript(id){
+    if(!app?.initData||storyBusy)return;
+    const version=++transcriptVersion;transcriptId=id;
+    byId("story-transcript").hidden=false;byId("story-list").hidden=true;
+    byId("story-transcript-title").textContent="История";
+    byId("story-transcript-note").textContent="Загрузка переписки…";
+    byId("story-transcript-scene").textContent="";
+    byId("story-transcript-roster").replaceChildren();
+    byId("story-transcript-messages").replaceChildren();
+    try{
+      const response=await fetch("/city-story-transcript",{headers:{"X-Telegram-Init-Data":app.initData,"X-Story-Id":id},cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const story=await response.json();if(version!==transcriptVersion||transcriptId!==id||story.id!==id)return;
+      byId("story-transcript-title").textContent=story.title;
+      byId("story-transcript-scene").textContent=story.scene?"Начальная обстановка: "+story.scene:"";
+      const roster=byId("story-transcript-roster");
+      for(const person of story.participants){const row=element("div","","story-roster-person");row.append(portraitThumbnail(person),element("span",person.name));roster.append(row);}
+      const messages=byId("story-transcript-messages");
+      for(const message of story.messages){const bubble=element("div","","story-message"+(message.role==="user"?" mine":""));bubble.append(element("strong",message.name),element("p",message.text));messages.append(bubble);}
+      if(!story.messages.length)messages.append(element("p","Реплик пока нет.","muted"));
+      messages.scrollTop=messages.scrollHeight;
+      byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+"Просмотр переписки. Ответить можно в Telegram.";
+    }catch{if(version===transcriptVersion)byId("story-transcript-note").textContent="Не удалось загрузить переписку. Нажми обновление.";}
+  }
+  byId("story-transcript-back").addEventListener("click",closeStoryTranscript);
+  byId("story-transcript-refresh").addEventListener("click",()=>{if(transcriptId)openStoryTranscript(transcriptId);});
   function renderStories(){
     const panel=byId("story-list");panel.replaceChildren();
     const active=storyData.some(s=>s.active);
@@ -563,6 +596,8 @@ export const cityMiniScript = `
         button.disabled=disabled||(!story.active&&active);
         button.addEventListener("click",()=>performStory(story.active?"finish":"resume",{id:story.id}));
         row.append(button);
+        const read=element("button","Переписка","secondary");read.disabled=disabled;
+        read.addEventListener("click",()=>openStoryTranscript(story.id));row.append(read);
       }
       panel.append(row);
     }
@@ -599,7 +634,7 @@ export const cityMiniScript = `
   async function performStory(action,payload){
     if(storyBusy||storyNeedsRefresh||!app?.initData)return;
     if(action==="finish"&&typeof window.confirm==="function"&&!window.confirm("Завершить историю и сохранить память персонажей?"))return;
-    storyBusy=true;renderStories();byId("story-status").textContent=action==="finish"?"Сохранение памяти…":"Выполняется действие…";
+    closeStoryTranscript();storyBusy=true;renderStories();byId("story-status").textContent=action==="finish"?"Сохранение памяти…":"Выполняется действие…";
     try{
       const response=await fetch("/city-story-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({action,...payload}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
@@ -610,7 +645,7 @@ export const cityMiniScript = `
       if(result.ok)load();
     }catch{storyBusy=false;storyNeedsRefresh=true;renderStories();byId("story-status").textContent="Результат не подтверждён. Обнови список перед повтором.";}
   }
-  byId("new-mini-story").addEventListener("click",()=>{if(storyBusy||storyNeedsRefresh||storyData.some(s=>s.active))return;storyComposer=true;renderStories();});
+  byId("new-mini-story").addEventListener("click",()=>{if(storyBusy||storyNeedsRefresh||storyData.some(s=>s.active))return;closeStoryTranscript();storyComposer=true;renderStories();});
   byId("mini-story-cancel").addEventListener("click",()=>{storyComposer=false;storySelected.clear();renderStories();});
   byId("mini-story-create").addEventListener("click",()=>{
     const title=String(byId("mini-story-title").value||"").trim(),scene=String(byId("mini-story-scene").value||"").trim();

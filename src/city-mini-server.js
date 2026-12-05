@@ -5,7 +5,7 @@ import { sanitizeCityProfile } from "./city-profile.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadPhone, phoneAction, phoneMessage, portraitOrigin, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, loadPhone, phoneAction, phoneMessage, portraitOrigin, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -25,7 +25,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -80,6 +80,17 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(typeof phoneAction!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>phoneAction(userId,action,id)).then(ok=>json(ok?200:409,{ok:Boolean(ok)})).catch(()=>json(503,{error:"unavailable"}));
       return true;
+    }
+    if(path==="/city-story-transcript"){
+      const id=request.headers["x-story-id"];
+      if(typeof id!=="string"||!meetingId.test(id)){json(400,{error:"invalid_story_id"});return true;}
+      if(typeof loadStoryTranscript!=="function"){json(503,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
+        if(!story||story.id!==id){json(404,{error:"not_found"});return;}
+        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(story.scene||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
+          participants:(story.participants||[]).slice(0,100).map(p=>({name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
+          messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-story-action"){
       if(typeof storyAction!=="function"){json(503,{error:"unavailable"});return true;}

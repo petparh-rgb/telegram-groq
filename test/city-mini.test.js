@@ -259,3 +259,21 @@ test("story management requires signed user, validates creation and rejects stal
     assert.deepEqual(calls[2],{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id]}});
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("story transcript is authenticated and returns only projected dialogue",async()=>{
+  const id="12345678-1234-1234-1234-123456789abc";
+  let reads=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    loadStoryTranscript:async(userId,storyId)=>{assert.equal(userId,123);reads++;if(storyId!==id)return null;return {id,title:"Сцена",active:true,private:"hidden",participants:[{name:"София",secret:"hidden"}],messages:[{role:"user",name:"Макс",text:"Привет",private:"hidden"},{role:"system",text:"hidden"},{role:"assistant",name:"София",text:"Привет"}]};}});
+  const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-story-transcript",headers={"X-Telegram-Init-Data":signed(),"X-Story-Id":id};
+  try{
+    assert.equal((await fetch(url)).status,401);
+    assert.equal((await fetch(url,{headers:{...headers,"X-Story-Id":"bad"}})).status,400);
+    assert.equal(reads,0);
+    const result=await (await fetch(url,{headers})).json();
+    assert.equal(result.id,id);assert.equal(result.private,undefined);assert.equal(result.participants[0].secret,undefined);
+    assert.deepEqual(result.messages,[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}]);
+    assert.equal((await fetch(url,{headers:{...headers,"X-Story-Id":"22345678-1234-1234-1234-123456789abc"}})).status,404);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
