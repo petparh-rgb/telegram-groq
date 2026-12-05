@@ -44,6 +44,13 @@ export function resolveCharacterMentions(text, characters = []) {
       ...inflectedForms(firstName),
       ...inflectedForms(canonicalName),
     ]);
+    const approvedAliases = {
+      "дмитрий": ["Дима", "Димка"],
+      "сюзи": ["Сузи", "Сьюзи"],
+    };
+    for (const alias of approvedAliases[normalize(canonicalName)] || []) {
+      for (const form of inflectedForms(alias)) forms.add(form);
+    }
     for (const part of canonicalName.split(/\s+/)) {
       for (const form of inflectedForms(part)) forms.add(form);
     }
@@ -111,7 +118,13 @@ export function formatCharacterIdentityRules(characters = [], playerName = "Ма
   }
   const lines = [...unique.values()]
     .sort((a, b) => a.name.localeCompare(b.name, "ru"))
-    .map((item) => `- «${item.name}» — единственное каноническое имя персонажа [ID: ${item.id}]. Сохраняй написание и соответствие имени ID.`);
+    .map((item) => {
+      const aliases = {
+        "дмитрий": ["Дима", "Димка"],
+        "сюзи": ["Сузи", "Сьюзи"],
+      }[normalize(item.name)] || [];
+      return `- «${item.name}» — единственное каноническое имя персонажа [ID: ${item.id}]. Допустимые обращения: ${[item.name, ...aliases].join(", ")}. В повествовании используй каноническое имя.`;
+    });
   return [
     "СТРОГАЯ ФИКСАЦИЯ ИМЁН И ЛИЧНОСТЕЙ:",
     ...lines,
