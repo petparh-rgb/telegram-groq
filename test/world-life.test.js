@@ -615,7 +615,12 @@ test("world simulation applies relationship deltas before checkpoint and retries
       }
       return body || [];
     }
-    if (table === "character_relationships" && method === "GET") return [relationshipRow];
+    if (table === "character_relationships" && method === "GET") return relationshipRow ? [relationshipRow] : [];
+    if (table === "character_relationships" && method === "POST") {
+      operations.push("relationship-insert");
+      relationshipRow = { id: "relationship-created", ...body };
+      return [relationshipRow];
+    }
     if (table === "character_relationships" && method === "PATCH") {
       operations.push("relationship");
       relationshipRow = { ...relationshipRow, ...body };
@@ -660,6 +665,16 @@ test("world simulation applies relationship deltas before checkpoint and retries
   assert.equal(relationshipRow.affection, 12, "retry must not apply the same relationship delta twice");
   assert.equal(operations.at(-1), "checkpoint", "retry should complete the checkpoint after recognizing the marker");
   assert.notEqual(worldStateRow.last_simulated_at, oldTimestamp, "successful retry must advance the checkpoint");
+
+  // Simulate a valid directed pair that has never been initialized. A later
+  // simulation cycle must create the row rather than silently dropping the
+  // relationship delta.
+  relationshipRow = null;
+  worldStateRow.last_simulated_at = oldTimestamp;
+  await system.tick();
+  assert.equal(relationshipRow.affection, 2, "new relationship row must include the first simulation delta");
+  assert.ok(relationshipRow.history.includes("worldlife:world-1:story-1:"), "new row must carry the idempotency marker");
+  assert.ok(operations.includes("relationship-insert"));
 });
 
 
