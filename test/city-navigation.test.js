@@ -56,3 +56,10 @@ test("a move is not acknowledged without a matching stored result", async () => 
   });
   await assert.rejects(() => city.move(1, "residential"), /not confirmed/);
 });
+
+test("the gym is inside the mall and accessible only through it", () => {
+  assert.equal(validateCityMove("mall", "gym").id, "gym");
+  assert.equal(validateCityMove("gym", "mall").id, "mall");
+  assert.equal(validateCityMove("center", "gym"), null);
+  assert.deepEqual(cityView({location_id: "gym"}).neighbors.map(x => x.id), ["mall"]);
+});
