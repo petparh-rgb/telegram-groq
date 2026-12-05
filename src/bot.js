@@ -7336,9 +7336,9 @@ if (await phone.handleCallMessage(ctx, text)) return;
 
     activeStories.set(chatId, story);
     async function inviteCharacterToStory(story, userText) {
-  const inviteVerb = /(?:^|[^\p{L}])(?:позови|пригласи|добавь)(?=$|[^\p{L}])/iu;
+  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
   const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
-  if (!inviteVerb.test(userText) && !hasArrival) return null;
+  if (!hasInvitation && !hasArrival) return null;
 
   const library = await db("characters", {
     select: "*",
