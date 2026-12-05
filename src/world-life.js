@@ -10,6 +10,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { getCityRoutine } from "./city-routines.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
+import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
 const SIMULATION_INTERVAL_MS = 15 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
@@ -439,10 +440,13 @@ export function createWorldLifeSystem({
       const stateRow = rows[0];
       const lastAt = Date.parse(stateRow.last_simulated_at || stateRow.created_at || "");
       const now = Date.now();
-      if (!isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at, now)) return;
       const stateBeforeSimulation = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
+      const cityWindow=citySimulationWindow(stateBeforeSimulation,lastAt,now);
+      if(cityWindow.clock ? cityWindow.elapsedHours<2 && !cityClockPending(stateBeforeSimulation) : !isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at,now)) return;
+      const cityNow=cityWindow.cityEnd;
+      const cityLast=cityWindow.cityStart;
       const retryAfter = Date.parse(stateBeforeSimulation.simulation_retry_after || "");
       if (Number.isFinite(retryAfter) && now < retryAfter) return;
       const recordSimulationFailure = async (error) => {
@@ -483,7 +487,7 @@ export function createWorldLifeSystem({
 
       const elapsedHours = Math.max(1, Math.min(
         MAX_SIMULATED_GAP_HOURS,
-        (now - (Number.isFinite(lastAt) ? lastAt : now)) / 3_600_000
+        cityWindow.clock ? cityWindow.elapsedHours : (now - (Number.isFinite(lastAt) ? lastAt : now)) / 3_600_000
       ));
       const storedPreviousState = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
@@ -543,9 +547,9 @@ export function createWorldLifeSystem({
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
-      const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(now),Number.isFinite(lastAt)?lastAt:now);
+      const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
       const publicRoutines=simulationCharacters.map(c=>({id:String(c.id),hours:Array.from({length:24},(_,i)=>{
-        const time=new Date(Math.floor(now/3600000)*3600000+(i+1)*3600000);
+        const time=new Date(Math.floor(cityNow/3600000)*3600000+(i+1)*3600000);
         const routine=getCityRoutine(c,time);
         return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно"};
       }).filter(h=>h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно")}));
@@ -564,8 +568,8 @@ export function createWorldLifeSystem({
       }
       const chances=buildChanceEncounters({
         characters:simulationCharacters,
-        from:Number.isFinite(lastAt)?new Date(lastAt).toISOString():new Date(now).toISOString(),
-        to:new Date(now).toISOString(),
+        from:new Date(cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now)).toISOString(),
+        to:new Date(cityNow).toISOString(),
         occupiedIds:hasActiveStory?story.characters.map(c=>String(c.id)):[],
         plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
         relationshipRows:encounterRelations,
@@ -579,7 +583,7 @@ export function createWorldLifeSystem({
               formatCharacterIdentityRules(simulationCharacters, "Макс"),
               relationshipSettingsContext,
 
-              "Продвинь жизнь персонажей за кадром на указанный период реального времени.",
+              "Продвинь жизнь персонажей за кадром на указанный период времени города.",
               "Макс не обязан присутствовать в событиях за кадром и не является центром каждого события. Если последняя сцена показывает, что персонаж находится рядом с Максом, не отменяй это задним числом: учитывай прошедшее время и естественно развивай ситуацию. Не отправляй Максу отчёты.",
               "Персонажи продолжают самостоятельную жизнь между разговорами с Максом: работа, отдых, встречи, переписки, дружба, свидания, отношения, конфликты, личные планы и обычные дела. У каждого есть собственная инициатива, и не каждое событие должно быть связано с Максом.",
               "Для каждого прошедшего интервала в 2 часа обычно создавай 1–3 новых конкретных события, если они естественно следуют из характеров, целей и хронологии. Не оставляй жизнь персонажей пустой только потому, что Макс им не писал. При этом не выдумывай драму ради заполнения: пустой список допустим, только если действительно нет правдоподобного нового события.",
@@ -616,8 +620,8 @@ export function createWorldLifeSystem({
             role: "user",
             content: [
               `ИСТОРИЯ: ${story.title}`,
-              `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов реального времени.`,
-              `ТЕКУЩЕЕ ВРЕМЯ UTC: ${new Date(now).toISOString()}`,
+              `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов ${cityWindow.clock?"игрового времени":"реального времени"}.`,
+              `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ: ${JSON.stringify(publicRoutines)}`,
@@ -690,7 +694,7 @@ export function createWorldLifeSystem({
           source_story_id: String(storyId),
           event_key: runKey + ":event:" + String(index),
           event_type: "offscreen",
-          occurred_at: new Date(now - event.hours_ago * 3_600_000).toISOString(),
+          occurred_at: (cityWindow.clock?eventRealTime(cityWindow,event.hours_ago):new Date(now-event.hours_ago*3_600_000)).toISOString(),
           description: event.description,
           participant_ids: event.participant_ids,
           known_by: event.known_by,
@@ -701,7 +705,7 @@ export function createWorldLifeSystem({
           source_story_id: String(storyId),
           event_key: runKey + ":knowledge-transfer:" + String(index),
           event_type: "disclosure",
-          occurred_at: new Date(now - transfer.hours_ago * 3_600_000).toISOString(),
+          occurred_at: (cityWindow.clock?eventRealTime(cityWindow,transfer.hours_ago):new Date(now-transfer.hours_ago*3_600_000)).toISOString(),
           description: transfer.sender_name + " рассказал(а) " + transfer.recipient_name
             + " только следующий факт: " + transfer.source_description,
           participant_ids: [transfer.sender_character_id, transfer.recipient_character_id],
@@ -731,7 +735,7 @@ export function createWorldLifeSystem({
         recipient_character_id: message.recipient_character_id,
         message_text: message.message_text,
         event_key: runKey + ":private-message:" + String(index),
-        sent_at: new Date(now - message.hours_ago * 3_600_000).toISOString(),
+        sent_at: (cityWindow.clock?eventRealTime(cityWindow,message.hours_ago):new Date(now-message.hours_ago*3_600_000)).toISOString(),
       }));
       if (privateMessageRows.length) {
         await db(
@@ -765,12 +769,12 @@ export function createWorldLifeSystem({
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
-        public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(now)),
+        public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow)),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
             ...eventRows.filter(e=>e.event_type==="offscreen"),
             ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
-          ],new Date(now)),simulationCharacters,new Date(now)),
+          ].map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow)),simulationCharacters,new Date(cityNow)),
         chance_encounter_cooldowns:chances.cooldowns,
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
@@ -847,6 +851,13 @@ export function createWorldLifeSystem({
         // background simulation was running.
         for (const key of ["sofia_mode", "sofia_roleplay_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
+        }
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
+          if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
+        }
+        if(cityWindow.clock){
+          nextState.city_clock_checkpoint_ms=cityNow;
+          nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
         const checkpointRows = await db("bot_world_states", {
@@ -1091,6 +1102,7 @@ export function createWorldLifeSystem({
       if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
         cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length

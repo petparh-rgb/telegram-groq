@@ -53,6 +53,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
+<section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
@@ -348,7 +349,29 @@ export const cityMiniScript = `
     byId("people-section").hidden=cityFilter==="places"||cityFilter==="meetings";
     byId("location-panel").hidden=cityFilter==="people";
   }
+  function renderClock(){
+    const clock=data?.cityTime;byId("city-clock-panel").hidden=!clock;
+    if(!clock)return;
+    byId("city-clock-label").textContent=data.clock+" · ×"+clock.rate;
+    for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.pending;
+    if(clock.pending)byId("clock-skip-status").textContent="Город обрабатывает прошедшее время.";
+    else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
+  }
+  async function skipClock(hours){
+    if(busy||desireSaving||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
+    busy=true;renderClock();byId("refresh").disabled=true;
+    try{
+      const response=await fetch("/city-clock-skip",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
+      byId("clock-skip-status").textContent=response.ok?"Перемотка принята.":"Перемотка не подтверждена. Проверь время города.";
+    }catch{byId("clock-skip-status").textContent="Результат не подтверждён. Проверь время перед повтором.";}finally{
+      busy=false;byId("refresh").disabled=false;
+      // Do not resend a mutation if the response was lost. Reload the server revision.
+      data.cityTime=null;renderClock();await load();
+    }
+  }
+  for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
   function render() {
+    renderClock();
     const map=byId("map");map.replaceChildren();
     map.append(svg("rect",{width:360,height:350,fill:"#1d3638"}));
     map.append(svg("path",{d:"M0 217 Q18 234 12 278 Q9 315 0 350 H22 Q38 306 31 272 Q27 240 0 201Z",fill:"#27566a"}));
@@ -453,7 +476,7 @@ export const cityMiniScript = `
       const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
       data=await response.json();if(!data.locations.some(x=>x.id===selected))selected=data.currentId;
-      byId("status").textContent=data.clock+" UTC"+(data.paused?" · Город на паузе":"");
+      byId("status").textContent=data.clock+(data.cityTime?" · Игровое время":" UTC")+(data.paused?" · Город на паузе":"");
       render();
     }catch(error){byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
@@ -467,7 +490,7 @@ export const cityMiniScript = `
       const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
       data=await response.json();selected=data.currentId;
-      byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города (UTC): "+data.clock;
+      byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
