@@ -3,6 +3,7 @@ import { getCityVisitors } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { createCityJournal } from "./city-journal.js";
 import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
+import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
@@ -930,6 +931,7 @@ async function showCity(ctx, destination = null, map = false) {
     }
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
     keyboard.row().text("Журнал перемещений", "city_journal");
+    keyboard.row().text("Планы города", "city_calendar");
     const text = [
       "🏙 Живой город",
       "Время города (UTC): " + view.clock,
@@ -956,6 +958,38 @@ bot.on("message:text", async (ctx, next) => {
 bot.callbackQuery(/^city_(move_([a-z]+)|map|refresh)$/, async ctx => {
   await ctx.answerCallbackQuery();
   await showCity(ctx, ctx.match[2] || null, ctx.match[1] === "map");
+});
+
+bot.callbackQuery("city_calendar", async ctx => {
+  await ctx.answerCallbackQuery();
+  if (!isPrivateCityUser(ctx)) return;
+  try {
+    const chatId = ctx.chat.id;
+    const worldId = await getWorldIdForChat(chatId);
+    const [roster, storyState, lastSimulation] = await Promise.all([
+      db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+      readCityStoryState({ db, chatId, worldId }),
+      readWorldSimulationStatus(db, worldId),
+    ]);
+    const plans = buildCityCalendar(roster, new Date(), storyState);
+    const format = iso => new Date(iso).toISOString().slice(5,16).replace("T", " ");
+    const lines = plans.slice(0, 25).map(plan =>
+      format(plan.startsAt) + " – " + format(plan.endsAt) + ": " +
+      plan.name + " — " + plan.activity + ", " + plan.locationName
+    );
+    const keyboard = new InlineKeyboard().text("Назад в город", "city_refresh");
+    await ctx.reply([
+      "📅 Планы города на ближайшие 24 часа (UTC)",
+      "Это предполагаемое расписание, не подтверждённые события.",
+      storyState.active ? "Участники активной истории исключены из прогноза." : "",
+      lastSimulation ? "Последняя отметка фоновой симуляции: " + format(lastSimulation) : "Отметка фоновой симуляции отсутствует.",
+      lines.length ? lines.join("\n") : "Нет доступных планов.",
+      plans.length > lines.length ? "Показаны ближайшие 25 записей." : "",
+    ].filter(Boolean).join("\n\n"), { reply_markup: keyboard });
+  } catch (error) {
+    logSafeError("City calendar failed", error);
+    await ctx.reply("Планы города временно недоступны.");
+  }
 });
 
 bot.callbackQuery("city_journal", async ctx => {
