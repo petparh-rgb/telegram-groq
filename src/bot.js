@@ -3242,10 +3242,14 @@ ${dialogue}`
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) {
+      throw new Error("Relationship model returned no JSON object");
+    }
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) {
+      throw new Error("Relationship model returned an invalid changes array");
+    }
 
     for (const change of parsed.changes) {
       if (
@@ -3366,10 +3370,14 @@ ID бери только из списка.
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) {
+      throw new Error("Relationship model returned no JSON object");
+    }
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) {
+      throw new Error("Relationship model returned an invalid changes array");
+    }
 
     for (const change of parsed.changes) {
       const character = story.characters.find(
