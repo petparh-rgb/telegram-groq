@@ -243,3 +243,33 @@ test("does not treat a character's quoted or attributed claim about Max as narra
     { type: "player_agency", rules: ["unsupported_player_state"] }
   );
 });
+
+test("rejects invented aliases that rename Max or another character", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const characters = [
+    { id: "sofia", name: "София" },
+    { id: "dmitry", name: "Дмитрий" },
+    { id: "artem", name: "Артём" },
+    { id: "suzy", name: "Сюзи" },
+  ];
+  assert.deepEqual(
+    getStoryOutputViolation("Алексей (Макс) и Дерекс (Дмитрий) вошли в комнату.", { characters }),
+    { type: "character_identity", names: ["Алексей → Макс", "Дерекс → Дмитрий"] }
+  );
+});
+
+test("allows canonical names and explicitly approved character nicknames", async () => {
+  const { getStoryOutputViolation } = await import("../src/story-output-guard.js");
+  const characters = [
+    { id: "dmitry", name: "Дмитрий" },
+    { id: "suzy", name: "Сюзи" },
+    { id: "artem", name: "Артём" },
+  ];
+  for (const answer of [
+    "Дима (Дмитрий) уже приехал.",
+    "Сьюзи (Сюзи) позвонила Артёму.",
+    "Макс и Дмитрий обсуждают планы."
+  ]) {
+    assert.equal(getStoryOutputViolation(answer, { characters }), null, answer);
+  }
+});
