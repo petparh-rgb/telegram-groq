@@ -4,6 +4,7 @@ import {
   RELATIONSHIP_METRICS,
   parseRelationshipMetricInput,
   buildRelationshipMetricPatch,
+  buildInitialRelationshipChange,
 } from "../src/relationship-controls.js";
 
 test("relationship metric parser accepts only integer values from 0 to 100", () => {
@@ -35,4 +36,30 @@ test("manual relationship patches affect only the selected metric and its manual
   assert.deepEqual(Object.keys(RELATIONSHIP_METRICS), [
     "trust", "affection", "tension", "sexual_attraction",
   ]);
+});
+
+
+test("initial relationship rows apply bounded automatic deltas to database defaults", () => {
+  assert.deepEqual(buildInitialRelationshipChange({
+    character_id: "sofia",
+    target_character_id: "anna",
+    trust: 5,
+    affection: -2,
+    tension: 99,
+    sexual_attraction: -99,
+    history: "They resolved a conflict.",
+  }, "2026-12-05T00:00:00.000Z"), {
+    character_id: "sofia",
+    target_character_id: "anna",
+    trust: 55,
+    affection: 0,
+    tension: 5,
+    sexual_attraction: 0,
+    updated_at: "2026-12-05T00:00:00.000Z",
+    history: "They resolved a conflict.",
+  });
+  assert.equal(buildInitialRelationshipChange({
+    character_id: "sofia",
+    target_character_id: "sofia",
+  }), null);
 });
