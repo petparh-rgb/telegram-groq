@@ -59,3 +59,26 @@ export function nightClubDesire(character,base,{confirmedLocationId,cityNow,into
   const active=eligible&&((isClubRoom(confirmedLocationId)&&isNightClubOpen(cityNow))||Boolean(current?.carryEffect));
   return {...saved,effectiveValue:active?100:saved.value,nightClubEffect:active};
 }
+
+// Indoor navigation graph. Stall occupancy and activity are not public
+// visitor data. The exit remains available after closing.
+export const NIGHT_CLUB_LAYOUT=Object.freeze([
+  {id:"nightclub",name:"Ночной клуб",links:["center","clubfoyer"]},
+  {id:"clubfoyer",name:"Фойе",links:["nightclub","clubcloakroom","clubdance","clubhall"]},
+  {id:"clubcloakroom",name:"Гардероб",links:["clubfoyer"]},
+  {id:"clubdance",name:"Танцпол",links:["clubfoyer","clubbar","clublounge"]},
+  {id:"clubbar",name:"Бар",links:["clubdance","clublounge"]},
+  {id:"clublounge",name:"Лаунж",links:["clubdance","clubbar","clubvip","clubhall"]},
+  {id:"clubvip",name:"VIP-зона",links:["clublounge"]},
+  {id:"clubhall",name:"Коридор",links:["clubfoyer","clublounge","clubrestroom"]},
+  {id:"clubrestroom",name:"Туалет",links:["clubhall","clubstallone","clubstalltwo","clubstallthree"]},
+  {id:"clubstallone",name:"Кабинка 1",links:["clubrestroom"],private:true},
+  {id:"clubstalltwo",name:"Кабинка 2",links:["clubrestroom"],private:true},
+  {id:"clubstallthree",name:"Кабинка 3",links:["clubrestroom"],private:true},
+].map(room=>Object.freeze({...room,links:Object.freeze(room.links)})));
+export function canEnterClubRoom(from,to,cityNow){
+  const destination=NIGHT_CLUB_LAYOUT.find(r=>r.id===to);
+  if(!destination)return false;
+  if(!destination.links.includes(from))return false;
+  return isNightClubOpen(cityNow);
+}
