@@ -36,16 +36,16 @@ export function stripForeignSpeakerLabels(rawAnswer, foreignSpeakers = [], ownSp
 
   for (const line of lines) {
     if (!line.trim()) {
+      // Blank lines are formatting, not proof that the next paragraph belongs
+      // to the intended character. Keep skipping until an explicit speaker
+      // label establishes a safe boundary.
       if (!skippingForeignBlock) result.push(line);
-      skippingForeignBlock = false;
       continue;
     }
 
     const match = line.match(speakerLine);
     if (skippingForeignBlock) {
-      // A new explicit speaker label ends the previous speaker's block.
-      // An empty line also ends it (handled above). Ordinary continuation
-      // lines remain part of the foreign block and must not leak through.
+      // Only a new explicit speaker label ends a foreign speaker's block.
       if (!match) continue;
       skippingForeignBlock = false;
     }
