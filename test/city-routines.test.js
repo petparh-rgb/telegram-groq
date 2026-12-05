@@ -74,3 +74,16 @@ test("public zone forecasts stay within their parent and never disclose private 
   }
   for(const room of ["gymchanging","gymshower","homebedroom","clubstallone","parkrestroom"])assert.deepEqual(getCityVisitors(people,room,time),[]);
 });
+
+test("optional nightlife is stable across midnight and never scheduled in closed hours",()=>{
+  let found=0,stayedHome=0;
+  for(let day=1;day<=30;day++){
+    const evening=new Date(Date.UTC(2026,11,day,23)),morning=new Date(evening.getTime()+2*3600000);
+    const routine=getCityRoutine(sofia,evening);
+    assert.equal(routine.locationId,getCityRoutine(sofia,morning).locationId);
+    if(routine.locationId==="nightclub"){found++;assert.ok(["clubdance","clubbar","clublounge"].includes(getCityZoneRoutine(sofia,evening).locationId));}
+    else stayedHome++;
+    assert.notEqual(getCityRoutine(sofia,new Date(Date.UTC(2026,11,day,6))).locationId,"nightclub");
+  }
+  assert.ok(found>0&&stayedHome>0);
+});
