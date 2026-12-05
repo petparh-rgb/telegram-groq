@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isNightClubOpen,nightClubDesire,updateClubIntoxication,projectClubIntoxication,CLUB_ROOMS,isClubPrivateRoom} from "../src/night-club.js";
+import {isNightClubOpen,nightClubDesire,updateClubIntoxication,projectClubIntoxication,CLUB_ROOMS,isClubPrivateRoom,NIGHT_CLUB_LAYOUT,canEnterClubRoom} from "../src/night-club.js";
 const at=time=>new Date("2026-12-06T"+time+":00Z");
 const adult={id:"person",name:"Персонаж",age:27};
 test("club opens at 22 and closes at 06 city time",()=>{
@@ -41,4 +41,19 @@ test("club includes internal rooms and keeps stall identities private",()=>{
   for(const id of CLUB_ROOMS)assert.equal(nightClubDesire(adult,{value:20},{cityNow:at("23:00"),confirmedLocationId:id}).effectiveValue,100);
   assert.equal(isClubPrivateRoom("clubstallone"),true);
   assert.equal(isClubPrivateRoom("clubbar"),false);
+});
+
+test("club layout is connected and every interior edge is reciprocal",()=>{
+  assert.equal(NIGHT_CLUB_LAYOUT.length,CLUB_ROOMS.length);
+  for(const room of NIGHT_CLUB_LAYOUT)for(const link of room.links){
+    if(link==="center")continue;
+    assert.ok(NIGHT_CLUB_LAYOUT.find(r=>r.id===link)?.links.includes(room.id));
+  }
+  assert.equal(canEnterClubRoom("center","nightclub",at("22:00")),true);
+  assert.equal(canEnterClubRoom("center","nightclub",at("21:59")),false);
+  assert.equal(canEnterClubRoom("clubrestroom","clubstallone",at("06:00")),false);
+  assert.equal(canEnterClubRoom("clubstallone","clubrestroom",at("06:00")),true);
+  assert.equal(canEnterClubRoom("clubrestroom","clubhall",at("06:00")),true);
+  assert.equal(canEnterClubRoom("clubhall","clubfoyer",at("06:00")),true);
+  assert.equal(canEnterClubRoom("clubfoyer","nightclub",at("06:00")),true);
 });
