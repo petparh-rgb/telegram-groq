@@ -127,3 +127,62 @@ test("fails safely when summary backfill does not advance", async () => {
   assert.equal(result.failedStories, 1);
   assert.match(result.failures[0].error, /did not advance/i);
 });
+
+
+test("retries transient provider cooldowns without repeating completed archive work", async () => {
+  let memoryCalls = 0;
+  let archiveCalls = 0;
+  const delays = [];
+  const result = await runLegacyMemoryBackfill({
+    stories: [{ id: "retry", title: "С восстановлением", chat_id: "world" }],
+    loadStory: async () => ({ id: "retry", characters: [{ id: "a" }] }),
+    archiveStoryFacts: async () => {
+      archiveCalls += 1;
+      return archiveCalls === 1 ? 12 : 0;
+    },
+    shouldUpdateSummary: async () => false,
+    updateStorySummary: async () => {},
+    createLongTermMemory: async () => {
+      memoryCalls += 1;
+      if (memoryCalls < 3) {
+        const error = new Error("provider rate limited");
+        error.status = 429;
+        error.retryAfterMs = 0;
+        throw error;
+      }
+    },
+    maxOperationAttempts: 4,
+    retryDelaysMs: [0, 0, 0],
+    sleep: async (delay) => delays.push(delay),
+  });
+
+  assert.equal(result.completedStories, 1);
+  assert.equal(result.failedStories, 0);
+  assert.equal(result.archivedMessages, 12);
+  assert.equal(archiveCalls, 2);
+  assert.equal(memoryCalls, 3);
+  assert.deepEqual(delays, [0, 0]);
+});
+
+test("does not retry permanent provider errors", async () => {
+  let calls = 0;
+  const result = await runLegacyMemoryBackfill({
+    stories: [{ id: "permanent", title: "Ошибка доступа", chat_id: "world" }],
+    loadStory: async () => ({ id: "permanent", characters: [{ id: "a" }] }),
+    archiveStoryFacts: async () => 0,
+    shouldUpdateSummary: async () => false,
+    updateStorySummary: async () => {},
+    createLongTermMemory: async () => {
+      calls += 1;
+      const error = new Error("invalid credentials");
+      error.status = 401;
+      throw error;
+    },
+    retryDelaysMs: [0, 0, 0],
+    sleep: async () => {},
+  });
+
+  assert.equal(calls, 1);
+  assert.equal(result.failedStories, 1);
+  assert.equal(result.completedStories, 0);
+});
