@@ -204,7 +204,7 @@ const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = String(process.env.AI_HORDE_CHAT_ENABLED || "").toLowerCase() === "true";
-const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
+const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || process.env.AI_HORDE_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
   : undefined;
@@ -844,6 +844,11 @@ const groq = {
         });
         const error = new Error("All AI providers failed");
         error.providerDiagnostics = providerDiagnostics;
+        const retryAfterValues = providerDiagnostics
+          .filter((item) => ["cooldown", "rate_limited", "timeout", "network", "upstream_error"].includes(item.category))
+          .map((item) => Number(item.retry_after_ms))
+          .filter((value) => Number.isFinite(value) && value > 0);
+        if (retryAfterValues.length) error.retryAfterMs = Math.min(...retryAfterValues);
         throw error;
       },
     },
