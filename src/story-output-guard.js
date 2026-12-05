@@ -299,7 +299,7 @@ export function findCharacterIdentityConflicts(answer, characters = [], playerNa
     ["артем", new Set(["артём"])],
   ]);
   const conflicts = [];
-  const pattern = /([\p{Lu}][\p{L}-]{2,})\s*\\(\s*([\p{Lu}][\p{L}-]{2,})\s*\\)/gu;
+  const pattern = /([\p{Lu}][\p{L}-]{2,})\s*\(\s*([\p{Lu}][\p{L}-]{2,})\s*\)/gu;
   for (const match of String(answer || "").matchAll(pattern)) {
     const first = normalizeIdentityName(match[1]);
     const second = normalizeIdentityName(match[2]);
