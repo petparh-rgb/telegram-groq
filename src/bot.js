@@ -204,7 +204,7 @@ const GIGACHAT_MODEL = process.env.GIGACHAT_MODEL || "GigaChat-3-Ultra";
 const GIGACHAT_SCOPE = process.env.GIGACHAT_SCOPE || "GIGACHAT_API_PERS";
 const GIGACHAT_CA_CERT = process.env.GIGACHAT_CA_CERT?.replace(/\n/g, "\n");
 const AI_HORDE_CHAT_ENABLED = String(process.env.AI_HORDE_CHAT_ENABLED || "").toLowerCase() === "true";
-const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || "0000000000";
+const AI_HORDE_CHAT_API_KEY = process.env.AI_HORDE_CHAT_API_KEY || process.env.AI_HORDE_API_KEY || "0000000000";
 const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   ? process.env.AI_HORDE_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
   : undefined;
@@ -3033,14 +3033,14 @@ async function createMemory(story, character) {
 }
 
 async function createLongTermMemory(story, character) {
+  const marker = `[story_id:${String(story.id)}]`;
   const existing = await db("character_long_term_memories", {
     character_id: `eq.${String(character.id)}`,
+    memory: `like.*${marker}*`,
     select: "id,memory",
-    order: "created_at.desc",
-    limit: "100",
+    limit: "1",
   });
-  const marker = `[story_id:${String(story.id)}]`;
-  const existingStoryMemory = existing.find((item) => String(item.memory || "").includes(marker));
+  const existingStoryMemory = existing[0] || null;
 
   const messages = await getMessages(story.id, 100);
   if (!messages.length) return;
@@ -3191,7 +3191,7 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
   throw new Error("Story summary exceeded the full-refresh batch safety limit");
 }
 
-async function updateRelationshipDynamics(story, userText, replies) {
+async function updateRelationshipDynamics(story, userText, replies, turnMessageId = null) {
   try {
     const characters = story.characters || [];
     if (characters.length < 2 || !replies.length) return;
@@ -3242,10 +3242,14 @@ ${dialogue}`
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) {
+      throw new Error("Relationship model returned no JSON object");
+    }
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) {
+      throw new Error("Relationship model returned an invalid changes array");
+    }
 
     for (const change of parsed.changes) {
       if (
@@ -3262,39 +3266,65 @@ ${dialogue}`
           limit: "1"
         });
   
-        if (!rows.length) return;
-  
-        const row = rows[0];
+        const row = rows[0] || {
+          trust: 50,
+          affection: 0,
+          tension: 0,
+          sexual_attraction: 0,
+          trust_manual: false,
+          affection_manual: false,
+          tension_manual: false,
+          sexual_attraction_manual: false,
+          history: "",
+        };
+        const turnMarker = turnMessageId
+          ? `[turn:${String(turnMessageId)}:pair:${change.character_id}:${change.target_character_id}]`
+          : "";
+        if (turnMarker && String(row.history || "").includes(turnMarker)) return;
         const fields = ["trust", "affection", "tension", "sexual_attraction"];
         const update = {
           updated_at: new Date().toISOString()
         };
-  
+
         for (const field of fields) {
           const manualField = `${field}_manual`;
           if (row[manualField]) continue;
-  
+
           const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
           update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
         }
-  
-        if (change.history && String(change.history).trim()) {
-          update.history = [row.history, String(change.history).slice(0, 250)]
+
+        if (turnMarker || (change.history && String(change.history).trim())) {
+          update.history = [row.history, turnMarker, String(change.history || "").slice(0, 250)]
             .filter(Boolean)
             .join("\n")
             .slice(-2000);
         }
-  
-        await db("character_relationships", {
-          id: `eq.${row.id}`
-        }, "PATCH", update);
+
+        if (rows.length) {
+          await db("character_relationships", {
+            id: `eq.${row.id}`
+          }, "PATCH", update);
+        } else {
+          await insert("character_relationships", {
+            character_id: change.character_id,
+            target_character_id: change.target_character_id,
+            trust: update.trust ?? row.trust,
+            affection: update.affection ?? row.affection,
+            tension: update.tension ?? row.tension,
+            sexual_attraction: update.sexual_attraction ?? row.sexual_attraction,
+            history: update.history || null,
+            updated_at: update.updated_at,
+          });
+        }
       });
     }
   } catch (error) {
     logSafeError("Relationship dynamics update failed", error);
+    throw error;
   }
 }
-async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName) {
+async function updateCharacterRelationsWithMax(story, userText, replies, telegramUserId, playerName, turnMessageId = null) {
   try {
     if (!replies.length) return;
 
@@ -3340,10 +3370,14 @@ ID бери только из списка.
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) {
+      throw new Error("Relationship model returned no JSON object");
+    }
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes)) {
+      throw new Error("Relationship model returned an invalid changes array");
+    }
 
     for (const change of parsed.changes) {
       const character = story.characters.find(
@@ -3365,6 +3399,10 @@ ID бери только из списка.
           tension: 0,
           sexual_attraction: 0
         };
+        const turnMarker = turnMessageId
+          ? `[turn:${String(turnMessageId)}:player:${String(character.id)}]`
+          : "";
+        if (turnMarker && String(row.history || "").includes(turnMarker)) return;
   
         const update = {
           updated_at: new Date().toISOString()
@@ -3384,10 +3422,11 @@ ID бери только из списка.
           update.relationship = String(change.relationship).slice(0, 500);
         }
   
-        if (change.history) {
+        if (turnMarker || change.history) {
           update.history = [
             row.history,
-            String(change.history).slice(0, 250)
+            turnMarker,
+            String(change.history || "").slice(0, 250)
           ].filter(Boolean).join("\n").slice(-2000);
         }
   
@@ -3411,6 +3450,7 @@ ID бери только из списка.
     }
   } catch (error) {
     logSafeError("User relationship dynamics update failed", error);
+    throw error;
   }
 }
 
@@ -3455,7 +3495,9 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
       max_tokens: 1000,
     });
     const state = result.choices[0]?.message?.content?.trim();
-    if (!state || state.length <= 20) return previousState;
+    if (!state || state.length <= 20) {
+      throw new Error("Scene continuity model returned an empty or invalid state");
+    }
     const savedState = state.slice(0, 9000);
     await db(
       "story_scene_states",
@@ -3476,7 +3518,7 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
     return savedState;
   } catch (error) {
     logSafeError("Scene continuity state update failed", error);
-    return previousState;
+    throw error;
   }
 }
 
@@ -4346,6 +4388,7 @@ async function processStoryMessage(ctx, story, text) {
     );
   }
 
+  let shouldMarkProcessed = false;
   if (persistedUserMessage?.id && telegramMessageId) {
     const turnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
     if (turnReplies.some((reply) => !reply.delivered_at)) {
@@ -4357,24 +4400,27 @@ async function processStoryMessage(ctx, story, text) {
       await ctx.reply("Ответ сохранён в истории, но Telegram не подтвердил его доставку. Повторная генерация не будет запускаться.");
       return;
     }
-    if (turnReplies.length) {
-      // Mark before derived state updates: a redelivered Telegram update must
-      // not apply relationship deltas or invitations a second time.
-      await messagePersistence.markProcessed(persistedUserMessage.id);
-    }
+    shouldMarkProcessed = turnReplies.length > 0;
   }
 
-// Save the completed scene after every user turn, independently of the slower general summary.
+// Save the completed scene and relationship effects before marking the turn processed.
+// Their writes are idempotent by the source Telegram message ID, so a retried update
+// can finish any effects that were interrupted after some of them had committed.
 await updateSceneContinuityState(story, sceneState, text);
 
-await updateRelationshipDynamics(story, text, firstRound);  
+await updateRelationshipDynamics(story, text, firstRound, persistedUserMessage?.id || null);
 await updateCharacterRelationsWithMax(
   story,
   text,
   firstRound,
   getSharedPlayerTelegramId(),
-  playerName
+  playerName,
+  persistedUserMessage?.id || null
 );
+  if (shouldMarkProcessed) {
+    await messagePersistence.markProcessed(persistedUserMessage.id);
+  }
+
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
@@ -4465,12 +4511,22 @@ async function addCharacterToStory(ctx, characterId, reason = "пользова�
     if (!alreadyInMemory) story.characters.push(character);
     activeStories.set(ctx.chat.id, story);
     phone.updateActiveCallStory?.(ctx.chat.id, story);
-    if (!alreadyLinked) {
+    const arrivalEventMarker = `[story_participant_added:${story.id}:${character.id}]`;
+    const arrivalEventPrefix = `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}]`;
+    const arrivalEvents = await db("messages", {
+      story_id: "eq." + String(story.id),
+      role: "eq.user",
+      content: `like.*${arrivalEventPrefix}*`,
+      select: "id",
+      limit: "1",
+    });
+    const arrivalEventAlreadySaved = arrivalEvents.length > 0;
+    if (!arrivalEventAlreadySaved) {
       await saveMessage(
         story.id,
         null,
         "user",
-        `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
+        arrivalEventMarker + "\n" + arrivalEventPrefix + ` приглашён(а) в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
       );
     }
     await ctx.reply(alreadyLinked
