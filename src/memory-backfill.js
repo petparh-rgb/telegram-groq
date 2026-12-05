@@ -147,7 +147,7 @@ export async function runLegacyMemoryBackfill({
           result.summariesUpdated += 1;
         }
       } else {
-        while (await shouldUpdateSummary(story)) {
+        while (await runLocked(chatId, () => shouldUpdateSummary(story))) {
           if (storyResult.summariesUpdated >= maxSummaryBatchesPerStory) {
             throw new Error("Story summary exceeded the per-story batch safety limit");
           }
