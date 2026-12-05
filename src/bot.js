@@ -42,6 +42,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
@@ -7751,11 +7752,7 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
   ? setInterval(() => { void adminMaintenanceTick(); }, 15000)
   : null;
 adminMaintenanceTimer?.unref();
-const cityMiniHandler = createCityMiniHandler({
-  botToken: process.env.TELEGRAM_BOT_TOKEN,
-  allowedUsers: ALLOWED_USERS,
-  isReady: () => pollingReady,
-  loadState: async chatId => {
+async function loadCityMiniState(chatId) {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
     return withChatLock(chatId, async () => {
@@ -7770,7 +7767,12 @@ const cityMiniHandler = createCityMiniHandler({
         visitors: filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState),
       };
     });
-  },
+}
+const cityMiniHandler = createCityMiniHandler({
+  botToken: process.env.TELEGRAM_BOT_TOKEN,
+  allowedUsers: ALLOWED_USERS,
+  isReady: () => pollingReady,
+  loadState: loadCityMiniState,
 });
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
@@ -7827,6 +7829,13 @@ function logPollingError(error) {
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
   pollingReady = true;
+  // A bounded one-time startup check, with no production writes or user content.
+  void runCityDiagnostics({
+    readState: () => loadCityMiniState(SHARED_PLAYER_TELEGRAM_ID),
+    readJournal: () => readCityJournal(SHARED_PLAYER_TELEGRAM_ID),
+    readSimulationStatus: async () => readWorldSimulationStatus(db, await getWorldIdForChat(SHARED_PLAYER_TELEGRAM_ID)),
+  }).then(report => console.log("City diagnostics", JSON.stringify(report)))
+    .catch(() => console.warn("City diagnostics failed"));
   try {
     await bot.start();
   } finally {
