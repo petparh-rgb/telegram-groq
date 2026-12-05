@@ -67,3 +67,23 @@ test("the gym connects to the mall and its public facilities", () => {
   assert.equal(validateCityMove("mall", "gymlounge"), null);
   assert.match(getCityLocation("gym").description, /душевые/);
 });
+
+test("nightclub uses virtual opening hours and allows exit even after closure",async()=>{
+  let location_id="center",time=new Date("2026-12-06T21:59:00Z");
+  const city=createCityNavigation({
+    resolveWorldId:async()=>"world",runExclusive:async(_id,fn)=>fn(),
+    cityNow:async()=>time,now:()=>new Date("2026-12-06T12:00:00Z"),
+    db:async(_table,_params,method,body)=>{
+      if(method==="POST"){location_id=body.location_id;return [body];}
+      return [{world_id:"world",location_id}];
+    }
+  });
+  assert.equal((await city.move(1,"nightclub")).moved,false);
+  time=new Date("2026-12-06T22:00:00Z");
+  for(const id of ["nightclub","clubfoyer","clubhall","clubrestroom","clubstallone"])
+    assert.equal((await city.move(1,id)).moved,true);
+  time=new Date("2026-12-07T06:00:00Z");
+  for(const id of ["clubrestroom","clubhall","clubfoyer","nightclub","center"])
+    assert.equal((await city.move(1,id)).moved,true);
+  assert.equal((await city.move(1,"nightclub")).moved,false);
+});
