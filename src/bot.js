@@ -11,7 +11,7 @@ import { resolveWorldIdForChat } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
-import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneReply, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError } from "./group-scene.js";
+import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
@@ -3720,25 +3720,12 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   return contributions;
 }
 
-async function deliverGroupSceneReply(ctx, items) {
-  const message = formatGroupSceneReply(items.map((item) => ({
-    character: item.character,
-    answer: item.answer,
-  })));
-  if (!message) throw new Error("Group scene has no deliverable text");
-
-  let remaining = message;
-  let lastMessage = null;
-  while (remaining.length > 3900) {
-    let splitAt = remaining.lastIndexOf("\n\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf("\n", 3900);
-    if (splitAt < 1800) splitAt = remaining.lastIndexOf(" ", 3900);
-    if (splitAt < 1800) splitAt = 3900;
-    lastMessage = await ctx.reply(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
-  }
-  if (remaining) lastMessage = await ctx.reply(remaining);
-  return lastMessage;
+async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
+  return deliverGroupSceneItems(items, {
+    sendMessage: (message) => ctx.reply(message),
+    onItemDelivered,
+    maxMessageLength: 3900,
+  });
 }
 
 async function processStoryMessage(ctx, story, text) {
@@ -3928,10 +3915,14 @@ async function processStoryMessage(ctx, story, text) {
     } else {
       const groupItems = existingGroupItems.map(({ character, answer }) => ({ character, answer }));
       firstRound.push(...groupItems);
-      if (existingGroupItems.some((item) => !item.row.delivered_at)) {
+      const undeliveredItems = existingGroupItems.filter((item) => !item.row.delivered_at);
+      if (undeliveredItems.length) {
         try {
-          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, groupItems);
-          await Promise.all(existingGroupItems.map((item) => messagePersistence.markDelivered(item.row.id)));
+          lastStoryReplyMessage = await deliverGroupSceneReply(ctx, undeliveredItems, async (item) => {
+            const row = existingRepliesByCharacter.get(String(item.character.id));
+            if (!row?.id) throw new Error("Missing persisted group reply row during delivery recovery");
+            await messagePersistence.markDelivered(row.id);
+          });
         } catch (error) {
           groupDeliveryIncomplete = true;
           logSafeError("Could not resume delivery of persisted group scene", error);
@@ -3988,19 +3979,24 @@ async function processStoryMessage(ctx, story, text) {
           replyToTelegramChatId: ctx.chat.id,
           replyToTelegramMessageId: telegramMessageId,
         });
+        if (!saved?.id) throw new Error("Group reply insert was not confirmed by Supabase");
         const persistedItem = {
           character: item.character,
-          answer: String(saved?.content || item.answer),
+          answer: String(saved.content || item.answer),
         };
         persistedGroupItems.push(persistedItem);
-        if (saved?.id) persistedGroupRows.push(saved);
+        persistedGroupRows.push(saved);
         firstRound.push(persistedItem);
       }
       groupModeSucceeded = true;
       groupSceneStage = "delivery";
       try {
-        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems);
-        await Promise.all(persistedGroupRows.map((row) => messagePersistence.markDelivered(row.id)));
+        const rowsByCharacter = new Map(persistedGroupRows.map((row) => [String(row.character_id), row]));
+        lastStoryReplyMessage = await deliverGroupSceneReply(ctx, persistedGroupItems, async (item) => {
+          const row = rowsByCharacter.get(String(item.character.id));
+          if (!row?.id) throw new Error("Missing persisted group reply row during delivery");
+          await messagePersistence.markDelivered(row.id);
+        });
         trackTelemetry("group_scene_delivery", { outcome: "success" });
       } catch (deliveryError) {
         groupDeliveryIncomplete = true;
