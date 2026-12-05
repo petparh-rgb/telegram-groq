@@ -1,3 +1,4 @@
+import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
 
 
@@ -7551,6 +7552,31 @@ bot.catch((error) => {
 });
 
 let pollingReady = false;
+const adminMaintenanceTick = createAdminMaintenanceWorker({
+  db,
+  isReady: () => pollingReady && !memoryBackfillJobs.has("owner"),
+  archiveBatch: async (storyId) => {
+    return withChatLock(SHARED_PLAYER_TELEGRAM_ID, async () => {
+      if (!pollingReady || memoryBackfillJobs.has("owner")) throw new Error("Maintenance unavailable");
+      const activeStates = await db("bot_chat_state", {
+        or: getAllowedWorldChatFilter(),
+        select: "active_story_id",
+        limit: "10",
+      });
+      if (activeStates.some(row => String(row.active_story_id) === String(storyId))) {
+        throw new Error("Active story excluded");
+      }
+      const story = await loadStoryForMemoryBackfill({ id: storyId });
+      if (!story) throw new Error("Story unavailable");
+      return archiveStoryFacts(story, { flushAll: true });
+    });
+  },
+  onError: error => logSafeError("Admin maintenance worker failed", error),
+});
+const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
+  ? setInterval(() => { void adminMaintenanceTick(); }, 15000)
+  : null;
+adminMaintenanceTimer?.unref();
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
   sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
@@ -7566,6 +7592,7 @@ healthServer.listen(healthPort, "0.0.0.0", () => {
 
 const stopApplication = () => {
   pollingReady = false;
+  if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   healthServer.close();
   bot.stop();
 };
