@@ -1,4 +1,5 @@
-import { createCityNavigation, CITY_LOCATIONS } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
+import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -910,6 +911,57 @@ const cityNavigation = createCityNavigation({
   runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
 });
 const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat });
+async function readCityClockState(worldId){
+  const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,last_simulated_at",limit:"1"});
+  if(!Array.isArray(rows))throw new Error("Invalid city clock state");
+  return rows[0]||null;
+}
+async function initializeCityClock(chatId){
+  return withChatLock(chatId,async()=>{
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)return false;
+    return withChatLock("world-state:"+String(worldId),async()=>{
+      const row=await readCityClockState(worldId);
+      if(!row)return false;
+      const state=row.world_state||{};
+      if(readCityClock(state.city_clock))return true;
+      if(state.city_clock!=null)throw new Error("Invalid saved clock");
+      const now=Date.now(),clock=createCityClock(now);
+      const last=Date.parse(row.last_simulated_at||"");
+      const next={...state,city_clock:clock,city_clock_checkpoint_ms:Number.isFinite(last)?Math.max(0,Math.min(last,now)):now,city_clock_processed_revision:0};
+      const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:next,updated_at:new Date(now).toISOString()});
+      if(!readCityClock(saved?.[0]?.world_state?.city_clock))throw new Error("Clock activation not confirmed");
+      return true;
+    });
+  });
+}
+async function runMiniClockSkip(chatId,hours,revision){
+  if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return false;
+  return withChatLock(chatId,async()=>{
+    if(!pollingReady||memoryBackfillJobs.has("owner"))return false;
+    for(const id of ALLOWED_USERS){
+      if(wizards.has(id)||storyQueues.has(id)||await getStoredActiveStoryId(id)||await phone.isCallActive(id))return false;
+    }
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)return false;
+    const stories=await db("stories",{chat_id:"eq."+String(chatId),select:"id",order:"created_at.desc",limit:"1"});
+    if(!Array.isArray(stories)||!stories.length)return false;
+    const accepted=await withChatLock("world-state:"+String(worldId),async()=>{
+      const row=await readCityClockState(worldId),state=row?.world_state;
+      if(!state||cityClockPending(state))return false;
+      const now=Date.now(),next=skipCityClock(state.city_clock,now,hours,revision);
+      if(!next)return false;
+      const written=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:{...state,city_clock:next},updated_at:new Date(now).toISOString()});
+      if(readCityClock(written?.[0]?.world_state?.city_clock)?.revision!==next.revision)throw new Error("Clock skip not confirmed");
+      return true;
+    });
+    if(accepted)worldLife.invalidateWorldContext(worldId);
+    return accepted;
+  }).then(accepted=>{
+    if(accepted)void worldLife.tick();
+    return accepted;
+  });
+}
 function isPrivateCityUser(ctx) {
   return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
 }
@@ -933,7 +985,9 @@ async function showCity(ctx, destination = null, map = false) {
       order: "name.asc,id.asc",
       limit: "100",
     });
-    const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, new Date()), storyState);
+    const clockRow=await readCityClockState(worldId);
+    const clock=readCityClock(clockRow?.world_state?.city_clock),cityNow=cityTimeAt(clock,Date.now());
+    const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
     const keyboard = new InlineKeyboard();
     if (!cityPaused) {
       for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
@@ -948,7 +1002,7 @@ async function showCity(ctx, destination = null, map = false) {
     }
     const text = [
       "🏙 Живой город",
-      "Время города (UTC): " + view.clock,
+      "Время города: " + formatCityClock(cityNow) + (clock?" · ×4":" UTC"),
       "Ты находишься: " + view.location.name,
       view.location.description || "",
       visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
@@ -985,7 +1039,8 @@ bot.callbackQuery("city_calendar", async ctx => {
       readCityStoryState({ db, chatId, worldId }),
       readWorldSimulationStatus(db, worldId),
     ]);
-    const plans = buildCityCalendar(roster, new Date(), storyState);
+    const clockRow=await readCityClockState(worldId);
+    const plans = buildCityCalendar(roster, cityTimeAt(clockRow?.world_state?.city_clock,Date.now()), storyState);
     const format = iso => new Date(iso).toISOString().slice(5,16).replace("T", " ");
     const lines = plans.slice(0, 25).map(plan =>
       format(plan.startsAt) + " – " + format(plan.endsAt) + ": " +
@@ -993,7 +1048,7 @@ bot.callbackQuery("city_calendar", async ctx => {
     );
     const keyboard = new InlineKeyboard().text("Назад в город", "city_refresh");
     await ctx.reply([
-      "📅 Планы города на ближайшие 24 часа (UTC)",
+      "📅 Планы города на ближайшие 24 игровых часа",
       "Это предполагаемое расписание, не подтверждённые события.",
       storyState.active ? "Участники активной истории исключены из прогноза." : "",
       lastSimulation ? "Последняя отметка фоновой симуляции: " + format(lastSimulation) : "Отметка фоновой симуляции отсутствует.",
@@ -1056,15 +1111,18 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const view = await cityNavigation.view(chatId);
         const character = await getCharacter(characterId);
         const now = new Date();
+        const clockRow=await readCityClockState(worldId);
+        if(cityClockPending(clockRow?.world_state))return {opened:false,message:"Город ещё обрабатывает перемотку."};
+        const cityNow=cityTimeAt(clockRow?.world_state?.city_clock,now.getTime());
         if (offerId !== null) {
           const roster = await db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" });
-          const visitors = getCityVisitors(roster, view.location.id, now);
+          const visitors = getCityVisitors(roster, view.location.id, cityNow);
           const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
           if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
           }
         }
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now, initiatedByCharacter: offerId !== null });
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null });
         if (!meeting || view.location.id === "home") {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
@@ -7855,11 +7913,14 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const byCharacter=new Map(relations.map(row=>[String(row.character_id),row]));
       const profileWorld=stateResult.status==="fulfilled"&&Array.isArray(stateResult.value)?stateResult.value[0]:null;
       const now = new Date();
-      const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, now), storyState);
-      const initiative = paused ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
+      const clock=readCityClock(profileWorld?.world_state?.city_clock),cityNow=cityTimeAt(clock,now.getTime());
+      const pending=cityClockPending(profileWorld?.world_state);
+      view.clock=formatCityClock(cityNow);
+      const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
+      const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
       const occupied = new Set(storyState.occupiedIds || []);
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
-        const routine = getCityRoutine(person, now);
+        const routine = getCityRoutine(person, cityNow);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
@@ -7876,7 +7937,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { view, paused, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      return { view, paused, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The
@@ -7914,7 +7975,9 @@ async function cityInvitationTick() {
           }),
         ]);
         if (!Array.isArray(roster) || !Array.isArray(relations)) return null;
-        const visitors = CITY_LOCATIONS.flatMap(location=>getCityVisitors(roster,location.id,now));
+        if(cityClockPending(state))return null;
+        const cityNow=cityTimeAt(state.city_clock,now.getTime());
+        const visitors = CITY_LOCATIONS.flatMap(location=>getCityVisitors(roster,location.id,cityNow));
         const age = now.getTime()-Date.parse(row.last_simulated_at||"");
         const moods = age>=0 && age<=4*3600000 ? state.per_character||{} : {};
         const offer = chooseCityInvitation({worldId,currentLocationId:view.location.id,visitors,relations,moods,now,state});
@@ -8118,6 +8181,7 @@ const cityMiniHandler = createCityMiniHandler({
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
   desireAction:runMiniDesireEdit,
+  clockAction:runMiniClockSkip,
   portraitOrigin: SUPABASE_URL,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
@@ -8156,7 +8220,8 @@ const cityMiniHandler = createCityMiniHandler({
         db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
         readCityStoryState({ db, chatId, worldId }),
       ]);
-      const now=new Date();
+      const clockRow=await readCityClockState(worldId);
+      const now=cityTimeAt(clockRow?.world_state?.city_clock,Date.now());
       const scheduled=buildCityCalendar(roster,now,storyState);
       let group=[],results=[];
       try{
@@ -8228,6 +8293,7 @@ function logPollingError(error) {
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
   pollingReady = true;
+  try{await initializeCityClock(SHARED_PLAYER_TELEGRAM_ID);}catch(error){logSafeError("City clock activation failed",error);}
   worldLife.start();
   if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
     cityInvitationTimer = setInterval(()=>{void cityInvitationTick();},5*60*1000);
