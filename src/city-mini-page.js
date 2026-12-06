@@ -80,7 +80,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
 <div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div class="story-controls" style="margin-top:10px"><button id="move" style="width:auto;margin:0;flex:1" disabled>🚶 Пешком</button><button id="move-car" class="secondary" style="flex:1" disabled>🚘 На машине</button></div><div id="route-hint"></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><p id="profile-outfit-status" class="muted" role="status" hidden></p><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
@@ -591,18 +591,22 @@ export const cityMiniScript = `
     byId("position").textContent="Макс · "+(current?.name||"Город");
     byId("location").textContent=loc?.name||"Город";
     byId("description").textContent=loc?.description|| (loc?.id===data.currentId?"Текущая локация.":"Выбранная локация.");
-    const move=byId("move");
-    move.disabled=busy||data.paused||!current?.links.includes(selected);
-    move.textContent=busy?"Подождите…":data.paused?"Движение недоступно · вернитесь в бот":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти · "+loc.name:"Нет прямого пути";
+    const move=byId("move"), carMove=byId("move-car");
+    const walkingRoute=shortestRoute(data.currentId,selected);
+    const driveStop=chooseTravelParking(selected);
+    move.disabled=busy||data.paused||walkingRoute.length<2;
+    carMove.disabled=busy||carBusy||data.paused||walkingRoute.length<2||!driveStop;
+    move.textContent=busy?"В пути…":selected===data.currentId?"Вы уже здесь":"🚶 Пешком";
+    carMove.textContent="🚘 На машине";
     const routePanel=byId("route-hint");routePanel.replaceChildren();
     if(!data.paused&&selected!==data.currentId&&!current?.links.includes(selected)){
       const route=shortestRoute(data.currentId,selected);
       if(route.length>2){
         routePanel.append(element("p","Маршрут: "+route.map(id=>data.locations.find(l=>l.id===id)?.name||id).join(" → "),"route-hint"));
-        const next=element("button","Следующий шаг · "+data.locations.find(l=>l.id===route[1]).name,"route-next secondary");
-        next.disabled=busy;next.addEventListener("click",()=>selectLocation(route[1]));routePanel.append(next);
+
       }
     }
+    if(selected!==data.currentId&&!data.paused&&driveStop)routePanel.append(element("p","На машине: сначала к своей машине, затем парковка "+parkingName(driveStop.parkingId)+" и пешком до места.","muted"));
     const panel=byId("visitors");panel.replaceChildren();
     const add=(parent,tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;};
     if(loc?.id===data.currentId){
@@ -677,19 +681,74 @@ export const cityMiniScript = `
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
-  async function move(){
-    if(busy||!data||!app?.initData||data.paused)return;
-    const from=data.currentId,to=selected;
-    if(!data.locations.find(x=>x.id===from)?.links.includes(to))return;
-    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
-    try{
+  // Reuse the server's existing allowed parking destinations. Indoor stops
+  // are reached on foot from the nearest reachable parking, not by teleport.
+  const travelParking = Object.freeze({home:"home",residential:"resparking",park:"park",center:"centerparking",office:"office",mall:"mallparking",waterfront:"waterfront"});
+  function chooseTravelParking(target){
+    if(!data?.locations.some(l=>l.id===target))return null;
+    const direct=travelParking[target];
+    if(direct&&shortestRoute(direct,target).length)return {destinationId:target,parkingId:direct};
+    return Object.entries(travelParking).map(([destinationId,parkingId])=>({destinationId,parkingId,steps:shortestRoute(parkingId,target).length}))
+      .filter(item=>item.steps>0).sort((a,b)=>a.steps-b.steps)[0]||null;
+  }
+  async function walkTravel(target){
+    const limit=data.locations.length;
+    for(let i=0;i<limit&&data.currentId!==target;i++){
+      const route=shortestRoute(data.currentId,target);
+      if(data.paused||route.length<2)throw new Error("route_unavailable");
+      const from=data.currentId,to=route[1];
       const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
-      data=await response.json();selected=data.currentId;
-      byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
-    }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
-    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
+      data=await response.json();
+      if(!data.moved||data.currentId!==to)throw new Error("route_changed");
+    }
+    if(data.currentId!==target)throw new Error("route_unavailable");
   }
+  async function readTravelState(){
+    const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+    if(!response.ok)throw new Error(String(response.status));
+    data=await response.json();
+  }
+  async function travel(useCar){
+    if(busy||carBusy||!data||!app?.initData||data.paused||selected===data.currentId)return;
+    const target=selected, stop=useCar?chooseTravelParking(target):null;
+    if(useCar&&!stop)return;
+    busy=true;clearCityVisual();render();byId("refresh").disabled=true;
+    let message="";
+    try{
+      if(useCar){
+        const initial=await loadCar(null,false);
+        if(!initial?.ok||carState.status!=="parked")throw new Error("car_unavailable");
+        if(!shortestRoute(data.currentId,carState.parkingId).length||!shortestRoute(stop.parkingId,target).length)throw new Error("route_unavailable");
+        await walkTravel(carState.parkingId);
+        if(carState.parkingId!==stop.parkingId){
+          const ready=await loadCar(null,false);
+          if(!ready?.ok||!carState.canSeat)throw new Error("car_unavailable");
+          const seated=await loadCar("seat",false);
+          if(!seated?.ok||carState.status!=="seated")throw new Error("car_unavailable");
+          if(!carState.routes.some(r=>r.destinationId===stop.destinationId&&r.parkingId===stop.parkingId))throw new Error("route_unavailable");
+          carDestination.value=stop.destinationId;
+          const driven=await loadCar("drive",false);
+          if(!driven?.ok||carState.status!=="parked"||carState.parkingId!==stop.parkingId)throw new Error("route_changed");
+          await readTravelState();
+          if(data.currentId!==stop.parkingId)throw new Error("route_changed");
+        }
+      }
+      await walkTravel(target);
+      message="Прибыли: "+locationName(target)+". Время города: "+data.clock;
+    }catch(error){
+      message=error.message==="401"?"Откройте карту заново через бота.":"Маршрут прерван. Позиция сохранена на последнем подтверждённом шаге. Проверь карту и машину.";
+      try{await readTravelState();}catch{}
+      if(useCar){carPanel.hidden=false;byId("city-car-toggle").setAttribute("aria-expanded","true");}
+    }finally{
+      busy=false;byId("refresh").disabled=false;
+      selected=data.currentId;render();renderCar();
+      byId("status").textContent=message;
+      if(visualEligible())void refreshCityVisual();
+    }
+  }
+  async function move(){return travel(false);}
+
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
     if(!data.visitors.some(v=>v.characterId===characterId))return;
@@ -1141,6 +1200,7 @@ export const cityMiniScript = `
   byId("show-map").addEventListener("click",()=>{const panel=byId("map-shell");panel.hidden=!panel.hidden;byId("show-map").textContent=panel.hidden?"На карте ›":"Скрыть карту";});
   byId("show-people").addEventListener("click",()=>selectTab("characters-tab"));
   byId("move").addEventListener("click",move);
+  byId("move-car").addEventListener("click",()=>travel(true));
   byId("refresh").addEventListener("click",()=>["journal","calendar"].includes(activeTab)?loadList(activeTab):activeTab==="stories-tab"?loadStories():activeTab==="phone-tab"?loadPhone():load());
   for(const key of ["close","open-stories","open-settings","phone-return"])byId(key).addEventListener("click",()=>app?.close());
   byId("auto-refresh").addEventListener("click",()=>{
@@ -1210,8 +1270,8 @@ export const cityMiniScript = `
     }
   }
 
-  async function loadCar(action = null) {
-    if (carBusy || !app?.initData) return;
+  async function loadCar(action = null, refresh = true) {
+    if (carBusy || (busy && refresh) || !app?.initData) return;
     carBusy = true;
     renderCar();
     try {
@@ -1234,10 +1294,11 @@ export const cityMiniScript = `
         route_unavailable: "Пункт назначения недоступен для машины.",
       })[result.code] || "Действие сейчас недоступно.";
       if (action === "drive" && result.ok) {
-        selected = carState.parkingId;
+        if(refresh)selected = carState.parkingId;
         byId("city-car-state").textContent = "Прибыли: " + parkingName(carState.parkingId) + ".";
       }
-      if (changed) void load();
+      if (changed && refresh) void load();
+      return result;
     } catch {
       byId("city-car-state").textContent = "Не удалось подтвердить состояние машины. Открой карточку снова и проверь поездку.";
     } finally {
