@@ -51,11 +51,17 @@ function closeEncounter(event, scene, cityAt) {
   };
 }
 
-export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId }) {
+function allowsHomeEncounter(zone, maxLocationId, homeWitnessEnabled) {
+  return !isHomeEncounterZone(zone) || isMaxAtWork(maxLocationId) ||
+    (homeWitnessEnabled === true && maxLocationId === zone);
+}
+
+export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId, homeWitnessEnabled = false }) {
   let history = Array.isArray(previous) ? previous : [];
   const previousActive = history.at(-1);
-  const maxAtWork = isMaxAtWork(maxLocationId);
-  if (previousActive?.endedAt === null && isHomeEncounterZone(previousActive.zoneId) && !maxAtWork) {
+  if (previousActive?.endedAt === null &&
+      (!allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled) ||
+        (previousActive.inMaxPresence && maxLocationId !== previousActive.zoneId))) {
     if (maxLocationId == null) return history;
     history = [...history.slice(0, -1), closeEncounter(previousActive, scene, cityAt)];
   }
@@ -72,7 +78,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
 
   // A checkpoint can omit an actor. It cannot confirm that they left a room.
   const reportedZone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
-  const zone = isHomeEncounterZone(reportedZone) && !maxAtWork ? "" : reportedZone;
+  const zone = allowsHomeEncounter(reportedZone, maxLocationId, homeWitnessEnabled) ? reportedZone : "";
   if (zone && active?.zoneId === zone && active.participants.some(person =>
     actors.has(person.id) && !Object.hasOwn(updates, person.id))) return history;
 
@@ -83,7 +89,9 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   const participantIds = [sofiaId, ...others.map(person => person.id)].sort();
   const { summary, intimate } = sceneFacts(scene, zone, participantIds);
   const observation = intimate && scene.intimacy === "ongoing" ? { text: summary, at: recordedAt } : null;
+  const inMaxPresence = isHomeEncounterZone(zone) && maxLocationId === zone && homeWitnessEnabled;
   if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
+      Boolean(active.inMaxPresence) === inMaxPresence &&
       active.participants.length === others.length && others.every((person, i) => person.id === active.participants[i].id)) {
     const details = active.details || [];
     const finished = intimate && scene.intimacy === "finished";
@@ -92,13 +100,15 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   }
   const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
-  return [...closed, { zoneId: zone, sofiaId, participants: others, details: summary ? [summary] : [], intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
+  if (inMaxPresence && !observation) return closed;
+  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
 }
 
-export function projectSofiaEncounterWitness(history, locationId, now = Date.now()) {
+export function projectSofiaEncounterWitness(history, locationId, now = Date.now(), homeWitnessEnabled = false) {
   if (!Array.isArray(history) || !privateEncounterZone(locationId)) return null;
   const event = history.at(-1);
   if (event?.endedAt !== null || event.zoneId !== locationId || event.intimate !== true ||
+      (event.inMaxPresence && !homeWitnessEnabled) ||
       typeof event.observation?.text !== "string") return null;
   const age = now - Date.parse(event.observation.at);
   if (!Number.isFinite(age) || age < 0 || age > 30 * 60_000) return null;
@@ -126,6 +136,7 @@ export function projectSofiaPrivateEncounters(history) {
       kind: "sofia_private_encounter",
       encounterId: encounterId(event),
       intimacyConfirmed: event.intimate === true,
+      inMaxPresence: event.inMaxPresence === true,
       locationName: zoneName(event.zoneId),
       partnerCount: event.participants.length,
       startsAt: event.startedAt,

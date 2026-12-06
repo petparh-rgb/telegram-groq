@@ -1740,6 +1740,7 @@ async function getChatRelationshipSettings(chatId) {
       ...settings,
       sofia_mode: sofiaMode,
       sofia_roleplay_enabled: sofiaMode === "mistress_slave",
+      sofia_home_witness_enabled: worldState.sofia_home_witness_enabled === true,
     };
   } catch (error) {
     logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
@@ -1751,6 +1752,11 @@ async function saveSofiaInteractionMode(chatId, mode) {
   if (!["free_cuckold", "mistress_slave"].includes(mode)) {
     throw new Error("Неизвестный режим Софии.");
   }
+  await saveSofiaSettings(chatId, { sofia_mode: mode, sofia_roleplay_enabled: mode === "mistress_slave" });
+  return mode;
+}
+
+async function saveSofiaSettings(chatId, settings) {
   const worldId = await getWorldIdForChat(chatId);
   return withChatLock("world-state:" + String(worldId), async () => {
     const rows = await db("bot_world_states", {
@@ -1761,11 +1767,7 @@ async function saveSofiaInteractionMode(chatId, mode) {
     const current = rows[0]?.world_state && typeof rows[0].world_state === "object"
       ? rows[0].world_state
       : {};
-    const next = {
-      ...current,
-      sofia_mode: mode,
-      sofia_roleplay_enabled: mode === "mistress_slave",
-    };
+    const next = { ...current, ...settings };
     if (rows.length) {
       await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
         world_state: next,
@@ -1778,7 +1780,6 @@ async function saveSofiaInteractionMode(chatId, mode) {
         last_simulated_at: new Date().toISOString(),
       });
     }
-    return mode;
   });
 }
 
@@ -5959,6 +5960,9 @@ async function showRelationshipSettings(ctx) {
   const keyboard = new InlineKeyboard()
     .text(sofiaMode === "mistress_slave" ? "👠 Госпожа / Раб: ВКЛ" : "🕊 Свободные / Куколд: ВКЛ", "sofia_roleplay_toggle")
     .row()
+    .text(settings.sofia_home_witness_enabled ? "При Максе дома: ВКЛ" : "При Максе дома: ВЫКЛ",
+      settings.sofia_home_witness_enabled ? "sofia_home_witness_off" : "sofia_home_witness_on")
+    .row()
     .text("📝 Изменить ручные правила", "relationship_rules_edit")
     .text("🧹 Очистить ручные правила", "relationship_rules_clear");
   const rules = String(settings.custom_rules || "").trim();
@@ -5968,6 +5972,8 @@ async function showRelationshipSettings(ctx) {
     (sofiaMode === "mistress_slave"
       ? "Свободные отношения и роль Макса-куколда сохраняются. Дополнительно действует ролевая динамика госпожи и подчинённого: София использует спокойную, властную манеру.\n\n"
       : "В этом режиме действуют свободные отношения и куколд-фантазия; роль госпожи выключена. София говорит раскованно, грубо и с большим количеством естественного мата.\n\n") +
+    "При Максе дома: " + (settings.sofia_home_witness_enabled ? "включено" : "выключено") +
+    ". В этом режиме София может начать сцену с другим взрослым персонажем, когда Макс находится в той же комнате. Встреча записывается в события города.\n\n" +
     "Ручные правила:\n" + (rules || "Не заданы") +
     "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
@@ -6058,6 +6064,17 @@ bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
   } catch (error) {
     logSafeError("Could not toggle Sofia roleplay mode", error);
     await ctx.reply("Не удалось изменить режим. Сохранённая настройка не изменена.");
+  }
+});
+
+bot.callbackQuery(/^sofia_home_witness_(on|off)$/u, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    await saveSofiaSettings(ctx.chat.id, { sofia_home_witness_enabled: ctx.match[1] === "on" });
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not save Sofia home witness mode", error);
+    await ctx.reply("Не удалось сохранить режим «При Максе дома».");
   }
 });
 
@@ -7959,7 +7976,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const pending=cityClockPending(profileWorld?.world_state);
       view.clock=formatCityClock(cityNow);
       const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
-        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime());
+        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime(),
+        profileWorld?.world_state?.sofia_home_witness_enabled === true);
       const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
       const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
       const occupied = new Set(storyState.occupiedIds || []);
