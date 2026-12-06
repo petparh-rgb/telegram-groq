@@ -1,4 +1,4 @@
-import { storyTurnResponders, filterTurnRelationshipChanges } from "./story-turn-participation.js";
+import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
@@ -1758,8 +1758,8 @@ async function getCharacter(id) {
 async function getMessages(storyId, limit = 20) {
   const rows = await db("messages", {
     story_id: `eq.${storyId}`,
-    select: "role,content,created_at,character_id",
-    order: "created_at.desc",
+    select: "id,role,content,created_at,character_id",
+    order: "created_at.desc,id.desc",
     limit: String(limit),
   });
 
@@ -2411,8 +2411,19 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   }
 }
 
+async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
+  const [history,joins]=await Promise.all([
+    getMessages(story.id,limit),
+    db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
+  ]);
+  if(!Array.isArray(joins))throw new Error("Character join context not confirmed");
+  if(joins.length&&joins[0].event_message_id==null)throw new Error("Missing character join boundary");
+  return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
+}
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const historyPromise = getMessages(story.id, 30);
+  const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan);
+  ({story,sceneState,storySummary,groupPlan}=personalContext);
+  const historyPromise=Promise.resolve(personalContext.history);
   const recallQuery = async () => {
     const history = await historyPromise;
     const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
@@ -3143,10 +3154,12 @@ function isModelRefusal(value) {
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
-  const [history, worldLifeContext] = await Promise.all([
-    getMessages(story.id, 16),
+  const [personalContext, worldLifeContext] = await Promise.all([
+    loadJoinedCharacterContext(story,character,16,sceneState),
     worldLife.getCharacterContext(story.world_id, character.id),
   ]);
+  ({story,sceneState}=personalContext);
+  const history=personalContext.history;
   const relationshipSettings = await getChatRelationshipSettings(chatId);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
