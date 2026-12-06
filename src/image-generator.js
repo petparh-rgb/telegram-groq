@@ -188,6 +188,41 @@ async function generateImage(story, history) {
   throw new Error("Истекло время ожидания генерации изображения.");
 }
 
+// A city outfit uses only the public reference and a fixed, neutral prompt.
+export async function generateCityOutfit(prompt, reference) {
+  if (!getApiKey()) return null;
+  const model = await chooseModel();
+  const request = await hordeRequest("/generate/async", {
+    method: "POST",
+    body: JSON.stringify({
+      prompt,
+      params: { width: 512, height: 768, steps: 24, denoising_strength: 0.48, n: 1 },
+      models: [model],
+      source_image: reference.toString("base64"),
+      source_processing: "img2img",
+      nsfw: false,
+      censor_nsfw: true,
+      r2: false,
+      shared: false,
+      slow_workers: false,
+    }),
+  });
+  if (typeof request.id !== "string" || !/^[a-f0-9-]{36}$/i.test(request.id)) return null;
+  for (let attempt = 0; attempt < 36; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    const status = await hordeRequest("/generate/check/" + request.id);
+    if (status.faulted) return null;
+    if (!status.done) continue;
+    const result = await hordeRequest("/generate/status/" + request.id);
+    const generation = result.generations?.[0];
+    if (!generation || generation.censored || !["ok", undefined].includes(generation.state) ||
+        typeof generation.img !== "string" || generation.img.length > 5600000 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(generation.img)) return null;
+    return Buffer.from(generation.img, "base64");
+  }
+  return null;
+}
+
 async function shouldGenerate(groq, story, history) {
   const characterNames = new Map(
     (story.characters || []).map(character => [

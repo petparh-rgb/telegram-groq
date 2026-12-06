@@ -1,3 +1,4 @@
+import { createCityCharacterOutfits } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityCar } from "./city-car.js";
@@ -38,7 +39,7 @@ import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGro
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
-import { getSofiaPortraitForMode } from "./image-generator.js";
+import { generateCityOutfit, getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize } from "./adult-scene.js";
 import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, getPhoneStoryInviteCandidates, parsePhoneStoryExtraction } from "./phone-to-story.js";
@@ -7934,7 +7935,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { view, paused, carOccupied, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      return { worldId, view, paused, carOccupied, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The
@@ -8225,6 +8226,22 @@ async function loadCityVisualState(chatId){
 }
 const visualService=createCityVisualService({db,loadState:loadCityVisualState,
   storage:createCityImageStorage({supabaseUrl:SUPABASE_URL,apiKey:SUPABASE_KEY})});
+const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENERATION_ENABLED !== "false"
+  ? createCityCharacterOutfits({
+    portraitOrigin: SUPABASE_URL,
+    generate: generateCityOutfit,
+    loadState: async (chatId, characterId) => {
+      const worldId = await getWorldIdForChat(chatId);
+      if (!worldId) return null;
+      const residents = await db("city_world_residents", {
+        world_id: "eq." + worldId, character_id: "eq." + characterId,
+        select: "world_id,character_id", limit: "1",
+      });
+      if (residents?.[0]?.world_id !== worldId || residents[0].character_id !== characterId) return null;
+      const state = await loadCityMiniState(chatId);
+      return state.worldId === worldId ? state : null;
+    },
+  }) : null;
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -8235,6 +8252,7 @@ const cityMiniHandler = createCityMiniHandler({
   carAction: runMiniCityCar,
   portraitOrigin: SUPABASE_URL,
   visualService,
+  cityOutfits,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,
