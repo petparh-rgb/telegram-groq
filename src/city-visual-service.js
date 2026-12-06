@@ -38,8 +38,10 @@ export function createCityVisualService({db,loadState,storage,now=()=>Date.now()
       const clockRevision=loaded.state?.cityTime?.revision??null;
       // Expire the client frame quickly, even when the map is not refreshed.
       const evidenceAt=Date.parse(loaded.state?.confirmedScene?.observedAt);
-      const ttlMs=result.illustration==="exact"?Math.max(0,Math.min(15000,evidenceAt+300000-at)):15000;
-      return {...result,locationId,clockRevision,ttlMs};
+      const ttlMs=result.illustration==="exact"?Math.max(0,Math.min(15000,evidenceAt+300000-at)):120000;
+      const asset=loaded.assets.find(a=>a.id===result.assetId);
+      const lightingFallback=result.illustration==="environment"&&asset&&asset.light!=="any"&&asset.light!==loaded.state.light;
+      return {...result,locationId,clockRevision,ttlMs,lightingFallback:Boolean(lightingFallback)};
     },
     image:async(userId,assetId)=>readCurrentCityScene({loadVisualState:()=>loadVisualState(userId),storage,requestedAssetId:assetId,now}),
   };

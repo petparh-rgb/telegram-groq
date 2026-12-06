@@ -146,21 +146,24 @@ export const cityMiniScript = `
     const headers={"X-Telegram-Init-Data":app.initData};
     try{
       const response=await fetch("/city-visual",{headers,cache:"no-store"});
-      if(!response.ok||!valid())return;
+      if(!valid())return;
+      if(!response.ok){byId("city-visual-caption").textContent="Не удалось загрузить каталог изображений. Нажмите обновить.";return;}
       const frame=await response.json();
       if(!valid())return;
-      if(!frame.assetId||frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
+      if(!frame.assetId){byId("city-visual-caption").textContent="Для этой локации пока нет доступной иллюстрации.";return;}
+      if(frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
       const media=await fetch("/city-scene-image",{headers:{...headers,"X-City-Asset-Id":frame.assetId},cache:"no-store"});
-      if(!media.ok||!valid())return;
+      if(!valid())return;
+      if(!media.ok){byId("city-visual-caption").textContent="Не удалось получить изображение. Нажмите обновить.";return;}
       const blob=await media.blob();
-      const remaining=Math.min(15000,frame.ttlMs)-(Date.now()-started);
+      const remaining=Math.min(frame.illustration==="environment"?120000:15000,frame.ttlMs)-(Date.now()-started);
       if(!valid()||remaining<=0||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>8*1024*1024||typeof URL.createObjectURL!=="function")return;
       visualUrl=URL.createObjectURL(blob);visualFrame=frame;
       const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";img.style.cssText="width:100%;display:block;max-height:360px;object-fit:contain;background:#15101d";
       img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
       img.src=visualUrl;byId("city-visual-image").append(img);
-      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":"Общий вид места — присутствие персонажей не подтверждено кадром.";
-      visualTimer=setTimeout(()=>{if(version===visualVersion){clearCityVisual();renderCityVisual();}},remaining);
+      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места.")+" Присутствие персонажей не подтверждено кадром.";
+      visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration==="environment"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
     }catch{if(valid())clearCityVisual();}
   }
   byId("city-visual-refresh").addEventListener("click",refreshCityVisual);

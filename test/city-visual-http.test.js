@@ -24,7 +24,7 @@ test("scene HTTP routes require authenticated user and do not expose catalog pat
   assert.equal((await fetch(url+"/city-scene-image",{headers:{"X-City-Asset-Id":id}})).status,401);
   assert.equal((await fetch(url+"/city-visual",{headers:{"X-Telegram-Init-Data":signed(456)}})).status,401);
   const projected=await (await fetch(url+"/city-visual",{headers:auth})).json();
-  assert.deepEqual(projected,{status:"unknown",assetId:id,illustration:"environment",locationId:"clubbar",clockRevision:2,ttlMs:15000});
+  assert.deepEqual(projected,{status:"unknown",assetId:id,illustration:"environment",locationId:"clubbar",clockRevision:2,ttlMs:100000});
   assert.equal((await fetch(url+"/city-scene-image",{headers:{...auth,"X-City-Asset-Id":"../secret"}})).status,400);
   assert.equal(reads,0);
   const result=await fetch(url+"/city-scene-image",{headers:{...auth,"X-City-Asset-Id":id}});
@@ -44,3 +44,5 @@ test("catalog query scoped to approved assets in current exact zone",async()=>{
  const s=createCityVisualService({db,loadState:async()=>state,storage:{readScene:async()=>null},now:()=>Date.parse("2026-12-06T22:03:00Z")});
  assert.equal((await s.project(123)).assetId,id);
 });
+
+test("neutral projection identifies alternate lighting and permits a longer display interval",async()=>{const s=createCityVisualService({db:async()=>[row],loadState:async()=>({...state,light:"day"}),storage:{readScene:async()=>null},now:()=>Date.parse("2026-12-06T22:03:00Z")});const p=await s.project(123);assert.equal(p.assetId,id);assert.equal(p.lightingFallback,true);assert.equal(p.ttlMs,120000);});
