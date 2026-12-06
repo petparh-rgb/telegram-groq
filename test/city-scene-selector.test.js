@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {selectCityScene,validateSceneAsset} from "../src/city-scene-selector.js";
 const id=i=>"20000000-0000-0000-0000-"+String(i).padStart(12,"0");
 const world=id(1),sofia=id(2),mark=id(3),roman=id(4),now=Date.parse("2026-12-06T22:04:00Z");
-const base={worldId:world,locationId:"clubbar",approved:true,viewpoint:"standing",light:"night"};
+const base={sha256:"a".repeat(64),worldId:world,locationId:"clubbar",approved:true,viewpoint:"standing",light:"night"};
 const asset=(i,extra)=>({...base,id:id(i),objectKey:"scenes/"+id(i)+".webp",...extra});
 const empty=asset(10,{kind:"environment",action:"environment",characterIds:[]});
 const pair=asset(11,{kind:"scene",action:"sitting_at_bar",characterIds:[sofia,mark],continuityKey:"evening_v1"});
