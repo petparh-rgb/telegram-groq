@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {observePublicPlanPresence,readOwnPublicActivity,projectUnifiedActivity} from "../src/living-world/live-activity.js";
+const t=Date.parse("2026-12-06T15:00:00Z"),m=60000,iso=v=>new Date(v).toISOString();
+const roster=[{id:"a",name:"Житель А",age:26},{id:"b",name:"Житель Б",age:27},{id:"c",name:"Житель В",age:28}];
+const p={participant_ids:["a","b"],location_id:"cafe",activity:"coffee",starts_at:iso(t-10*m),ends_at:iso(t+50*m)};
+const state=()=>({public_group_plans:[p],per_character:{a:{public_location_id:"cafe",public_location_at:iso(t)},b:{public_location_id:"cafe",public_location_at:iso(t)},c:{public_location_id:"cafe",public_location_at:iso(t)}}});
+const input=world=>({worldId:"w",world,roster,realMs:t,cityMs:t});
+test("matching fresh public observations record co-presence once, not meeting completion",()=>{
+ const w=state(),before=JSON.stringify(w),a=observePublicPlanPresence(input(w));
+ assert.equal(a.observations,1);assert.equal(a.world.living_world_presence.events[0].type,"public_co_presence");
+ assert.equal(JSON.stringify(w),before);assert.equal(observePublicPlanPresence(input(a.world)).changed,false);
+ assert.equal(a.world.public_group_plans[0],p);
+ assert.equal(readOwnPublicActivity({...input(a.world),actorId:"a"}).length,1);
+ assert.equal(readOwnPublicActivity({...input(a.world),actorId:"c"}).length,0);
+});
+test("different observation timestamps, unknown, stale and forecast-only locations cannot confirm presence",()=>{
+ for(const b of [{public_location_id:"cafe",public_location_at:iso(t-m)},{public_location_id:"park",public_location_at:iso(t)},{public_location_id:"cafe"},{}]){
+  const w=state();w.per_character.b=b;assert.equal(observePublicPlanPresence(input(w)).changed,false);
+ }
+ const w=state();w.per_character.a.public_location_at=w.per_character.b.public_location_at=iso(t-20*m);
+ assert.equal(observePublicPlanPresence(input(w)).changed,false);
+});
+test("no attendance outside plan interval or in a pending call",()=>{
+ const w=state();assert.equal(observePublicPlanPresence({...input(w),cityMs:t+60*m}).changed,false);
+ assert.equal(observePublicPlanPresence(input({...w,pending_incoming_call:{}})).changed,false);
+});
+test("unified journal uses committed movement and scoped terminal call metadata only",()=>{
+ const w=state();w.living_world_execution={journal:[{id:"lw-1",worldId:"w",actorId:"a",knownBy:["a"],type:"arrive",locationId:"cafe",cityMs:t,recordedAt:iso(t)},{id:"foreign",worldId:"other",actorId:"a",knownBy:["a"],type:"arrive",locationId:"cafe",cityMs:t,recordedAt:iso(t)}]};
+ const calls=[{id:"call1",story_id:"s1",call_type:"outgoing",receiver_id:"a",status:"completed",ended_at:iso(t),context:"secret transcript"},{id:"call2",story_id:"s2",call_type:"outgoing",receiver_id:"b",status:"completed",ended_at:iso(t)},{id:"call3",story_id:"s1",call_type:"incoming",caller_id:"b",status:"active",started_at:iso(t)}];
+ const rows=projectUnifiedActivity({...input(w),calls,stories:[{id:"s1",world_id:"w"},{id:"s2",world_id:"other"}]});
+ assert.equal(rows.length,2);assert.doesNotMatch(JSON.stringify(rows),/secret transcript|call2|call3|foreign/);
+ assert.equal(readOwnPublicActivity({...input(w),actorId:"b"}).length,0);
+ assert.equal(readOwnPublicActivity({...input(w),actorId:"a"})[0].id,"lw-1");
+});

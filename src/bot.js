@@ -22,6 +22,7 @@ import { getCityVisitors, getCityZoneRoutine } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
+import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
@@ -983,7 +984,19 @@ async function runMiniCityCar(chatId, action, revision, destinationId) {
     return cityCar.handle(worldId, action, revision, destinationId, chatId);
   });
 }
-const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat });
+const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat,
+  loadActivity:async(chatId,worldId)=>withChatLock(chatId,async()=>{
+    const [stateRows,roster,calls]=await Promise.all([
+      db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state",limit:"1"}),
+      loadScheduledCityResidents(worldId),
+      db("calls",{chat_id:"eq."+String(chatId),select:"id,story_id,caller_id,receiver_id,call_type,status,started_at,ended_at",order:"started_at.desc",limit:"30"})
+    ]);
+    if(!Array.isArray(stateRows)||stateRows.length!==1||String(stateRows[0].world_id)!==String(worldId)||!Array.isArray(calls))return [];
+    const ids=[...new Set(calls.map(c=>c.story_id).filter(id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)))];
+    const stories=ids.length?await db("stories",{world_id:"eq."+String(worldId),id:"in.("+ids.join(",")+")",select:"id,world_id",limit:String(ids.length)}):[];
+    return projectUnifiedActivity({worldId:String(worldId),world:stateRows[0].world_state,roster,calls,stories});
+  })
+});
 async function readCityClockState(worldId){
   const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,last_simulated_at",limit:"1"});
   if(!Array.isArray(rows))throw new Error("Invalid city clock state");

@@ -43,7 +43,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   delete e.journeys[id];
   if(person?.living_world_trip_id===trip?.id){
    const {living_world_trip_id,...rest}=person;
-   people[id]={...rest,location:"Местоположение не подтверждено",current_activity:"Местоположение не подтверждено",public_location_id:null,public_location_at:null,public_movement:null};
+   people[id]=person.public_location_id?rest:{...rest,location:"Местоположение не подтверждено",current_activity:"Местоположение не подтверждено",public_location_id:null,public_location_at:null,public_movement:null};
   }
   record(id,"cancel_journey",{reason});
  }

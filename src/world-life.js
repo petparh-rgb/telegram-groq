@@ -15,6 +15,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
+import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/live-activity.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -475,12 +476,13 @@ export function createWorldLifeSystem({
           const dispatched=state.living_world_execution?.lastDispatchCheckpoint===new Date(Date.parse(row.last_simulated_at)).toISOString();
           const roster=await loadWorldCharacters(worldId);
           const result=advanceLivePublicMovement({worldId:String(worldId),world:state,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
-          if(!result.changed)return false;
+          const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
+          if(!result.changed&&!presence.changed)return false;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
-          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:result.world,updated_at:new Date(realMs).toISOString()});
-          if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==result.world.living_world_execution.revision)throw new Error("Living World movement commit not confirmed");
+          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:presence.world,updated_at:new Date(realMs).toISOString()});
+          if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           contextCache.delete(worldId);
-          logger.log("Living World public movement committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations});
+          logger.log("Living World public activity committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations,observations:presence.observations});
           return true;
         });
         if(moved)return;
@@ -997,6 +999,7 @@ export function createWorldLifeSystem({
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
+        if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;
         if(cityWindow.clock){
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
@@ -1278,13 +1281,15 @@ export function createWorldLifeSystem({
           ? `- [${sentAt}] Ты отправил(а) ${names.get(recipientId) || "персонажу"}: «${message.message_text}»`
           : `- [${sentAt}] ${names.get(senderId) || "Персонаж"} написал(а) тебе: «${message.message_text}»`;
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
+      const publicActivity=readOwnPublicActivity({worldId:key,world:cached.state,actorId:String(characterId)});
+      if (!characterState && !knownEvents.length && !privateMessageContext.length&&!publicActivity.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
         characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",
         cached.lastSimulatedAt ? `Последний общий цикл мира: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
+        publicActivity.length?"Твои подтверждённые публичные перемещения и наблюдения (игровое время):\n"+publicActivity.map(e=>"- "+new Date(e.cityMs).toISOString()+" ["+e.id+"]: "+e.text).join("\n"):"",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}${sourceStoryTitles.has(String(event.source_story_id || "")) ? " [история: «" + sourceStoryTitles.get(String(event.source_story_id)) + "»]" : ""}: ${event.description}`
