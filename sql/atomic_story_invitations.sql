@@ -9,6 +9,7 @@ CREATE TABLE public.story_invitations (
   source text NOT NULL CHECK (source IN ('manual','character')),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','expired')),
   created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT (now()+interval '30 minutes'),
   resolved_at timestamptz,
   event_message_id bigint UNIQUE,
   CHECK ((status = 'pending') = (resolved_at IS NULL)),
@@ -47,6 +48,10 @@ BEGIN
   PERFORM 1 FROM public.stories WHERE id=p_story_id AND world_id=p_world_id AND chat_id=p_chat_id FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'code','invalid_story'); END IF;
 
+  -- Wall-clock expiry is intentional: invitations must survive restarts but not
+  -- remain actionable indefinitely even if the virtual city clock is paused.
+  UPDATE public.story_invitations SET status='expired',resolved_at=now()
+    WHERE story_id=p_story_id AND status='pending' AND expires_at<=now();
   IF p_action IN ('accept_invite','decline_invite') THEN
     SELECT * INTO v_inv FROM public.story_invitations WHERE token=p_token AND story_id=p_story_id FOR UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'code','unknown_invitation'); END IF;
@@ -56,6 +61,7 @@ BEGIN
     IF v_inv.status='declined' AND p_action='decline_invite' THEN
       RETURN jsonb_build_object('ok',true,'status','declined','token',v_inv.token,'replayed',true);
     END IF;
+    IF v_inv.status='expired' THEN RETURN jsonb_build_object('ok',false,'code','expired'); END IF;
     IF v_inv.status<>'pending' THEN RETURN jsonb_build_object('ok',false,'code','already_resolved'); END IF;
     IF p_action='decline_invite' THEN
       UPDATE public.story_invitations SET status='declined',resolved_at=now() WHERE token=v_inv.token;
@@ -112,4 +118,38 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid) TO service_role;
+-- Batch arrivals: invoke the same transactional operation per member, within
+-- one enclosing subtransaction. Any rejected member rolls back the entire batch.
+CREATE FUNCTION public.add_story_invitation_group(
+  p_chat_id text,p_world_id uuid,p_story_id uuid,p_character_ids uuid[]
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
+AS $
+DECLARE
+  v_id uuid;
+  v_result jsonb;
+  v_results jsonb:='[]'::jsonb;
+  v_rejection text;
+BEGIN
+  IF p_character_ids IS NULL OR cardinality(p_character_ids)<1 OR cardinality(p_character_ids)>10
+     OR array_position(p_character_ids,NULL) IS NOT NULL THEN
+    RETURN jsonb_build_object('ok',false,'code','invalid_character');
+  END IF;
+  BEGIN
+    FOREACH v_id IN ARRAY p_character_ids LOOP
+      v_result:=public.resolve_story_invitation(p_chat_id,p_world_id,p_story_id,'invite',v_id,NULL,NULL);
+      IF NOT coalesce((v_result->>'ok')::boolean,false) AND v_result->>'code' IS DISTINCT FROM 'already_member' THEN
+        v_rejection:=coalesce(v_result->>'code','invalid_character');
+        RAISE EXCEPTION USING ERRCODE='P3440',MESSAGE=v_rejection;
+      END IF;
+      v_results:=v_results||jsonb_build_array(v_result);
+    END LOOP;
+  EXCEPTION WHEN SQLSTATE 'P3440' THEN
+    RETURN jsonb_build_object('ok',false,'code',v_rejection);
+  END;
+  RETURN jsonb_build_object('ok',true,'results',v_results);
+END;
+$;
+REVOKE ALL ON FUNCTION public.add_story_invitation_group(text,uuid,uuid,uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.add_story_invitation_group(text,uuid,uuid,uuid[]) TO service_role;
 COMMIT;
