@@ -21,3 +21,8 @@ No existing runtime file or production setting is modified by LW-01.
 ## LW-02: durable execution contract
 
 Trusted storage interface: read, lookup and compare-and-commit. Stable action IDs are checked before revision, survive the bounded visible history, and reject a changed payload. In-memory test adapter models atomic commits and serialized restarts; it is not durable production storage. SQL draft is deliberately outside migrations and does not expose RPCs. Future storage adapter must enforce authorization, transactionality, snapshot invariants and retention in PostgreSQL. No production changes.
+
+
+## LW-03: individual public-world planning
+
+A deterministic planner uses trusted profiles, existing routine forecasts, explicitly configured goals with expiration, and three bounded fictional need signals (hunger, rest, recreation). Active mandatory routines take priority. Private routine targets do not become public positions. Existing journeys finish before a new goal is pursued. Route estimates use the LW-01 provisional five-minute edge and validate opening rules on departure and arrival. Plans propose one action only; they never mark attendance or satisfaction of a need. Fair selection offers up to six ready residents per cycle using confirmed execution timestamps, not attempted plans. No AI, persistent profile changes or automatic execution wired in. The need rates, threshold 65 and priority rules are initial sandbox defaults requiring balancing; complete activity execution and recovery of unknown positions remain future work.
