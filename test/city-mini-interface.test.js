@@ -104,7 +104,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.match(elements.get("position").textContent,/Дом/);
   const distant=nodes().find(el=>el.attrs["aria-label"]==="Кафе");
   distant.events.click();
-  assert.equal(elements.get("move").disabled,true);
+  assert.equal(elements.get("move").disabled,false);
+  assert.equal(elements.get("move-car").disabled,false);
   assert.match(elements.get("route-hint").children[0].textContent,/Дом.*Жилой район.*Центр.*Кафе/);
   const neighbor=nodes().find(el=>el.attrs["aria-label"].startsWith("Жилой район"));
   assert.match(neighbor.attrs["aria-label"],/София/);
@@ -311,4 +312,26 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("city-car-exit").hidden, true);
   assert.equal(requests.filter(path => path === "/city-api").length, readsBeforeDrive + 1);
 
+  // Exercise the new destination controls, not just the manual car panel.
+  currentId="home";
+  car={status:"parked",revision:0,parkingId:"home",canSeat:true,routes:[]};
+  elements.get("refresh").events.click();await flush();
+  const mall=nodes().find(el=>el.attrs["aria-label"].startsWith("Торговый центр"));
+  assert.ok(mall);
+  mall.events.click();
+  const beforeTravel=requests.length;
+  await elements.get("move-car").events.click();await flush();
+  assert.equal(currentId,"mall");
+  assert.equal(car.parkingId,"mallparking");
+  assert.equal(requests.slice(beforeTravel).filter(path=>path==="/city-car-action").length,2);
+  assert.match(elements.get("position").textContent,/Торговый центр/);
+  const cafe=nodes().find(el=>el.attrs["aria-label"].startsWith("Кафе"));
+  assert.ok(cafe);
+  cafe.events.click();
+  const beforeWalk=requests.length;
+  await elements.get("move").events.click();await flush();
+  assert.equal(currentId,"cafe");
+  assert.equal(car.parkingId,"mallparking");
+  assert.equal(requests.slice(beforeWalk).filter(path=>path==="/city-move").length,2);
+  assert.equal(requests.slice(beforeWalk).filter(path=>path==="/city-car-action").length,0);
 });
