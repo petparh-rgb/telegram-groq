@@ -27,7 +27,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
-    "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
+    "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
     if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-visual","/city-scene-image"].includes(path)) return false;
@@ -48,7 +48,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const status=["observed","unknown","unavailable"].includes(result?.status)?result.status:"unknown";
         const assetId=meetingId.test(String(result?.assetId||""))&&status!=="unavailable"?result.assetId:null;
         const illustration=assetId&&["exact","environment"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
-        json(200,{status,assetId:illustration?assetId:null,illustration});
+        const locationId=CITY_LOCATIONS.some(loc=>loc.id===result?.locationId&&!loc.private)?result.locationId:null;
+        const clockRevision=Number.isSafeInteger(result?.clockRevision)&&result.clockRevision>=0?result.clockRevision:null;
+        const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(15000,Math.floor(result.ttlMs))):0;
+        const usable=Boolean(locationId&&ttlMs&&illustration);
+        json(200,{status,assetId:usable?assetId:null,illustration:usable?illustration:null,locationId,clockRevision,ttlMs:usable?ttlMs:0});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-scene-image"){
