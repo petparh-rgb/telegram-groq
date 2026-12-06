@@ -46,7 +46,8 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(result.headers.get("cache-control"),"no-store");
     const state=await result.json();
     assert.equal(state.currentId,"home");
-    assert.equal(state.locations.length,79);
+    assert.equal(state.locations.length,80);
+    assert.equal(state.locations.find(location => location.id === "hometoilet")?.private,true);
     assert.deepEqual(state.visitors,[]); // private home must not expose visitors
     assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
     assert.equal(reads,1);

@@ -1,7 +1,7 @@
 // Subareas are navigable places, not evidence that an NPC visited them.
 // Existing top-level city IDs and travel connections are preserved.
 const zones={
-  home:[["homehall","Прихожая",true],["homeliving","Гостиная",true],["homekitchen","Кухня",true],["homebedroom","Спальня",true],["homebathroom","Ванная",true],["homebalcony","Балкон",true]],
+  home:[["homehall","Прихожая",true],["homeliving","Гостиная",true],["homekitchen","Кухня",true],["homebedroom","Спальня",true],["homebathroom","Ванная",true],["hometoilet","Туалет",true],["homebalcony","Балкон",true]],
   residential:[["resyard","Двор"],["resstreet","Улица"],["reswalk","Пешеходная дорожка"],["resparking","Парковка"],["ressquare","Сквер"]],
   park:[["parkalley","Главная аллея"],["parkfountain","Фонтан"],["parklake","Пруд"],["parkbenches","Зона отдыха"],["parksport","Спортивная площадка"],["parkgarden","Сад"],["parkrestroom","Туалет",true]],
   center:[["centersquare","Городская площадь"],["centerstreet","Торговая улица"],["centerstop","Остановка"],["centerparking","Парковка"]],

@@ -31,3 +31,5 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f sql/city_world_residents.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-world-residents.test.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-car.test.sql
+      - run: createdb city_home_toilet_test
+      - run: psql -d city_home_toilet_test -v ON_ERROR_STOP=1 -f test/sql/city-home-toilet.test.sql
