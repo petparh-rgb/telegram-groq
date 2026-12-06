@@ -9,7 +9,7 @@ const validUuid=value=>typeof value==="string"&&uuid.test(value);
 const validTag=value=>typeof value==="string"&&tag.test(value);
 const ids=value=>Array.isArray(value)&&value.length<=10&&value.every(validUuid)&&new Set(value).size===value.length;
 const sameIds=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
-const approvedImage=a=>a?.approved===true&&validUuid(a.id)&&typeof a.objectKey==="string"&&objectKey.test(a.objectKey)&&timeOfDay.has(a.light)&&validTag(a.viewpoint);
+const approvedImage=a=>a?.approved===true&&validUuid(a.id)&&typeof a.objectKey==="string"&&objectKey.test(a.objectKey)&&a.objectKey.startsWith("scenes/"+a.id+".")&&typeof a.sha256==="string"&&/^[a-f0-9]{64}$/.test(a.sha256)&&timeOfDay.has(a.light)&&validTag(a.viewpoint);
 
 // The manifest is trusted server-side metadata. Only opaque object keys are
 // accepted; callers must store scene assets privately and stream the selected
@@ -23,7 +23,7 @@ export function validateSceneAsset(a){
   }else if(a.kind==="scene"){
     if(!a.characterIds.length||!validTag(a.action)||a.action==="environment"||!validTag(a.continuityKey))return null;
   }else return null;
-  return {id:a.id,objectKey:a.objectKey,worldId:a.worldId,locationId:a.locationId,kind:a.kind,characterIds:[...a.characterIds],
+  return {id:a.id,objectKey:a.objectKey,sha256:a.sha256,worldId:a.worldId,locationId:a.locationId,kind:a.kind,characterIds:[...a.characterIds],
     action:a.action,light:a.light,viewpoint:a.viewpoint,continuityKey:a.continuityKey??null};
 }
 
