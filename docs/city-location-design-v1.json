@@ -1,0 +1,1273 @@
+{
+  "version": 1,
+  "sourceCommit": "4102d5dabc8fb71575408ff5557d5a011f61d1cd",
+  "status": "concept_only_not_uploaded",
+  "purpose": "Neutral location design before character scene binding.",
+  "style": "Фотореализм, 16:9, уровень глаз Макса, естественная перспектива, единая геометрия; без людей, надписей интерфейса и водяных знаков.",
+  "groups": {
+    "home": "Дом Макса и Софии — тёплый дуб, серо-бежевые стены, окна на один и тот же городской силуэт.",
+    "residential": "Жилой район — кирпич и стекло, зелёные дворы, одинаковые фонари и озеленение.",
+    "park": "Городской парк — зрелые деревья, каменные дорожки, естественная растительность.",
+    "center": "Центр — стеклянные башни, каменная площадь, витрины и городские огни.",
+    "cafe": "Кафе — дерево, тёмный металл, тёплые подвесные лампы, широкие окна.",
+    "office": "Деловой квартал — стеклянные перегородки, светлый камень, нейтральное освещение.",
+    "mall": "ТЦ — просторный атриум, стеклянная крыша, светлые галереи.",
+    "gym": "Фитнес-клуб внутри ТЦ — графитовые стены, резиновый пол, стекло и линейные LED.",
+    "restaurant": "Ресторан — тёмное дерево, латунь, янтарный свет и спокойный интерьер.",
+    "waterfront": "Набережная — каменный променад, чёрные ограждения, открытый вид на воду.",
+    "nightclub": "Ночной клуб — чёрные материалы, фиолетовый и синий неон, единый интерьер; кабинки туалета обычные, с сантехникой."
+  },
+  "locations": [
+    {
+      "id": "home",
+      "name": "Дом",
+      "private": true,
+      "group": "home",
+      "parent": null,
+      "design": "Общий вид входа в квартиру изнутри; не внешний фасад.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homehall",
+      "name": "Прихожая",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Входная дверь, обувница, зеркало, шкаф.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homeliving",
+      "name": "Гостиная",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Диван, низкий стол, ТВ, большое окно.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homekitchen",
+      "name": "Кухня",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Кухонный гарнитур, остров, обеденная зона.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homebedroom",
+      "name": "Спальня",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Двуспальная кровать, прикроватные тумбы.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homebathroom",
+      "name": "Ванная",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Душ или ванна, раковина, зеркало.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "homebalcony",
+      "name": "Балкон",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Узкий балкон с креслом и городским видом.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "residential",
+      "name": "Жилой район",
+      "private": false,
+      "group": "residential",
+      "parent": null,
+      "design": "Общий вид квартала со входом во двор.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resyard",
+      "name": "Двор",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Озеленённый двор с площадкой и скамейками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resstreet",
+      "name": "Улица",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Дорога между жилыми домами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "reswalk",
+      "name": "Пешеходная дорожка",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Пешеходная дорожка с деревьями.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Размеченные парковочные места.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "ressquare",
+      "name": "Сквер",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Небольшой сквер со скамейками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "park",
+      "name": "Городской парк",
+      "private": false,
+      "group": "park",
+      "parent": null,
+      "design": "Вход и начало главной аллеи.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkalley",
+      "name": "Главная аллея",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Длинная тенистая аллея.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkfountain",
+      "name": "Фонтан",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Круглый фонтан и дорожки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parklake",
+      "name": "Пруд",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Пруд, берег и отражения деревьев.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkbenches",
+      "name": "Зона отдыха",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Скамейки в тени.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parksport",
+      "name": "Спортивная площадка",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Уличные турники и резиновое покрытие.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkgarden",
+      "name": "Сад",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Цветники и ухоженные дорожки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "park",
+      "group": "park",
+      "design": "Пустой санитарный интерьер.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "center",
+      "name": "Центр города",
+      "private": false,
+      "group": "center",
+      "parent": null,
+      "design": "Общий вид центрального квартала.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centersquare",
+      "name": "Городская площадь",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Открытая городская площадь.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centerstreet",
+      "name": "Торговая улица",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Торговая улица с витринами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centerstop",
+      "name": "Остановка",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Стеклянный павильон остановки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centerparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Городская парковка с разметкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafe",
+      "name": "Кафе",
+      "private": false,
+      "group": "cafe",
+      "parent": null,
+      "design": "Фасад и вход в кафе.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafehall",
+      "name": "Основной зал",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Столы, стулья и подвесные светильники.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafecounter",
+      "name": "Стойка",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Кофемашина, стойка и витрина.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafewindow",
+      "name": "Столики у окна",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Столики вдоль панорамных окон.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafepatio",
+      "name": "Терраса",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Открытая терраса и зонты.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "caferestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Пустой санузел кафе.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "office",
+      "name": "Деловой квартал",
+      "private": false,
+      "group": "office",
+      "parent": null,
+      "design": "Вход в деловой квартал.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officelobby",
+      "name": "Вестибюль",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Стойка регистрации и лифты.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officework",
+      "name": "Рабочая зона",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Рабочие столы и мониторы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officemeeting",
+      "name": "Переговорная",
+      "private": true,
+      "parent": "office",
+      "group": "office",
+      "design": "Стол переговоров и стеклянные стены.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officebreak",
+      "name": "Комната отдыха",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Диваны, кофейная зона.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officerestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "office",
+      "group": "office",
+      "design": "Пустой офисный санузел.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mall",
+      "name": "Торговый центр",
+      "private": false,
+      "group": "mall",
+      "parent": null,
+      "design": "Внешний вход в торговый центр.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallatrium",
+      "name": "Атриум",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Многоуровневый атриум с эскалаторами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallshops",
+      "name": "Магазины",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Галерея магазинов.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallfood",
+      "name": "Фуд-корт",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Фуд-корт со столиками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallcinema",
+      "name": "Кинотеатр",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Фойе кинотеатра, кассы, входы в залы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Подземная парковка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Пустой санузел ТЦ.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gym",
+      "name": "Тренажёрный зал (ТЦ)",
+      "private": false,
+      "group": "gym",
+      "parent": null,
+      "design": "Общий вид тренировочного зала изнутри, не фасад.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymcardio",
+      "name": "Кардиозона",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Беговые дорожки и велотренажёры.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymweights",
+      "name": "Силовая зона",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Гантели, стойки, силовые тренажёры.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymstudio",
+      "name": "Зал групповых занятий",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Зеркала, свободное пространство, коврики.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymchanging",
+      "name": "Раздевалка",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустые шкафчики и скамьи.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymshower",
+      "name": "Душевые",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустые душевые с перегородками.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустой санузел фитнес-клуба.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "reception",
+      "name": "Ресепшен фитнес-клуба",
+      "private": false,
+      "group": "gym",
+      "parent": "gym",
+      "design": "Ресепшен фитнес-клуба внутри ТЦ.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gymlounge",
+      "name": "Зона отдыха фитнес-клуба",
+      "private": false,
+      "group": "gym",
+      "parent": "gym",
+      "design": "Диваны, столики, питьевая зона.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "restaurant",
+      "name": "Ресторан",
+      "private": false,
+      "group": "restaurant",
+      "parent": null,
+      "design": "Фасад ресторана.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "restlobby",
+      "name": "Вход",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Вход и стойка администратора.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resthall",
+      "name": "Основной зал",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Сервированные столики.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "restterrace",
+      "name": "Терраса",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Открытая терраса.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "restbar",
+      "name": "Бар",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Барная стойка с тёплой подсветкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "restroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Пустой санузел ресторана.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterfront",
+      "name": "Набережная",
+      "private": false,
+      "group": "waterfront",
+      "parent": null,
+      "design": "Общий вид на воду и променад.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterwalk",
+      "name": "Променад",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Длинная прогулочная дорожка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterpier",
+      "name": "Причал",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Деревянный или каменный причал.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterview",
+      "name": "Смотровая площадка",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Открытая смотровая площадка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterbenches",
+      "name": "Скамейки",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Скамейки вдоль воды.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterbeach",
+      "name": "Берег",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Берег с песком и камнями.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Пустой санитарный интерьер.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "nightclub",
+      "name": "Ночной клуб",
+      "private": false,
+      "parent": null,
+      "group": "nightclub",
+      "design": "Внешний вход с неоновой вывеской.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubfoyer",
+      "name": "Фойе",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Вестибюль с проходом к гардеробу.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubcloakroom",
+      "name": "Гардероб",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Стойка гардероба с вешалками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubdance",
+      "name": "Танцпол",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Танцпол, диджейская зона, световые лучи.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubbar",
+      "name": "Бар",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Длинная барная стойка и стулья.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clublounge",
+      "name": "Лаунж",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Мягкие диваны, низкие столы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubvip",
+      "name": "VIP-зона",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Отдельная лаунж-зона со столами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubhall",
+      "name": "Коридор",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Коридор с неоновой подсветкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubrestroom",
+      "name": "Туалет",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Общий санузел с раковинами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubstallone",
+      "name": "Кабинка 1",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 1.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubstalltwo",
+      "name": "Кабинка 2",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 2.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubstallthree",
+      "name": "Кабинка 3",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 3.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    }
+  ],
+  "rules": [
+    "Не выдавать концептуальные коллажи за готовые игровые изображения.",
+    "Не менять location ID или навигацию.",
+    "Приватные зоны — только пустые интерьеры, не публиковать как текущие наблюдения без отдельного разрешённого механизма.",
+    "Не добавлять персонажей до утверждения нейтральных материалов.",
+    "Каждый игровой файл проверяется по точному ID, ракурсу, освещению, SHA-256 и правам доступа."
+  ]
+}
