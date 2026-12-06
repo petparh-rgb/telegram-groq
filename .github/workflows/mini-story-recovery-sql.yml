@@ -30,3 +30,6 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/mini-story-recovery-fixture.sql
       - run: psql -v ON_ERROR_STOP=1 -f sql/mini_story_turn_recovery.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/mini-story-recovery.test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204051620_idempotent_story_turns.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/telegram_group_turn_recovery.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/telegram-group-recovery.test.sql
