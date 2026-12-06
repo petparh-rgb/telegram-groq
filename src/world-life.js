@@ -7,7 +7,7 @@ import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
-import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
+import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults, readCharacterMeetingMemories } from "./city-group-plans.js";
 import { getCityRoutine } from "./city-routines.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
@@ -723,15 +723,19 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      if (eventRows.length) {
-        await db(
-          "bot_world_events",
-          { on_conflict: "event_key" },
-          "POST",
-          eventRows,
-          "resolution=ignore-duplicates,return=representation"
-        );
-      }
+      const insertedEvents = eventRows.length ? await db(
+        "bot_world_events",
+        { on_conflict: "event_key" },
+        "POST",
+        eventRows,
+        "resolution=ignore-duplicates,return=representation"
+      ) : [];
+      if (!Array.isArray(insertedEvents)) throw new Error("World event persistence was not confirmed");
+      // A replay can generate different text for the same event key. Only
+      // stored events may confirm a meeting or ground a relationship change.
+      const currentRunEvents = [...insertedEvents, ...recentEventRows].filter(event =>
+        event.event_type === "offscreen" && String(event.event_key || "").startsWith(runKey + ":event:")
+      );
 
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
@@ -781,10 +785,8 @@ export function createWorldLifeSystem({
         ),
         public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow)),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
-          resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
-            ...eventRows.filter(e=>e.event_type==="offscreen"),
-            ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
-          ].map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow)),simulationCharacters,new Date(cityNow)),
+          resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,currentRunEvents
+            .map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow)),simulationCharacters,new Date(cityNow)),
         chance_encounter_cooldowns:chances.cooldowns,
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
@@ -794,10 +796,6 @@ export function createWorldLifeSystem({
       // A repeated historical event must not drive relationship drift in a
       // new cycle. Only events from this exact run (including partial retries)
       // can ground its directional relationship updates.
-      const currentRunEvents=[
-        ...eventRows.filter(e=>e.event_type==="offscreen"),
-        ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
-      ];
       for (const change of filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents)) {
         await withRelationshipLock(
           withChatLock,
@@ -1107,13 +1105,15 @@ export function createWorldLifeSystem({
         order: "sent_at.desc",
         limit: "20",
       });
-      const participantIds = [...new Set(privateMessages.flatMap((message) => [
-        String(message.sender_character_id), String(message.recipient_character_id),
-      ]))];
+      const meetingMemories = readCharacterMeetingMemories(cached.state.public_group_plan_results, characterId);
+      const participantIds = [...new Set([
+        ...meetingMemories.flatMap(meeting => meeting.companions),
+        ...privateMessages.flatMap(message => [String(message.sender_character_id), String(message.recipient_character_id)]),
+      ])];
       const participantRows = participantIds.length ? await db("characters", {
         id: "in.(" + participantIds.join(",") + ")",
         select: "id,name",
-        limit: "20",
+        limit: String(participantIds.length),
       }) : [];
       const names = new Map(participantRows.map((row) => [String(row.id), String(row.name || "Персонаж")]));
       const privateMessageContext = privateMessages.slice().reverse().map((message) => {
@@ -1124,12 +1124,21 @@ export function createWorldLifeSystem({
           ? `- [${sentAt}] Ты отправил(а) ${names.get(recipientId) || "персонажу"}: «${message.message_text}»`
           : `- [${sentAt}] ${names.get(senderId) || "Персонаж"} написал(а) тебе: «${message.message_text}»`;
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length) return "";
+      const meetingContext = meetingMemories.map(meeting => {
+        const companions = meeting.companions.map(id => names.get(id)).filter(Boolean);
+        const date = meeting.startsAt.slice(0, 16).replace("T", " ");
+        return `- ${meeting.activity}, ${meeting.location}, плановое начало ${date}`
+          + (companions.length ? `; другие участники: ${companions.join(", ")}` : "");
+      });
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !meetingContext.length) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
         cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
+        meetingContext.length
+          ? "ПОДТВЕРЖДЁННЫЕ ВСТРЕЧИ, НА КОТОРЫХ ТЫ БЫЛ(А), ПО ВРЕМЕНИ ГОРОДА. Подробности бери только из известных тебе событий:\n" + meetingContext.join("\n")
+          : "",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
               `- ${new Date(event.occurred_at).toLocaleString("ru-RU")}${sourceStoryTitles.has(String(event.source_story_id || "")) ? " [история: «" + sourceStoryTitles.get(String(event.source_story_id)) + "»]" : ""}: ${event.description}`
