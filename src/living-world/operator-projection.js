@@ -1,0 +1,110 @@
+// Operator-only projection. Pure read of an already authorized world snapshot.
+// NOT an authorization boundary: caller must verify administrator and resolve
+// worldId and roster server-side. Never expose this via the ordinary city API.
+import {normalizePublicLocation,projectWorldLocation} from "../city-world-location.js";
+import {cityClockPending} from "../city-clock.js";
+import {readLivePlanningSummary} from "./live-planning.js";
+import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
+import {readPublicCheckpointSummary} from "./live-checkpoints.js";
+
+const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
+const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
+const date=v=>typeof v==="string"?Date.parse(v):NaN;
+const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
+const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
+const planCodes=new Set(["ready","at_destination","idle","occupied","unknown_position","nonpublic_routine","route_unavailable","goal_expires_before_arrival","unavailable"]);
+const cancelCodes=new Set(["context_changed","route_unavailable"]);
+const eventTypes=new Set(["depart","arrive","cancel_journey"]);
+const unknownModules=["memory","relationships","phone","ai_providers","supabase","railway"];
+const unknown=()=>({status:"unavailable"});
+const iso=ms=>new Date(ms).toISOString();
+const validAt=(value,now)=>time(date(value))&&date(value)<=now;
+const publicId=id=>normalizePublicLocation(id)||null;
+const tripKey=id=>typeof id==="string"&&/^lw-[1-9]\d{0,15}$/.test(id);
+function executionEvents(e,worldId,ids,realMs,cityMs){
+ const seen=new Set(),out=[];
+ for(const raw of e.journal){
+  if(!raw||raw.worldId!==worldId||!ids.has(raw.actorId)||!eventTypes.has(raw.type)||
+   !Number.isSafeInteger(raw.revision)||raw.revision<1||raw.revision>e.revision||raw.id!=="lw-"+raw.revision||
+   seen.has(raw.id)||!time(raw.cityMs)||raw.cityMs>cityMs||!validAt(raw.recordedAt,realMs)||
+   !Array.isArray(raw.knownBy)||raw.knownBy.length!==1||raw.knownBy[0]!==raw.actorId)continue;
+  const item={id:raw.id,actorId:raw.actorId,type:raw.type,cityMs:raw.cityMs,recordedAt:iso(date(raw.recordedAt)),revision:raw.revision};
+  if(raw.type==="depart"){
+   if(!tripKey(raw.tripId)||raw.tripId!==raw.id||!ordinary.has(raw.fromId)||!ordinary.has(raw.toId)||raw.fromId===raw.toId)continue;
+   Object.assign(item,{tripId:raw.tripId,fromId:raw.fromId,toId:raw.toId});
+  }else if(raw.type==="arrive"){
+   if(!tripKey(raw.tripId)||!ordinary.has(raw.locationId))continue;
+   Object.assign(item,{tripId:raw.tripId,locationId:raw.locationId});
+  }else{
+   // Current executor does not store a tripId for cancellations. Do not guess it.
+   item.tripId=null;item.reason=cancelCodes.has(raw.reason)?raw.reason:null;
+  }
+  seen.add(raw.id);out.push(item);
+ }
+ return out.sort((a,b)=>b.revision-a.revision);
+}
+function planningRows(report,summary,ids,realMs){
+ if(!summary||!Array.isArray(report.plans)||report.plans.length!==summary.residents||report.plans.length>100)return null;
+ const seen=new Set(),out=[];
+ for(const p of report.plans){
+  if(!p||!ids.has(p.actorId)||seen.has(p.actorId)||!planCodes.has(p.status))return null;
+  seen.add(p.actorId);
+  const item={actorId:p.actorId,status:p.status,kind:"plan",source:"resident_planner",cityMs:report.cityMs,recordedAt:summary.sourceCheckpointAt};
+  if(p.status==="ready"){
+   const fromId=publicId(p.fromId),nextId=publicId(p.nextId),destinationId=publicId(p.destinationId);
+   if(!fromId||!nextId||!destinationId||fromId===nextId||!time(p.estimatedArrivalAt)||p.estimatedArrivalAt<report.cityMs||!validAt(p.observedAt,realMs))return null;
+   Object.assign(item,{fromId,nextId,destinationId,estimatedArrivalAt:p.estimatedArrivalAt});
+  }
+  out.push(item);
+ }
+ if(out.filter(p=>p.status==="ready").length!==summary.planned||out.filter(p=>p.status==="at_destination").length!==summary.atDestination)return null;
+ return out;
+}
+
+export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled}={}){
+ // Fail closed on missing occupancy/feature-state information, incomplete roster
+ // or invalid snapshots. A future endpoint must provide these from trusted state.
+ if(!key(worldId)||!world||typeof world!=="object"||Array.isArray(world)||!Array.isArray(roster)||roster.length>100||
+  !Array.isArray(occupiedIds)||occupiedIds.length>100||!occupiedIds.every(key)||!time(realMs)||!time(cityMs)||
+  typeof paused!=="boolean"||typeof planningEnabled!=="boolean"||typeof executionEnabled!=="boolean")return unknown();
+ const ids=new Map();
+ for(const p of roster){
+  if(!p||!key(String(p.id??""))||!age(p.age)||String(p.name??"").trim().toLocaleLowerCase("ru-RU")==="макс")continue;
+  const id=String(p.id);
+  if(ids.has(id))return unknown();
+  ids.set(id,typeof p.name==="string"&&p.name.trim()?p.name.trim().slice(0,80):"Житель");
+ }
+ const blocked=new Set(occupiedIds),pending=cityClockPending(world),suspended=paused||pending;
+ const report=world.living_world_plan;
+ const planSummary=suspended?null:readLivePlanningSummary(report,{worldId,lastSimulatedAt,cityClock:world.city_clock,realMs,enabled:planningEnabled});
+ const plans=planningRows(report,planSummary,ids,realMs);
+ const execution=world.living_world_execution;
+ const executionSummary=readLiveExecutionSummary(world);
+ const events=executionSummary?executionEvents(execution,worldId,ids,realMs,cityMs):[];
+ const checkpoint=readPublicCheckpointSummary(world,worldId);
+ const residents=[...ids].map(([actorId,name])=>{
+  const trip=executionSummary&&Object.hasOwn(execution.journeys,actorId)?execution.journeys[actorId]:null;
+  const transit=Boolean(!suspended&&!blocked.has(actorId)&&trip&&tripKey(trip.id)&&ordinary.has(trip.fromId)&&ordinary.has(trip.toId)&&
+   time(trip.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60000&&
+   time(trip.departCityMs)&&trip.departCityMs<=cityMs&&isLiveResidentInTransit(world,actorId)&&events.some(e=>e.type==="depart"&&e.actorId===actorId&&e.tripId===trip.id&&e.fromId===trip.fromId&&e.toId===trip.toId));
+  const position=transit?null:projectWorldLocation({world_state:world},actorId,new Date(realMs),suspended||blocked.has(actorId)||Boolean(trip));
+  return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
+   locationId:position?.locationId??null,observedAt:position?.observedAt??null,
+   trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
+ });
+ const modules=[
+  {id:"decision_engine",status:"unknown"},
+  {id:"resident_planner",status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",lastRecordedAt:plans?planSummary.sourceCheckpointAt:null},
+  {id:"movement_executor",status:!executionEnabled?"disabled":suspended?"paused":executionSummary?"snapshot_available":"unknown",lastRecordedAt:validAt(executionSummary?.lastCommittedAt,realMs)?iso(date(executionSummary.lastCommittedAt)):null},
+  {id:"activity_journal",status:executionSummary?"snapshot_available":"unknown"},
+  {id:"world_clock",status:suspended?"paused":"unknown"},
+  {id:"checkpoints",status:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?"snapshot_available":"unknown",lastRecordedAt:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?checkpoint.lastSavedAt:null},
+  ...unknownModules.map(id=>({id,status:"unknown"}))
+ ];
+ return {status:"snapshot",serverMs:realMs,cityMs,lastSimulatedAt:validAt(lastSimulatedAt,realMs)?iso(date(lastSimulatedAt)):null,
+  summary:{residents:residents.length,observed:residents.filter(r=>r.status==="observed").length,inTransit:residents.filter(r=>r.status==="in_transit").length,unknown:residents.filter(r=>r.status==="unknown").length},
+  residents,planning:{status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",items:plans??[]},
+  movement:{status:executionSummary?"snapshot_available":"unknown",items:events,retentionLimit:128,completeHistory:false,unlinkedCancellations:events.filter(e=>e.type==="cancel_journey").length},
+  // Cancellation is an operational outcome, not automatically a software error.
+  errors:{status:"unknown",items:[],completeHistory:false},modules};
+}
