@@ -54,6 +54,20 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <p id="status" role="status">Подключение к Telegram…</p>
 <p id="city-simulation-status" class="muted" role="status" hidden></p>
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
+<button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">🚘 Машина</button>
+<section id="city-car-panel" hidden aria-label="Машина Макса">
+  <p id="city-car-state" role="status"></p>
+  <progress id="city-car-progress" max="100" value="0" aria-label="Ход поездки" hidden></progress>
+  <label id="city-car-destination-label" for="city-car-destination" hidden>Куда поедем</label>
+  <select id="city-car-destination" class="calendar-filter" hidden></select>
+  <p id="city-car-estimate" class="muted"></p>
+  <div class="story-controls">
+    <button id="city-car-seat" hidden>Сесть в машину</button>
+    <button id="city-car-drive" hidden>Поехать</button>
+    <button id="city-car-exit" hidden>Выйти из машины</button>
+  </div>
+</section>
+
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
@@ -519,6 +533,9 @@ export const cityMiniScript = `
         data?.cityTime?.pending || (clockNeedsRefresh && next.cityTime.revision !== data?.cityTime?.revision)
       ));
       data = next;
+      if (data.carOccupied && !carState && byId("city-car-panel").hidden) {
+        openCarPanel();
+      }
       clockNeedsRefresh = false;
       watchClock(data.cityTime?.pending);
       if (skipFinished) byId("clock-skip-status").textContent = "Перемотка обработана.";
@@ -989,6 +1006,121 @@ export const cityMiniScript = `
     byId("auto-refresh").textContent=autoTimer===null?"Автообновление: выкл.":"Автообновление: вкл.";
     byId("auto-refresh").setAttribute("aria-pressed",String(autoTimer!==null));
   });
+  let carState = null;
+  let carBusy = false;
+  let carTimer = null;
+  const carPanel = byId("city-car-panel");
+  const carDestination = byId("city-car-destination");
+  const locationName = id => data?.locations.find(location => location.id === id)?.name || id;
+  const parkingName = id => id === "home" ? "у дома" : locationName(id);
+
+  function renderCarEstimate() {
+    const route = carState?.routes.find(item => item.destinationId === carDestination.value);
+    byId("city-car-estimate").textContent = route
+      ? "Парковка: " + parkingName(route.parkingId) + " · " + route.cityMinutes + " игровых мин. Дальше — пешком."
+      : "";
+    byId("city-car-drive").disabled = carBusy || !route;
+  }
+
+  function renderCar() {
+    const status = carState?.status;
+    byId("city-car-seat").hidden = status !== "parked";
+    byId("city-car-seat").disabled = carBusy || !carState?.canSeat;
+    byId("city-car-exit").hidden = !["seated", "arrived"].includes(status);
+    byId("city-car-exit").disabled = carBusy;
+    byId("city-car-drive").hidden = status !== "seated";
+    carDestination.hidden = byId("city-car-destination-label").hidden = status !== "seated";
+    carDestination.disabled = carBusy;
+    if (!carState) return;
+
+    const previousDestination = carDestination.value;
+    const options = [element("option", "Выбери локацию")];
+    options[0].value = "";
+    for (const route of carState.routes) {
+      const option = element("option", locationName(route.destinationId));
+      option.value = route.destinationId;
+      options.push(option);
+    }
+    carDestination.replaceChildren(...options);
+    carDestination.value = carState.routes.some(route => route.destinationId === previousDestination) ? previousDestination : "";
+    byId("city-car-state").textContent = ({
+      parked: "Машина припаркована: " + parkingName(carState.parkingId) + (carState.canSeat ? "" : ". Чтобы поехать, вернись к машине и заверши активные действия."),
+      seated: "Ты за рулём. Выбери пункт назначения.",
+      driving: "В пути к локации «" + locationName(carState.destinationId) + "».",
+      arrived: "Прибыли. Парковка: " + parkingName(carState.parkingId) + ". После выхода можно идти пешком.",
+    })[status];
+    const progress = byId("city-car-progress");
+    progress.hidden = status !== "driving";
+    if (status === "driving") {
+      const start = Date.parse(carState.startedAt), end = Date.parse(carState.arrivesAt);
+      progress.value = end > start ? Math.max(0, Math.min(100, 100 * (Date.now() - start) / (end - start))) : 0;
+    }
+    renderCarEstimate();
+  }
+
+  function updateCarTimer() {
+    const shouldPoll = !carPanel.hidden && carState?.status === "driving";
+    if (shouldPoll && carTimer === null && typeof window.setInterval === "function") {
+      carTimer = window.setInterval(() => { if (!document.hidden) void loadCar(); }, 3000);
+    } else if (!shouldPoll && carTimer !== null) {
+      window.clearInterval(carTimer);
+      carTimer = null;
+    }
+  }
+
+  async function loadCar(action = null) {
+    if (carBusy || !app?.initData) return;
+    carBusy = true;
+    renderCar();
+    try {
+      const headers = { "X-Telegram-Init-Data": app.initData };
+      if (action) {
+        headers["X-City-Car-Action"] = action;
+        headers["X-City-Car-Revision"] = String(carState.revision);
+        if (action === "drive") headers["X-City-Car-Destination"] = carDestination.value;
+      }
+      const response = await fetch(action ? "/city-car-action" : "/city-car", { method: action ? "POST" : "GET", headers, cache: "no-store" });
+      if (!response.ok && response.status !== 409) throw new Error("Car state unavailable");
+      const result = await response.json();
+      const changed = carState?.status !== result.car.status;
+      carState = result.car;
+      renderCar();
+      if (!result.ok) byId("city-car-state").textContent = ({
+        blocked: "Машина недоступна во время истории, звонка или перемотки.",
+        changed: "Состояние машины обновилось. Проверь текущий этап.",
+        route_unavailable: "Маршрут или пункт назначения сейчас недоступен.",
+      })[result.code] || "Действие сейчас недоступно.";
+      if (changed) void load();
+    } catch {
+      byId("city-car-state").textContent = "Не удалось подтвердить состояние машины. Открой карточку снова и проверь поездку.";
+    } finally {
+      carBusy = false;
+      carDestination.disabled = !carState;
+      byId("city-car-seat").disabled = !carState?.canSeat;
+      byId("city-car-exit").disabled = !carState;
+      renderCarEstimate();
+      updateCarTimer();
+    }
+  }
+
+  function openCarPanel() {
+    carPanel.hidden = false;
+    byId("city-car-toggle").setAttribute("aria-expanded", "true");
+    void loadCar();
+  }
+  byId("city-car-toggle").addEventListener("click", () => {
+    if (carPanel.hidden) openCarPanel();
+    else {
+      carPanel.hidden = true;
+      byId("city-car-toggle").setAttribute("aria-expanded", "false");
+      updateCarTimer();
+    }
+  });
+  carDestination.addEventListener("change", renderCarEstimate);
+  for (const action of ["seat", "drive", "exit"]) {
+    byId("city-car-" + action).addEventListener("click", () => { if (carState) void loadCar(action); });
+  }
+
   app?.ready();app?.expand();load();
 })();
 `;

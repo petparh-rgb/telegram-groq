@@ -358,3 +358,39 @@ test("clock skips require signed identity, allowed duration and current revision
     assert.equal(state.lastSimulatedAt,"2026-12-05T12:00:00.000Z");
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("car endpoints authenticate callers and validate revision and destination", async () => {
+  const calls = [];
+  const handler = createCityMiniHandler({
+    botToken: token, allowedUsers: allowed,
+    carAction: async (...args) => {
+      calls.push(args);
+      return { ok: true, car: { status: args[1] ? "driving" : "parked" } };
+    },
+  });
+  const server = createHealthServer(() => ({ ready: true }), handler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port;
+  const auth = { "X-Telegram-Init-Data": signed() };
+  const headers = { ...auth, "X-City-Car-Action": "drive", "X-City-Car-Revision": "1", "X-City-Car-Destination": "gym" };
+  try {
+    assert.equal((await fetch(url + "/city-car")).status, 401);
+    assert.equal((await fetch(url + "/city-car-action", { headers })).status, 405);
+    assert.equal((await fetch(url + "/city-car-action", { method: "POST", headers: {
+      ...headers, "X-City-Car-Destination": "fake-location",
+    } })).status, 400);
+    assert.equal((await fetch(url + "/city-car-action", { method: "POST", headers: {
+      ...headers, "X-City-Car-Revision": "-1",
+    } })).status, 400);
+    assert.equal(calls.length, 0);
+    const parked = await fetch(url + "/city-car", { headers: auth });
+    assert.equal((await parked.json()).car.status, "parked");
+    const trip = await fetch(url + "/city-car-action", { method: "POST", headers });
+    assert.equal((await trip.json()).car.status, "driving");
+    assert.deepEqual(calls.at(-1), [123, "drive", 1, "gym"]);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
