@@ -100,3 +100,29 @@ export function getSofiaPrivateEncounterMemories(history, characterId) {
       privateEncounter: true,
     }));
 }
+
+export function confirmedSofiaPhoneReply(history, characterId, question) {
+  if (!Array.isArray(history) || typeof question !== "string" ||
+      !/(?:\?|что было|что случилось|расскажи|помнишь|ты была|ты встречалась)/iu.test(question)) return null;
+  const tokens = question.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").match(/[а-я]+/gu) || [];
+  const mentions = name => {
+    const words = String(name || "").toLocaleLowerCase("ru-RU").replaceAll("ё", "е").match(/[а-я]+/gu) || [];
+    return words.some(word => {
+      const stem = word.replace(/(?:ые|ие|[аяыеь])$/u, "");
+      if (stem.length < 3) return false;
+      const forms = new Set([word, ...["", "а", "я", "у", "ю", "е", "ы", "и", "ом", "ем", "ой", "ей",
+        "ая", "ую", "ое", "ого", "ому", "ыми", "ых"].map(ending => stem + ending)]);
+      return tokens.some(token => forms.has(token));
+    });
+  };
+  const matching = history.filter(event =>
+    event.sofiaId === String(characterId) && privateEncounterZone(event.zoneId) &&
+    Array.isArray(event.participants) && event.participants.length > 0 &&
+    event.participants.some(person => mentions(person.name)) &&
+    mentions(getCityLocation(event.zoneId).name));
+  if (matching.length !== 1) return null;
+  const [event] = matching;
+  const names = event.participants.map(person => person.name).join(", ");
+  return "Макс, да, я помню эту встречу. Мы были в приватной зоне «" + zoneName(event.zoneId) +
+    "». Со мной " + (event.participants.length === 1 ? "был один человек — " : "были ") + names + ".";
+}

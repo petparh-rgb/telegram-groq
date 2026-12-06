@@ -255,6 +255,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   getCharacterMemoryContext,
+  getConfirmedEncounterReply,
   getRelationshipSettingsContext,
   getSofiaMode,
   withChatLock,
@@ -1136,44 +1137,55 @@ const characters = uniqueCharacters;
       speaker_type: "user",
       content: message,
     }]);
-    let mentionContext = "";
-    try {
-      const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
-      mentionContext = buildPhoneMentionContext({
-        transcript: currentTranscript,
-        continuitySummary: call.continuitySummary || "",
-        characters: characterDirectory,
-        callerCharacterId: call.character?.id,
-      });
-    } catch (error) {
-      console.warn("Phone character mention directory unavailable; continuing without ID annotations", {
-        name: error?.name || "Error",
-        status: Number.isInteger(error?.status) ? error.status : undefined,
-      });
-    }
-
-    // Refresh personal recall using the current question, not just call-opening context.
-    let turnMemoryContext = call.characterMemoryContext || "";
-    if (getCharacterMemoryContext) {
+    let confirmedReply = null;
+    if (getConfirmedEncounterReply) {
       try {
-        turnMemoryContext = await getCharacterMemoryContext(
-          call.character.id, ctx.chat.id, call.story, String(message || "")
-        );
+        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message);
       } catch {
-        console.warn("Phone turn memory refresh unavailable; using existing context");
+        console.warn("Confirmed phone encounter recall unavailable; using ordinary recall");
       }
     }
+    let reply = confirmedReply;
+    if (!reply) {
+      let mentionContext = "";
+      try {
+        const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
+        mentionContext = buildPhoneMentionContext({
+          transcript: currentTranscript,
+          continuitySummary: call.continuitySummary || "",
+          characters: characterDirectory,
+          callerCharacterId: call.character?.id,
+        });
+      } catch (error) {
+        console.warn("Phone character mention directory unavailable; continuing without ID annotations", {
+          name: error?.name || "Error",
+          status: Number.isInteger(error?.status) ? error.status : undefined,
+        });
+      }
 
-    const reply = await generateCharacterReplySafely(
-      call.character,
-      call.story,
-      currentTranscript,
-      "",
-      turnMemoryContext,
-      ctx.chat.id,
-      call.continuitySummary || "",
-      mentionContext
-    );
+      // Refresh personal recall using the current question, not just call-opening context.
+      let turnMemoryContext = call.characterMemoryContext || "";
+      if (getCharacterMemoryContext) {
+        try {
+          turnMemoryContext = await getCharacterMemoryContext(
+            call.character.id, ctx.chat.id, call.story, String(message || "")
+          );
+        } catch {
+          console.warn("Phone turn memory refresh unavailable; using existing context");
+        }
+      }
+
+      reply = await generateCharacterReplySafely(
+        call.character,
+        call.story,
+        currentTranscript,
+        "",
+        turnMemoryContext,
+        ctx.chat.id,
+        call.continuitySummary || "",
+        mentionContext
+      );
+    }
 
     await saveCallMessage(call.id, call.character, reply);
     await incrementPhoneContinuityPending(call, ctx.chat.id);

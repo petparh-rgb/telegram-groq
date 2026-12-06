@@ -1,4 +1,4 @@
-import { projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
+import { confirmedSofiaPhoneReply, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -1311,6 +1311,13 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
+  getConfirmedEncounterReply: async (character, chatId, query) => {
+    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) return null;
+    const state = await readCityClockState(worldId);
+    return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query);
+  },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const memories = await getLongTermMemories(characterId, query);
     let memoryStory = activeStory || null;
@@ -1379,9 +1386,8 @@ const phone = createPhoneSystem({
         .filter(Boolean).join("\n\n");
     }));
 
-    const worldContext = memoryStory?.id && worldLife
-      ? await worldLife.getCharacterContext(memoryStory.world_id, characterId)
-      : "";
+    const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
+    const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query) : "";
     const memoryText = memories
       .slice(0, 12)
       .map((item) => String(item.memory || "").trim().slice(0, 700))
