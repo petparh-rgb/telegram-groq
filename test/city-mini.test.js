@@ -396,3 +396,38 @@ test("car endpoints authenticate callers and validate revision and destination",
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test("the shared home displays Sofia's morning presence without exposing it in other areas", async () => {
+  let locationId = "home";
+  const handler = createCityMiniHandler({
+    botToken: token, allowedUsers: allowed,
+    loadState: async () => ({
+      view: cityView({ location_id: locationId }),
+      paused: false, visitors: [],
+      characters: [{
+        characterId: "305f4980-a722-49e3-8db9-54de8ffba600", name: "София",
+        locationId: "home", sharedHomePresence: "scheduled",
+      }],
+    }),
+  });
+  const server = createHealthServer(() => ({ ready: true }), handler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port + "/city-api";
+  const read = async () => (await fetch(url, { headers: { "X-Telegram-Init-Data": signed() } })).json();
+  try {
+    const home = await read();
+    assert.equal(home.characters[0].sharedHomePresence, "scheduled");
+    assert.equal(home.sharedHomePresent, false);
+    assert.deepEqual(home.visitors, []);
+    for (locationId of ["homebathroom", "residential"]) {
+      const state = await read();
+      assert.equal(state.currentId, locationId);
+      assert.equal(state.characters[0].sharedHomePresence, null);
+      assert.equal(state.characters[0].locationId, null);
+    }
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
