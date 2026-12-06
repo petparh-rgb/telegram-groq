@@ -1,6 +1,11 @@
 import { getCityLocation } from "./city-navigation.js";
 import { projectWorldLocation } from "./city-world-location.js";
+import { cityTimeAt, readCityClock } from "./city-clock.js";
 const isSofia = person => String(person?.name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
+export function isSofiaHomeMorning(character, cityTime) {
+  const hour = cityTime.getUTCHours();
+  return isSofia(character) && hour >= 6 && hour < 10;
+}
 export function sharedHomeAt(character, update, previous, at) {
   if (!isSofia(character)) return null;
   if (!update) return previous?.shared_home_at || null;
@@ -10,6 +15,8 @@ export function sharedHomeAt(character, update, previous, at) {
 export function confirmedSharedHome(row, character, now = new Date()) {
   if (!isSofia(character)) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
+  if (person?.shared_home_morning && !isSofiaHomeMorning(character,
+    cityTimeAt(readCityClock(row.world_state.city_clock), now.getTime()))) return false;
   const elapsed = now.getTime() - Date.parse(person?.shared_home_at || "");
   return !person?.public_location_id && Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2*3600000;
 }

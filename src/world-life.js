@@ -1,5 +1,5 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
-import { sharedHomeAt } from "./shared-home-presence.js";
+import { isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -629,6 +629,7 @@ export function createWorldLifeSystem({
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "С 06:00 до 10:00 по времени города София находится в общем доме. В этот период не планируй для неё переходы в общественные места. Для её позиции укажи location=Дом, а public_location_id оставь пустым. Допустима точная приватная зона внутри дома, если сцена действительно в ней происходит.",
               "Односторонняя зависимость: если София в фитнес-клубе, Роман как её тренер тоже должен находиться в этом клубе. Если Роман находится в клубе, София может быть где угодно. Это не означает обязательное совместное занятие. Согласуй конечные позиции обоих, не придумывай события только ради выполнения правила.",
               "Разнообразь обычные перемещения: учитывай предыдущую подтверждённую позицию, профессию, свободное время и личные привычки. Планируй естественные остановки — кафе, покупки, прогулку, тренировку, дела в центре — только если они уместны. Не заставляй всех ходить по одинаковому маршруту. Сохраняй работу, сон, отдых и ранее согласованные планы. Не меняй место без причины; учитывай связность карты и прошедшее игровое время. Подсказки расписания не являются доказательством посещения.",
               "Для совершеннолетних персонажей можешь вернуть character_desire: объект ID → целое число 0–100, характеризующее текущее общее сексуальное желание, не отношение к конкретному человеку. Это только числовой показатель состояния, а не повод создавать сексуальную сцену или считать согласие данным. Оставляй показатель без изменений, если нет оснований. Не возвращай его для Макса или занятых активной историей персонажей.",
@@ -726,6 +727,15 @@ export function createWorldLifeSystem({
         throw error;
       }
 
+      const morningSofia = simulationCharacters.find(person => isSofiaHomeMorning(person, new Date(cityNow)));
+      const morningSofiaId = morningSofia ? String(morningSofia.id) : null;
+      if (morningSofiaId) {
+        const update = simulation.per_character[morningSofiaId] || {};
+        simulation.per_character[morningSofiaId] = {
+          ...update, location: "Дом", public_location_id: "",
+          private_zone_id: isHomeEncounterZone(update.private_zone_id) ? update.private_zone_id : "",
+        };
+      }
       for(const value of Object.values(simulation.per_character)){
         if(isClubRoom(value.public_location_id)&&!isNightClubOpen(new Date(cityNow)))value.public_location_id="";
         if(isClubRoom(value.private_zone_id)&&!isNightClubOpen(new Date(cityNow)))delete value.private_zone_id;
@@ -803,6 +813,8 @@ export function createWorldLifeSystem({
               ...(previousState.per_character?.[id] || {}),
               ...value,
               private_notes: privateNotesByCharacter[id] || "",
+              shared_home_morning: Object.hasOwn(simulation.per_character,id)
+                ? id === morningSofiaId : storedPerCharacter[id]?.shared_home_morning === true,
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
               public_location_id: Object.hasOwn(simulation.per_character,id)

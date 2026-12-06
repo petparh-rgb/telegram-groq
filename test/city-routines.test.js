@@ -105,3 +105,13 @@ test("registered overnight slot follows start day, excludes closed hours",()=>{
  assert.equal(getCityZoneRoutine(c,at("2026-12-08T01:00:00")).locationId,"clubbar");
  assert.notEqual(getCityRoutine(c,at("2026-12-08T06:00:00")).activity,"Работает");
 });
+
+test("Sofia stays home from 06:00 until 10:00 city time, even during overlapping registered slots", () => {
+  const withShift = { ...sofia, citySchedule: { schedule_days: [1], schedule_start: 8, schedule_end: 12,
+    schedule_location: "gymweights", schedule_activity: "Тренировка" } };
+  assert.equal(getCityRoutine(withShift, at("2026-12-07T06:00:00")).locationId, "home");
+  assert.equal(getCityZoneRoutine(withShift, at("2026-12-07T09:59:59")).locationId, "home");
+  assert.equal(getCityRoutine(withShift, at("2026-12-07T10:00:00")).locationId, "gym");
+  assert.equal(getCityRoutine(sofia, at("2026-12-06T09:30:00")).locationId, "home");
+  assert.deepEqual(getCityVisitors([sofia], "home", at("2026-12-07T09:00:00")), []);
+});
