@@ -31,7 +31,7 @@ BEGIN
    IF v_existing<>cardinality(v_ids) OR EXISTS(SELECT 1 FROM public.messages m WHERE m.mini_reply_to_turn_id=p_turn_id AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p_items) i WHERE (i->>'character_id')::uuid=m.character_id AND i->>'content'=m.content)) THEN RAISE EXCEPTION 'Conflicting group replay'; END IF;
    RETURN jsonb_build_object('ok',true,'replayed',true);
  END IF;
- UPDATE public.messages SET turn_responder_ids=v_ids,turn_generation_mode='group' WHERE id=p_turn_id;
+ UPDATE public.messages SET turn_responder_ids=to_jsonb(v_ids),turn_generation_mode='group' WHERE id=p_turn_id;
  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
    INSERT INTO public.messages(story_id,character_id,role,content,mini_reply_to_turn_id)
    VALUES(p_story_id,(v_item->>'character_id')::uuid,'assistant',v_item->>'content',p_turn_id);
