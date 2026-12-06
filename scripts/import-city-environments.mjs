@@ -86,7 +86,8 @@ async function main(args) {
     for(const [k,v] of Object.entries(params)) url.searchParams.set(k,v);
     const res=await fetch(url,{...init,redirect:"error",signal:AbortSignal.timeout(20000),headers:{apikey:key,Authorization:"Bearer "+key,...init.headers}});
     if(!res.ok) throw new Error("Catalog API request failed ("+res.status+")");
-    return res.status===204?null:res.json();
+    const body=await res.text();
+    return body?JSON.parse(body):null;
   }
   const findRow=async id=>(await rest("city_visual_assets",{id:"eq."+id,select:"*",limit:"1"}))[0]||null;
   const results=await stageNeutralImport({plan,storage,findRow,
