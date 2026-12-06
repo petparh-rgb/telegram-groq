@@ -1,3 +1,4 @@
+import { storyTurnResponders, filterTurnRelationshipChanges } from "./story-turn-participation.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
@@ -3497,7 +3498,7 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
 
 async function updateRelationshipDynamics(story, userText, replies, turnId) {
   try {
-    const characters = story.characters || [];
+    const characters = storyTurnResponders(story,replies);
     if (characters.length < 2 || !replies.length) return true;
     if (!turnId) throw new Error("Missing turn ID for idempotent relationship update");
 
@@ -3519,7 +3520,7 @@ async function updateRelationshipDynamics(story, userText, replies, turnId) {
 Верни только JSON без пояснений:
 {"changes":[{"character_id":"ID","target_character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"history":"краткая причина"}]}
 
-Оцени каждую пару персонажей в обоих направлениях.
+Оцени только пары персонажей, которые действительно ответили в этом ходе, в обоих направлениях. Не меняй отношения отсутствующих или молчащих персонажей.
 Изменения — небольшие числа от -5 до 5.
 0 означает отсутствие изменений.
 Учитывай только события и поведение в данном эпизоде.
@@ -3552,7 +3553,7 @@ ${dialogue}`
     const parsed = JSON.parse(raw.slice(start, end + 1));
     if (!Array.isArray(parsed.changes)) return false;
 
-    for (const change of parsed.changes) {
+    for (const change of filterTurnRelationshipChanges(parsed.changes,characters,{pair:true})) {
       if (
         !roster.some(c => String(c.id) === String(change.character_id)) ||
         !roster.some(c => String(c.id) === String(change.target_character_id)) ||
@@ -3615,7 +3616,10 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
     if (!replies.length) return true;
     if (!turnId) throw new Error("Missing turn ID for idempotent player relationship update");
 
-    const characters = replies.map(r => ({
+    const responders=storyTurnResponders(story,replies);
+    if(!responders.length)return true;
+    const respondentIds=new Set(responders.map(c=>String(c.id)));
+    const characters = replies.filter(r=>respondentIds.has(String(r.character.id))).map(r => ({
       id: r.character.id,
       name: r.character.name,
       answer: r.answer
@@ -3662,7 +3666,7 @@ ID бери только из списка.
     const parsed = JSON.parse(raw.slice(start, end + 1));
     if (!Array.isArray(parsed.changes)) return;
 
-    for (const change of parsed.changes) {
+    for (const change of filterTurnRelationshipChanges(parsed.changes,responders)) {
       const character = story.characters.find(
         c => String(c.id) === String(change.character_id)
       );
