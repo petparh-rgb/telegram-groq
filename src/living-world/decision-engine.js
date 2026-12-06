@@ -42,7 +42,7 @@ export function applyWorldDecision(state,proposal,cityMs){
     if(!communication.ok)return rejected(state,communication.reason);
     calls=communication.calls;details=communication.details;
   }else if(isSocialDecision(proposal.type)){
-    if(proposal.type==="confirm_meeting"&&Object.hasOwn(meetings,proposal.meetingId||"")&&[meetings[proposal.meetingId].hostId,meetings[proposal.meetingId].guestId].some(id=>hasActiveSandboxCall(state,id,cityMs)))return rejected(state,"participant_on_call");
+    if(proposal.type==="confirm_meeting"&&Object.hasOwn(meetings,proposal.meetingId||"")&&[meetings[proposal.meetingId].hostId,meetings[proposal.meetingId].guestId].includes(actor.id)&&[meetings[proposal.meetingId].hostId,meetings[proposal.meetingId].guestId].some(id=>hasActiveSandboxCall(state,id,cityMs)))return rejected(state,"participant_on_call");
     const social=applySocialDecision(state,proposal,cityMs);
     if(!social.ok)return rejected(state,social.reason);
     meetings=social.meetings;details=social.details;

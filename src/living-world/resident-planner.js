@@ -2,6 +2,7 @@
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
 import {getCityRoutine} from "../city-routines.js";
 import {availableWorldDecisions} from "./decision-engine.js";
+import {hasActiveSandboxCall} from "./communications.js";
 
 const STEP_MS=5*60000; // same provisional edge time as LW-01
 const HOUR=3600000;
@@ -63,6 +64,7 @@ export function planResidentDay(state,actorId,profile={},cityMs=state?.cityMs,{r
     !Object.hasOwn(state.people||{},actorId))return status("unavailable");
   const actor=state.people[actorId];
   if(actor.occupied)return status("occupied");
+  if(hasActiveSandboxCall(state,actorId,cityMs))return status("on_call");
   if(actor.journey){
     const arrival=availableWorldDecisions(state,actorId,cityMs).find(a=>a.type==="arrive");
     return arrival?status("ready",{action:arrival}):status(cityMs<actor.journey.earliestArrivalAt?"in_transit":"journey_blocked");
