@@ -125,7 +125,7 @@ test("meeting endpoint authenticates identity, checks input and reports conflict
       assert.equal(id,123);assert.equal(location,"cafe");assert.equal(character,characterId);calls++;
       assert.equal(offerId,calls===1?"123":null);
       if(opened)return {opened:false,message:"Busy"};
-      opened=true;return {opened:true,notified:true,message:"Opened"};
+      opened=true;return {opened:true,storyId:characterId,message:"Opened"};
     }
   });
   const server=createHealthServer(()=>({ready:true}),handler);
@@ -143,7 +143,7 @@ test("meeting endpoint authenticates identity, checks input and reports conflict
     assert.deepEqual(before.initiative,{characterId,offerId:"123"});
     assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Offer":"bad"}})).status,400);
     const success=await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Offer":"123"}});
-    assert.equal(success.status,200);assert.equal((await success.json()).notified,true);
+    assert.equal(success.status,200);assert.deepEqual(await success.json(),{opened:true,storyId:characterId,message:"Opened"});
     const duplicate=await fetch(url+"/city-meet",{method:"POST",headers});
     assert.equal(duplicate.status,409);
     const after=await (await fetch(url+"/city-api",{headers})).json();

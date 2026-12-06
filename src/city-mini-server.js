@@ -151,7 +151,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         if(action==="create"&&typeof title==="string"&&title.trim()&&title.length<=120&&typeof scene==="string"&&scene.trim()&&scene.length<=2000&&Array.isArray(characterIds)&&characterIds.length>=1&&characterIds.length<=10&&new Set(characterIds).size===characterIds.length&&characterIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={title:title.trim(),scene:scene.trim(),characterIds};
         if(!payload){json(400,{error:"invalid_story_action"});return;}
         const result=await storyAction(userId,action,payload);
-        json(result.ok?200:409,{ok:Boolean(result.ok),message:String(result.message||"").slice(0,400)});
+        json(result.ok?200:409,{ok:Boolean(result.ok),...(result.ok&&meetingId.test(String(result.storyId||""))?{storyId:result.storyId}:{}),message:String(result.message||"").slice(0,400)});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
     }
     if(path==="/city-stories"){
@@ -188,7 +188,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       }
       if (typeof meetState !== "function") {json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>meetState(userId,location,character,offerId)).then(result=>{
-        json(result.opened ? 200 : 409,{opened:Boolean(result.opened),notified:Boolean(result.notified),message:result.message});
+        if(result.opened&&!meetingId.test(String(result.storyId||""))){json(503,{error:"unconfirmed_story"});return;}
+        json(result.opened ? 200 : 409,{opened:Boolean(result.opened),...(result.opened?{storyId:result.storyId}:{}),message:String(result.message||"").slice(0,400)});
       }).catch(()=>json(503,{error:"unavailable"}));
       return true;
     }
