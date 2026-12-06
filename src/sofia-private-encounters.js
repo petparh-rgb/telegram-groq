@@ -101,8 +101,8 @@ export function getSofiaPrivateEncounterMemories(history, characterId) {
     }));
 }
 
-export function confirmedSofiaPhoneReply(history, characterId, question) {
-  if (!Array.isArray(history) || typeof question !== "string" ||
+function matchSofiaEncounter(history, characterId, question) {
+  if (typeof question !== "string" ||
       !/(?:\?|что было|что случилось|расскажи|помнишь|ты была|ты встречалась)/iu.test(question)) return null;
   const tokens = question.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").match(/[а-я]+/gu) || [];
   const mentions = name => {
@@ -120,9 +120,32 @@ export function confirmedSofiaPhoneReply(history, characterId, question) {
     Array.isArray(event.participants) && event.participants.length > 0 &&
     event.participants.some(person => mentions(person.name)) &&
     mentions(getCityLocation(event.zoneId).name));
-  if (matching.length !== 1) return null;
-  const [event] = matching;
+  return matching.length === 1 ? matching[0] : null;
+}
+
+function isEncounterFollowUp(question) {
+  return typeof question === "string" && /^(?:(?:а|и|ну)\s+)*(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|(?:и )?что дальше|а подробнее)(?:\s+(?:вдвоём|вдвоем|вместе|потом|там|тогда))*[?!.…\s]*$/iu.test(question.trim());
+}
+
+export function confirmedSofiaPhoneReply(history, characterId, question, previousTurns = []) {
+  if (!Array.isArray(history)) return null;
+  let event = matchSofiaEncounter(history, characterId, question);
+  if (!event && isEncounterFollowUp(question)) {
+    for (const turn of previousTurns.slice(-12).reverse()) {
+      if (turn.speaker_type !== "user") continue;
+      event = matchSofiaEncounter(history, characterId, turn.content);
+      if (event || !isEncounterFollowUp(turn.content)) break;
+    }
+  }
+  if (!event) return null;
+  if (isEncounterFollowUp(question)) {
+    const details = Array.isArray(event.details) ? event.details.filter(detail => typeof detail === "string") : [];
+    if (!details.length) return "Да, это была измена. Я помню, с кем и где была. Других подробностей сейчас не могу вспомнить.";
+    const scene = details.join(" ").replace(/София и [^.!?]+? остались вдво[её]м/iu, "мы остались вдвоём")
+      .replace(/скрыли встречу от Макса/giu, "не сказали тебе об этой встрече");
+    return "Да, это была измена. " + scene;
+  }
   const names = event.participants.map(person => person.name).join(", ");
-  return "Макс, да, я помню эту встречу. Мы были в приватной зоне «" + zoneName(event.zoneId) +
+  return "Макс, да, я тебе изменила. Мы были в приватной зоне «" + zoneName(event.zoneId) +
     "». Со мной " + (event.participants.length === 1 ? "был один человек — " : "были ") + names + ".";
 }
