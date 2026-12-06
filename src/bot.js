@@ -1,3 +1,4 @@
+import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
@@ -3529,6 +3530,7 @@ async function updateRelationshipDynamics(story, userText, replies, turnId) {
       `${r.character.name} [ID: ${r.character.id}]: ${r.answer}`
     ).join("\n");
 
+    const changes=await loadOrCreateRelationshipPlan(db,turnId,"pair",async()=>{
     const result = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
       messages: [
@@ -3566,61 +3568,17 @@ ${dialogue}`
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return false;
+    if (start < 0 || end < 0) throw new Error("Invalid relationship response");
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return false;
+    if (!Array.isArray(parsed.changes) || result.choices[0]?.finish_reason === 'length') throw new Error("Invalid or truncated relationship changes");
 
-    for (const change of filterTurnRelationshipChanges(parsed.changes,characters,{pair:true})) {
-      if (
-        !roster.some(c => String(c.id) === String(change.character_id)) ||
-        !roster.some(c => String(c.id) === String(change.target_character_id)) ||
-        String(change.character_id) === String(change.target_character_id)
-      ) continue;
 
-      await withRelationshipLock(withChatLock, "pair", [change.character_id, change.target_character_id], async () => {
-        const rows = await db("character_relationships", {
-          character_id: `eq.${change.character_id}`,
-          target_character_id: `eq.${change.target_character_id}`,
-          select: "*",
-          limit: "1"
-        });
-  
-        const fields = ["trust", "affection", "tension", "sexual_attraction"];
-        const marker = "[turn:" + String(turnId) + "]";
-        if (!rows.length) {
-          const created = buildInitialRelationshipChange({
-            ...change,
-            history: marker + " " + String(change.history || "Story relationship update"),
-          });
-          if (!created) throw new Error("Could not build initial character relationship row");
-          Object.assign(created,defaultSofiaAttraction(characters.find(c=>String(c.id)===String(change.character_id)),characters.find(c=>String(c.id)===String(change.target_character_id))));
-          const inserted = await insert("character_relationships", created);
-          if (!inserted?.id) throw new Error("Initial character relationship insert was not confirmed");
-          return;
-        }
-
-        const row = rows[0];
-        if (String(row.history || "").includes(marker)) return;
-        const update = {
-          updated_at: new Date().toISOString()
-        };
-  
-        for (const field of fields) {
-          const manualField = `${field}_manual`;
-          if (row[manualField]) continue;
-  
-          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-          update[field] = Math.max(0, Math.min(100, Number(row[field] || 0) + delta));
-        }
-  
-        update.history = [row.history, marker + " " + String(change.history || "Story relationship update").slice(0, 250)]
-          .filter(Boolean).join("\n").slice(-2000);
-  
-        const updatedRows = await db("character_relationships", {
-          id: `eq.${row.id}`
-        }, "PATCH", update);
-        if (!updatedRows.length) throw new Error("Character relationship update was not confirmed");
+      return filterTurnRelationshipChanges(parsed.changes,characters,{pair:true}).map(change=>({...normalizeRelationshipChange(change),initial_attraction_manual:Boolean(defaultSofiaAttraction(characters.find(c=>String(c.id)===String(change.character_id)),characters.find(c=>String(c.id)===String(change.target_character_id))).sexual_attraction_manual)}));
+    });
+    for(const change of changes){
+      await withRelationshipLock(withChatLock,"pair",[change.character_id,change.target_character_id],async()=>{
+        await applyStoredRelationshipChange(db,turnId,"pair",change);
       });
     }
     return true;
@@ -3643,6 +3601,7 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
       answer: r.answer
     }));
 
+    const changes=await loadOrCreateRelationshipPlan(db,turnId,"player",async()=>{
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
       messages: [
@@ -3679,76 +3638,17 @@ ID бери только из списка.
 
     const start = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start < 0 || end < 0) return;
+    if (start < 0 || end < 0) throw new Error("Invalid relationship response");
 
     const parsed = JSON.parse(raw.slice(start, end + 1));
-    if (!Array.isArray(parsed.changes)) return;
+    if (!Array.isArray(parsed.changes) || result.choices[0]?.finish_reason === 'length') throw new Error("Invalid or truncated relationship changes");
 
-    for (const change of filterTurnRelationshipChanges(parsed.changes,responders)) {
-      const character = story.characters.find(
-        c => String(c.id) === String(change.character_id)
-      );
-      if (!character) continue;
 
-      await withRelationshipLock(withChatLock, "player", [telegramUserId, character.id], async () => {
-        const rows = await db("character_user_relationships", {
-          character_id: `eq.${character.id}`,
-          telegram_user_id: `eq.${telegramUserId}`,
-          select: "*",
-          limit: "1"
-        });
-  
-        const row = rows[0] || {
-          trust: 50,
-          affection: 0,
-          tension: 0,
-          sexual_attraction: 0,
-          history: "",
-        };
-        const marker = "[turn:" + String(turnId) + "]";
-        if (String(row.history || "").includes(marker)) return;
-  
-        const update = {
-          updated_at: new Date().toISOString()
-        };
-  
-        for (const field of ["trust", "affection", "tension", "sexual_attraction"]) {
-          if (row[`${field}_manual`]) continue;
-  
-          const delta = Math.max(-5, Math.min(5, Number(change[field]) || 0));
-          update[field] = Math.max(
-            0,
-            Math.min(100, Number(row[field] || 0) + delta)
-          );
-        }
-  
-        if (change.relationship) {
-          update.relationship = String(change.relationship).slice(0, 500);
-        }
-  
-        update.history = [
-          row.history,
-          marker + " " + String(change.history || "Player relationship update").slice(0, 250)
-        ].filter(Boolean).join("\n").slice(-2000);
-  
-        if (rows.length) {
-          const updatedRows = await db("character_user_relationships", {
-            id: `eq.${row.id}`
-          }, "PATCH", update);
-          if (!updatedRows.length) throw new Error("Player relationship update was not confirmed");
-        } else {
-          const inserted = await insert("character_user_relationships", {
-            character_id: character.id,
-            telegram_user_id: telegramUserId,
-            trust: update.trust ?? 50,
-            affection: update.affection ?? 0,
-            tension: update.tension ?? 0,
-            sexual_attraction: update.sexual_attraction ?? 0,
-            relationship: update.relationship || null,
-            history: update.history || null
-          });
-          if (!inserted?.id) throw new Error("Player relationship insert was not confirmed");
-        }
+      return filterTurnRelationshipChanges(parsed.changes,responders).map(normalizeRelationshipChange);
+    });
+    for(const change of changes){
+      await withRelationshipLock(withChatLock,"player",[telegramUserId,change.character_id],async()=>{
+        await applyStoredRelationshipChange(db,turnId,"player",change,telegramUserId);
       });
     }
     return true;
