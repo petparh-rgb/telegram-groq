@@ -742,7 +742,7 @@ export const cityMiniScript = `
       panel.append(element("h3","Приватные встречи Софии"));
       for(const event of calendarPrivateEncounters){
         const row=element("div","","entry");
-        row.append(element("strong","Измена · "+event.locationName),element("p","Других участников: "+event.partnerCount),
+        row.append(element("strong",(event.inMaxPresence?"При Максе · ":"Измена · ")+event.locationName),element("p","Других участников: "+event.partnerCount),
           element("p","Начало: "+calendarTime(event.startsAt).slice(0,16).replace("T"," ")+" · время города"));
         const latest=calendarTime(event.endsAt??event.lastSeenAt);
         row.append(element("small",event.endsAt?"Завершена: "+latest.slice(0,16).replace("T"," "):

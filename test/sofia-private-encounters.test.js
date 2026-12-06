@@ -147,3 +147,31 @@ test("completion at the detail limit is retained even before the participants le
   assert.equal(history[0].details.at(-1), "Прощание у двери.");
   assert.equal(history[0].details.length, 6);
 });
+
+test("the optional home witness mode needs the exact room and a confirmed ongoing scene", () => {
+  const room = "homebedroom";
+  const updates = { s: { private_zone_id: room }, r: { private_zone_id: room } };
+  const scene = { zone_id: room, participant_ids: ["s", "r"], consent: true, intimacy: "ongoing",
+    summary: "София и Роман обменялись поцелуем." };
+  const at = (previous, maxLocationId, homeWitnessEnabled, currentScene = scene, minute = 1) =>
+    advanceSofiaPrivateEncounters(previous, characters, updates, {
+      recordedAt: checkpoint(minute), cityAt: checkpoint(minute), maxLocationId, homeWitnessEnabled, scene: currentScene,
+    });
+  assert.deepEqual(at([], room, false), []);
+  assert.deepEqual(at([], "home", true), []);
+  assert.deepEqual(at([], "homehall", true), []);
+  assert.deepEqual(at([], room, true, { ...scene, consent: false }), []);
+  assert.deepEqual(at([], room, true, { ...scene, participant_ids: ["s", "r", "m"] }), []);
+
+  const events = at([], room, true);
+  assert.equal(events[0].inMaxPresence, true);
+  assert.equal(projectSofiaPrivateEncounters(events)[0].inMaxPresence, true);
+  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(checkpoint(1)), true)?.text, scene.summary);
+  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(checkpoint(1)), false), null);
+  assert.equal(projectSofiaEncounterWitness(events, "homehall", Date.parse(checkpoint(1)), true), null);
+
+  const departed = at(events, "homehall", true, scene, 2);
+  assert.equal(departed[0].endedAt, checkpoint(2));
+  assert.equal(projectSofiaEncounterWitness(departed, room, Date.parse(checkpoint(2)), true), null);
+  assert.equal(at([], "office", false)[0].inMaxPresence, undefined);
+});

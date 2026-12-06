@@ -643,9 +643,11 @@ export function createWorldLifeSystem({
               "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
               "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
-              isMaxAtWork(maxLocation)
-                ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
-                : "Позиция Макса на работе не подтверждена. Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
+              storedPreviousState.sofia_home_witness_enabled === true && isHomeEncounterZone(maxLocation)
+                ? "Включён режим «При Максе дома». Макс находится в комнате " + maxLocation + ". София может осознанно начать романтическую сцену с другим взрослым персонажем в этой комнате при согласии обоих. Если сцена действительно происходит, укажи для Софии и её партнёров этот private_zone_id, а в sofia_private_scene их точный состав, consent=true и intimacy=ongoing. Опиши только наблюдаемые действия без графических подробностей. Макс наблюдает только в рамках выбранного режима. Не перемещай его, не записывай его в участники и не приписывай ему действий, реплик или чувств."
+                : isMaxAtWork(maxLocation)
+                  ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
+                  : "Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
               "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (конкретные подробности этого отрезка встречи, без домыслов о Максе и без указаний модели), intimacy (ongoing, если добровольная близость взрослых происходит сейчас, finished, если завершилась, либо none), consent (true, только если все участники явно согласны). В summary описывай только действия, реально состоявшиеся в симуляции. Если intimacy=ongoing, описывай действия, которые можно увидеть в комнате прямо сейчас, глазами вошедшего наблюдателя, не придумывая действия или реакции Макса. Совпадение зоны само по себе не подтверждает близость. Не добавляй это в общие события или отношения автоматически.",
               activeEncounterActors.length > 1 && activeEncounterActors.every(id => simulationCharacterIds.has(id))
                 ? "Открытая приватная встреча из предыдущего интервала: " +
@@ -918,7 +920,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "last_city_invitation_at"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
@@ -955,10 +957,13 @@ export function createWorldLifeSystem({
         }
         const needsHomeCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
           Object.values(simulation.per_character).some(person => isHomeEncounterZone(person.private_zone_id));
+        const checkedMaxLocation = needsHomeCheck ? await readMaxPosition() : null;
         const privateEncounters = advanceSofiaPrivateEncounters(latestState.sofia_private_encounters,
           simulationCharacters, simulation.per_character, {
             recordedAt: simulatedAt, cityAt: new Date(cityNow).toISOString(),
-            scene: parsed.sofia_private_scene, maxLocationId: needsHomeCheck ? await readMaxPosition() : null,
+            scene: parsed.sofia_private_scene, maxLocationId: checkedMaxLocation,
+            homeWitnessEnabled: latestState.sofia_home_witness_enabled === true &&
+              storedPreviousState.sofia_home_witness_enabled === true && checkedMaxLocation === maxLocation,
           });
         if (privateEncounters.length) nextState.sofia_private_encounters = privateEncounters;
         const checkpointRows = await db("bot_world_states", {
