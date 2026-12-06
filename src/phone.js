@@ -1140,7 +1140,7 @@ const characters = uniqueCharacters;
     let confirmedReply = null;
     if (getConfirmedEncounterReply) {
       try {
-        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message);
+        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows);
       } catch {
         console.warn("Confirmed phone encounter recall unavailable; using ordinary recall");
       }

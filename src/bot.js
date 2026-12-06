@@ -1311,12 +1311,12 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
-  getConfirmedEncounterReply: async (character, chatId, query) => {
+  getConfirmedEncounterReply: async (character, chatId, query, previousTurns) => {
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
-    return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query);
+    return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns);
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const memories = await getLongTermMemories(characterId, query);

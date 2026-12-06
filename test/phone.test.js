@@ -12,6 +12,7 @@ function makeHarness({
   story = { id: "story-1", title: "Тест", scene: "Кафе" },
   providerFails = false,
   providerDelayMs = 0,
+  orderCallMessages = false,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
   getConfirmedEncounterReply,
@@ -73,6 +74,7 @@ function makeHarness({
       })
     );
 
+    if (orderCallMessages && table === "call_messages" && params.order?.startsWith("created_at.desc")) result.reverse();
     if (params.limit) result = result.slice(0, Number(params.limit));
     return result;
   }
@@ -223,19 +225,27 @@ test("restores and declines a ringing call after process restart", async () => {
 test("Mini App phone turn recalls a matching private encounter without an active story", async () => {
   const call = { id: "call-recall", chat_id: 123, receiver_id: "char-1",
     call_type: "outgoing", status: "active", started_at: new Date().toISOString() };
-  const encounter = { sofiaId: "char-1", zoneId: "gymshower", participants: [{ id: "roman", name: "Роман" }] };
+  const encounter = { sofiaId: "char-1", zoneId: "gymshower", participants: [{ id: "roman", name: "Роман" }],
+    details: ["После тренировки София и Роман остались вдвоём в душевой и скрыли встречу от Макса."] };
   const { phone, tables, ctx, replies } = makeHarness({
-    calls: [call], story: null, characters: [{ id: "char-1", name: "София", age: 27 }], providerFails: true,
-    getConfirmedEncounterReply: (character, chatId, query) => {
+    calls: [call], story: null, characters: [{ id: "char-1", name: "София", age: 27 }], providerFails: true, orderCallMessages: true,
+    getConfirmedEncounterReply: (character, chatId, query, previousTurns) => {
       assert.equal(chatId, 123);
-      return confirmedSofiaPhoneReply([encounter], character.id, query);
+      return confirmedSofiaPhoneReply([encounter], character.id, query, previousTurns);
     },
   });
   const question = "София, что было между тобой и Романом в душевой? Видели, как вы вдвоём заходите туда";
   assert.equal(await phone.runMiniMessage(ctx, call.id, question, null), true);
   assert.deepEqual(tables.call_messages.map(row => row.speaker_type), ["user", "character"]);
   assert.match(tables.call_messages[1].content, /Тренажёрный зал.*Душевые.*Роман/);
+  const followUp = "Что вы там делали вдвоем?";
+  assert.equal(await phone.runMiniMessage(ctx, call.id, followUp, tables.call_messages.at(-1).id), true);
+  assert.match(tables.call_messages.at(-1).content, /это была измена.*мы остались вдвоём.*не сказали тебе/);
   assert.equal(replies.length, 0);
+  assert.equal(confirmedSofiaPhoneReply([encounter], "char-1", followUp, [
+    { speaker_type: "user", content: question },
+    { speaker_type: "user", content: "Что было в кафе?" },
+  ]), null);
   assert.equal(confirmedSofiaPhoneReply([encounter], "roman", question), null);
   assert.equal(confirmedSofiaPhoneReply([encounter], "char-1", "Что было между тобой и Романом в кафе?"), null);
 });
