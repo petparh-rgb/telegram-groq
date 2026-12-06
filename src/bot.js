@@ -1,3 +1,4 @@
+import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
@@ -1388,6 +1389,14 @@ const phone = createPhoneSystem({
 
     const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
     const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query) : "";
+    let residentRelationships = "";
+    if (worldId) try {
+      const residents = await loadScheduledCityResidents(worldId);
+      if (residents.some(person => String(person.id) === String(characterId))) {
+        const rows = await db("character_relationships", { character_id: "eq." + String(characterId), select: "character_id,target_character_id,relationship", order: "target_character_id.asc", limit: "100" });
+        residentRelationships = formatPhoneResidentRelationships(characterId, residents, rows);
+      }
+    } catch (error) { logSafeError("Phone resident relationship context unavailable", error); }
     const memoryText = memories
       .slice(0, 12)
       .map((item) => String(item.memory || "").trim().slice(0, 700))
@@ -1414,6 +1423,7 @@ const phone = createPhoneSystem({
     ].filter(Boolean).join("\n");
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
+      residentRelationships,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
