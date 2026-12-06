@@ -32,7 +32,15 @@ export function createCityVisualService({db,loadState,storage,now=()=>Date.now()
     return {state,assets:await loadApprovedSceneAssets(db,state)};
   };
   return {
-    project:async userId=>selectCityScene({...await loadVisualState(userId),now:now()}),
+    project:async userId=>{
+      const loaded=await loadVisualState(userId),at=now(),result=selectCityScene({...loaded,now:at});
+      const locationId=loaded.state?.view?.location?.id;
+      const clockRevision=loaded.state?.cityTime?.revision??null;
+      // Expire the client frame quickly, even when the map is not refreshed.
+      const evidenceAt=Date.parse(loaded.state?.confirmedScene?.observedAt);
+      const ttlMs=result.illustration==="exact"?Math.max(0,Math.min(15000,evidenceAt+300000-at)):15000;
+      return {...result,locationId,clockRevision,ttlMs};
+    },
     image:async(userId,assetId)=>readCurrentCityScene({loadVisualState:()=>loadVisualState(userId),storage,requestedAssetId:assetId,now}),
   };
 }
