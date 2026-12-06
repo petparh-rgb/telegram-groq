@@ -1,3 +1,4 @@
+import { projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -2457,7 +2458,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     memories: () => getMemories(story.id, character.id),
     longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: () => worldLife.getCharacterContext(story.world_id, character.id, groupPlan),
+    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, await recallQuery()),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -8314,7 +8315,8 @@ const cityMiniHandler = createCityMiniHandler({
       // A group plan is a forecast, not proof of attendance. Keep the
       // baseline routine distinct; suppress overlapping leisure rows.
       const remaining=scheduled.filter(p=>!group.some(g=>g.characterId===p.characterId&&g.startsAt<p.endsAt&&p.startsAt<g.endsAt&&p.activity==="Свободное время"));
-      return [...group,...remaining].sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru")).concat(results);
+      return [...group,...remaining].sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"))
+        .concat(results,projectSofiaPrivateEncounters(clockRow?.world_state?.sofia_private_encounters));
     });
   },
 });

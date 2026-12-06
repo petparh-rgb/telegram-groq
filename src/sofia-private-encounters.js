@@ -1,0 +1,88 @@
+import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
+
+export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => place.private && place.id !== "home"));
+const zoneIds = new Set(PRIVATE_ENCOUNTER_ZONES.map(place => place.id));
+export const privateEncounterZone = id => zoneIds.has(id) ? id : "";
+const nameKey = person => String(person.name || "").trim().toLocaleLowerCase("ru-RU");
+
+function zoneName(id) {
+  const place = getCityLocation(id);
+  const parent = getCityLocation(place.parent || (id.startsWith("club") ? "nightclub" : null));
+  return parent ? parent.name + " · " + place.name : place.name;
+}
+
+function adultActors(characters) {
+  return new Map(characters.filter(person => {
+    const age = String(person.age ?? "").trim();
+    return person.id && /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 120 && nameKey(person) !== "макс";
+  }).map(person => [String(person.id), person]));
+}
+
+export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene }) {
+  const history = Array.isArray(previous) ? previous : [];
+  const actors = adultActors(characters);
+  const sofias = [...actors].filter(([, person]) => nameKey(person) === "софия");
+  if (sofias.length !== 1) return history;
+  const [sofiaId] = sofias[0];
+  const active = history.at(-1)?.endedAt === null ? history.at(-1) : null;
+  if (!Object.hasOwn(updates, sofiaId)) {
+    const departure = active?.participants.some(person => Object.hasOwn(updates, person.id) &&
+      privateEncounterZone(updates[person.id]?.private_zone_id) !== active.zoneId);
+    return departure ? [...history.slice(0, -1), { ...active, endedAt: cityAt }] : history;
+  }
+
+  // A checkpoint can omit an actor. It cannot confirm that they left a room.
+  const zone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
+  if (zone && active?.zoneId === zone && active.participants.some(person =>
+    actors.has(person.id) && !Object.hasOwn(updates, person.id))) return history;
+
+  const others = [...actors].filter(([id]) => id !== sofiaId &&
+    zone && privateEncounterZone(updates[id]?.private_zone_id) === zone)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, person]) => ({ id, name: String(person.name || "Персонаж").slice(0, 80) }));
+  const participantIds = [sofiaId, ...others.map(person => person.id)].sort();
+  const sceneIds = Array.isArray(scene?.participant_ids) && scene.participant_ids.length === participantIds.length
+    ? scene.participant_ids.map(String).sort() : [];
+  const summary = scene?.zone_id === zone && participantIds.every((id, i) => id === sceneIds[i]) &&
+    typeof scene.summary === "string" ? scene.summary.replace(/\s+/g, " ").trim().slice(0, 360) : "";
+  if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
+      active.participants.length === others.length && others.every((person, i) => person.id === active.participants[i].id)) {
+    const details = active.details || [];
+    const updatedDetails = summary && !details.includes(summary) && details.length < 5 ? [...details, summary] : details;
+    return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails }];
+  }
+  const closed = active ? [...history.slice(0, -1), { ...active, endedAt: cityAt }] : history;
+  if (!zone || !others.length) return closed;
+  return [...closed, { zoneId: zone, sofiaId, participants: others, details: summary ? [summary] : [], recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
+}
+
+export function projectSofiaPrivateEncounters(history) {
+  if (!Array.isArray(history)) return [];
+  return history.slice(-20).reverse().filter(event =>
+    privateEncounterZone(event.zoneId) && Array.isArray(event.participants) && event.participants.length > 0)
+    .map(event => ({
+      kind: "sofia_private_encounter",
+      locationName: zoneName(event.zoneId),
+      partnerCount: event.participants.length,
+      startsAt: event.startedAt,
+      endsAt: event.endedAt,
+      lastSeenAt: event.lastSeenAt,
+    }));
+}
+
+export function getSofiaPrivateEncounterMemories(history, characterId) {
+  if (!Array.isArray(history)) return [];
+  return history.filter(event => privateEncounterZone(event.zoneId) && Array.isArray(event.participants) &&
+    [event.sofiaId, ...event.participants.map(person => person.id)].includes(String(characterId)))
+    .slice(-12)
+    .map(event => ({
+      description: "Личное воспоминание о встрече Софии в приватной зоне «" + zoneName(event.zoneId) +
+        "». По правилам мира это была измена. Другие участники: " + event.participants.map(person => person.name).join(", ") +
+        ". Игровое время начала: " + event.startedAt + (event.endedAt ? ". Встреча закончилась." : ". Последняя отметка: встреча ещё продолжалась.") +
+        (event.details?.length ? " Сохранённые подробности сцены: " + event.details.join(" ") : ""),
+      occurred_at: event.recordedAt,
+      importance: 5,
+      known_by: [event.sofiaId, ...event.participants.map(person => person.id)],
+      privateEncounter: true,
+    }));
+}
