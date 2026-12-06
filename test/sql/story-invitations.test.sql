@@ -85,7 +85,7 @@ BEGIN
  IF (SELECT count(*) FROM public.messages WHERE story_id=s)<>2 THEN RAISE EXCEPTION 'duplicate direct event'; END IF;
 END $$;
 -- Expiration and batch rollback tests.
-DO $
+DO $$
 DECLARE
  s uuid:='10000000-0000-0000-0000-000000000001';
  w uuid:='20000000-0000-0000-0000-000000000001';
@@ -109,9 +109,9 @@ BEGIN
  IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.messages WHERE story_id=s)<>3 THEN RAISE EXCEPTION 'batch failed %',r; END IF;
  r:=public.add_story_invitation_group('test-chat',w,s,ARRAY[c,a]);
  IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.messages WHERE story_id=s)<>3 THEN RAISE EXCEPTION 'batch replay duplicated event'; END IF;
-END $;
+END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF has_function_privilege('anon','public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid)','EXECUTE') OR has_function_privilege('authenticated','public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'RPC exposed to client roles'; END IF;
  IF has_function_privilege('anon','public.add_story_invitation_group(text,uuid,uuid,uuid[])','EXECUTE') OR has_function_privilege('authenticated','public.add_story_invitation_group(text,uuid,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'Group RPC exposed to client roles'; END IF;
 END $$;
