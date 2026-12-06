@@ -15,3 +15,13 @@ test("shared home is a fresh explicit observation, never a schedule or private r
  assert.equal(ownLocationReply(row,sofia,"Что было дома?",now),null);
  assert.equal(confirmedSharedHome({world_state:{per_character:{s:{location:"Дом"}}}},sofia,now),false);
 });
+test("a morning home observation expires at 10:00 on the accelerated city clock", () => {
+  const sofia = { id: "s", name: "София" };
+  const at = Date.parse("2026-12-06T08:00:00Z");
+  const row = { world_state: {
+    city_clock: { realAnchorMs: at, cityAnchorMs: Date.parse("2026-12-06T09:56:00Z"), rate: 4, revision: 1 },
+    per_character: { s: { shared_home_at: new Date(at).toISOString(), shared_home_morning: true } },
+  } };
+  assert.equal(confirmedSharedHome(row, sofia, new Date(at + 59_999)), true);
+  assert.equal(confirmedSharedHome(row, sofia, new Date(at + 60_000)), false);
+});

@@ -1,3 +1,4 @@
+import { isSofiaHomeMorning } from "./shared-home-presence.js";
 import { getCityLocation } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
 import {isNightClubOpen} from "./night-club.js";
@@ -103,6 +104,9 @@ export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  if (isSofiaHomeMorning(character, now)) {
+    return { characterId: String(character.id), name: String(character.name), locationId: "home", activity: "Дома по расписанию" };
+  }
   if(name==="роман"&&sofiaTrainingSlot(now))return {characterId:String(character.id),name:String(character.name),locationId:"gym",activity:"Работа в зале"};
   const registered = registeredRoutine(character, now);
   if (registered) return registered;
