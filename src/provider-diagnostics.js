@@ -7,7 +7,7 @@ export function classifyProviderError(error) {
   const status = Number(error?.status ?? error?.response?.status);
   if (message.includes("cooldown")) return "cooldown";
   if (error?.code === "CONTENT_FILTERED") return "content_filtered";
-  if (typeof error?.code === "string" && /_EMPTY_RESPONSE$/.test(error.code)) return "upstream_error";
+  if (typeof error?.code === "string" && /_(?:EMPTY|TRUNCATED)_RESPONSE$/.test(error.code)) return "upstream_error";
   if (status === 401 || status === 403) return "authentication";
   if (status === 408 || status === 504 || error?.name === "TimeoutError" || error?.name === "AbortError"
       || [transportCode, causeCode].some(code => /^(?:ETIMEDOUT|UND_ERR_(?:CONNECT|HEADERS|BODY)_TIMEOUT)$/.test(code))

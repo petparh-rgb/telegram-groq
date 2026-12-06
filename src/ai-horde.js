@@ -44,7 +44,7 @@ async function readJson(response, label) {
   return data;
 }
 
-async function getAvailableModels({ apiKey, candidates, fetchImpl, cacheMs }) {
+async function getAvailableModels({ apiKey, candidates, fetchImpl, cacheMs, deadline }) {
   const cacheKey = `${apiKey}| ${candidates.join("|")}`;
   if (modelCache?.key === cacheKey && modelCache.expiresAt > Date.now()) {
     return modelCache.models;
@@ -52,7 +52,7 @@ async function getAvailableModels({ apiKey, candidates, fetchImpl, cacheMs }) {
 
   const response = await fetchImpl(`${AI_HORDE_BASE_URL}/models`, {
     method: "GET",
-    signal: AbortSignal.timeout(AI_HORDE_MODEL_LIST_TIMEOUT_MS),
+    signal: deadline ? deadline.signal(AI_HORDE_MODEL_LIST_TIMEOUT_MS) : AbortSignal.timeout(AI_HORDE_MODEL_LIST_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "X-Title": "Memory Atlas Telegram Bot",
@@ -82,6 +82,7 @@ export async function requestAiHorde(params, options = {}) {
     fetchImpl = globalThis.fetch,
     cacheMs = 5 * 60_000,
     timeoutMs = AI_HORDE_CHAT_TIMEOUT_MS,
+    deadline,
   } = options;
 
   if (typeof fetchImpl !== "function") {
@@ -103,6 +104,7 @@ export async function requestAiHorde(params, options = {}) {
     candidates,
     fetchImpl,
     cacheMs,
+    deadline,
   });
   if (!availableModels.length) {
     throw makeError("AI Horde has no online workers for the configured roleplay models", {
@@ -138,7 +140,7 @@ export async function requestAiHorde(params, options = {}) {
 
   const response = await fetchImpl(`${AI_HORDE_BASE_URL}/chat/completions`, {
     method: "POST",
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: deadline ? deadline.signal(timeoutMs) : AbortSignal.timeout(timeoutMs),
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",

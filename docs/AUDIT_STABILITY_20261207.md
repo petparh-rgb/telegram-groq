@@ -8,3 +8,7 @@ Based on main at 73a93b78fcd5183838fc939f28463b8d36671c37. Branch only: no deplo
 - Prepare, but do not execute, the two missing invitation foreign-key indexes in sql/audit-invitation-indexes-draft.sql.
 
 Validation required before merge: complete Node test matrix, staging test with a separate bot token and test DB, check reply latency at archive boundaries, confirm rollback. Other audit items (provider deadlines, runtime scene evidence, resident simulation scaling and open PR reconciliation) remain separate follow-ups. No secrets or live data belong in the test branch.
+
+## Provider transport budget
+
+A single model completion now shares a 120-second monotonic transport budget. Each network request uses the smaller of its existing timeout and the remaining budget. A provider whose attempt cannot start is marked skipped, rather than unconfigured. GigaChat uses an absolute abort signal in addition to its socket idle timeout, and response-abort/errors reject the promise. A repeatedly truncated response is classified as an upstream error. The cap applies to each completion call, not the entire user turn; several model calls may still be necessary. No provider order, prompt, or content policy changes are part of this patch. No production requests or config changes are required to test the deadline helper.

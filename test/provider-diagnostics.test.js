@@ -84,3 +84,9 @@ test("recognizes transport failures nested in fetch causes", () => {
   }
   assert.equal(classifyProviderError({ status: 401, cause: { code: "ECONNRESET" } }), "authentication");
 });
+
+test("a repeatedly truncated upstream response is classified as transient", () => {
+  const error = { code: "SENSENOVA_TRUNCATED_RESPONSE" };
+  assert.equal(classifyProviderError(error), "upstream_error");
+  assert.equal(isTransientProviderFailure(error), true);
+});

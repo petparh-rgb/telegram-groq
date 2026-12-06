@@ -24,6 +24,7 @@ import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-sta
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
+import { createProviderDeadline } from "./provider-deadline.js";
 import { recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
 
@@ -219,13 +220,13 @@ let aiHordeCooldownUntil = 0;
 let gigachatToken = null;
 let gigachatTokenExpiresAt = 0;
 
-async function requestYandex(params) {
+async function requestYandex(params, deadline) {
   const model = YANDEX_MODEL_NAME.startsWith("gpt://")
     ? YANDEX_MODEL_NAME
     : `gpt://${YANDEX_FOLDER_ID}/${YANDEX_MODEL_NAME}`;
   const response = await fetch("https://ai.api.cloud.yandex.net/v1/chat/completions", {
     method: "POST",
-    signal: AbortSignal.timeout(45_000),
+    signal: deadline.signal(45_000),
     headers: {
       Authorization: `Api-Key ${YANDEX_API_KEY}`,
       "OpenAI-Project": YANDEX_FOLDER_ID,
@@ -263,9 +264,12 @@ function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000, ca } = 
       headers: { Accept: "application/json", ...headers },
       ...(ca ? { ca } : {}),
       timeout: timeoutMs,
+      signal: AbortSignal.timeout(timeoutMs),
     }, (response) => {
       let responseText = "";
       response.setEncoding("utf8");
+      response.on("error", reject);
+      response.on("aborted", () => reject(new Error("GigaChat response aborted")));
       response.on("data", (chunk) => { responseText += chunk; });
       response.on("end", () => {
         let data;
@@ -293,7 +297,7 @@ function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000, ca } = 
   });
 }
 
-async function getGigaChatAccessToken() {
+async function getGigaChatAccessToken(deadline) {
   if (gigachatToken && Date.now() < gigachatTokenExpiresAt - 60_000) {
     return gigachatToken;
   }
@@ -304,7 +308,7 @@ async function getGigaChatAccessToken() {
       RqUID: randomUUID(),
     },
     body: new URLSearchParams({ scope: GIGACHAT_SCOPE }).toString(),
-    timeoutMs: 20_000,
+    timeoutMs: deadline.limit(20_000),
     ca: GIGACHAT_CA_CERT || undefined,
   });
   if (typeof data.access_token !== "string" || !data.access_token) {
@@ -318,8 +322,8 @@ async function getGigaChatAccessToken() {
   return gigachatToken;
 }
 
-async function requestGigaChat(params) {
-  const accessToken = await getGigaChatAccessToken();
+async function requestGigaChat(params, deadline) {
+  const accessToken = await getGigaChatAccessToken(deadline);
   const data = await requestHttpsJson("https://api.giga.chat/v1/chat/completions", {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -332,7 +336,7 @@ async function requestGigaChat(params) {
       max_tokens: params.max_tokens,
       stream: false,
     }),
-    timeoutMs: 45_000,
+    timeoutMs: deadline.limit(45_000),
     ca: GIGACHAT_CA_CERT || undefined,
   });
   if (typeof data.choices?.[0]?.message?.content !== "string"
@@ -386,6 +390,17 @@ const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        const deadline = createProviderDeadline();
+        const deadlineSkipped = new Set();
+        const canAttempt = (name, configured) => {
+          if (!configured) return false;
+          if (!deadline.expired()) return true;
+          deadlineSkipped.add(name);
+          return false;
+        };
+        const deadlineOptions = name => deadlineSkipped.has(name)
+          ? { skipped: true, skipReason: "исчерпан общий лимит времени запроса" }
+          : {};
         const skipAiHorde = params.skipAiHorde === true;
         params = { ...params };
         delete params.skipAiHorde;
@@ -407,11 +422,12 @@ const groq = {
           console.log("Groq skipped during rate-limit cooldown", {
             retryAfterMs: groqError.retryAfterMs,
           });
-        } else if (groqClient) {
+        } else if (canAttempt("groq", groqClient)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Trying Groq AI...");
-            const result = await groqClient.chat.completions.create(params);
+            const timeout = deadline.limit(45_000);
+            const result = await groqClient.chat.completions.create(params, { timeout, signal: AbortSignal.timeout(timeout) });
             assertCompletionNotFiltered(result, "groq");
             const assistantContent = result?.choices?.[0]?.message?.content;
             if (typeof assistantContent !== "string" || !assistantContent.trim()) {
@@ -429,7 +445,7 @@ const groq = {
               const cooldownMs = groqQuotaCooldown.record(error, params.model);
               error.retryAfterMs = cooldownMs;
               console.warn("Groq rate limit or request-size cooldown; temporarily bypassing Groq");
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               groqQuotaCooldown.recordTransient(60_000);
               error.retryAfterMs = 60_000;
             }
@@ -445,7 +461,7 @@ const groq = {
           aiHordeError = new Error("AI Horde cooldown is active");
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
           console.log("AI Horde skipped during cooldown", { retryAfterMs: aiHordeError.retryAfterMs });
-        } else if (AI_HORDE_CHAT_ENABLED) {
+        } else if (canAttempt("ai_horde", AI_HORDE_CHAT_ENABLED)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Trying AI Horde open-model pool...");
@@ -456,6 +472,7 @@ const groq = {
             }, {
               apiKey: AI_HORDE_CHAT_API_KEY,
               models: AI_HORDE_MODELS,
+              deadline,
             });
             aiHordeCooldownUntil = 0;
             console.log("AI Horde response received", {
@@ -473,7 +490,7 @@ const groq = {
             } else if (Number(error?.status) === 403 || Number(error?.status) === 400) {
               aiHordeCooldownUntil = Date.now() + 5 * 60_000;
               error.retryAfterMs = 5 * 60_000;
-            } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+            } else if (!deadline.expired() && (error?.name === "TimeoutError" || error?.name === "AbortError")) {
               aiHordeCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -488,7 +505,7 @@ const groq = {
           console.log("SenseNova skipped during provider cooldown", {
             retryAfterMs: sensenovaError.retryAfterMs,
           });
-        } else if (SENSENOVA_API_KEY) {
+        } else if (canAttempt("sensenova", SENSENOVA_API_KEY)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to SenseNova...");
@@ -497,7 +514,7 @@ const groq = {
             "https://token.sensenova.ai/v1/chat/completions",
               {
                 method: "POST",
-                signal: AbortSignal.timeout(45_000),
+                signal: deadline.signal(45_000),
                 headers: {
                   Authorization: `Bearer ${SENSENOVA_API_KEY}`,
                   "Content-Type": "application/json",
@@ -547,7 +564,7 @@ const groq = {
                 "https://token.sensenova.ai/v1/chat/completions",
                 {
                   method: "POST",
-                  signal: AbortSignal.timeout(60_000),
+                  signal: deadline.signal(60_000),
                   headers: {
                     Authorization: `Bearer ${SENSENOVA_API_KEY}`,
                     "Content-Type": "application/json",
@@ -579,8 +596,10 @@ const groq = {
                 reasoningLength: choice?.message?.reasoning?.length || 0,
                 usage: retryData.usage,
               }));
-              if (!content || !content.trim() || choice?.finish_reason === "length") {
-                throw new Error("SenseNova response remained truncated after retry");
+              if (choice?.finish_reason === "length") {
+                const error = new Error("SenseNova response remained truncated after retry");
+                error.code = "SENSENOVA_TRUNCATED_RESPONSE";
+                throw error;
               }
               data = retryData;
             }
@@ -604,7 +623,7 @@ const groq = {
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
               error.retryAfterMs = sensenovaCooldownUntil - Date.now();
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               sensenovaCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -619,11 +638,11 @@ const groq = {
           console.log("Yandex AI Studio skipped during rate-limit cooldown", {
             retryAfterMs: yandexError.retryAfterMs,
           });
-        } else if (YANDEX_API_KEY && YANDEX_FOLDER_ID) {
+        } else if (canAttempt("yandex", YANDEX_API_KEY && YANDEX_FOLDER_ID)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to Yandex AI Studio...");
-            const result = await requestYandex(params);
+            const result = await requestYandex(params, deadline);
             yandexCooldownUntil = 0;
             if (result?.choices?.[0]?.finish_reason === "content_filter") {
               yandexError = new Error("Yandex AI Studio blocked generation with content_filter");
@@ -641,7 +660,7 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               yandexCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               yandexCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -654,7 +673,7 @@ const groq = {
           zaiError = new Error("Z.AI overload cooldown is active");
           zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
           console.log("Z.AI skipped during overload cooldown", { retryAfterMs: zaiError.retryAfterMs });
-        } else if (ZAI_API_KEY) {
+        } else if (canAttempt("zai", ZAI_API_KEY)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to Z.AI...");
@@ -663,7 +682,7 @@ const groq = {
               "https://api.z.ai/api/paas/v4/chat/completions",
               {
                 method: "POST",
-                signal: AbortSignal.timeout(30_000),
+                signal: deadline.signal(30_000),
                 headers: {
                   Authorization: `Bearer ${ZAI_API_KEY}`,
                   "Content-Type": "application/json",
@@ -708,7 +727,7 @@ const groq = {
             if (Number(error?.status) === 429) {
               zaiCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
               error.retryAfterMs = zaiCooldownUntil - Date.now();
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               zaiCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -720,7 +739,7 @@ const groq = {
           cloudflareError = new Error("Cloudflare quota cooldown is active");
           cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
           console.log("Cloudflare skipped during quota cooldown", { retryAfterMs: cloudflareError.retryAfterMs });
-        } else if (CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN) {
+        } else if (canAttempt("cloudflare", CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to Cloudflare AI...");
@@ -729,7 +748,7 @@ const groq = {
               `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL}`,
               {
                 method: "POST",
-                signal: AbortSignal.timeout(60_000),
+                signal: deadline.signal(60_000),
                 headers: {
                   Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
                   "Content-Type": "application/json",
@@ -786,7 +805,7 @@ const groq = {
               const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
               cloudflareCooldownUntil = Date.now() + (quotaExhausted ? 6 * 60 * 60_000 : 120_000);
               error.retryAfterMs = cloudflareCooldownUntil - Date.now();
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               cloudflareCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -801,11 +820,11 @@ const groq = {
           console.log("GigaChat skipped during rate-limit cooldown", {
             retryAfterMs: gigachatError.retryAfterMs,
           });
-        } else if (GIGACHAT_AUTH_KEY) {
+        } else if (canAttempt("gigachat", GIGACHAT_AUTH_KEY)) {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to GigaChat...");
-            const result = await requestGigaChat(params);
+            const result = await requestGigaChat(params, deadline);
             assertCompletionNotFiltered(result, "gigachat");
             gigachatCooldownUntil = 0;
             console.log("GigaChat response received");
@@ -818,7 +837,7 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               gigachatCooldownUntil = Date.now() + cooldownMs;
               error.retryAfterMs = cooldownMs;
-            } else if (isTransientProviderFailure(error)) {
+            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
               gigachatCooldownUntil = Date.now() + 90_000;
               error.retryAfterMs = 90_000;
             }
@@ -827,13 +846,13 @@ const groq = {
         }
 
         const providerDiagnostics = [
-          createProviderDiagnostic("groq", groqError),
-          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, skipReason: skipAiHorde ? "служебный запрос с ограничением задержки или формата" : undefined, disabled: !AI_HORDE_CHAT_ENABLED }),
-          createProviderDiagnostic("sensenova", sensenovaError),
-          createProviderDiagnostic("yandex", yandexError),
-          createProviderDiagnostic("zai", zaiError),
-          createProviderDiagnostic("cloudflare", cloudflareError),
-          createProviderDiagnostic("gigachat", gigachatError),
+          createProviderDiagnostic("groq", groqError, deadlineOptions("groq")),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, skipReason: skipAiHorde ? "служебный запрос с ограничением задержки или формата" : undefined, disabled: !AI_HORDE_CHAT_ENABLED, ...deadlineOptions("ai_horde") }),
+          createProviderDiagnostic("sensenova", sensenovaError, deadlineOptions("sensenova")),
+          createProviderDiagnostic("yandex", yandexError, deadlineOptions("yandex")),
+          createProviderDiagnostic("zai", zaiError, deadlineOptions("zai")),
+          createProviderDiagnostic("cloudflare", cloudflareError, deadlineOptions("cloudflare")),
+          createProviderDiagnostic("gigachat", gigachatError, deadlineOptions("gigachat")),
         ];
         const failedCount = providerDiagnostics.filter((item) => item.outcome === "failed").length;
         const cooldownCount = providerDiagnostics.filter((item) => item.category === "cooldown").length;
@@ -843,7 +862,11 @@ const groq = {
           failed_count: failedCount,
           cooldown_count: cooldownCount,
         });
-        const error = new Error("All AI providers failed");
+        const error = new Error(deadline.expired() ? "AI provider chain deadline exceeded" : "All AI providers failed");
+        if (deadline.expired()) {
+          error.name = "TimeoutError";
+          error.code = "AI_DEADLINE_EXCEEDED";
+        }
         error.providerDiagnostics = providerDiagnostics;
         throw error;
       },
