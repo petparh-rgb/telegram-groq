@@ -56,7 +56,7 @@ test("portrait and avatar versions use existing public portrait bucket without r
  await assert.rejects(storage.uploadPortrait({characterId:id(2),assetId:id(3),kind:"scene",bytes:png}));
 });
 const world=id(50),assetId=id(51),now=Date.parse("2026-12-06T22:04:00Z");
-const asset={id:assetId,worldId:world,objectKey:"scenes/"+assetId+".png",approved:true,locationId:"clubbar",kind:"environment",action:"environment",characterIds:[],light:"night",viewpoint:"standing"};
+const asset={id:assetId,sha256:createHash("sha256").update(png).digest("hex"),worldId:world,objectKey:"scenes/"+assetId+".png",approved:true,locationId:"clubbar",kind:"environment",action:"environment",characterIds:[],light:"night",viewpoint:"standing"};
 const state={povWorldId:world,view:{location:{id:"clubbar"},positionUpdatedAt:"2026-12-06T22:00:00Z"},viewpoint:"standing",light:"night",cityTime:{revision:1}};
 test("image bytes returned only for the current authorized selection, rechecked after I/O",async()=>{
  let reads=0,loads=0;
