@@ -1,0 +1,10 @@
+# Stability audit follow-up — 2026-12-07
+
+Based on main at 73a93b78fcd5183838fc939f28463b8d36671c37. Branch only: no deployment, merge or database execution.
+
+- Await post-turn fact archiving under the existing chat lease. The reply is sent before archiving; a due archive batch may delay the next turn.
+- Close the local lease guard on exit, and settle an in-flight renewal before releasing the token. This prevents guarded detached writes after release and avoids late renewal races.
+- Add regression tests for both lease cases and the post-turn await.
+- Prepare, but do not execute, the two missing invitation foreign-key indexes in sql/audit-invitation-indexes-draft.sql.
+
+Validation required before merge: complete Node test matrix, staging test with a separate bot token and test DB, check reply latency at archive boundaries, confirm rollback. Other audit items (provider deadlines, runtime scene evidence, resident simulation scaling and open PR reconciliation) remain separate follow-ups. No secrets or live data belong in the test branch.
