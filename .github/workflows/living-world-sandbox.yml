@@ -19,4 +19,5 @@ jobs:
       - run: node --check src/living-world/decision-engine.js
       - run: node --check src/living-world/decision-store.js
       - run: node --check src/living-world/resident-planner.js
+      - run: node --check src/living-world/social-meetings.js
       - run: node --test test/living-world-*.test.js

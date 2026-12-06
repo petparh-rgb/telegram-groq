@@ -1,6 +1,7 @@
 // Living World v2: pure, deterministic, public-world sandbox.
 // No database, model, Telegram or production side effects.
 import {getCityLocation, validateCityMove} from "../city-navigation.js";
+import {isSocialDecision,applySocialDecision} from "./social-meetings.js";
 
 const key = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value);
 const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000;
@@ -33,8 +34,12 @@ export function applyWorldDecision(state,proposal,cityMs){
   if(proposal.actorId===state.playerId||!own(state.people,proposal.actorId))return rejected(state,"unknown_or_player_actor");
   const actor=state.people[proposal.actorId];
   if(actor.occupied)return rejected(state,"actor_occupied");
-  let next={...actor},details={};
-  switch(proposal.type){
+  let next={...actor},details={},meetings=state.meetings||{};
+  if(isSocialDecision(proposal.type)){
+    const social=applySocialDecision(state,proposal,cityMs);
+    if(!social.ok)return rejected(state,social.reason);
+    meetings=social.meetings;details=social.details;
+  }else switch(proposal.type){
     case "depart":{
       if(actor.journey||!publicPlace(actor.locationId)||!publicPlace(proposal.destinationId)||
         !validateCityMove(actor.locationId,proposal.destinationId,new Date(cityMs)))return rejected(state,"route_unavailable");
@@ -65,7 +70,7 @@ export function applyWorldDecision(state,proposal,cityMs){
   }
   const event={id:proposal.id,worldId:state.worldId,actorId:actor.id,type:proposal.type,cityMs,revision:state.revision+1,...details};
   const people=Object.assign(Object.create(null),state.people,{[actor.id]:next});
-  const result={...state,cityMs,revision:event.revision,people,events:[...state.events,event].slice(-MAX_EVENTS)};
+  const result={...state,cityMs,revision:event.revision,people,meetings,events:[...state.events,event].slice(-MAX_EVENTS)};
   return {ok:true,state:result,event,reason:null};
 }
 
