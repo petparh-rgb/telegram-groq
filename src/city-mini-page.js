@@ -130,7 +130,7 @@ export const cityMiniScript = `
     byId("city-visual-caption").textContent="Нет актуального подтверждённого кадра.";
   }
   function visualEligible(){
-    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom"].includes(data.currentId)));
+    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree"].includes(data.currentId)));
   }
   function renderCityVisual(){
     const visible=visualEligible();
