@@ -1049,3 +1049,18 @@ test("Mini App sends one phone turn without duplicate Telegram replies and rejec
   assert.equal(await phone.runMiniMessage(ctx,call.id,"Ещё сообщение",tables.call_messages[0].id),false);
   assert.equal(tables.call_messages.length,2);
 });
+
+test("retrying a durable city call after restart reuses the call and its notification", async () => {
+  const character = { id: "char-1", name: "Алина", age: 24 };
+  const story = { id: "story-1" };
+  const id = "13dd745e-cc76-44e1-b575-276e66e68c1f";
+  const first = makeHarness({ characters: [character] });
+  assert.equal(await first.phone.initiateIncomingCall(123, character, story, null, "Повод", id), true);
+  assert.equal(first.tables.calls[0].id, id);
+  assert.equal(first.sentMessages.length, 1);
+
+  const restarted = makeHarness({ characters: [character], sharedTables: first.tables });
+  assert.equal(await restarted.phone.initiateIncomingCall(123, character, story, null, "Повод", id), true);
+  assert.equal(restarted.tables.calls.length, 1);
+  assert.equal(restarted.sentMessages.length, 0);
+});

@@ -585,9 +585,21 @@ const characters = uniqueCharacters;
     await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
   }
 
-  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null) {
     const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
     if (!(await storyIsCurrent())) return false;
+    if (callId) {
+      const existing = await db("calls", {
+        id: `eq.${callId}`,
+        chat_id: `eq.${String(chatId)}`,
+        call_type: "eq.incoming",
+        select: "id,status",
+        limit: "1",
+      });
+      // A retry after insertion keeps the same call and never sends a
+      // second Telegram notification for an ambiguous first delivery.
+      if (existing.length) return existing[0].status !== "missed";
+    }
     await expireLocalCall(chatId, "active");
     await expireLocalCall(chatId, "ringing");
 
@@ -603,7 +615,7 @@ const characters = uniqueCharacters;
       }
     }
 
-    if (!isAdult(resolvedCharacter) || !storyIsCurrent()) return false;
+    if (!isAdult(resolvedCharacter) || !(await storyIsCurrent())) return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");
@@ -623,6 +635,7 @@ const characters = uniqueCharacters;
     if (!(await storyIsCurrent())) return false;
 
     const rows = await db("calls", {}, "POST", {
+      ...(callId ? { id: callId } : {}),
       story_id: story?.id || null,
       caller_id: resolvedCharacter.id,
       receiver_id: null,
@@ -1321,8 +1334,8 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
   }
 
-  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "") {
-    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext));
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null) {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext, callId));
   }
 
   async function acceptIncomingCall(ctx, callId) {
