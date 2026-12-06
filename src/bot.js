@@ -8137,9 +8137,12 @@ async function loadMiniStoryTranscript(chatId,id){
     const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
     if(!Array.isArray(pending))throw new Error("Invitation lookup not confirmed");
     const invitations=pending.filter(p=>!names.has(String(p.character_id))).map(p=>({token:p.token,characterId:String(p.character_id),inviterName:names.get(String(p.inviter_id))||"Персонаж"}));
+    const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
+    if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
+    const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
     return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,invitations,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
-      messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+      messages:messages.slice(0,60).reverse().map(m=>invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
 async function runMiniDesireEdit(chatId,edit){
