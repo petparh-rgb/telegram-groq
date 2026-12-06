@@ -53,9 +53,10 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   await flush();
   const map=elements.get("map");
   const nodes=()=>map.children.filter(el=>el.attrs.role==="button");
-  assert.equal(nodes().length,7);
+  assert.equal(nodes().length,8);
+  assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Туалет"));
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Спальня"));
-  assert.equal(elements.get("place-cards").children.length,8);
+  assert.equal(elements.get("place-cards").children.length,9);
   elements.get("map-scale").events.click();
   assert.equal(nodes().length,13);
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Ночной клуб"));

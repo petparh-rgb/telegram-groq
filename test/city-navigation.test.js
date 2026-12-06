@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { CITY_LOCATIONS, getCityLocation, cityView, validateCityMove, createCityNavigation } from "../src/city-navigation.js";
 
 test("every city connection is valid and bidirectional", () => {
@@ -101,4 +102,25 @@ test("each district has local zones connected to its parent",()=>{
   assert.equal(getCityLocation("gymshower").private,true);
   assert.equal(getCityLocation("parkfountain").private,false);
   assert.equal(validateCityMove("parkalley","gymshower"),null);
+});
+
+test("the separate apartment toilet is private and accessible only from home", async () => {
+  const { getCityVisitors } = await import("../src/city-routines.js");
+  const { normalizePublicLocation } = await import("../src/city-world-location.js");
+  const toilet = getCityLocation("hometoilet");
+  assert.equal(toilet.parent, "home");
+  assert.equal(toilet.private, true);
+  assert.notEqual(toilet.id, getCityLocation("homebathroom").id);
+  assert.deepEqual(toilet.links, ["home"]);
+  assert.equal(validateCityMove("home", toilet.id), toilet);
+  assert.equal(validateCityMove("homebathroom", toilet.id), null);
+  assert.equal(normalizePublicLocation(toilet.id), null);
+  assert.deepEqual(getCityVisitors([{ id: "roman", name: "Роман", age: 30 }], toilet.id), []);
+});
+
+
+test("the SQL position constraint accepts exactly the current map IDs", async () => {
+  const migration = await readFile(new URL("../sql/city-home-toilet.sql", import.meta.url), "utf8");
+  const ids = [...migration.matchAll(/'([a-z][a-z0-9]+)'/g)].map(match => match[1]);
+  assert.deepEqual(ids.sort(), CITY_LOCATIONS.map(location => location.id).sort());
 });
