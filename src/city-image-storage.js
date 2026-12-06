@@ -86,9 +86,9 @@ export function createCityImageStorage({supabaseUrl,apiKey,fetchImpl=fetch}){
 // A future authenticated endpoint must resolve fresh state and a scoped
 // manifest before reading, and revalidate again after I/O. This function
 // deliberately returns no private object key or raw manifest to the client.
-export async function readCurrentCityScene({loadVisualState,storage,requestedAssetId,now=()=>Date.now()}){
+export async function readCurrentCityScene({loadVisualState,storage,requestedAssetId,initialState,now=()=>Date.now()}){
   if(typeof loadVisualState!=="function"||typeof storage?.readScene!=="function"||!uuid.test(String(requestedAssetId||"")))return null;
-  const first=await loadVisualState(),selected=selectCityScene({...first,now:now()});
+  const first=initialState??await loadVisualState(),selected=selectCityScene({...first,now:now()});
   if(selected.assetId!==requestedAssetId)return null;
   const asset=first.assets.find(a=>a.id===requestedAssetId);
   if(!asset)return null;

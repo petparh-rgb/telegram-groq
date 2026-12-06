@@ -399,6 +399,7 @@ export function createWorldLifeSystem({
   loadWorldCharacters,
   phone,
   getRelationshipSettingsContext,
+  onSimulationCommitted,
   canSimulate = async () => true,
   logger = console,
 }) {
@@ -916,6 +917,11 @@ export function createWorldLifeSystem({
       // A concurrent character generation may have cached the old state after
       // the pre-write invalidation. Invalidate again after the commit.
       contextCache.delete(worldId);
+
+      if (onSimulationCommitted) {
+        void Promise.resolve().then(() => onSimulationCommitted({ worldId, world: nextState, cityNow }))
+          .catch(() => logger.warn("City frame prewarm failed"));
+      }
 
       logger.log("Background character life advanced", {
         storyId: String(story.id),

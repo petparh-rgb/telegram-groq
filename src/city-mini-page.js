@@ -167,7 +167,7 @@ export const cityMiniScript = `
       const frame=await response.json();
       if(!valid())return;
       if(!frame.assetId){byId("city-visual-caption").textContent="Для этой локации пока нет доступной иллюстрации.";return;}
-      if(frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
+      if(frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment","group"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
       const media=await fetch("/city-scene-image",{headers:{...headers,"X-City-Asset-Id":frame.assetId},cache:"no-store"});
       if(!valid())return;
       if(!media.ok){byId("city-visual-caption").textContent="Не удалось получить изображение. Нажмите обновить.";return;}
@@ -175,7 +175,7 @@ export const cityMiniScript = `
       const remaining=Math.min(frame.illustration==="environment"?120000:15000,frame.ttlMs)-(Date.now()-started);
       if(!valid()||remaining<=0||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>8*1024*1024||typeof URL.createObjectURL!=="function")return;
       visualUrl=URL.createObjectURL(blob);visualFrame=frame;
-      const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";
+      const img=element("img");img.alt=frame.illustration==="group"?"Иллюстрация присутствующих персонажей":frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";
       img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
       const open=element("button");
       open.type="button";
@@ -189,8 +189,8 @@ export const cityMiniScript = `
       img.src=visualUrl;
       open.append(img);
       byId("city-visual-image").append(open);
-      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
-      visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration==="environment"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
+      byId("city-visual-caption").textContent=frame.illustration==="group"?"Сгенерированный кадр по текущему составу зоны.":frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
+      visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration!=="exact"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
     }catch{if(valid())clearCityVisual();}
   }
   byId("city-visual-refresh").addEventListener("click",refreshCityVisual);
@@ -606,6 +606,10 @@ export const cityMiniScript = `
     const panel=byId("visitors");panel.replaceChildren();
     const add=(parent,tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;};
     if(loc?.id===data.currentId){
+      if(!loc.private&&!data.paused){
+        const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
+        if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
+      }
       const offer=data.initiative,offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?offer.characterId+":"+offer.offerId:"";
       if(!data.paused&&offerVisitor&&!ignoredOffers.has(offerKey)){
