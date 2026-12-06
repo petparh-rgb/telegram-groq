@@ -1023,11 +1023,7 @@ async function showCity(ctx, destination = null, map = false) {
       return { view, storyState, callActive, carOccupied };
     });
     const cityPaused = storyState.active || callActive || carOccupied;
-    const roster = await db("characters", {
-      select: "id,name,age",
-      order: "name.asc,id.asc",
-      limit: "100",
-    });
+    const roster = await loadScheduledCityResidents(worldId);
     const clockRow=await readCityClockState(worldId);
     const clock=readCityClock(clockRow?.world_state?.city_clock),cityNow=cityTimeAt(clock,Date.now());
     const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
@@ -1078,7 +1074,7 @@ bot.callbackQuery("city_calendar", async ctx => {
     const chatId = ctx.chat.id;
     const worldId = await getWorldIdForChat(chatId);
     const [roster, storyState, lastSimulation] = await Promise.all([
-      db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+      loadScheduledCityResidents(worldId),
       readCityStoryState({ db, chatId, worldId }),
       readWorldSimulationStatus(db, worldId),
     ]);
@@ -1152,13 +1148,13 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
         const view = await cityNavigation.view(chatId);
-        const character = await getCharacter(characterId);
+        const character = (await loadScheduledCityResidents(worldId)).find(person=>String(person.id)===String(characterId));
         const now = new Date();
         const clockRow=await readCityClockState(worldId);
         if(cityClockPending(clockRow?.world_state))return {opened:false,message:"Город ещё обрабатывает перемотку."};
         const cityNow=cityTimeAt(clockRow?.world_state?.city_clock,now.getTime());
         if (offerId !== null) {
-          const roster = await db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" });
+          const roster = await loadScheduledCityResidents(worldId);
           const visitors = getCityVisitors(roster, view.location.id, cityNow);
           const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
           if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
@@ -1529,28 +1525,7 @@ worldLife = createWorldLifeSystem({
     const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId));
     await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(new Date(cityNow)) });
   },
-  loadWorldCharacters: async (worldId) => {
-    const stories = await db("stories", {
-      world_id: `eq.${String(worldId)}`,
-      select: "id",
-      order: "created_at.desc",
-      limit: "200",
-    });
-    const storyIds = [...new Set(stories.map((story) => String(story.id)).filter(Boolean))];
-    if (!storyIds.length) return [];
-    const links = await db("story_characters", {
-      story_id: `in.(${storyIds.join(",")})`,
-      select: "character_id",
-      limit: "1000",
-    });
-    const characterIds = [...new Set(links.map((link) => String(link.character_id)).filter(Boolean))];
-    if (!characterIds.length) return [];
-    return db("characters", {
-      id: `in.(${characterIds.join(",")})`,
-      select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
-      limit: "100",
-    });
-  },
+  loadWorldCharacters: loadScheduledCityResidents,
   phone,
   canSimulate: async (chatId) => {
     if (!pollingReady || memoryBackfillJobs.has("owner")) return false;
@@ -7892,6 +7867,21 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
   ? setInterval(() => { void adminMaintenanceTick(); }, 15000)
   : null;
 adminMaintenanceTimer?.unref();
+
+// City residents are explicitly scoped to the current world, never the global character library.
+async function loadScheduledCityResidents(worldId) {
+  if (!worldId) return [];
+  const rows = await db("city_world_residents", {
+    world_id: "eq." + worldId,
+    select: "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
+    limit: "101",
+  });
+  if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
+  return rows.map(({characters, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => ({
+    ...characters, citySchedule: {schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity},
+  })).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
+}
+
 async function loadCityMiniState(chatId, from = null, to = null) {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
@@ -7904,9 +7894,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const view = to && !paused && current.location.id === from
         ? await cityNavigation.move(chatId, to)
         : current;
-      const roster = await db("characters", {
-        select: "id,name,age,portrait_url,profession,personality", order: "name.asc,id.asc", limit: "100",
-      });
+      const roster = await loadScheduledCityResidents(worldId);
       // Optional display-only data: failure must not block city navigation.
       const [relationResult,stateResult]=await Promise.allSettled([
         db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
@@ -7972,7 +7960,7 @@ async function cityInvitationTick() {
         if (!cityInvitationDue(state,now)) return null;
         const [view, roster, relations] = await Promise.all([
           cityNavigation.view(chatId),
-          db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+          loadScheduledCityResidents(worldId),
           db("character_user_relationships", {
             telegram_user_id: "eq." + getSharedPlayerTelegramId(),
             select: "character_id,trust,affection,tension", limit: "100",
@@ -8318,7 +8306,7 @@ const cityMiniHandler = createCityMiniHandler({
     if (!worldId) throw new Error("Missing world scope");
     return withChatLock(chatId, async () => {
       const [roster, storyState] = await Promise.all([
-        db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+        loadScheduledCityResidents(worldId),
         readCityStoryState({ db, chatId, worldId }),
       ]);
       const clockRow=await readCityClockState(worldId);

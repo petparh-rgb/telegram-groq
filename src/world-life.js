@@ -158,9 +158,10 @@ export function buildWorldSimulationRoster(storyCharacters = [], worldCharacters
     if (character?.id != null) roster.set(String(character.id), character);
   }
   for (const character of worldCharacters || []) {
-    if (!character?.id || !SOFIA_WORLD_CAST.has(normalizeCharacterName(character.name))) continue;
+    if (!character?.id || (!character.citySchedule && !SOFIA_WORLD_CAST.has(normalizeCharacterName(character.name)))) continue;
     if (!isAdultCharacter(character)) continue;
     if (!roster.has(String(character.id))) roster.set(String(character.id), character);
+    else if (character.citySchedule) roster.set(String(character.id), {...roster.get(String(character.id)),citySchedule:character.citySchedule});
   }
   return [...roster.values()];
 }
