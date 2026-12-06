@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "status": "implementation_requested",
+  "existing_profiles_unchanged": true,
+  "asset_note": "Filenames are logical entries of the prepared local asset package, not uploaded repository paths. Keep placeholder until actual file is available. Concept crops, not separate full-resolution portraits.",
+  "new_residents": [
+    {
+      "key": "mark",
+      "name": "Марк",
+      "age": 35,
+      "profession": "Владелец ночного клуба",
+      "proposed_zone": "nightclub",
+      "asset": "mark.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "karina",
+      "name": "Карина",
+      "age": 26,
+      "profession": "Бармен",
+      "proposed_zone": "clubbar",
+      "asset": "karina.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "denis",
+      "name": "Денис",
+      "age": 29,
+      "profession": "Охранник",
+      "proposed_zone": "nightclub",
+      "asset": "denis.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "kristina",
+      "name": "Кристина",
+      "age": 25,
+      "profession": "Администратор фитнес-клуба",
+      "proposed_zone": "reception",
+      "asset": "kristina.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "andrey",
+      "name": "Андрей",
+      "age": 31,
+      "profession": "Фитнес-тренер",
+      "proposed_zone": "gymweights",
+      "asset": "andrey.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "eva",
+      "name": "Ева",
+      "age": 24,
+      "profession": "Бариста",
+      "proposed_zone": "cafecounter",
+      "asset": "eva.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "mikhail",
+      "name": "Михаил",
+      "age": 38,
+      "profession": "Владелец ресторана",
+      "proposed_zone": "restaurant",
+      "asset": "mikhail.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "diana",
+      "name": "Диана",
+      "age": 28,
+      "profession": "Стилист",
+      "proposed_zone": "mallshops",
+      "asset": "diana.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "oleg",
+      "name": "Олег",
+      "age": 36,
+      "profession": "Сосед Макса",
+      "proposed_zone": "residential",
+      "asset": "oleg.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "marina",
+      "name": "Марина",
+      "age": 33,
+      "profession": "Соседка Макса",
+      "proposed_zone": "residential",
+      "asset": "marina.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "erik",
+      "name": "Эрик",
+      "age": 30,
+      "profession": "Фотограф",
+      "proposed_zone": "center",
+      "asset": "erik.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    },
+    {
+      "key": "milana",
+      "name": "Милана",
+      "age": 27,
+      "profession": "Модель",
+      "proposed_zone": "center",
+      "asset": "milana.jpg",
+      "asset_status": "concept_crop",
+      "source": "first_wave_concept_sheet"
+    }
+  ],
+  "existing_missing_portrait": {
+    "name": "Роман",
+    "age": 32,
+    "asset": "roman.jpg",
+    "asset_status": "proposed_portrait"
+  }
+}
