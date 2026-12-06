@@ -5219,6 +5219,90 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   );
 }
 
+async function inviteCharacterToStory(chatId, story, userText) {
+  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
+  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
+  if (!hasInvitation && !hasArrival) return null;
+
+  const library = await db("characters", {
+    select: "*",
+    order: "created_at.desc",
+    limit: "100",
+  });
+
+  if (hasArrival) {
+    const arrival = resolveAuthorialArrivals(userText, library);
+    if (arrival.ambiguous.length) {
+      return {
+        status: "ambiguous",
+        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+      };
+    }
+    const arrivingCharacters = arrival.characters
+      .map((item) => library.find((character) => String(character.id) === String(item.id)))
+      .filter(Boolean);
+    const underage = arrivingCharacters.find((character) => !isAdult(character));
+    if (underage) return { status: "underage", name: underage.name };
+
+    const newIds=new Set(arrivingCharacters.filter(c=>!story.characters.some(item=>String(item.id)===String(c.id))).map(c=>String(c.id)));
+    if(story.characters.length+newIds.size>10)return {status:"rejected",code:"roster_full"};
+    if(arrivingCharacters.some(c=>["макс","max"].includes(String(c.name||"").trim().toLocaleLowerCase("ru-RU"))))return {status:"rejected",code:"invalid_character"};
+    const added = [];
+    for (const character of arrivingCharacters) {
+      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
+      const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:String(character.id)});
+      if(!result.ok&&result.code!=="already_member")return {status:"rejected",code:result.code};
+      if(!story.characters.some(item=>String(item.id)===String(character.id)))story.characters.push(character);
+      added.push(character);
+    }
+    if (arrival.characters.length) {
+      // The character may already belong to the story but be outside the current
+      // scene. An authored arrival makes them physically enter this scene either way.
+      story._arrivedCharacterIds = [
+        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
+      ];
+      return {
+        status: "arrived",
+        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
+        alreadyMembers: added.length === 0,
+      };
+    }
+    return null;
+  }
+
+  const resolution = resolveCharacterMentions(userText, library);
+  if (resolution.ambiguous.length) {
+    return {
+      status: "ambiguous",
+      names: [...new Set(resolution.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+    };
+  }
+  if (resolution.mentions.length > 1) {
+    return { status: "ambiguous", names: resolution.mentions.map((item) => item.name) };
+  }
+  if (!resolution.mentions.length) return { status: "not_found" };
+
+  const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
+  if (!character) return { status: "not_found" };
+  if (!isAdult(character)) return { status: "underage", name: character.name };
+
+  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
+  if (alreadyActive) return { status: "already", name: character.name };
+
+  const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:String(character.id)});
+  if(!result.ok)return result.code==="already_member"?{status:"already",name:character.name}:{status:"rejected",code:result.code};
+  if(!story.characters.some(item=>String(item.id)===String(character.id)))story.characters.push(character);
+  return { status: "added", name: character.name };
+}
+
+function textInvitationError(result){
+  if(result?.status==="not_found")return "Не нашёл такого персонажа в библиотеке.";
+  if(result?.status==="ambiguous")return "Нашёл несколько совпадений: "+result.names.join(", ")+". Уточни имя.";
+  if(result?.status==="underage")return "Персонаж недоступен: требуется возраст от 18 лет.";
+  if(result?.status==="rejected")return invitationFailureMessage(result.code);
+  return null;
+}
+
 async function replyInStory(ctx, story, text, beforeProcess = null) {
   const chatId = ctx.chat.id;
   const previous = storyQueues.get(chatId) || Promise.resolve();
@@ -7726,94 +7810,10 @@ if (await phone.handleCallMessage(ctx, text)) return;
     }
 
     activeStories.set(chatId, story);
-    async function inviteCharacterToStory(story, userText) {
-  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
-  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
-  if (!hasInvitation && !hasArrival) return null;
 
-  const library = await db("characters", {
-    select: "*",
-    order: "created_at.desc",
-    limit: "100",
-  });
-
-  if (hasArrival) {
-    const arrival = resolveAuthorialArrivals(userText, library);
-    if (arrival.ambiguous.length) {
-      return {
-        status: "ambiguous",
-        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
-      };
-    }
-    const arrivingCharacters = arrival.characters
-      .map((item) => library.find((character) => String(character.id) === String(item.id)))
-      .filter(Boolean);
-    const underage = arrivingCharacters.find((character) => !isAdult(character));
-    if (underage) return { status: "underage", name: underage.name };
-
-    const added = [];
-    for (const character of arrivingCharacters) {
-      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
-      const membership = await db("story_characters", {
-        story_id: "eq." + String(story.id),
-        character_id: "eq." + String(character.id),
-        select: "story_id,character_id",
-        limit: "1",
-      });
-      if (!membership.length) {
-        await db("story_characters", {}, "POST", {
-          story_id: story.id,
-          character_id: character.id,
-          sort_order: story.characters.length,
-        });
-      }
-      story.characters.push(character);
-      added.push(character);
-    }
-    if (arrival.characters.length) {
-      // The character may already belong to the story but be outside the current
-      // scene. An authored arrival makes them physically enter this scene either way.
-      story._arrivedCharacterIds = [
-        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
-      ];
-      return {
-        status: "arrived",
-        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
-        alreadyMembers: added.length === 0,
-      };
-    }
-    return null;
-  }
-
-  const resolution = resolveCharacterMentions(userText, library);
-  if (resolution.ambiguous.length) {
-    return {
-      status: "ambiguous",
-      names: [...new Set(resolution.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
-    };
-  }
-  if (resolution.mentions.length > 1) {
-    return { status: "ambiguous", names: resolution.mentions.map((item) => item.name) };
-  }
-  if (!resolution.mentions.length) return { status: "not_found" };
-
-  const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
-  if (!character) return { status: "not_found" };
-  if (!isAdult(character)) return { status: "underage", name: character.name };
-
-  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
-  if (alreadyActive) return { status: "already", name: character.name };
-
-  await insert("story_characters", {
-    story_id: story.id,
-    character_id: character.id,
-    sort_order: story.characters.length,
-  });
-  story.characters.push(character);
-  return { status: "added", name: character.name };
-}
     await replyInStory(ctx, story, text, async (currentStory) => {
-      const inviteResult = await inviteCharacterToStory(currentStory, text);
+      const inviteResult = await inviteCharacterToStory(chatId, currentStory, text);
+      if(inviteResult?.status==="rejected"){await ctx.reply(invitationFailureMessage(inviteResult.code));return false;}
       // Authored arrivals are shown by the characters in the scene itself;
       // avoid an out-of-story confirmation message before their actual response.
       if (inviteResult?.status === "added") {
@@ -8108,6 +8108,10 @@ async function runMiniStoryMessage(chatId,id,lastId,message){
           if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
           notices.push(String(value));return null;
         }};
+      const invitation=await inviteCharacterToStory(chatId,story,text);
+      const invitationError=textInvitationError(invitation);
+      if(invitationError)return {ok:false,message:invitationError};
+      if(invitation?.status==="added")notices.push(invitation.name+" присоединяется к сцене.");
       const completed=await processStoryMessage(ctx,story,text);
       return {ok:completed===true,message:notices.join(" ").slice(0,400)|| (completed===true?"Ответы сохранены.":"Ход не завершён. Проверь сохранённые реплики.")};
     }
