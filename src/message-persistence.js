@@ -35,7 +35,29 @@ export function createMessagePersistence(db) {
     return rows[0] || null;
   }
 
+  async function getPendingMiniTurn(storyId){
+    const rows=await db("messages",{story_id:"eq."+String(storyId),mini_story_turn:"eq.true",processed_at:"is.null",role:"eq.user",select:"*",limit:"2"});
+    if(!Array.isArray(rows)||rows.length>1)throw new Error("Unconfirmed Mini App pending turn");
+    return rows[0]||null;
+  }
+  async function getMiniTurnReplies(storyId,turnId){
+    if(!/^\d+$/.test(String(turnId)))throw new Error("Invalid Mini App turn ID");
+    const rows=await db("messages",{story_id:"eq."+String(storyId),mini_reply_to_turn_id:"eq."+String(turnId),role:"eq.assistant",select:"id,character_id,content,delivered_at",order:"created_at.asc,id.asc",limit:"50"});
+    if(!Array.isArray(rows))throw new Error("Unconfirmed Mini App reply lookup");
+    return rows;
+  }
   async function saveMessage(storyId, characterId, role, content, options = {}) {
+    const miniTurn=role==="user"&&options.miniStoryTurn===true;
+    const miniParent=role==="assistant"&&options.miniReplyToTurnId!=null?String(options.miniReplyToTurnId):null;
+    const findMiniReply=async()=>miniParent?(await getMiniTurnReplies(storyId,miniParent)).find(row=>String(row.character_id)===String(characterId))||null:null;
+    if(miniTurn){
+      const pending=await getPendingMiniTurn(storyId);
+      if(pending)throw new Error("Previous Mini App turn remains pending");
+    }
+    if(miniParent){
+      const existing=await findMiniReply();
+      if(existing)return existing;
+    }
     const telegramMessageId = role === "user"
       ? normalizeTelegramMessageId(options.telegramMessageId)
       : null;
@@ -68,6 +90,8 @@ export function createMessagePersistence(db) {
       character_id: characterId,
       role,
       content,
+      ...(miniTurn?{mini_story_turn:true}:{}),
+      ...(miniParent?{mini_reply_to_turn_id:miniParent}:{}),
     };
     if (telegramMessageId && telegramChatId) {
       payload.telegram_chat_id = telegramChatId;
@@ -82,6 +106,10 @@ export function createMessagePersistence(db) {
       const rows = await db("messages", {}, "POST", payload);
       return Array.isArray(rows) ? (rows[0] || null) : (rows || null);
     } catch (error) {
+      if(miniParent){
+        const existing=await findMiniReply();
+        if(existing)return existing;
+      }
       // The unique indexes are the final concurrency guard if two deliveries
       // race before the per-chat lock is acquired.
       if (telegramMessageId && telegramChatId) {
@@ -150,5 +178,5 @@ export function createMessagePersistence(db) {
     return true;
   }
 
-  return { saveMessage, getTurnReplies, setTurnResponders, markDelivered, markProcessed };
+  return { saveMessage, getTurnReplies, getPendingMiniTurn, getMiniTurnReplies, setTurnResponders, markDelivered, markProcessed };
 }
