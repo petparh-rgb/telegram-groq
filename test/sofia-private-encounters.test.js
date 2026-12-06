@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -43,4 +43,24 @@ test("public coincidence, separate rooms and Sofia alone never start a private e
   assert.deepEqual(advance([], { s: elsewhere, r: elsewhere }, 1), []);
   assert.deepEqual(advance([], { s: privateRoom, r: { private_zone_id: "clubstalltwo" } }, 1), []);
   assert.deepEqual(advance([], { s: privateRoom, m: privateRoom }, 1), []);
+});
+
+test("toilets and showers are encounter zones; home scenes require Max to be at work", () => {
+  for (const zone of ["parkrestroom", "caferestroom", "officerestroom", "mallrestroom", "gymrestroom",
+    "gymshower", "restroom", "waterrestroom", "clubrestroom", "clubstallone", "homebathroom", "homebedroom"]) {
+    assert.equal(privateEncounterZone(zone), zone);
+  }
+  const updates = { s: { private_zone_id: "homebedroom" }, r: { private_zone_id: "homebedroom" } };
+  const at = (history, maxLocationId, minute) => advanceSofiaPrivateEncounters(history, characters, updates, {
+    recordedAt: checkpoint(minute), cityAt: checkpoint(minute), maxLocationId,
+  });
+  assert.deepEqual(at([], null, 1), []);
+  assert.deepEqual(at([], "home", 1), []);
+  assert.deepEqual(at([], "center", 1), []);
+  const history = at([], "officework", 2);
+  assert.equal(history[0].zoneId, "homebedroom");
+  assert.equal(at(history, null, 3)[0].endedAt, null);
+  const closed = at(history, "homehall", 4);
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].endedAt, checkpoint(4));
 });

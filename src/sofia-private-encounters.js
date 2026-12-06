@@ -1,9 +1,16 @@
 import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
 
-export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => place.private && place.id !== "home"));
+export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => (place.private && place.id !== "home") || place.id === "clubrestroom"));
 const zoneIds = new Set(PRIVATE_ENCOUNTER_ZONES.map(place => place.id));
 export const privateEncounterZone = id => zoneIds.has(id) ? id : "";
 const nameKey = person => String(person.name || "").trim().toLocaleLowerCase("ru-RU");
+
+export const isHomeEncounterZone = id => getCityLocation(id)?.parent === "home";
+
+export function isMaxAtWork(locationId) {
+  const location = getCityLocation(locationId);
+  return location?.id === "office" || location?.parent === "office";
+}
 
 function zoneName(id) {
   const place = getCityLocation(id);
@@ -18,8 +25,14 @@ function adultActors(characters) {
   }).map(person => [String(person.id), person]));
 }
 
-export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene }) {
-  const history = Array.isArray(previous) ? previous : [];
+export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId }) {
+  let history = Array.isArray(previous) ? previous : [];
+  const previousActive = history.at(-1);
+  const maxAtWork = isMaxAtWork(maxLocationId);
+  if (previousActive?.endedAt === null && isHomeEncounterZone(previousActive.zoneId) && !maxAtWork) {
+    if (maxLocationId == null) return history;
+    history = [...history.slice(0, -1), { ...previousActive, endedAt: cityAt }];
+  }
   const actors = adultActors(characters);
   const sofias = [...actors].filter(([, person]) => nameKey(person) === "софия");
   if (sofias.length !== 1) return history;
@@ -32,7 +45,8 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   }
 
   // A checkpoint can omit an actor. It cannot confirm that they left a room.
-  const zone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
+  const reportedZone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
+  const zone = isHomeEncounterZone(reportedZone) && !maxAtWork ? "" : reportedZone;
   if (zone && active?.zoneId === zone && active.participants.some(person =>
     actors.has(person.id) && !Object.hasOwn(updates, person.id))) return history;
 

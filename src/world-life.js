@@ -1,4 +1,4 @@
-import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
@@ -559,6 +559,17 @@ export function createWorldLifeSystem({
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
       const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
+      const readMaxPosition = async () => {
+        try {
+          const positions = await db("bot_city_positions", {
+            world_id: "eq." + String(worldId), select: "world_id,location_id", limit: "1",
+          });
+          if (!Array.isArray(positions)) return null;
+          if (!positions.length) return "home";
+          return positions[0]?.world_id === String(worldId) ? positions[0].location_id : null;
+        } catch { return null; }
+      };
+      const maxLocation = await readMaxPosition();
       const currentPublicRoutines = simulationCharacters.flatMap(character => {
         const routine = getCityZoneRoutine(character, new Date(cityNow));
         return routine?.locationId ? [{
@@ -621,7 +632,10 @@ export function createWorldLifeSystem({
               "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
-              "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. При публичной позиции или неопределённости верни пустую строку.",
+              "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
+              isMaxAtWork(maxLocation)
+                ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
+                : "Позиция Макса на работе не подтверждена. Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
               "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (краткие подробности этого отрезка встречи, без домыслов о Максе и без указаний модели). Не добавляй это в общие события или отношения автоматически.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
@@ -773,11 +787,8 @@ export function createWorldLifeSystem({
         );
       }
 
-      const privateEncounters = advanceSofiaPrivateEncounters(storedPreviousState.sofia_private_encounters,
-        simulationCharacters, simulation.per_character, { recordedAt: simulatedAt, cityAt: new Date(cityNow).toISOString(), scene: parsed.sofia_private_scene });
       const nextState = {
         ...previousState,
-        ...(privateEncounters.length ? { sofia_private_encounters: privateEncounters } : {}),
         // Do not persist a global narrative summary assembled from private character memories.
         world_summary: "",
         per_character: Object.fromEntries(
@@ -913,6 +924,14 @@ export function createWorldLifeSystem({
             createdAt: simulatedAt,
           };
         }
+        const needsHomeCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
+          Object.values(simulation.per_character).some(person => isHomeEncounterZone(person.private_zone_id));
+        const privateEncounters = advanceSofiaPrivateEncounters(latestState.sofia_private_encounters,
+          simulationCharacters, simulation.per_character, {
+            recordedAt: simulatedAt, cityAt: new Date(cityNow).toISOString(),
+            scene: parsed.sofia_private_scene, maxLocationId: needsHomeCheck ? await readMaxPosition() : null,
+          });
+        if (privateEncounters.length) nextState.sofia_private_encounters = privateEncounters;
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
