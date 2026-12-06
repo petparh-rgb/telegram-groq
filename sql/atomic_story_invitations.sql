@@ -124,7 +124,7 @@ CREATE FUNCTION public.add_story_invitation_group(
   p_chat_id text,p_world_id uuid,p_story_id uuid,p_character_ids uuid[]
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
-AS $
+AS $$
 DECLARE
   v_id uuid;
   v_result jsonb;
@@ -149,7 +149,7 @@ BEGIN
   END;
   RETURN jsonb_build_object('ok',true,'results',v_results);
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.add_story_invitation_group(text,uuid,uuid,uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.add_story_invitation_group(text,uuid,uuid,uuid[]) TO service_role;
 COMMIT;
