@@ -87,6 +87,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
+import { findDeliveryDuplicate, hasForeignSpeakerHeading } from "./reply-delivery-guard.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
 
 function safeErrorMessage(error) {
@@ -3246,6 +3247,8 @@ ${adultSceneWritingRules}
     latestUserInstruction,
     { directEvidence: directRecallEvidence, contextHints: recallContextHints, relationshipRules: relationshipSettingsContext }
   );
+  // The verifier may rewrite a draft; recheck the actual returned text.
+  if (findDeliveryDuplicate(answer, repetitionReference) || findRepetitions(answer, repetitionReference).length) return "NONE";
   return answer;
 }
 
@@ -3278,6 +3281,8 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     : "История только началась.";
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
+  const recentReplyTexts = history.filter(message => message.role !== "user" && message.character_id).map(message => message.content).filter(Boolean).slice(-12);
+  const sameTurnTexts = sameTurnReplies.map(item => item.answer).filter(Boolean);
   const otherReplies = sameTurnReplies
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
@@ -3367,7 +3372,8 @@ ${rejectedText}` : ""}
             relationshipRules: relationshipSettingsContext,
           }
         );
-        if (verifiedAnswer) return verifiedAnswer;
+        if (verifiedAnswer && !findDeliveryDuplicate(verifiedAnswer, [...recentReplyTexts, ...sameTurnTexts]) &&
+          !hasForeignSpeakerHeading(verifiedAnswer, character.name, [playerName, ...story.characters.filter(other => String(other.id) !== String(character.id)).map(other => other.name)])) return verifiedAnswer;
         lastRejectedAnswer = String(answer).slice(0, 1800);
         console.warn("Mandatory character response rejected by output integrity guard; retrying", {
           characterName: String(character.name || "").slice(0, 80),
@@ -3896,6 +3902,10 @@ async function generateGroupSceneContributions(
         "empty_reply"
       );
     }
+    const foreign = [playerName, ...story.characters.filter(other => String(other.id) !== String(character.id)).map(other => other.name)];
+    if (findDeliveryDuplicate(answer, priorContributions.map(item => item.answer)) || hasForeignSpeakerHeading(answer, character.name, foreign)) {
+      throw annotateGroupSceneCharacterError(new Error("Group contribution repeats another reply or has a foreign speaker heading"), character.name, "delivery_integrity");
+    }
     contributions.push({
       character,
       character_id: String(character.id),
@@ -4325,12 +4335,18 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         ctx.chat.id
       );
       groupSceneStage = "persistence";
+      const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
         const answer = String(item.text || "").trim();
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
+        const foreign = [playerName, ...story.characters.filter(other => String(other.id) !== String(character.id)).map(other => other.name)];
+        if (findDeliveryDuplicate(answer, acceptedGroupTexts) || hasForeignSpeakerHeading(answer, character.name, foreign)) {
+          throw new Error("Group scene failed final reply attribution or duplication check");
+        }
+        acceptedGroupTexts.push(answer);
         return { character, answer };
       });
 
@@ -4630,7 +4646,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
           sceneState,
           ctx.chat.id
         );
-        finalAnswer = cleanReply(String(fallback || "").replace(ownLabel, "").trim());
+        finalAnswer = cleanReply(stripForeignSpeakerLabels(fallback, foreignSpeakers, character.name));
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
         else logSafeError("Final character response fallback failed", error);
@@ -4668,6 +4684,12 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         characterId: String(character.id),
         characterName: String(character.name || "").slice(0, 80),
       });
+      continue;
+    }
+    const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
+    if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {
+      missingCharacters.push(character);
+      console.warn("Character reply withheld by final delivery integrity guard", { characterId: String(character.id) });
       continue;
     }
     const answer = finalAnswer;

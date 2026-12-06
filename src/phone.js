@@ -1,3 +1,4 @@
+import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
 import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
 
 import { InlineKeyboard } from "grammy";
@@ -103,10 +104,11 @@ function phoneRecallWords(text) {
 
 export function isPhoneReplyRepetition(reply, transcript = []) {
   const candidate = normalizePhoneText(reply);
-  if (candidate.length < 35) return false;
   const recent = (Array.isArray(transcript) ? transcript : [])
     .filter(message => message.speaker_type !== "user" && String(message.content || "").trim())
     .slice(-6);
+  if (findDeliveryDuplicate(reply, recent.map(message => message.content))) return true;
+  if (candidate.length < 35) return false;
   const candidateWords = phoneRecallWords(candidate);
   return recent.some(message => {
     const prior = normalizePhoneText(message.content);

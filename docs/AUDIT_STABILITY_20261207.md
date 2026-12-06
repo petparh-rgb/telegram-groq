@@ -12,3 +12,7 @@ Validation required before merge: complete Node test matrix, staging test with a
 ## Provider transport budget
 
 A single model completion now shares a 120-second monotonic transport budget. Each network request uses the smaller of its existing timeout and the remaining budget. A provider whose attempt cannot start is marked skipped, rather than unconfigured. GigaChat uses an absolute abort signal in addition to its socket idle timeout, and response-abort/errors reject the promise. A repeatedly truncated response is classified as an upstream error. The cap applies to each completion call, not the entire user turn; several model calls may still be necessary. No provider order, prompt, or content policy changes are part of this patch. No production requests or config changes are required to test the deadline helper.
+
+## Reply delivery integrity
+
+Detect exact substantial repetitions inside one reply and between replies in the same turn; normalize Unicode, punctuation and case. Run checks after model verification and before persistence, including group and mandatory fallback paths. Recognize foreign speaker headings without treating ordinary mentions as speaker labels. A rejected reply is not stored as that character's dialogue. Short greetings remain allowed. The phone repetition detector also uses the exact-match guard. This is not a semantic repetition detector, and no prompt, character personality, provider safety policy or relationship setting was changed. Verify in staging before merge.
