@@ -1,6 +1,6 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
-import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
@@ -654,6 +654,7 @@ export function createWorldLifeSystem({
                   JSON.stringify({ zone_id: activeEncounter.zoneId, participant_ids: activeEncounterActors }) +
                   ". Если эта встреча действительно завершилась в текущем интервале и есть новая подтверждённая деталь, можешь вернуть sofia_private_scene с intimacy=finished, прежней зоной и точным прежним составом, даже когда участники уже ушли. Не подменяй фактические конечные позиции."
                 : "",
+              "При подтверждённом завершении добровольной встречи Софии добавь в sofia_private_scene поле sofia_lesson, если из этой сцены следует новый личный вывод Софии. Одно короткое предложение о том, что она поняла о собственных предпочтениях, доверии или границах. Опирайся на действия и слова в этой встрече. Не придумывай урок ради заполнения и не добавляй его в общий журнал.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
               "Не создавай более трёх личных сообщений за один интервал и не отправляй сообщения одной и той же паре персонажей чаще одного раза за шесть часов; не используй их для навязчивого спама и повторов.",
@@ -1223,6 +1224,7 @@ export function createWorldLifeSystem({
           ? "Если для разговора уместно, можешь сама начать разговор с Максом о завершённой близости, в которой участвовала. Рассказывай от первого лица, используя сохранённые действия и подробности. Не повторяй признание, если уже сделала его в этом разговоре."
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
+        formatSofiaEncounterLessons(cached.state.sofia_private_encounters, characterId),
       ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {

@@ -36,16 +36,39 @@ function sceneFacts(scene, zoneId, participantIds) {
   return { summary, intimate };
 }
 
+function completedSceneLesson(scene, intimate) {
+  if (!intimate || scene.intimacy !== "finished" || typeof scene.sofia_lesson !== "string") return "";
+  return scene.sofia_lesson.replace(/\s+/gu, " ").trim().slice(0, 240);
+}
+
+function rememberSceneLesson(event, lesson) {
+  if (!lesson) return {};
+  return { sofiaLessons: [...new Set([...(event?.sofiaLessons || []), lesson])] };
+}
+
+export function formatSofiaEncounterLessons(history, characterId) {
+  if (!Array.isArray(history)) return "";
+  const completed = history.filter(event => event.sofiaId === String(characterId) &&
+    event.intimate === true && Array.isArray(event.sofiaLessons));
+  const unique = [...new Set(completed.flatMap(event => event.sofiaLessons)
+    .filter(lesson => typeof lesson === "string" && lesson.trim()))].slice(-6);
+  if (!unique.length) return "";
+  return "Личный опыт Софии из завершённых эпизодов. Применяй выводы, когда они уместны. Не считай, что эти правила подходят всем партнёрам.\n" +
+    unique.map(lesson => "- " + lesson).join("\n");
+}
+
 function closeEncounter(event, scene, cityAt) {
   const participantIds = [event.sofiaId, ...event.participants.map(person => person.id)].sort();
   const { summary, intimate } = sceneFacts(scene, event.zoneId, participantIds);
   const details = event.details || [];
   const confirmedFinish = intimate && scene.intimacy === "finished";
+  const lesson = completedSceneLesson(scene, intimate);
   const finalDetail = confirmedFinish && !details.includes(summary);
   return {
     ...event,
     endedAt: cityAt,
     observation: null,
+    ...rememberSceneLesson(event, lesson),
     details: finalDetail ? [...details, summary] : details,
     intimate: event.intimate === true || confirmedFinish,
   };
@@ -88,6 +111,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
     .map(([id, person]) => ({ id, name: String(person.name || "Персонаж").slice(0, 80) }));
   const participantIds = [sofiaId, ...others.map(person => person.id)].sort();
   const { summary, intimate } = sceneFacts(scene, zone, participantIds);
+  const lesson = completedSceneLesson(scene, intimate);
   const observation = intimate && scene.intimacy === "ongoing" ? { text: summary, at: recordedAt } : null;
   const inMaxPresence = isHomeEncounterZone(zone) && maxLocationId === zone && homeWitnessEnabled;
   if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
@@ -96,12 +120,12 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
     const details = active.details || [];
     const finished = intimate && scene.intimacy === "finished";
     const updatedDetails = summary && !details.includes(summary) && (details.length < 5 || (finished && details.length === 5)) ? [...details, summary] : details;
-    return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails, intimate: active.intimate === true || intimate, observation }];
+    return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails, ...rememberSceneLesson(active, lesson), intimate: active.intimate === true || intimate, observation }];
   }
   const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
   if (inMaxPresence && !observation) return closed;
-  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
+  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], ...rememberSceneLesson(null, lesson), intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
 }
 
 export function projectSofiaEncounterWitness(history, locationId, now = Date.now(), homeWitnessEnabled = false) {

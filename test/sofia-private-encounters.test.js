@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -174,4 +174,22 @@ test("the optional home witness mode needs the exact room and a confirmed ongoin
   assert.equal(departed[0].endedAt, checkpoint(2));
   assert.equal(projectSofiaEncounterWitness(departed, room, Date.parse(checkpoint(2)), true), null);
   assert.equal(at([], "office", false)[0].inMaxPresence, undefined);
+});
+
+test("Sofia's lessons require a confirmed ending and remain private across checkpoints", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они поговорили о границах.",
+    sofia_lesson: "С Романом мне легче прямо говорить о границах." };
+  let history = advance([], attendees, 1, scene);
+  assert.equal(formatSofiaEncounterLessons(history, "s"), "");
+  history = advance(history, attendees, 2, { ...scene, intimacy: "finished", consent: false });
+  assert.equal(formatSofiaEncounterLessons(history, "s"), "");
+  history = advance(history, attendees, 3, { ...scene, intimacy: "finished" });
+  history = advance(history, attendees, 4, { ...scene, intimacy: "finished" });
+  const departed = advance(history, { s: elsewhere, r: elsewhere }, 5);
+  assert.deepEqual(departed[0].sofiaLessons, [scene.sofia_lesson]);
+  assert.match(formatSofiaEncounterLessons(departed, "s"), /говорить о границах/);
+  assert.equal(formatSofiaEncounterLessons(departed, "r"), "");
+  assert.equal(projectSofiaPrivateEncounters(departed)[0].sofiaLessons, undefined);
 });

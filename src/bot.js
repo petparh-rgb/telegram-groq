@@ -1920,8 +1920,9 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
               "Если факт задан в авторском событии Макса между звёздочками, включай ID сообщения Макса в source_message_ids, но обязательно добавляй также ID ответа персонажа, который явно отреагировал на это событие. В known_by и participant_ids попадут только авторы этих подтверждающих ответов. Не архивируй такой факт как знание персонажей, если никто из них не отреагировал или не сообщил о нём.",
               "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
               "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
+              "Если София в собственной реплике или повествовании прямо выразила новый вывод о своих предпочтениях, доверии или границах после завершённой добровольной близости с Максом или другим взрослым персонажем, сохрани это как отдельный факт с sofia_lesson=true. В поле fact помести дословный фрагмент её сообщения, в source_message_ids — ID этого сообщения. Не помечай фантазии, ожидания и выводы, которых София сама не выразила.",
               'На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.',
-              'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
+              'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1,"sofia_lesson":false}]}. importance от 1 до 5.'
             ].join("\n"),
           },
           {
@@ -2902,6 +2903,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Если снимок и журнал расходятся, доверяй хронологии сообщений. Если действие неоднозначно, не додумывай его завершение.
 
 ${adultSceneWritingRules}
+${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 `;
 
   
@@ -3234,6 +3236,8 @@ function isModelRefusal(value) {
   return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
 }
 
+const sofiaLearningPrompt = "Когда уже состоявшийся добровольный эпизод близости завершился, дай Софии заметить что-то новое о своих предпочтениях, доверии или границах на основании этой сцены. Если она формулирует вывод, может сказать «Я поняла, что…». Совместный опыт с Максом учитывай так же, как опыт с другими взрослыми. Не выдумывай реакцию партнёра и не повторяй уже записанный вывод.";
+
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext] = await Promise.all([
@@ -3275,6 +3279,7 @@ ${buildFreeChatContext(story)}
 Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
 Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ. Сформируй только один сюжетный такт взаимодействия с Максом и остановись. Не продолжай эту сцену после ответа; отдельная жизнь персонажей за кадром продолжается независимо.
 ${adultSceneWritingRules}
+${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
@@ -4785,8 +4790,12 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   } catch (error) {
     logSafeError("Memory and summary update error", error);
   }
-  // One background extraction per 20-message batch; does not delay the Telegram reply.
-  void archiveStoryFacts(story);
+  // A personal reflection can be indexed before the ordinary batch fills.
+  const hasSofiaReflection = story.adult_mode && firstRound.some(({ character, answer }) =>
+    String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия" &&
+    /я\s+(?:(?:теперь|только сейчас)\s+)?поняла\s*,?\s*что/iu.test(answer));
+  void archiveStoryFacts(story, { flushAll: hasSofiaReflection === true })
+    .catch(error => logSafeError("Could not index a Sofia reflection", error));
   return true;
 }
 

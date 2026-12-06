@@ -51,6 +51,8 @@ export function messageAtOrAfterJoin(messageId, joinMessageId) {
   return /^\d+$/.test(id)&&/^\d+$/.test(join)&&BigInt(id)>=BigInt(join);
 }
 
+export const SOFIA_LESSON_KEY_PREFIX = "sofia lesson ";
+
 export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = [], joinMessageIds = new Map()) {
   const messages = Array.isArray(sourceMessages) ? sourceMessages : [];
   const allowedMessageIds = new Set(messages.map((message) => String(message.id)).filter(Boolean));
@@ -60,7 +62,8 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
   const normalized = [];
 
   for (const raw of Array.isArray(rawFacts) ? rawFacts : []) {
-    const fact = String(raw?.fact || "").trim().slice(0, 350);
+    const lesson = raw?.sofia_lesson === true;
+    const fact = String(raw?.fact || "").trim().slice(0, lesson ? 240 : 350);
     if (fact.length < 12) continue;
     // Do not store a model-generated fact that explicitly renames a registered person.
     if (findCharacterIdentityConflicts(fact, characterRoster, "Макс").length) continue;
@@ -87,10 +90,18 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
         if (allowedCharacterIds.has(authorId) && sourceMessageIds.every(sourceId=>messageAtOrAfterJoin(sourceId,joinMessageIds.get(authorId)))) authorIds.add(authorId);
       }
     }
+    if (lesson) {
+      const excerpt = fact.replace(/\s+/gu, " ");
+      const source = sourceMessageIds.length === 1 ? messageById.get(sourceMessageIds[0]) : null;
+      const author = source && characterRoster.find(person => String(person.id) === String(source.character_id));
+      if (!authorIds.has(String(source?.character_id)) ||
+          String(author?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия" ||
+          !String(source.content || "").replace(/\s+/gu, " ").includes(excerpt)) continue;
+    }
     const participantIds = new Set(authorIds);
     const knownBy = new Set(authorIds);
     if (!knownBy.size) continue;
-    const factKey = normalizeFactKey(fact);
+    const factKey = lesson ? SOFIA_LESSON_KEY_PREFIX + sourceMessageIds[0] : normalizeFactKey(fact);
     if (!factKey || seen.has(factKey)) continue;
     seen.add(factKey);
 
