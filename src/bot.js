@@ -4217,7 +4217,14 @@ async function processStoryMessage(ctx, story, text) {
       // Persist the exact contributors before any reply insert. Group scenes
       // intentionally allow silence, so the selected responder roster is not
       // the same as the set of characters whose contributions must be saved.
-      if (persistedUserMessage?.id) {
+      if(ctx.miniStory){
+        groupSaveAttempted=true;
+        const raw=await db("rpc/save_mini_group_scene",{},"POST",{
+          p_turn_id:String(persistedUserMessage.id),p_story_id:String(story.id),
+          p_items:groupItems.map(item=>({character_id:String(item.character.id),content:stripInternalPlannerText(item.answer)}))
+        });
+        if((Array.isArray(raw)?raw[0]:raw)?.ok!==true)throw new Error("Mini group scene not confirmed");
+      }else if (persistedUserMessage?.id) {
         await messagePersistence.setTurnResponders(
           persistedUserMessage.id,
           groupItems.map((item) => item.character.id),
@@ -5278,6 +5285,10 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
         return;
       }
       activeStories.set(chatId, active);
+      if(await messagePersistence.getPendingMiniTurn(active.id)){
+        await ctx.reply("Восстанови незавершённый ход в Mini App перед продолжением.");
+        return;
+      }
 
       if (beforeProcess && !(await beforeProcess(active))) return;
       await processStoryMessage(ctx, active, text);
@@ -7978,6 +7989,7 @@ async function runMiniStoryAction(chatId, action, payload) {
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing story world scope");
     const activeId=await getStoredActiveStoryId(chatId);
+    if(activeId&&["invite","accept_invite","decline_invite"].includes(action)&&await messagePersistence.getPendingMiniTurn(activeId))return {ok:false,message:"Сначала восстанови незавершённый ход."};
     if(action==="invite"||action==="accept_invite"||action==="decline_invite"){
       if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась."};
       const story=await loadStoryForChat(chatId,payload.id);
