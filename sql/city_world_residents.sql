@@ -24,6 +24,11 @@ CREATE TABLE public.city_world_residents (
        AND array_ndims(schedule_days)=1 AND cardinality(schedule_days) BETWEEN 1 AND 7
        AND array_position(schedule_days,NULL) IS NULL
        AND schedule_days <@ ARRAY[0,1,2,3,4,5,6]::smallint[]
+       AND cardinality(schedule_days) = (
+         (0::smallint=ANY(schedule_days))::integer+(1::smallint=ANY(schedule_days))::integer+
+         (2::smallint=ANY(schedule_days))::integer+(3::smallint=ANY(schedule_days))::integer+
+         (4::smallint=ANY(schedule_days))::integer+(5::smallint=ANY(schedule_days))::integer+
+         (6::smallint=ANY(schedule_days))::integer)
        AND schedule_start BETWEEN 0 AND 23 AND schedule_end BETWEEN 0 AND 23
        AND schedule_start <> schedule_end
        AND schedule_location IN ('nightclub','clubbar','reception','gymweights','cafecounter','restaurant','mallshops','residential','center')
