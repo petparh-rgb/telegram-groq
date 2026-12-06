@@ -9,6 +9,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.textContent="";this.hidden=false;this.disabled=false;}
     setAttribute(k,v){this.attrs[k]=String(v);}
+    removeAttribute(k){delete this.attrs[k];delete this[k];}
+    showModal(){this.open=true;}
+    close(){this.open=false;this.events.close?.();}
     append(...nodes){this.children.push(...nodes);}
     replaceChildren(...nodes){this.children=nodes;}
     addEventListener(name,fn){this.events[name]=fn;}
@@ -28,6 +31,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
+    if(path==="/city-visual")return {ok:true,json:async()=>({assetId:characterId,locationId:currentId,clockRevision:cityTime?.revision??null,illustration:"environment",ttlMs:120000})};
+    if(path==="/city-scene-image")return {ok:true,blob:async()=>({type:"image/png",size:12})};
     if (path === "/city-car" || path === "/city-car-action") {
       const action = options.headers["X-City-Car-Action"];
       if (action === "seat") car = { ...car, status: "seated", revision: 1, canSeat: false,
@@ -62,8 +67,24 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     setInterval(fn,delay){if(delay===15000)clockPoll=fn;return delay;},
     clearInterval(id){if(id===15000)clockPoll=null;},
   };
-  vm.runInNewContext(cityMiniScript,{window,document,fetch});
+  vm.runInNewContext(cityMiniScript,{window,document,fetch,setTimeout:()=>1,clearTimeout(){},
+    URL:{createObjectURL:()=>"blob:city-scene",revokeObjectURL(){}}});
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  await flush();
+  const viewer=elements.get("city-visual-viewer"),large=elements.get("city-visual-large");
+  const openScene=elements.get("city-visual-image").children[0];
+  const imageReads=requests.filter(path=>path==="/city-scene-image").length;
+  openScene.events.click();
+  assert.equal(viewer.open,true);
+  assert.equal(large.src,"blob:city-scene");
+  assert.equal(requests.filter(path=>path==="/city-scene-image").length,imageReads);
+  elements.get("city-visual-close").events.click();
+  assert.equal(viewer.open,false);
+  assert.equal(large.src,undefined);
+  openScene.events.click();
+  elements.get("refresh").events.click();
+  assert.equal(viewer.open,false);
+  assert.equal(large.src,undefined);
   await flush();
   const map=elements.get("map");
   const nodes=()=>map.children.filter(el=>el.attrs.role==="button");

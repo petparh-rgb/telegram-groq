@@ -48,6 +48,13 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-send-row{display:flex;align-items:flex-end;gap:8px;margin-top:12px}.story-send-row textarea{flex:1;min-width:0;min-height:44px;background:#281d36;color:#fff;border:1px solid #634a80;border-radius:12px;font:16px system-ui;padding:10px;box-sizing:border-box;resize:vertical}.story-send-row button{min-height:44px;flex-shrink:0}
 
 .call-header{text-align:center}.call-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#d9c9ee;font-variant-numeric:tabular-nums}.call-connection{display:inline-flex;align-items:center;gap:6px;min-width:0}.call-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#79e0ad;box-shadow:0 0 9px #79e0ad88;flex:none}.call-dot.waiting{background:#e2bf7b;box-shadow:none}.call-topline button{padding:0;width:38px;min-height:36px;font-size:19px;flex-shrink:0}.call-avatar{display:flex;justify-content:center;margin:10px auto 6px}.call-avatar .mini-portrait{height:84px;width:84px;border-radius:50%;overflow:hidden;border:2px solid #aa7ad8;box-shadow:0 0 18px #9562c44d;background:#51316c;flex-shrink:0}.call-avatar .mini-portrait img{width:100%;height:100%;object-fit:cover;object-position:center 25%}.call-avatar .mini-portrait span{font-size:30px}.call-header h2{margin:4px 0;font-size:24px}.phone-hero.call-focused{padding:10px 14px;text-align:center}.call-focused #phone-status{min-height:0;margin:3px 0}.call-focused #phone-live .entry{text-align:left}.call-dock{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:4;display:flex;gap:10px;padding:10px 0 6px;background:#100b19}.call-dock button{flex:1;min-height:46px;border-radius:24px;font-weight:650}.call-dock .call-hangup{background:#bc3047;border-color:#e35a6c;color:white}.call-dock .call-hold{background:#413052;border-color:#775797;color:white}#phone-panel .dialogue{margin-top:8px}#phone-panel .dialogue-messages{max-height:46vh;max-height:46dvh}
+#city-visual-image button{display:block;width:100%;padding:0;border:0;background:#15101d;cursor:zoom-in}
+#city-visual-image img{display:block;width:100%;max-height:360px;object-fit:contain}
+#city-visual-viewer{box-sizing:border-box;width:calc(100% - 16px);max-width:none;height:calc(100% - 16px);height:calc(100dvh - 16px);max-height:none;margin:auto;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-radius:12px;background:#100c17;color:#fff;overflow:hidden}
+#city-visual-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px}
+#city-visual-viewer::backdrop{background:rgba(0,0,0,.82)}
+#city-visual-close{justify-self:end}
+#city-visual-large{display:block;width:100%;height:100%;object-fit:contain}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -82,7 +89,9 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
-</main></body></html>`;
+</main>
+<dialog id="city-visual-viewer" aria-label="Просмотр кадра"><button type="button" id="city-visual-close" autofocus>Закрыть</button><img id="city-visual-large" alt=""></dialog>
+</body></html>`;
 
 export const cityMiniScript = `
 (() => {
@@ -122,7 +131,14 @@ export const cityMiniScript = `
   function element(tag,text,cls){
     const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;
   }
+  const visualViewer=byId("city-visual-viewer");
+  const largeVisual=byId("city-visual-large");
+  byId("city-visual-close").addEventListener("click",()=>visualViewer.close());
+  visualViewer.addEventListener("close",()=>{if(!visualViewer.open)largeVisual.removeAttribute("src");});
+  visualViewer.addEventListener("click",event=>{if(event.target===visualViewer)visualViewer.close();});
   function clearCityVisual(){
+    if(visualViewer.open)visualViewer.close();
+    largeVisual.removeAttribute("src");
     visualVersion++;visualFrame=null;
     if(visualTimer!==null){clearTimeout(visualTimer);visualTimer=null;}
     if(visualUrl!==null){URL.revokeObjectURL(visualUrl);visualUrl=null;}
@@ -159,9 +175,20 @@ export const cityMiniScript = `
       const remaining=Math.min(frame.illustration==="environment"?120000:15000,frame.ttlMs)-(Date.now()-started);
       if(!valid()||remaining<=0||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>8*1024*1024||typeof URL.createObjectURL!=="function")return;
       visualUrl=URL.createObjectURL(blob);visualFrame=frame;
-      const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";img.style.cssText="width:100%;display:block;max-height:360px;object-fit:contain;background:#15101d";
+      const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";
       img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
-      img.src=visualUrl;byId("city-visual-image").append(img);
+      const open=element("button");
+      open.type="button";
+      open.setAttribute("aria-label","Открыть кадр на весь экран");
+      open.addEventListener("click",()=>{
+        if(!valid()||!visualUrl||visualViewer.open)return;
+        largeVisual.alt=img.alt;
+        largeVisual.src=visualUrl;
+        visualViewer.showModal();
+      });
+      img.src=visualUrl;
+      open.append(img);
+      byId("city-visual-image").append(open);
       byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
       visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration==="environment"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
     }catch{if(valid())clearCityVisual();}
