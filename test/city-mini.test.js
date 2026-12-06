@@ -53,6 +53,42 @@ test("HTTP API exposes state only to verified users; health checks remain availa
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
+test("city POV exposes confirmed presence without raw evidence or selected map coordinates", async () => {
+  const characterId = "a0000000-0000-4000-8000-000000000001";
+  const observedAt = new Date(Date.now() - 1000).toISOString();
+  const handler = createCityMiniHandler({
+    botToken: token,
+    allowedUsers: allowed,
+    loadState: async () => ({
+      view: cityView({ location_id: "gymweights", updated_at: observedAt }),
+      povWorldId: "internal-world",
+      characters: [{ name: "София", characterId }],
+      visitors: [],
+      povEvidence: [{
+        source: "max_observation", visibility: "confirmed", public: true, occluded: false,
+        worldId: "internal-world", locationId: "gymweights", positionUpdatedAt: observedAt,
+        clockRevision: null, observedAt, characterId, privateText: "Do not expose",
+      }],
+    }),
+  });
+  const server = createHealthServer(() => ({ ready: true }), handler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const url = "http://127.0.0.1:" + server.address().port + "/city-api?location=gymcardio";
+    assert.equal((await fetch(url)).status, 401);
+    const response = await fetch(url, { headers: { "X-Telegram-Init-Data": signed() } });
+    assert.equal(response.status, 200);
+    const state = await response.json();
+    assert.equal(state.currentId, "gymweights");
+    assert.deepEqual(state.pov, { status: "observed", observations: [{ characterId, observedAt }] });
+    assert.doesNotMatch(JSON.stringify(state), /internal-world|Do not expose|positionUpdatedAt|povEvidence/);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test("movement requires signed identity and valid route arguments, and returns confirmed or conflicting state",async()=>{
   let moves=0;
   let current="home";

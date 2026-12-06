@@ -7893,7 +7893,9 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { view, paused, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      // Optional trusted observations. The simulator currently writes no POV evidence.
+      const povEvidence = profileWorld?.world_state?.max_pov_observations;
+      return { view, povWorldId: worldId, povEvidence, paused, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The

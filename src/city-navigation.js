@@ -36,6 +36,7 @@ export function cityView(state, now = new Date()) {
   if (!location) throw new Error("Unknown saved city location");
   return {
     location,
+    positionUpdatedAt: state?.updated_at ?? null,
     neighbors: location.links.map(getCityLocation).filter(next=>validateCityMove(location.id,next.id,now)),
     clock: formatCityClock(now),
   };
@@ -58,7 +59,7 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
 
   async function getState(worldId) {
     const rows = await db("bot_city_positions", {
-      world_id: "eq." + worldId, select: "world_id,location_id", limit: "1",
+      world_id: "eq." + worldId, select: "world_id,location_id,updated_at", limit: "1",
     });
     if (!Array.isArray(rows)) throw new Error("Invalid city position response");
     return rows[0] || { world_id: worldId, location_id: "home" };

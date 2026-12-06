@@ -1,3 +1,4 @@
+import { projectCityPov } from "./city-pov.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS, validateCityMove } from "./city-navigation.js";
@@ -207,6 +208,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     void Promise.resolve().then(()=>moving?moveState(userId,from,to):loadState(userId)).then(state=>{
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
+        pov: projectCityPov(state),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
         cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))
