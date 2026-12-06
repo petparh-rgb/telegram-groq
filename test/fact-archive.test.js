@@ -198,3 +198,25 @@ test("does not archive facts that assign invented names to registered people", (
   ]);
   assert.deepEqual(facts, []);
 });
+
+test("late arrivals cannot acquire earlier facts through mixed-source extraction",()=>{
+  const roster=["sofia","anna"];
+  const messages=[
+    {id:"101",role:"assistant",character_id:"sofia",content:"София обсуждала поездку.",created_at:"2026-12-01T10:00:00Z"},
+    {id:"105",role:"user",content:"Новый участник Анна",created_at:"2026-12-01T10:05:00Z"},
+    {id:"106",role:"assistant",character_id:"anna",content:"Анна поздоровалась.",created_at:"2026-12-01T10:05:01Z"},
+    {id:"107",role:"assistant",character_id:"anna",content:"Анна сказала, что приехала на автобусе.",created_at:"2026-12-01T10:05:02Z"}
+  ];
+  const joins=new Map([["anna","105"]]);
+  const facts=normalizeArchivedFacts([
+    {fact:"София обсуждала поездку.",source_message_ids:["101","106"],known_by:roster},
+    {fact:"Анна приехала на автобусе.",source_message_ids:["107"],known_by:roster}
+  ],messages,roster,[],joins);
+  assert.deepEqual(facts.map(f=>f.known_by),[["sofia"],["anna"]]);
+});
+test("join boundaries compare message IDs as exact big integers",()=>{
+  const facts=normalizeArchivedFacts([{fact:"Анна обсуждала встречу.",source_message_ids:["9007199254740992"]}],[
+    {id:"9007199254740992",role:"assistant",character_id:"anna",created_at:"2026-12-01T10:00:00Z"}
+  ],["anna"],[],new Map([["anna","9007199254740993"]]));
+  assert.deepEqual(facts,[]);
+});
