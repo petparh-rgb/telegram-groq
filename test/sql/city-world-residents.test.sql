@@ -35,6 +35,9 @@ BEGIN
  failed:=false;
  BEGIN UPDATE public.city_world_residents SET schedule_days=NULL WHERE character_id=b; EXCEPTION WHEN check_violation THEN failed:=true; END;
  IF NOT failed THEN RAISE EXCEPTION 'Partial schedule admitted'; END IF;
+ failed:=false;
+ BEGIN UPDATE public.city_world_residents SET schedule_days=ARRAY[1,1]::smallint[] WHERE character_id=b; EXCEPTION WHEN check_violation THEN failed:=true; END;
+ IF NOT failed THEN RAISE EXCEPTION 'Duplicate weekdays admitted'; END IF;
  UPDATE public.city_world_residents SET schedule_location='clubbar',schedule_start=22,schedule_end=6 WHERE character_id=b;
  failed:=false;
  BEGIN UPDATE public.city_world_residents SET schedule_end=7 WHERE character_id=b; EXCEPTION WHEN check_violation THEN failed:=true; END;
