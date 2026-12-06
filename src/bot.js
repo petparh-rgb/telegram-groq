@@ -3967,9 +3967,14 @@ async function processStoryMessage(ctx, story, text) {
     story.generation_mode || await getStoryGenerationMode(story.id)
   );
   const telegramMessageId = ctx.message?.message_id;
-  const persistedUserMessage = await saveMessage(story.id, null, "user", text, {
+  if(!ctx.miniStory && await messagePersistence.getPendingMiniTurn(story.id)){
+    await ctx.reply("В приложении есть незавершённый ход. Восстанови его в истории Mini App.");
+    return;
+  }
+  const persistedUserMessage = ctx.miniResumeTurn || await saveMessage(story.id, null, "user", text, {
     telegramChatId: ctx.chat.id,
     telegramMessageId,
+    miniStoryTurn: Boolean(ctx.miniStory),
   });
   if(ctx.miniStory&&!persistedUserMessage?.id)throw new Error("Mini story user message not confirmed");
   const generationMode = normalizeStoryGenerationMode(
@@ -4049,7 +4054,8 @@ async function processStoryMessage(ctx, story, text) {
     );
   }
 
-  const existingTurnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
+  const readTurnReplies=()=>ctx.miniStory?messagePersistence.getMiniTurnReplies(story.id,persistedUserMessage.id):messagePersistence.getTurnReplies(story.id,ctx.chat.id,telegramMessageId);
+  const existingTurnReplies = await readTurnReplies();
   const existingRepliesByCharacter = new Map(
     existingTurnReplies.map((reply) => [String(reply.character_id), reply])
   );
@@ -4228,6 +4234,7 @@ async function processStoryMessage(ctx, story, text) {
         const saved = await saveMessage(story.id, item.character.id, "assistant", item.answer, {
           replyToTelegramChatId: ctx.chat.id,
           replyToTelegramMessageId: telegramMessageId,
+          miniReplyToTurnId: ctx.miniStory?persistedUserMessage.id:null,
         });
         if (!saved?.id) throw new Error("Group reply insert was not confirmed by Supabase");
         const persistedItem = {
@@ -4550,7 +4557,7 @@ async function processStoryMessage(ctx, story, text) {
       character.id,
       "assistant",
       answer,
-      { replyToTelegramChatId: ctx.chat.id, replyToTelegramMessageId: telegramMessageId }
+      { replyToTelegramChatId: ctx.chat.id, replyToTelegramMessageId: telegramMessageId, miniReplyToTurnId:ctx.miniStory?persistedUserMessage.id:null }
     );
     const item = {
       character,
@@ -4593,6 +4600,7 @@ async function processStoryMessage(ctx, story, text) {
       characterCount: story.characters.length,
       missingCharacterCount: missingCharacters.length,
     });
+    if(ctx.miniStory){await ctx.reply("Ход сохранён. Нажми восстановление после возобновления генерации.");return;}
     let userMessageRolledBack = false;
     try {
       userMessageRolledBack = await deleteMessageById(persistedUserMessage?.id);
@@ -4613,8 +4621,9 @@ async function processStoryMessage(ctx, story, text) {
     );
   }
 
-  if (persistedUserMessage?.id && telegramMessageId) {
-    const turnReplies = await messagePersistence.getTurnReplies(story.id, ctx.chat.id, telegramMessageId);
+  if(ctx.miniStory&&missingCharacters.length)return;
+  if (persistedUserMessage?.id && (telegramMessageId||ctx.miniStory)) {
+    const turnReplies = await readTurnReplies();
     if (turnReplies.some((reply) => !reply.delivered_at)) {
       console.warn("Story turn has persisted replies awaiting Telegram delivery", {
         storyId: String(story.id),
@@ -8019,8 +8028,8 @@ async function miniStoryBlockReason(chatId){
   if(ringing.some(row=>!isMiniPhoneCallExpired(row,"ringing")))return "Ответь на входящий звонок или отклони его.";
   return null;
 }
-async function runMiniStoryMessage(chatId,id,lastId,message){
-  return withChatLock(chatId,()=>runMiniStoryTurn({id,lastId,message,db,
+async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
+  return withChatLock(chatId,()=>runMiniStoryTurn({id,lastId,message,db,resumeId,loadPending:()=>messagePersistence.getPendingMiniTurn(id),
     blocked:()=>miniStoryBlockReason(chatId),
     loadActive:async expected=>{
       if(String(await getStoredActiveStoryId(chatId)||"")!==expected)return null;
@@ -8029,15 +8038,15 @@ async function runMiniStoryMessage(chatId,id,lastId,message){
       if(!worldId||!story||String(story.world_id)!==String(worldId))return null;
       activeStories.set(chatId,story);return story;
     },
-    process:async(story,text)=>{
+    process:async(story,text,pendingTurn)=>{
       const notices=[];
-      const ctx={miniStory:true,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
+      const ctx={miniStory:true,miniResumeTurn:pendingTurn,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
         reply:async(value,options)=>{
           // Interactive invitations retain their real Telegram buttons.
           if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
           notices.push(String(value));return null;
         }};
-      const invitation=await inviteCharacterToStory(chatId,story,text);
+      const invitation=pendingTurn?null:await inviteCharacterToStory(chatId,story,text);
       const invitationError=textInvitationError(invitation);
       if(invitationError)return {ok:false,message:invitationError};
       if(invitation?.status==="added")notices.push(invitation.name+" присоединяется к сцене.");
@@ -8063,13 +8072,14 @@ async function loadMiniStoryTranscript(chatId,id){
     const active=String(activeId)===id;
     const blockReason=active?await miniStoryBlockReason(chatId):null;
     const lastId=await readStoryCursor(db,id);
+    const pendingTurn=active?await messagePersistence.getPendingMiniTurn(id):null;
     const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
     if(!Array.isArray(pending))throw new Error("Invitation lookup not confirmed");
     const invitations=pending.filter(p=>!names.has(String(p.character_id))).map(p=>({token:p.token,characterId:String(p.character_id),inviterName:names.get(String(p.inviter_id))||"Персонаж"}));
     const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
     if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
     const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
-    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,invitations,
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
