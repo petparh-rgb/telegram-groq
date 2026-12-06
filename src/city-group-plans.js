@@ -82,6 +82,7 @@ export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
     const matches=candidates.filter(d=>d?.plan_id===planId);
     const decision=matches.length===1?matches[0]:null;
     let status="unconfirmed";
+    let eventKey;
     if(decision?.status==="cancelled")status="cancelled";
     if(decision?.status==="completed"&&typeof decision.event_description==="string"&&decision.event_description.trim()){
       const expected=plan.participant_ids.slice().sort().join("|");
@@ -91,9 +92,13 @@ export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
           &&Array.isArray(e.participant_ids)&&[...new Set(e.participant_ids)].sort().join("|")===expected
           &&Number.isFinite(occurred)&&occurred>=Date.parse(plan.starts_at)&&occurred<=Date.parse(plan.ends_at);
       });
-      if(event)status="completed";
+      if (event) {
+        status = "completed";
+        eventKey = event.event_key;
+      }
     }
-    output.push({...plan,plan_id:planId,status,resolved_at:now.toISOString()});
+    output.push({...plan,plan_id:planId,status,resolved_at:now.toISOString(),
+      ...(typeof eventKey === "string" ? { confirmed_event_key: eventKey } : {})});
   }
   return output;
 }
@@ -112,7 +117,9 @@ export function mergePublicPlanResults(previous,results,characters,now=new Date(
     if(!plan)continue;
     const id=groupPlanId(plan);
     if(row.plan_id!==id||output.has(id))continue;
-    output.set(id,{...plan,plan_id:id,status:row.status,resolved_at:new Date(resolved).toISOString()});
+    output.set(id,{...plan,plan_id:id,status:row.status,resolved_at:new Date(resolved).toISOString(),
+      ...(row.status === "completed" && typeof row.confirmed_event_key === "string" && row.confirmed_event_key.length <= 256
+        ? { confirmed_event_key: row.confirmed_event_key } : {})});
   }
   return [...output.values()].sort((a,b)=>b.resolved_at.localeCompare(a.resolved_at)).slice(0,40);
 }
@@ -127,4 +134,26 @@ export function projectPublicPlanResults(raw,characters,now=new Date(),storyStat
       activity:ACTIVITIES[p.activity],startsAt:p.starts_at,endsAt:p.ends_at,
       kind:"group_result",status:p.status,companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
     })));
+}
+
+// Only actual attendees remember the public fact that a meeting took place.
+// Conversation details continue to come from the knowledge-scoped event ledger.
+export function readCharacterMeetingMemories(raw, characterId) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 40).filter(plan => {
+    const ids = plan?.participant_ids;
+    return plan?.status === "completed" && typeof plan.confirmed_event_key === "string"
+      && plan.confirmed_event_key.length > 0 && Array.isArray(ids)
+      && ids.length >= 2 && ids.length <= 4 && ids.every(id => typeof id === "string")
+      && ids.includes(String(characterId))
+      && SOCIAL_PLACES.includes(plan.location_id)
+      && allowedActivities[plan.location_id].includes(plan.activity)
+      && Number.isFinite(date(plan.starts_at)) && Number.isFinite(date(plan.ends_at))
+      && plan.plan_id === groupPlanId(plan);
+  }).slice(0, 4).map(plan => ({
+    companions: plan.participant_ids.filter(id => id !== String(characterId)),
+    location: getCityLocation(plan.location_id).name,
+    activity: ACTIVITIES[plan.activity],
+    startsAt: plan.starts_at,
+  }));
 }

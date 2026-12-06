@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
+import { groupPlanId, projectPublicPlanResults } from "../src/city-group-plans.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -1005,4 +1006,71 @@ test("a committed city call survives a restart and an obsolete intent is discard
   await createSystem().tick();
   assert.equal(state.world_state.pending_incoming_call, undefined);
   assert.equal(attempts.length, 1);
+});
+
+test("city meeting results and attendee recall use the event that actually persisted", async t => {
+  const now = new Date("2026-12-07T20:30:00Z");
+  t.mock.method(Date, "now", () => now.getTime());
+  const plan = {
+    participant_ids: ["d", "s"], location_id: "cafe", activity: "coffee",
+    starts_at: "2026-12-07T19:00:00.000Z", ends_at: "2026-12-07T20:00:00.000Z",
+  };
+  const story = {
+    id: "story", world_id: "world",
+    characters: [
+      { id: "d", name: "Дмитрий", age: 29 },
+      { id: "s", name: "София", age: 27 },
+      { id: "a", name: "Анна", age: 28 },
+    ],
+  };
+  const description = "София и Дмитрий встретились. Подробность разговора известна только Софии.";
+  for (const conflictingReplay of [false, true]) {
+    const checkpoint = "2026-12-07T18:00:00.000Z";
+    let stateRow = { last_simulated_at: checkpoint, world_state: { public_group_plans: [plan] } };
+    const events = conflictingReplay ? [{
+      event_key: buildWorldSimulationRunKey("world", "story", checkpoint) + ":event:0",
+      event_type: "offscreen", occurred_at: "2026-12-07T19:30:00Z",
+      description: "Дмитрий пошёл прогуляться.", participant_ids: ["d"], known_by: ["d"],
+    }] : [];
+    const system = createWorldLifeSystem({
+      db: async (table, _params, method = "GET", body) => {
+        if (table === "bot_chat_state") return [{ chat_id: "1", active_story_id: story.id }];
+        if (table === "bot_world_states") {
+          if (method === "PATCH") stateRow = { ...stateRow, ...body };
+          return [stateRow];
+        }
+        if (table === "characters") return story.characters;
+        if (table !== "bot_world_events") return [];
+        if (method !== "POST") return events.slice();
+        const inserted = body.filter(row => !events.some(event => event.event_key === row.event_key));
+        events.push(...inserted);
+        return inserted;
+      },
+      groq: { chat: { completions: { create: async () => ({ choices: [{ message: {
+        content: JSON.stringify({
+          events: [{ description, participant_ids: ["s", "d"], known_by: ["s", "a"], hours_ago: 1 }],
+          group_plan_results: [{ plan_id: groupPlanId(plan), status: "completed", event_description: description }],
+        }),
+      } }] }) } } },
+      withChatLock: async (_key, task) => task(),
+      loadStoryForChat: async () => story,
+      logger: { error() {}, warn() {}, log() {} },
+    });
+    await system.tick();
+
+    const calendar = projectPublicPlanResults(stateRow.world_state.public_group_plan_results, story.characters, now);
+    assert.equal(calendar.length, 2);
+    assert.equal(calendar[0].status, conflictingReplay ? "unconfirmed" : "completed");
+    assert.doesNotMatch(JSON.stringify(calendar), /Подробность разговора/);
+    const attendee = await system.getCharacterContext("world", "d");
+    assert.doesNotMatch(attendee, /Подробность разговора/);
+    const outsider = await system.getCharacterContext("world", "a");
+    assert.doesNotMatch(outsider, /Встреча за кофе|Подробность разговора/);
+    if (conflictingReplay) {
+      assert.doesNotMatch(attendee, /Встреча за кофе/);
+    } else {
+      assert.match(attendee, /Встреча за кофе.*София/);
+      assert.match(await system.getCharacterContext("world", "s"), /Подробность разговора/);
+    }
+  }
 });
