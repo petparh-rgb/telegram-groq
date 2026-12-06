@@ -34,7 +34,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Missing relationship plan'; END IF;
   IF p_key=ANY(v_plan.applied_keys) THEN RETURN jsonb_build_object('ok',true,'replayed',true); END IF;
   SELECT item INTO v_change FROM jsonb_array_elements(v_plan.changes) AS item
-    WHERE CASE WHEN p_kind='pair' THEN item->>'character_id'||':'||item->>'target_character_id' ELSE item->>'character_id' END=p_key LIMIT 1;
+    WHERE CASE WHEN p_kind='pair' THEN (item->>'character_id')||':'||(item->>'target_character_id') ELSE item->>'character_id' END=p_key LIMIT 1;
   IF NOT FOUND THEN RAISE EXCEPTION 'Change not in stored plan'; END IF;
   SELECT story_id INTO v_story FROM public.messages WHERE id=p_turn_id AND role='user';
   IF v_story IS NULL THEN RAISE EXCEPTION 'Invalid story turn'; END IF;
