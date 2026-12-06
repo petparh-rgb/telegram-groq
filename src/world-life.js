@@ -1,3 +1,4 @@
+import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { sharedHomeAt } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
@@ -628,6 +629,7 @@ export function createWorldLifeSystem({
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "Односторонняя зависимость: если София в фитнес-клубе, Роман как её тренер тоже должен находиться в этом клубе. Если Роман находится в клубе, София может быть где угодно. Это не означает обязательное совместное занятие. Согласуй конечные позиции обоих, не придумывай события только ради выполнения правила.",
               "Разнообразь обычные перемещения: учитывай предыдущую подтверждённую позицию, профессию, свободное время и личные привычки. Планируй естественные остановки — кафе, покупки, прогулку, тренировку, дела в центре — только если они уместны. Не заставляй всех ходить по одинаковому маршруту. Сохраняй работу, сон, отдых и ранее согласованные планы. Не меняй место без причины; учитывай связность карты и прошедшее игровое время. Подсказки расписания не являются доказательством посещения.",
               "Для совершеннолетних персонажей можешь вернуть character_desire: объект ID → целое число 0–100, характеризующее текущее общее сексуальное желание, не отношение к конкретному человеку. Это только числовой показатель состояния, а не повод создавать сексуальную сцену или считать согласие данным. Оставляй показатель без изменений, если нет оснований. Не возвращай его для Макса или занятых активной историей персонажей.",
               "Учитывай географию публичных локаций и реальные промежутки времени. Соседние публичные места: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+" → "+l.links.filter(id=>id!=="home").join(",")).join("; ")+". Переход через несколько мест возможен, если прошло достаточно времени. Не выдумывай остановки, знакомства или встречи на промежуточных точках. Не перемещай Макса без его действий.",
@@ -680,7 +682,7 @@ export function createWorldLifeSystem({
           : [
               ...simulationMessages,
               { role: "assistant", content: lastResponseText.slice(0, 3500) || "Ответ не был получен." },
-              { role: "user", content: "Предыдущая попытка не вернула корректный JSON. Повтори задачу и верни только один полный валидный JSON-объект по заданной схеме. Не обрывай ответ и не добавляй Markdown." },
+              { role: "user", content: "Предыдущая попытка не вернула корректный JSON или нарушила согласованность местоположений. Проверь одностороннее правило присутствия тренера. Повтори задачу и верни только один полный валидный JSON-объект по заданной схеме. Не обрывай ответ и не добавляй Markdown." },
             ];
         try {
           const completion = await groq.chat.completions.create({
@@ -693,6 +695,7 @@ export function createWorldLifeSystem({
           lastGenerationError = null;
           lastResponseText = String(completion.choices?.[0]?.message?.content || "");
           parsed = parseJsonObject(lastResponseText);
+          if(parsed){const candidate=normalizeWorldSimulation(parsed,simulationCharacters,elapsedHours,recentEventRows);if(candidate&&!trainerPresenceCompatible(simulationCharacters,candidate.per_character,storedPerCharacter)){parsed=null;lastGenerationError=new Error("Inconsistent Sofia and trainer location");}}
           if (!parsed && attempt === 0) {
             logger.warn("World-life simulator returned malformed JSON; retrying once", {
               storyId: String(storyId),

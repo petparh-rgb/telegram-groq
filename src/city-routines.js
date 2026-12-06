@@ -18,6 +18,7 @@ const plans = {
   "сюзи": { work: "center", start: 11, end: 15, after: "mall", from: 15, until: 17, weekend: "waterfront" },
 };
 const normalWorkdays = [1, 2, 3, 4, 5];
+export function sofiaTrainingSlot(now){const hour=now.getUTCHours()+now.getUTCMinutes()/60;return plans["софия"].days.includes(now.getUTCDay())&&hour>=plans["софия"].from&&hour<plans["софия"].until;}
 const normalize = name => String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 
 // Stable daily variation for ordinary leisure only. Calendar forecasts,
@@ -102,6 +103,7 @@ export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  if(name==="роман"&&sofiaTrainingSlot(now))return {characterId:String(character.id),name:String(character.name),locationId:"gym",activity:"Работа в зале"};
   const registered = registeredRoutine(character, now);
   if (registered) return registered;
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
@@ -111,7 +113,7 @@ export function getCityRoutine(character, now = new Date()) {
   if (!Number.isFinite(hour)) throw new TypeError("Invalid city time");
   const working = (name === "роман" ? plan.days : normalWorkdays).includes(day);
   let locationId = null, activity = "Вне общественных локаций";
-  if (name === "софия" && plan.days.includes(day) && hour >= plan.from && hour < plan.until) {
+  if (name === "софия" && sofiaTrainingSlot(now)) {
     locationId = "gym"; activity = "Тренировка";
   } else if (working && hour >= plan.start && hour < plan.end) {
     locationId = plan.work;
