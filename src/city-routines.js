@@ -1,6 +1,19 @@
 import { getCityLocation } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
-import {isNightClubOpen} from "./night-club.js";
+import {isNightClubOpen,isClubRoom} from "./night-club.js";
+import {projectResidentRoutine} from "./city-resident-roster.js";
+
+function savedRoutine(character,now){
+  const membership=character?.residentMembership;
+  if(!membership?.schedule)return null;
+  return projectResidentRoutine({worldId:membership.worldId,character,membership,now});
+}
+function buildingFor(id){
+  if(!id)return null;
+  if(id==="reception"||id==="gymlounge")return "gym";
+  if(isClubRoom(id))return "nightclub";
+  return getCityLocation(id)?.parent||id;
+}
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
 // Public co-location is a meeting opportunity, never proof of a conversation.
@@ -42,6 +55,10 @@ function isAdult(character) {
 
 export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
+  if(character.residentMembership?.schedule){
+    const routine=savedRoutine(character,now);
+    return routine?{...routine,locationId:buildingFor(routine.locationId)}:null;
+  }
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
@@ -77,6 +94,13 @@ export function getCityRoutine(character, now = new Date()) {
 // Preserve the building-level routine for calendars and established plans.
  // A finer forecast chooses one public zone per hour, never a private room.
 export function getCityZoneRoutine(character,now=new Date()){
+  if(character?.residentMembership?.schedule){
+    if(!isAdult(character))return null;
+    const routine=savedRoutine(character,now);
+    if(!routine?.locationId)return routine;
+    const parent=buildingFor(routine.locationId);
+    return parent===routine.locationId?routine:{...routine,parentLocationId:parent};
+  }
   const routine=getCityRoutine(character,now);
   if(!routine?.locationId)return routine;
   let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);
