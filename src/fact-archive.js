@@ -43,7 +43,15 @@ function normalizeFactKey(value) {
     .slice(0, 240);
 }
 
-export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = []) {
+// Invitation events provide a durable lower bound on firsthand knowledge.
+// Bigint message IDs must be compared without Number rounding.
+export function messageAtOrAfterJoin(messageId, joinMessageId) {
+  if (joinMessageId === null || joinMessageId === undefined) return true;
+  const id=String(messageId??""),join=String(joinMessageId);
+  return /^\d+$/.test(id)&&/^\d+$/.test(join)&&BigInt(id)>=BigInt(join);
+}
+
+export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = [], joinMessageIds = new Map()) {
   const messages = Array.isArray(sourceMessages) ? sourceMessages : [];
   const allowedMessageIds = new Set(messages.map((message) => String(message.id)).filter(Boolean));
   const allowedCharacterIds = new Set((characterIds || []).map(String));
@@ -73,7 +81,10 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
       const message = messageById.get(id);
       if (message?.role === "assistant" && message.character_id) {
         const authorId = String(message.character_id);
-        if (allowedCharacterIds.has(authorId)) authorIds.add(authorId);
+        // Do not infer that a late arrival witnessed an earlier event merely
+        // because the extractor cites both an old message and a later reply.
+        // Explicit retellings can be archived from their later sources alone.
+        if (allowedCharacterIds.has(authorId) && sourceMessageIds.every(sourceId=>messageAtOrAfterJoin(sourceId,joinMessageIds.get(authorId)))) authorIds.add(authorId);
       }
     }
     const participantIds = new Set(authorIds);

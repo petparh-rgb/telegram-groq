@@ -1,3 +1,4 @@
+import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
@@ -1757,8 +1758,8 @@ async function getCharacter(id) {
 async function getMessages(storyId, limit = 20) {
   const rows = await db("messages", {
     story_id: `eq.${storyId}`,
-    select: "role,content,created_at,character_id",
-    order: "created_at.desc",
+    select: "id,role,content,created_at,character_id",
+    order: "created_at.desc,id.desc",
     limit: String(limit),
   });
 
@@ -1860,7 +1861,12 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       console.warn("Retrying fact archive with smaller batch", { storyId, batchSize: batch.length });
       }
 
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
+      const acceptedInvitations=await db("story_invitations",{
+        story_id:"eq."+storyId,status:"eq.accepted",select:"character_id,event_message_id",limit:"100"
+      });
+      if(!Array.isArray(acceptedInvitations))throw new Error("Invitation knowledge boundaries unavailable");
+      const joinMessageIds=new Map(acceptedInvitations.map(row=>[String(row.character_id),String(row.event_message_id)]));
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds);
       console.log("Archive fact validation counts", { storyId, extractedFacts: extracted.length, acceptedFacts: normalized.length });
       validateArchiveBatchResult(extracted, normalized);
       const storyChatRows = story.chat_id || story.chatId
@@ -2405,8 +2411,19 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   }
 }
 
+async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
+  const [history,joins]=await Promise.all([
+    getMessages(story.id,limit),
+    db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
+  ]);
+  if(!Array.isArray(joins))throw new Error("Character join context not confirmed");
+  if(joins.length&&joins[0].event_message_id==null)throw new Error("Missing character join boundary");
+  return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
+}
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
-  const historyPromise = getMessages(story.id, 30);
+  const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan);
+  ({story,sceneState,storySummary,groupPlan}=personalContext);
+  const historyPromise=Promise.resolve(personalContext.history);
   const recallQuery = async () => {
     const history = await historyPromise;
     const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
@@ -3137,10 +3154,12 @@ function isModelRefusal(value) {
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
-  const [history, worldLifeContext] = await Promise.all([
-    getMessages(story.id, 16),
+  const [personalContext, worldLifeContext] = await Promise.all([
+    loadJoinedCharacterContext(story,character,16,sceneState),
     worldLife.getCharacterContext(story.world_id, character.id),
   ]);
+  ({story,sceneState}=personalContext);
+  const history=personalContext.history;
   const relationshipSettings = await getChatRelationshipSettings(chatId);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
@@ -3497,7 +3516,7 @@ async function refreshStorySummaryFully(story, maxBatches = 500) {
 
 async function updateRelationshipDynamics(story, userText, replies, turnId) {
   try {
-    const characters = story.characters || [];
+    const characters = storyTurnResponders(story,replies);
     if (characters.length < 2 || !replies.length) return true;
     if (!turnId) throw new Error("Missing turn ID for idempotent relationship update");
 
@@ -3519,7 +3538,7 @@ async function updateRelationshipDynamics(story, userText, replies, turnId) {
 Верни только JSON без пояснений:
 {"changes":[{"character_id":"ID","target_character_id":"ID","trust":0,"affection":0,"tension":0,"sexual_attraction":0,"history":"краткая причина"}]}
 
-Оцени каждую пару персонажей в обоих направлениях.
+Оцени только пары персонажей, которые действительно ответили в этом ходе, в обоих направлениях. Не меняй отношения отсутствующих или молчащих персонажей.
 Изменения — небольшие числа от -5 до 5.
 0 означает отсутствие изменений.
 Учитывай только события и поведение в данном эпизоде.
@@ -3552,7 +3571,7 @@ ${dialogue}`
     const parsed = JSON.parse(raw.slice(start, end + 1));
     if (!Array.isArray(parsed.changes)) return false;
 
-    for (const change of parsed.changes) {
+    for (const change of filterTurnRelationshipChanges(parsed.changes,characters,{pair:true})) {
       if (
         !roster.some(c => String(c.id) === String(change.character_id)) ||
         !roster.some(c => String(c.id) === String(change.target_character_id)) ||
@@ -3615,7 +3634,10 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
     if (!replies.length) return true;
     if (!turnId) throw new Error("Missing turn ID for idempotent player relationship update");
 
-    const characters = replies.map(r => ({
+    const responders=storyTurnResponders(story,replies);
+    if(!responders.length)return true;
+    const respondentIds=new Set(responders.map(c=>String(c.id)));
+    const characters = replies.filter(r=>respondentIds.has(String(r.character.id))).map(r => ({
       id: r.character.id,
       name: r.character.name,
       answer: r.answer
@@ -3662,7 +3684,7 @@ ID бери только из списка.
     const parsed = JSON.parse(raw.slice(start, end + 1));
     if (!Array.isArray(parsed.changes)) return;
 
-    for (const change of parsed.changes) {
+    for (const change of filterTurnRelationshipChanges(parsed.changes,responders)) {
       const character = story.characters.find(
         c => String(c.id) === String(change.character_id)
       );
