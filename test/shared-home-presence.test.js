@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sharedHomeAt, confirmedSharedHome, ownLocationReply } from "../src/shared-home-presence.js";
+test("shared home is a fresh explicit observation, never a schedule or private room inference",()=>{
+ const sofia={id:"s",name:"София"}, other={id:"x",name:"Анна"}, at="2026-12-06T12:00:00Z", now=new Date("2026-12-06T12:10:00Z");
+ assert.equal(sharedHomeAt(sofia,{location:"Дом"},null,at),at);
+ assert.equal(sharedHomeAt(sofia,{location:"Дом",public_location_id:"gym"},null,at),null);
+ assert.equal(sharedHomeAt(sofia,{location:"Дом",private_zone_id:"gymshower"},null,at),null);
+ assert.equal(sharedHomeAt(other,{location:"Дом"},null,at),null);
+ assert.equal(sharedHomeAt(sofia,null,{shared_home_at:at},now.toISOString()),at);
+ const row={world_state:{per_character:{s:{shared_home_at:at}}}};
+ assert.equal(confirmedSharedHome(row,sofia,now),true);
+ assert.equal(confirmedSharedHome(row,sofia,new Date("2026-12-06T15:00:00Z")),false);
+ assert.equal(ownLocationReply(row,sofia,"Ты дома?",now),"Я дома.");
+ assert.equal(ownLocationReply(row,sofia,"Что было дома?",now),null);
+ assert.equal(confirmedSharedHome({world_state:{per_character:{s:{location:"Дом"}}}},sofia,now),false);
+});
