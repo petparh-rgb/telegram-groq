@@ -13,6 +13,7 @@ import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relati
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
+import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -1009,6 +1010,11 @@ export function createWorldLifeSystem({
               storedPreviousState.sofia_home_witness_enabled === true && checkedMaxLocation === maxLocation,
           });
         if (privateEncounters.length) nextState.sofia_private_encounters = privateEncounters;
+        // Persist the new public planning report in the existing authoritative checkpoint.
+        // Never launch another world writer or change actual positions here.
+        nextState.living_world_plan = buildLivePlanningCheckpoint({worldId:String(worldId),world:nextState,
+          roster:worldCharacters,occupiedIds,cityMs:cityNow,realMs:Date.parse(simulatedAt),
+          enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
