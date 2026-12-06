@@ -5939,16 +5939,16 @@ function cityMiniAppUrl() {
 }
 
 async function showMainMenu(ctx) {
-  const keyboard = new Keyboard();
+  // Reply-keyboard Web Apps receive no signed initData. Launch through an
+  // inline Web App button instead; keep the persistent keyboard as text.
+  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").resized().persistent();
   const miniAppUrl = cityMiniAppUrl();
-  if (miniAppUrl && ctx.chat?.type === "private") {
-    keyboard.webApp("🗺 Открыть Mini App", miniAppUrl);
-  } else {
-    keyboard.text("🏙 Город");
-  }
-  keyboard.text("/hangup").resized().persistent();
-
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
+  if (miniAppUrl && ctx.chat?.type === "private") {
+    await ctx.reply("Открой Mini App этой кнопкой:", {
+      reply_markup: new InlineKeyboard().webApp("🗺 Открыть Mini App", miniAppUrl),
+    });
+  }
 }
 
 bot.command("help", async (ctx) => {
