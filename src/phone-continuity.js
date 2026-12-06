@@ -52,3 +52,12 @@ export function buildPhoneContinuitySummaryMessages({
     },
   ];
 }
+
+// PostgREST may return an empty array after a successful HTTP PATCH if the
+// active-call filter no longer matches. Do not advance local memory in that case.
+export function confirmPhoneContinuityWrite(rows, callId, summary) {
+  return Array.isArray(rows) && rows.length === 1 &&
+    String(rows[0]?.id) === String(callId) &&
+    rows[0]?.continuity_summary === summary &&
+    rows[0]?.continuity_pending_messages === 0;
+}
