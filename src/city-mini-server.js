@@ -262,6 +262,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     void Promise.resolve().then(()=>moving?moveState(userId,from,to):loadState(userId)).then(state=>{
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
+        ...(state.witnessedEncounter?.locationId === state.view.location.id && typeof state.witnessedEncounter.text === "string"
+          ? { witnessedEncounter: { locationId: state.view.location.id, text: state.witnessedEncounter.text.slice(0,360) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
         cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))
