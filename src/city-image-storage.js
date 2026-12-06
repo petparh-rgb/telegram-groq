@@ -76,7 +76,9 @@ export function createCityImageStorage({supabaseUrl,apiKey,fetchImpl=fetch}){
   async function readScene(asset){
     const valid=validateSceneAsset(asset);if(!valid)throw new TypeError("Invalid approved scene");
     await checkBucket(sceneBucket,false);
-    return readObject(sceneBucket,valid.objectKey);
+    const file=await readObject(sceneBucket,valid.objectKey);
+    if(file&&file.sha256!==valid.sha256)throw new Error("Scene checksum mismatch");
+    return file;
   }
   return {uploadScene,uploadPortrait,readScene};
 }
@@ -96,6 +98,6 @@ export async function readCurrentCityScene({loadVisualState,storage,requestedAss
   const currentAsset=second.assets.find(a=>a.id===requestedAssetId);
   if(current.assetId!==requestedAssetId||current.illustration!==selected.illustration||current.status!==selected.status
      ||first.state.povWorldId!==second.state.povWorldId||first.state.view.positionUpdatedAt!==second.state.view.positionUpdatedAt
-     ||first.state.cityTime?.revision!==second.state.cityTime?.revision||!currentAsset||currentAsset.objectKey!==asset.objectKey)return null;
+     ||first.state.cityTime?.revision!==second.state.cityTime?.revision||!currentAsset||currentAsset.objectKey!==asset.objectKey||currentAsset.sha256!==asset.sha256)return null;
   return {bytes:file.bytes,contentType:file.contentType};
 }
