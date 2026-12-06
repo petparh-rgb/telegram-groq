@@ -260,6 +260,16 @@ test("story management requires signed user, validates creation and rejects stal
     assert.equal((await post({action:"finish",id})).status,409);
     assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id],adult_mode:true})).status,200);
     assert.deepEqual(calls[2],{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id]}});
+    const other="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
+    assert.equal((await post({action:"invite",id,characterId:"bad"})).status,400);
+    assert.equal((await post({action:"accept_invite",id,token:"bad"})).status,400);
+    assert.equal(calls.length,3);
+    assert.equal((await post({action:"invite",id,characterId:other})).status,200);
+    assert.deepEqual(calls[3],{action:"invite",payload:{id,characterId:other}});
+    assert.equal((await post({action:"accept_invite",id,token:inviteToken})).status,200);
+    assert.deepEqual(calls[4],{action:"accept_invite",payload:{id,token:inviteToken}});
+    assert.equal((await post({action:"decline_invite",id,token:inviteToken})).status,200);
+    assert.deepEqual(calls[5],{action:"decline_invite",payload:{id,token:inviteToken}});
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
@@ -267,7 +277,7 @@ test("story transcript is authenticated and returns only projected dialogue",asy
   const id="12345678-1234-1234-1234-123456789abc";
   let reads=0;
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
-    loadStoryTranscript:async(userId,storyId)=>{assert.equal(userId,123);reads++;if(storyId!==id)return null;return {id,title:"Сцена",active:true,private:"hidden",participants:[{name:"София",secret:"hidden"}],messages:[{role:"user",name:"Макс",text:"Привет",private:"hidden"},{role:"system",text:"hidden"},{role:"assistant",name:"София",text:"Привет"}]};}});
+    loadStoryTranscript:async(userId,storyId)=>{assert.equal(userId,123);reads++;if(storyId!==id)return null;return {id,title:"Сцена",active:true,private:"hidden",participants:[{characterId:id,name:"София",secret:"hidden"}],invitations:[{token:"abcdef0123456789",characterId:"22345678-1234-1234-1234-123456789abc",inviterName:"София",secret:"hidden"},{token:"bad",characterId:id}],messages:[{role:"user",name:"Макс",text:"Привет",private:"hidden"},{role:"system",text:"hidden"},{role:"assistant",name:"София",text:"Привет"}]};}});
   const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port+"/city-story-transcript",headers={"X-Telegram-Init-Data":signed(),"X-Story-Id":id};
   try{
@@ -275,7 +285,8 @@ test("story transcript is authenticated and returns only projected dialogue",asy
     assert.equal((await fetch(url,{headers:{...headers,"X-Story-Id":"bad"}})).status,400);
     assert.equal(reads,0);
     const result=await (await fetch(url,{headers})).json();
-    assert.equal(result.id,id);assert.equal(result.private,undefined);assert.equal(result.participants[0].secret,undefined);
+    assert.equal(result.id,id);assert.equal(result.private,undefined);assert.equal(result.participants[0].secret,undefined);assert.equal(result.participants[0].characterId,id);
+    assert.deepEqual(result.invitations,[{token:"abcdef0123456789",characterId:"22345678-1234-1234-1234-123456789abc",inviterName:"София"}]);
     assert.deepEqual(result.messages,[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}]);
     assert.equal((await fetch(url,{headers:{...headers,"X-Story-Id":"22345678-1234-1234-1234-123456789abc"}})).status,404);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
