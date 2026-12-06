@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
+import { confirmedSofiaPhoneReply } from "../src/sofia-private-encounters.js";
 import { profanityDictionary } from "../src/profanity.js";
 
 function makeHarness({
@@ -13,6 +14,7 @@ function makeHarness({
   providerDelayMs = 0,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
+  getConfirmedEncounterReply,
   getSofiaMode = async () => "mistress_slave",
   sharedTables = null,
   chatId = 123,
@@ -113,6 +115,7 @@ function makeHarness({
     getActiveStory,
     getStory,
     getRelationshipSettingsContext,
+    getConfirmedEncounterReply,
     getSofiaMode,
     withChatLock,
     resolveChatScope: normalizeChatId,
@@ -215,6 +218,26 @@ test("restores and declines a ringing call after process restart", async () => {
 
   assert.equal(tables.calls[0].status, "declined");
   assert.ok(tables.calls[0].ended_at);
+});
+
+test("Mini App phone turn recalls a matching private encounter without an active story", async () => {
+  const call = { id: "call-recall", chat_id: 123, receiver_id: "char-1",
+    call_type: "outgoing", status: "active", started_at: new Date().toISOString() };
+  const encounter = { sofiaId: "char-1", zoneId: "gymshower", participants: [{ id: "roman", name: "Роман" }] };
+  const { phone, tables, ctx, replies } = makeHarness({
+    calls: [call], story: null, characters: [{ id: "char-1", name: "София", age: 27 }], providerFails: true,
+    getConfirmedEncounterReply: (character, chatId, query) => {
+      assert.equal(chatId, 123);
+      return confirmedSofiaPhoneReply([encounter], character.id, query);
+    },
+  });
+  const question = "София, что было между тобой и Романом в душевой? Видели, как вы вдвоём заходите туда";
+  assert.equal(await phone.runMiniMessage(ctx, call.id, question, null), true);
+  assert.deepEqual(tables.call_messages.map(row => row.speaker_type), ["user", "character"]);
+  assert.match(tables.call_messages[1].content, /Тренажёрный зал.*Душевые.*Роман/);
+  assert.equal(replies.length, 0);
+  assert.equal(confirmedSofiaPhoneReply([encounter], "roman", question), null);
+  assert.equal(confirmedSofiaPhoneReply([encounter], "char-1", "Что было между тобой и Романом в кафе?"), null);
 });
 
 test("restores an active call, handles a message, and hangs up", async () => {
