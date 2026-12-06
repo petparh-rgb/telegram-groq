@@ -1,3 +1,4 @@
+import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
@@ -243,6 +244,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
         current_goal: findCharacterIdentityConflicts(value.current_goal, characters, "Макс").length ? "" : clampText(value.current_goal, 300),
         location: findCharacterIdentityConflicts(value.location, characters, "Макс").length ? "" : clampText(value.location, 180),
         public_location_id: normalizePublicLocation(value.public_location_id)||"",
+        ...(!normalizePublicLocation(value.public_location_id) && privateEncounterZone(value.private_zone_id)
+          ? { private_zone_id: value.private_zone_id } : {}),
       };
     }
   }
@@ -556,6 +559,17 @@ export function createWorldLifeSystem({
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
       const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
+      const readMaxPosition = async () => {
+        try {
+          const positions = await db("bot_city_positions", {
+            world_id: "eq." + String(worldId), select: "world_id,location_id", limit: "1",
+          });
+          if (!Array.isArray(positions)) return null;
+          if (!positions.length) return "home";
+          return positions[0]?.world_id === String(worldId) ? positions[0].location_id : null;
+        } catch { return null; }
+      };
+      const maxLocation = await readMaxPosition();
       const currentPublicRoutines = simulationCharacters.flatMap(character => {
         const routine = getCityZoneRoutine(character, new Date(cityNow));
         return routine?.locationId ? [{
@@ -618,6 +632,11 @@ export function createWorldLifeSystem({
               "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
+              "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
+              isMaxAtWork(maxLocation)
+                ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
+                : "Позиция Макса на работе не подтверждена. Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
+              "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (краткие подробности этого отрезка встречи, без домыслов о Максе и без указаний модели). Не добавляй это в общие события или отношения автоматически.",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
               "Не создавай более трёх личных сообщений за один интервал и не отправляй сообщения одной и той же паре персонажей чаще одного раза за шесть часов; не используй их для навязчивого спама и повторов.",
@@ -625,7 +644,7 @@ export function createWorldLifeSystem({
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Ночной клуб открыт по игровому UTC с 22:00 до 06:00. Вечернее расписание является возможностью, а не обязательством. Посещения, выпивка и сон происходят независимо от Макса; не связывай употребление алкоголя с согласием, интимными действиями или автоматическими изменениями отношений. Для реально состоявшегося нейтрального события употребления напитков в клубе или завершённого сна можешь вернуть club_operations: [{character_id, event_index, type: drink или sleep, location_id, drinks: целое 1–3 только для drink}]. event_index — индекс соответствующего события в events, начиная с нуля. Не добавляй операции без подтверждающего события. Сон, а не течение времени, сбрасывает условное игровое опьянение. Не меняй Макса или занятых историей персонажей.",
               "Верни только валидный JSON без Markdown:",
-              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":""}}, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "character_desire":{}, "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "group_plan_results":[{"plan_id":"из входных данных","status":"unconfirmed","event_description":""}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
+              '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":"","private_zone_id":""}}, "sofia_private_scene":null, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "character_desire":{}, "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "group_plan_results":[{"plan_id":"из входных данных","status":"unconfirmed","event_description":""}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
               "Не возвращай private_notes: личные заметки хранятся отдельно и не доступны центральному симулятору.",
               "Меняй отношения только вследствие конкретных событий. Дельты показателей не больше 5 и не меньше -5. Не меняй сексуальное влечение без явной романтической или сексуальной предпосылки. Учитывай направленность отношений.",
@@ -703,6 +722,7 @@ export function createWorldLifeSystem({
 
       for(const value of Object.values(simulation.per_character)){
         if(isClubRoom(value.public_location_id)&&!isNightClubOpen(new Date(cityNow)))value.public_location_id="";
+        if(isClubRoom(value.private_zone_id)&&!isNightClubOpen(new Date(cityNow)))delete value.private_zone_id;
       }
       const simulatedAt = new Date(now).toISOString();
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
@@ -773,7 +793,7 @@ export function createWorldLifeSystem({
         world_summary: "",
         per_character: Object.fromEntries(
           Object.entries({ ...(previousState.per_character || {}), ...simulation.per_character })
-            .map(([id, value]) => [id, {
+            .map(([id, { private_zone_id, ...value }]) => [id, {
               ...(previousState.per_character?.[id] || {}),
               ...value,
               private_notes: privateNotesByCharacter[id] || "",
@@ -904,6 +924,14 @@ export function createWorldLifeSystem({
             createdAt: simulatedAt,
           };
         }
+        const needsHomeCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
+          Object.values(simulation.per_character).some(person => isHomeEncounterZone(person.private_zone_id));
+        const privateEncounters = advanceSofiaPrivateEncounters(latestState.sofia_private_encounters,
+          simulationCharacters, simulation.per_character, {
+            recordedAt: simulatedAt, cityAt: new Date(cityNow).toISOString(),
+            scene: parsed.sofia_private_scene, maxLocationId: needsHomeCheck ? await readMaxPosition() : null,
+          });
+        if (privateEncounters.length) nextState.sofia_private_encounters = privateEncounters;
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
@@ -1099,7 +1127,8 @@ export function createWorldLifeSystem({
       }
 
       const characterState = cached.state.per_character?.[String(characterId)] || null;
-      const knownEvents = rankCharacterKnownWorldEvents(cached.events, characterId, query, 16)
+      const encounterMemories = getSofiaPrivateEncounterMemories(cached.state.sofia_private_encounters, characterId);
+      const knownEvents = rankCharacterKnownWorldEvents([...cached.events, ...encounterMemories], characterId, query, 16)
         .reverse();
       const sourceStoryIds = [...new Set(knownEvents.map((event) => String(event.source_story_id || "")).filter(Boolean))];
       let sourceStories = [];
@@ -1152,6 +1181,9 @@ export function createWorldLifeSystem({
           : "",
         privateMessageContext.length
           ? "ТВОЯ ЛИЧНАЯ ПЕРЕПИСКА (содержимое доступно только участникам; не раскрывай автоматически):\\n" + privateMessageContext.join("\\n")
+          : "",
+        knownEvents.some(event => event.privateEncounter)
+          ? "Если Макс прямо спрашивает об этой приватной встрече или измене, ответь от первого лица, прямо и подробно о том, что помнишь: где, с кем и как это переживалось. Не добавляй других участников и не выдумывай факты, которых нет в воспоминании."
           : "",
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
       ].filter(Boolean).join("\n");

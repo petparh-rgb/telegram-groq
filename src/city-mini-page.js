@@ -711,13 +711,25 @@ export const cityMiniScript = `
     }catch(error){byId("status").textContent="Не удалось подтвердить встречу. Проверь активную историю во вкладке «Истории» перед повтором.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
-  let listVersion=0,calendarPlans=[],calendarReady=false,calendarPerson="";
+  let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="";
   const calendarTime=value=>{
     const d=new Date(value);
     return Number.isFinite(d.getTime())?d.toISOString():null;
   };
   function renderCalendar(){
     const panel=byId("city-list");panel.replaceChildren();
+    if(calendarPrivateEncounters.length&&(!calendarPerson||calendarPerson==="София")){
+      panel.append(element("h3","Приватные встречи Софии"));
+      for(const event of calendarPrivateEncounters){
+        const row=element("div","","entry");
+        row.append(element("strong","Измена · "+event.locationName),element("p","Других участников: "+event.partnerCount),
+          element("p","Начало: "+calendarTime(event.startsAt).slice(0,16).replace("T"," ")+" · время города"));
+        const latest=calendarTime(event.endsAt??event.lastSeenAt);
+        row.append(element("small",event.endsAt?"Завершена: "+latest.slice(0,16).replace("T"," "):
+          "По последней отметке продолжается · "+latest.slice(0,16).replace("T"," "),"muted"));
+        panel.append(row);
+      }
+    }
     panel.append(element("p","UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
     const plans=calendarPlans.filter(p=>!calendarPerson||p.name===calendarPerson);
     if(!plans.length){panel.append(element("p","Нет доступных планов.","entry"));return;}
@@ -762,8 +774,10 @@ export const cityMiniScript = `
       panel.replaceChildren();
       const add=(text,note=false)=>{const p=document.createElement("p");p.className=note?"list-note":"entry";p.textContent=text;panel.append(p);};
       if(kind==="calendar"){
+        calendarPrivateEncounters=(result.privateEncounters||[]).filter(event=>calendarTime(event.startsAt)&&
+          calendarTime(event.endsAt??event.lastSeenAt)&&Number.isInteger(event.partnerCount)&&event.partnerCount>0);
         calendarPlans=result.plans.filter(p=>calendarTime(p.startsAt)&&calendarTime(p.endsAt)).sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"));
-        const names=[...new Set(calendarPlans.map(p=>p.name))].sort((a,b)=>a.localeCompare(b,"ru"));
+        const names=[...new Set([...calendarPlans.map(p=>p.name),...(calendarPrivateEncounters.length?["София"]:[])])].sort((a,b)=>a.localeCompare(b,"ru"));
         if(!names.includes(calendarPerson))calendarPerson="";
         const select=byId("calendar-person");select.replaceChildren();
         const all=element("option","Все персонажи");all.value="";select.append(all);
