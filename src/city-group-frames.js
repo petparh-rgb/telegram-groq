@@ -4,6 +4,7 @@ import { projectWorldLocation } from "./city-world-location.js";
 import { inspectCityImage } from "./city-image-storage.js";
 import { selectCityScene } from "./city-scene-selector.js";
 import { groupFrameKey, groupFramePeople, backdropMatchesLight } from "./city-group-frame-key.js";
+import { createWeightedTtlCache } from "./bounded-resources.js";
 
 const maxPeople = 12;
 const maxFrameBytes = 8 * 1024 * 1024;
@@ -38,7 +39,7 @@ export function cityGroupRoster(world, residents, now = new Date(), eligible = (
 }
 
 export function createCityGroupFrames({ storage, loadAssets, generate, readPortrait, now = Date.now, newId = randomUUID }) {
-  const cache = new Map();
+  const cache = createWeightedTtlCache({ maxEntries: 12, maxBytes: 32 * 1024 * 1024, now });
   const queue = new Map();
   let active = false;
   let runningKey = null;
@@ -58,12 +59,7 @@ export function createCityGroupFrames({ storage, loadAssets, generate, readPortr
   }
 
   function lookup(key) {
-    const entry = cache.get(key);
-    if (!entry || entry.expires <= now()) {
-      cache.delete(key);
-      return null;
-    }
-    return entry;
+    return cache.get(key);
   }
 
   async function run() {
@@ -99,12 +95,7 @@ export function createCityGroupFrames({ storage, loadAssets, generate, readPortr
         } catch {
           // A failed job stays on the neutral illustration until it can be retried.
         }
-        for (const key of cache.keys()) {
-          if (!lookup(key)) continue;
-          if (cache.size < 12) break;
-          cache.delete(key);
-        }
-        cache.set(job.key, { frame, expires: now() + (frame ? frameLifetime : 60_000) });
+        cache.set(job.key, { frame }, frame?.bytes.length || 0, frame ? frameLifetime : 60_000);
       }
     } finally { runningKey = null; active = false; }
   }

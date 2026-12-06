@@ -15,6 +15,7 @@ import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
+import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine } from "./city-routines.js";
@@ -1166,18 +1167,20 @@ bot.callbackQuery("city_journal", async ctx => {
 
 // A public meeting can open an ordinary story only when no other story or
 // conversation is in progress. Recheck the schedule and location on click.
-async function readCityInitiative(worldId, locationId, visitors, now) {
+async function readCityInitiative(worldId, locationId, visitors, now, snapshot = null) {
   if (!visitors.length || locationId === "home") return null;
   try {
-    const [relations, states] = await Promise.all([
-      db("character_user_relationships", {
-        telegram_user_id: "eq." + getSharedPlayerTelegramId(),
-        select: "character_id,trust,affection,tension", limit: "100",
-      }),
-      db("bot_world_states", {
-        world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
-      }),
-    ]);
+    const [relations, states] = snapshot
+      ? [snapshot.relations, snapshot.states]
+      : await Promise.all([
+        db("character_user_relationships", {
+          telegram_user_id: "eq." + getSharedPlayerTelegramId(),
+          select: "character_id,trust,affection,tension", limit: "100",
+        }),
+        db("bot_world_states", {
+          world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
+        }),
+      ]);
     if (!Array.isArray(relations) || !Array.isArray(states)) return null;
     const state = states[0];
     const age = now.getTime() - Date.parse(state?.last_simulated_at || "");
@@ -2145,11 +2148,7 @@ async function getStoryCharacters(storyId) {
   });
 
   if (rows.length) {
-    const characters = await Promise.all(
-      rows.map((row) => getCharacter(row.character_id))
-    );
-
-    return characters.filter(Boolean);
+    return loadCharacterBatch(db, rows.map(row => row.character_id));
   }
 
   // Совместимость со старыми историями.
@@ -2176,8 +2175,7 @@ async function getStoryCharacters(storyId) {
     }))
   );
 
-  const characters = await Promise.all(oldIds.map(getCharacter));
-  return characters.filter(Boolean);
+  return loadCharacterBatch(db, oldIds);
 }
 
 async function getStoredActiveStoryState(chatId) {
@@ -8033,7 +8031,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
         profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime());
       const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
-      const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
+      const initiative = paused || pending || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
+        ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });
       const occupied = new Set(storyState.occupiedIds || []);
       const showHomePresence = view.location.id === "home" && !pending;
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
