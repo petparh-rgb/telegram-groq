@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRetryAfterMs } from "../src/provider-retry.js";
+import { parseRetryAfterMs, providerRetryDelayMs, createQuotaCooldown } from "../src/provider-retry.js";
 
 test("compound reset durations", () => {
   assert.equal(parseRetryAfterMs({"x-ratelimit-reset-tokens":"1h2m3.5s"}), 3723500);
@@ -17,4 +17,36 @@ test("missing and invalid headers use safe fallback", () => {
   assert.equal(parseRetryAfterMs(null),60000);
   assert.equal(parseRetryAfterMs({"x-ratelimit-reset-tokens":"invalid"}),60000);
   assert.equal(parseRetryAfterMs({"Retry-After":"0"}),1000);
+});
+
+test("uses explicit retry delay from quota response body even without headers",()=>{
+  assert.equal(providerRetryDelayMs({status:429,message:"Rate limit reached for model qwen. Please try again in 24m38.304s."},0),1478304);
+  assert.equal(providerRetryDelayMs({status:429,headers:{"retry-after":"120"},message:"Please try again in 5s."},0),120000);
+  assert.equal(providerRetryDelayMs({status:429,message:"Used 199403 tokens; limit 200000"},0),60000);
+});
+test("model-specific quota does not suspend another model",()=>{
+  let t=1000;
+  const state=createQuotaCooldown({now:()=>t});
+  state.record({status:429,message:"Rate limit reached for model qwen. Please try again in 5m."},"qwen");
+  assert.equal(state.remaining("qwen"),300000);
+  assert.equal(state.remaining("other"),0);
+  t+=300001;
+  assert.equal(state.remaining("qwen"),0);
+});
+test("unknown rate limits suspend the provider and shorter concurrent failures do not erase longer cooldowns",()=>{
+  let t=0;
+  const state=createQuotaCooldown({now:()=>t});
+  state.record({status:429,headers:{"retry-after":"300"},message:"Account quota reached"},"first");
+  t=1000;
+  state.record({status:429,headers:{"retry-after":"60"}},"second");
+  assert.equal(state.remaining("first"),299000);
+  assert.equal(state.remaining("third"),299000);
+  state.recordTransient();
+  assert.equal(state.remaining("first"),299000);
+});
+test("request-size cooldown is model-local",()=>{
+  const state=createQuotaCooldown({now:()=>0});
+  assert.equal(state.record({status:413},"small"),60000);
+  assert.equal(state.remaining("small"),60000);
+  assert.equal(state.remaining("large"),0);
 });
