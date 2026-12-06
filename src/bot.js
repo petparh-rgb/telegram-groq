@@ -3960,7 +3960,7 @@ async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
   });
 }
 
-async function processStoryMessage(ctx, story, text) {
+async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
     return;
@@ -3969,12 +3969,12 @@ async function processStoryMessage(ctx, story, text) {
   const defaultGenerationMode = normalizeStoryGenerationMode(
     story.generation_mode || await getStoryGenerationMode(story.id)
   );
-  const telegramMessageId = ctx.message?.message_id;
+  const telegramMessageId = recoveredTurn?.telegram_message_id ?? ctx.message?.message_id;
   if(!ctx.miniStory && await messagePersistence.getPendingMiniTurn(story.id)){
     await ctx.reply("В приложении есть незавершённый ход. Восстанови его в истории Mini App.");
     return;
   }
-  const persistedUserMessage = ctx.miniResumeTurn || await saveMessage(story.id, null, "user", text, {
+  const persistedUserMessage = recoveredTurn || ctx.miniResumeTurn || await saveMessage(story.id, null, "user", text, {
     telegramChatId: ctx.chat.id,
     telegramMessageId,
     miniStoryTurn: Boolean(ctx.miniStory),
@@ -3989,6 +3989,7 @@ async function processStoryMessage(ctx, story, text) {
     generationMode,
     characterCount: story.characters.length,
   });
+  if (!persistedUserMessage?.id) throw new Error("Story user message not confirmed");
   if (persistedUserMessage?.processed_at) {
     console.log("Duplicate Telegram story update ignored after completed turn", {
       storyId: String(story.id),
@@ -4220,32 +4221,25 @@ async function processStoryMessage(ctx, story, text) {
       // Persist the exact contributors before any reply insert. Group scenes
       // intentionally allow silence, so the selected responder roster is not
       // the same as the set of characters whose contributions must be saved.
-      if(ctx.miniStory){
-        groupSaveAttempted=true;
-        const raw=await db("rpc/save_mini_group_scene",{},"POST",{
-          p_turn_id:String(persistedUserMessage.id),p_story_id:String(story.id),
-          p_items:groupItems.map(item=>({character_id:String(item.character.id),content:stripInternalPlannerText(item.answer)}))
+      if (persistedUserMessage?.id) {
+        groupSaveAttempted = true;
+        const procedure = ctx.miniStory ? "save_mini_group_scene" : "save_telegram_group_scene";
+        const raw = await db("rpc/" + procedure, {}, "POST", {
+          p_turn_id: String(persistedUserMessage.id),
+          p_story_id: String(story.id),
+          p_items: groupItems.map(item => ({
+            character_id: String(item.character.id),
+            content: stripInternalPlannerText(item.answer),
+          })),
         });
-        if((Array.isArray(raw)?raw[0]:raw)?.ok!==true)throw new Error("Mini group scene not confirmed");
-      }else if (persistedUserMessage?.id) {
-        await messagePersistence.setTurnResponders(
-          persistedUserMessage.id,
-          groupItems.map((item) => item.character.id),
-          "group"
-        );
+        if ((Array.isArray(raw) ? raw[0] : raw)?.ok !== true) throw new Error("Group scene not confirmed");
       }
       const persistedGroupItems = [];
       const persistedGroupRows = [];
+      const savedRows = await readTurnReplies();
+      const savedByCharacter = new Map(savedRows.map(row => [String(row.character_id), row]));
       for (const item of groupItems) {
-        // A timeout can happen after Supabase committed the insert but before
-        // the client received confirmation. The Telegram source message and
-        // character key make this write idempotent on a retried update.
-        groupSaveAttempted = true;
-        const saved = await saveMessage(story.id, item.character.id, "assistant", item.answer, {
-          replyToTelegramChatId: ctx.chat.id,
-          replyToTelegramMessageId: telegramMessageId,
-          miniReplyToTurnId: ctx.miniStory?persistedUserMessage.id:null,
-        });
+        const saved = savedByCharacter.get(String(item.character.id));
         if (!saved?.id) throw new Error("Group reply insert was not confirmed by Supabase");
         const persistedItem = {
           character: item.character,
@@ -4309,7 +4303,7 @@ async function processStoryMessage(ctx, story, text) {
         groupPersistenceIncomplete = true;
         await ctx.reply(
           "Не удалось подтвердить полное сохранение общей сцены (" + firstRound.length + " из " + respondingCharacters.length +
-          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и соединение с базой данных перед следующим ходом."
+          " реплик подтверждены). Чтобы не дублировать возможные уже записанные ответы, повторная генерация не запускается. Проверь историю и подключение. Для последнего группового хода в Telegram доступна команда /recover_turn."
         );
       } else {
         const stageLabel = failureStageLabels[failureStage] || "неизвестный этап";
@@ -6023,6 +6017,34 @@ bot.callbackQuery("relationship_rules_clear", async (ctx) => {
     logSafeError("Could not clear relationship rules", error);
     await ctx.reply("Не удалось очистить правила. Проверь SQL-миграцию в Supabase.");
   }
+});
+
+// Use the original Telegram source IDs so recovery reuses saved replies and
+// relationship plans. Only the latest turn in the active story can resume.
+bot.command("recover_turn", async (ctx) => {
+  await withChatLock(ctx.chat.id, async () => {
+    const blocked = await miniStoryBlockReason(ctx.chat.id);
+    if (blocked) return ctx.reply(blocked);
+    const storyId = await getStoredActiveStoryId(ctx.chat.id);
+    const story = storyId && await loadStoryForChat(ctx.chat.id, storyId);
+    if (!story) return ctx.reply("Нет активной истории для восстановления.");
+
+    const rows = await db("messages", {
+      story_id: "eq." + storyId,
+      role: "eq.user",
+      or: "(mini_story_turn.eq.true,telegram_message_id.not.is.null)",
+      order: "created_at.desc,id.desc",
+      limit: "1",
+    });
+    if (!Array.isArray(rows)) throw new Error("Story recovery lookup not confirmed");
+    const turn = rows[0];
+    if (!turn || turn.processed_at || turn.mini_story_turn
+      || String(turn.telegram_chat_id) !== String(ctx.chat.id)
+      || turn.turn_generation_mode !== "group") {
+      return ctx.reply("Нет незавершённого группового хода из этого чата.");
+    }
+    await processStoryMessage(ctx, story, turn.content, turn);
+  });
 });
 
 bot.command("hangup", async (ctx) => {
