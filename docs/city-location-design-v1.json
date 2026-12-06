@@ -1,0 +1,1824 @@
+{
+  "version": 1,
+  "sourceCommit": "4102d5dabc8fb71575408ff5557d5a011f61d1cd",
+  "status": "design_catalog_with_drive_candidates_not_runtime_uploaded",
+  "purpose": "Neutral location design before character scene binding.",
+  "style": "Фотореализм, 16:9, уровень глаз Макса, естественная перспектива, единая геометрия; без людей, надписей интерфейса и водяных знаков.",
+  "groups": {
+    "home": "Дом Макса и Софии — тёплый дуб, серо-бежевые стены, окна на один и тот же городской силуэт.",
+    "residential": "Жилой район — кирпич и стекло, зелёные дворы, одинаковые фонари и озеленение.",
+    "park": "Городской парк — зрелые деревья, каменные дорожки, естественная растительность.",
+    "center": "Центр — стеклянные башни, каменная площадь, витрины и городские огни.",
+    "cafe": "Кафе — дерево, тёмный металл, тёплые подвесные лампы, широкие окна.",
+    "office": "Деловой квартал — стеклянные перегородки, светлый камень, нейтральное освещение.",
+    "mall": "ТЦ — просторный атриум, стеклянная крыша, светлые галереи.",
+    "gym": "Фитнес-клуб внутри ТЦ — графитовые стены, резиновый пол, стекло и линейные LED.",
+    "restaurant": "Ресторан — тёмное дерево, латунь, янтарный свет и спокойный интерьер.",
+    "waterfront": "Набережная — каменный променад, чёрные ограждения, открытый вид на воду.",
+    "nightclub": "Ночной клуб — чёрные материалы, фиолетовый и синий неон, единый интерьер; кабинки туалета обычные, с сантехникой."
+  },
+  "locations": [
+    {
+      "id": "home",
+      "name": "Дом",
+      "private": true,
+      "group": "home",
+      "parent": null,
+      "design": "Общий вид входа в квартиру изнутри; не внешний фасад.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-1(3).png",
+      "sourceSha256": "7f564f1daa4386f33c20ab9417d09ed61258e6a993494d2b8f900486bf078abd",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2667074,
+      "sourceVariant": "night",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Exterior facade; not the home entrance from inside."
+    },
+    {
+      "id": "homehall",
+      "name": "Прихожая",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Входная дверь, обувница, зеркало, шкаф.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-2(3).png",
+      "sourceSha256": "3376e628352fc0798c0974c7c5b63749f85b7ab72f22f8f9b2a89eb6ef50883d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2439735,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "homeliving",
+      "name": "Гостиная",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Диван, низкий стол, ТВ, большое окно.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-3(3).png",
+      "sourceSha256": "a1d09c72c82fff69d8061bac3d28fa1f2394dde7977df17cea517def213db6ba",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2637143,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "homekitchen",
+      "name": "Кухня",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Кухонный гарнитур, остров, обеденная зона.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-4(3).png",
+      "sourceSha256": "b6592c79ac6eb16126c19aa5f24e58e4d8f568d0b3c37021587c541e114a067a",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2176431,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "homebedroom",
+      "name": "Спальня",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Двуспальная кровать, прикроватные тумбы.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-5(2).png",
+      "sourceSha256": "ef70676234131008d5d4eb165b4744131dc72e76df10118e34ff7630c8ea7fc4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2581477,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "homebathroom",
+      "name": "Ванная",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Душ или ванна, раковина, зеркало.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-6(1).png",
+      "sourceSha256": "f86df3fa3ce76faf90a8fb335f42ad26313e5a29aa793a05393cd58714a2ec67",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2551348,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "homebalcony",
+      "name": "Балкон",
+      "private": true,
+      "parent": "home",
+      "group": "home",
+      "design": "Узкий балкон с креслом и городским видом.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-7(1).png",
+      "sourceSha256": "fcdb057ef84e2b17f74920c4cbe51d5a1a44786ba12bd50ae2511e0ffd42267f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2634243,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "residential",
+      "name": "Жилой район",
+      "private": false,
+      "group": "residential",
+      "parent": null,
+      "design": "Общий вид квартала со входом во двор.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Districts — Современный жилой квартал у гор.png",
+      "sourceSha256": "639d2bceeb48da3b5f5fe2e162c12edda8e80f274a23fe7f443c4e597a03944a",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3438352,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "resyard",
+      "name": "Двор",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Озеленённый двор с площадкой и скамейками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resstreet",
+      "name": "Улица",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Дорога между жилыми домами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "reswalk",
+      "name": "Пешеходная дорожка",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Пешеходная дорожка с деревьями.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "resparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Размеченные парковочные места.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "ressquare",
+      "name": "Сквер",
+      "private": false,
+      "parent": "residential",
+      "group": "residential",
+      "design": "Небольшой сквер со скамейками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "park",
+      "name": "Городской парк",
+      "private": false,
+      "group": "park",
+      "parent": null,
+      "design": "Вход и начало главной аллеи.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkalley",
+      "name": "Главная аллея",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Длинная тенистая аллея.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "parkfountain",
+      "name": "Фонтан",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Круглый фонтан и дорожки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_bytes_verified_pending_storage",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parkfountain.png",
+      "sourceVariant": "day",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
+      "sourceSha256": "7d655b54aa58bbcf3fd5e769e4d78b344f99f0a3009763c15131868fc9a62f75",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3187782,
+      "sourceClassification": "public_candidate"
+    },
+    {
+      "id": "parklake",
+      "name": "Пруд",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Пруд, берег и отражения деревьев.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_bytes_verified_pending_storage",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parklake.png",
+      "sourceVariant": "day",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
+      "sourceSha256": "9152173d618e27a761d71ffb0e214a4d6041eb30d9d1c33ea629760a7464c26c",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3390503,
+      "sourceClassification": "public_candidate"
+    },
+    {
+      "id": "parkbenches",
+      "name": "Зона отдыха",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Скамейки в тени.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_bytes_verified_pending_storage",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parkbenches.png",
+      "sourceVariant": "day",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
+      "sourceSha256": "183e08a774197f2ff8e858487a6e298ad1b51096be22cbd89bfdd14869b55598",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3258538,
+      "sourceClassification": "public_candidate"
+    },
+    {
+      "id": "parksport",
+      "name": "Спортивная площадка",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Уличные турники и резиновое покрытие.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_bytes_verified_pending_storage",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parksport.png",
+      "sourceVariant": "day",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
+      "sourceSha256": "00a9d7facf56b565a1ab8b14f05544e4bc22edab1551605b272b01ae883912de",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3165357,
+      "sourceClassification": "public_candidate"
+    },
+    {
+      "id": "parkgarden",
+      "name": "Сад",
+      "private": false,
+      "parent": "park",
+      "group": "park",
+      "design": "Цветники и ухоженные дорожки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_bytes_verified_pending_storage",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parkgarden.png",
+      "sourceVariant": "day",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
+      "sourceSha256": "8345dab708147048c56585eaae14a1b1bf89a1db152567b4541c65e4321a2ac7",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3505564,
+      "sourceClassification": "public_candidate"
+    },
+    {
+      "id": "parkrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "park",
+      "group": "park",
+      "design": "Пустой санитарный интерьер.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Park — parkrestroom.png",
+      "sourceVariant": "any",
+      "sourceNotes": "Exterior pavilion; no interior observation.",
+      "sourceSha256": "8005a42e249cfaaf3ec5208f72afa4156b21b83aba60daaddb5c9a739a7f58fc",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3023617,
+      "sourceClassification": "reference_only"
+    },
+    {
+      "id": "center",
+      "name": "Центр города",
+      "private": false,
+      "group": "center",
+      "parent": null,
+      "design": "Общий вид центрального квартала.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centersquare",
+      "name": "Городская площадь",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Открытая городская площадь.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Districts — Театральная площадь в вечернем сиянии.png",
+      "sourceSha256": "29bdce9d2e575093d02c9a98e18f49bb40cecfc7cdd8e3aa184420a7fbe0ce47",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3205924,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "centerstreet",
+      "name": "Торговая улица",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Торговая улица с витринами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Districts — Неоновый променад после дождя.png",
+      "sourceSha256": "7abca3b4222e72449934a79bf8eb5607649577a2876ba2375bb37eb29d07f745",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2967338,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "centerstop",
+      "name": "Остановка",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Стеклянный павильон остановки.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "centerparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "center",
+      "group": "center",
+      "design": "Городская парковка с разметкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "cafe",
+      "name": "Кафе",
+      "private": false,
+      "group": "cafe",
+      "parent": null,
+      "design": "Фасад и вход в кафе.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Ночное кафе Memory City CALÉ.png",
+      "sourceSha256": "ef07f66b58a4375c73eba7832790b65c2e447a03cba478e05f2f1ad457ac75c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2714212,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "cafehall",
+      "name": "Основной зал",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Столы, стулья и подвесные светильники.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Неоновое кафе «Город памяти».png",
+      "sourceSha256": "7646f0ba64d5f24f2145854d5e53fad2b4d9fce9f48a2ed8ed50f034dad68750",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2503389,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "cafecounter",
+      "name": "Стойка",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Кофемашина, стойка и витрина.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Уютный бар «Город воспоминаний».png",
+      "sourceSha256": "1fd2b7c6dea1ca16ffb748043b55aae26618829172680e23f3519ff0bfd89849",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2710583,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "cafewindow",
+      "name": "Столики у окна",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Столики вдоль панорамных окон.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Роскошное кафе в солнечный день.png",
+      "sourceSha256": "fcfb622c96ad4b907445ab09c22a5c8efa0e1382f3945a5830242d6c47e7c1c9",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3150322,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "cafepatio",
+      "name": "Терраса",
+      "private": false,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Открытая терраса и зонты.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Неоновая терраса с видом на город.png",
+      "sourceSha256": "bcc68c0f242ceb179f06b9b258cb38c87383f90977f330a50613447d4d05d181",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2767761,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "caferestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "cafe",
+      "group": "cafe",
+      "design": "Пустой санузел кафе.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Cafe — Роскошный интерьер тёмной мраморной уборной.png",
+      "sourceSha256": "03a8fb1af53686d4ef2e54c13e233aeec5c8b2484c2a6cb4938d7a00c6882f17",
+      "sourceDimensions": [
+        1536,
+        1024
+      ],
+      "sourceByteSize": 2805725,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "office",
+      "name": "Деловой квартал",
+      "private": false,
+      "group": "office",
+      "parent": null,
+      "design": "Вход в деловой квартал.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Districts — image-gen-1(4).png",
+      "sourceSha256": "e4f7dda21e56bb732297f64197640a1dace1da7311a62db96d4597201eba4bcb",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3165119,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "officelobby",
+      "name": "Вестибюль",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Стойка регистрации и лифты.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officework",
+      "name": "Рабочая зона",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Рабочие столы и мониторы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officemeeting",
+      "name": "Переговорная",
+      "private": true,
+      "parent": "office",
+      "group": "office",
+      "design": "Стол переговоров и стеклянные стены.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officebreak",
+      "name": "Комната отдыха",
+      "private": false,
+      "parent": "office",
+      "group": "office",
+      "design": "Диваны, кофейная зона.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "officerestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "office",
+      "group": "office",
+      "design": "Пустой офисный санузел.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mall",
+      "name": "Торговый центр",
+      "private": false,
+      "group": "mall",
+      "parent": null,
+      "design": "Внешний вход в торговый центр.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallatrium",
+      "name": "Атриум",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Многоуровневый атриум с эскалаторами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Mall — Роскошный атриум современного торгового центра.png",
+      "sourceSha256": "3922f174bb23a4f1d8017c1da5e30b051f9bb498a7dc940843958b0b43c14050",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3138787,
+      "sourceVariant": "day",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Possible distant background people; not accepted as empty environment."
+    },
+    {
+      "id": "mallshops",
+      "name": "Магазины",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Галерея магазинов.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Mall-and-districts — Роскошный атриум современного торгового центра(1).png",
+      "sourceSha256": "dabef211967393483d5ea01ee1dea2d33862f6f8fe4fbe776bc26c2154f1f8ce",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2889736,
+      "sourceVariant": "day",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Crowd scene; no claim about current NPC presence."
+    },
+    {
+      "id": "mallfood",
+      "name": "Фуд-корт",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Фуд-корт со столиками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Mall-and-districts — Фуд-корт «Memory City» на закате.png",
+      "sourceSha256": "505ad1b167d82f732ae5028a091869f299ba12015c0746b036970be434efc4a3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2706960,
+      "sourceVariant": "night",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Crowd scene; no claim about current NPC presence."
+    },
+    {
+      "id": "mallcinema",
+      "name": "Кинотеатр",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Фойе кинотеатра, кассы, входы в залы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallparking",
+      "name": "Парковка",
+      "private": false,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Подземная парковка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "mallrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "mall",
+      "group": "mall",
+      "design": "Пустой санузел ТЦ.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "gym",
+      "name": "Тренажёрный зал (ТЦ)",
+      "private": false,
+      "group": "gym",
+      "parent": null,
+      "design": "Общий вид тренировочного зала изнутри, не фасад.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — Современный индустриальный фитнес-центр.png",
+      "sourceSha256": "213a5a8b82d63b2584698b2de1ea6d1714524a74046d45aef49b636c7b64d7c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2646979,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymcardio",
+      "name": "Кардиозона",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Беговые дорожки и велотренажёры.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-3(2).png",
+      "sourceSha256": "83795cf979787c3426256ad5ddfe56c1d0998cb8a49c9f52aa15af81ebf0bc74",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2757905,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymweights",
+      "name": "Силовая зона",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Гантели, стойки, силовые тренажёры.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-4(2).png",
+      "sourceSha256": "867576226c47b6340c50ccfca59b1dee452d80774ae755d07499a5a3300a6860",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2646146,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymstudio",
+      "name": "Зал групповых занятий",
+      "private": false,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Зеркала, свободное пространство, коврики.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-5(1).png",
+      "sourceSha256": "2937f3514e423b1fb3c516a78c0ebc294b93f6f8b97a4afd724ae93f8e2f626f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2524532,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymchanging",
+      "name": "Раздевалка",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустые шкафчики и скамьи.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-6.png",
+      "sourceSha256": "b8eb876a2456c02bbc48fd10419af8407a3a153c28d5ab8032722513795ce4de",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2345743,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymshower",
+      "name": "Душевые",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустые душевые с перегородками.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-7.png",
+      "sourceSha256": "5c2b5c14935113b16b9ac953bb9caffab132a0666062d27c833792fd12292e3d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2651467,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "gym",
+      "group": "gym",
+      "design": "Пустой санузел фитнес-клуба.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-8.png",
+      "sourceSha256": "d2ad23eb02eda53572e3655fd923bd6e43016d062fd27e6226aead5784ba491e",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2306178,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "reception",
+      "name": "Ресепшен фитнес-клуба",
+      "private": false,
+      "group": "gym",
+      "parent": "gym",
+      "design": "Ресепшен фитнес-клуба внутри ТЦ.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-1(2).png",
+      "sourceSha256": "3566c7f92eb76d6481d90c44950f4ebba48eddcff10f2d30f5ff732b736d34ce",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2475455,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "gymlounge",
+      "name": "Зона отдыха фитнес-клуба",
+      "private": false,
+      "group": "gym",
+      "parent": "gym",
+      "design": "Диваны, столики, питьевая зона.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-2(2).png",
+      "sourceSha256": "70321abc35ae0bf967a9e87a06fea63cb136d4cb4872db4414e82ddb64cfa4cf",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2539292,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "restaurant",
+      "name": "Ресторан",
+      "private": false,
+      "group": "restaurant",
+      "parent": null,
+      "design": "Фасад ресторана.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Ночной фасад ресторана Memory City.png",
+      "sourceSha256": "e853249253f56be238aaebc7fe5ee9dc1efa75000d0e00d4924bcff7e841eec4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2629541,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "restlobby",
+      "name": "Вход",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Вход и стойка администратора.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошное лобби ресторана Memory City.png",
+      "sourceSha256": "ee9038235ef2c927c472f7d67466e901005700a8f2b7d107915ccd7a93bc4115",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2478218,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "resthall",
+      "name": "Основной зал",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Сервированные столики.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошный ресторан в золотом сиянии ночи.png",
+      "sourceSha256": "7ee82970f5340df556364533734cfbb8e5d377b3814e445317df6812f86e0ec4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2550559,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "restterrace",
+      "name": "Терраса",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Открытая терраса.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Ночная терраса Memory City.png",
+      "sourceSha256": "53a88887328d7256b0f758eccf65f5560adadae572770055beef393b3f1d29c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2436351,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "restbar",
+      "name": "Бар",
+      "private": false,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Барная стойка с тёплой подсветкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошный бар в пурпурном неоне.png",
+      "sourceSha256": "a02e6969a4eecb862dd8f20120ac12f6425f38224454c5b283edf37a4632770b",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2607782,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "restroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "restaurant",
+      "group": "restaurant",
+      "design": "Пустой санузел ресторана.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошная мраморная уборная в золоте и магенте.png",
+      "sourceSha256": "3aed7aacc8e4ac53e57b520c63376b488d7690ab42c54f4670d9bc1aa318170e",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2237922,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "waterfront",
+      "name": "Набережная",
+      "private": false,
+      "group": "waterfront",
+      "parent": null,
+      "design": "Общий вид на воду и променад.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterwalk",
+      "name": "Променад",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Длинная прогулочная дорожка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Districts — Роскошная набережная на закате.png",
+      "sourceSha256": "e5f1042fd049d6a92627f4a44fe1cbf49e8d8f0aae4e26806ba54b5fcb38571d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2927970,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "waterpier",
+      "name": "Причал",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Деревянный или каменный причал.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterview",
+      "name": "Смотровая площадка",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Открытая смотровая площадка.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterbenches",
+      "name": "Скамейки",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Скамейки вдоль воды.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterbeach",
+      "name": "Берег",
+      "private": false,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Берег с песком и камнями.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "waterrestroom",
+      "name": "Туалет",
+      "private": true,
+      "parent": "waterfront",
+      "group": "waterfront",
+      "design": "Пустой санитарный интерьер.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "nightclub",
+      "name": "Ночной клуб",
+      "private": false,
+      "parent": null,
+      "group": "nightclub",
+      "design": "Внешний вход с неоновой вывеской.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Ночной вход в клуб Memory City.png",
+      "sourceSha256": "aaf1a4e0b5b116aa75a90de3dd2d68e729cc2f46d9f04970e3add785a362e82f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2404325,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubfoyer",
+      "name": "Фойе",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Вестибюль с проходом к гардеробу.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_full_resolution",
+      "approval": false,
+      "storageKey": null
+    },
+    {
+      "id": "clubcloakroom",
+      "name": "Гардероб",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Стойка гардероба с вешалками.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный неоновый гардероб ночного клуба.png",
+      "sourceSha256": "58b68879f705a186f9923f46cc64356c533ef051e4dd8020021ada366e4ee633",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2284756,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubdance",
+      "name": "Танцпол",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Танцпол, диджейская зона, световые лучи.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный ночной клуб без людей.png",
+      "sourceSha256": "2eb60f7145162987b131bcc6d2df5c23432be5d1aabaaf49c04d0fd374980de3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2626997,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubbar",
+      "name": "Бар",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Длинная барная стойка и стулья.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный бар с клубным сиянием.png",
+      "sourceSha256": "a8b6745343062e3717721d779eb488c189f6adadd2b40b904637fe090f4767a0",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2307753,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clublounge",
+      "name": "Лаунж",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Мягкие диваны, низкие столы.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный ночной лаунж с баром и диско-шаром.png",
+      "sourceSha256": "0ac17eba9892bc8ce8f3ae3f507f97441962a7f160ee80dfeab67da735d09786",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2339918,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubvip",
+      "name": "VIP-зона",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Отдельная лаунж-зона со столами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный VIP-зал и клубный коридор.png",
+      "sourceSha256": "e54bd3ed35d1c4db1a9ba610af1b5baad9d8088e1ccca26a3aa3719c0cbf2d93",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2434986,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubhall",
+      "name": "Коридор",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Коридор с неоновой подсветкой.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Неоновый коридор VIP-клуба.png",
+      "sourceSha256": "c0b601ca80ac03fff44cfc3f5cb8b853bef032d48c4ae7428ddfced34e275ab3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2133065,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubrestroom",
+      "name": "Туалет",
+      "private": false,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Общий санузел с раковинами.",
+      "variants": [
+        "day",
+        "night"
+      ],
+      "characterIds": [],
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошь клубного туалета.png",
+      "sourceSha256": "c6f53205bcacdecfa946b4de4a491067150ba2d79cb4fd8fce4460a0cd29e5af",
+      "sourceDimensions": [
+        1672,
+        940
+      ],
+      "sourceByteSize": 2282547,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubstallone",
+      "name": "Кабинка 1",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 1.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошная кабинка клуба.png",
+      "sourceSha256": "011d4a76cd883614b1d3a5660b91674ad7f1083b3630f3796dc77d0065921aa7",
+      "sourceDimensions": [
+        1536,
+        1024
+      ],
+      "sourceByteSize": 2097042,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubstalltwo",
+      "name": "Кабинка 2",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 2.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошь тёмного мраморного санузла.png",
+      "sourceSha256": "142e9a170c66f732c759fe212402479b80011a0a88f8367156ff10d2412a08a4",
+      "sourceDimensions": [
+        1199,
+        1312
+      ],
+      "sourceByteSize": 2247508,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    },
+    {
+      "id": "clubstallthree",
+      "name": "Кабинка 3",
+      "private": true,
+      "parent": "nightclub",
+      "group": "nightclub",
+      "design": "Обычная пустая туалетная кабинка 3.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "drive_reference_only",
+      "approval": false,
+      "storageKey": null,
+      "sourceFile": "Club — Мраморная неоновая уборная клуба.png",
+      "sourceSha256": "2a678ecd061c391a797e8299b1b7df30b83b1de755aa3600f04efcaf876b8cdf",
+      "sourceDimensions": [
+        1199,
+        1312
+      ],
+      "sourceByteSize": 2323011,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
+    }
+  ],
+  "rules": [
+    "Не выдавать концептуальные коллажи за готовые игровые изображения.",
+    "Не менять location ID или навигацию.",
+    "Приватные зоны — только пустые интерьеры, не публиковать как текущие наблюдения без отдельного разрешённого механизма.",
+    "Не добавлять персонажей до утверждения нейтральных материалов.",
+    "Каждый игровой файл проверяется по точному ID, ракурсу, освещению, SHA-256 и правам доступа.",
+    "Исходники Drive — кандидаты, не Storage-объекты; не использовать в runtime до проверки SHA-256, точного ракурса и прав доступа.",
+    "Варианты day/night не взаимозаменяемы автоматически; для parkrestroom требуется отдельный пустой интерьер и авторизованный механизм приватной зоны.",
+    "Source filenames and byte lengths cross-checked against the private Drive staging manifest; only entries marked drive_bytes_verified have also been downloaded and compared byte-for-byte."
+  ],
+  "proposedLocations": [
+    {
+      "id": "hometoilet",
+      "name": "Туалет",
+      "parent": "home",
+      "group": "home",
+      "private": true,
+      "design": "Отдельный пустой санузел, не совмещённый с ванной.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_exact_source_mapping",
+      "approval": false,
+      "storageKey": null,
+      "runtimeStatus": "pending PR #364 and separately authorized migration"
+    }
+  ]
+}
