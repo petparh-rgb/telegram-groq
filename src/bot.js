@@ -5223,6 +5223,7 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
     characterId: selected.id,
     inviterName: invitationReplies[0].character.name,
   });
+  if(ctx.miniStory)return;
   await ctx.reply(
     `Персонаж ${invitationReplies[0].character.name} предлагает пригласить ${selected.name} в историю. Добавить его/её в качестве полноценного участника?`,
     {
@@ -8063,6 +8064,31 @@ async function runMiniStoryAction(chatId, action, payload) {
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing story world scope");
     const activeId=await getStoredActiveStoryId(chatId);
+    if(action==="invite"||action==="accept_invite"||action==="decline_invite"){
+      if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась."};
+      const story=await loadStoryForChat(chatId,payload.id);
+      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
+      const scope=String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions()));
+      let pending=null,characterId=payload.characterId;
+      if(action!=="invite"){
+        pending=pendingStoryInvites.get(payload.token);
+        if(!pending||String(pending.chatId)!==scope||String(pending.storyId)!==payload.id)return {ok:false,message:"Приглашение уже недоступно."};
+        if(action==="decline_invite"){pendingStoryInvites.delete(payload.token);return {ok:true,storyId:payload.id,message:"Приглашение отклонено."};}
+        characterId=String(pending.characterId);
+      }
+      const character=await getCharacter(characterId);
+      if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return {ok:false,message:"Персонаж недоступен."};
+      if(story.characters.some(c=>String(c.id)===characterId))return {ok:false,message:"Персонаж уже участвует."};
+      if(story.characters.length>=10)return {ok:false,message:"В истории может быть не более 10 участников."};
+      const links=await db("story_characters",{},"POST",[{story_id:story.id,character_id:character.id,sort_order:story.characters.length}]);
+      if(!Array.isArray(links)||links.length!==1)throw new Error("Story membership not confirmed");
+      story.characters.push(character);
+      activeStories.set(chatId,story);
+      phone.updateActiveCallStory?.(chatId,story);
+      if(pending)pendingStoryInvites.delete(payload.token);
+      await saveMessage(story.id,null,"user","СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: "+character.name+" [ID: "+character.id+"] приглашён в историю. Органично введи персонажа в следующем ходе, учитывай его личность и не переписывай прошлые события.");
+      return {ok:true,storyId:payload.id,message:character.name+" добавлен(а) в историю."};
+    }
     if(action==="finish"){
       if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась. Обнови список."};
       const story=await loadStoryForChat(chatId,payload.id);
@@ -8146,8 +8172,10 @@ async function loadMiniStoryTranscript(chatId,id){
     const active=String(activeId)===id;
     const blockReason=active?await miniStoryBlockReason(chatId):null;
     const lastId=await readStoryCursor(db,id);
-    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,
-      participants:characters.map(c=>({name:c.name,portraitUrl:c.portrait_url})),
+    const scope=String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions()));
+    const invitations=active?[...pendingStoryInvites.entries()].filter(([,p])=>String(p.chatId)===scope&&String(p.storyId)===id&&!names.has(String(p.characterId))).slice(-10).map(([token,p])=>({token,characterId:String(p.characterId),inviterName:p.inviterName})):[];
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,invitations,
+      participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
