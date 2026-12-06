@@ -1,0 +1,20 @@
+name: Living World sandbox
+on:
+  push:
+    branches: [feat/living-world-v2]
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18.17.0, 22, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: node --check src/living-world/decision-engine.js
+      - run: node --test test/living-world-decision.test.js
