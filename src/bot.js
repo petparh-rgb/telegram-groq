@@ -1578,6 +1578,18 @@ worldLife = createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
+  loadSofiaLearningMemory: async (storyId, characterId, chatId, query) => {
+    const [memories, archive] = await Promise.all([
+      getLongTermMemories(characterId, query),
+      getArchivedFactContext(storyId, characterId, query, {
+        chatId, characterName: "София", limit: 6, includeBaselineMemories: true,
+      }),
+    ]);
+    return {
+      autobiographical: memories.slice(0, 6).map(item => String(item.memory || "").slice(0, 300)),
+      archived: archive.context.slice(0, 1400),
+    };
+  },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
     if (!cityGroupFrames) return;
     const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId));
@@ -3236,7 +3248,7 @@ function isModelRefusal(value) {
   return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
 }
 
-const sofiaLearningPrompt = "Когда уже состоявшийся добровольный эпизод близости завершился, дай Софии заметить что-то новое о своих предпочтениях, доверии или границах на основании этой сцены. Если она формулирует вывод, может сказать «Я поняла, что…». Совместный опыт с Максом учитывай так же, как опыт с другими взрослыми. Не выдумывай реакцию партнёра и не повторяй уже записанный вывод.";
+const sofiaLearningPrompt = "Когда уже состоявшийся добровольный эпизод близости завершился, дай Софии заметить что-то новое о своих предпочтениях, доверии или границах на основании этой сцены. Сопоставь новое с её долгосрочными воспоминаниями, прежними выводами и архивными фактами. После повторения прежнего опыта вывод может не измениться. Если опыт отличается, уточняй, с кем и при каких условиях, не переписывая прошлое. Если она формулирует вывод, может сказать «Я поняла, что…». Совместный опыт с Максом учитывай так же, как опыт с другими взрослыми. Не выдумывай реакцию партнёра и не повторяй уже записанный вывод.";
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
@@ -3264,6 +3276,18 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
+  const learningMemory = story.adult_mode && isSofia
+    ? await Promise.all([
+      getLongTermMemories(character.id, latestUserInstruction),
+      getArchivedFactContext(story.id, character.id, latestUserInstruction, {
+        chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,
+      }),
+    ]).then(([memories, archive]) => [
+      memories.slice(0, 6).map(item => String(item.memory || "").slice(0, 300)).join("\n"),
+      archive.context.slice(0, 1600),
+      worldLifeContext.slice(-1800),
+    ].filter(Boolean).join("\n")).catch(() => worldLifeContext.slice(-1800))
+    : "";
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
 ${sceneInstructionContext}
@@ -3280,6 +3304,7 @@ ${buildFreeChatContext(story)}
 Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ. Сформируй только один сюжетный такт взаимодействия с Максом и остановись. Не продолжай эту сцену после ответа; отдельная жизнь персонажей за кадром продолжается независимо.
 ${adultSceneWritingRules}
 ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
+${learningMemory ? "ЛИЧНАЯ ПАМЯТЬ СОФИИ:\n" + learningMemory : ""}
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
