@@ -40,7 +40,7 @@ export function createCityVisualService({db,loadState,storage,groupFrames,now=()
       const evidenceAt=Date.parse(loaded.state?.confirmedScene?.observedAt);
       const ttlMs=result.illustration==="exact"?Math.max(0,Math.min(15000,evidenceAt+300000-at)):120000;
       const group=groupFrames?.current(loaded.state,loaded.assets);
-      if(group?.frame)return {status:"unknown",assetId:group.frame.id,illustration:"group",locationId,clockRevision,ttlMs:15000};
+      if(result.illustration!=="exact"&&group?.frame)return {status:"unknown",assetId:group.frame.id,illustration:"group",locationId,clockRevision,ttlMs:15000};
       const asset=loaded.assets.find(a=>a.id===result.assetId);
       const lightingFallback=result.illustration==="environment"&&asset&&asset.light!=="any"&&asset.light!==loaded.state.light;
       return {...result,locationId,clockRevision,ttlMs:group?.pending?Math.min(ttlMs,10000):ttlMs,lightingFallback:Boolean(lightingFallback)};
@@ -48,7 +48,15 @@ export function createCityVisualService({db,loadState,storage,groupFrames,now=()
     image:async(userId,assetId)=>{
       const loaded=await loadVisualState(userId);
       const group=groupFrames?.current(loaded.state,loaded.assets)?.frame;
-      if(group?.id===assetId)return {bytes:group.bytes,contentType:group.contentType};
+      if(group?.id===assetId){
+        const latest=await loadVisualState(userId);
+        const current=groupFrames?.current(latest.state,latest.assets)?.frame;
+        if(current?.id!==assetId||loaded.state.povWorldId!==latest.state.povWorldId||
+          loaded.state.view?.positionUpdatedAt!==latest.state.view?.positionUpdatedAt||
+          loaded.state.cityTime?.revision!==latest.state.cityTime?.revision||
+          loaded.state.light!==latest.state.light||latest.state.paused)return null;
+        return {bytes:current.bytes,contentType:current.contentType};
+      }
       return readCurrentCityScene({loadVisualState:()=>loadVisualState(userId),storage,requestedAssetId:assetId,now,
         initialState:loaded});
     },

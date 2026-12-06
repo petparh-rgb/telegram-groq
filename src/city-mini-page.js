@@ -175,7 +175,7 @@ export const cityMiniScript = `
       const remaining=Math.min(frame.illustration==="environment"?120000:15000,frame.ttlMs)-(Date.now()-started);
       if(!valid()||remaining<=0||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>8*1024*1024||typeof URL.createObjectURL!=="function")return;
       visualUrl=URL.createObjectURL(blob);visualFrame=frame;
-      const img=element("img");img.alt=frame.illustration==="group"?"Иллюстрация присутствующих персонажей":frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";
+      const img=element("img");img.alt=frame.illustration==="group"?"Сгенерированная иллюстрация по сохранённым позициям":frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";
       img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
       const open=element("button");
       open.type="button";
@@ -189,7 +189,7 @@ export const cityMiniScript = `
       img.src=visualUrl;
       open.append(img);
       byId("city-visual-image").append(open);
-      byId("city-visual-caption").textContent=frame.illustration==="group"?"Сгенерированный кадр по текущему составу зоны.":frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
+      byId("city-visual-caption").textContent=frame.illustration==="group"?"Сгенерированный кадр по последним сохранённым позициям. Действия персонажей не подтверждены.":frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
       visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration!=="exact"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
     }catch{if(valid())clearCityVisual();}
   }

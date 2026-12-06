@@ -50,3 +50,24 @@ test("prewarm passes the exact complete group and prevents an old group from bei
   await flush();
   assert.equal(service.current(changed, [art]).frame.id, id(102));
 });
+
+test("group images do not use a wrong-light backdrop or duplicate character references", async () => {
+  const service = createCityGroupFrames({
+    storage:{readScene:async()=>({bytes:png})},loadAssets:async()=>[art],
+    readPortrait:async()=>({bytes:png}),generate:async()=>png,now:()=>time,
+  });
+  assert.equal(service.current({...state,light:"night"},[art]),null);
+  assert.equal(service.current({...state,groupPeople:[group[0],group[0]]},[art]),null);
+});
+test("group image cache is scoped to the virtual clock revision", async () => {
+  let count=0;
+  const service=createCityGroupFrames({storage:{readScene:async()=>({bytes:png})},
+    loadAssets:async()=>[art],readPortrait:async()=>({bytes:png}),generate:async()=>{count++;return png;},
+    now:()=>time,newId:()=>id(100+count)});
+  service.current({...state,cityTime:{revision:1}},[art]);
+  await flush();
+  assert.equal(service.current({...state,cityTime:{revision:1}},[art]).frame.id,id(101));
+  assert.deepEqual(service.current({...state,cityTime:{revision:2}},[art]),{frame:null,pending:true});
+  await flush();
+  assert.equal(service.current({...state,cityTime:{revision:2}},[art]).frame.id,id(102));
+});

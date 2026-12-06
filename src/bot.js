@@ -1629,8 +1629,12 @@ worldLife = createWorldLifeSystem({
   loadStoryForChat,
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
     if (!cityGroupFrames) return;
-    const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId));
-    await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(new Date(cityNow)) });
+    const now = new Date();
+    const time = new Date(cityNow);
+    if (cityClockPending(world)) return;
+    const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId), now,
+      (person, observed) => visualPresenceEligible(person, observed, time));
+    await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(time), clockRevision: readCityClock(world?.city_clock)?.revision ?? null });
   },
   loadWorldCharacters: loadScheduledCityResidents,
   phone,
@@ -8327,9 +8331,14 @@ function cityFrameLight(time) {
   return hour >= 6 && hour < 18 ? "day" : "night";
 }
 
+function visualPresenceEligible(person, observed, cityNow) {
+  return !isSofiaHomeMorning(person, cityNow) &&
+    (!(observed.locationId === "nightclub" || observed.locationId.startsWith("club")) || cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6);
+}
+
 async function loadGroupFrameResidents(worldId) {
   const rows = await db("city_world_residents", {
-    world_id: "eq." + worldId, select: "world_id,character_id,characters(id,age,portrait_url)", limit: "101",
+    world_id: "eq." + worldId, select: "world_id,character_id,characters(id,name,age,portrait_url)", limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => row.world_id !== worldId)) {
     throw new Error("Unconfirmed group frame roster");
@@ -8337,7 +8346,7 @@ async function loadGroupFrameResidents(worldId) {
   return rows.map(row => {
     const person = row.characters;
     const adult = /^\d+$/.test(String(person?.age)) && Number(person.age) >= 18 && Number(person.age) <= 120;
-    return { id: row.character_id, portrait_url: adult && person.id === row.character_id ? person.portrait_url : null };
+    return { id: row.character_id, name: adult && person.id === row.character_id ? person.name : "", portrait_url: adult && person.id === row.character_id ? person.portrait_url : null };
   });
 }
 
@@ -8357,12 +8366,14 @@ async function loadCityVisualState(chatId){
     const position=positions[0];
     const location=CITY_LOCATIONS.find(l=>l.id===(position?.location_id||"home"));
     const world=states[0]?.world_state,clock=readCityClock(world?.city_clock);
-    const light=cityFrameLight(cityTimeAt(clock,Date.now()));
+    const now=new Date(),cityNow=cityTimeAt(clock,now.getTime());
+    const light=cityFrameLight(cityNow);
     const wizardActive=wizards.has(chatId);
     const paused=storyState.active||storyState.uncertain||callActive||wizardActive||carOccupied;
     let groupPeople=[];
     if(cityGroupFrames&&!paused&&location&&!location.private&&!cityClockPending(world)){
-      try {groupPeople=cityGroupRoster(world,await loadGroupFrameResidents(worldId)).get(location.id)||[];}
+      try {groupPeople=cityGroupRoster(world,await loadGroupFrameResidents(worldId),now,
+        (person,observed)=>visualPresenceEligible(person,observed,cityNow)).get(location.id)||[];}
       catch { /* The neutral illustration remains available. */ }
     }
     return {povWorldId:String(worldId),view:{location,positionUpdatedAt:position?.updated_at},
