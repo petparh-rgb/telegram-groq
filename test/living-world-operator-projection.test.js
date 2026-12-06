@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {projectLivingWorldOperator} from "../src/living-world/operator-projection.js";
+const realMs=Date.parse("2026-12-07T08:30:00Z"),cityMs=realMs+3600000;
+const stamp=new Date(realMs-60000).toISOString();
+const roster=[{id:"a",name:"София",age:30},{id:"b",name:"Марк",age:32},{id:"c",name:"Роман",age:32}];
+const event=(revision,actorId,type,extra={})=>({id:"lw-"+revision,worldId:"world1",actorId,type,cityMs:cityMs-60000,recordedAt:stamp,revision,knownBy:[actorId],...extra});
+const createWorld=()=>({
+ per_character:{a:{living_world_trip_id:"lw-1",private_memory:"DO_NOT_RETURN"},b:{public_location_id:"cafe",public_location_at:stamp,location:"DO_NOT_RETURN"},c:{public_location_id:"home",public_location_at:stamp}},
+ living_world_execution:{version:1,revision:4,departures:2,arrivals:0,cancellations:1,lastCommittedAt:stamp,journeys:{a:{id:"lw-1",fromId:"center",toId:"cafe",departRealMs:realMs-60000,departCityMs:cityMs-60000}},journal:[
+ event(1,"a","depart",{tripId:"lw-1",fromId:"center",toId:"cafe",secret:"DO_NOT_RETURN"}),
+ event(2,"b","cancel_journey",{reason:"context_changed"}),
+ event(3,"c","depart",{tripId:"lw-3",fromId:"home",toId:"cafe"}),
+ event(4,"b","arrive",{worldId:"world2",tripId:"lw-3",locationId:"cafe"})
+ ]},
+ living_world_plan:{version:1,mode:"planning",worldId:"world1",sourceCheckpointAt:stamp,cityMs:cityMs-60000,clockRevision:null,residents:3,observed:2,planned:1,atDestination:1,plans:[
+ {actorId:"a",status:"ready",fromId:"center",nextId:"cafe",destinationId:"cafe",estimatedArrivalAt:cityMs+60000,observedAt:stamp},
+ {actorId:"b",status:"at_destination"},{actorId:"c",status:"unknown_position"}]}
+});
+function project(world=createWorld(),overrides={}){return projectLivingWorldOperator({worldId:"world1",world,roster,occupiedIds:[],realMs,cityMs,lastSimulatedAt:stamp,paused:false,planningEnabled:true,executionEnabled:true,...overrides});}
+test("reads only confirmed public observations, current journeys and bounded history; never mutates snapshot",()=>{
+ const world=createWorld(),before=structuredClone(world),result=project(world);
+ assert.deepEqual(world,before);
+ assert.equal(result.status,"snapshot");
+ assert.deepEqual(result.summary,{residents:3,observed:1,inTransit:1,unknown:1});
+ assert.equal(result.residents.find(p=>p.actorId==="a").trip.id,"lw-1");
+ assert.equal(result.residents.find(p=>p.actorId==="c").locationId,null);
+ assert.deepEqual(result.movement.items.map(e=>e.id),["lw-2","lw-1"]);
+ assert.equal(result.movement.items[0].tripId,null);
+ assert.equal(result.movement.items[0].reason,"context_changed");
+ assert.equal(result.movement.completeHistory,false);
+ assert.equal(result.errors.status,"unknown");
+ assert.equal(result.errors.completeHistory,false);
+ assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+ assert.equal(result.planning.items[0].kind,"plan");
+ assert.equal(result.planning.items[0].status,"ready");
+});
+test("rejects foreign world plans and unknown actors, does not invent reasons or link cancellation",()=>{
+ const world=createWorld();
+ world.living_world_plan.worldId="world2";
+ world.living_world_execution.journal.push(event(4,"stranger","arrive",{tripId:"lw-3",locationId:"cafe"}));
+ world.living_world_execution.journal[1].reason="DO_NOT_RETURN";
+ const result=project(world);
+ assert.equal(result.planning.status,"unknown");
+ assert.equal(result.movement.items[0].reason,null);
+ assert.equal(result.movement.items[0].tripId,null);
+ assert.ok(!result.movement.items.some(e=>e.actorId==="stranger"));
+ assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+});
+test("stale, occupied and paused states are not presented as current",()=>{
+ const world=createWorld();
+ assert.equal(project(world,{occupiedIds:["b"]}).residents[1].status,"unknown");
+ const paused=project(world,{paused:true});
+ assert.equal(paused.summary.unknown,3);
+ assert.equal(paused.planning.status,"paused");
+ const stale=project(world,{realMs:realMs+3*3600000});
+ assert.equal(stale.summary.unknown,3);
+ assert.equal(stale.planning.status,"unknown");
+ assert.equal(project(world,{planningEnabled:false}).planning.status,"disabled");
+});
+test("rejects incomplete or duplicated trusted inputs and malformed plans",()=>{
+ const world=createWorld();
+ assert.equal(project(world,{occupiedIds:undefined}).status,"unavailable");
+ assert.equal(project(world,{roster:[roster[0],roster[0]]}).status,"unavailable");
+ world.living_world_plan.plans[1].actorId="a";
+ assert.equal(project(world).planning.status,"unknown");
+});
+test("scales to 23 and 50 fictional residents, without asserting health from missing telemetry",()=>{
+ for(const size of [23,50]){
+  const residents=Array.from({length:size},(_,i)=>({id:"npc-"+i,name:"Житель "+i,age:30}));
+  const result=project({}, {roster:residents});
+  assert.equal(result.summary.residents,size);
+  assert.equal(result.summary.unknown,size);
+  assert.ok(result.modules.every(m=>m.status==="unknown"));
+ }
+});
