@@ -9,6 +9,7 @@ import { projectWorldLocation, projectPublicMovement } from "./city-world-locati
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine } from "./city-routines.js";
+import { loadCityResidentRoster } from "./city-resident-read.js";
 import { buildCityMeeting, cityMeetingButtons } from "./city-meetings.js";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
@@ -983,11 +984,7 @@ async function showCity(ctx, destination = null, map = false) {
       return { view, storyState, callActive };
     });
     const cityPaused = storyState.active || callActive;
-    const roster = await db("characters", {
-      select: "id,name,age",
-      order: "name.asc,id.asc",
-      limit: "100",
-    });
+    const roster = await loadCityResidentRoster(db, worldId);
     const clockRow=await readCityClockState(worldId);
     const clock=readCityClock(clockRow?.world_state?.city_clock),cityNow=cityTimeAt(clock,Date.now());
     const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
@@ -1038,7 +1035,7 @@ bot.callbackQuery("city_calendar", async ctx => {
     const chatId = ctx.chat.id;
     const worldId = await getWorldIdForChat(chatId);
     const [roster, storyState, lastSimulation] = await Promise.all([
-      db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+      loadCityResidentRoster(db, worldId),
       readCityStoryState({ db, chatId, worldId }),
       readWorldSimulationStatus(db, worldId),
     ]);
@@ -1112,20 +1109,23 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
         const view = await cityNavigation.view(chatId);
+        const roster = await loadCityResidentRoster(db, worldId);
+        const resident = roster.find(person => String(person.id) === String(characterId));
+        if (!resident) return { opened: false, message: "Персонаж недоступен в этом городе." };
         const character = await getCharacter(characterId);
+        if (!character) return { opened: false, message: "Персонаж недоступен." };
         const now = new Date();
         const clockRow=await readCityClockState(worldId);
         if(cityClockPending(clockRow?.world_state))return {opened:false,message:"Город ещё обрабатывает перемотку."};
         const cityNow=cityTimeAt(clockRow?.world_state?.city_clock,now.getTime());
         if (offerId !== null) {
-          const roster = await db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" });
           const visitors = getCityVisitors(roster, view.location.id, cityNow);
           const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
           if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
           }
         }
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null });
+        const meeting = buildCityMeeting({ character: resident, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null });
         if (!meeting || view.location.id === "home") {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
@@ -7856,9 +7856,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const view = to && !paused && current.location.id === from
         ? await cityNavigation.move(chatId, to)
         : current;
-      const roster = await db("characters", {
-        select: "id,name,age,portrait_url,profession,personality", order: "name.asc,id.asc", limit: "100",
-      });
+      const roster = await loadCityResidentRoster(db, worldId);
       // Optional display-only data: failure must not block city navigation.
       const [relationResult,stateResult]=await Promise.allSettled([
         db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
@@ -7924,7 +7922,7 @@ async function cityInvitationTick() {
         if (!cityInvitationDue(state,now)) return null;
         const [view, roster, relations] = await Promise.all([
           cityNavigation.view(chatId),
-          db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+          loadCityResidentRoster(db, worldId),
           db("character_user_relationships", {
             telegram_user_id: "eq." + getSharedPlayerTelegramId(),
             select: "character_id,trust,affection,tension", limit: "100",
@@ -8185,7 +8183,7 @@ const cityMiniHandler = createCityMiniHandler({
     if (!worldId) throw new Error("Missing world scope");
     return withChatLock(chatId, async () => {
       const [roster, storyState] = await Promise.all([
-        db("characters", { select: "id,name,age", order: "name.asc,id.asc", limit: "100" }),
+        loadCityResidentRoster(db, worldId),
         readCityStoryState({ db, chatId, worldId }),
       ]);
       const clockRow=await readCityClockState(worldId);
