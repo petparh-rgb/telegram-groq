@@ -17,3 +17,7 @@ Five virtual minutes per graph edge is an initial sandbox assumption, not a meas
 - LW-08: dry-run comparisons with current simulation, load and restart tests; opt-in activation only after approval.
 
 No existing runtime file or production setting is modified by LW-01.
+
+## LW-02: durable execution contract
+
+Trusted storage interface: read, lookup and compare-and-commit. Stable action IDs are checked before revision, survive the bounded visible history, and reject a changed payload. In-memory test adapter models atomic commits and serialized restarts; it is not durable production storage. SQL draft is deliberately outside migrations and does not expose RPCs. Future storage adapter must enforce authorization, transactionality, snapshot invariants and retention in PostgreSQL. No production changes.

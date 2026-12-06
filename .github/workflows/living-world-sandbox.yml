@@ -17,4 +17,5 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: node --check src/living-world/decision-engine.js
-      - run: node --test test/living-world-decision.test.js
+      - run: node --check src/living-world/decision-store.js
+      - run: node --test test/living-world-*.test.js
