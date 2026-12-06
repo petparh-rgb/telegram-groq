@@ -14,6 +14,7 @@ import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
+import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine } from "./city-routines.js";
@@ -1034,6 +1035,27 @@ async function runMiniClockSkip(chatId,hours,revision){
 function isPrivateCityUser(ctx) {
   return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
 }
+function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
+  const occupied = new Set((storyState.occupiedIds || []).map(String));
+  const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
+    cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow);
+  if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
+  const observed = projectWorldLocation(row, person.id, now, blocked);
+  const position = row?.world_state?.per_character?.[String(person.id)];
+  return resolveCityPresence({
+    characterId: person.id, name: person.name, routine: getCityZoneRoutine(person, cityNow),
+    observation: observed, recentlyNonpublic: recentNonpublicPosition(position, now), blocked,
+    getLocation: id => CITY_LOCATIONS.find(location => location.id === id),
+    locationAllowed: id => !(id === "nightclub" || id.startsWith("club")) || (cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6),
+  });
+}
+
+function cityVisitorsWithPresence(roster, locationId, row, cityNow, now, storyState = {}) {
+  return roster.map(person => cityResidentPresence(person, row, cityNow, now, storyState))
+    .filter(presence => presenceMatchesMeeting(presence, locationId))
+    .sort((a,b) => a.name.localeCompare(b.name,"ru"));
+}
+
 async function showCity(ctx, destination = null, map = false) {
   if (!isPrivateCityUser(ctx)) return;
   try {
@@ -1052,8 +1074,9 @@ async function showCity(ctx, destination = null, map = false) {
     const cityPaused = storyState.active || callActive || carOccupied;
     const roster = await loadScheduledCityResidents(worldId);
     const clockRow=await readCityClockState(worldId);
-    const clock=readCityClock(clockRow?.world_state?.city_clock),cityNow=cityTimeAt(clock,Date.now());
-    const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
+    const now = new Date();
+    const clock=readCityClock(clockRow?.world_state?.city_clock),cityNow=cityTimeAt(clock,now.getTime());
+    const visitors = cityVisitorsWithPresence(roster, view.location.id, clockRow, cityNow, now, storyState);
     const keyboard = new InlineKeyboard();
     if (!cityPaused) {
       for (const neighbor of view.neighbors) keyboard.text(neighbor.name, "city_move_" + neighbor.id).row();
@@ -1071,7 +1094,7 @@ async function showCity(ctx, destination = null, map = false) {
       "Время города: " + formatCityClock(cityNow) + (clock?" · ×4":" UTC"),
       "Ты находишься: " + view.location.name,
       view.location.description || "",
-      visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
+      visitors.length ? "Доступные позиции и прогнозы:\n" + visitors.map(item => "• " + item.name + " — " + item.activity + (item.presenceSource === "schedule" ? " (по расписанию)" : "")).join("\n") : "Сейчас нет доступных сведений о знакомых персонажах здесь.",
       carOccupied ? "Машина занята. Управляй поездкой в Mini App." : cityPaused ? "Активная история или звонок имеет приоритет. Перемещения и новые встречи доступны после завершения." : "",
       destination && !cityPaused && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
       map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
@@ -1175,20 +1198,21 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
         const view = await cityNavigation.view(chatId);
-        const character = (await loadScheduledCityResidents(worldId)).find(person=>String(person.id)===String(characterId));
+        const roster = await loadScheduledCityResidents(worldId);
+        const character = roster.find(person=>String(person.id)===String(characterId));
         const now = new Date();
         const clockRow=await readCityClockState(worldId);
         if(cityClockPending(clockRow?.world_state))return {opened:false,message:"Город ещё обрабатывает перемотку."};
         const cityNow=cityTimeAt(clockRow?.world_state?.city_clock,now.getTime());
+        const visitors = cityVisitorsWithPresence(roster, view.location.id, clockRow, cityNow, now);
+        const visitor = visitors.find(person => person.characterId === String(characterId));
         if (offerId !== null) {
-          const roster = await loadScheduledCityResidents(worldId);
-          const visitors = getCityVisitors(roster, view.location.id, cityNow);
           const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
           if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
           }
         }
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null });
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null });
         if (!meeting || view.location.id === "home") {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
@@ -8004,22 +8028,23 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       view.clock=formatCityClock(cityNow);
       const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
         profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime());
-      const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
+      const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
       const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
       const occupied = new Set(storyState.occupiedIds || []);
       const showHomePresence = view.location.id === "home" && !pending;
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
-        const routine = getCityZoneRoutine(person, cityNow);
+        const presence = cityResidentPresence(person, profileWorld, cityNow, now, storyState);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
-        const publicPositionUnavailable = unavailable || isSofiaHomeMorning(person, cityNow);
+        const publicPositionUnavailable = unavailable || pending || isSofiaHomeMorning(person, cityNow) || presence?.presenceSource !== "observed";
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
           sharedHomePresence: showHomePresence && !unavailable ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           observedLocation:projectWorldLocation(profileWorld,person.id,now,publicPositionUnavailable),
           observedMovement:projectPublicMovement(profileWorld,person.id,now,publicPositionUnavailable),
-          locationId:unavailable?null:routine?.locationId||null,
-          parentLocationId:unavailable?null:routine?.parentLocationId||null,
-          activity:unavailable?"Местоположение не подтверждено":routine?.activity||"Нет данных о расписании"};
+          locationId:presence?.locationId||null,
+          parentLocationId:presence?.parentLocationId||null,
+          presenceSource:presence?.presenceSource||null,
+          activity:presence?.activity||"Местоположение не подтверждено"};
       });
       let relationshipEdges=[],relationshipMapReady=false;
       const ids=characters.map(c=>c.characterId).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));
@@ -8070,7 +8095,7 @@ async function cityInvitationTick() {
         if (!Array.isArray(roster) || !Array.isArray(relations)) return null;
         if(cityClockPending(state))return null;
         const cityNow=cityTimeAt(state.city_clock,now.getTime());
-        const visitors = CITY_LOCATIONS.flatMap(location=>getCityVisitors(roster,location.id,cityNow));
+        const visitors = roster.map(person=>cityResidentPresence(person,row,cityNow,now)).filter(Boolean);
         const age = now.getTime()-Date.parse(row.last_simulated_at||"");
         const moods = age>=0 && age<=4*3600000 ? state.per_character||{} : {};
         const offer = chooseCityInvitation({worldId,currentLocationId:view.location.id,visitors,relations,moods,now,state});

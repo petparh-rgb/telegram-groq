@@ -1,13 +1,15 @@
 import { getCityLocation } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
+import { presenceMatchesMeeting } from "./city-presence.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false }) {
+export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined }) {
   const location = getCityLocation(locationId);
-  if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
-  const visitor = getCityVisitors([character], location.id, now)[0];
-  if (!visitor || !/^\d{1,3}$/.test(String(character.age).trim()) || Number(character.age) > 120) return null;
+  if (!location || location.private || location.id === "home" || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
+  const visitor = presence === undefined ? getCityVisitors([character], location.id, now)[0] :
+    presence && String(presence.characterId) === String(character.id) && presenceMatchesMeeting(presence, location.id) ? presence : null;
+  if (!visitor || !/^\d{1,3}$/.test(String(character.age).trim()) || Number(character.age) < 18 || Number(character.age) > 120 || String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   const name = String(character.name).replace(/[\r\n]+/g, " ").trim().slice(0, 80);
   return {
     characterId: visitor.characterId,

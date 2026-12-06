@@ -28,3 +28,7 @@ Handoff now checks the originally selected call ID and confirms the exact active
 ## Background resident fairness and compact schedules
 
 The full simulation roster stays authoritative for validating interactions, plans and coupled state. A six-person oldest-first priority hint excludes occupied story participants. A per-resident timestamp advances only for a substantive returned state update, and is exposed separately from the global checkpoint. Forecasts are compressed into contiguous hourly intervals without changing the existing 24-hour window. This is a soft prompt priority, not hard batching or proof of attendance; guaranteed resident coverage requires integration tests and a future atomic scheduling design. No database or live configuration changes.
+
+## City presence synchronization
+
+A shared presence resolver now prefers fresh observed public positions over routine forecasts for Telegram, Mini App and meeting revalidation. A confirmed subarea is approachable only in that exact subarea, with parent aggregation retained on the overview map. Private or recently nonpublic states, occupied residents, pending time skips and closed observed club positions do not become public predictions. Forecast-only meetings retain existing scheduled behavior and are not confirmed attendance. Background invitation candidates no longer duplicate each resident across building and room. Real-world timestamp freshness and city clock remain separate. No migration or live deployment. A full browser and meeting integration test is still needed.
