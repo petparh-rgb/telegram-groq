@@ -1,7 +1,7 @@
 {
   "version": 1,
   "sourceCommit": "4102d5dabc8fb71575408ff5557d5a011f61d1cd",
-  "status": "concept_only_not_uploaded",
+  "status": "design_catalog_with_drive_candidates_not_runtime_uploaded",
   "purpose": "Neutral location design before character scene binding.",
   "style": "Фотореализм, 16:9, уровень глаз Макса, естественная перспектива, единая геометрия; без людей, надписей интерфейса и водяных знаков.",
   "groups": {
@@ -263,9 +263,12 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_candidate_pending_verification",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parkfountain.png",
+      "sourceVariant": "day",
+      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
     },
     {
       "id": "parklake",
@@ -279,9 +282,12 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_candidate_pending_verification",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parklake.png",
+      "sourceVariant": "day",
+      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
     },
     {
       "id": "parkbenches",
@@ -295,9 +301,12 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_candidate_pending_verification",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parkbenches.png",
+      "sourceVariant": "day",
+      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
     },
     {
       "id": "parksport",
@@ -311,9 +320,12 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_candidate_pending_verification",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parksport.png",
+      "sourceVariant": "day",
+      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
     },
     {
       "id": "parkgarden",
@@ -327,9 +339,12 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_candidate_pending_verification",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parkgarden.png",
+      "sourceVariant": "day",
+      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
     },
     {
       "id": "parkrestroom",
@@ -342,9 +357,12 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Park — parkrestroom.png",
+      "sourceVariant": "exterior_reference",
+      "sourceNotes": "Exterior entrance pavilion; not an approved empty interior or a current observation. Private access rules unchanged."
     },
     {
       "id": "center",
@@ -1268,6 +1286,26 @@
     "Не менять location ID или навигацию.",
     "Приватные зоны — только пустые интерьеры, не публиковать как текущие наблюдения без отдельного разрешённого механизма.",
     "Не добавлять персонажей до утверждения нейтральных материалов.",
-    "Каждый игровой файл проверяется по точному ID, ракурсу, освещению, SHA-256 и правам доступа."
+    "Каждый игровой файл проверяется по точному ID, ракурсу, освещению, SHA-256 и правам доступа.",
+    "Исходники Drive — кандидаты, не Storage-объекты; не использовать в runtime до проверки SHA-256, точного ракурса и прав доступа.",
+    "Варианты day/night не взаимозаменяемы автоматически; для parkrestroom требуется отдельный пустой интерьер и авторизованный механизм приватной зоны."
+  ],
+  "proposedLocations": [
+    {
+      "id": "hometoilet",
+      "name": "Туалет",
+      "parent": "home",
+      "group": "home",
+      "private": true,
+      "design": "Отдельный пустой санузел, не совмещённый с ванной.",
+      "variants": [
+        "neutral"
+      ],
+      "characterIds": [],
+      "assetStatus": "pending_exact_source_mapping",
+      "approval": false,
+      "storageKey": null,
+      "runtimeStatus": "pending PR #364 and separately authorized migration"
+    }
   ]
 }
