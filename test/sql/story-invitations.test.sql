@@ -84,7 +84,34 @@ BEGIN
  IF event_id IS NULL OR public.resolve_story_invitation('test-chat',w,s,'invite',v)->>'eventId' IS DISTINCT FROM event_id THEN RAISE EXCEPTION 'direct retry failed'; END IF;
  IF (SELECT count(*) FROM public.messages WHERE story_id=s)<>2 THEN RAISE EXCEPTION 'duplicate direct event'; END IF;
 END $$;
+-- Expiration and batch rollback tests.
+DO $
+DECLARE
+ s uuid:='10000000-0000-0000-0000-000000000001';
+ w uuid:='20000000-0000-0000-0000-000000000001';
+ a uuid:='00000000-0000-0000-0000-000000000001';
+ c uuid:='00000000-0000-0000-0000-000000000003';
+ max_id uuid:='00000000-0000-0000-0000-000000000004';
+ r jsonb; tok text; new_tok text;
+BEGIN
+ r:=public.resolve_story_invitation('test-chat',w,s,'propose',c,NULL,a);tok:=r->>'token';
+ UPDATE public.story_invitations SET expires_at=now()-interval '1 second' WHERE token=tok;
+ r:=public.resolve_story_invitation('test-chat',w,s,'accept_invite',NULL,tok);
+ IF r->>'code' IS DISTINCT FROM 'expired' OR (SELECT status FROM public.story_invitations WHERE token=tok) IS DISTINCT FROM 'expired' THEN RAISE EXCEPTION 'expiration failed'; END IF;
+ r:=public.resolve_story_invitation('test-chat',w,s,'propose',c,NULL,a);new_tok:=r->>'token';
+ IF new_tok IS NULL OR new_tok=tok THEN RAISE EXCEPTION 'expired proposal reused'; END IF;
+ r:=public.add_story_invitation_group('test-chat',w,s,ARRAY[c,max_id]);
+ IF r->>'ok' IS DISTINCT FROM 'false' OR r->>'code' IS DISTINCT FROM 'invalid_character' THEN RAISE EXCEPTION 'batch rejection failed %',r; END IF;
+ IF EXISTS(SELECT 1 FROM public.story_characters WHERE story_id=s AND character_id=c)
+    OR (SELECT status FROM public.story_invitations WHERE token=new_tok) IS DISTINCT FROM 'pending'
+    OR (SELECT count(*) FROM public.messages WHERE story_id=s)<>2 THEN RAISE EXCEPTION 'partial group persisted'; END IF;
+ r:=public.add_story_invitation_group('test-chat',w,s,ARRAY[c,a]);
+ IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.messages WHERE story_id=s)<>3 THEN RAISE EXCEPTION 'batch failed %',r; END IF;
+ r:=public.add_story_invitation_group('test-chat',w,s,ARRAY[c,a]);
+ IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.messages WHERE story_id=s)<>3 THEN RAISE EXCEPTION 'batch replay duplicated event'; END IF;
+END $;
 RESET ROLE;
-DO $$ BEGIN
+DO $ BEGIN
  IF has_function_privilege('anon','public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid)','EXECUTE') OR has_function_privilege('authenticated','public.resolve_story_invitation(text,uuid,uuid,text,uuid,text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'RPC exposed to client roles'; END IF;
+ IF has_function_privilege('anon','public.add_story_invitation_group(text,uuid,uuid,uuid[])','EXECUTE') OR has_function_privilege('authenticated','public.add_story_invitation_group(text,uuid,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'Group RPC exposed to client roles'; END IF;
 END $$;
