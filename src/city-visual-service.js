@@ -1,12 +1,12 @@
 import { getCityLocation } from "./city-navigation.js";
-import { validateSceneAsset,selectCityScene } from "./city-scene-selector.js";
+import { validateSceneAsset,selectCityScene,permitsNeutralArt } from "./city-scene-selector.js";
 import { readCurrentCityScene } from "./city-image-storage.js";
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maxAssets=200;
 export async function loadApprovedSceneAssets(db,state){
   const worldId=state?.povWorldId,location=getCityLocation(state?.view?.location?.id);
-  if(!uuid.test(String(worldId||""))||!location||location.private||state.paused||state.storyActive||state.callActive||state.wizardActive||state.cityTime?.pending)return [];
+  if(!uuid.test(String(worldId||""))||!permitsNeutralArt(location)||state.paused||state.storyActive||state.callActive||state.wizardActive||state.cityTime?.pending)return [];
   const rows=await db("city_visual_assets",{world_id:"eq."+worldId,location_id:"eq."+location.id,approved:"eq.true",
     select:"id,world_id,object_key,sha256,location_id,kind,character_ids,action,light,viewpoint,continuity_key,approved",
     order:"id.asc",limit:String(maxAssets+1)});

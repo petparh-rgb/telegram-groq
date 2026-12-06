@@ -130,7 +130,7 @@ export const cityMiniScript = `
     byId("city-visual-caption").textContent="Нет актуального подтверждённого кадра.";
   }
   function visualEligible(){
-    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&!data.locations.find(l=>l.id===data.currentId)?.private);
+    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony"].includes(data.currentId)));
   }
   function renderCityVisual(){
     const visible=visualEligible();
@@ -162,7 +162,7 @@ export const cityMiniScript = `
       const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";img.style.cssText="width:100%;display:block;max-height:360px;object-fit:contain;background:#15101d";
       img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
       img.src=visualUrl;byId("city-visual-image").append(img);
-      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места.")+" Присутствие персонажей не подтверждено кадром.";
+      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":(location==="home"?"Внешний вид дома — архитектурная иллюстрация.":(frame.lightingFallback?"Общий вид места (другое время суток).":"Общий вид места."))+" Присутствие персонажей не подтверждено кадром.";
       visualTimer=setTimeout(()=>{if(version===visualVersion){if(frame.illustration==="environment"&&visualEligible())void refreshCityVisual();else{clearCityVisual();renderCityVisual();}}},remaining);
     }catch{if(valid())clearCityVisual();}
   }

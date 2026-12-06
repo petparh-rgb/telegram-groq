@@ -46,3 +46,5 @@ test("catalog query scoped to approved assets in current exact zone",async()=>{
 });
 
 test("neutral projection identifies alternate lighting and permits a longer display interval",async()=>{const s=createCityVisualService({db:async()=>[row],loadState:async()=>({...state,light:"day"}),storage:{readScene:async()=>null},now:()=>Date.parse("2026-12-06T22:03:00Z")});const p=await s.project(123);assert.equal(p.assetId,id);assert.equal(p.lightingFallback,true);assert.equal(p.ttlMs,120000);});
+
+test("home catalog loads neutral assets only",async()=>{const hs={...state,view:{...state.view,location:{id:"homehall"}}};const h={...row,location_id:"homehall"};assert.equal((await loadApprovedSceneAssets(async()=>[h],hs)).length,1);assert.deepEqual(await loadApprovedSceneAssets(async()=>[{...h,kind:"scene",character_ids:[id],action:"talking",continuity_key:"a"}],hs),[]);});

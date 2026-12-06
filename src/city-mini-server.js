@@ -1,3 +1,4 @@
+import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
 import { CITY_LOCATIONS, validateCityMove } from "./city-navigation.js";
@@ -48,7 +49,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const status=["observed","unknown","unavailable"].includes(result?.status)?result.status:"unknown";
         const assetId=meetingId.test(String(result?.assetId||""))&&status!=="unavailable"?result.assetId:null;
         const illustration=assetId&&["exact","environment"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
-        const locationId=CITY_LOCATIONS.some(loc=>loc.id===result?.locationId&&!loc.private)?result.locationId:null;
+        const locationId=CITY_LOCATIONS.some(loc=>loc.id===result?.locationId&&permitsNeutralArt(loc)&&(!loc.private||illustration==="environment"))?result.locationId:null;
         const clockRevision=Number.isSafeInteger(result?.clockRevision)&&result.clockRevision>=0?result.clockRevision:null;
         const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(illustration==="environment"?120000:15000,Math.floor(result.ttlMs))):0;
         const usable=Boolean(locationId&&ttlMs&&illustration);
