@@ -136,7 +136,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           lastId:validStoryCursor(story.lastId)?story.lastId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
-          messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
+          messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant","event"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-story-action"){
