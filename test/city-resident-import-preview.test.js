@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planResidentImport } from "../src/city-resident-catalog.js";
+import { planResidentImport } from "../src/city-resident-import-preview.js";
 
 const worldId = "10000000-0000-4000-8000-000000000001";
 const otherWorld = "10000000-0000-4000-8000-000000000002";
