@@ -1861,7 +1861,12 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       console.warn("Retrying fact archive with smaller batch", { storyId, batchSize: batch.length });
       }
 
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster);
+      const acceptedInvitations=await db("story_invitations",{
+        story_id:"eq."+storyId,status:"eq.accepted",select:"character_id,event_message_id",limit:"100"
+      });
+      if(!Array.isArray(acceptedInvitations))throw new Error("Invitation knowledge boundaries unavailable");
+      const joinMessageIds=new Map(acceptedInvitations.map(row=>[String(row.character_id),String(row.event_message_id)]));
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds);
       console.log("Archive fact validation counts", { storyId, extractedFacts: extracted.length, acceptedFacts: normalized.length });
       validateArchiveBatchResult(extracted, normalized);
       const storyChatRows = story.chat_id || story.chatId
