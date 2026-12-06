@@ -24,3 +24,7 @@ Archive recall now requires a cited assistant message with both the requested ch
 ## Phone-to-story continuity
 
 Handoff now checks the originally selected call ID and confirms the exact active database row, target story and marker before changing local state. A changed active story is rejected rather than silently mixed with a different story. Transfer fetches the latest 500 messages then restores chronological order, and retains the latest six messages even when fewer are pending. A truncated, filtered, oversized, empty or NONE summary and a short raw batch cannot clear pending history. Pending-count writes are checked for matching rows; durable atomic cursor/counter and full crash recovery remain separate work. This patch does not change call participant settings, production data or schema.
+
+## Background resident fairness and compact schedules
+
+The full simulation roster stays authoritative for validating interactions, plans and coupled state. A six-person oldest-first priority hint excludes occupied story participants. A per-resident timestamp advances only for a substantive returned state update, and is exposed separately from the global checkpoint. Forecasts are compressed into contiguous hourly intervals without changing the existing 24-hour window. This is a soft prompt priority, not hard batching or proof of attendance; guaranteed resident coverage requires integration tests and a future atomic scheduling design. No database or live configuration changes.

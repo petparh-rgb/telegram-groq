@@ -1,4 +1,5 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
+import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
 import { isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
@@ -551,6 +552,9 @@ export function createWorldLifeSystem({
             limit: "100",
           });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
+      const occupiedIds = hasActiveStory ? story.characters.map(character => String(character.id)) : [];
+      const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
+      const occupiedSet = new Set(occupiedIds);
       // The central simulator represents the complete expanded roster, not just
       // the active story. Do not expose events that only scene participants know.
       const recentEvents = filterWorldEventsVisibleToAll(
@@ -578,11 +582,7 @@ export function createWorldLifeSystem({
           id: String(character.id), activity: routine.activity, suggested_zone: routine.locationId,
         }] : [];
       });
-      const publicRoutines=simulationCharacters.map(c=>({id:String(c.id),hours:Array.from({length:24},(_,i)=>{
-        const time=new Date(Math.floor(cityNow/3600000)*3600000+(i+1)*3600000);
-        const routine=getCityRoutine(c,time);
-        return {utc:time.toISOString(),activity:routine?.activity||"Неизвестно",...(routine?.locationId==="nightclub"?{optional_location:"nightclub"}:{})};
-      }) .filter(h=>h.optional_location||(h.activity!=="Свободное время"&&h.activity!=="Вне общественных локаций"&&h.activity!=="Неизвестно"))}));
+      const publicRoutines = simulationCharacters.map(character => compactRoutineForecast(character, cityNow, getCityRoutine)).filter(item => item.intervals.length);
 
       // Read only numeric social signals within the simulated roster. They
       // rank optional encounters locally and are never added to model context.
@@ -634,6 +634,7 @@ export function createWorldLifeSystem({
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
               "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "При ограниченном объёме ответа в первую очередь обнови закадровую жизнь жителей из списка ПРИОРИТЕТ ФОНОВОГО ЦИКЛА. Это очередь давно не обновлявшихся жителей, а не повод придумывать события. Остальной состав доступен для естественных взаимодействий и согласованности. Не отвлекай участников текущей истории.",
               "С 06:00 до 10:00 по времени города София находится в общем доме. В этот период не планируй для неё переходы в общественные места. Для её позиции укажи location=Дом, а public_location_id оставь пустым. Допустима точная приватная зона внутри дома, если сцена действительно в ней происходит.",
               "Односторонняя зависимость: если София в фитнес-клубе, Роман как её тренер тоже должен находиться в этом клубе. Если Роман находится в клубе, София может быть где угодно. Это не означает обязательное совместное занятие. Согласуй конечные позиции обоих, не придумывай события только ради выполнения правила.",
               "Разнообразь обычные перемещения: учитывай предыдущую подтверждённую позицию, профессию, свободное время и личные привычки. Планируй естественные остановки — кафе, покупки, прогулку, тренировку, дела в центре — только если они уместны. Не заставляй всех ходить по одинаковому маршруту. Сохраняй работу, сон, отдых и ранее согласованные планы. Не меняй место без причины; учитывай связность карты и прошедшее игровое время. Подсказки расписания не являются доказательством посещения.",
@@ -674,7 +675,8 @@ export function createWorldLifeSystem({
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
-              `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ: ${JSON.stringify(publicRoutines)}`,
+              `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
+              `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
               "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",
               `ПОДСКАЗКИ РАСПОРЯДКА НА КОНЕЦ ИНТЕРВАЛА: ${JSON.stringify(currentPublicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
@@ -823,6 +825,7 @@ export function createWorldLifeSystem({
               ...(previousState.per_character?.[id] || {}),
               ...value,
               private_notes: privateNotesByCharacter[id] || "",
+              last_background_update_at: nextResidentBackgroundCheckpoint(storedPerCharacter[id], simulation.per_character[id], simulatedAt, occupiedSet.has(id)),
               shared_home_morning: Object.hasOwn(simulation.per_character,id)
                 ? id === morningSofiaId : storedPerCharacter[id]?.shared_home_morning === true,
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
@@ -1201,7 +1204,8 @@ export function createWorldLifeSystem({
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
-        cached.lastSimulatedAt ? `Последнее состояние жизни зафиксировано: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}. Если оно устарело на несколько часов, не выдавай его за точное описание того, что происходит прямо сейчас.` : "",
+        characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",
+        cached.lastSimulatedAt ? `Последний общий цикл мира: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
         knownEvents.length
           ? "События, о которых ты лично знаешь:\\n" + knownEvents.map((event) =>
