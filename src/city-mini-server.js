@@ -11,7 +11,7 @@ import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -31,7 +31,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-character-outfit"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -43,6 +43,17 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-character-outfit"){
+      const characterId=request.headers["x-city-character"];
+      if(typeof characterId!=="string"||!meetingId.test(characterId)){json(400,{error:"invalid_character"});return true;}
+      if(!cityOutfits){json(404,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>cityOutfits.get(userId,characterId)).then(result=>{
+        if(result?.pending){json(202,{status:"pending"});return;}
+        if(!result){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length,
+          "x-city-outfit-location":result.locationId});response.end(result.bytes);
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
     if(path==="/city-visual"){
       if(typeof visualService?.project!=="function"){json(200,{status:"unknown",assetId:null,illustration:null});return true;}
       void Promise.resolve().then(()=>visualService.project(userId)).then(result=>{
@@ -253,6 +264,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ? new Date(state.lastSimulatedAt).toISOString()
           : null,
         carOccupied: state.carOccupied === true,
+        cityOutfitsEnabled: Boolean(cityOutfits),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),

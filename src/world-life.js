@@ -8,7 +8,7 @@ import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
-import { getCityRoutine } from "./city-routines.js";
+import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -554,6 +554,12 @@ export function createWorldLifeSystem({
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
       const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
+      const currentPublicRoutines = simulationCharacters.flatMap(character => {
+        const routine = getCityZoneRoutine(character, new Date(cityNow));
+        return routine?.locationId ? [{
+          id: String(character.id), activity: routine.activity, suggested_zone: routine.locationId,
+        }] : [];
+      });
       const publicRoutines=simulationCharacters.map(c=>({id:String(c.id),hours:Array.from({length:24},(_,i)=>{
         const time=new Date(Math.floor(cityNow/3600000)*3600000+(i+1)*3600000);
         const routine=getCityRoutine(c,time);
@@ -632,6 +638,8 @@ export function createWorldLifeSystem({
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ: ${JSON.stringify(publicRoutines)}`,
+              "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",
+              `ПОДСКАЗКИ РАСПОРЯДКА НА КОНЕЦ ИНТЕРВАЛА: ${JSON.stringify(currentPublicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
