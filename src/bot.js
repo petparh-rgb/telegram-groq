@@ -1245,7 +1245,7 @@ const activeStories = createScopedMap((chatId) => getSharedWorldChatId(chatId, g
 // Local turn queues and finish-story waiters must share the same world key too.
 const storyQueues = createScopedMap((chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()));
 const wizards = new Map();
-const pendingStoryInvites = new Map();
+// Pending invitations are now persisted by the transactional story invitation RPC.
 const pendingMemoryBackfill = new Map();
 const memoryBackfillJobs = new Map();
 const sharedWorldChatLock = createChatLock({ db });
@@ -4781,55 +4781,45 @@ if (persistedUserMessage?.id) {
 }
 
 
-async function addCharacterToStory(ctx, characterId, reason = "пользователь пригласил персонажа", expectedStoryId = null) {
-  return withChatLock(ctx.chat.id, async () => {
-    const state = await getStoredActiveStoryState(ctx.chat.id);
-    const storyId = state ? state.active_story_id : activeStories.get(ctx.chat.id)?.id;
-    if (!storyId || (expectedStoryId && String(storyId) !== String(expectedStoryId))) {
-      await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");
-      return false;
+async function resolveStoryInvitation(chatId,story,action,{characterId=null,token=null,inviterId=null}={}){
+  const result=await db("rpc/resolve_story_invitation",{},"POST",{
+    p_chat_id:String(chatId),p_world_id:String(story.world_id),p_story_id:String(story.id),p_action:action,
+    p_character_id:characterId,p_token:token,p_inviter_id:inviterId
+  });
+  const value=Array.isArray(result)?result[0]:result;
+  if(!value||typeof value.ok!=="boolean")throw new Error("Invitation result not confirmed");
+  if(value.ok&&value.status==="accepted"){
+    // Cache is a projection; only update it after the committed transaction.
+    const refreshed=await loadStoryForChat(chatId,story.id);
+    if(!refreshed)throw new Error("Committed invitation: story refresh not confirmed");
+    activeStories.set(chatId,refreshed);
+    phone.updateActiveCallStory?.(chatId,refreshed);
+  }
+  return value;
+}
+const invitationFailureMessage=code=>({
+  inactive_story:"Активная история изменилась.",
+  invalid_story:"История недоступна.",
+  unknown_invitation:"Приглашение недоступно.",
+  already_resolved:"Приглашение уже обработано.",
+  expired:"Срок действия приглашения истёк.",
+  invalid_character:"Персонаж недоступен.",
+  already_member:"Персонаж уже участвует.",
+  roster_full:"В истории может быть не более 10 участников.",
+  invalid_inviter:"Автор приглашения не участвует в истории."
+})[code]||"Не удалось подтвердить приглашение.";
+
+async function addCharacterToStory(ctx,characterId,reason="пользователь пригласил персонажа",expectedStoryId=null){
+  return withChatLock(ctx.chat.id,async()=>{
+    const storyId=await getStoredActiveStoryId(ctx.chat.id);
+    if(!storyId||(expectedStoryId&&String(storyId)!==String(expectedStoryId))){
+      await ctx.reply("Нет активной истории, в которую можно пригласить персонажа.");return false;
     }
-    const story = await loadStoryForChat(ctx.chat.id, storyId);
-    const character = await getCharacter(characterId);
-    if (!story || !isAdult(character)) {
-      await ctx.reply("История или совершеннолетний персонаж не найдены.");
-      return false;
-    }
-    const alreadyInMemory = story.characters.some((item) => String(item.id) === String(character.id));
-    // The Telegram callback may be retried after the relation row was committed
-    // but a later step failed. Check the database before inserting so a retry
-    // can safely finish the handoff instead of hitting the unique constraint.
-    const existingMembership = await db("story_characters", {
-      story_id: "eq." + String(story.id),
-      character_id: "eq." + String(character.id),
-      select: "story_id,character_id",
-      limit: "1",
-    });
-    if (!Array.isArray(existingMembership)) {
-      throw new Error("Story participant membership lookup returned an invalid response");
-    }
-    const alreadyLinked = existingMembership.length > 0;
-    if (!alreadyLinked) {
-      await db("story_characters", {}, "POST", {
-        story_id: story.id,
-        character_id: character.id,
-        sort_order: story.characters.length,
-      });
-    }
-    if (!alreadyInMemory) story.characters.push(character);
-    activeStories.set(ctx.chat.id, story);
-    phone.updateActiveCallStory?.(ctx.chat.id, story);
-    if (!alreadyLinked) {
-      await saveMessage(
-        story.id,
-        null,
-        "user",
-        `СЮЖЕТНОЕ СОБЫТИЕ — НОВЫЙ УЧАСТНИК: ${character.name} [ID: ${character.id}] приглашён в историю. Причина: ${reason}. С этого момента он/она является полноценным участником. Органично введи персонажа в текущую сцену, учитывай его/её личность и не переписывай прошлые события.`
-      );
-    }
-    await ctx.reply(alreadyLinked
-      ? `${character.name} уже добавлен(а) в историю. Продолжаем перенос звонка.`
-      : `${character.name} добавлен(а) в историю как полноценный участник. Его/её появление будет учтено в следующем ходе сюжета.`);
+    const story=await loadStoryForChat(ctx.chat.id,storyId);
+    if(!story){await ctx.reply("История недоступна.");return false;}
+    const result=await resolveStoryInvitation(ctx.chat.id,story,"invite",{characterId:String(characterId)});
+    if(!result.ok&&result.code!=="already_member"){await ctx.reply(invitationFailureMessage(result.code));return false;}
+    await ctx.reply(result.replayed||result.code==="already_member"?"Персонаж уже участвует в истории.":"Персонаж добавлен в историю. Его появление будет учтено в следующем ходе.");
     return true;
   });
 }
@@ -5216,13 +5206,10 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
   const selectedId = result.choices[0]?.message?.content?.trim().replace(/[^a-zA-Z0-9_-]/g, "");
   const selected = available.find((item) => String(item.id) === selectedId);
   if (!selected) return;
-  const token = randomUUID().replace(/-/g, "").slice(0, 16);
-  pendingStoryInvites.set(token, {
-    chatId: getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()),
-    storyId: story.id,
-    characterId: selected.id,
-    inviterName: invitationReplies[0].character.name,
-  });
+  const proposal=await resolveStoryInvitation(ctx.chat.id,story,"propose",{characterId:String(selected.id),inviterId:String(invitationReplies[0].character.id)});
+  if(!proposal.ok||proposal.status!=="pending")return;
+  const token=proposal.token;
+  if(ctx.miniStory)return;
   await ctx.reply(
     `Персонаж ${invitationReplies[0].character.name} предлагает пригласить ${selected.name} в историю. Добавить его/её в качестве полноценного участника?`,
     {
@@ -5231,6 +5218,96 @@ async function maybeProposeStoryInvite(ctx, story, replies) {
         .text("Нет", `storyinvite_decline_${token}`),
     }
   );
+}
+
+async function inviteCharacterToStory(chatId, story, userText) {
+  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
+  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
+  if (!hasInvitation && !hasArrival) return null;
+
+  const library = await db("characters", {
+    select: "*",
+    order: "created_at.desc",
+    limit: "100",
+  });
+
+  if (hasArrival) {
+    const arrival = resolveAuthorialArrivals(userText, library);
+    if (arrival.ambiguous.length) {
+      return {
+        status: "ambiguous",
+        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+      };
+    }
+    const arrivingCharacters = arrival.characters
+      .map((item) => library.find((character) => String(character.id) === String(item.id)))
+      .filter(Boolean);
+    const underage = arrivingCharacters.find((character) => !isAdult(character));
+    if (underage) return { status: "underage", name: underage.name };
+
+    const newIds=new Set(arrivingCharacters.filter(c=>!story.characters.some(item=>String(item.id)===String(c.id))).map(c=>String(c.id)));
+    if(story.characters.length+newIds.size>10)return {status:"rejected",code:"roster_full"};
+    if(arrivingCharacters.some(c=>["макс","max"].includes(String(c.name||"").trim().toLocaleLowerCase("ru-RU"))))return {status:"rejected",code:"invalid_character"};
+    const added=arrivingCharacters.filter(c=>newIds.has(String(c.id)));
+    if(newIds.size){
+      const raw=await db("rpc/add_story_invitation_group",{},"POST",{
+        p_chat_id:String(chatId),p_world_id:String(story.world_id),p_story_id:String(story.id),p_character_ids:[...newIds]
+      });
+      const result=Array.isArray(raw)?raw[0]:raw;
+      if(!result||typeof result.ok!=="boolean")throw new Error("Group arrival not confirmed");
+      if(!result.ok)return {status:"rejected",code:result.code};
+      const refreshed=await loadStoryForChat(chatId,story.id);
+      if(!refreshed)throw new Error("Committed group arrival: story refresh not confirmed");
+      story.characters=refreshed.characters;
+      activeStories.set(chatId,story);
+      phone.updateActiveCallStory?.(chatId,story);
+    }
+    if (arrival.characters.length) {
+      // The character may already belong to the story but be outside the current
+      // scene. An authored arrival makes them physically enter this scene either way.
+      story._arrivedCharacterIds = [
+        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
+      ];
+      return {
+        status: "arrived",
+        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
+        alreadyMembers: added.length === 0,
+      };
+    }
+    return null;
+  }
+
+  const resolution = resolveCharacterMentions(userText, library);
+  if (resolution.ambiguous.length) {
+    return {
+      status: "ambiguous",
+      names: [...new Set(resolution.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
+    };
+  }
+  if (resolution.mentions.length > 1) {
+    return { status: "ambiguous", names: resolution.mentions.map((item) => item.name) };
+  }
+  if (!resolution.mentions.length) return { status: "not_found" };
+
+  const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
+  if (!character) return { status: "not_found" };
+  if (!isAdult(character)) return { status: "underage", name: character.name };
+
+  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
+  if (alreadyActive) return { status: "already", name: character.name };
+
+  const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:String(character.id)});
+  if(!result.ok)return result.code==="already_member"?{status:"already",name:character.name}:{status:"rejected",code:result.code};
+  if(!story.characters.some(item=>String(item.id)===String(character.id)))story.characters.push(character);
+  return { status: "added", name: character.name };
+}
+
+function textInvitationError(result){
+  if(result?.status==="not_found")return "Не нашёл такого персонажа в библиотеке.";
+  if(result?.status==="ambiguous")return "Нашёл несколько совпадений: "+result.names.join(", ")+". Уточни имя.";
+  if(result?.status==="underage")return "Персонаж недоступен: требуется возраст от 18 лет.";
+  if(result?.status==="rejected")return invitationFailureMessage(result.code);
+  return null;
 }
 
 async function replyInStory(ctx, story, text, beforeProcess = null) {
@@ -6409,24 +6486,15 @@ bot.callbackQuery(/^phone_story_other_([0-9a-f-]{36})$/i, async (ctx) => {
   }
 });
 
-bot.callbackQuery(/^storyinvite_accept_(.+)$/, async (ctx) => {
-  const token = ctx.match[1];
-  const pending = pendingStoryInvites.get(token);
-  if (!pending || String(pending.chatId) !== String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) {
-    await ctx.answerCallbackQuery({ text: "Это приглашение уже недоступно." });
-    return;
-  }
-  pendingStoryInvites.delete(token);
-  await ctx.answerCallbackQuery({ text: "Приглашение подтверждено." });
-  await addCharacterToStory(ctx, pending.characterId, `персонаж ${pending.inviterName} предложил приглашение, пользователь подтвердил`, pending.storyId);
-});
-
-bot.callbackQuery(/^storyinvite_decline_(.+)$/, async (ctx) => {
-  const token = ctx.match[1];
-  const pending = pendingStoryInvites.get(token);
-  if (pending && String(pending.chatId) === String(getSharedWorldChatId(ctx.chat.id, getSharedWorldScopeOptions()))) pendingStoryInvites.delete(token);
-  await ctx.answerCallbackQuery({ text: "Приглашение отклонено." });
-  await ctx.editMessageText("Приглашение отклонено. Состав истории не изменён.");
+bot.callbackQuery(/^storyinvite_(accept|decline)_([a-f0-9]{16})$/,async ctx=>{
+  await ctx.answerCallbackQuery();
+  if(!isPrivateCityUser(ctx))return;
+  try{
+    const storyId=await getStoredActiveStoryId(ctx.chat.id);
+    if(!storyId){await ctx.reply("Приглашение недоступно.");return;}
+    const result=await runMiniStoryAction(ctx.chat.id,ctx.match[1]==="accept"?"accept_invite":"decline_invite",{id:String(storyId),token:ctx.match[2]});
+    await ctx.reply(result.message);
+  }catch(error){logSafeError("Story invitation resolution failed",error);await ctx.reply("Результат не подтверждён. Проверь историю и повтори запрос при необходимости.");}
 });
 
 bot.callbackQuery("phone_hold", async (ctx) => {
@@ -7749,94 +7817,10 @@ if (await phone.handleCallMessage(ctx, text)) return;
     }
 
     activeStories.set(chatId, story);
-    async function inviteCharacterToStory(story, userText) {
-  const hasInvitation = hasExplicitCharacterInvitationIntent(userText);
-  const hasArrival = resolveAuthorialArrivals(userText, []).segments.length > 0;
-  if (!hasInvitation && !hasArrival) return null;
 
-  const library = await db("characters", {
-    select: "*",
-    order: "created_at.desc",
-    limit: "100",
-  });
-
-  if (hasArrival) {
-    const arrival = resolveAuthorialArrivals(userText, library);
-    if (arrival.ambiguous.length) {
-      return {
-        status: "ambiguous",
-        names: [...new Set(arrival.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
-      };
-    }
-    const arrivingCharacters = arrival.characters
-      .map((item) => library.find((character) => String(character.id) === String(item.id)))
-      .filter(Boolean);
-    const underage = arrivingCharacters.find((character) => !isAdult(character));
-    if (underage) return { status: "underage", name: underage.name };
-
-    const added = [];
-    for (const character of arrivingCharacters) {
-      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
-      const membership = await db("story_characters", {
-        story_id: "eq." + String(story.id),
-        character_id: "eq." + String(character.id),
-        select: "story_id,character_id",
-        limit: "1",
-      });
-      if (!membership.length) {
-        await db("story_characters", {}, "POST", {
-          story_id: story.id,
-          character_id: character.id,
-          sort_order: story.characters.length,
-        });
-      }
-      story.characters.push(character);
-      added.push(character);
-    }
-    if (arrival.characters.length) {
-      // The character may already belong to the story but be outside the current
-      // scene. An authored arrival makes them physically enter this scene either way.
-      story._arrivedCharacterIds = [
-        ...new Set([...(story._arrivedCharacterIds || []).map(String), ...arrivingCharacters.map((item) => String(item.id))]),
-      ];
-      return {
-        status: "arrived",
-        names: added.length ? added.map((item) => item.name) : arrivingCharacters.map((item) => item.name),
-        alreadyMembers: added.length === 0,
-      };
-    }
-    return null;
-  }
-
-  const resolution = resolveCharacterMentions(userText, library);
-  if (resolution.ambiguous.length) {
-    return {
-      status: "ambiguous",
-      names: [...new Set(resolution.ambiguous.flatMap((item) => item.matches.map((entry) => entry.name)))],
-    };
-  }
-  if (resolution.mentions.length > 1) {
-    return { status: "ambiguous", names: resolution.mentions.map((item) => item.name) };
-  }
-  if (!resolution.mentions.length) return { status: "not_found" };
-
-  const character = library.find((item) => String(item.id) === resolution.mentions[0].id);
-  if (!character) return { status: "not_found" };
-  if (!isAdult(character)) return { status: "underage", name: character.name };
-
-  const alreadyActive = story.characters.some((item) => String(item.id) === String(character.id));
-  if (alreadyActive) return { status: "already", name: character.name };
-
-  await insert("story_characters", {
-    story_id: story.id,
-    character_id: character.id,
-    sort_order: story.characters.length,
-  });
-  story.characters.push(character);
-  return { status: "added", name: character.name };
-}
     await replyInStory(ctx, story, text, async (currentStory) => {
-      const inviteResult = await inviteCharacterToStory(currentStory, text);
+      const inviteResult = await inviteCharacterToStory(chatId, currentStory, text);
+      if(inviteResult?.status==="rejected"){await ctx.reply(invitationFailureMessage(inviteResult.code));return false;}
       // Authored arrivals are shown by the characters in the scene itself;
       // avoid an out-of-story confirmation message before their actual response.
       if (inviteResult?.status === "added") {
@@ -8063,6 +8047,13 @@ async function runMiniStoryAction(chatId, action, payload) {
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing story world scope");
     const activeId=await getStoredActiveStoryId(chatId);
+    if(action==="invite"||action==="accept_invite"||action==="decline_invite"){
+      if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась."};
+      const story=await loadStoryForChat(chatId,payload.id);
+      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
+      const result=await resolveStoryInvitation(chatId,story,action,payload);
+      return result.ok?{ok:true,storyId:payload.id,message:result.status==="declined"?"Приглашение отклонено.":"Персонаж добавлен в историю."}:{ok:false,message:invitationFailureMessage(result.code)};
+    }
     if(action==="finish"){
       if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась. Обнови список."};
       const story=await loadStoryForChat(chatId,payload.id);
@@ -8124,6 +8115,10 @@ async function runMiniStoryMessage(chatId,id,lastId,message){
           if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
           notices.push(String(value));return null;
         }};
+      const invitation=await inviteCharacterToStory(chatId,story,text);
+      const invitationError=textInvitationError(invitation);
+      if(invitationError)return {ok:false,message:invitationError};
+      if(invitation?.status==="added")notices.push(invitation.name+" присоединяется к сцене.");
       const completed=await processStoryMessage(ctx,story,text);
       return {ok:completed===true,message:notices.join(" ").slice(0,400)|| (completed===true?"Ответы сохранены.":"Ход не завершён. Проверь сохранённые реплики.")};
     }
@@ -8146,9 +8141,15 @@ async function loadMiniStoryTranscript(chatId,id){
     const active=String(activeId)===id;
     const blockReason=active?await miniStoryBlockReason(chatId):null;
     const lastId=await readStoryCursor(db,id);
-    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,
-      participants:characters.map(c=>({name:c.name,portraitUrl:c.portrait_url})),
-      messages:messages.slice(0,60).reverse().map(m=>({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+    const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
+    if(!Array.isArray(pending))throw new Error("Invitation lookup not confirmed");
+    const invitations=pending.filter(p=>!names.has(String(p.character_id))).map(p=>({token:p.token,characterId:String(p.character_id),inviterName:names.get(String(p.inviter_id))||"Персонаж"}));
+    const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
+    if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
+    const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,blocked:Boolean(blockReason),blockReason,invitations,
+      participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
+      messages:messages.slice(0,60).reverse().map(m=>invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
 async function runMiniDesireEdit(chatId,edit){

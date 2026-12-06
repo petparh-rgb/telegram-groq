@@ -1,0 +1,35 @@
+name: Atomic story invitations
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: test-only
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create isolated fixture
+        run: psql -v ON_ERROR_STOP=1 -f test/sql/story-invitations-fixture.sql
+      - name: Install migration
+        run: psql -v ON_ERROR_STOP=1 -f sql/atomic_story_invitations.sql
+      - name: Test transaction rollback and idempotent retry
+        run: psql -v ON_ERROR_STOP=1 -f test/sql/story-invitations.test.sql
