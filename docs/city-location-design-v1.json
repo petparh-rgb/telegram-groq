@@ -29,9 +29,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-1(3).png",
+      "sourceSha256": "7f564f1daa4386f33c20ab9417d09ed61258e6a993494d2b8f900486bf078abd",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2667074,
+      "sourceVariant": "night",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Exterior facade; not the home entrance from inside."
     },
     {
       "id": "homehall",
@@ -44,9 +54,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-2(3).png",
+      "sourceSha256": "3376e628352fc0798c0974c7c5b63749f85b7ab72f22f8f9b2a89eb6ef50883d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2439735,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "homeliving",
@@ -59,9 +79,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-3(3).png",
+      "sourceSha256": "a1d09c72c82fff69d8061bac3d28fa1f2394dde7977df17cea517def213db6ba",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2637143,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "homekitchen",
@@ -74,9 +104,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-4(3).png",
+      "sourceSha256": "b6592c79ac6eb16126c19aa5f24e58e4d8f568d0b3c37021587c541e114a067a",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2176431,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "homebedroom",
@@ -89,9 +129,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-5(2).png",
+      "sourceSha256": "ef70676234131008d5d4eb165b4744131dc72e76df10118e34ff7630c8ea7fc4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2581477,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "homebathroom",
@@ -104,9 +154,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-6(1).png",
+      "sourceSha256": "f86df3fa3ce76faf90a8fb335f42ad26313e5a29aa793a05393cd58714a2ec67",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2551348,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "homebalcony",
@@ -119,9 +179,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Home — image-gen-7(1).png",
+      "sourceSha256": "fcdb057ef84e2b17f74920c4cbe51d5a1a44786ba12bd50ae2511e0ffd42267f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2634243,
+      "sourceVariant": "night",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "residential",
@@ -135,9 +205,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Districts — Современный жилой квартал у гор.png",
+      "sourceSha256": "639d2bceeb48da3b5f5fe2e162c12edda8e80f274a23fe7f443c4e597a03944a",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3438352,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "resyard",
@@ -268,12 +348,14 @@
       "storageKey": null,
       "sourceFile": "Park — parkfountain.png",
       "sourceVariant": "day",
-      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
       "sourceSha256": "7d655b54aa58bbcf3fd5e769e4d78b344f99f0a3009763c15131868fc9a62f75",
       "sourceDimensions": [
         1672,
         941
-      ]
+      ],
+      "sourceByteSize": 3187782,
+      "sourceClassification": "public_candidate"
     },
     {
       "id": "parklake",
@@ -292,12 +374,14 @@
       "storageKey": null,
       "sourceFile": "Park — parklake.png",
       "sourceVariant": "day",
-      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
       "sourceSha256": "9152173d618e27a761d71ffb0e214a4d6041eb30d9d1c33ea629760a7464c26c",
       "sourceDimensions": [
         1672,
         941
-      ]
+      ],
+      "sourceByteSize": 3390503,
+      "sourceClassification": "public_candidate"
     },
     {
       "id": "parkbenches",
@@ -316,12 +400,14 @@
       "storageKey": null,
       "sourceFile": "Park — parkbenches.png",
       "sourceVariant": "day",
-      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
       "sourceSha256": "183e08a774197f2ff8e858487a6e298ad1b51096be22cbd89bfdd14869b55598",
       "sourceDimensions": [
         1672,
         941
-      ]
+      ],
+      "sourceByteSize": 3258538,
+      "sourceClassification": "public_candidate"
     },
     {
       "id": "parksport",
@@ -340,12 +426,14 @@
       "storageKey": null,
       "sourceFile": "Park — parksport.png",
       "sourceVariant": "day",
-      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
       "sourceSha256": "00a9d7facf56b565a1ab8b14f05544e4bc22edab1551605b272b01ae883912de",
       "sourceDimensions": [
         1672,
         941
-      ]
+      ],
+      "sourceByteSize": 3165357,
+      "sourceClassification": "public_candidate"
     },
     {
       "id": "parkgarden",
@@ -364,12 +452,14 @@
       "storageKey": null,
       "sourceFile": "Park — parkgarden.png",
       "sourceVariant": "day",
-      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed.",
       "sourceSha256": "8345dab708147048c56585eaae14a1b1bf89a1db152567b4541c65e4321a2ac7",
       "sourceDimensions": [
         1672,
         941
-      ]
+      ],
+      "sourceByteSize": 3505564,
+      "sourceClassification": "public_candidate"
     },
     {
       "id": "parkrestroom",
@@ -386,8 +476,15 @@
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parkrestroom.png",
-      "sourceVariant": "exterior_reference",
-      "sourceNotes": "Exterior entrance pavilion; not an approved empty interior or a current observation. Private access rules unchanged."
+      "sourceVariant": "any",
+      "sourceNotes": "Exterior pavilion; no interior observation.",
+      "sourceSha256": "8005a42e249cfaaf3ec5208f72afa4156b21b83aba60daaddb5c9a739a7f58fc",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3023617,
+      "sourceClassification": "reference_only"
     },
     {
       "id": "center",
@@ -417,9 +514,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Districts — Театральная площадь в вечернем сиянии.png",
+      "sourceSha256": "29bdce9d2e575093d02c9a98e18f49bb40cecfc7cdd8e3aa184420a7fbe0ce47",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3205924,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "centerstreet",
@@ -433,9 +540,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Districts — Неоновый променад после дождя.png",
+      "sourceSha256": "7abca3b4222e72449934a79bf8eb5607649577a2876ba2375bb37eb29d07f745",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2967338,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "centerstop",
@@ -481,9 +598,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Ночное кафе Memory City CALÉ.png",
+      "sourceSha256": "ef07f66b58a4375c73eba7832790b65c2e447a03cba478e05f2f1ad457ac75c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2714212,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "cafehall",
@@ -497,9 +624,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Неоновое кафе «Город памяти».png",
+      "sourceSha256": "7646f0ba64d5f24f2145854d5e53fad2b4d9fce9f48a2ed8ed50f034dad68750",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2503389,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "cafecounter",
@@ -513,9 +650,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Уютный бар «Город воспоминаний».png",
+      "sourceSha256": "1fd2b7c6dea1ca16ffb748043b55aae26618829172680e23f3519ff0bfd89849",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2710583,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "cafewindow",
@@ -529,9 +676,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Роскошное кафе в солнечный день.png",
+      "sourceSha256": "fcfb622c96ad4b907445ab09c22a5c8efa0e1382f3945a5830242d6c47e7c1c9",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3150322,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "cafepatio",
@@ -545,9 +702,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Неоновая терраса с видом на город.png",
+      "sourceSha256": "bcc68c0f242ceb179f06b9b258cb38c87383f90977f330a50613447d4d05d181",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2767761,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "caferestroom",
@@ -560,9 +727,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Cafe — Роскошный интерьер тёмной мраморной уборной.png",
+      "sourceSha256": "03a8fb1af53686d4ef2e54c13e233aeec5c8b2484c2a6cb4938d7a00c6882f17",
+      "sourceDimensions": [
+        1536,
+        1024
+      ],
+      "sourceByteSize": 2805725,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "office",
@@ -576,9 +753,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Districts — image-gen-1(4).png",
+      "sourceSha256": "e4f7dda21e56bb732297f64197640a1dace1da7311a62db96d4597201eba4bcb",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3165119,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "officelobby",
@@ -686,9 +873,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Mall — Роскошный атриум современного торгового центра.png",
+      "sourceSha256": "3922f174bb23a4f1d8017c1da5e30b051f9bb498a7dc940843958b0b43c14050",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 3138787,
+      "sourceVariant": "day",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Possible distant background people; not accepted as empty environment."
     },
     {
       "id": "mallshops",
@@ -702,9 +899,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Mall-and-districts — Роскошный атриум современного торгового центра(1).png",
+      "sourceSha256": "dabef211967393483d5ea01ee1dea2d33862f6f8fe4fbe776bc26c2154f1f8ce",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2889736,
+      "sourceVariant": "day",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Crowd scene; no claim about current NPC presence."
     },
     {
       "id": "mallfood",
@@ -718,9 +925,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Mall-and-districts — Фуд-корт «Memory City» на закате.png",
+      "sourceSha256": "505ad1b167d82f732ae5028a091869f299ba12015c0746b036970be434efc4a3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2706960,
+      "sourceVariant": "night",
+      "sourceClassification": "reference_only",
+      "sourceNotes": "Crowd scene; no claim about current NPC presence."
     },
     {
       "id": "mallcinema",
@@ -781,9 +998,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — Современный индустриальный фитнес-центр.png",
+      "sourceSha256": "213a5a8b82d63b2584698b2de1ea6d1714524a74046d45aef49b636c7b64d7c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2646979,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymcardio",
@@ -797,9 +1024,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-3(2).png",
+      "sourceSha256": "83795cf979787c3426256ad5ddfe56c1d0998cb8a49c9f52aa15af81ebf0bc74",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2757905,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymweights",
@@ -813,9 +1050,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-4(2).png",
+      "sourceSha256": "867576226c47b6340c50ccfca59b1dee452d80774ae755d07499a5a3300a6860",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2646146,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymstudio",
@@ -829,9 +1076,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-5(1).png",
+      "sourceSha256": "2937f3514e423b1fb3c516a78c0ebc294b93f6f8b97a4afd724ae93f8e2f626f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2524532,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymchanging",
@@ -844,9 +1101,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-6.png",
+      "sourceSha256": "b8eb876a2456c02bbc48fd10419af8407a3a153c28d5ab8032722513795ce4de",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2345743,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymshower",
@@ -859,9 +1126,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-7.png",
+      "sourceSha256": "5c2b5c14935113b16b9ac953bb9caffab132a0666062d27c833792fd12292e3d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2651467,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymrestroom",
@@ -874,9 +1151,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-8.png",
+      "sourceSha256": "d2ad23eb02eda53572e3655fd923bd6e43016d062fd27e6226aead5784ba491e",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2306178,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "reception",
@@ -890,9 +1177,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-1(2).png",
+      "sourceSha256": "3566c7f92eb76d6481d90c44950f4ebba48eddcff10f2d30f5ff732b736d34ce",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2475455,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "gymlounge",
@@ -906,9 +1203,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Gym — image-gen-2(2).png",
+      "sourceSha256": "70321abc35ae0bf967a9e87a06fea63cb136d4cb4872db4414e82ddb64cfa4cf",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2539292,
+      "sourceVariant": "day",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "restaurant",
@@ -922,9 +1229,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Ночной фасад ресторана Memory City.png",
+      "sourceSha256": "e853249253f56be238aaebc7fe5ee9dc1efa75000d0e00d4924bcff7e841eec4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2629541,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "restlobby",
@@ -938,9 +1255,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошное лобби ресторана Memory City.png",
+      "sourceSha256": "ee9038235ef2c927c472f7d67466e901005700a8f2b7d107915ccd7a93bc4115",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2478218,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "resthall",
@@ -954,9 +1281,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошный ресторан в золотом сиянии ночи.png",
+      "sourceSha256": "7ee82970f5340df556364533734cfbb8e5d377b3814e445317df6812f86e0ec4",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2550559,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "restterrace",
@@ -970,9 +1307,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Ночная терраса Memory City.png",
+      "sourceSha256": "53a88887328d7256b0f758eccf65f5560adadae572770055beef393b3f1d29c6",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2436351,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "restbar",
@@ -986,9 +1333,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошный бар в пурпурном неоне.png",
+      "sourceSha256": "a02e6969a4eecb862dd8f20120ac12f6425f38224454c5b283edf37a4632770b",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2607782,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "restroom",
@@ -1001,9 +1358,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Restaurant — Роскошная мраморная уборная в золоте и магенте.png",
+      "sourceSha256": "3aed7aacc8e4ac53e57b520c63376b488d7690ab42c54f4670d9bc1aa318170e",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2237922,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "waterfront",
@@ -1033,9 +1400,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Districts — Роскошная набережная на закате.png",
+      "sourceSha256": "e5f1042fd049d6a92627f4a44fe1cbf49e8d8f0aae4e26806ba54b5fcb38571d",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2927970,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "waterpier",
@@ -1128,9 +1505,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Ночной вход в клуб Memory City.png",
+      "sourceSha256": "aaf1a4e0b5b116aa75a90de3dd2d68e729cc2f46d9f04970e3add785a362e82f",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2404325,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubfoyer",
@@ -1160,9 +1547,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный неоновый гардероб ночного клуба.png",
+      "sourceSha256": "58b68879f705a186f9923f46cc64356c533ef051e4dd8020021ada366e4ee633",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2284756,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubdance",
@@ -1176,9 +1573,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный ночной клуб без людей.png",
+      "sourceSha256": "2eb60f7145162987b131bcc6d2df5c23432be5d1aabaaf49c04d0fd374980de3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2626997,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubbar",
@@ -1192,9 +1599,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный бар с клубным сиянием.png",
+      "sourceSha256": "a8b6745343062e3717721d779eb488c189f6adadd2b40b904637fe090f4767a0",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2307753,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clublounge",
@@ -1208,9 +1625,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный ночной лаунж с баром и диско-шаром.png",
+      "sourceSha256": "0ac17eba9892bc8ce8f3ae3f507f97441962a7f160ee80dfeab67da735d09786",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2339918,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubvip",
@@ -1224,9 +1651,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Роскошный VIP-зал и клубный коридор.png",
+      "sourceSha256": "e54bd3ed35d1c4db1a9ba610af1b5baad9d8088e1ccca26a3aa3719c0cbf2d93",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2434986,
+      "sourceVariant": "night",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubhall",
@@ -1240,9 +1677,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Неоновый коридор VIP-клуба.png",
+      "sourceSha256": "c0b601ca80ac03fff44cfc3f5cb8b853bef032d48c4ae7428ddfced34e275ab3",
+      "sourceDimensions": [
+        1672,
+        941
+      ],
+      "sourceByteSize": 2133065,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubrestroom",
@@ -1256,9 +1703,19 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "local_hash_drive_size_verified_pending_byte_check",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошь клубного туалета.png",
+      "sourceSha256": "c6f53205bcacdecfa946b4de4a491067150ba2d79cb4fd8fce4460a0cd29e5af",
+      "sourceDimensions": [
+        1672,
+        940
+      ],
+      "sourceByteSize": 2282547,
+      "sourceVariant": "any",
+      "sourceClassification": "public_candidate",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubstallone",
@@ -1271,9 +1728,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошная кабинка клуба.png",
+      "sourceSha256": "011d4a76cd883614b1d3a5660b91674ad7f1083b3630f3796dc77d0065921aa7",
+      "sourceDimensions": [
+        1536,
+        1024
+      ],
+      "sourceByteSize": 2097042,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubstalltwo",
@@ -1286,9 +1753,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Неоновая роскошь тёмного мраморного санузла.png",
+      "sourceSha256": "142e9a170c66f732c759fe212402479b80011a0a88f8367156ff10d2412a08a4",
+      "sourceDimensions": [
+        1199,
+        1312
+      ],
+      "sourceByteSize": 2247508,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     },
     {
       "id": "clubstallthree",
@@ -1301,9 +1778,19 @@
         "neutral"
       ],
       "characterIds": [],
-      "assetStatus": "pending_full_resolution",
+      "assetStatus": "drive_reference_only",
       "approval": false,
-      "storageKey": null
+      "storageKey": null,
+      "sourceFile": "Club — Мраморная неоновая уборная клуба.png",
+      "sourceSha256": "2a678ecd061c391a797e8299b1b7df30b83b1de755aa3600f04efcaf876b8cdf",
+      "sourceDimensions": [
+        1199,
+        1312
+      ],
+      "sourceByteSize": 2323011,
+      "sourceVariant": "any",
+      "sourceClassification": "private_reference",
+      "sourceNotes": "Original PNG inspected and hashed; Drive filename and size confirmed. Runtime approval and Storage import not performed."
     }
   ],
   "rules": [
@@ -1313,7 +1800,8 @@
     "Не добавлять персонажей до утверждения нейтральных материалов.",
     "Каждый игровой файл проверяется по точному ID, ракурсу, освещению, SHA-256 и правам доступа.",
     "Исходники Drive — кандидаты, не Storage-объекты; не использовать в runtime до проверки SHA-256, точного ракурса и прав доступа.",
-    "Варианты day/night не взаимозаменяемы автоматически; для parkrestroom требуется отдельный пустой интерьер и авторизованный механизм приватной зоны."
+    "Варианты day/night не взаимозаменяемы автоматически; для parkrestroom требуется отдельный пустой интерьер и авторизованный механизм приватной зоны.",
+    "Source filenames and byte lengths cross-checked against the private Drive staging manifest; only entries marked drive_bytes_verified have also been downloaded and compared byte-for-byte."
   ],
   "proposedLocations": [
     {
