@@ -5,7 +5,7 @@ const objectKey=/^scenes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 const tag=/^[a-z][a-z0-9_-]{0,63}$/;
 const timeOfDay=new Set(["day","night","any"]);
 const maxAge=5*60_000;
-const staticPrivateArtLocations=new Set(["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom"]);
+const staticPrivateArtLocations=new Set(["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree"]);
 // Static neutral architecture is allowed only for the current authorized world/location, never NPC scenes.
 export const permitsNeutralArt=loc=>Boolean(loc&&(!loc.private||staticPrivateArtLocations.has(loc.id)));
 const validUuid=value=>typeof value==="string"&&uuid.test(value);
