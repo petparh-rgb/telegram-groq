@@ -18,6 +18,7 @@ const plans = {
   "сюзи": { work: "center", start: 11, end: 15, after: "mall", from: 15, until: 17, weekend: "waterfront" },
 };
 const normalWorkdays = [1, 2, 3, 4, 5];
+export function sofiaTrainingSlot(now){const hour=now.getUTCHours()+now.getUTCMinutes()/60;return plans["софия"].days.includes(now.getUTCDay())&&hour>=plans["софия"].from&&hour<plans["софия"].until;}
 const normalize = name => String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 
 // Stable daily variation for ordinary leisure only. Calendar forecasts,
@@ -66,20 +67,53 @@ export function registeredRoutine(character, now) {
   return {characterId:String(character.id),name:String(character.name),locationId:parent,activity:slot.schedule_activity.trim(),scheduledZoneId:loc.id === parent ? null : loc.id};
 }
 
+// Optional personal outings in stable blocks; work and registered shifts win.
+// No outing is a record of attendance. Unknown residents without a valid
+// registered schedule are not assigned an invented life.
+const residentLeisure = Object.freeze({
+  "софия":["cafe","mall","waterfront","park"],
+  "роман":["park","cafe","waterfront","restaurant"],
+  "алина":["cafe","mall","park"],"анна":["mall","cafe","waterfront"],
+  "артем":["restaurant","waterfront","park"],"виктория":["mall","cafe","park"],
+  "влад":["gym","park","waterfront"],"дарья":["waterfront","park","cafe"],
+  "дмитрий":["park","restaurant","cafe"],"илья":["cafe","restaurant","mall"],
+  "сюзи":["mall","waterfront","cafe"],
+  "марк":["center","waterfront","park","cafe"],"денис":["cafe","park","mall"],
+  "никита":["center","cafe","waterfront"],"елена":["mall","cafe","park"],
+  "сергей":["gym","park","cafe"],"мария":["park","mall","waterfront"],
+  "павел":["cafe","park","waterfront"],"кристина":["cafe","park","restaurant"],
+  "андрей":["center","park","waterfront"],"ольга":["mall","center","cafe"]
+});
+const outingActivities = {cafe:"Свободное время",mall:"Свободное время",waterfront:"Свободное время",park:"Свободное время",restaurant:"Свободное время",center:"Свободное время",gym:"Свободное время"};
+function hashKey(key){let hash=2166136261;for(const ch of key)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;return hash;}
+export function personalOuting(character, now){
+  const name=normalize(character?.name), choices=Object.hasOwn(residentLeisure,name)?residentLeisure[name]:null;
+  if(!choices||!character?.id||!isAdult(character))return null;
+  const hour=now.getUTCHours()+now.getUTCMinutes()/60;
+  const block=hour>=8&&hour<10?"morning":hour>=13&&hour<15?"afternoon":hour>=19&&hour<22?"evening":null;
+  if(!block)return null;
+  const seed=String(character.id)+"|"+now.toISOString().slice(0,10)+"|"+block;
+  // Rest days and at-home time remain possible; never fill every empty slot.
+  if(hashKey(seed+"|attendance")%100>=55)return null;
+  const locationId=choices[hashKey(seed+"|place")%choices.length];
+  return {characterId:String(character.id),name:String(character.name),locationId,activity:outingActivities[locationId]};
+}
+
 export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  if(name==="роман"&&sofiaTrainingSlot(now))return {characterId:String(character.id),name:String(character.name),locationId:"gym",activity:"Работа в зале"};
   const registered = registeredRoutine(character, now);
   if (registered) return registered;
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
-  if (!plan) return null;
+  if (!plan) return character.citySchedule ? personalOuting(character, now) : null;
   const day = now.getUTCDay();
   const hour = now.getUTCHours() + now.getUTCMinutes() / 60;
   if (!Number.isFinite(hour)) throw new TypeError("Invalid city time");
   const working = (name === "роман" ? plan.days : normalWorkdays).includes(day);
   let locationId = null, activity = "Вне общественных локаций";
-  if (name === "софия" && plan.days.includes(day) && hour >= plan.from && hour < plan.until) {
+  if (name === "софия" && sofiaTrainingSlot(now)) {
     locationId = "gym"; activity = "Тренировка";
   } else if (working && hour >= plan.start && hour < plan.end) {
     locationId = plan.work;
@@ -89,6 +123,7 @@ export function getCityRoutine(character, now = new Date()) {
   } else if (!working && hour >= 12 && hour < 15) {
     locationId = dailyLeisureLocation(character.id, plan.weekend, now); activity = "Свободное время";
   }
+  if(!locationId){const outing=personalOuting(character,now);if(outing)return outing;}
   // Optional evening outing, stable for one night across midnight.
   // This is a forecast only: not proof of attendance or alcohol consumption.
   if(!locationId&&isNightClubOpen(now)&&(hour>=22||hour<2)){

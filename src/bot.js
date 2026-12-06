@@ -1,3 +1,5 @@
+import { confirmedSharedHome, ownLocationReply, sharedHomeContext } from "./shared-home-presence.js";
+import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
@@ -1312,10 +1314,12 @@ const phone = createPhoneSystem({
   groq,
   getCharacter,
   getConfirmedEncounterReply: async (character, chatId, query, previousTurns) => {
-    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
+    const locationReply = ownLocationReply(state, character, query);
+    if (locationReply) return locationReply;
+    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns);
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
@@ -1388,6 +1392,15 @@ const phone = createPhoneSystem({
 
     const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
     const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query) : "";
+    const locationContext = worldId ? sharedHomeContext(await readCityClockState(worldId), memoryCharacter) : "";
+    let residentRelationships = "";
+    if (worldId) try {
+      const residents = await loadScheduledCityResidents(worldId);
+      if (residents.some(person => String(person.id) === String(characterId))) {
+        const rows = await db("character_relationships", { character_id: "eq." + String(characterId), select: "character_id,target_character_id,relationship", order: "target_character_id.asc", limit: "100" });
+        residentRelationships = formatPhoneResidentRelationships(characterId, residents, rows);
+      }
+    } catch (error) { logSafeError("Phone resident relationship context unavailable", error); }
     const memoryText = memories
       .slice(0, 12)
       .map((item) => String(item.memory || "").trim().slice(0, 700))
@@ -1414,6 +1427,8 @@ const phone = createPhoneSystem({
     ].filter(Boolean).join("\n");
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
+      residentRelationships,
+      locationContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
@@ -5929,16 +5944,16 @@ function cityMiniAppUrl() {
 }
 
 async function showMainMenu(ctx) {
-  const keyboard = new Keyboard();
+  // Reply-keyboard Web Apps receive no signed initData. Launch through an
+  // inline Web App button instead; keep the persistent keyboard as text.
+  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").resized().persistent();
   const miniAppUrl = cityMiniAppUrl();
-  if (miniAppUrl && ctx.chat?.type === "private") {
-    keyboard.webApp("🗺 Открыть Mini App", miniAppUrl);
-  } else {
-    keyboard.text("🏙 Город");
-  }
-  keyboard.text("/hangup").resized().persistent();
-
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
+  if (miniAppUrl && ctx.chat?.type === "private") {
+    await ctx.reply("Открой Mini App этой кнопкой:", {
+      reply_markup: new InlineKeyboard().webApp("🗺 Открыть Mini App", miniAppUrl),
+    });
+  }
 }
 
 bot.command("help", async (ctx) => {
@@ -7931,7 +7946,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { worldId, view, paused, carOccupied, witnessedEncounter, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      const sharedHomePresent = view.location.id === "home" && !pending && !storyState.active && !storyState.uncertain && roster.some(person => confirmedSharedHome(profileWorld, person, now));
+      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The

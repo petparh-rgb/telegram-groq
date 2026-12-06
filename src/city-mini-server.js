@@ -270,6 +270,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ? new Date(state.lastSimulatedAt).toISOString()
           : null,
         carOccupied: state.carOccupied === true,
+        sharedHomePresent: state.view.location.id === "home" && state.sharedHomePresent === true,
         cityOutfitsEnabled: Boolean(cityOutfits),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({

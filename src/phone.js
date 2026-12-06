@@ -1,3 +1,4 @@
+import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
 
 import { InlineKeyboard } from "grammy";
 import { createPhoneHoldManager, isPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
@@ -5,7 +6,7 @@ import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
-import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
+import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 
@@ -922,6 +923,7 @@ const characters = uniqueCharacters;
         : "";
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
+        extractPhoneResidentRelationships(characterMemoryContext),
         storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
         callJournal ? "ПРЯМОЙ ЖУРНАЛ ЭТОГО ЗВОНКА:\n" + callJournal : "",
         previousPhoneJournal,
@@ -942,6 +944,7 @@ const characters = uniqueCharacters;
             "Если черновик отвечает на текущую реплику Макса и не содержит неподтверждённого утверждения о конкретном прошлом событии, верни черновик без изменений. В частности, не требуй доказательств из журнала для ответа на вопрос «мы пара?»: статус отношений задаётся системным контекстом персонажа.",
             "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка, предыдущих телефонных разговоров, прямых сообщениях из архива историй и личных событиях за кадром, если они доступны этому персонажу. Раздел событий за кадром содержит только события, в которых персонаж участвовал или о которых лично узнал.",
             "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов из архива, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
+            "Раздел УСТАНОВЛЕННЫЕ ЛИЧНЫЕ ОТНОШЕНИЯ задаёт канонические отношения самого собеседника и является источником их текущего статуса. Не отрицай знакомство или установленную роль без подтверждённого изменения. Этот раздел не подтверждает конкретные прошлые события, время или частоту встреч.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
             "Если отдельное утверждение о прошлом или регулярных встречах не подтверждено, удали только это утверждение и сохрани остальную реплику, включая прямой ответ на текущий вопрос. Не выдумывай частоту встреч, характер дружбы или отсутствие романтических отношений с третьими лицами. Не возвращай НЕ УВЕРЕНА вместо всей реплики. Никогда не заменяй весь ответ нейтральной фразой из-за отсутствия записи о прошлом.",
             "Не добавляй фактов. Сохраняй грубую, вульгарную манеру и обсценную лексику черновика, если Макс запросил её; не смягчай мат и не переписывай реплику в нейтральном стиле. Одновременно выступай корректором русского языка: исправь опечатки, случайные иностранные слова, нарушения согласования, бессмысленные или искажённые слова и неестественные конструкции. Не меняй смысл подтверждённых утверждений и не добавляй новых. Сохрани естественный разговорный стиль. Верни только цельную, грамотную реплику на русском языке."
@@ -1053,7 +1056,7 @@ const characters = uniqueCharacters;
       const rows = await db("call_messages", {
         call_id: "eq." + String(call.id),
         select: "speaker_type,character_id,content,created_at",
-        order: "created_at.desc",
+        order: "created_at.desc,id.desc",
         limit: String(pending),
       });
       const transcript = rows.reverse();
@@ -1075,7 +1078,7 @@ const characters = uniqueCharacters;
         return;
       }
 
-      await db("calls", {
+      const written = await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
         status: "eq.active",
@@ -1083,6 +1086,10 @@ const characters = uniqueCharacters;
         continuity_summary: summary,
         continuity_pending_messages: 0,
       });
+      if (!confirmPhoneContinuityWrite(written, call.id, summary)) {
+        console.warn("Phone continuity write not confirmed; keeping pending transcript");
+        return;
+      }
       call.continuitySummary = summary;
       call.continuityPendingMessages = 0;
       console.log("Phone continuity summary updated", {
@@ -1120,7 +1127,7 @@ const characters = uniqueCharacters;
     const recentRows = await db("call_messages", {
       call_id: "eq." + call.id,
       select: "speaker_type,character_id,content,created_at",
-      order: "created_at.desc",
+      order: "created_at.desc,id.desc",
       limit: "60",
     });
     const rows = recentRows.reverse();
