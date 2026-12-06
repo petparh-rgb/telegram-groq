@@ -1014,10 +1014,10 @@ export const cityMiniScript = `
   const locationName = id => data?.locations.find(location => location.id === id)?.name || id;
   const parkingName = id => id === "home" ? "у дома" : locationName(id);
 
-  function renderCarEstimate() {
+  function renderCarDestination() {
     const route = carState?.routes.find(item => item.destinationId === carDestination.value);
     byId("city-car-estimate").textContent = route
-      ? "Парковка: " + parkingName(route.parkingId) + " · " + route.cityMinutes + " игровых мин. Дальше — пешком."
+      ? "Парковка: " + parkingName(route.parkingId)
       : "";
     byId("city-car-drive").disabled = carBusy || !route;
   }
@@ -1055,7 +1055,7 @@ export const cityMiniScript = `
       const start = Date.parse(carState.startedAt), end = Date.parse(carState.arrivesAt);
       progress.value = end > start ? Math.max(0, Math.min(100, 100 * (Date.now() - start) / (end - start))) : 0;
     }
-    renderCarEstimate();
+    renderCarDestination();
   }
 
   function updateCarTimer() {
@@ -1088,8 +1088,12 @@ export const cityMiniScript = `
       if (!result.ok) byId("city-car-state").textContent = ({
         blocked: "Машина недоступна во время истории, звонка или перемотки.",
         changed: "Состояние машины обновилось. Проверь текущий этап.",
-        route_unavailable: "Маршрут или пункт назначения сейчас недоступен.",
+        route_unavailable: "Пункт назначения недоступен для машины.",
       })[result.code] || "Действие сейчас недоступно.";
+      if (action === "drive" && result.ok) {
+        selected = carState.parkingId;
+        byId("city-car-state").textContent = "Прибыли: " + parkingName(carState.parkingId) + ".";
+      }
       if (changed) void load();
     } catch {
       byId("city-car-state").textContent = "Не удалось подтвердить состояние машины. Открой карточку снова и проверь поездку.";
@@ -1098,7 +1102,7 @@ export const cityMiniScript = `
       carDestination.disabled = !carState;
       byId("city-car-seat").disabled = !carState?.canSeat;
       byId("city-car-exit").disabled = !carState;
-      renderCarEstimate();
+      renderCarDestination();
       updateCarTimer();
     }
   }
@@ -1116,7 +1120,7 @@ export const cityMiniScript = `
       updateCarTimer();
     }
   });
-  carDestination.addEventListener("change", renderCarEstimate);
+  carDestination.addEventListener("change", renderCarDestination);
   for (const action of ["seat", "drive", "exit"]) {
     byId("city-car-" + action).addEventListener("click", () => { if (carState) void loadCar(action); });
   }

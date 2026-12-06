@@ -3,25 +3,17 @@ import assert from "node:assert/strict";
 import { CITY_LOCATIONS } from "../src/city-navigation.js";
 import { createCityCar, planCityDrive } from "../src/city-car.js";
 
-test("addresses resolve to reachable parking without entering internal or private rooms", () => {
-  const day = new Date("2026-12-06T12:00:00Z");
-  const night = new Date("2026-12-06T22:00:00Z");
-  assert.deepEqual(planCityDrive("home", "gymweights", day), {
-    destinationId: "gymweights", parkingId: "mallparking", cityMinutes: 12,
-  });
-  assert.equal(planCityDrive("mallparking", "homebathroom", day).parkingId, "home");
-  assert.equal(planCityDrive("home", "clubstallone", day), null);
-  assert.equal(planCityDrive("home", "clubstallone", night).parkingId, "nightclub");
-  assert.equal(planCityDrive("mallparking", "gym", day), null);
-  assert.equal(planCityDrive("home", "unknown", day), null);
-  for (const location of CITY_LOCATIONS) {
-    if (location.id === "home" || location.parent === "home") continue;
-    assert.ok(planCityDrive("home", location.id, night), location.id);
-  }
+test("car destinations include exterior stops and exclude building rooms and park subareas", () => {
+  const destinations = ["home", "residential", "park", "center", "office", "mall", "waterfront"];
+  assert.deepEqual(CITY_LOCATIONS.filter(location => planCityDrive("cafe", location.id)).map(location => location.id),
+    destinations);
+  assert.deepEqual(planCityDrive("home", "mall"), { destinationId: "mall", parkingId: "mallparking" });
+  assert.equal(planCityDrive("mallparking", "mall"), null);
+  assert.equal(planCityDrive("home", "unknown"), null);
 });
 
-test("car remains parked until an authorized trip and survives replay and restart", async () => {
-  let time = Date.parse("2026-12-06T12:00:00Z");
+test("one drive parks the car and moves the player immediately without replaying the trip", async () => {
+  const time = Date.parse("2026-12-06T12:00:00Z");
   let blocked = true;
   let completions = 0;
   let pending = Promise.resolve();
@@ -46,7 +38,7 @@ test("car remains parked until an authorized trip and survives replay and restar
   };
   const makeCar = () => createCityCar({
     db, now: () => time, newTripId: () => "trip-id",
-    loadContext: async world => ({ blocked, rate: 4, cityNow: new Date(time), locationId: positions.get(world) }),
+    loadContext: async world => ({ blocked, locationId: positions.get(world) }),
     runExclusive: async (_world, task) => {
       const next = pending.then(task);
       pending = next.catch(() => {});
@@ -58,23 +50,30 @@ test("car remains parked until an authorized trip and survives replay and restar
   blocked = false;
   assert.equal((await car.handle("other", "seat", 0)).code, "unavailable");
   assert.equal((await car.handle("world", "seat", 0)).car.status, "seated");
+  assert.equal((await car.handle("world", "drive", 1, "gym")).code, "route_unavailable");
+  assert.equal((await car.handle("world", "drive", 1, "parkalley")).code, "route_unavailable");
   const responses = await Promise.all([
-    car.handle("world", "drive", 1, "gym"),
-    car.handle("world", "drive", 1, "cafe"),
+    car.handle("world", "drive", 1, "mall"),
+    car.handle("world", "drive", 1, "park"),
   ]);
   assert.equal(responses.filter(result => result.ok).length, 1);
-  assert.equal(positions.get("world"), "home");
-  assert.equal(await car.isOccupied("world"), true);
-  assert.equal((await makeCar().handle("world")).car.status, "driving");
-  time += 3 * 60_000;
-  const restarted = makeCar();
-  assert.equal((await restarted.handle("world")).car.status, "arrived");
-  assert.equal((await restarted.handle("world")).car.parkingId, "mallparking");
-  assert.equal(completions, 1);
+  assert.equal(responses[0].car.status, "parked");
+  assert.equal(responses[1].code, "changed");
   assert.equal(positions.get("world"), "mallparking");
+  assert.equal(await car.isOccupied("world"), false);
+  assert.equal((await makeCar().handle("world")).car.parkingId, "mallparking");
+  assert.equal(completions, 1);
   assert.equal(positions.get("other"), "park");
-  assert.equal((await restarted.handle("world", "exit", 3)).car.status, "parked");
-  assert.equal(await restarted.isOccupied("world"), false);
   positions.set("world", "gym");
-  assert.equal((await restarted.handle("world", "seat", 4)).code, "unavailable");
+  assert.equal((await car.handle("world", "seat", 4)).code, "unavailable");
+
+  // Trips stored before the update still reconcile and can be exited.
+  positions.set("other", "park");
+  cars.set("other", { world_id: "other", parking_id: "park", status: "driving", revision: 2,
+    trip_id: "old-trip", destination_id: "cafehall", arrival_parking_id: "cafe",
+    started_at: new Date(time - 5000).toISOString(), arrives_at: new Date(time - 1000).toISOString() });
+  const restarted = makeCar();
+  assert.equal((await restarted.handle("other")).car.status, "arrived");
+  assert.equal((await restarted.handle("other", "exit", 3)).car.status, "parked");
+  assert.equal(positions.get("other"), "cafe");
 });

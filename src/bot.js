@@ -926,7 +926,6 @@ const cityCar = createCityCar({
   runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
   loadContext: async (worldId, chatId) => {
     const clockState = (await readCityClockState(worldId))?.world_state;
-    const clock = readCityClock(clockState?.city_clock);
     const view = await cityNavigation.view(chatId);
     const storyState = await readCityStoryState({ db, chatId, worldId });
     const calls = await db("calls", { chat_id: "eq." + chatId, status: "eq.ringing", select: "id,started_at", limit: "20" });
@@ -934,7 +933,7 @@ const cityCar = createCityCar({
     const blocked = storyState.active || wizards.has(chatId) || storyQueues.has(chatId)
       || memoryBackfillJobs.has("owner") || cityClockPending(clockState)
       || calls.some(call => !isMiniPhoneCallExpired(call, "ringing")) || await phone.isCallActive(chatId);
-    return { locationId: view.location.id, cityNow: cityTimeAt(clock, Date.now()), rate: clock?.rate, blocked };
+    return { locationId: view.location.id, blocked };
   },
 });
 async function cityCarOccupied(chatId) {

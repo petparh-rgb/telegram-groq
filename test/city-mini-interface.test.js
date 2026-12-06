@@ -31,12 +31,12 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     if (path === "/city-car" || path === "/city-car-action") {
       const action = options.headers["X-City-Car-Action"];
       if (action === "seat") car = { ...car, status: "seated", revision: 1, canSeat: false,
-        routes: [{ destinationId: "gym", parkingId: "mallparking", cityMinutes: 12 }] };
+        routes: [{ destinationId: "mall", parkingId: "mallparking" }] };
       if (action === "drive") {
-        assert.equal(options.headers["X-City-Car-Destination"], "gym");
+        assert.equal(options.headers["X-City-Car-Destination"], "mall");
         assert.equal(options.headers["X-City-Car-Revision"], "1");
-        car = { ...car, status: "driving", revision: 2, destinationId: "gym", routes: [],
-          startedAt: new Date().toISOString(), arrivesAt: new Date(Date.now() + 180000).toISOString() };
+        currentId = "mallparking";
+        car = { ...car, status: "parked", revision: 4, parkingId: currentId, canSeat: true, routes: [] };
       }
       return { ok: true, status: 200, json: async () => ({ ok: true, car }) };
     }
@@ -273,14 +273,17 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("city-car-seat").events.click();
   await flush();
   const destination = elements.get("city-car-destination");
-  assert.equal(destination.children.at(-1).value, "gym");
+  assert.equal(destination.children.at(-1).value, "mall");
   assert.equal(destination.disabled, false);
-  destination.value = "gym";
+  destination.value = "mall";
   destination.events.change();
-  assert.match(elements.get("city-car-estimate").textContent, /12 игровых мин/);
+  assert.match(elements.get("city-car-estimate").textContent, /^Парковка: Парковка$/);
+  const readsBeforeDrive = requests.filter(path => path === "/city-api").length;
   elements.get("city-car-drive").events.click();
   await flush();
-  assert.match(elements.get("city-car-state").textContent, /В пути/);
-  assert.equal(elements.get("city-car-progress").hidden, false);
+  assert.match(elements.get("city-car-state").textContent, /Прибыли/);
+  assert.equal(elements.get("city-car-progress").hidden, true);
+  assert.equal(elements.get("city-car-exit").hidden, true);
+  assert.equal(requests.filter(path => path === "/city-api").length, readsBeforeDrive + 1);
 
 });

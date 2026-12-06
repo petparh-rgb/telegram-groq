@@ -1,48 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
-import { CITY_CLOCK_RATE } from "./city-clock.js";
-import { isClubRoom, isNightClubOpen } from "./night-club.js";
-
-const ROADS = {
-  home: ["residential"],
-  residential: ["home", "park", "center"],
-  park: ["residential", "waterfront"],
-  waterfront: ["park", "center"],
-  center: ["residential", "waterfront", "cafe", "office", "mall", "restaurant", "nightclub"],
-  cafe: ["center"], office: ["center"], mall: ["center"], restaurant: ["center"], nightclub: ["center"],
+const PARKING = {
+  home: "home",
+  residential: "resparking",
+  park: "park",
+  center: "centerparking",
+  office: "office",
+  mall: "mallparking",
+  waterfront: "waterfront",
 };
-const PARKING = { residential: "resparking", center: "centerparking", mall: "mallparking" };
-const CITY_MINUTES_PER_EDGE = 4;
 const isOccupied = car => car.status !== "parked";
+const PARKED_TRIP = {
+  status: "parked", trip_id: null, destination_id: null, arrival_parking_id: null,
+  arrives_at: null, started_at: null,
+};
 
-function addressFor(location) {
-  if (isClubRoom(location.id)) return "nightclub";
-  const address = location.parent || location.id;
-  return ["gym", "reception", "gymlounge"].includes(address) ? "mall" : address;
-}
-
-export function planCityDrive(fromId, destinationId, cityNow = new Date()) {
-  const from = getCityLocation(fromId), destination = getCityLocation(destinationId);
-  if (!from || !destination) return null;
-  const start = addressFor(from), end = addressFor(destination);
-  if (!Object.hasOwn(ROADS, start) || !Object.hasOwn(ROADS, end) || start === end) return null;
-  const queue = [[start]], visited = new Set([start]);
-  for (const route of queue) {
-    const current = route.at(-1);
-    if (current === end) {
-      const cityMinutes = (route.length - 1) * CITY_MINUTES_PER_EDGE;
-      const arrival = new Date(cityNow.getTime() + cityMinutes * 60_000);
-      if (end === "nightclub" && !isNightClubOpen(arrival)) return null;
-      return { destinationId, parkingId: PARKING[end] || end, cityMinutes };
-    }
-    for (const next of ROADS[current]) {
-      if (!visited.has(next)) {
-        visited.add(next);
-        queue.push([...route, next]);
-      }
-    }
-  }
-  return null;
+export function planCityDrive(fromId, destinationId) {
+  if (!Object.hasOwn(PARKING, destinationId)) return null;
+  const parkingId = PARKING[destinationId];
+  return fromId === parkingId ? null : { destinationId, parkingId };
 }
 
 export function createCityCar({ db, runExclusive, loadContext, now = Date.now, newTripId = randomUUID }) {
@@ -72,7 +47,7 @@ export function createCityCar({ db, runExclusive, loadContext, now = Date.now, n
 
   function project(car, context) {
     const routes = car.status === "seated" && !context.blocked
-      ? CITY_LOCATIONS.map(location => planCityDrive(car.parking_id, location.id, context.cityNow)).filter(Boolean)
+      ? Object.keys(PARKING).map(id => planCityDrive(car.parking_id, id)).filter(Boolean)
       : [];
     return {
       status: car.status, revision: car.revision, parkingId: car.parking_id,
@@ -92,22 +67,28 @@ export function createCityCar({ db, runExclusive, loadContext, now = Date.now, n
 
       let changes;
       if (action === "exit" && ["seated", "arrived"].includes(car.status)) {
-        changes = { status: "parked", trip_id: null, destination_id: null, arrival_parking_id: null,
-          arrives_at: null, started_at: null };
+        changes = PARKED_TRIP;
       } else if (context.blocked) {
         return { ok: false, code: "blocked", car: project(car, context) };
       } else if (action === "seat" && car.status === "parked" && context.locationId === car.parking_id) {
         changes = { status: "seated" };
       } else if (action === "drive" && car.status === "seated" && context.locationId === car.parking_id) {
-        const route = planCityDrive(car.parking_id, destinationId, context.cityNow);
+        const route = planCityDrive(car.parking_id, destinationId);
         if (!route) return { ok: false, code: "route_unavailable", car: project(car, context) };
-        const startedAt = now();
-        const rate = context.rate === CITY_CLOCK_RATE ? CITY_CLOCK_RATE : 1;
-        changes = {
-          status: "driving", trip_id: newTripId(), destination_id: destinationId,
-          arrival_parking_id: route.parkingId, started_at: new Date(startedAt).toISOString(),
-          arrives_at: new Date(startedAt + route.cityMinutes * 60_000 / rate).toISOString(),
-        };
+        const arrivedAt = now();
+        car = await save(car, {
+          status: "driving", trip_id: newTripId(), destination_id: route.destinationId,
+          arrival_parking_id: route.parkingId,
+          // The existing trip constraint requires start < arrival.
+          started_at: new Date(arrivedAt - 1).toISOString(),
+          arrives_at: new Date(arrivedAt).toISOString(),
+        });
+        car = await reconcile(worldId, car);
+        if (car.status !== "arrived") {
+          return { ok: false, code: "changed", car: project(car, context) };
+        }
+        car = await save(car, PARKED_TRIP);
+        return { ok: true, car: project(car, context) };
       } else {
         return { ok: false, code: "unavailable", car: project(car, context) };
       }
