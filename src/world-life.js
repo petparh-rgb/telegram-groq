@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
@@ -18,6 +19,7 @@ const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
 const SIMULATION_RETRY_MAX_MS = 6 * 60 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
 const MAX_SIMULATED_GAP_HOURS = 72;
+const PENDING_CALL_TTL_MS = 60 * 60_000;
 const CONTACT_COOLDOWN_MS = 12 * 60 * 60_000;
 const CHARACTER_CALL_COOLDOWN_MS = 24 * 60 * 60_000;
 const PRIVATE_MESSAGE_COOLDOWN_MS = 6 * 60 * 60_000;
@@ -444,6 +446,9 @@ export function createWorldLifeSystem({
       const stateBeforeSimulation = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
+      if (stateBeforeSimulation.pending_incoming_call) {
+        return { worldId, story, intent: stateBeforeSimulation.pending_incoming_call };
+      }
       const cityWindow=citySimulationWindow(stateBeforeSimulation,lastAt,now);
       if(cityWindow.clock ? cityWindow.elapsedHours<2 && !cityClockPending(stateBeforeSimulation) : !isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at,now)) return;
       const cityNow=cityWindow.cityEnd;
@@ -866,6 +871,29 @@ export function createWorldLifeSystem({
         }
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
+        const contact = simulation.incoming_call;
+        const lastContactAt = Date.parse(nextState.last_contact_at || "");
+        const lastCityInvitationAt = Date.parse(nextState.last_city_invitation_at || "");
+        const canContact = hasActiveStory && phone?.initiateIncomingCall && contact?.character_id
+          && contact.reason
+          && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS)
+          && (!Number.isFinite(lastCityInvitationAt) || now - lastCityInvitationAt >= CONTACT_COOLDOWN_MS);
+        const candidateCaller = canContact
+          ? simulationCharacters.find((character) => String(character.id) === contact.character_id)
+          : null;
+        const caller = candidateCaller && canCharacterInitiateCall(
+          nextState.per_character?.[String(candidateCaller.id)]?.last_contact_at,
+          now
+        ) ? candidateCaller : null;
+        if (caller) {
+          nextState.pending_incoming_call = {
+            callId: randomUUID(),
+            storyId: String(storyId),
+            characterId: String(caller.id),
+            reason: contact.reason,
+            createdAt: simulatedAt,
+          };
+        }
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {
@@ -881,77 +909,68 @@ export function createWorldLifeSystem({
       // the pre-write invalidation. Invalidate again after the commit.
       contextCache.delete(worldId);
 
-      const contact = simulation.incoming_call;
-      const lastContactAt = Date.parse(nextState.last_contact_at || "");
-      const lastCityInvitationAt = Date.parse(nextState.last_city_invitation_at || "");
-      const canContact = contact?.character_id
-        && contact.reason
-        && (!Number.isFinite(lastContactAt) || now - lastContactAt >= CONTACT_COOLDOWN_MS)
-        && (!Number.isFinite(lastCityInvitationAt) || now - lastCityInvitationAt >= CONTACT_COOLDOWN_MS);
-      const candidateCaller = canContact
-        ? simulationCharacters.find((character) => String(character.id) === contact.character_id)
-        : null;
-      const caller = candidateCaller && canCharacterInitiateCall(
-        nextState.per_character?.[String(candidateCaller.id)]?.last_contact_at,
-        now
-      ) ? candidateCaller : null;
-
       logger.log("Background character life advanced", {
         storyId: String(story.id),
         elapsedHours: Number(elapsedHours.toFixed(1)),
         eventCount: eventRows.length,
-        incomingCall: Boolean(caller),
+        incomingCall: Boolean(nextState.pending_incoming_call),
       });
-      return caller ? {
-        caller,
-        story,
-        reason: contact.reason,
-        simulatedAt,
-        storyId: String(storyId),
-        worldId,
-      } : null;
+      return nextState.pending_incoming_call
+        ? { worldId, story, intent: nextState.pending_incoming_call }
+        : null;
     });
 
-    // Release the distributed chat lock before entering the phone subsystem,
-    // which acquires the same lock for call state transitions.
-    if (!pendingContact || !phone?.initiateIncomingCall || !(await canSimulate(chatId))) return;
-    const started = await phone.initiateIncomingCall(
-      chatId,
-      pendingContact.caller,
-      pendingContact.story,
-      async () => {
-        if (!(await canSimulate(chatId))) return false;
-        const active = await db("bot_chat_state", {
-          chat_id: `eq.${String(chatId)}`,
-          select: "active_story_id",
-          limit: "1",
-        });
-        return String(active[0]?.active_story_id || "") === pendingContact.storyId;
-      },
-      pendingContact.reason
-    );
-    if (started) {
-      await withChatLock("world-state:" + String(pendingContact.worldId), async () => {
-        const stateRows = await db("bot_world_states", {
-          world_id: `eq.${pendingContact.worldId}`,
-          select: "world_state",
-          limit: "1",
-        });
-        const state = { ...(stateRows[0]?.world_state || {}) };
-        state.last_contact_at = pendingContact.simulatedAt;
-        state.per_character = state.per_character && typeof state.per_character === "object"
-          ? state.per_character
-          : {};
-        const callerId = String(pendingContact.caller.id);
-        state.per_character[callerId] = {
-          ...(state.per_character[callerId] || {}),
-          last_contact_at: pendingContact.simulatedAt,
-        };
-        await db("bot_world_states", {
-          world_id: `eq.${pendingContact.worldId}`,
-        }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
+    // The phone subsystem acquires the chat lock itself.
+    if (!pendingContact || !phone?.initiateIncomingCall) return;
+    const { worldId, story, intent } = pendingContact;
+    const isStoryCurrent = async () => {
+      const active = await db("bot_chat_state", {
+        chat_id: `eq.${chatId}`,
+        select: "active_story_id",
+        limit: "1",
       });
+      return String(active[0]?.active_story_id || "") === intent.storyId;
+    };
+    const recent = Date.now() - Date.parse(intent.createdAt) < PENDING_CALL_TTL_MS;
+    let started = false;
+    if (recent && String(story.id) === intent.storyId && await isStoryCurrent()) {
+      if (!(await canSimulate(chatId))) return;
+      const characters = await db("characters", {
+        id: `eq.${intent.characterId}`,
+        select: "*",
+        limit: "1",
+      });
+      if (characters[0]) {
+        started = await phone.initiateIncomingCall(
+          chatId, characters[0], story, isStoryCurrent, intent.reason, intent.callId
+        );
+      }
     }
+
+    await withChatLock("world-state:" + String(worldId), async () => {
+      const stateRows = await db("bot_world_states", {
+        world_id: `eq.${worldId}`,
+        select: "world_state",
+        limit: "1",
+      });
+      const state = { ...stateRows[0]?.world_state };
+      if (state.pending_incoming_call?.callId !== intent.callId) return;
+      delete state.pending_incoming_call;
+      if (started) {
+        const contactedAt = new Date().toISOString();
+        state.last_contact_at = contactedAt;
+        state.per_character = { ...state.per_character };
+        state.per_character[intent.characterId] = {
+          ...state.per_character[intent.characterId],
+          last_contact_at: contactedAt,
+        };
+      }
+      const updated = await db("bot_world_states", {
+        world_id: `eq.${worldId}`,
+      }, "PATCH", { world_state: state, updated_at: new Date().toISOString() });
+      if (!updated.length) throw new Error("Incoming city call resolution was not confirmed");
+      contextCache.delete(worldId);
+    });
   }
 
   async function tick() {

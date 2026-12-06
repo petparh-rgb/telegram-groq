@@ -944,3 +944,65 @@ test("relationship changes require a current-run event and a unique direction",(
  assert.deepEqual(filterCurrentRelationshipChanges([a,b,c],[]),[]);
  assert.deepEqual(filterCurrentRelationshipChanges([a,a,b,c],[{participant_ids:["s","d"]}]),[a,b]);
 });
+
+test("a committed city call survives a restart and an obsolete intent is discarded", async () => {
+  const character = { id: "sofia", name: "София", age: 28 };
+  const story = { id: "story-1", world_id: "world-1", characters: [character] };
+  let activeStoryId = story.id;
+  let state = { last_simulated_at: new Date(Date.now() - 3 * 60 * 60_000).toISOString(), world_state: {} };
+  let generationCount = 0;
+  let failAfterCheckpoint = true;
+  const attempts = [];
+  const db = async (table, _params, method = "GET", body) => {
+    if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: activeStoryId }];
+    if (table === "characters") return [character];
+    if (table !== "bot_world_states") return [];
+    if (method === "PATCH") {
+      state = { ...state, ...structuredClone(body) };
+      if (failAfterCheckpoint && body.last_simulated_at) {
+        failAfterCheckpoint = false;
+        throw new Error("Connection interrupted after commit");
+      }
+    }
+    return [structuredClone(state)];
+  };
+  const createSystem = () => createWorldLifeSystem({
+    db,
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async (_chatId, id) => ({ ...story, id }),
+    phone: {
+      initiateIncomingCall: async (_chatId, caller, _story, isCurrent, reason, id) => {
+        assert.equal(await isCurrent(), true);
+        attempts.push({ caller, reason, id });
+        return true;
+      },
+    },
+    groq: { chat: { completions: { create: async () => {
+      generationCount++;
+      return { choices: [{ message: { content: JSON.stringify({
+        world_summary: "День прошёл спокойно.",
+        per_character: {},
+        events: [],
+        incoming_call: { character_id: character.id, reason: "Хочет обсудить встречу." },
+      }) } }] };
+    } } } },
+    logger: { error() {}, warn() {}, log() {} },
+  });
+
+  await createSystem().tick();
+  const intent = state.world_state.pending_incoming_call;
+  assert.ok(intent?.callId);
+  assert.deepEqual(attempts, []);
+
+  await createSystem().tick();
+  assert.equal(generationCount, 1);
+  assert.deepEqual(attempts, [{ caller: character, reason: intent.reason, id: intent.callId }]);
+  assert.equal(state.world_state.pending_incoming_call, undefined);
+  assert.ok(state.world_state.last_contact_at);
+
+  state.world_state.pending_incoming_call = intent;
+  activeStoryId = "story-2";
+  await createSystem().tick();
+  assert.equal(state.world_state.pending_incoming_call, undefined);
+  assert.equal(attempts.length, 1);
+});
