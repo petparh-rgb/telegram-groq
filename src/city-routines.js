@@ -40,10 +40,38 @@ function isAdult(character) {
   return /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 120;
 }
 
+
+// Registered weekly slots override the built-in forecast only while active.
+// They do not create an observation or claim a visit occurred.
+const registeredLocations = new Set(["nightclub","clubbar","reception","gymweights","cafecounter","restaurant","mallshops","residential","center"]);
+export function registeredRoutine(character, now) {
+  const slot = character?.citySchedule;
+  if (!slot || !Array.isArray(slot.schedule_days) || !slot.schedule_days.length ||
+      slot.schedule_days.length > 7 || new Set(slot.schedule_days).size !== slot.schedule_days.length ||
+      slot.schedule_days.some(day => !Number.isInteger(day) || day < 0 || day > 6) ||
+      !Number.isInteger(slot.schedule_start) || !Number.isInteger(slot.schedule_end) ||
+      slot.schedule_start < 0 || slot.schedule_start > 23 || slot.schedule_end < 0 ||
+      slot.schedule_end > 23 || slot.schedule_start === slot.schedule_end ||
+      !registeredLocations.has(slot.schedule_location) || typeof slot.schedule_activity !== "string" ||
+      !slot.schedule_activity.trim() || slot.schedule_activity.length > 120) return null;
+  const loc = getCityLocation(slot.schedule_location);
+  if (!loc || loc.private) return null;
+  if ((loc.id === "nightclub" || loc.id === "clubbar") && !isNightClubOpen(now)) return null;
+  const day = now.getUTCDay(), hour = now.getUTCHours() + now.getUTCMinutes()/60;
+  const start = slot.schedule_start, end = slot.schedule_end;
+  const active = start < end ? slot.schedule_days.includes(day) && hour >= start && hour < end
+    : (slot.schedule_days.includes(day) && hour >= start) || (slot.schedule_days.includes((day+6)%7) && hour < end);
+  if (!active) return null;
+  const parent = loc.parent || (loc.id === "reception" ? "gym" : loc.id === "clubbar" ? "nightclub" : loc.id);
+  return {characterId:String(character.id),name:String(character.name),locationId:parent,activity:slot.schedule_activity.trim(),scheduledZoneId:loc.id === parent ? null : loc.id};
+}
+
 export function getCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  const registered = registeredRoutine(character, now);
+  if (registered) return registered;
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
   if (!plan) return null;
   const day = now.getUTCDay();
@@ -79,6 +107,7 @@ export function getCityRoutine(character, now = new Date()) {
 export function getCityZoneRoutine(character,now=new Date()){
   const routine=getCityRoutine(character,now);
   if(!routine?.locationId)return routine;
+  if(routine.scheduledZoneId)return {...routine,parentLocationId:routine.locationId,locationId:routine.scheduledZoneId};
   let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);
   if(routine.locationId==="nightclub"){
     candidates=["clubdance","clubbar","clublounge"];

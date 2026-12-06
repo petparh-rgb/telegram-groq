@@ -87,3 +87,21 @@ test("optional nightlife is stable across midnight and never scheduled in closed
   }
   assert.ok(found>0&&stayedHome>0);
 });
+
+test("registered slots override default forecasts and retain an exact public subzone",()=>{
+ const c={...sofia,citySchedule:{schedule_days:[1,3,5],schedule_start:10,schedule_end:12,schedule_location:"gymweights",schedule_activity:"Тренируется"}};
+ const time=at("2026-12-07T10:30:00");
+ assert.equal(getCityRoutine(c,time).locationId,"gym");
+ assert.equal(getCityZoneRoutine(c,time).locationId,"gymweights");
+ assert.equal(getCityVisitors([c],"gymweights",time).length,1);
+ assert.equal(getCityRoutine(c,at("2026-12-07T12:00:00")).locationId,"center");
+ assert.equal(getCityVisitors([c],"gymrestroom",time).length,0);
+ assert.equal(getCityRoutine({...c,age:"17"},time),null);
+ assert.equal(getCityRoutine({...c,citySchedule:{...c.citySchedule,schedule_location:"gymrestroom"}},time).locationId,"center");
+});
+test("registered overnight slot follows start day, excludes closed hours",()=>{
+ const c={...roman,citySchedule:{schedule_days:[1],schedule_start:22,schedule_end:2,schedule_location:"clubbar",schedule_activity:"Работает"}};
+ assert.equal(getCityZoneRoutine(c,at("2026-12-07T23:00:00")).locationId,"clubbar");
+ assert.equal(getCityZoneRoutine(c,at("2026-12-08T01:00:00")).locationId,"clubbar");
+ assert.notEqual(getCityRoutine(c,at("2026-12-08T06:00:00")).activity,"Работает");
+});
