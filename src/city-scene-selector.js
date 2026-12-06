@@ -32,8 +32,8 @@ export function validateSceneAsset(a){
 // against the same authoritative position and clock revision.
 // The producer is intentionally external: the matcher cannot create evidence.
 export function selectCityScene({state,assets,now=Date.now()}){
-  const unavailable={status:"unavailable",assetId:null};
-  const unknown={status:"unknown",assetId:null};
+  const unavailable={status:"unavailable",assetId:null,illustration:null};
+  const unknown={status:"unknown",assetId:null,illustration:null};
   const location=getCityLocation(state?.view?.location?.id);
   if(!location||location.private||state.paused||state.storyActive||state.callActive||state.wizardActive||state.cityTime?.pending)return unavailable;
   if(!validUuid(state.povWorldId)||!Number.isFinite(now)||!Array.isArray(assets))return unknown;
@@ -48,7 +48,7 @@ export function selectCityScene({state,assets,now=Date.now()}){
   if(new Set(candidates.map(a=>a.id)).size!==candidates.length)return unknown;
   candidates.sort((a,b)=>Number(b.light===light)-Number(a.light===light)||a.id.localeCompare(b.id));
   const neutral=candidates.find(a=>a.kind==="environment");
-  const fallback=neutral?{status:"unknown",assetId:neutral.id}:unknown;
+  const fallback=neutral?{status:"unknown",assetId:neutral.id,illustration:"environment"}:unknown;
   const e=state.confirmedScene;
   if(!e||e.source!=="max_scene_observation"||e.visibility!=="confirmed"||e.public!==true||e.occluded!==false
     ||e.worldId!==state.povWorldId||e.locationId!==location.id||e.positionUpdatedAt!==state.view.positionUpdatedAt
@@ -67,5 +67,5 @@ export function selectCityScene({state,assets,now=Date.now()}){
     if(latest&&latest.locationId!==location.id&&Date.parse(latest.observedAt)>=at)return fallback;
   }
   const exact=candidates.find(a=>a.kind==="scene"&&sameIds(a.characterIds,e.characterIds)&&a.action===e.action&&a.continuityKey===e.continuityKey);
-  return exact?{status:"observed",assetId:exact.id}:{status:"observed",assetId:neutral?.id??null};
+  return exact?{status:"observed",assetId:exact.id,illustration:"exact"}:{status:"observed",assetId:neutral?.id??null,illustration:neutral?"environment":null};
 }
