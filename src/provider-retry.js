@@ -18,7 +18,7 @@ function parseResetDuration(value) {
   return Number.isFinite(total) ? total : null;
 }
 
-export function parseRetryAfterMs(headers, now = Date.now()) {
+function readRetryAfterMs(headers, now) {
   const waits = [];
   const retryAfter = String(getHeader(headers, "retry-after") ?? "").trim();
   if (retryAfter) {
@@ -33,45 +33,56 @@ export function parseRetryAfterMs(headers, now = Date.now()) {
     if (duration !== null) waits.push(duration);
   }
   const valid = waits.filter(Number.isFinite);
-  return valid.length ? Math.max(1000, ...valid) : 60000;
+  return valid.length ? Math.max(1000, ...valid) : null;
+}
+
+export function parseRetryAfterMs(headers, now = Date.now()) {
+  return readRetryAfterMs(headers, now) ?? 60_000;
 }
 
 // Groq can provide a reset duration in the error body when reset headers
 // are absent. Only consume an explicit retry instruction, never quota counts.
-export function providerRetryDelayMs(error, now=Date.now()){
-  const headers=error?.headers||error?.response?.headers;
-  const headerDelay=parseRetryAfterMs(headers,now);
-  if(Number(error?.status)!==429)return headerDelay;
-  const message=String(error?.error?.message||error?.message||"");
-  const match=message.match(/\b(?:try again|retry)\s+(?:in|after)\s+((?:\d+(?:\.\d+)?(?:ms|s|m|h|d))+)(?=\s|[.,;!"}]|$)/i);
-  const bodyDelay=match?parseResetDuration(match[1]):null;
-  return Math.max(headerDelay,bodyDelay===null?0:Math.min(bodyDelay,24*60*60*1000));
+function providerErrorMessage(error) {
+  return String(error?.error?.message || error?.message || "");
+}
+
+export function providerRetryDelayMs(error, now = Date.now()) {
+  const headers = error?.headers || error?.response?.headers;
+  const headerDelay = readRetryAfterMs(headers, now);
+  if (Number(error?.status) !== 429) return headerDelay ?? 60_000;
+  const match = providerErrorMessage(error).match(/\b(?:try again|retry)\s+(?:in|after)\s+((?:\d+(?:\.\d+)?(?:ms|s|m|h|d))+)(?=\s|[.,;!"}]|$)/i);
+  const bodyDelay = match ? parseResetDuration(match[1]) : null;
+  if (bodyDelay === null) return headerDelay ?? 60_000;
+  return Math.max(1000, headerDelay ?? 0, Math.min(bodyDelay, 24 * 60 * 60 * 1000));
 }
 
 // A successful request that was already running must not cancel a cooldown
 // set by a different concurrent request. Model-specific limits must not
 // block unrelated models; unknown/shared limits remain provider-wide.
-export function createQuotaCooldown({now=Date.now}={}){
-  let globalUntil=0;
-  const modelUntil=new Map();
+export function createQuotaCooldown({ now = Date.now } = {}) {
+  let globalUntil = 0;
+  const modelUntil = new Map();
   return {
-    remaining(model){
-      return Math.max(0,globalUntil-now(),(modelUntil.get(String(model||""))||0)-now());
+    remaining(model) {
+      return Math.max(0, Math.max(globalUntil, modelUntil.get(String(model || "")) || 0) - now());
     },
-    record(error,model){
-      const status=Number(error?.status);
-      if(status!==429&&status!==413)return 0;
-      const delay=status===413?60000:providerRetryDelayMs(error,now());
-      const key=String(model||"");
-      const message=String(error?.error?.message||error?.message||"");
-      const modelSpecific=status===413||(key&&/rate limit reached for model\s+/i.test(message)&&message.includes(key));
-      const until=now()+delay;
-      if(modelSpecific&&key)modelUntil.set(key,Math.max(modelUntil.get(key)||0,until));
-      else globalUntil=Math.max(globalUntil,until);
+    record(error, model) {
+      const status = Number(error?.status);
+      if (status !== 429 && status !== 413) return 0;
+      const recordedAt = now();
+      const delay = status === 413 ? 60_000 : providerRetryDelayMs(error, recordedAt);
+      const key = String(model || "");
+      const match = providerErrorMessage(error).match(/\brate limit reached for model\s+["'`]?([\w./:-]+?)(?=\.(?:\s|$)|[\s"'\`,;!?)]|$)/i);
+      const until = recordedAt + delay;
+      if (key && (status === 413 || match?.[1] === key)) {
+        modelUntil.set(key, Math.max(modelUntil.get(key) || 0, until));
+      } else {
+        globalUntil = Math.max(globalUntil, until);
+      }
       return delay;
     },
-    recordTransient(delay=60000){
-      globalUntil=Math.max(globalUntil,now()+delay);
+    recordTransient(delay = 60_000) {
+      globalUntil = Math.max(globalUntil, now() + delay);
     },
   };
 }

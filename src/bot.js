@@ -392,9 +392,10 @@ const groq = {
         let yandexError = null;
         let gigachatError = null;
         // Primary provider: Groq
-        if (groqClient && groqQuotaCooldown.remaining(params.model) > 0) {
+        const groqCooldownMs = groqQuotaCooldown.remaining(params.model);
+        if (groqClient && groqCooldownMs > 0) {
           groqError = new Error("Groq rate-limit cooldown is active");
-          groqError.retryAfterMs = groqQuotaCooldown.remaining(params.model);
+          groqError.retryAfterMs = groqCooldownMs;
           console.log("Groq skipped during rate-limit cooldown", {
             retryAfterMs: groqError.retryAfterMs,
           });
@@ -417,7 +418,7 @@ const groq = {
             error.providerDurationMs = Date.now() - providerStartedAt;
             groqError = error;
             if (Number(error?.status) === 429 || Number(error?.status) === 413) {
-              const cooldownMs = groqQuotaCooldown.record(error,params.model);
+              const cooldownMs = groqQuotaCooldown.record(error, params.model);
               error.retryAfterMs = cooldownMs;
               console.warn("Groq rate limit or request-size cooldown; temporarily bypassing Groq");
             } else if (isTransientProviderFailure(error)) {

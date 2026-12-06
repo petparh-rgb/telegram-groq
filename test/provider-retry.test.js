@@ -50,3 +50,20 @@ test("request-size cooldown is model-local",()=>{
   assert.equal(state.remaining("small"),60000);
   assert.equal(state.remaining("large"),0);
 });
+
+test("an explicit short retry delay takes precedence over the missing-header fallback", () => {
+  const error = { status: 429, message: "Please try again in 5s." };
+  assert.equal(providerRetryDelayMs(error, 0), 5000);
+  assert.equal(providerRetryDelayMs({ ...error, headers: { "Retry-After": "9" } }, 0), 9000);
+});
+
+test("only the exact model named in the rate-limit message gets a scoped cooldown", () => {
+  const state = createQuotaCooldown({ now: () => 0 });
+  state.record({ status: 429, message: "Rate limit reached for model qwen3.5-large." }, "qwen3.5");
+  assert.equal(state.remaining("other"), 60_000);
+
+  const scoped = createQuotaCooldown({ now: () => 0 });
+  scoped.record({ status: 429, message: "Rate limit reached for model \"vendor/qwen3.5-large\" in organization." }, "vendor/qwen3.5-large");
+  assert.equal(scoped.remaining("vendor/qwen3.5-large"), 60_000);
+  assert.equal(scoped.remaining("other"), 0);
+});
