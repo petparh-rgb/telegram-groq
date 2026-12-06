@@ -747,14 +747,15 @@ export const cityMiniScript = `
     const d=transcriptData,draft=byId("story-draft"),send=byId("story-send");
     byId("story-send-row").hidden=!d?.active;
     const blocked=!d?.active||d.blocked||transcriptSending||storyBusy;
-    draft.disabled=blocked;send.disabled=blocked||!String(draft.value||"").trim();
+    draft.disabled=blocked||Boolean(d?.pendingTurnId);send.disabled=blocked||(!d?.pendingTurnId&&!String(draft.value||"").trim());
+    send.textContent=d?.pendingTurnId?"Восстановить ход":"Отправить";
     byId("story-transcript-back").disabled=transcriptSending;
     byId("story-transcript-refresh").disabled=transcriptSending;
     byId("story-transcript-finish").hidden=!d?.active;
     byId("story-transcript-finish").disabled=blocked;
     byId("story-invite-panel").hidden=!d?.active;
-    byId("story-invite-toggle").disabled=blocked;
-    renderStoryInvitations(d,blocked);
+    byId("story-invite-toggle").disabled=blocked||Boolean(d?.pendingTurnId);
+    renderStoryInvitations(d,blocked||Boolean(d?.pendingTurnId));
   }
   function renderStoryInvitations(story,blocked){
     const proposals=byId("story-invitations"),people=byId("story-invite-people");
@@ -795,12 +796,12 @@ export const cityMiniScript = `
   byId("story-invite-toggle").addEventListener("click",()=>{const p=byId("story-invite-people");p.hidden=!p.hidden;});
   async function sendStoryDraft(){
     const d=transcriptData,draft=byId("story-draft"),message=String(draft.value||"").trim();
-    if(!d?.active||d.blocked||storyBusy||transcriptSending||!message||message.length>2000||!app?.initData)return;
+    if(!d?.active||d.blocked||storyBusy||transcriptSending||(!d.pendingTurnId&&(!message||message.length>2000))||!app?.initData)return;
     const id=d.id;
     transcriptSending=true;storyBusy=true;renderStoryDraft();renderStories();
     byId("story-transcript-note").textContent="Персонажи отвечают…";
     try{
-      const response=await fetch("/city-story-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({id,lastId:d.lastId,message}),cache:"no-store"});
+      const response=await fetch("/city-story-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify(d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
@@ -848,7 +849,7 @@ export const cityMiniScript = `
       if(!story.messages.length)messages.append(element("p","Реплик пока нет.","muted"));
       messages.scrollTop=messages.scrollHeight;
       transcriptData=story;renderStoryDraft();
-      byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+(story.active?(story.blockReason||"Пиши от лица Макса."):"Только просмотр.");
+      byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+(story.active?(story.blockReason||(story.pendingTurnId?"Есть незавершённый ход. Нажми «Восстановить ход».":"Пиши от лица Макса.")):"Только просмотр.");
     }catch{if(version===transcriptVersion)byId("story-transcript-note").textContent="Не удалось загрузить переписку. Нажми обновление.";}
   }
   byId("story-transcript-back").addEventListener("click",closeStoryTranscript);
