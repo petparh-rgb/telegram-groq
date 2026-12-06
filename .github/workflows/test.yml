@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/audit-stability-20261207
 
 permissions:
   contents: read
@@ -31,6 +32,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check JavaScript syntax
         run: |
+          find src test tests -name '*.js' -print0 | xargs -0 -n1 node --check
           node --check src/bot.js
           node --check src/phone.js
           node --check src/chat-lock.js

@@ -2,7 +2,7 @@ name: Durable relationship SQL
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, fix/audit-stability-20261207]
 permissions:
   contents: read
 jobs:

@@ -40,3 +40,7 @@ Stable cache identity includes world, room, lighting, viewpoint, city clock revi
 ## Performance and bounded resources
 
 Fresh character membership reads now batch profiles by ID (50 per request), preserving membership ordering, missing-row behavior and no persistent profile cache. Mini App initiative calculation reuses the already loaded relationship and world snapshot, while meeting acceptance still performs fresh revalidation. Generated frame cache is bounded by both 12 entries and 32 MiB of image bytes, with LRU and expiration; transient image reads/generation can use additional memory. No change to production settings, provider quality, or database schema. Query-count improvements are structural, not measured production latency. Full CI and load tests remain outstanding.
+
+## Comprehensive test gate (2026-12-07)
+
+Audit head before the test-gate commit: 526d325135d89372a22c530b211e5696075b4f2c. Main at inspection: e754bd2c0d297e96b0fdd4d235b628ac004ca3c1. The audit is 9 commits ahead and 2 behind, 34 changed files. Three overlapping files, with overlapping diff context in src/bot.js near the Mini App state projection. No merge attempted. Enable the existing read-only CI test workflows on this audit branch only in addition to their previous triggers; syntax checks cover all JS source and tests. The SQL workflows use isolated localhost PostgreSQL fixtures, not production. Full CI outcome and an integration review against current main are required before any release. A direct local clone is blocked by DNS resolution in the execution environment.
