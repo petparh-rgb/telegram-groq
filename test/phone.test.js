@@ -17,6 +17,8 @@ function makeHarness({
   getRelationshipSettingsContext = async () => "",
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
+  resolveEncounterCharacter,
+  failOpeningWrite = false,
   getSofiaMode = async () => "mistress_slave",
   sharedTables = null,
   chatId = 123,
@@ -43,6 +45,10 @@ function makeHarness({
     }
 
     if (method === "POST") {
+      if (failOpeningWrite && table === "call_messages") {
+        failOpeningWrite = false;
+        throw new Error("opening write interrupted");
+      }
       const items = Array.isArray(body) ? body : [body];
       const inserted = items.map((item) => ({
         ...item,
@@ -120,6 +126,7 @@ function makeHarness({
     getRelationshipSettingsContext,
     getConfirmedEncounterReply,
     getSpontaneousEncounterReply,
+    resolveEncounterCharacter,
     getSofiaMode,
     withChatLock,
     resolveChatScope: normalizeChatId,
@@ -1130,4 +1137,32 @@ test("Sofia brings up a completed encounter in the greeting and understands a sh
   assert.equal(requests.length, 0);
   assert.equal(await phone.runMiniMessage(ctx, tables.calls[0].id, "Расскажи", greeting.id), true);
   assert.match(tables.call_messages.at(-1).content, /После тренировки мы остались в душевой вдвоём/);
+});
+
+test("discussion call persists its selected encounter and recovers a failed opening write once", async () => {
+  const encounterId = "a".repeat(32);
+  const options = {
+    story: null, characters: [{ id: "sofia", name: "София", age: 27 }],
+    resolveEncounterCharacter: (chatId, id) => id === encounterId ? "sofia" : null,
+    getSpontaneousEncounterReply: (character, chatId, id, selected) => {
+      assert.equal(id, encounterId);
+      assert.equal(selected, true);
+      return { encounterId, text: "Макс, я помню встречу." };
+    },
+    getConfirmedEncounterReply: (character, chatId, query, previous, id) => {
+      assert.equal(id, encounterId);
+      return "Продолжаю о той встрече.";
+    },
+  };
+  const initial = makeHarness({ ...options, failOpeningWrite: true });
+  assert.equal(await initial.phone.runMiniAction(initial.ctx, "discuss", "b".repeat(32)), false);
+  await assert.rejects(initial.phone.runMiniAction(initial.ctx, "discuss", encounterId), /opening write interrupted/);
+  const callId = initial.tables.calls[0].id;
+  assert.equal(initial.tables.call_messages.length, 0);
+  const restarted = makeHarness({ ...options, sharedTables: initial.tables });
+  assert.equal(await restarted.phone.recoverActiveGreeting(123, callId), true);
+  assert.equal(await restarted.phone.recoverActiveGreeting(123, callId), false);
+  assert.deepEqual(initial.tables.call_messages.map(row => row.content), ["Макс, я помню встречу."]);
+  assert.equal(await restarted.phone.runMiniMessage(restarted.ctx, callId, "Расскажи", initial.tables.call_messages[0].id), true);
+  assert.equal(initial.tables.call_messages.at(-1).content, "Продолжаю о той встрече.");
 });

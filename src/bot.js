@@ -1,6 +1,6 @@
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
-import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, spontaneousSofiaPhoneReply } from "./sofia-private-encounters.js";
+import { confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -1313,31 +1313,50 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
-  getSpontaneousEncounterReply: async (character, chatId) => {
+  resolveEncounterCharacter: async (chatId, encounterId) => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) return null;
+    const state = await readCityClockState(worldId);
+    const event = findSofiaEncounter(state?.world_state?.sofia_private_encounters, encounterId);
+    return event?.sofiaId || null;
+  },
+  getSpontaneousEncounterReply: async (character, chatId, encounterId, selectedEncounter) => {
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
-    const reply = spontaneousSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id);
-    if (!reply) return null;
-    const alreadyTold = await db("calls", {
-      chat_id: `eq.${String(chatId)}`,
-      select: "id,call_messages!inner(id)",
-      "call_messages.speaker_type": "eq.character",
-      "call_messages.character_id": `eq.${character.id}`,
-      "call_messages.content": `eq.${reply}`,
-      limit: "1",
-    });
-    return alreadyTold.length ? null : reply;
+    const openings = sofiaPhoneOpenings(state?.world_state?.sofia_private_encounters, character.id, selectedEncounter ? encounterId : null);
+    if (encounterId) return openings.find(opening => opening.encounterId === encounterId) || null;
+    for (const opening of openings) {
+      const told = await db("calls", {
+        chat_id: `eq.${String(chatId)}`,
+        select: "id,call_messages!inner(id)",
+        context: `like.*[phone_encounter:${opening.encounterId}]*`,
+        "call_messages.speaker_type": "eq.character",
+        "call_messages.character_id": `eq.${character.id}`,
+        limit: "1",
+      });
+      if (told.length) continue;
+      const legacy = await db("calls", {
+        chat_id: `eq.${String(chatId)}`,
+        select: "id,call_messages!inner(id)",
+        "call_messages.speaker_type": "eq.character",
+        "call_messages.character_id": `eq.${character.id}`,
+        "call_messages.content": `eq.${opening.text}`,
+        limit: "1",
+      });
+      if (!legacy.length) return opening;
+    }
+    return null;
   },
-  getConfirmedEncounterReply: async (character, chatId, query, previousTurns) => {
+  getConfirmedEncounterReply: async (character, chatId, query, previousTurns, encounterId) => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
-    return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns);
+    return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const memories = await getLongTermMemories(characterId, query);
@@ -8037,8 +8056,8 @@ async function cityInvitationTick() {
     cityInvitationRunning = false;
   }
 }
-async function loadMiniPhone(chatId) {
-  return withChatLock(chatId,async()=>{
+async function loadMiniPhone(chatId, recover = true) {
+  const state = await withChatLock(chatId,async()=>{
     const [roster,live,recent]=await Promise.all([
       db("characters",{select:"id,name,age,portrait_url",order:"name.asc,id.asc",limit:"100"}),
       db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at,context",order:"started_at.desc",limit:"50"}),
@@ -8063,6 +8082,11 @@ async function loadMiniPhone(chatId) {
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
       live:available.map(normalize),recent:recent.map(normalize),dialogue};
   });
+  if (recover && state.dialogue && !state.dialogue.handoff && !state.dialogue.messages.length &&
+      await phone.recoverActiveGreeting(chatId, state.dialogue.callId)) {
+    return loadMiniPhone(chatId, false);
+  }
+  return state;
 }
 async function runMiniPhoneAction(chatId,action,id){
   const ctx={

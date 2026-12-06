@@ -379,7 +379,7 @@ export const cityMiniScript = `
     renderRelationshipMap();
     if(!person||relationshipMapOpen){clearCharacterOutfit();return;}
     loadCharacterOutfit(person);
-    const loc=data.locations.find(l=>l.id===person.locationId);
+    const loc=data.locations.find(l=>l.id===(person.sharedHomePresence?"home":person.locationId));
     const photo=byId("profile-photo"),imageKey=person.characterId+"|"+(person.portraitUrl||"");
     if(profileImageUrl!==imageKey){
       profileImageUrl=imageKey;photo.replaceChildren();
@@ -408,7 +408,7 @@ export const cityMiniScript = `
       metrics.append(row);
     }
     byId("profile-location").textContent=loc?.name||"Местоположение неизвестно";
-    byId("profile-activity").textContent=person.activity||"Нет данных о занятии";
+    byId("profile-activity").textContent=person.sharedHomePresence?homePresenceLabel(person):person.activity||"Нет данных о занятии";
     const observed=person.observedLocation,observedPlace=data.locations.find(l=>l.id===observed?.locationId);
     byId("profile-observed-location").textContent=observedPlace?observedPlace.name+" · "+String(observed.observedAt).slice(11,16)+" UTC":"Нет свежих публичных данных";
     byId("profile-observed-map").hidden=!observedPlace;
@@ -427,7 +427,8 @@ export const cityMiniScript = `
   byId("profile-back").addEventListener("click",()=>{profileId=null;renderCharacterProfile();});
   byId("profile-show-place").addEventListener("click",()=>{
     const person=(data?.characters||[]).find(p=>p.characterId===profileId);
-    if(person?.locationId&&!busy)selectLocation(person.locationId);
+    const locationId=person?.sharedHomePresence?"home":person?.locationId;
+    if(locationId&&!busy)selectLocation(locationId);
   });
   byId("profile-open-phone").addEventListener("click",()=>selectTab("phone-tab"));
   byId("profile-observed-map").addEventListener("click",()=>{
@@ -746,6 +747,15 @@ export const cityMiniScript = `
         const latest=calendarTime(event.endsAt??event.lastSeenAt);
         row.append(element("small",event.endsAt?"Завершена: "+latest.slice(0,16).replace("T"," "):
           "По последней отметке продолжается · "+latest.slice(0,16).replace("T"," "),"muted"));
+        if(event.encounterId){
+          row.append(element("p",event.intimacyConfirmed?"Близость подтверждена":"Близость не подтверждена"));
+          const discuss=element("button","Обсудить событие","secondary");
+          discuss.addEventListener("click",async()=>{
+            await selectTab("phone-tab");
+            await performPhone("discuss",event.encounterId);
+          });
+          row.append(discuss);
+        }
         panel.append(row);
       }
     }
@@ -1150,7 +1160,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous!=="map-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")return loadPhone();if(id==="map-tab"&&previous!=="map-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));

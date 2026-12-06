@@ -114,3 +114,36 @@ test("phone recall recognizes instrumental forms of a participant's name", () =>
   assert.equal(confirmedSofiaPhoneReply(history, "s", question.replace("Дмитрием", "Романом")), null);
   assert.equal(confirmedSofiaPhoneReply(history, "m", question), null);
 });
+
+test("a specific encounter remains addressable after another meeting in the same room", () => {
+  const event = {
+    sofiaId: "s", zoneId: "gymshower", participants: [{ id: "r", name: "Роман" }],
+    startedAt: "2026-12-06T09:00:00Z", endedAt: "2026-12-06T09:10:00Z", intimate: true,
+    details: ["Заговорили о тренировке."],
+  };
+  const next = {
+    ...event, startedAt: "2026-12-06T11:00:00Z", endedAt: "2026-12-06T11:10:00Z",
+    details: ["Обсудили следующую прогулку."],
+  };
+  const id = projectSofiaPrivateEncounters([event])[0].encounterId;
+  assert.equal(projectSofiaPrivateEncounters([event, next])[1].encounterId, id);
+  const question = "Что было между тобой и Романом в душевой 6 декабря в 11:00?";
+  assert.match(confirmedSofiaPhoneReply([event, next], "s", question), /Роман/);
+  assert.match(confirmedSofiaPhoneReply([event, next], "s", "Расскажи", [{speaker_type:"user", content:question}]), /следующую прогулку/);
+  assert.match(confirmedSofiaPhoneReply([event, next], "s", "Расскажи", [], id), /о тренировке/);
+  assert.equal(confirmedSofiaPhoneReply([event, next], "r", "Расскажи", [], id), null);
+  assert.equal(confirmedSofiaPhoneReply([event, next], "s", question.replace("6 декабря", "7 декабря")), null);
+});
+
+test("completion at the detail limit is retained even before the participants leave", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["s", "r"], consent: true, intimacy: "ongoing" };
+  let history = [];
+  for (let minute = 1; minute <= 5; minute++) {
+    history = advance(history, attendees, minute, { ...scene, summary: "Деталь " + minute });
+  }
+  history = advance(history, attendees, 6, { ...scene, intimacy: "finished", summary: "Прощание у двери." });
+  history = advance(history, { s: elsewhere, r: elsewhere }, 7);
+  assert.equal(history[0].details.at(-1), "Прощание у двери.");
+  assert.equal(history[0].details.length, 6);
+});

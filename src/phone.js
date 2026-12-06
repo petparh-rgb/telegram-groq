@@ -248,6 +248,11 @@ function createChatScopedMap(resolveChatScope = (chatId) => chatId) {
   };
 }
 
+const selectedEncounterMarker = "[phone_encounter_selected]";
+const recoverableOpening = "[phone_opening]";
+const encounterMarker = id => "[phone_encounter:" + id + "]";
+const encounterMarkerPattern = /(?:^|\n)\[phone_encounter:([0-9a-f]{32})\](?=\n|$)/u;
+
 export function createPhoneSystem({
   bot,
   db,
@@ -258,6 +263,7 @@ export function createPhoneSystem({
   getCharacterMemoryContext,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
+  resolveEncounterCharacter,
   getRelationshipSettingsContext,
   getSofiaMode,
   withChatLock,
@@ -376,7 +382,9 @@ export function createPhoneSystem({
       console.warn("Phone character memory context unavailable");
     }
 
-    const storedCallContext = String(row.context || "");
+    const rawContext = String(row.context || "");
+    const encounter = rawContext.match(encounterMarkerPattern);
+    const storedCallContext = rawContext.replace(encounterMarkerPattern, "").replace(recoverableOpening, "").replace(selectedEncounterMarker, "").trim();
     const handoffMarker = storedCallContext.match(/(?:^|\n)\[phone_story_handoff:([^\]]+)\]\s*$/u);
 
     return {
@@ -386,6 +394,9 @@ export function createPhoneSystem({
       heldAt: row.held_at || null,
       character,
       callType: row.call_type,
+      encounterId: encounter?.[1] || null,
+      selectedEncounter: rawContext.includes(selectedEncounterMarker),
+      recoverableOpening: rawContext.includes(recoverableOpening),
       callContext: handoffMarker
         ? storedCallContext.replace(handoffMarker[0], "").trim()
         : storedCallContext,
@@ -516,18 +527,48 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    let disclosure;
     try {
-      const disclosure = await getSpontaneousEncounterReply?.(call.character, chatId);
-      if (disclosure) return disclosure;
+      disclosure = await getSpontaneousEncounterReply?.(call.character, chatId, call.encounterId, call.selectedEncounter);
     } catch {
       console.warn("Spontaneous phone encounter recall unavailable; using ordinary greeting");
+    }
+    if (typeof disclosure === "string") return disclosure;
+    if (disclosure?.encounterId && disclosure.text) {
+      if (call.encounterId !== disclosure.encounterId) {
+        const updated = await db("calls", { id: "eq." + call.id, chat_id: "eq." + chatId }, "PATCH", {
+          context: [call.callContext, recoverableOpening, encounterMarker(disclosure.encounterId)].filter(Boolean).join("\n"),
+        });
+        if (updated?.[0]?.id !== call.id) throw new Error("Phone encounter context was not persisted");
+        call.encounterId = disclosure.encounterId;
+      }
+      return disclosure.text;
     }
     return generateCharacterReplySafely(
       call.character, call.story, [], call.callContext || "", call.characterMemoryContext || "", chatId
     );
   }
 
-  async function startCallNow(ctx, characterId) {
+  async function recoverGreeting(call, chatId) {
+    if (call.storyHandoffStoryId || !call.recoverableOpening) return false;
+    const existing = await db("call_messages", { call_id: "eq." + call.id, select: "id", limit: "1" });
+    if (!Array.isArray(existing) || existing.length) return false;
+    const text = await getCallGreeting(call, chatId);
+    await saveCallMessage(call.id, call.character, text);
+    await incrementPhoneContinuityPending(call, chatId);
+    return true;
+  }
+
+  async function recoverActiveGreeting(chatId, callId) {
+    return enqueueCall(chatId, async () => {
+      const call = await restoreCall(chatId, "active", callId);
+      if (!call) return false;
+      activeCalls.set(chatId, call);
+      return recoverGreeting(call, chatId);
+    });
+  }
+
+  async function startCallNow(ctx, characterId, encounterId = null) {
     if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
     await expireLocalCall(ctx.chat.id, "ringing");
@@ -574,6 +615,7 @@ const characters = uniqueCharacters;
       story_id: story?.id || null,
       caller_id: null,
       receiver_id: character.id,
+      context: [recoverableOpening, encounterId && encounterMarker(encounterId), encounterId && selectedEncounterMarker].filter(Boolean).join("\n"),
       chat_id: ctx.chat.id,
       call_type: "outgoing",
       status: "active",
@@ -586,6 +628,9 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "outgoing",
+      encounterId,
+      selectedEncounter: Boolean(encounterId),
+      recoverableOpening: true,
       characterMemoryContext,
       story,
     });
@@ -738,8 +783,10 @@ const characters = uniqueCharacters;
 
     await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "active",
+      context: [call.callContext, recoverableOpening].filter(Boolean).join("\n"),
     });
 
+    call.recoverableOpening = true;
     ringingCalls.delete(ctx.chat.id);
     activeCalls.set(ctx.chat.id, call);
 
@@ -1137,6 +1184,14 @@ const characters = uniqueCharacters;
       limit: "60",
     });
     const rows = recentRows.reverse();
+    if (!rows.length && await recoverGreeting(call, ctx.chat.id)) {
+      if (mini) return false;
+      const greeting = await db("call_messages", { call_id: "eq." + call.id, select: "speaker_type,character_id,content,created_at", limit: "1" });
+      if (greeting[0]?.content) {
+        rows.push(greeting[0]);
+        await sendCallReply(ctx, call, call.character.name + ": " + greeting[0].content);
+      }
+    }
 
     await db("call_messages", {}, "POST", {
       call_id: call.id,
@@ -1153,7 +1208,7 @@ const characters = uniqueCharacters;
     let confirmedReply = null;
     if (getConfirmedEncounterReply) {
       try {
-        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows);
+        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows, call.encounterId);
       } catch {
         console.warn("Confirmed phone encounter recall unavailable; using ordinary recall");
       }
@@ -1431,7 +1486,7 @@ const characters = uniqueCharacters;
       }
       if (!call) return false;
       const marker = "[phone_story_handoff:" + String(story.id) + "]";
-      const context = [String(call.callContext || "").trim(), marker].filter(Boolean).join("\n");
+      const context = [String(call.callContext || "").trim(), call.recoverableOpening && recoverableOpening, call.encounterId && encounterMarker(call.encounterId), call.selectedEncounter && selectedEncounterMarker, marker].filter(Boolean).join("\n");
       await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
@@ -1470,15 +1525,18 @@ const characters = uniqueCharacters;
     const chatId=ctx.chat.id;
     return enqueueCall(chatId, async () => {
       if(!await canProceed())return false;
-      if(action==="start"){
-        const character=await getCharacter(id);
+      if(action==="start" || action==="discuss"){
+        const encounterId = action==="discuss" ? id : null;
+        const characterId = encounterId ? await resolveEncounterCharacter?.(chatId, encounterId) : id;
+        if(!characterId)return false;
+        const character=await getCharacter(characterId);
         if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return false;
         await expireLocalCall(chatId,"active");
         await expireLocalCall(chatId,"ringing");
         const rows=await db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing)",select:"id,status,started_at,last_resumed_at",limit:"20"});
         if(!Array.isArray(rows)||rows.some(row=>!isExpiredCall(row,row.status)))return false;
-        await startCallNow(ctx,id);
-        return String(activeCalls.get(chatId)?.character?.id||"")===String(id);
+        await startCallNow(ctx,characterId,encounterId);
+        return String(activeCalls.get(chatId)?.character?.id||"")===String(characterId);
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
       if(!expected)return false;
@@ -1521,6 +1579,7 @@ const characters = uniqueCharacters;
   return {
     runMiniMessage,
     runMiniAction,
+    recoverActiveGreeting,
     getActiveCallForStory,
     linkActiveCallToStory,
     getActiveCallStoryId,
