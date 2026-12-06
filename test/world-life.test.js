@@ -1006,3 +1006,62 @@ test("a committed city call survives a restart and an obsolete intent is discard
   assert.equal(state.world_state.pending_incoming_call, undefined);
   assert.equal(attempts.length, 1);
 });
+
+test("Sofia compares a confirmed ending with her own long-term memory in a separate request", async () => {
+  const started = new Date(Date.now() - 3 * 60 * 60_000).toISOString();
+  const prior = "Раньше София избегала обсуждать границы заранее.";
+  const priorLesson = "С Романом полезно заранее спросить, удобно ли говорить.";
+  const learned = "Теперь София с Романом спокойно обсуждает границы заранее.";
+  const current = "София и Роман заранее обсудили, что им комфортно.";
+  const story = {
+    id: "story-1", world_id: "world-1", title: "Тест памяти",
+    characters: [{ id: "sofia", name: "София", age: 28 }, { id: "roman", name: "Роман", age: 32 }],
+  };
+  let row = {
+    world_id: "world-1", last_simulated_at: started, world_state: {
+      sofia_private_encounters: [{
+        zoneId: "gymshower", sofiaId: "sofia", participants: [{ id: "roman", name: "Роман" }],
+        startedAt: started, lastSeenAt: started, recordedAt: started, endedAt: null, intimate: true,
+        sofiaLessons: [priorLesson],
+      }],
+    },
+  };
+  const requests = [];
+  const memoryReads = [];
+  const system = createWorldLifeSystem({
+    db: async (table, params, method = "GET", body) => {
+      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: "story-1" }];
+      if (table === "bot_world_states") {
+        if (method === "PATCH") row = { ...row, ...body };
+        return [row];
+      }
+      return [];
+    },
+    groq: { chat: { completions: { create: async request => {
+      requests.push(request);
+      const response = requests.length === 1 ? {
+        per_character: { sofia: { public_location_id: "gym" }, roman: { public_location_id: "gym" } },
+        sofia_private_scene: {
+          zone_id: "gymshower", participant_ids: ["sofia", "roman"], consent: true,
+          intimacy: "finished", summary: current, sofia_lesson: "Не использовать вывод общего симулятора.",
+        },
+      } : { lesson: learned };
+      return { choices: [{ message: { content: JSON.stringify(response) } }] };
+    } } } },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadSofiaLearningMemory: async (...args) => {
+      memoryReads.push(args);
+      return { autobiographical: [prior], archived: "" };
+    },
+    logger: { error() {}, warn() {}, log() {} },
+  });
+  await system.tick();
+  assert.equal(requests.length, 2);
+  assert.deepEqual(memoryReads, [["story-1", "sofia", "123", current]]);
+  assert.doesNotMatch(JSON.stringify(requests[0].messages), /избегала обсуждать|заранее спросить/);
+  const input = JSON.parse(requests[1].messages[1].content);
+  assert.deepEqual(input.longTermMemory.autobiographical, [prior]);
+  assert.match(input.priorEpisodeLessons, /заранее спросить/);
+  assert.deepEqual(row.world_state.sofia_private_encounters[0].sofiaLessons, [priorLesson, learned]);
+});

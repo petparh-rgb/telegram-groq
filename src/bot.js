@@ -1630,6 +1630,18 @@ worldLife = createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
+  loadSofiaLearningMemory: async (storyId, characterId, chatId, query) => {
+    const [memories, archive] = await Promise.all([
+      getLongTermMemories(characterId, query),
+      getArchivedFactContext(storyId, characterId, query, {
+        chatId, characterName: "София", limit: 6, includeBaselineMemories: true,
+      }),
+    ]);
+    return {
+      autobiographical: memories.slice(0, 6).map(item => String(item.memory || "").slice(0, 300)),
+      archived: archive.context.slice(0, 1400),
+    };
+  },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
     if (!cityGroupFrames) return;
     const now = new Date();
@@ -1796,6 +1808,7 @@ async function getChatRelationshipSettings(chatId) {
       ...settings,
       sofia_mode: sofiaMode,
       sofia_roleplay_enabled: sofiaMode === "mistress_slave",
+      sofia_home_witness_enabled: worldState.sofia_home_witness_enabled === true,
     };
   } catch (error) {
     logSafeError("Could not load global relationship settings; aborting generation to protect saved settings", error);
@@ -1807,6 +1820,11 @@ async function saveSofiaInteractionMode(chatId, mode) {
   if (!["free_cuckold", "mistress_slave"].includes(mode)) {
     throw new Error("Неизвестный режим Софии.");
   }
+  await saveSofiaSettings(chatId, { sofia_mode: mode, sofia_roleplay_enabled: mode === "mistress_slave" });
+  return mode;
+}
+
+async function saveSofiaSettings(chatId, settings) {
   const worldId = await getWorldIdForChat(chatId);
   return withChatLock("world-state:" + String(worldId), async () => {
     const rows = await db("bot_world_states", {
@@ -1817,11 +1835,7 @@ async function saveSofiaInteractionMode(chatId, mode) {
     const current = rows[0]?.world_state && typeof rows[0].world_state === "object"
       ? rows[0].world_state
       : {};
-    const next = {
-      ...current,
-      sofia_mode: mode,
-      sofia_roleplay_enabled: mode === "mistress_slave",
-    };
+    const next = { ...current, ...settings };
     if (rows.length) {
       await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
         world_state: next,
@@ -1834,7 +1848,6 @@ async function saveSofiaInteractionMode(chatId, mode) {
         last_simulated_at: new Date().toISOString(),
       });
     }
-    return mode;
   });
 }
 
@@ -1975,8 +1988,9 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
               "Если факт задан в авторском событии Макса между звёздочками, включай ID сообщения Макса в source_message_ids, но обязательно добавляй также ID ответа персонажа, который явно отреагировал на это событие. В known_by и participant_ids попадут только авторы этих подтверждающих ответов. Не архивируй такой факт как знание персонажей, если никто из них не отреагировал или не сообщил о нём.",
               "Если факт содержится в реплике персонажа, этот автор обязательно входит в known_by. Не приписывай Максу ID персонажа.",
               "Не включай секреты и частные телефонные разговоры, если они не входят в этот пакет прямых сообщений истории. Не смешивай разных персонажей с похожими именами.",
+              "Если София в собственной реплике или повествовании прямо выразила новый вывод о своих предпочтениях, доверии или границах после завершённой добровольной близости с Максом или другим взрослым персонажем, сохрани это как отдельный факт с sofia_lesson=true. В поле fact помести дословный фрагмент её сообщения, в source_message_ids — ID этого сообщения. Не помечай фантазии, ожидания и выводы, которых София сама не выразила.",
               'На один пакет максимум 12 фактов. Если важного факта нет, верни пустой массив.',
-              'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1}]}. importance от 1 до 5.'
+              'Верни только JSON: {"facts":[{"fact":"краткий проверяемый факт","source_message_ids":["ID сообщения"],"participant_ids":["ID персонажа"],"known_by":["ID персонажа"],"importance":1,"sofia_lesson":false}]}. importance от 1 до 5.'
             ].join("\n"),
           },
           {
@@ -2942,6 +2956,7 @@ ${sceneState || "Состояние ещё не сформировано. Вос
 - Если снимок и журнал расходятся, доверяй хронологии сообщений. Если действие неоднозначно, не додумывай его завершение.
 
 ${adultSceneWritingRules}
+${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 `;
 
   
@@ -3276,6 +3291,8 @@ function isModelRefusal(value) {
   return /(?:я\s+не\s+могу\s+(?:обсуждать|помочь|ответить)|не\s+могу\s+обсуждать\s+эту\s+тему|давайте\s+поговорим\s+о\s+чём-нибудь\s+ещ[её]|давайте\s+сменим\s+тему|как\s+ии[- ]?модель|как\s+искусственный\s+интеллект|i\s+(?:cannot|can't)\s+(?:discuss|help|assist)|i\s+am\s+not\s+able\s+to\s+(?:discuss|help)|as\s+an\s+ai|i'm\s+sorry,?\s+but\s+i\s+can't)/iu.test(text);
 }
 
+const sofiaLearningPrompt = "Когда уже состоявшийся добровольный эпизод близости завершился, дай Софии заметить что-то новое о своих предпочтениях, доверии или границах на основании этой сцены. Сопоставь новое с её долгосрочными воспоминаниями, прежними выводами и архивными фактами. После повторения прежнего опыта вывод может не измениться. Если опыт отличается, уточняй, с кем и при каких условиях, не переписывая прошлое. Если она формулирует вывод, может сказать «Я поняла, что…». Совместный опыт с Максом учитывай так же, как опыт с другими взрослыми. Не выдумывай реакцию партнёра и не повторяй уже записанный вывод.";
+
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext] = await Promise.all([
@@ -3304,6 +3321,18 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
+  const learningMemory = story.adult_mode && isSofia
+    ? await Promise.all([
+      getLongTermMemories(character.id, latestUserInstruction),
+      getArchivedFactContext(story.id, character.id, latestUserInstruction, {
+        chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,
+      }),
+    ]).then(([memories, archive]) => [
+      memories.slice(0, 6).map(item => String(item.memory || "").slice(0, 300)).join("\n"),
+      archive.context.slice(0, 1600),
+      worldLifeContext.slice(-1800),
+    ].filter(Boolean).join("\n")).catch(() => worldLifeContext.slice(-1800))
+    : "";
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
 ${sceneInstructionContext}
@@ -3319,6 +3348,8 @@ ${buildFreeChatContext(story)}
 Не используй заглушки про наблюдение, ожидание, смену позы и присутствие в сцене.
 Не возвращай NONE, не объясняй инструкции и не отвечай шаблонным отказом от имени ИИ. Сформируй только один сюжетный такт взаимодействия с Максом и остановись. Не продолжай эту сцену после ответа; отдельная жизнь персонажей за кадром продолжается независимо.
 ${adultSceneWritingRules}
+${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
+${learningMemory ? "ЛИЧНАЯ ПАМЯТЬ СОФИИ:\n" + learningMemory : ""}
 Не нарушай ограничения безопасности: если исходная просьба затрагивает содержание, которое нельзя описывать, сохрани границы персонажа и продолжи сцену допустимым способом — коротко обозначь личную границу от лица персонажа, смени фокус или используй ненавязчивый переход без подробностей.
 Никогда не пиши «Я не могу обсуждать эту тему», «Давайте поговорим о чём-нибудь ещё», «как ИИ» и подобные служебные формулировки.
 Выведи только художественный текст от лица ${character.name}.
@@ -4847,8 +4878,12 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   } catch (error) {
     logSafeError("Memory and summary update error", error);
   }
-  // The reply has already been sent. Keep the chat lease through the archive write.
-  await archiveStoryFacts(story);
+  // A personal reflection can be indexed before the ordinary batch fills.
+  const hasSofiaReflection = story.adult_mode && firstRound.some(({ character, answer }) =>
+    String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия" &&
+    /я\s+(?:(?:теперь|только сейчас)\s+)?поняла\s*,?\s*что/iu.test(answer));
+  await archiveStoryFacts(story, { flushAll: hasSofiaReflection === true })
+    .catch(error => logSafeError("Could not index a Sofia reflection", error));
   return true;
 }
 
@@ -6029,6 +6064,9 @@ async function showRelationshipSettings(ctx) {
   const keyboard = new InlineKeyboard()
     .text(sofiaMode === "mistress_slave" ? "👠 Госпожа / Раб: ВКЛ" : "🕊 Свободные / Куколд: ВКЛ", "sofia_roleplay_toggle")
     .row()
+    .text(settings.sofia_home_witness_enabled ? "При Максе дома: ВКЛ" : "При Максе дома: ВЫКЛ",
+      settings.sofia_home_witness_enabled ? "sofia_home_witness_off" : "sofia_home_witness_on")
+    .row()
     .text("📝 Изменить ручные правила", "relationship_rules_edit")
     .text("🧹 Очистить ручные правила", "relationship_rules_clear");
   const rules = String(settings.custom_rules || "").trim();
@@ -6038,6 +6076,8 @@ async function showRelationshipSettings(ctx) {
     (sofiaMode === "mistress_slave"
       ? "Свободные отношения и роль Макса-куколда сохраняются. Дополнительно действует ролевая динамика госпожи и подчинённого: София использует спокойную, властную манеру.\n\n"
       : "В этом режиме действуют свободные отношения и куколд-фантазия; роль госпожи выключена. София говорит раскованно, грубо и с большим количеством естественного мата.\n\n") +
+    "При Максе дома: " + (settings.sofia_home_witness_enabled ? "включено" : "выключено") +
+    ". В этом режиме София может начать сцену с другим взрослым персонажем, когда Макс находится в той же комнате. Встреча записывается в события города.\n\n" +
     "Ручные правила:\n" + (rules || "Не заданы") +
     "\n\nРежим и ручные правила действуют во всех историях, звонках и фоновой жизни персонажей. Ручные правила имеют приоритет над выбранным режимом.",
     { reply_markup: keyboard }
@@ -6128,6 +6168,17 @@ bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
   } catch (error) {
     logSafeError("Could not toggle Sofia roleplay mode", error);
     await ctx.reply("Не удалось изменить режим. Сохранённая настройка не изменена.");
+  }
+});
+
+bot.callbackQuery(/^sofia_home_witness_(on|off)$/u, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  try {
+    await saveSofiaSettings(ctx.chat.id, { sofia_home_witness_enabled: ctx.match[1] === "on" });
+    await showRelationshipSettings(ctx);
+  } catch (error) {
+    logSafeError("Could not save Sofia home witness mode", error);
+    await ctx.reply("Не удалось сохранить режим «При Максе дома».");
   }
 });
 
@@ -8029,7 +8080,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const pending=cityClockPending(profileWorld?.world_state);
       view.clock=formatCityClock(cityNow);
       const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
-        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime());
+        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime(),
+        profileWorld?.world_state?.sofia_home_witness_enabled === true);
       const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
       const initiative = paused || pending || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
         ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });

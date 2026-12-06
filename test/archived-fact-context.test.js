@@ -292,3 +292,23 @@ test("story-only recall discards archive records from unrelated stories", async 
   });
   assert.deepEqual(await load("s", "c"), { context: "", directEvidence: "" });
 });
+
+test("Sofia recalls an archived personal lesson even when the current question uses other words", async () => {
+  const fact = "Я поняла, что мне важнее всего доверие.";
+  const load = createArchivedFactContextLoader({
+    db: async table => {
+      if (table === "story_fact_archive") return [{
+        id: "lesson", story_id: "story-1", fact, fact_key: "sofia lesson 2",
+        source_message_ids: ["2"], known_by: ["s"],
+      }];
+      if (table === "messages") return [{ id: "2", story_id: "story-1", role: "assistant", character_id: "s", content: fact }];
+      return [];
+    },
+    formatStoryTranscript: messages => messages.map(message => message.content).join("\n"),
+    rankRelevantArchivedFacts: () => [],
+  });
+  const result = await load("story-1", "s", "Как прошёл день?", { characterName: "София" });
+  assert.match(result.context, /Личный вывод Софии.*важнее всего доверие/);
+  const other = await load("story-1", "a", "Как прошёл день?", { characterName: "Анна" });
+  assert.equal(other.context, "");
+});

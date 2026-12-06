@@ -220,3 +220,20 @@ test("join boundaries compare message IDs as exact big integers",()=>{
   ],["anna"],[],new Map([["anna","9007199254740993"]]));
   assert.deepEqual(facts,[]);
 });
+
+test("a lesson with Max is indexed from Sofia's exact saved words and belongs to her", () => {
+  const fact = "Я поняла, что мне важнее всего доверие.";
+  const original = [
+    { id: "1", role: "user", content: "После завершения мы поговорили." },
+    { id: "2", role: "assistant", character_id: "s", content: fact },
+    { id: "3", role: "assistant", character_id: "a", content: fact },
+  ];
+  const roster = [{ id: "s", name: "София" }, { id: "a", name: "Анна" }];
+  const lesson = { fact, sofia_lesson: true, source_message_ids: ["2"] };
+  const archive = data => normalizeArchivedFacts([data], original, ["s", "a"], roster);
+  const [stored] = archive(lesson);
+  assert.deepEqual(stored.known_by, ["s"]);
+  assert.equal(stored.fact_key, "sofia lesson 2");
+  assert.deepEqual(archive({ ...lesson, source_message_ids: ["3"] }), []);
+  assert.deepEqual(archive({ ...lesson, fact: "Она решила переехать в другой город." }), []);
+});

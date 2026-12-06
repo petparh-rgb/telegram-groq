@@ -1,3 +1,5 @@
+import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
+
 export function createArchivedFactContextLoader({
   db,
   formatStoryTranscript,
@@ -56,6 +58,12 @@ export function createArchivedFactContextLoader({
     // share literal tokens with older facts. Knowledge boundaries remain strict.
     if (!relevantFacts.length && options.includeBaselineMemories) {
       relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, "", Math.min(4, limit));
+    }
+    if (String(options.characterName || "").trim().toLocaleLowerCase("ru-RU") === "софия") {
+      const lessons = factRows.filter(item => item.fact_key?.startsWith(SOFIA_LESSON_KEY_PREFIX) &&
+        Array.isArray(item.known_by) && item.known_by.map(String).includes(characterKey)).slice(0, Math.min(4, limit));
+      const lessonRows = new Set(lessons.map(item => item.id || item.fact_key));
+      relevantFacts = [...lessons, ...relevantFacts.filter(item => !lessonRows.has(item.id || item.fact_key))].slice(0, limit);
     }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
 
@@ -146,7 +154,8 @@ export function createArchivedFactContextLoader({
       const occurredAt = item.occurred_at ? String(item.occurred_at).slice(0, 10) : "";
       const title = titleById.get(String(item.story_id || ""));
       const source = title ? ` [история: «${title}»]` : "";
-      return `- ${occurredAt ? `[${occurredAt}]` : ""}${source} ${String(item.fact || "").trim()}`;
+      const lesson = item.fact_key?.startsWith(SOFIA_LESSON_KEY_PREFIX) ? " [Личный вывод Софии. Учитывай его, когда уместно.]" : "";
+      return `- ${occurredAt ? `[${occurredAt}]` : ""}${source}${lesson} ${String(item.fact || "").trim()}`;
     }).join("\n").slice(0, 9000);
 
     // Never replay the full user-authored message into a character prompt.
