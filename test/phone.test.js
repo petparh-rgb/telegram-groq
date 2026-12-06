@@ -238,9 +238,14 @@ test("Mini App phone turn recalls a matching private encounter without an active
   assert.equal(await phone.runMiniMessage(ctx, call.id, question, null), true);
   assert.deepEqual(tables.call_messages.map(row => row.speaker_type), ["user", "character"]);
   assert.match(tables.call_messages[1].content, /Тренажёрный зал.*Душевые.*Роман/);
-  const followUp = "Что вы там делали вдвоем?";
-  assert.equal(await phone.runMiniMessage(ctx, call.id, followUp, tables.call_messages.at(-1).id), true);
-  assert.match(tables.call_messages.at(-1).content, /это была измена.*мы остались вдвоём.*не сказали тебе/);
+  const followUp = "Что вы там делали?";
+  const send = async text => {
+    assert.equal(await phone.runMiniMessage(ctx, call.id, text, tables.call_messages.at(-1).id), true);
+    return tables.call_messages.at(-1).content;
+  };
+  assert.match(await send("Ты видела его голым?"), /не могу сказать наверняка.*остались наедине/);
+  assert.match(await send(followUp), /это была измена.*мы остались вдвоём.*не сказали тебе/);
+  assert.match(await send("Что значит дурачились?"), /действительно помню.*мы остались вдвоём.*не сказали тебе/);
   assert.equal(replies.length, 0);
   assert.equal(confirmedSofiaPhoneReply([encounter], "char-1", followUp, [
     { speaker_type: "user", content: question },

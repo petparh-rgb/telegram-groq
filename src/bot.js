@@ -1,4 +1,4 @@
-import { confirmedSofiaPhoneReply, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
+import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -7907,6 +7907,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const clock=readCityClock(profileWorld?.world_state?.city_clock),cityNow=cityTimeAt(clock,now.getTime());
       const pending=cityClockPending(profileWorld?.world_state);
       view.clock=formatCityClock(cityNow);
+      const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
+        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime());
       const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
       const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
       const occupied = new Set(storyState.occupiedIds || []);
@@ -7929,7 +7931,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { worldId, view, paused, carOccupied, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      return { worldId, view, paused, carOccupied, witnessedEncounter, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The

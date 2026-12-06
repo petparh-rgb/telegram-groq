@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -63,4 +63,24 @@ test("toilets and showers are encounter zones; home scenes require Max to be at 
   const closed = at(history, "homehall", 4);
   assert.equal(closed.length, 1);
   assert.equal(closed[0].endedAt, checkpoint(4));
+});
+
+test("only a fresh ongoing confirmed scene in Max's exact room is visible", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "s"], consent: true,
+    intimacy: "ongoing", summary: "Подтверждённое наблюдение в комнате." };
+  const history = advance([], attendees, 1, scene);
+  const witness = (events, location, now = checkpoint(1)) =>
+    projectSofiaEncounterWitness(events, location, Date.parse(now));
+  assert.equal(witness(history, "clubstallone")?.text, scene.summary);
+  assert.equal(witness(history, "clubrestroom"), null);
+  assert.equal(witness(history, "clubstallone", checkpoint(35)), null);
+  assert.equal(witness(advance([], attendees, 1, { ...scene, consent: false }), "clubstallone"), null);
+  assert.equal(witness(advance([], attendees, 1, { ...scene, participant_ids: ["r", "s", "v"] }), "clubstallone"), null);
+  const finished = advance(history, attendees, 2, { ...scene, intimacy: "finished" });
+  assert.equal(witness(finished, "clubstallone", checkpoint(2)), null);
+  const left = advance(finished, { s: elsewhere, r: elsewhere }, 3);
+  assert.equal(getSofiaPrivateEncounterMemories(left, "s")[0].canInitiateDisclosure, true);
+  assert.equal(getSofiaPrivateEncounterMemories(left, "r")[0].canInitiateDisclosure, false);
+  assert.equal(getSofiaPrivateEncounterMemories(left, "m").length, 0);
 });
