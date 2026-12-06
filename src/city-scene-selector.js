@@ -5,6 +5,9 @@ const objectKey=/^scenes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 const tag=/^[a-z][a-z0-9_-]{0,63}$/;
 const timeOfDay=new Set(["day","night","any"]);
 const maxAge=5*60_000;
+const homeArtLocations=new Set(["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony"]);
+// Static home art is allowed only for the current authorized world/location, never NPC scenes.
+export const permitsNeutralArt=loc=>Boolean(loc&&(!loc.private||homeArtLocations.has(loc.id)));
 const validUuid=value=>typeof value==="string"&&uuid.test(value);
 const validTag=value=>typeof value==="string"&&tag.test(value);
 const ids=value=>Array.isArray(value)&&value.length<=10&&value.every(validUuid)&&new Set(value).size===value.length;
@@ -17,7 +20,7 @@ const approvedImage=a=>a?.approved===true&&validUuid(a.id)&&typeof a.objectKey==
 // rows, hidden participants, or object keys to the Mini App.
 export function validateSceneAsset(a){
   const location=getCityLocation(a?.locationId);
-  if(!approvedImage(a)||!validUuid(a.worldId)||!location||location.private||!ids(a.characterIds))return null;
+  if(!approvedImage(a)||!validUuid(a.worldId)||!permitsNeutralArt(location)||(location.private&&a.kind!=="environment")||!ids(a.characterIds))return null;
   if(a.kind==="environment"){
     if(a.characterIds.length||a.action!=="environment"||a.continuityKey!=null)return null;
   }else if(a.kind==="scene"){
@@ -35,7 +38,7 @@ export function selectCityScene({state,assets,now=Date.now()}){
   const unavailable={status:"unavailable",assetId:null,illustration:null};
   const unknown={status:"unknown",assetId:null,illustration:null};
   const location=getCityLocation(state?.view?.location?.id);
-  if(!location||location.private||state.paused||state.storyActive||state.callActive||state.wizardActive||state.cityTime?.pending)return unavailable;
+  if(!permitsNeutralArt(location)||state.paused||state.storyActive||state.callActive||state.wizardActive||state.cityTime?.pending)return unavailable;
   if(!validUuid(state.povWorldId)||!Number.isFinite(now)||!Array.isArray(assets))return unknown;
   const arrived=Date.parse(state.view.positionUpdatedAt);
   const viewpoint=state.viewpoint;
@@ -50,6 +53,7 @@ export function selectCityScene({state,assets,now=Date.now()}){
   candidates.sort((a,b)=>lightRank(b)-lightRank(a)||a.id.localeCompare(b.id));
   const neutral=candidates.find(a=>a.kind==="environment");
   const fallback=neutral?{status:"unknown",assetId:neutral.id,illustration:"environment"}:unknown;
+  if(location.private)return fallback;
   const e=state.confirmedScene;
   if(!e||e.source!=="max_scene_observation"||e.visibility!=="confirmed"||e.public!==true||e.occluded!==false
     ||e.worldId!==state.povWorldId||e.locationId!==location.id||e.positionUpdatedAt!==state.view.positionUpdatedAt
