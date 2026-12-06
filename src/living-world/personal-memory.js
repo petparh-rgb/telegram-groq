@@ -6,6 +6,8 @@ const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const socialStatus=Object.freeze({invite:"pending",accept_invitation:"accepted",decline_invitation:"declined",cancel_invitation:"cancelled",expire_invitation:"expired",confirm_meeting:"met"});
 const movement=new Set(["depart","arrive","cancel_journey"]);
+const callStatus={start_call:["ringing"],accept_call:["active"],decline_call:["declined"],end_call:["completed","cancelled"],expire_call:["missed","timed_out"]};
+const noticeTopics=new Set(["greeting","check_in","meeting_update"]);
 const publicPlace=id=>key(id)&&Boolean(getCityLocation(id)&&!getCityLocation(id).private&&id!=="home");
 const clone=v=>JSON.parse(JSON.stringify(v));
 const empty=(worldId,actorId)=>({worldId,actorId,revision:0,episodes:[],facts:[],experience:[],lastCityMs:null});
@@ -27,6 +29,12 @@ function checkedRecords(records,worldId){
 }
 
 function visibleEpisode(e,actorId,people){
+ if(Object.hasOwn(callStatus,e.type)||e.type==="send_notice"){
+  if(!Array.isArray(e.participantIds)||e.participantIds.length!==2||new Set(e.participantIds).size!==2||!e.participantIds.every(id=>key(id)&&people.has(id))||!e.participantIds.includes(actorId)||!e.participantIds.includes(e.actorId)||!Array.isArray(e.knownBy)||e.knownBy.length!==2||!e.participantIds.every(id=>e.knownBy.includes(id)))return null;
+  const base={sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs,otherId:e.participantIds.find(id=>id!==actorId)};
+  if(e.type==="send_notice")return noticeTopics.has(e.topic)&&e.recipientId!==e.actorId&&e.participantIds.includes(e.recipientId)?{...base,kind:"notice",topic:e.topic,direction:e.actorId===actorId?"sent":"received",...(key(e.meetingId)&&e.topic==="meeting_update"?{meetingId:e.meetingId}: {})}:null;
+  return key(e.callId)&&callStatus[e.type].includes(e.callStatus)?{...base,kind:"call",callId:e.callId,status:e.callStatus}:null;
+ }
  if(Object.hasOwn(socialStatus,e.type)){
   if(e.meetingStatus!==socialStatus[e.type]||!key(e.meetingId)||!publicPlace(e.locationId)||
     !Array.isArray(e.participantIds)||e.participantIds.length!==2||
@@ -60,6 +68,7 @@ export function projectPersonalMemory({worldId,actorId,residentIds,records,edito
    facts.set("last_position",{key:"last_position",value:episode.kind==="arrival"?episode.locationId:null,
      sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs});
   }
+  if(episode.kind==="call")facts.set("call:"+episode.callId,{key:"call:"+episode.callId,value:episode.status,sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs});
   if(episode.kind==="social"){
    facts.set("meeting:"+episode.meetingId,{key:"meeting:"+episode.meetingId,value:episode.status,
      sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs});
@@ -81,7 +90,7 @@ export function projectPersonalMemory({worldId,actorId,residentIds,records,edito
 export function recallPersonalMemory(memory,{actorId,worldId,query="",limit=12}={}){
  if(!memory||memory.actorId!==actorId||memory.worldId!==worldId)return [];
  const words=String(query).toLowerCase().split(/[^\p{L}\p{N}_-]+/u).filter(w=>w.length>=2).slice(0,20);
- const score=e=>words.filter(w=>[e.kind,e.status,e.locationId,e.fromId,e.toId,e.otherId,e.meetingId].filter(Boolean).join(" ").toLowerCase().includes(w)).length;
+ const score=e=>words.filter(w=>[e.kind,e.status,e.locationId,e.fromId,e.toId,e.otherId,e.meetingId,e.callId,e.topic].filter(Boolean).join(" ").toLowerCase().includes(w)).length;
  const cap=Number.isInteger(limit)?Math.max(0,Math.min(30,limit)):12;
  return clone(memory.episodes.map(e=>({e,score:score(e)})).sort((a,b)=>Number(Boolean(b.e.pinned))-Number(Boolean(a.e.pinned))||b.score-a.score||b.e.sourceRevision-a.e.sourceRevision).slice(0,cap).map(x=>x.e));
 }

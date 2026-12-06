@@ -2,6 +2,7 @@
 // No database, model, Telegram or production side effects.
 import {getCityLocation, validateCityMove} from "../city-navigation.js";
 import {isSocialDecision,applySocialDecision} from "./social-meetings.js";
+import {isCommunicationDecision,applyCommunicationDecision,hasActiveSandboxCall} from "./communications.js";
 
 const key = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value);
 const time = value => Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000;
@@ -34,8 +35,14 @@ export function applyWorldDecision(state,proposal,cityMs){
   if(proposal.actorId===state.playerId||!own(state.people,proposal.actorId))return rejected(state,"unknown_or_player_actor");
   const actor=state.people[proposal.actorId];
   if(actor.occupied)return rejected(state,"actor_occupied");
-  let next={...actor},details={},meetings=state.meetings||{};
-  if(isSocialDecision(proposal.type)){
+  let next={...actor},details={},meetings=state.meetings||{},calls=state.calls||{};
+  if(hasActiveSandboxCall(state,actor.id,cityMs)&&["depart","arrive","confirm_meeting"].includes(proposal.type))return rejected(state,"actor_on_call");
+  if(isCommunicationDecision(proposal.type)){
+    const communication=applyCommunicationDecision(state,proposal,cityMs);
+    if(!communication.ok)return rejected(state,communication.reason);
+    calls=communication.calls;details=communication.details;
+  }else if(isSocialDecision(proposal.type)){
+    if(proposal.type==="confirm_meeting"&&Object.hasOwn(meetings,proposal.meetingId||"")&&[meetings[proposal.meetingId].hostId,meetings[proposal.meetingId].guestId].some(id=>hasActiveSandboxCall(state,id,cityMs)))return rejected(state,"participant_on_call");
     const social=applySocialDecision(state,proposal,cityMs);
     if(!social.ok)return rejected(state,social.reason);
     meetings=social.meetings;details=social.details;
@@ -70,7 +77,7 @@ export function applyWorldDecision(state,proposal,cityMs){
   }
   const event={id:proposal.id,worldId:state.worldId,actorId:actor.id,type:proposal.type,cityMs,revision:state.revision+1,...details};
   const people=Object.assign(Object.create(null),state.people,{[actor.id]:next});
-  const result={...state,cityMs,revision:event.revision,people,meetings,events:[...state.events,event].slice(-MAX_EVENTS)};
+  const result={...state,cityMs,revision:event.revision,people,meetings,calls,events:[...state.events,event].slice(-MAX_EVENTS)};
   return {ok:true,state:result,event,reason:null};
 }
 
@@ -78,7 +85,7 @@ export function applyWorldDecision(state,proposal,cityMs){
 export function availableWorldDecisions(state,actorId,cityMs){
   if(!state||!time(cityMs)||cityMs<state.cityMs||actorId===state.playerId||!own(state.people,actorId))return [];
   const actor=state.people[actorId];
-  if(actor.occupied)return [];
+  if(actor.occupied||hasActiveSandboxCall(state,actorId,cityMs))return [];
   if(actor.journey){
     const choices=[{type:"cancel_journey"}];
     if(cityMs>=actor.journey.earliestArrivalAt&&validateCityMove(actor.journey.fromId,actor.journey.toId,new Date(cityMs)))choices.unshift({type:"arrive",destinationId:actor.journey.toId});

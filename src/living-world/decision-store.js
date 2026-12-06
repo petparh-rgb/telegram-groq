@@ -4,7 +4,7 @@
 import {applyWorldDecision} from "./decision-engine.js";
 const validId = id => typeof id==="string" && /^[A-Za-z0-9_-]{1,80}$/.test(id);
 const clone = value => JSON.parse(JSON.stringify(value));
-const signature = p => JSON.stringify([p.worldId,p.actorId,p.type,p.destinationId??null,p.revision,p.meetingId??null,p.guestId??null,p.locationId??null,p.activity??null,p.startsAt??null,p.endsAt??null]);
+const signature = p => JSON.stringify([p.worldId,p.actorId,p.type,p.destinationId??null,p.revision,p.meetingId??null,p.guestId??null,p.locationId??null,p.activity??null,p.startsAt??null,p.endsAt??null,...(["recipientId","callId","topic"].some(k=>p[k]!==undefined)?[p.recipientId??null,p.callId??null,p.topic??null]:[])]);
 const fail = reason => ({ok:false,reason,event:null,replayed:false});
 
 export function createWorldDecisionService({storage,clock}){
@@ -12,10 +12,10 @@ export function createWorldDecisionService({storage,clock}){
   return {async execute(worldId,proposal){
     if(!validId(worldId)||!proposal||proposal.worldId!==worldId||!validId(proposal.id)||!validId(proposal.actorId)||!Number.isSafeInteger(proposal.revision))return fail("invalid_identity");
     const request={id:proposal.id,worldId,actorId:proposal.actorId,type:proposal.type,destinationId:proposal.destinationId,revision:proposal.revision};
-    for(const field of ["meetingId","guestId","locationId","activity","startsAt","endsAt"]){
+    for(const field of ["meetingId","guestId","locationId","activity","startsAt","endsAt","recipientId","callId","topic"]){
       if(proposal[field]!==undefined)request[field]=proposal[field];
     }
-    if(typeof request.type!=="string"||["destinationId","meetingId","guestId","locationId","activity"].some(field=>request[field]!==undefined&&!validId(request[field]))||["startsAt","endsAt"].some(field=>request[field]!==undefined&&!Number.isSafeInteger(request[field])))return fail("invalid_action");
+    if(typeof request.type!=="string"||["destinationId","meetingId","guestId","locationId","activity","recipientId","callId","topic"].some(field=>request[field]!==undefined&&!validId(request[field]))||["startsAt","endsAt"].some(field=>request[field]!==undefined&&!Number.isSafeInteger(request[field])))return fail("invalid_action");
     const fingerprint=signature(request);
     function replay(record){
       if(record?.fingerprint!==fingerprint)return fail("action_id_conflict");
