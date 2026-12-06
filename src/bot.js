@@ -60,6 +60,7 @@ import { validateArchiveBatchResult, FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedF
 import { createWorldLifeSystem } from "./world-life.js";
 import { livingWorldPreview } from "./living-world/live-preview.js";
 import { readLivePlanningSummary } from "./living-world/live-planning.js";
+import { readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
 import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStoryOwnerChatId } from "./free-chat.js";
@@ -1663,6 +1664,11 @@ worldLife = createWorldLifeSystem({
       if (wizards.has(id) || storyQueues.has(id) || await phone.isCallActive(id)) return false;
     }
     return pollingReady;
+  },
+  canExecutePublicMovement: async (chatId,worldId) => {
+    if(!pollingReady||await cityCar.isOccupied(worldId))return false;
+    const state=await readCityStoryState({db,chatId,worldId});
+    return !state.active&&!state.uncertain;
   },
   getRelationshipSettingsContext: async (chatId) =>
     buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
@@ -8115,7 +8121,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan };
+      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state) };
     });
 }
 // Only the primary authorized account receives background invitations. The

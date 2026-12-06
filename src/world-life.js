@@ -14,6 +14,7 @@ import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, updatePublicMovement } 
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
+import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -410,6 +411,7 @@ export function createWorldLifeSystem({
   loadSofiaLearningMemory,
   onSimulationCommitted,
   canSimulate = async () => true,
+  canExecutePublicMovement = async () => false,
   logger = console,
 }) {
   let timer = null;
@@ -458,6 +460,30 @@ export function createWorldLifeSystem({
         : {};
       if (stateBeforeSimulation.pending_incoming_call) {
         return { worldId, story, intent: stateBeforeSimulation.pending_incoming_call };
+      }
+      // Same existing chat lease and world-state lease; no second scheduler.
+      // A committed movement tick consumes this cycle, so the legacy simulator
+      // cannot overwrite that action during the same tick.
+      if(!hasActiveStory&&process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"&&typeof loadWorldCharacters==="function"&&await canExecutePublicMovement(chatId,worldId)){
+        const moved=await withChatLock("world-state:"+String(worldId),async()=>{
+          const latest=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state,last_simulated_at",limit:"1"});
+          const row=latest?.[0];
+          if(!Array.isArray(latest)||latest.length!==1||String(row?.world_id)!==String(worldId)||row.last_simulated_at!==stateRow.last_simulated_at||!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
+          const realMs=Date.now(),state=row.world_state||{},window=citySimulationWindow(state,Date.parse(row.last_simulated_at),realMs);
+          const due=window.clock?window.elapsedHours>=2||cityClockPending(state):isWorldSimulationDue(row.last_simulated_at,realMs);
+          const retry=Date.parse(state.simulation_retry_after||"");
+          const dispatched=state.living_world_execution?.lastDispatchCheckpoint===new Date(Date.parse(row.last_simulated_at)).toISOString();
+          const roster=await loadWorldCharacters(worldId);
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:state,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
+          if(!result.changed)return false;
+          if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
+          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:result.world,updated_at:new Date(realMs).toISOString()});
+          if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==result.world.living_world_execution.revision)throw new Error("Living World movement commit not confirmed");
+          contextCache.delete(worldId);
+          logger.log("Living World public movement committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations});
+          return true;
+        });
+        if(moved)return;
       }
       const cityWindow=citySimulationWindow(stateBeforeSimulation,lastAt,now);
       if(cityWindow.clock ? cityWindow.elapsedHours<2 && !cityClockPending(stateBeforeSimulation) : !isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at,now)) return;
@@ -970,6 +996,7 @@ export function createWorldLifeSystem({
         for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
+        if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
         if(cityWindow.clock){
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;

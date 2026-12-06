@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advanceLivePublicMovement,readLiveExecutionSummary} from "../src/living-world/live-executor.js";
+import {createCityClock,skipCityClock} from "../src/city-clock.js";
+const t=Date.parse("2026-12-07T12:00:00Z"),m=60000,iso=new Date(t).toISOString();
+const profile=(id,name="Алина")=>({id,name,age:26});
+const seed=()=>({worldId:"w",cityMs:t,realMs:t,lastSimulatedAt:iso,roster:[profile("a"),profile("b","Виктория"),profile("c"),profile("d","Макс")],
+ world:{per_character:{a:{public_location_id:"cafe",public_location_at:iso,private_notes:"untouched"},b:{public_location_id:"office",public_location_at:iso},c:{public_location_id:"home",public_location_at:iso},d:{public_location_id:"cafe",public_location_at:iso}},unrelated:{x:1}}});
+test("real public movement departs now and arrives only after elapsed city time",()=>{
+ const input=seed(),before=JSON.stringify(input),d=advanceLivePublicMovement(input);
+ assert.equal(d.departures,1);assert.equal(d.world.per_character.a.public_location_id,null);assert.equal(d.world.per_character.a.location,"В пути");assert.equal(JSON.stringify(input),before);
+ assert.equal(d.world.per_character.a.private_notes,"untouched");
+ const early=advanceLivePublicMovement({...input,world:d.world,cityMs:t+4*m,realMs:t+m});
+ assert.equal(early.changed,false);
+ const a=advanceLivePublicMovement({...input,world:JSON.parse(JSON.stringify(d.world)),cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(a.arrivals,1);assert.equal(a.world.per_character.a.public_location_id,"center");
+ assert.equal(a.world.per_character.a.public_movement.fromId,"cafe");assert.equal(a.world.per_character.a.public_movement.toId,"center");
+ assert.equal(a.world.living_world_execution.journal.length,2);
+ assert.deepEqual(readLiveExecutionSummary(a.world),{departures:1,arrivals:1,cancellations:0,inTransit:0,lastCommittedAt:new Date(t+2*m).toISOString()});
+ assert.equal(a.world.unrelated.x,1);
+});
+test("no duplicate dispatch while journey exists and no new departure when prohibited",()=>{
+ const input=seed(),d=advanceLivePublicMovement(input);
+ assert.equal(advanceLivePublicMovement({...input,world:d.world}).changed,false);
+ assert.equal(advanceLivePublicMovement({...input,allowDepart:false}).changed,false);
+});
+test("new legacy checkpoint cancels old journey rather than inventing arrival",()=>{
+ const input=seed(),d=advanceLivePublicMovement(input),a=advanceLivePublicMovement({...input,world:d.world,cityMs:t+10*m,realMs:t+10*m,lastSimulatedAt:new Date(t+5*m).toISOString()});
+ assert.equal(a.cancellations,1);assert.equal(a.arrivals,0);assert.equal(a.world.per_character.a.public_location_id,null);
+});
+test("authoritative replacement location is not overwritten by cancellation",()=>{
+ const input=seed(),d=advanceLivePublicMovement(input),p=d.world.per_character.a;
+ delete p.living_world_trip_id;p.public_location_id="park";p.public_location_at=new Date(t+m).toISOString();
+ const a=advanceLivePublicMovement({...input,world:d.world,cityMs:t+10*m,realMs:t+10*m});
+ assert.equal(a.cancellations,1);assert.equal(a.world.per_character.a.public_location_id,"park");
+});
+test("disabled, clock pending, stale observations and pending calls never dispatch",()=>{
+ const input=seed();
+ assert.equal(advanceLivePublicMovement({...input,enabled:false}).changed,false);
+ assert.equal(advanceLivePublicMovement({...input,world:{...input.world,pending_incoming_call:{}}}).changed,false);
+ const clock=skipCityClock(createCityClock(t),t,3,0);
+ assert.equal(advanceLivePublicMovement({...input,world:{...input.world,city_clock:clock,city_clock_processed_revision:0}}).changed,false);
+ assert.equal(advanceLivePublicMovement({...input,cityMs:t+3*3600000,realMs:t+3*3600000}).changed,false);
+});
+test("only six residents dispatched and journals use individual actor scope",()=>{
+ const input=seed(),roster=Array.from({length:10},(_,i)=>profile("p"+i)),per_character=Object.fromEntries(roster.map(p=>[p.id,{public_location_id:"cafe",public_location_at:iso}]));
+ const d=advanceLivePublicMovement({...input,roster,world:{per_character}});
+ assert.equal(d.departures,6);assert.equal(Object.keys(d.world.living_world_execution.journeys).length,6);
+ assert.ok(d.world.living_world_execution.journal.every(e=>e.knownBy.length===1&&e.knownBy[0]===e.actorId));
+});

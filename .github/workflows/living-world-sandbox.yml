@@ -25,6 +25,7 @@ jobs:
       - run: node --check src/living-world/world-checkpoints.js
       - run: node --check src/living-world/communications.js
       - run: node --check src/living-world/live-planning.js
+      - run: node --check src/living-world/live-executor.js
       - run: node --check src/world-life.js
       - run: node --check src/bot.js
       - run: node --test test/living-world-*.test.js

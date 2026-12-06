@@ -288,6 +288,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             ?sanitizePublicMovement(c.observedMovement):null,
         })),
         livingWorld:sanitizeLivingWorldPreview(state.livingWorld),
+        livingWorldExecution:state.livingWorldExecution?{departures:state.livingWorldExecution.departures,arrivals:state.livingWorldExecution.arrivals,cancellations:state.livingWorldExecution.cancellations,inTransit:state.livingWorldExecution.inTransit,lastCommittedAt:state.livingWorldExecution.lastCommittedAt}:null,
         livingWorldPlan:state.livingWorldPlan?{sourceCheckpointAt:state.livingWorldPlan.sourceCheckpointAt,residents:state.livingWorldPlan.residents,observed:state.livingWorldPlan.observed,planned:state.livingWorldPlan.planned,atDestination:state.livingWorldPlan.atDestination}:null,
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],

@@ -516,6 +516,7 @@ export const cityMiniScript = `
     simulationStatus.textContent = [
       data?.cityTime?.pending ? "Город обрабатывает перемотку." : "",
       updated ? "Последнее обновление города: " + updated + " UTC" : "",
+      data?.livingWorldExecution ? "Living World: исполнение маршрутов · в пути "+data.livingWorldExecution.inTransit+" · отправлений "+data.livingWorldExecution.departures+" · прибытий "+data.livingWorldExecution.arrivals+"." : "",
       data?.livingWorldPlan ? "Living World: фоновое планирование · маршрутов "+data.livingWorldPlan.planned+" · уже в нужной локации "+data.livingWorldPlan.atDestination+". Планы не считаются перемещениями." : "",
       data?.livingWorld?.mode==="shadow" ? "Living World: наблюдение · подтверждённые позиции "+data.livingWorld.observed+"/"+data.livingWorld.residents+" · возможные действия "+data.livingWorld.proposals+" (не исполняются)." : data?.livingWorld?.mode==="paused" ? "Living World: наблюдение приостановлено." : data?.livingWorld?.mode==="unavailable" ? "Living World: наблюдение недоступно." : "",
     ].filter(Boolean).join(" ");
