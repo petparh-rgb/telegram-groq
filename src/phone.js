@@ -257,6 +257,7 @@ export function createPhoneSystem({
   getStory,
   getCharacterMemoryContext,
   getConfirmedEncounterReply,
+  getSpontaneousEncounterReply,
   getRelationshipSettingsContext,
   getSofiaMode,
   withChatLock,
@@ -514,6 +515,18 @@ const characters = uniqueCharacters;
     });
   }
 
+  async function getCallGreeting(call, chatId) {
+    try {
+      const disclosure = await getSpontaneousEncounterReply?.(call.character, chatId);
+      if (disclosure) return disclosure;
+    } catch {
+      console.warn("Spontaneous phone encounter recall unavailable; using ordinary greeting");
+    }
+    return generateCharacterReplySafely(
+      call.character, call.story, [], call.callContext || "", call.characterMemoryContext || "", chatId
+    );
+  }
+
   async function startCallNow(ctx, characterId) {
     if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
@@ -579,7 +592,7 @@ const characters = uniqueCharacters;
 
     await ctx.reply("📞 Соединение с " + character.name + "...", { reply_markup: { remove_keyboard: true } });
 
-    const greeting = await generateCharacterReplySafely(character, story, [], "", characterMemoryContext, ctx.chat.id);
+    const greeting = await getCallGreeting(activeCalls.get(ctx.chat.id), ctx.chat.id);
 
     await saveCallMessage(call.id, character, greeting);
     await incrementPhoneContinuityPending(activeCalls.get(ctx.chat.id), ctx.chat.id);
@@ -732,14 +745,7 @@ const characters = uniqueCharacters;
 
     await ctx.reply("☎️ Ты ответил на звонок " + call.character.name + ".");
 
-    const greeting = await generateCharacterReplySafely(
-      call.character,
-      call.story,
-      [],
-      call.callContext || "",
-      call.characterMemoryContext || "",
-      ctx.chat.id
-    );
+    const greeting = await getCallGreeting(call, ctx.chat.id);
 
     await saveCallMessage(call.id, call.character, greeting);
     await incrementPhoneContinuityPending(call, ctx.chat.id);

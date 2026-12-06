@@ -1,3 +1,4 @@
+import { resolveCharacterMentions } from "./character-mentions.js";
 import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
 
 export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => (place.private && place.id !== "home") || place.id === "clubrestroom"));
@@ -25,13 +26,37 @@ function adultActors(characters) {
   }).map(person => [String(person.id), person]));
 }
 
+function sceneFacts(scene, zoneId, participantIds) {
+  const sceneIds = Array.isArray(scene?.participant_ids) && scene.participant_ids.length === participantIds.length
+    ? scene.participant_ids.map(String).sort() : [];
+  const exactScene = scene?.zone_id === zoneId && participantIds.every((id, i) => id === sceneIds[i]);
+  const summary = exactScene && typeof scene.summary === "string" ? scene.summary.replace(/\s+/g, " ").trim().slice(0, 360) : "";
+  const intimate = Boolean(summary && scene.consent === true && ["ongoing", "finished"].includes(scene.intimacy));
+  return { summary, intimate };
+}
+
+function closeEncounter(event, scene, cityAt) {
+  const participantIds = [event.sofiaId, ...event.participants.map(person => person.id)].sort();
+  const { summary, intimate } = sceneFacts(scene, event.zoneId, participantIds);
+  const details = event.details || [];
+  const confirmedFinish = intimate && scene.intimacy === "finished";
+  const finalDetail = confirmedFinish && !details.includes(summary);
+  return {
+    ...event,
+    endedAt: cityAt,
+    observation: null,
+    details: finalDetail ? [...details, summary] : details,
+    intimate: event.intimate === true || confirmedFinish,
+  };
+}
+
 export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId }) {
   let history = Array.isArray(previous) ? previous : [];
   const previousActive = history.at(-1);
   const maxAtWork = isMaxAtWork(maxLocationId);
   if (previousActive?.endedAt === null && isHomeEncounterZone(previousActive.zoneId) && !maxAtWork) {
     if (maxLocationId == null) return history;
-    history = [...history.slice(0, -1), { ...previousActive, endedAt: cityAt }];
+    history = [...history.slice(0, -1), closeEncounter(previousActive, scene, cityAt)];
   }
   const actors = adultActors(characters);
   const sofias = [...actors].filter(([, person]) => nameKey(person) === "софия");
@@ -41,7 +66,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   if (!Object.hasOwn(updates, sofiaId)) {
     const departure = active?.participants.some(person => Object.hasOwn(updates, person.id) &&
       privateEncounterZone(updates[person.id]?.private_zone_id) !== active.zoneId);
-    return departure ? [...history.slice(0, -1), { ...active, endedAt: cityAt }] : history;
+    return departure ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   }
 
   // A checkpoint can omit an actor. It cannot confirm that they left a room.
@@ -55,11 +80,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([id, person]) => ({ id, name: String(person.name || "Персонаж").slice(0, 80) }));
   const participantIds = [sofiaId, ...others.map(person => person.id)].sort();
-  const sceneIds = Array.isArray(scene?.participant_ids) && scene.participant_ids.length === participantIds.length
-    ? scene.participant_ids.map(String).sort() : [];
-  const exactScene = scene?.zone_id === zone && participantIds.every((id, i) => id === sceneIds[i]);
-  const summary = exactScene && typeof scene.summary === "string" ? scene.summary.replace(/\s+/g, " ").trim().slice(0, 360) : "";
-  const intimate = Boolean(summary && scene.consent === true && ["ongoing", "finished"].includes(scene.intimacy));
+  const { summary, intimate } = sceneFacts(scene, zone, participantIds);
   const observation = intimate && scene.intimacy === "ongoing" ? { text: summary, at: recordedAt } : null;
   if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
       active.participants.length === others.length && others.every((person, i) => person.id === active.participants[i].id)) {
@@ -67,7 +88,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
     const updatedDetails = summary && !details.includes(summary) && details.length < 5 ? [...details, summary] : details;
     return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails, intimate: active.intimate === true || intimate, observation }];
   }
-  const closed = active ? [...history.slice(0, -1), { ...active, endedAt: cityAt }] : history;
+  const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
   return [...closed, { zoneId: zone, sofiaId, participants: others, details: summary ? [summary] : [], intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
 }
@@ -118,7 +139,7 @@ function matchSofiaEncounter(history, characterId, question) {
   if (typeof question !== "string" ||
       !/(?:\?|что было|что случилось|расскажи|помнишь|ты была|ты встречалась)/iu.test(question)) return null;
   const tokens = question.toLocaleLowerCase("ru-RU").replaceAll("ё", "е").match(/[а-я]+/gu) || [];
-  const mentions = name => {
+  const mentionsZone = name => {
     const words = String(name || "").toLocaleLowerCase("ru-RU").replaceAll("ё", "е").match(/[а-я]+/gu) || [];
     return words.some(word => {
       const stem = word.replace(/(?:ые|ие|[аяыеь])$/u, "");
@@ -128,12 +149,42 @@ function matchSofiaEncounter(history, characterId, question) {
       return tokens.some(token => forms.has(token));
     });
   };
-  const matching = history.filter(event =>
+  const encounters = history.filter(event =>
     event.sofiaId === String(characterId) && privateEncounterZone(event.zoneId) &&
-    Array.isArray(event.participants) && event.participants.length > 0 &&
-    event.participants.some(person => mentions(person.name)) &&
-    mentions(getCityLocation(event.zoneId).name));
+    Array.isArray(event.participants) && event.participants.length > 0);
+  const participants = [...new Map(encounters.flatMap(event => event.participants)
+    .map(person => [person.id, person])).values()];
+  const { mentions } = resolveCharacterMentions(question, participants);
+  const mentionedIds = new Set(mentions.map(person => person.id));
+  const matching = encounters.filter(event =>
+    event.participants.some(person => mentionedIds.has(String(person.id))) &&
+    mentionsZone(getCityLocation(event.zoneId).name));
   return matching.length === 1 ? matching[0] : null;
+}
+
+const spontaneousOpening = "Макс, я сама хочу тебе кое-что сказать. Я тебе изменила. ";
+
+function spontaneousEncounterLine(event, characterId) {
+  if (event?.sofiaId !== String(characterId) || !event.endedAt || event.intimate !== true ||
+      !privateEncounterZone(event.zoneId) || !event.participants?.length) return null;
+  const started = Date.parse(event.startedAt);
+  if (!Number.isFinite(started)) return null;
+  const time = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "UTC", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
+  }).format(started);
+  return spontaneousOpening + "Место — «" +
+    zoneName(event.zoneId) + "». Со мной " +
+    (event.participants.length === 1 ? "был один человек — " : "были ") +
+    event.participants.map(person => person.name).join(", ") + ". Это было " + time + ".";
+}
+
+export function spontaneousSofiaPhoneReply(history, characterId) {
+  if (!Array.isArray(history)) return null;
+  for (const event of history.slice().reverse()) {
+    const reply = spontaneousEncounterLine(event, characterId);
+    if (reply) return reply;
+  }
+  return null;
 }
 
 function encounterFollowUpKind(question) {
@@ -142,7 +193,7 @@ function encounterFollowUpKind(question) {
     .replace(/[?!.…\s]+$/u, "").replace(/^(?:(?:а|и|ну)\s+)*/u, "");
   if (/^(?:ты )?видела (?:его|ее) (?:голым|голой|обнаженным|обнаженной|без одежды)$/u.test(text)) return "nudity";
   if (/^что (?:ты имеешь в виду|значит) «?(?:дурачились|поиграли|помылись)»?$/u.test(text)) return "clarification";
-  if (/^(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|что дальше|подробнее)(?:\s+(?:вдвоем|вместе|потом|там|тогда))*$/u.test(text)) return "details";
+  if (/^(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|что дальше|расскажи|подробнее)(?:\s+(?:вдвоем|вместе|потом|там|тогда))*$/u.test(text)) return "details";
   return null;
 }
 
@@ -152,6 +203,10 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
   let event = matchSofiaEncounter(history, characterId, question);
   if (!event && followUp) {
     for (const turn of previousTurns.slice(-12).reverse()) {
+      if (turn.speaker_type === "character" && turn.content?.startsWith(spontaneousOpening)) {
+        event = history.find(candidate => spontaneousEncounterLine(candidate, characterId) === turn.content);
+        if (event) break;
+      }
       if (turn.speaker_type !== "user") continue;
       event = matchSofiaEncounter(history, characterId, turn.content);
       if (event || !encounterFollowUpKind(turn.content)) break;

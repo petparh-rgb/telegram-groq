@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
-import { confirmedSofiaPhoneReply } from "../src/sofia-private-encounters.js";
+import { confirmedSofiaPhoneReply, spontaneousSofiaPhoneReply } from "../src/sofia-private-encounters.js";
 import { profanityDictionary } from "../src/profanity.js";
 
 function makeHarness({
@@ -16,6 +16,7 @@ function makeHarness({
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
   getConfirmedEncounterReply,
+  getSpontaneousEncounterReply,
   getSofiaMode = async () => "mistress_slave",
   sharedTables = null,
   chatId = 123,
@@ -118,6 +119,7 @@ function makeHarness({
     getStory,
     getRelationshipSettingsContext,
     getConfirmedEncounterReply,
+    getSpontaneousEncounterReply,
     getSofiaMode,
     withChatLock,
     resolveChatScope: normalizeChatId,
@@ -1101,4 +1103,31 @@ test("retrying a durable city call after restart reuses the call and its notific
   assert.equal(await restarted.phone.initiateIncomingCall(123, character, story, null, "Повод", id), true);
   assert.equal(restarted.tables.calls.length, 1);
   assert.equal(restarted.sentMessages.length, 0);
+});
+
+test("Sofia brings up a completed encounter in the greeting and understands a short continuation", async () => {
+  const startedAt = "2026-12-06T09:00:00Z";
+  const encounter = {
+    sofiaId: "sofia", zoneId: "gymshower", participants: [{ id: "roman", name: "Роман" }],
+    startedAt, endedAt: "2026-12-06T09:30:00Z", intimate: true,
+    details: ["После тренировки мы остались в душевой вдвоём."],
+  };
+  const history = [encounter];
+  assert.equal(spontaneousSofiaPhoneReply([{ ...encounter, endedAt: null }], "sofia"), null);
+  assert.equal(spontaneousSofiaPhoneReply([{ ...encounter, intimate: false }], "sofia"), null);
+  assert.equal(spontaneousSofiaPhoneReply(history, "roman"), null);
+
+  const { phone, tables, ctx, requests } = makeHarness({
+    story: null, characters: [{ id: "sofia", name: "София", age: 27 }], orderCallMessages: true,
+    getSpontaneousEncounterReply: character => spontaneousSofiaPhoneReply(history, character.id),
+    getConfirmedEncounterReply: (character, chatId, query, previousTurns) =>
+      confirmedSofiaPhoneReply(history, character.id, query, previousTurns),
+  });
+  await phone.startCall(ctx, "sofia");
+  const greeting = tables.call_messages[0];
+  assert.equal(greeting.speaker_type, "character");
+  assert.match(greeting.content, /Я тебе изменила.*Душевые.*Роман/);
+  assert.equal(requests.length, 0);
+  assert.equal(await phone.runMiniMessage(ctx, tables.calls[0].id, "Расскажи", greeting.id), true);
+  assert.match(tables.call_messages.at(-1).content, /После тренировки мы остались в душевой вдвоём/);
 });

@@ -12,23 +12,27 @@ export function sharedHomeAt(character, update, previous, at) {
   if (update.public_location_id || update.private_zone_id) return null;
   return /^(дом|home)$/iu.test(String(update.location || "").trim()) ? at : null;
 }
+function scheduledSharedHome(row, character, now) {
+  return isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
+}
 export function confirmedSharedHome(row, character, now = new Date()) {
   if (!isSofia(character)) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
-  if (person?.shared_home_morning && !isSofiaHomeMorning(character,
-    cityTimeAt(readCityClock(row.world_state.city_clock), now.getTime()))) return false;
+  if (person?.shared_home_morning && !scheduledSharedHome(row, character, now)) return false;
   const elapsed = now.getTime() - Date.parse(person?.shared_home_at || "");
   return !person?.public_location_id && Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2*3600000;
 }
 export function ownLocationReply(row, character, question, now = new Date()) {
   if (!/^(?:софия[,! ]+|роман[,! ]+)?(?:ты (?:сейчас )?где|где ты(?: сейчас)?|ты (?:сейчас )?дома|ты (?:сейчас )?в зале|где (?:ты )?находишься)[?!.\s]*$/iu.test(String(question || "").trim())) return null;
   if (confirmedSharedHome(row, character, now)) return "Я дома.";
+  if (scheduledSharedHome(row, character, now)) return "По утреннему распорядку я дома до десяти.";
   const loc = projectWorldLocation(row, character.id, now);
   if (loc) return "Я сейчас здесь: " + getCityLocation(loc.locationId).name + ".";
   return "Моё текущее местоположение пока не подтверждено.";
 }
 export function sharedHomeContext(row, character, now = new Date()) {
   if (confirmedSharedHome(row, character, now)) return "Подтверждённое местоположение: общий дом Макса и Софии.";
+  if (scheduledSharedHome(row, character, now)) return "По утреннему распорядку София дома до 10:00 по времени города. Не опирайся на более раннюю публичную отметку.";
   const loc = projectWorldLocation(row, character.id, now);
   return loc ? "Последняя подтверждённая позиция: " + getCityLocation(loc.locationId).name + ". Не утверждай, что сейчас находишься в другом месте." : "Точная текущая позиция не подтверждена. Не выдумывай местоположение и не обещай, что тебя можно застать в конкретном месте.";
 }
