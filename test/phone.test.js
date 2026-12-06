@@ -12,6 +12,7 @@ function makeHarness({
   story = { id: "story-1", title: "Тест", scene: "Кафе" },
   providerFails = false,
   providerDelayMs = 0,
+  providerReplies = null,
   orderCallMessages = false,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
@@ -36,6 +37,8 @@ function makeHarness({
   const editedReplyMarkup = [];
   const requests = [];
   let nextMessageId = 100;
+  let generationIndex = 0;
+  let lastProviderReply = "Привет, я тебя слышу.";
 
   async function db(table, params = {}, method = "GET", body = null) {
     const rows = tables[table] || (tables[table] = []);
@@ -105,8 +108,11 @@ function makeHarness({
             await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
           }
           if (providerFails) throw new Error("provider unavailable");
+          if (providerReplies && request.model === "qwen/qwen3.8-27b") {
+            lastProviderReply = providerReplies[Math.min(generationIndex++, providerReplies.length - 1)];
+          }
           return {
-            choices: [{ message: { content: "Привет, я тебя слышу." } }],
+            choices: [{ message: { content: lastProviderReply } }],
           };
         },
       },
@@ -311,13 +317,15 @@ test("exposes the ordered active call transcript and links the call to its story
     ],
     messages: [],
   };
-  const { phone, tables } = makeHarness({ calls: [call], story: null, sharedTables });
+  const { phone, tables } = makeHarness({ calls: [call], story: null, sharedTables, orderCallMessages: true });
 
   const snapshot = await phone.getActiveCallForStory(123);
   assert.equal(snapshot.call.id, "call-handoff");
   assert.deepEqual(snapshot.transcript.map((message) => message.content), ["Пойдём в кафе.", "Давай."]);
 
-  const linked = await phone.linkActiveCallToStory(123, { id: "story-from-call", characters: [] });
+  assert.equal(await phone.linkActiveCallToStory(123, { id: "story-from-call", characters: [] }, "wrong-call"), false);
+  assert.equal(tables.calls[0].story_id, null);
+  const linked = await phone.linkActiveCallToStory(123, { id: "story-from-call", characters: [] }, call.id);
   assert.equal(linked, true);
   assert.equal(tables.calls[0].story_id, "story-from-call");
 
@@ -437,6 +445,7 @@ test("serializes concurrent phone messages so transcript order stays user/charac
   const { phone, tables, ctx, editedReplyMarkup } = makeHarness({
     calls: [call],
     providerDelayMs: 20,
+    providerReplies: ["Привет, я тебя слышу.", "Расскажи, что случилось."],
   });
 
   await Promise.all([
@@ -450,7 +459,7 @@ test("serializes concurrent phone messages so transcript order stays user/charac
       ["user", "Первое сообщение"],
       ["character", "Привет, я тебя слышу."],
       ["user", "Второе сообщение"],
-      ["character", "Привет, я тебя слышу."],
+      ["character", "Расскажи, что случилось."],
     ]
   );
   assert.equal(editedReplyMarkup.length, 2, "each earlier reply keyboard should be removed before the next reply");
@@ -900,6 +909,7 @@ test("phone replies refresh global relationship settings on every turn", async (
   let currentSettings = "Свободные отношения";
   const { phone, ctx, requests } = makeHarness({
     getRelationshipSettingsContext: async () => currentSettings,
+    providerReplies: ["Привет, я тебя слышу.", "Давай обсудим это спокойно."],
   });
 
   await phone.startCall(ctx, "char-1");
@@ -1092,7 +1102,7 @@ test("Mini App sends one phone turn without duplicate Telegram replies and rejec
   assert.equal(replies.length,0);
   assert.equal(await phone.runMiniMessage(ctx,call.id,"Привет",null),false);
   assert.equal(tables.call_messages.length,2);
-  assert.equal(await phone.linkActiveCallToStory(ctx.chat.id,{id:"story-1"}),true);
+  assert.equal(await phone.linkActiveCallToStory(ctx.chat.id,{id:"story-1"},call.id),true);
   assert.equal(await phone.runMiniMessage(ctx,call.id,"Ещё сообщение",tables.call_messages[0].id),false);
   assert.equal(tables.call_messages.length,2);
 });

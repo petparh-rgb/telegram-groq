@@ -110,7 +110,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.match(neighbor.attrs["aria-label"],/София/);
   neighbor.events.click();
   assert.equal(elements.get("move").disabled,false);
-  assert.ok(elements.get("visitors").children.some(el=>el.textContent==="В этой локации по расписанию"));
+  assert.ok(elements.get("visitors").children.some(el=>el.textContent==="Позиции персонажей в этой локации"));
   await elements.get("move").events.click();
   assert.equal(currentId,"residential");
   assert.match(elements.get("position").textContent,/Жилой район/);
