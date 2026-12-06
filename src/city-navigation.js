@@ -51,7 +51,7 @@ export function validateCityMove(currentId, destinationId, now = new Date()) {
   return destination;
 }
 
-export function createCityNavigation({ db, resolveWorldId, runExclusive, now = () => new Date(), cityNow = async () => now() }) {
+export function createCityNavigation({ db, resolveWorldId, runExclusive, now = () => new Date(), cityNow = async () => now(), canMove = async () => true }) {
   if ([db, resolveWorldId, runExclusive, now].some(fn => typeof fn !== "function")) {
     throw new TypeError("City navigation requires storage, world scope and lock");
   }
@@ -81,7 +81,7 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
       const current = await getState(worldId);
       const time=await cityNow(worldId);
       const destination = validateCityMove(current.location_id, destinationId,time);
-      if (!destination) return { moved: false, ...cityView(current,time) };
+      if (!destination || !(await canMove(worldId))) return { moved: false, ...cityView(current,time) };
       const rows = await db("bot_city_positions", { on_conflict: "world_id" }, "POST", {
         world_id: worldId, location_id: destination.id, updated_at: now().toISOString(),
       }, "resolution=merge-duplicates,return=representation");

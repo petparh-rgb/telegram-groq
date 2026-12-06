@@ -1,5 +1,6 @@
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
+import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
@@ -903,6 +904,12 @@ bot.use(async (ctx, next) => {
     return;
   }
 
+  const cityCommand = /^\/city(?:@\w+)?(?:\s|$)/.test(ctx.message?.text || "") || ctx.message?.text === "🏙 Город";
+  const cityCallback = /^city_(?:refresh|map|journal|calendar)$/.test(ctx.callbackQuery?.data || "");
+  if (ctx.chat?.type === "private" && !cityCommand && !cityCallback && await cityCarOccupied(ctx.chat.id)) {
+    await ctx.reply("Сначала выйди из машины в Mini App. Открой карту через /city.");
+    return;
+  }
   await next();
 });
 
@@ -912,7 +919,35 @@ const cityNavigation = createCityNavigation({
   db, resolveWorldId: getWorldIdForChat,
   runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
   cityNow: async worldId=>cityTimeAt((await readCityClockState(worldId))?.world_state?.city_clock,Date.now()),
+  canMove: async worldId => !(await cityCar.isOccupied(worldId)),
 });
+const cityCar = createCityCar({
+  db,
+  runExclusive: (worldId, task) => sharedWorldChatLock("city:" + worldId, task),
+  loadContext: async (worldId, chatId) => {
+    const clockState = (await readCityClockState(worldId))?.world_state;
+    const clock = readCityClock(clockState?.city_clock);
+    const view = await cityNavigation.view(chatId);
+    const storyState = await readCityStoryState({ db, chatId, worldId });
+    const calls = await db("calls", { chat_id: "eq." + chatId, status: "eq.ringing", select: "id,started_at", limit: "20" });
+    if (!Array.isArray(calls)) throw new Error("Unconfirmed ringing calls");
+    const blocked = storyState.active || wizards.has(chatId) || storyQueues.has(chatId)
+      || memoryBackfillJobs.has("owner") || cityClockPending(clockState)
+      || calls.some(call => !isMiniPhoneCallExpired(call, "ringing")) || await phone.isCallActive(chatId);
+    return { locationId: view.location.id, cityNow: cityTimeAt(clock, Date.now()), rate: clock?.rate, blocked };
+  },
+});
+async function cityCarOccupied(chatId) {
+  const worldId = await getWorldIdForChat(chatId);
+  return worldId ? cityCar.isOccupied(worldId) : false;
+}
+async function runMiniCityCar(chatId, action, revision, destinationId) {
+  return withChatLock(chatId, async () => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) throw new Error("Missing city world scope");
+    return cityCar.handle(worldId, action, revision, destinationId, chatId);
+  });
+}
 const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat });
 async function readCityClockState(worldId){
   const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,last_simulated_at",limit:"1"});
@@ -942,6 +977,7 @@ async function runMiniClockSkip(chatId,hours,revision){
   if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return false;
   return withChatLock(chatId,async()=>{
     if(!pollingReady||memoryBackfillJobs.has("owner"))return false;
+    if (await cityCarOccupied(chatId)) return false;
     for(const id of ALLOWED_USERS){
       if(wizards.has(id)||storyQueues.has(id)||await getStoredActiveStoryId(id)||await phone.isCallActive(id))return false;
     }
@@ -974,15 +1010,16 @@ async function showCity(ctx, destination = null, map = false) {
     const chatId = ctx.chat.id;
     const worldId = await getWorldIdForChat(chatId);
     // Acquire the same outer lock as story creation before any city move.
-    const { view, storyState, callActive } = await withChatLock(chatId, async () => {
+    const { view, storyState, callActive, carOccupied } = await withChatLock(chatId, async () => {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
-      const view = destination && !storyState.active && !callActive
+      const carOccupied = await cityCar.isOccupied(worldId);
+      const view = destination && !storyState.active && !callActive && !carOccupied
         ? await cityNavigation.move(chatId, destination)
         : await cityNavigation.view(chatId);
-      return { view, storyState, callActive };
+      return { view, storyState, callActive, carOccupied };
     });
-    const cityPaused = storyState.active || callActive;
+    const cityPaused = storyState.active || callActive || carOccupied;
     const roster = await db("characters", {
       select: "id,name,age",
       order: "name.asc,id.asc",
@@ -1009,7 +1046,7 @@ async function showCity(ctx, destination = null, map = false) {
       "Ты находишься: " + view.location.name,
       view.location.description || "",
       visitors.length ? "По расписанию здесь могут быть:\n" + visitors.map(item => "• " + item.name + " — " + item.activity).join("\n") : "По расписанию здесь сейчас нет знакомых персонажей.",
-      cityPaused ? "Активная история или звонок имеет приоритет. Перемещения и новые встречи доступны после завершения." : "",
+      carOccupied ? "Машина занята. Управляй поездкой в Mini App." : cityPaused ? "Активная история или звонок имеет приоритет. Перемещения и новые встречи доступны после завершения." : "",
       destination && !cityPaused && !view.moved ? "Из текущей локации туда нельзя перейти напрямую." : "",
       map ? CITY_LOCATIONS.map(location => (location.id === view.location.id ? "📍 " : "• ") + location.name + " — " + location.links.map(id => CITY_LOCATIONS.find(item => item.id === id).name).join(", ")).join("\n") : "",
       cityPaused ? "Карта доступна для просмотра." : "Куда пойти?",
@@ -1108,7 +1145,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
       const worldId = await getWorldIdForChat(chatId);
       if (!worldId) throw new Error("Missing city world scope");
       return sharedWorldChatLock("city:" + worldId, async () => {
-        if (wizards.has(chatId) || await getStoredActiveStoryId(chatId) || await phone.isCallActive(chatId)) {
+        if (await cityCar.isOccupied(worldId) || wizards.has(chatId) || await getStoredActiveStoryId(chatId) || await phone.isCallActive(chatId)) {
           return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
         const view = await cityNavigation.view(chatId);
@@ -1382,6 +1419,7 @@ const phone = createPhoneSystem({
   getRelationshipSettingsContext: async (chatId, characterName) =>
     buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), characterName),
   getSofiaMode: async (chatId) => getSofiaInteractionMode(await getChatRelationshipSettings(chatId)),
+  canUsePhone: async chatId => !(await cityCarOccupied(chatId)),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -2063,6 +2101,7 @@ async function getStoredActiveStoryId(chatId) {
 }
 
 async function setStoredActiveStory(chatId, storyId) {
+  if (await cityCarOccupied(chatId)) throw new Error("Cannot activate a story while the car is occupied");
   await db("rpc/set_bot_active_story", {}, "POST", {
     p_chat_id: String(chatId),
     p_story_id: String(storyId),
@@ -7851,7 +7890,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
     return withChatLock(chatId, async () => {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
-      const paused = storyState.active || callActive || wizards.has(chatId);
+      const carOccupied = await cityCar.isOccupied(worldId);
+      const paused = storyState.active || callActive || wizards.has(chatId) || carOccupied;
       const current = await cityNavigation.view(chatId);
       const view = to && !paused && current.location.id === from
         ? await cityNavigation.move(chatId, to)
@@ -7893,7 +7933,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { view, paused, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      return { view, paused, carOccupied, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The
@@ -7912,7 +7952,7 @@ async function cityInvitationTick() {
         if (wizards.has(id) || await getStoredActiveStoryId(id) || await phone.isCallActive(id)) return;
       }
       const worldId = await getWorldIdForChat(chatId);
-      if (!worldId) return;
+      if (!worldId || await cityCar.isOccupied(worldId)) return;
       const invitation = await withChatLock("world-state:" + String(worldId), async () => {
         const states = await db("bot_world_states", {
           world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
@@ -7997,7 +8037,7 @@ async function runMiniPhoneAction(chatId,action,id){
     answerCallbackQuery:async()=>true,
     editMessageText:(text,options)=>bot.api.sendMessage(chatId,text,options),
   };
-  return phone.runMiniAction(ctx,action,id,()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
+  return phone.runMiniAction(ctx,action,id,async()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId)&&!(await cityCarOccupied(chatId)));
 }
 async function runMiniPhoneMessage(chatId,callId,message,lastId){
   // No Telegram message is emitted for a Mini App dialogue turn.
@@ -8006,6 +8046,7 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
 }
 async function runMiniStoryAction(chatId, action, payload) {
   return withChatLock(chatId,async()=>{
+    if (await cityCarOccupied(chatId)) return {ok:false,message:"Сначала выйди из машины."};
     if(!pollingReady||wizards.has(chatId)||storyQueues.has(chatId)||memoryBackfillJobs.has("owner"))
       return {ok:false,message:"Сначала заверши текущую настройку или дождись ответа истории."};
     if(await phone.isCallActive(chatId))
@@ -8060,6 +8101,7 @@ async function runMiniStoryAction(chatId, action, payload) {
   });
 }
 async function miniStoryBlockReason(chatId){
+  if (await cityCarOccupied(chatId)) return "Сначала выйди из машины.";
   if(!pollingReady||wizards.has(chatId)||storyQueues.has(chatId)||memoryBackfillJobs.has("owner"))
     return "Сначала заверши настройку или дождись ответа истории.";
   if(await phone.isCallActive(chatId))return "Сначала заверши или удержи текущий звонок.";
@@ -8157,6 +8199,7 @@ const cityMiniHandler = createCityMiniHandler({
   loadState: loadCityMiniState,
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
+  carAction: runMiniCityCar,
   portraitOrigin: SUPABASE_URL,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
