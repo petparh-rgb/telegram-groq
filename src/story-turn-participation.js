@@ -22,3 +22,22 @@ export function filterTurnRelationshipChanges(changes,responders,{pair=false}={}
   }
   return result;
 }
+
+/** Return a conservative view of shared context for a character who joined later.
+ * Personal memories and explicit later dialogue remain available separately. */
+export function restrictJoinedStoryContext({story,history,joinMessageId,sceneState="",storySummary="",groupPlan=""}){
+  if(joinMessageId==null)return {story,history,sceneState,storySummary,groupPlan};
+  const boundary=String(joinMessageId);
+  if(!/^\d+$/.test(boundary))throw new Error("Invalid story join boundary");
+  const visible=(Array.isArray(history)?history:[]).filter(message=>{
+    const id=String(message.id??"");
+    return /^\d+$/.test(id)&&BigInt(id)>=BigInt(boundary);
+  });
+  return {
+    story:{...story,scene:"",summary:"",title:"Текущая встреча"},
+    history:visible,
+    sceneState:"",
+    storySummary:"",
+    groupPlan:"Персонаж присоединился позже. Учитывай только доступный журнал после присоединения и личные воспоминания. Не считай предыдущие события своим опытом."
+  };
+}
