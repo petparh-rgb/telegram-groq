@@ -4802,6 +4802,7 @@ const invitationFailureMessage=code=>({
   invalid_story:"История недоступна.",
   unknown_invitation:"Приглашение недоступно.",
   already_resolved:"Приглашение уже обработано.",
+  expired:"Срок действия приглашения истёк.",
   invalid_character:"Персонаж недоступен.",
   already_member:"Персонаж уже участвует.",
   roster_full:"В истории может быть не более 10 участников.",
@@ -5247,13 +5248,19 @@ async function inviteCharacterToStory(chatId, story, userText) {
     const newIds=new Set(arrivingCharacters.filter(c=>!story.characters.some(item=>String(item.id)===String(c.id))).map(c=>String(c.id)));
     if(story.characters.length+newIds.size>10)return {status:"rejected",code:"roster_full"};
     if(arrivingCharacters.some(c=>["макс","max"].includes(String(c.name||"").trim().toLocaleLowerCase("ru-RU"))))return {status:"rejected",code:"invalid_character"};
-    const added = [];
-    for (const character of arrivingCharacters) {
-      if (story.characters.some((item) => String(item.id) === String(character.id))) continue;
-      const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:String(character.id)});
-      if(!result.ok&&result.code!=="already_member")return {status:"rejected",code:result.code};
-      if(!story.characters.some(item=>String(item.id)===String(character.id)))story.characters.push(character);
-      added.push(character);
+    const added=arrivingCharacters.filter(c=>newIds.has(String(c.id)));
+    if(newIds.size){
+      const raw=await db("rpc/add_story_invitation_group",{},"POST",{
+        p_chat_id:String(chatId),p_world_id:String(story.world_id),p_story_id:String(story.id),p_character_ids:[...newIds]
+      });
+      const result=Array.isArray(raw)?raw[0]:raw;
+      if(!result||typeof result.ok!=="boolean")throw new Error("Group arrival not confirmed");
+      if(!result.ok)return {status:"rejected",code:result.code};
+      const refreshed=await loadStoryForChat(chatId,story.id);
+      if(!refreshed)throw new Error("Committed group arrival: story refresh not confirmed");
+      story.characters=refreshed.characters;
+      activeStories.set(chatId,story);
+      phone.updateActiveCallStory?.(chatId,story);
     }
     if (arrival.characters.length) {
       // The character may already belong to the story but be outside the current
@@ -8134,7 +8141,7 @@ async function loadMiniStoryTranscript(chatId,id){
     const active=String(activeId)===id;
     const blockReason=active?await miniStoryBlockReason(chatId):null;
     const lastId=await readStoryCursor(db,id);
-    const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
+    const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
     if(!Array.isArray(pending))throw new Error("Invitation lookup not confirmed");
     const invitations=pending.filter(p=>!names.has(String(p.character_id))).map(p=>({token:p.token,characterId:String(p.character_id),inviterName:names.get(String(p.inviter_id))||"Персонаж"}));
     const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
