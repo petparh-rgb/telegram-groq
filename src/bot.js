@@ -2,6 +2,8 @@ import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredR
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
+import { createCityVisualService } from "./city-visual-service.js";
+import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
@@ -8191,6 +8193,38 @@ async function runMiniDesireEdit(chatId,edit){
     return result;
   });
 }
+// First live-safe visual state: a neutral public location illustration.
+// Exact NPC scenes require an explicit authoritative visibility/action source.
+// Neither the schedule nor existing model-generated location markers supply it.
+async function loadCityVisualState(chatId){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)throw new Error("Missing visual world scope");
+  return withChatLock(chatId,async()=>{
+    const [positions,states,storyState,callActive,carOccupied]=await Promise.all([
+      db("bot_city_positions",{world_id:"eq."+String(worldId),select:"world_id,location_id,updated_at",limit:"1"}),
+      db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state",limit:"1"}),
+      readCityStoryState({db,chatId,worldId}),
+      phone.isCallActive(chatId),
+      cityCar.isOccupied(worldId)
+    ]);
+    if(!Array.isArray(positions)||positions.length>1||!Array.isArray(states)||states.length>1
+      ||positions.some(p=>String(p.world_id)!==String(worldId))||states.some(p=>String(p.world_id)!==String(worldId)))throw new Error("Invalid visual state");
+    const position=positions[0];
+    const location=CITY_LOCATIONS.find(l=>l.id===(position?.location_id||"home"));
+    const world=states[0]?.world_state,clock=readCityClock(world?.city_clock);
+    const hour=cityTimeAt(clock,Date.now()).getUTCHours();
+    const wizardActive=wizards.has(chatId);
+    return {povWorldId:String(worldId),view:{location,positionUpdatedAt:position?.updated_at},
+      // Standing is a default camera for neutral art only.
+      viewpoint:"standing",light:hour>=6&&hour<18?"day":"night",
+      cityTime:clock?{revision:clock.revision,pending:cityClockPending(world)}:null,
+      paused:storyState.active||storyState.uncertain||callActive||wizardActive||carOccupied,
+      storyActive:storyState.active,callActive,wizardActive,
+      characters:[],confirmedScene:null};
+  });
+}
+const visualService=createCityVisualService({db,loadState:loadCityVisualState,
+  storage:createCityImageStorage({supabaseUrl:SUPABASE_URL,apiKey:SUPABASE_KEY})});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -8200,6 +8234,7 @@ const cityMiniHandler = createCityMiniHandler({
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
   portraitOrigin: SUPABASE_URL,
+  visualService,
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,

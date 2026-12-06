@@ -73,7 +73,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
 <div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Местоположения по расписанию, не подтверждённые события.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
@@ -111,6 +111,7 @@ export const cityMiniScript = `
     gymlounge:"M-14 2 V-5 Q-14 -8 -9 -8 H9 Q14 -8 14 -5 V2 M-14 2 H14 V10 H-14 Z M-11 10 V13 M11 10 V13"
   };
   let data, selected, busy = false;
+  let visualVersion=0,visualUrl=null,visualTimer=null,visualFrame=null;
   let cityFilter="all", autoTimer=null, overviewMap=false;
   const ignoredOffers=new Set();
   const svg = (tag, attrs = {}) => {
@@ -121,6 +122,48 @@ export const cityMiniScript = `
   function element(tag,text,cls){
     const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;
   }
+  function clearCityVisual(){
+    visualVersion++;visualFrame=null;
+    if(visualTimer!==null){clearTimeout(visualTimer);visualTimer=null;}
+    if(visualUrl!==null){URL.revokeObjectURL(visualUrl);visualUrl=null;}
+    byId("city-visual-image").replaceChildren();
+    byId("city-visual-caption").textContent="Нет актуального подтверждённого кадра.";
+  }
+  function visualEligible(){
+    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&!data.locations.find(l=>l.id===data.currentId)?.private);
+  }
+  function renderCityVisual(){
+    const visible=visualEligible();
+    byId("city-visual-card").hidden=!visible;
+    if(!visible){if(visualFrame||visualUrl)clearCityVisual();return;}
+    if(visualFrame&&(visualFrame.locationId!==data.currentId||visualFrame.clockRevision!==(data.cityTime?.revision??null)))clearCityVisual();
+  }
+  async function refreshCityVisual(){
+    clearCityVisual();renderCityVisual();
+    if(!visualEligible())return;
+    const version=visualVersion,snapshot=data,location=data.currentId,revision=data.cityTime?.revision??null;
+    const started=Date.now(),valid=()=>version===visualVersion&&data===snapshot&&visualEligible();
+    const headers={"X-Telegram-Init-Data":app.initData};
+    try{
+      const response=await fetch("/city-visual",{headers,cache:"no-store"});
+      if(!response.ok||!valid())return;
+      const frame=await response.json();
+      if(!valid())return;
+      if(!frame.assetId||frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
+      const media=await fetch("/city-scene-image",{headers:{...headers,"X-City-Asset-Id":frame.assetId},cache:"no-store"});
+      if(!media.ok||!valid())return;
+      const blob=await media.blob();
+      const remaining=Math.min(15000,frame.ttlMs)-(Date.now()-started);
+      if(!valid()||remaining<=0||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>8*1024*1024||typeof URL.createObjectURL!=="function")return;
+      visualUrl=URL.createObjectURL(blob);visualFrame=frame;
+      const img=element("img");img.alt=frame.illustration==="exact"?"Подтверждённое наблюдение":"Иллюстрация локации";img.style.cssText="width:100%;display:block;max-height:360px;object-fit:contain;background:#15101d";
+      img.addEventListener("error",()=>{if(version===visualVersion)clearCityVisual();});
+      img.src=visualUrl;byId("city-visual-image").append(img);
+      byId("city-visual-caption").textContent=frame.illustration==="exact"?"Иллюстрация подтверждённого наблюдения":"Общий вид места — присутствие персонажей не подтверждено кадром.";
+      visualTimer=setTimeout(()=>{if(version===visualVersion){clearCityVisual();renderCityVisual();}},remaining);
+    }catch{if(valid())clearCityVisual();}
+  }
+  byId("city-visual-refresh").addEventListener("click",refreshCityVisual);
   function selectLocation(id){
     if(busy||!data?.locations.some(l=>l.id===id))return;
     selected=id;cityFilter="all";selectTab("map-tab");render();
@@ -401,7 +444,7 @@ export const cityMiniScript = `
   }
   async function skipClock(hours){
     if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
-    busy=true;renderClock();byId("refresh").disabled=true;
+    busy=true;clearCityVisual();renderCityVisual();renderClock();byId("refresh").disabled=true;
     try{
       const response=await fetch("/city-clock-skip",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
       byId("clock-skip-status").textContent=response.ok?"Перемотка принята.":"Перемотка не подтверждена. Проверь время города.";
@@ -413,7 +456,7 @@ export const cityMiniScript = `
   }
   for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
   function render() {
-    renderClock();
+    renderClock();renderCityVisual();
     const map=byId("map");map.replaceChildren();
     const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
     const currentArea=data.locations.find(l=>l.id===data.currentId);
@@ -523,7 +566,7 @@ export const cityMiniScript = `
   async function load(){
     if(!app?.initData){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
     if(busy||desireSaving)return;
-    busy=true;byId("refresh").disabled=true;byId("move").disabled=true;
+    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
     try{
       const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
@@ -549,20 +592,20 @@ export const cityMiniScript = `
         void loadList(activeTab);
       }
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
-    finally{busy=false;byId("refresh").disabled=false;if(data)render();}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
   async function move(){
     if(busy||!data||!app?.initData||data.paused)return;
     const from=data.currentId,to=selected;
     if(!data.locations.find(x=>x.id===from)?.links.includes(to))return;
-    busy=true;byId("refresh").disabled=true;byId("move").disabled=true;
+    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
     try{
       const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
       data=await response.json();selected=data.currentId;
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
-    finally{busy=false;byId("refresh").disabled=false;if(data)render();}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
@@ -983,6 +1026,7 @@ export const cityMiniScript = `
   function selectTab(id){
     const previous=activeTab;
     activeTab=id;
+    if(id!=="map-tab")clearCityVisual();renderCityVisual();
     syncPhoneScreen();
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id)));
@@ -990,7 +1034,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous==="phone-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")loadPhone();if(id==="map-tab"&&previous!=="map-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
@@ -1085,6 +1129,7 @@ export const cityMiniScript = `
       const changed = carState?.status !== result.car.status;
       carState = result.car;
       renderCar();
+      renderCityVisual();
       if (!result.ok) byId("city-car-state").textContent = ({
         blocked: "Машина недоступна во время истории, звонка или перемотки.",
         changed: "Состояние машины обновилось. Проверь текущий этап.",

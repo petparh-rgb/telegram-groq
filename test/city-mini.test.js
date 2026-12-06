@@ -171,7 +171,9 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
   try{
     assert.equal((await fetch(url+"/city-stories")).status,401);
     const response=await fetch(url+"/city-api",{headers});
-    assert.match(response.headers.get("content-security-policy"),/img-src 'self' data: https:\/\/project\.supabase\.co/);
+    const imageSources=response.headers.get("content-security-policy").split(";").map(directive=>directive.trim()).find(directive=>directive.startsWith("img-src "));
+    assert.ok(imageSources,"img-src directive must exist");
+    assert.deepEqual(imageSources.split(/\s+/).slice(1).sort(),["'self'","data:","blob:",origin].sort());
     const result=await response.json();
     assert.equal(result.characters[0].portraitUrl,state.characters[0].portraitUrl);
     assert.equal(result.characters[0].observedLocation.locationId,"park");
