@@ -21,4 +21,6 @@ jobs:
       - run: node --check src/living-world/resident-planner.js
       - run: node --check src/living-world/social-meetings.js
       - run: node --check src/living-world/personal-memory.js
+      - run: node --check src/living-world/memory-editor.js
+      - run: node --check src/living-world/world-checkpoints.js
       - run: node --test test/living-world-*.test.js

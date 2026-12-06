@@ -1,6 +1,7 @@
 // LW-05: reconstruct personal memories from committed sandbox records only.
 // Model output, forecasts and uncommitted proposals are never evidence.
 import {getCityLocation} from "../city-navigation.js";
+import {memoryEditorialRules} from "./memory-editor.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const socialStatus=Object.freeze({invite:"pending",accept_invitation:"accepted",decline_invitation:"declined",cancel_invitation:"cancelled",expire_invitation:"expired",confirm_meeting:"met"});
@@ -43,9 +44,10 @@ function visibleEpisode(e,actorId,people){
  return null;
 }
 
-export function projectPersonalMemory({worldId,actorId,residentIds,records}){
+export function projectPersonalMemory({worldId,actorId,residentIds,records,editorial=null}){
  if(!key(actorId)||!Array.isArray(residentIds)||residentIds.length>100||
    residentIds.some(id=>!key(id))||new Set(residentIds).size!==residentIds.length)throw new TypeError("Invalid memory scope");
+ const {pinned,hidden}=memoryEditorialRules(editorial,worldId,actorId);
  const people=new Set(residentIds);
  if(!people.has(actorId))return empty(worldId,actorId);
  const source=checkedRecords(records,worldId),episodes=[],facts=new Map(),experience=new Map();
@@ -53,7 +55,7 @@ export function projectPersonalMemory({worldId,actorId,residentIds,records}){
   const e=r.event;
   const episode=visibleEpisode(e,actorId,people);
   if(!episode)continue;
-  episodes.push(episode);
+  if(!hidden.has(e.id))episodes.push(pinned.has(e.id)?{...episode,pinned:true}:episode);
   if(episode.kind==="departure"||episode.kind==="arrival"||episode.kind==="journey_cancelled"){
    facts.set("last_position",{key:"last_position",value:episode.kind==="arrival"?episode.locationId:null,
      sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs});
@@ -63,15 +65,16 @@ export function projectPersonalMemory({worldId,actorId,residentIds,records}){
      sourceId:e.id,sourceRevision:e.revision,cityMs:e.cityMs});
    // Co-presence is not a conversation, emotional reaction, or consent to
    // another activity. Only count actual confirmed meeting records.
-   if(episode.status==="met"){
+   if(episode.status==="met"&&!hidden.has(e.id)){
     const id=episode.otherId,prior=experience.get(id)||{otherId:id,confirmedMeetings:0,lastMeetingSourceId:null,meetingIds:[]};
     if(!prior.meetingIds.includes(episode.meetingId))experience.set(id,{...prior,
       confirmedMeetings:prior.confirmedMeetings+1,lastMeetingSourceId:e.id,meetingIds:[...prior.meetingIds,episode.meetingId]});
    }
   }
  }
+ const retained=[...episodes.filter(e=>e.pinned),...episodes.filter(e=>!e.pinned).slice(-(200-episodes.filter(e=>e.pinned).length))].sort((a,b)=>a.sourceRevision-b.sourceRevision);
  return {worldId,actorId,revision:source.length,lastCityMs:source.at(-1)?.event.cityMs??null,
-   episodes:episodes.slice(-200),facts:[...facts.values()].sort((a,b)=>b.sourceRevision-a.sourceRevision).slice(0,200),
+   episodes:retained,facts:[...facts.values()].filter(f=>!hidden.has(f.sourceId)).sort((a,b)=>b.sourceRevision-a.sourceRevision).slice(0,200),
    experience:[...experience.values()].map(({meetingIds,...summary})=>summary)};
 }
 
@@ -80,17 +83,17 @@ export function recallPersonalMemory(memory,{actorId,worldId,query="",limit=12}=
  const words=String(query).toLowerCase().split(/[^\p{L}\p{N}_-]+/u).filter(w=>w.length>=2).slice(0,20);
  const score=e=>words.filter(w=>[e.kind,e.status,e.locationId,e.fromId,e.toId,e.otherId,e.meetingId].filter(Boolean).join(" ").toLowerCase().includes(w)).length;
  const cap=Number.isInteger(limit)?Math.max(0,Math.min(30,limit)):12;
- return clone(memory.episodes.map(e=>({e,score:score(e)})).sort((a,b)=>b.score-a.score||b.e.sourceRevision-a.e.sourceRevision).slice(0,cap).map(x=>x.e));
+ return clone(memory.episodes.map(e=>({e,score:score(e)})).sort((a,b)=>Number(Boolean(b.e.pinned))-Number(Boolean(a.e.pinned))||b.score-a.score||b.e.sourceRevision-a.e.sourceRevision).slice(0,cap).map(x=>x.e));
 }
 
 export function createPersonalMemoryReader({storage}){
  if(typeof storage?.read!=="function"||typeof storage?.readRecords!=="function")throw TypeError("Missing memory source adapter");
- return {async read(worldId,actorId){
+ return {async read(worldId,actorId,editorial=null){
   if(!key(worldId)||!key(actorId))throw TypeError("Invalid memory scope");
   const state=await storage.read(worldId);
   if(!state||state.worldId!==worldId||actorId===state.playerId||!Object.hasOwn(state.people,actorId))return empty(worldId,actorId);
   const records=await storage.readRecords(worldId,state.revision);
   if(!Array.isArray(records)||records.length!==state.revision)throw Error("Incomplete committed history");
-  return projectPersonalMemory({worldId,actorId,residentIds:Object.keys(state.people),records});
+  return projectPersonalMemory({worldId,actorId,residentIds:Object.keys(state.people),records,editorial});
  }};
 }
