@@ -15,6 +15,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   }
   for(const [,id] of cityMiniHtml.matchAll(/\bid="([^"]+)"/g))elements.set(id,new Element(id));
   const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+  let car = { status: "parked", revision: 0, parkingId: "home", canSeat: true, routes: [] };
   let currentId="home";
   let cityTime = null, lastSimulatedAt = null, clockPoll = null;
   const requests=[];
@@ -27,6 +28,19 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
+    if (path === "/city-car" || path === "/city-car-action") {
+      const action = options.headers["X-City-Car-Action"];
+      if (action === "seat") car = { ...car, status: "seated", revision: 1, canSeat: false,
+        routes: [{ destinationId: "gym", parkingId: "mallparking", cityMinutes: 12 }] };
+      if (action === "drive") {
+        assert.equal(options.headers["X-City-Car-Destination"], "gym");
+        assert.equal(options.headers["X-City-Car-Revision"], "1");
+        car = { ...car, status: "driving", revision: 2, destinationId: "gym", routes: [],
+          startedAt: new Date().toISOString(), arrivesAt: new Date(Date.now() + 180000).toISOString() };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, car }) };
+    }
+
     if(path==="/city-clock-skip"){
       assert.equal(options.headers["X-City-Clock-Revision"],"0");
       cityTime={rate:4,revision:1,pending:true};
@@ -249,5 +263,24 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(requests.filter(path=>path==="/city-clock-skip").length,1);
   assert.match(elements.get("city-simulation-status").textContent,/12:30 UTC/);
   assert.equal(elements.get("clock-skip-status").textContent,"Перемотка обработана.");
+
+  elements.get("map-tab").events.click();
+  const carPanel = elements.get("city-car-panel");
+  carPanel.hidden = true;
+  elements.get("city-car-toggle").events.click();
+  await flush();
+  assert.match(elements.get("city-car-state").textContent, /припаркована/);
+  elements.get("city-car-seat").events.click();
+  await flush();
+  const destination = elements.get("city-car-destination");
+  assert.equal(destination.children.at(-1).value, "gym");
+  assert.equal(destination.disabled, false);
+  destination.value = "gym";
+  destination.events.change();
+  assert.match(elements.get("city-car-estimate").textContent, /12 игровых мин/);
+  elements.get("city-car-drive").events.click();
+  await flush();
+  assert.match(elements.get("city-car-state").textContent, /В пути/);
+  assert.equal(elements.get("city-car-progress").hidden, false);
 
 });

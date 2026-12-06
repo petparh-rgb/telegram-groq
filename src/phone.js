@@ -260,6 +260,7 @@ export function createPhoneSystem({
   withChatLock,
   resolveChatScope,
   onCallCompleted,
+  canUsePhone = async () => true,
 }) {
   // All in-memory call state must use the same canonical world key as Supabase
   // and the distributed lock; otherwise the two authorized accounts can hold
@@ -512,6 +513,7 @@ const characters = uniqueCharacters;
   }
 
   async function startCallNow(ctx, characterId) {
+    if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
     await expireLocalCall(ctx.chat.id, "ringing");
 
@@ -586,7 +588,7 @@ const characters = uniqueCharacters;
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null) {
-    const storyIsCurrent = async () => !isStoryCurrent || await isStoryCurrent();
+    const storyIsCurrent = async () => await canUsePhone(chatId) && (!isStoryCurrent || await isStoryCurrent());
     if (!(await storyIsCurrent())) return false;
     if (callId) {
       const existing = await db("calls", {
@@ -689,6 +691,7 @@ const characters = uniqueCharacters;
     return true;
   }
   async function acceptIncomingCallNow(ctx, callId) {
+    if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "ringing");
     let call = ringingCalls.get(ctx.chat.id);
 
@@ -1237,6 +1240,7 @@ const characters = uniqueCharacters;
   }
 
   async function resumeHeldCallNow(ctx, callId) {
+    if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
     let active = activeCalls.get(ctx.chat.id);
     if (!active) {
