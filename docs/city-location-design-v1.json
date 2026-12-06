@@ -263,12 +263,17 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "drive_candidate_pending_verification",
+      "assetStatus": "drive_bytes_verified_pending_storage",
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parkfountain.png",
       "sourceVariant": "day",
-      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
+      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceSha256": "7d655b54aa58bbcf3fd5e769e4d78b344f99f0a3009763c15131868fc9a62f75",
+      "sourceDimensions": [
+        1672,
+        941
+      ]
     },
     {
       "id": "parklake",
@@ -282,12 +287,17 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "drive_candidate_pending_verification",
+      "assetStatus": "drive_bytes_verified_pending_storage",
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parklake.png",
       "sourceVariant": "day",
-      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
+      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceSha256": "9152173d618e27a761d71ffb0e214a4d6041eb30d9d1c33ea629760a7464c26c",
+      "sourceDimensions": [
+        1672,
+        941
+      ]
     },
     {
       "id": "parkbenches",
@@ -301,12 +311,17 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "drive_candidate_pending_verification",
+      "assetStatus": "drive_bytes_verified_pending_storage",
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parkbenches.png",
       "sourceVariant": "day",
-      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
+      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceSha256": "183e08a774197f2ff8e858487a6e298ad1b51096be22cbd89bfdd14869b55598",
+      "sourceDimensions": [
+        1672,
+        941
+      ]
     },
     {
       "id": "parksport",
@@ -320,12 +335,17 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "drive_candidate_pending_verification",
+      "assetStatus": "drive_bytes_verified_pending_storage",
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parksport.png",
       "sourceVariant": "day",
-      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
+      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceSha256": "00a9d7facf56b565a1ab8b14f05544e4bc22edab1551605b272b01ae883912de",
+      "sourceDimensions": [
+        1672,
+        941
+      ]
     },
     {
       "id": "parkgarden",
@@ -339,12 +359,17 @@
         "night"
       ],
       "characterIds": [],
-      "assetStatus": "drive_candidate_pending_verification",
+      "assetStatus": "drive_bytes_verified_pending_storage",
       "approval": false,
       "storageKey": null,
       "sourceFile": "Park — parkgarden.png",
       "sourceVariant": "day",
-      "sourceNotes": "User accepted design batch; neutral full-size source in private Drive, hash and storage import not verified."
+      "sourceNotes": "Original PNG and authenticated Drive download match byte-for-byte; PNG decoded, design accepted. Storage import and runtime approval pending.",
+      "sourceSha256": "8345dab708147048c56585eaae14a1b1bf89a1db152567b4541c65e4321a2ac7",
+      "sourceDimensions": [
+        1672,
+        941
+      ]
     },
     {
       "id": "parkrestroom",
