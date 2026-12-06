@@ -52,6 +52,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
+<p id="city-simulation-status" class="muted" role="status" hidden></p>
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
@@ -352,16 +353,40 @@ export const cityMiniScript = `
     byId("people-section").hidden=cityFilter==="places"||cityFilter==="meetings";
     byId("location-panel").hidden=cityFilter==="people";
   }
+  let clockRefreshTimer = null;
+  let clockNeedsRefresh = false;
+  function watchClock(active) {
+    if (active && clockRefreshTimer === null && typeof window.setInterval === "function") {
+      clockRefreshTimer = window.setInterval(() => {
+        if (!document.hidden) void load();
+      }, 15000);
+    } else if (!active && clockRefreshTimer !== null) {
+      window.clearInterval(clockRefreshTimer);
+      clockRefreshTimer = null;
+    }
+  }
+
   function renderClock(){
+    const simulationStatus = byId("city-simulation-status");
+    const timestamp = Date.parse(data?.lastSimulatedAt || "");
+    const updated = Number.isFinite(timestamp)
+      ? new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }).format(timestamp)
+      : "";
+    simulationStatus.textContent = [
+      data?.cityTime?.pending ? "Город обрабатывает перемотку." : "",
+      updated ? "Последнее обновление города: " + updated + " UTC" : "",
+    ].filter(Boolean).join(" ");
+    simulationStatus.hidden = !simulationStatus.textContent;
+
     const clock=data?.cityTime;byId("city-clock-panel").hidden=!clock;
     if(!clock)return;
     byId("city-clock-label").textContent=data.clock+" · ×"+clock.rate;
-    for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.pending;
+    for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.pending||clockNeedsRefresh;
     if(clock.pending)byId("clock-skip-status").textContent="Город обрабатывает прошедшее время.";
     else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
   }
   async function skipClock(hours){
-    if(busy||desireSaving||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
+    if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
     busy=true;renderClock();byId("refresh").disabled=true;
     try{
       const response=await fetch("/city-clock-skip",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
@@ -369,7 +394,7 @@ export const cityMiniScript = `
     }catch{byId("clock-skip-status").textContent="Результат не подтверждён. Проверь время перед повтором.";}finally{
       busy=false;byId("refresh").disabled=false;
       // Do not resend a mutation if the response was lost. Reload the server revision.
-      data.cityTime=null;renderClock();await load();
+      clockNeedsRefresh=true;renderClock();watchClock(true);await load();
     }
   }
   for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
@@ -488,10 +513,25 @@ export const cityMiniScript = `
     try{
       const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
-      data=await response.json();if(!data.locations.some(x=>x.id===selected))selected=data.currentId;
+      const next = await response.json();
+      const checkpointAdvanced = Boolean(data && next.lastSimulatedAt && next.lastSimulatedAt !== data.lastSimulatedAt);
+      const skipFinished = Boolean(next.cityTime && !next.cityTime.pending && (
+        data?.cityTime?.pending || (clockNeedsRefresh && next.cityTime.revision !== data?.cityTime?.revision)
+      ));
+      data = next;
+      clockNeedsRefresh = false;
+      watchClock(data.cityTime?.pending);
+      if (skipFinished) byId("clock-skip-status").textContent = "Перемотка обработана.";
+      if(!data.locations.some(x=>x.id===selected))selected=data.currentId;
+
       byId("status").textContent=data.clock+(data.cityTime?" · Игровое время":" UTC")+(data.paused?" · Город на паузе":"");
       render();
-    }catch(error){byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
+      // The visible list is reloaded against the new checkpoint. The other
+      // list is fetched on navigation, so there is no stale hidden cache.
+      if ((checkpointAdvanced || skipFinished) && ["calendar", "journal"].includes(activeTab)) {
+        void loadList(activeTab);
+      }
+    }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
   async function move(){

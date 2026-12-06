@@ -16,9 +16,10 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   for(const [,id] of cityMiniHtml.matchAll(/\bid="([^"]+)"/g))elements.set(id,new Element(id));
   const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
   let currentId="home";
+  let cityTime = null, lastSimulatedAt = null, clockPoll = null;
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...(meetingReady?[{characterId:otherId,name:"Анна",locationId:"cafe",activity:"Прогулка"}]:[])]});
+  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...(meetingReady?[{characterId:otherId,name:"Анна",locationId:"cafe",activity:"Прогулка"}]:[])]});
   let storyActive=true,closed=0,meetingReady=false,invited=false,declined=false;
   const otherId="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
@@ -26,6 +27,11 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
+    if(path==="/city-clock-skip"){
+      assert.equal(options.headers["X-City-Clock-Revision"],"0");
+      cityTime={rate:4,revision:1,pending:true};
+      return {ok:true,status:200};
+    }
     if(path==="/city-move")currentId=options.headers["X-City-To"];
     if(path==="/city-meet"){assert.equal(options.headers["X-City-Character"],characterId);storyActive=true;return {ok:true,status:200,json:async()=>({opened:true,storyId:characterId,message:"Встреча открыта"})};}
     if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,lastId:storyMessages.length===2?"m2":"m4",blocked:false,participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
@@ -37,7 +43,11 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
-  const window={Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}}};
+  const window={
+    Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}},
+    setInterval(fn,delay){if(delay===15000)clockPoll=fn;return delay;},
+    clearInterval(id){if(id===15000)clockPoll=null;},
+  };
   vm.runInNewContext(cityMiniScript,{window,document,fetch});
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   await flush();
@@ -220,4 +230,24 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(currentId,"residential");
   elements.get("settings-tab").events.click();
   assert.equal(elements.get("settings-panel").hidden,false);
+  cityTime={rate:4,revision:0,pending:false};
+  lastSimulatedAt="2026-12-05T12:00:00Z";
+  elements.get("refresh").events.click();await flush();
+  assert.match(elements.get("city-simulation-status").textContent,/12:00 UTC/);
+  await elements.get("clock-skip-6").events.click();
+  assert.equal(elements.get("clock-skip-6").disabled,true);
+  assert.match(elements.get("city-simulation-status").textContent,/обрабатывает/);
+  assert.equal(typeof clockPoll,"function");
+
+  elements.get("calendar").events.click();await flush();
+  const previousCalendarReads=requests.filter(path=>path==="/city-calendar").length;
+  cityTime={rate:4,revision:1,pending:false};
+  lastSimulatedAt="2026-12-05T12:30:00Z";
+  clockPoll();await flush();
+  assert.equal(clockPoll,null);
+  assert.equal(requests.filter(path=>path==="/city-calendar").length,previousCalendarReads+1);
+  assert.equal(requests.filter(path=>path==="/city-clock-skip").length,1);
+  assert.match(elements.get("city-simulation-status").textContent,/12:30 UTC/);
+  assert.equal(elements.get("clock-skip-status").textContent,"Перемотка обработана.");
+
 });
