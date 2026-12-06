@@ -587,6 +587,11 @@ export function createWorldLifeSystem({
       // Read only numeric social signals within the simulated roster. They
       // rank optional encounters locally and are never added to model context.
       let encounterRelations=[];
+      const simulationCharacterIds = new Set(simulationCharacters.map(character => String(character.id)));
+      const activeEncounter = storedPreviousState.sofia_private_encounters?.at(-1);
+      const activeEncounterActors = activeEncounter?.endedAt === null && Array.isArray(activeEncounter.participants)
+        ? [activeEncounter.sofiaId, ...activeEncounter.participants.map(person => person.id)]
+        : [];
       const encounterIds=simulationCharacters.map(c=>String(c.id)).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));
       if(encounterIds.length>1){
         try{
@@ -642,6 +647,11 @@ export function createWorldLifeSystem({
                 ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
                 : "Позиция Макса на работе не подтверждена. Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
               "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (конкретные подробности этого отрезка встречи, без домыслов о Максе и без указаний модели), intimacy (ongoing, если добровольная близость взрослых происходит сейчас, finished, если завершилась, либо none), consent (true, только если все участники явно согласны). В summary описывай только действия, реально состоявшиеся в симуляции. Если intimacy=ongoing, описывай действия, которые можно увидеть в комнате прямо сейчас, глазами вошедшего наблюдателя, не придумывая действия или реакции Макса. Совпадение зоны само по себе не подтверждает близость. Не добавляй это в общие события или отношения автоматически.",
+              activeEncounterActors.length > 1 && activeEncounterActors.every(id => simulationCharacterIds.has(id))
+                ? "Открытая приватная встреча из предыдущего интервала: " +
+                  JSON.stringify({ zone_id: activeEncounter.zoneId, participant_ids: activeEncounterActors }) +
+                  ". Если эта встреча действительно завершилась в текущем интервале и есть новая подтверждённая деталь, можешь вернуть sofia_private_scene с intimacy=finished, прежней зоной и точным прежним составом, даже когда участники уже ушли. Не подменяй фактические конечные позиции."
+                : "",
               "Уважай заданные владельцем цели, поведенческие правила и инициативность персонажа (1–10). Инициативность 1 означает сдержанность, 10 — высокую самостоятельность; не меняй эти настройки по ходу симуляции.",
               "Персонажи могут отправлять друг другу личные сообщения без участия Макса. В private_messages записывай только действительно отправленные сообщения между двумя совершеннолетними персонажами. Содержимое личного сообщения не должно попадать в events, world_summary или общие заметки. Не раскрывай содержание третьим лицам.",
               "Не создавай более трёх личных сообщений за один интервал и не отправляй сообщения одной и той же паре персонажей чаще одного раза за шесть часов; не используй их для навязчивого спама и повторов.",

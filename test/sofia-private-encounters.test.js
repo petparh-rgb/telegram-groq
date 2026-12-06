@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -83,4 +83,34 @@ test("only a fresh ongoing confirmed scene in Max's exact room is visible", () =
   assert.equal(getSofiaPrivateEncounterMemories(left, "s")[0].canInitiateDisclosure, true);
   assert.equal(getSofiaPrivateEncounterMemories(left, "r")[0].canInitiateDisclosure, false);
   assert.equal(getSofiaPrivateEncounterMemories(left, "m").length, 0);
+});
+
+test("the departing group's final detail is remembered even after five prior details", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "s"], consent: true, intimacy: "ongoing" };
+  let history = [];
+  for (let minute = 1; minute <= 5; minute++) {
+    history = advance(history, attendees, minute, { ...scene, summary: "Деталь " + minute });
+  }
+  const finished = { ...scene, intimacy: "finished", summary: "Прощание у двери." };
+  const newGroup = { s: privateRoom, r: elsewhere, v: privateRoom };
+  const closed = advance(history, newGroup, 6, finished);
+  assert.equal(closed[0].endedAt, checkpoint(6));
+  assert.equal(closed[0].observation, null);
+  assert.deepEqual(closed[0].details, [...history[0].details, finished.summary]);
+  assert.match(getSofiaPrivateEncounterMemories(closed, "r")[0].description, /Прощание у двери/);
+  assert.deepEqual(closed[1].details, []);
+  assert.doesNotMatch(getSofiaPrivateEncounterMemories(closed, "v")[0].description, /Прощание у двери/);
+  const mismatch = advance(history, { s: elsewhere, r: elsewhere }, 6, { ...finished, participant_ids: ["s", "v"] });
+  assert.deepEqual(mismatch[0].details, history[0].details);
+});
+
+test("phone recall recognizes instrumental forms of a participant's name", () => {
+  const room = { private_zone_id: "gymshower" };
+  const history = advanceSofiaPrivateEncounters([], [...characters, { id: "d", name: "Дмитрий", age: 30 }],
+    { s: room, d: room }, { recordedAt: checkpoint(1), cityAt: checkpoint(1) });
+  const question = "София, что было между тобой и Дмитрием в душевой?";
+  assert.match(confirmedSofiaPhoneReply(history, "s", question), /Дмитрий/);
+  assert.equal(confirmedSofiaPhoneReply(history, "s", question.replace("Дмитрием", "Романом")), null);
+  assert.equal(confirmedSofiaPhoneReply(history, "m", question), null);
 });
