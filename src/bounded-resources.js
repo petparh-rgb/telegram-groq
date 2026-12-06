@@ -1,3 +1,4 @@
+// Release build retry: runtime behavior unchanged.
 // Read fresh character profiles in bounded batches. Preserve the requested
 // order and reject unrequested or duplicate response rows.
 export async function loadCharacterBatch(db, ids, batchSize = 50) {
