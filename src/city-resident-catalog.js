@@ -1,7 +1,5 @@
-import { normalizePublicLocation } from "./city-world-location.js";
-
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const PROFILE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const PROFILE_KEY = /^[a-z][a-z0-9_-]{0,63}$/;
 const normalizeName = name => String(name ?? "").trim().normalize("NFC").toLocaleLowerCase("ru-RU").replaceAll("ё", "е");
 
 function normalizeId(value) {
@@ -9,49 +7,57 @@ function normalizeId(value) {
   return value.toLowerCase();
 }
 
-function normalizeSchedule(schedule) {
-  if (!Array.isArray(schedule) || schedule.length > 28) throw new TypeError("Invalid resident schedule");
-  const slots = schedule.map(slot => {
-    const { day, startMinute, endMinute, locationId, activity } = slot ?? {};
-    if (!Number.isInteger(day) || day < 0 || day > 6
-      || !Number.isInteger(startMinute) || startMinute < 0
-      || !Number.isInteger(endMinute) || endMinute > 1440 || startMinute >= endMinute
-      || !normalizePublicLocation(locationId)
-      || typeof activity !== "string" || !activity.trim() || activity.length > 120) {
-      throw new TypeError("Invalid resident schedule slot");
-    }
-    return { day, startMinute, endMinute, locationId, activity: activity.trim() };
-  }).sort((a, b) => a.day - b.day || a.startMinute - b.startMinute);
-  if (slots.some((slot, i) => i && slot.day === slots[i - 1].day && slot.startMinute < slots[i - 1].endMinute)) {
-    throw new TypeError("Overlapping resident schedule slots");
-  }
-  return slots;
-}
+// Keep the preview compatible with the weekly shift accepted by
+// city_world_residents. City forecasts and roster reads belong to POP-03.
+const SHIFT_LOCATIONS = new Set([
+  "nightclub", "clubbar", "reception", "gymweights", "cafecounter",
+  "restaurant", "mallshops", "residential", "center",
+]);
 
-// Server-side catalogue. Callers must resolve worldId from their authenticated scope.
-export function readWorldResidents(worldId, characters, memberships) {
-  const scope = normalizeId(worldId);
-  const profiles = new Map(characters.map(profile => [normalizeId(profile.id), profile]));
-  return memberships.filter(row => normalizeId(row.worldId) === scope).map(row => {
-    const characterId = normalizeId(row.characterId);
-    const profile = profiles.get(characterId);
-    if (!profile) throw new Error("Resident profile is missing");
-    return { characterId, profileKey: row.profileKey, profile, schedule: row.schedule };
-  });
+function normalizeSchedule(schedule, mode) {
+  if (schedule == null && mode === "existing") return {};
+  const { days, start, end, location, activity } = schedule ?? {};
+  if (!Array.isArray(days) || !days.length || days.length > 7 || new Set(days).size !== days.length
+    || days.some(day => !Number.isInteger(day) || day < 0 || day > 6)
+    || !Number.isInteger(start) || start < 0 || start > 23
+    || !Number.isInteger(end) || end < 0 || end > 23 || start === end
+    || !SHIFT_LOCATIONS.has(location)
+    || typeof activity !== "string" || !activity.trim() || Array.from(activity.trim()).length > 120) {
+    throw new TypeError("Invalid resident shift");
+  }
+  if (["nightclub", "clubbar"].includes(location)
+    && !((start >= 22 && (end > start || end <= 6)) || (start < 6 && end > start && end <= 6))) {
+    throw new TypeError("Resident shift is outside club hours");
+  }
+  return {
+    schedule_days: [...days].sort((a, b) => a - b),
+    schedule_start: start,
+    schedule_end: end,
+    schedule_location: location,
+    schedule_activity: activity.trim(),
+  };
 }
 
 // Preview only: explicit IDs and approval are required. No name-based adoption,
 // no patching existing profiles, and no partial writes on a rejected manifest.
 export function planResidentImport({ worldId, characters, memberships, approvedProfiles }) {
   const scope = normalizeId(worldId);
-  const residents = readWorldResidents(scope, characters, memberships);
   const profilesById = new Map(characters.map(profile => [normalizeId(profile.id), profile]));
-  const linkedIds = new Set(memberships.map(row => normalizeId(row.characterId)));
-  const unassignedNames = new Set(characters.filter(profile => !linkedIds.has(normalizeId(profile.id)))
+  const linkedById = new Map();
+  for (const membership of memberships) {
+    const characterId = normalizeId(membership.character_id);
+    if (linkedById.has(characterId)) throw new Error("Resident has multiple world memberships");
+    linkedById.set(characterId, membership);
+  }
+  const inWorld = memberships.filter(row => normalizeId(row.world_id) === scope);
+  const residentKeys = new Set(inWorld.map(row => row.profile_key));
+  const names = new Set(inWorld.map(row => {
+    const profile = profilesById.get(normalizeId(row.character_id));
+    if (!profile) throw new Error("Resident profile is missing");
+    return normalizeName(profile.name);
+  }));
+  const unassignedNames = new Set(characters.filter(profile => !linkedById.has(normalizeId(profile.id)))
     .map(profile => normalizeName(profile.name)));
-  const residentsById = new Map(residents.map(resident => [resident.characterId, resident]));
-  const residentKeys = new Set(residents.map(resident => resident.profileKey));
-  const names = new Set(residents.map(resident => normalizeName(resident.profile.name)));
   const seenIds = new Set();
   const seenKeys = new Set();
   const createProfiles = [];
@@ -69,10 +75,13 @@ export function planResidentImport({ worldId, characters, memberships, approvedP
     seenIds.add(characterId);
     seenKeys.add(profileKey);
 
-    const schedule = normalizeSchedule(entry.schedule);
-    const existing = residentsById.get(characterId);
+    const shift = normalizeSchedule(entry.schedule, mode);
+    const existing = linkedById.get(characterId);
     if (existing) {
-      if (existing.profileKey !== profileKey) throw new Error("Resident ID is already bound to another profile key");
+      if (normalizeId(existing.world_id) !== scope) throw new Error("Resident ID is assigned to another world");
+      if (existing.profile_key != null && existing.profile_key !== profileKey) {
+        throw new Error("Resident ID is already bound to another profile key");
+      }
       unchanged.push(characterId);
       continue;
     }
@@ -94,15 +103,11 @@ export function planResidentImport({ worldId, characters, memberships, approvedP
       createProfiles.push({ ...profile, id: characterId });
     }
     names.add(name);
-    addMemberships.push({ worldId: scope, characterId, profileKey, schedule });
+    addMemberships.push({
+      world_id: scope,
+      character_id: characterId,
+      ...(Object.keys(shift).length ? { profile_key: profileKey, ...shift } : {}),
+    });
   }
   return { createProfiles, addMemberships, unchanged };
-}
-
-// Only a forecast. An available slot does not assert attendance or visibility.
-export function getResidentScheduleSlot(resident, cityTime) {
-  if (!(cityTime instanceof Date) || !Number.isFinite(cityTime.getTime())) throw new TypeError("Invalid city time");
-  const day = cityTime.getUTCDay();
-  const minute = cityTime.getUTCHours() * 60 + cityTime.getUTCMinutes();
-  return resident.schedule.find(slot => slot.day === day && minute >= slot.startMinute && minute < slot.endMinute) ?? null;
 }
