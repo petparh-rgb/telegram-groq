@@ -4765,8 +4765,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   } catch (error) {
     logSafeError("Memory and summary update error", error);
   }
-  // One background extraction per 20-message batch; does not delay the Telegram reply.
-  void archiveStoryFacts(story);
+  // The reply is already sent. Keep the chat lease through the archive write.
+  await archiveStoryFacts(story);
   return true;
 }
 

@@ -35,7 +35,8 @@ export function createChatLock({
     const token = randomUUID();
     const deadline = Date.now() + acquireTimeoutMs;
     let acquired = false;
-    let heartbeatRunning = false;
+    let heartbeatRequest;
+    let closed = false;
     let lockLost = false;
     let lastSuccessfulHeartbeatAt = 0;
     let heartbeatTimer;
@@ -56,9 +57,7 @@ export function createChatLock({
     }
     lastSuccessfulHeartbeatAt = Date.now();
 
-    heartbeatTimer = setInterval(async () => {
-      if (heartbeatRunning || lockLost) return;
-      heartbeatRunning = true;
+    async function renewLease() {
       try {
         const renewed = await db("rpc/acquire_bot_chat_lock", {}, "POST", {
           p_chat_id: key,
@@ -77,15 +76,18 @@ export function createChatLock({
         if (Date.now() - lastSuccessfulHeartbeatAt >= leaseSeconds * 1000 - heartbeatMs) {
           lockLost = true;
         }
-      } finally {
-        heartbeatRunning = false;
       }
+    }
+
+    heartbeatTimer = setInterval(() => {
+      if (closed || heartbeatRequest || lockLost) return;
+      heartbeatRequest = renewLease().finally(() => { heartbeatRequest = undefined; });
     }, heartbeatMs);
     heartbeatTimer.unref?.();
 
     try {
       const check = () => {
-        if (lockLost || Date.now() - lastSuccessfulHeartbeatAt >= leaseSeconds * 1000) {
+        if (closed || lockLost || Date.now() - lastSuccessfulHeartbeatAt >= leaseSeconds * 1000) {
           throw new Error("The distributed chat lock lease was lost");
         }
       };
@@ -93,7 +95,10 @@ export function createChatLock({
       check();
       return result;
     } finally {
+      closed = true;
       clearInterval(heartbeatTimer);
+      // A late renewal must settle before releasing its token.
+      await heartbeatRequest;
       try {
         await db("rpc/release_bot_chat_lock", {}, "POST", {
           p_chat_id: key,

@@ -38,3 +38,16 @@ test("lease rejection prevents subsequent guarded side effects", async () => {
   assert.equal(released, true);
   assert.doesNotThrow(assertChatLockActive);
 });
+
+test("detached work cannot use a lease after its owner exits", async () => {
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  let detached;
+  const lock = createChatLock({ db: async () => true });
+
+  await lock("test", async () => {
+    detached = gate.then(() => assert.throws(assertChatLockActive, /lease was lost/));
+  });
+  resume();
+  await detached;
+});
