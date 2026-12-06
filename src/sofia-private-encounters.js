@@ -36,6 +36,17 @@ function sceneFacts(scene, zoneId, participantIds) {
   return { summary, intimate };
 }
 
+export function findSofiaLearningEncounter(history, scene, cityAt) {
+  if (scene?.intimacy !== "finished") return null;
+  for (const event of history.slice(-2).reverse()) {
+    if (event.lastSeenAt !== cityAt && event.endedAt !== cityAt) continue;
+    const participants = [event.sofiaId, ...event.participants.map(person => person.id)].sort();
+    const { summary, intimate } = sceneFacts(scene, event.zoneId, participants);
+    if (intimate) return { event, summary };
+  }
+  return null;
+}
+
 function completedSceneLesson(scene, intimate) {
   if (!intimate || scene.intimacy !== "finished" || typeof scene.sofia_lesson !== "string") return "";
   return scene.sofia_lesson.replace(/\s+/gu, " ").trim().slice(0, 240);
