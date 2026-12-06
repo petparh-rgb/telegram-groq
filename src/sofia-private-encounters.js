@@ -162,13 +162,38 @@ function matchSofiaEncounter(history, characterId, question) {
   return matching.length === 1 ? matching[0] : null;
 }
 
+const spontaneousOpening = "Макс, я сама хочу тебе кое-что сказать. Я тебе изменила. ";
+
+function spontaneousEncounterLine(event, characterId) {
+  if (event?.sofiaId !== String(characterId) || !event.endedAt || event.intimate !== true ||
+      !privateEncounterZone(event.zoneId) || !event.participants?.length) return null;
+  const started = Date.parse(event.startedAt);
+  if (!Number.isFinite(started)) return null;
+  const time = new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "UTC", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
+  }).format(started);
+  return spontaneousOpening + "Место — «" +
+    zoneName(event.zoneId) + "». Со мной " +
+    (event.participants.length === 1 ? "был один человек — " : "были ") +
+    event.participants.map(person => person.name).join(", ") + ". Это было " + time + ".";
+}
+
+export function spontaneousSofiaPhoneReply(history, characterId) {
+  if (!Array.isArray(history)) return null;
+  for (const event of history.slice().reverse()) {
+    const reply = spontaneousEncounterLine(event, characterId);
+    if (reply) return reply;
+  }
+  return null;
+}
+
 function encounterFollowUpKind(question) {
   if (typeof question !== "string") return null;
   const text = question.trim().toLocaleLowerCase("ru-RU").replaceAll("ё", "е")
     .replace(/[?!.…\s]+$/u, "").replace(/^(?:(?:а|и|ну)\s+)*/u, "");
   if (/^(?:ты )?видела (?:его|ее) (?:голым|голой|обнаженным|обнаженной|без одежды)$/u.test(text)) return "nudity";
   if (/^что (?:ты имеешь в виду|значит) «?(?:дурачились|поиграли|помылись)»?$/u.test(text)) return "clarification";
-  if (/^(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|что дальше|подробнее)(?:\s+(?:вдвоем|вместе|потом|там|тогда))*$/u.test(text)) return "details";
+  if (/^(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|что дальше|расскажи|подробнее)(?:\s+(?:вдвоем|вместе|потом|там|тогда))*$/u.test(text)) return "details";
   return null;
 }
 
@@ -178,6 +203,10 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
   let event = matchSofiaEncounter(history, characterId, question);
   if (!event && followUp) {
     for (const turn of previousTurns.slice(-12).reverse()) {
+      if (turn.speaker_type === "character" && turn.content?.startsWith(spontaneousOpening)) {
+        event = history.find(candidate => spontaneousEncounterLine(candidate, characterId) === turn.content);
+        if (event) break;
+      }
       if (turn.speaker_type !== "user") continue;
       event = matchSofiaEncounter(history, characterId, turn.content);
       if (event || !encounterFollowUpKind(turn.content)) break;

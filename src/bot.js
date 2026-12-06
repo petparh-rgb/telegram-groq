@@ -1,6 +1,6 @@
 import { confirmedSharedHome, isSofiaHomeMorning, ownLocationReply, sharedHomeContext } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
-import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
+import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, spontaneousSofiaPhoneReply } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -1313,6 +1313,23 @@ const phone = createPhoneSystem({
   db,
   groq,
   getCharacter,
+  getSpontaneousEncounterReply: async (character, chatId) => {
+    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) return null;
+    const state = await readCityClockState(worldId);
+    const reply = spontaneousSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id);
+    if (!reply) return null;
+    const alreadyTold = await db("calls", {
+      chat_id: `eq.${String(chatId)}`,
+      select: "id,call_messages!inner(id)",
+      "call_messages.speaker_type": "eq.character",
+      "call_messages.character_id": `eq.${character.id}`,
+      "call_messages.content": `eq.${reply}`,
+      limit: "1",
+    });
+    return alreadyTold.length ? null : reply;
+  },
   getConfirmedEncounterReply: async (character, chatId, query, previousTurns) => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
