@@ -51,7 +51,8 @@ export function buildPhoneStoryTransferContext({
 
   return {
     ok: true,
-    transcript: pending > 0 ? rows.slice(-pending) : rows.slice(-6),
+    // Always retain the latest three pairs, even when some are already summarized.
+    transcript: rows.slice(-MAX_PHONE_STORY_UNSUMMARIZED_MESSAGES),
     continuitySummary: summary,
   };
 }

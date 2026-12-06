@@ -61,3 +61,25 @@ export function confirmPhoneContinuityWrite(rows, callId, summary) {
     rows[0]?.continuity_summary === summary &&
     rows[0]?.continuity_pending_messages === 0;
 }
+
+export function confirmPhoneHandoffWrite(rows, callId, storyId, context) {
+  return Array.isArray(rows) && rows.length === 1 &&
+    String(rows[0]?.id) === String(callId) &&
+    String(rows[0]?.story_id) === String(storyId) &&
+    rows[0]?.status === "active" &&
+    rows[0]?.context === context;
+}
+
+export function confirmPhonePendingWrite(rows, callId, pending) {
+  return Array.isArray(rows) && rows.length === 1 &&
+    String(rows[0]?.id) === String(callId) &&
+    rows[0]?.continuity_pending_messages === pending;
+}
+
+export function usablePhoneContinuitySummary(completion) {
+  const choice = completion?.choices?.[0];
+  const summary = String(choice?.message?.content || "").trim();
+  if (!summary || summary.length > 6500 || /^NONE$/i.test(summary) ||
+      ["length", "content_filter"].includes(choice?.finish_reason)) return "";
+  return summary;
+}

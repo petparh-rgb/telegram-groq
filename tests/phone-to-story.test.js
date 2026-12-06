@@ -240,3 +240,10 @@ test("active story lookup respects an explicitly cleared active story", async ()
   });
   assert.equal(result, null);
 });
+
+test("handoff preserves recent complete exchanges even with only one unsummarized message", () => {
+  const transcript = Array.from({length: 12}, (_, i) => ({speaker_type: i % 2 ? "character" : "user", content: "m" + i}));
+  const result = buildPhoneStoryTransferContext({transcript, continuitySummary:"Previous exchange", continuityPendingMessages:1});
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.transcript, transcript.slice(-6));
+});

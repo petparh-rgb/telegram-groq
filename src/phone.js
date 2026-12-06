@@ -7,7 +7,7 @@ import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
-import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite } from "./phone-continuity.js";
+import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite, confirmPhoneHandoffWrite, confirmPhonePendingWrite, usablePhoneContinuitySummary } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 
@@ -1082,13 +1082,16 @@ const characters = uniqueCharacters;
   async function incrementPhoneContinuityPending(call, chatId) {
     call.continuityPendingMessages = Math.max(0, Number(call.continuityPendingMessages || 0)) + 1;
     try {
-      await db("calls", {
+      const written = await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
         status: "eq.active",
       }, "PATCH", {
         continuity_pending_messages: call.continuityPendingMessages,
       });
+      if (!confirmPhonePendingWrite(written, call.id, call.continuityPendingMessages)) {
+        throw new Error("Phone continuity counter write not confirmed");
+      }
     } catch (error) {
       // Continuity bookkeeping must never interrupt the live phone dialogue.
       console.warn("Phone continuity counter could not be persisted; raw transcript remains available", {
@@ -1114,8 +1117,11 @@ const characters = uniqueCharacters;
         order: "created_at.desc,id.desc",
         limit: String(pending),
       });
-      const transcript = rows.reverse();
-      if (!transcript.length) return;
+      if (!Array.isArray(rows) || rows.length !== pending) {
+        console.warn("Phone continuity batch incomplete; retaining pending count");
+        return;
+      }
+      const transcript = [...rows].reverse();
 
       const completion = await groq.chat.completions.create({
         model: "openai/gpt-oss-20b",
@@ -1127,8 +1133,8 @@ const characters = uniqueCharacters;
         temperature: 0.1,
         max_tokens: 700,
       });
-      const summary = String(completion.choices?.[0]?.message?.content || "").trim();
-      if (!summary || summary.length > 7000) {
+      const summary = usablePhoneContinuitySummary(completion);
+      if (!summary) {
         console.warn("Phone continuity summarizer returned an unusable summary");
         return;
       }
@@ -1471,25 +1477,27 @@ const characters = uniqueCharacters;
       const transcript = await db("call_messages", {
         call_id: "eq." + String(call.id),
         select: "speaker_type,character_id,content,created_at",
-        order: "created_at.asc",
+        order: "created_at.desc,id.desc",
         limit: "500",
       });
-      return { call, transcript };
+      if (!Array.isArray(transcript)) throw new Error("Phone transfer transcript unavailable");
+      return { call, transcript: [...transcript].reverse() };
     });
   }
 
-  async function linkActiveCallToStory(chatId, story) {
-    if (!story?.id) return false;
+  async function linkActiveCallToStory(chatId, story, expectedCallId) {
+    if (!story?.id || !expectedCallId) return false;
     return enqueueCall(chatId, async () => {
       let call = activeCalls.get(chatId);
       if (!call) {
         call = await restoreCall(chatId, "active");
         if (call) activeCalls.set(chatId, call);
       }
-      if (!call) return false;
+      if (!call || String(call.id) !== String(expectedCallId)) return false;
+      if (call.storyHandoffStoryId && String(call.storyHandoffStoryId) !== String(story.id)) return false;
       const marker = "[phone_story_handoff:" + String(story.id) + "]";
       const context = [String(call.callContext || "").trim(), call.recoverableOpening && recoverableOpening, call.encounterId && encounterMarker(call.encounterId), call.selectedEncounter && selectedEncounterMarker, marker].filter(Boolean).join("\n");
-      await db("calls", {
+      const written = await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
         status: "eq.active",
@@ -1497,6 +1505,7 @@ const characters = uniqueCharacters;
         story_id: String(story.id),
         context,
       });
+      if (!confirmPhoneHandoffWrite(written, expectedCallId, story.id, context)) return false;
       call.story = story;
       call.storyHandoffStoryId = String(story.id);
       activeCalls.set(chatId, call);

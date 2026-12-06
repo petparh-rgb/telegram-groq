@@ -5001,6 +5001,10 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   const currentStory = await getActiveStory(ctx.chat.id);
   const callStoryMatches = !call.story?.id
     || (currentStory?.id && String(currentStory.id) === String(call.story.id));
+  if (currentStory && !callStoryMatches) {
+    await ctx.reply("Звонок относится к другой истории. Перенос остановлен, чтобы не смешать сюжеты.");
+    return false;
+  }
   const existingStory = currentStory && callStoryMatches ? currentStory : null;
 
   if (existingStory) {
@@ -5033,7 +5037,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     handoffStage = "привязка звонка к текущей истории";
     let linked = false;
     try {
-      linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory);
+      linked = await phone.linkActiveCallToStory(ctx.chat.id, existingStory, call.id);
     } catch (error) {
       logSafeError("Phone handoff call-to-story link failed after participant addition", error);
       await ctx.reply(
@@ -5084,6 +5088,9 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     handoffStage = "повторная проверка активной истории";
     const latestActive = await getActiveStory(ctx.chat.id);
     if (latestActive?.id) {
+      if (call.story?.id && String(latestActive.id) !== String(call.story.id)) {
+        throw new Error("Active story changed during phone handoff");
+      }
       activeStory = latestActive;
       return;
     }
@@ -5146,7 +5153,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
   }
 
   handoffStage = "привязка звонка к истории";
-  const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory);
+  const linked = await phone.linkActiveCallToStory(ctx.chat.id, activeStory, call.id);
   if (!linked) {
     await ctx.reply("Звонок уже завершился или сменился. Сцена не запущена; разговор сохранён.");
     return false;
