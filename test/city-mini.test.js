@@ -190,10 +190,11 @@ test("city catalog only exposes public portrait paths and scoped story fields",a
 
 test("phone routes enforce Telegram identity and validate actions without exposing private context",async()=>{
   const id="12345678-1234-1234-1234-123456789abc";
+  const encounterId = "a".repeat(32);
   let actions=0;
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
     loadPhone:async userId=>{assert.equal(userId,123);return {contacts:[{id,name:"Тест",secret:"hidden"}],live:[{id,characterId:id,name:"Тест",status:"active",direction:"outgoing",context:"private"}],recent:[]};},
-    phoneAction:async(userId,action,target)=>{assert.equal(userId,123);assert.equal(target,id);actions++;return action==="hangup";}
+    phoneAction:async(userId,action,target)=>{assert.equal(userId,123);assert.equal(target,action==="discuss"?encounterId:id);actions++;return action==="hangup"||action==="discuss";}
   });
   const server=createHealthServer(()=>({ready:true}),handler);
   server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -210,7 +211,10 @@ test("phone routes enforce Telegram identity and validate actions without exposi
     assert.equal(state.contacts[0].secret,undefined);assert.equal(state.live[0].context,undefined);
     assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers})).status,200);
     assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...headers,"X-Phone-Action":"hold"}})).status,409);
-    assert.equal(actions,2);
+    const discuss = {...headers,"X-Phone-Action":"discuss","X-Phone-Id":encounterId};
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:discuss})).status,200);
+    assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...discuss,"X-Phone-Id":id}})).status,400);
+    assert.equal(actions,3);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 

@@ -156,7 +156,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     }
     if(path==="/city-phone-action"){
       const action=request.headers["x-phone-action"],id=request.headers["x-phone-id"];
-      if(!["start","hold","hangup","accept","decline","resume"].includes(action)||typeof id!=="string"||!meetingId.test(id)){
+      if(!["start","hold","hangup","accept","decline","resume","discuss"].includes(action)||typeof id!=="string"||!(action==="discuss"?/^[0-9a-f]{32}$/u:meetingId).test(id)){
         json(400,{error:"invalid_phone_action"});return true;
       }
       if(typeof phoneAction!=="function"){json(503,{error:"unavailable"});return true;}
@@ -227,6 +227,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           const privateEncounters=rows.filter(row=>row.kind==="sofia_private_encounter").slice(0,20).map(row=>({
             locationName:String(row.locationName||"").slice(0,120),partnerCount:row.partnerCount,
             startsAt:row.startsAt,endsAt:row.endsAt,lastSeenAt:row.lastSeenAt,
+            ...(/^[0-9a-f]{32}$/u.test(row.encounterId || "") ? {encounterId:row.encounterId,intimacyConfirmed:row.intimacyConfirmed === true} : {}),
           }));
           json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:rows.filter(row=>row.kind!=="sofia_private_encounter").slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
         } else {
