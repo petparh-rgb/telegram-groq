@@ -50,9 +50,9 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const illustration=assetId&&["exact","environment"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
         const locationId=CITY_LOCATIONS.some(loc=>loc.id===result?.locationId&&!loc.private)?result.locationId:null;
         const clockRevision=Number.isSafeInteger(result?.clockRevision)&&result.clockRevision>=0?result.clockRevision:null;
-        const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(15000,Math.floor(result.ttlMs))):0;
+        const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(illustration==="environment"?120000:15000,Math.floor(result.ttlMs))):0;
         const usable=Boolean(locationId&&ttlMs&&illustration);
-        json(200,{status,assetId:usable?assetId:null,illustration:usable?illustration:null,locationId,clockRevision,ttlMs:usable?ttlMs:0});
+        json(200,{status,assetId:usable?assetId:null,illustration:usable?illustration:null,locationId,clockRevision,ttlMs:usable?ttlMs:0,...(usable&&illustration==="environment"&&result.lightingFallback===true?{lightingFallback:true}:{})});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-scene-image"){

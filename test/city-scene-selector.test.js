@@ -39,3 +39,5 @@ test("catalog rejects untrusted URLs, path traversal, duplicate actors and inval
  assert.equal(validateSceneAsset({...empty,characterIds:[sofia]}),null);
  assert.equal(select(evidence,state,[pair,{...pair}]).assetId,null);
 });
+
+test("neutral location art may use other lighting but exact scenes never do",()=>{const day={...state,light:"day"};assert.equal(select(null,day,[empty,pair]).assetId,empty.id);assert.equal(select({...evidence,light:"day"},day,[pair]).assetId,null);const exactDay={...empty,id:id(50),objectKey:"scenes/"+id(50)+".webp",light:"day"};assert.equal(select(null,day,[empty,exactDay]).assetId,exactDay.id);});

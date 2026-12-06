@@ -43,10 +43,11 @@ export function selectCityScene({state,assets,now=Date.now()}){
   const revision=state.cityTime?.revision??null;
   if(!Number.isFinite(arrived)||arrived>now||!validTag(viewpoint)||!["day","night"].includes(light))return unknown;
   const candidates=assets.map(validateSceneAsset).filter(a=>a&&a.worldId===state.povWorldId&&a.locationId===location.id
-    &&a.viewpoint===viewpoint&&(a.light===light||a.light==="any"));
+    &&a.viewpoint===viewpoint&&(a.kind==="environment"||a.light===light||a.light==="any"));
   // Avoid nondeterministic selection or conflicting metadata for an ID.
   if(new Set(candidates.map(a=>a.id)).size!==candidates.length)return unknown;
-  candidates.sort((a,b)=>Number(b.light===light)-Number(a.light===light)||a.id.localeCompare(b.id));
+  const lightRank=a=>a.light===light?2:a.light==="any"?1:0;
+  candidates.sort((a,b)=>lightRank(b)-lightRank(a)||a.id.localeCompare(b.id));
   const neutral=candidates.find(a=>a.kind==="environment");
   const fallback=neutral?{status:"unknown",assetId:neutral.id,illustration:"environment"}:unknown;
   const e=state.confirmedScene;
