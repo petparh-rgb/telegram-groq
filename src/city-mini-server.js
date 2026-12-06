@@ -59,7 +59,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>visualService.project(userId)).then(result=>{
         const status=["observed","unknown","unavailable"].includes(result?.status)?result.status:"unknown";
         const assetId=meetingId.test(String(result?.assetId||""))&&status!=="unavailable"?result.assetId:null;
-        const illustration=assetId&&["exact","environment"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
+        const illustration=assetId&&["exact","environment","group"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
         const locationId=CITY_LOCATIONS.some(loc=>loc.id===result?.locationId&&permitsNeutralArt(loc)&&(!loc.private||illustration==="environment"))?result.locationId:null;
         const clockRevision=Number.isSafeInteger(result?.clockRevision)&&result.clockRevision>=0?result.clockRevision:null;
         const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(illustration==="environment"?120000:15000,Math.floor(result.ttlMs))):0;

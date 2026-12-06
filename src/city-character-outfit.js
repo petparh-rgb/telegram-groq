@@ -30,6 +30,32 @@ export function cityOutfitPrompt(locationId) {
   ].join(" ");
 }
 
+function publicPortraitUrl(value, portraitOrigin) {
+  try {
+    const source = new URL(value);
+    return source.protocol === "https:" && source.origin === new URL(portraitOrigin).origin &&
+      !source.username && !source.password && !source.search && !source.hash &&
+      source.pathname.startsWith("/storage/v1/object/public/character-portraits/") ? source : null;
+  } catch { return null; }
+}
+
+export async function readPublicCityPortrait(value, portraitOrigin, fetchImpl = fetch) {
+  const source = publicPortraitUrl(value, portraitOrigin);
+  if (!source) return null;
+  const response = await fetchImpl(source, { redirect: "error", signal: AbortSignal.timeout(10000) });
+  if (!response.ok || !response.body) return null;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxBytes) return null;
+    chunks.push(chunk);
+  }
+  const bytes = Buffer.concat(chunks);
+  const type = detectSafePortraitImage(bytes);
+  return type ? { bytes, contentType: type.mimeType } : null;
+}
+
 export function createCityCharacterOutfits({ loadState, generate, portraitOrigin, fetchImpl = fetch, now = Date.now }) {
   const cache = new Map();
   let active = 0;
@@ -42,13 +68,8 @@ export function createCityCharacterOutfits({ loadState, generate, portraitOrigin
     const location = sanitizeWorldLocation(person?.observedLocation, new Date(now()));
     if (!location || location.locationId !== state.view.location.id) return null;
 
-    let source;
-    try {
-      source = new URL(person.portraitUrl);
-      if (source.protocol !== "https:" || source.origin !== new URL(portraitOrigin).origin ||
-          source.username || source.password || source.search || source.hash ||
-          !source.pathname.startsWith("/storage/v1/object/public/character-portraits/")) return null;
-    } catch { return null; }
+    const source = publicPortraitUrl(person.portraitUrl, portraitOrigin);
+    if (!source) return null;
 
     const prompt = cityOutfitPrompt(location.locationId);
     const key = JSON.stringify([state.worldId, characterId, location.locationId, source.href]);
@@ -69,18 +90,9 @@ export function createCityCharacterOutfits({ loadState, generate, portraitOrigin
     void (async () => {
       let image = null;
       try {
-        const response = await fetchImpl(source, { redirect: "error", signal: AbortSignal.timeout(10000) });
-        if (!response.ok || !response.body) return;
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of response.body) {
-          size += chunk.length;
-          if (size > maxBytes) return;
-          chunks.push(chunk);
-        }
-        const reference = Buffer.concat(chunks);
-        if (!detectSafePortraitImage(reference)) return;
-        const bytes = await generate(prompt, reference);
+        const reference = await readPublicCityPortrait(source, portraitOrigin, fetchImpl);
+        if (!reference) return;
+        const bytes = await generate(prompt, reference.bytes);
         const type = Buffer.isBuffer(bytes) && bytes.length <= maxBytes && detectSafePortraitImage(bytes);
         if (type) image = { bytes, contentType: type.mimeType, locationId: location.locationId };
       } catch {

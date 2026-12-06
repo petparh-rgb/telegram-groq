@@ -1,9 +1,10 @@
-import { createCityCharacterOutfits } from "./city-character-outfit.js";
+import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
+import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
-import { createCityVisualService } from "./city-visual-service.js";
+import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
@@ -1523,6 +1524,11 @@ worldLife = createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
+  onSimulationCommitted: async ({ worldId, world, cityNow }) => {
+    if (!cityGroupFrames) return;
+    const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId));
+    await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(new Date(cityNow)) });
+  },
   loadWorldCharacters: async (worldId) => {
     const stories = await db("stories", {
       world_id: `eq.${String(worldId)}`,
@@ -8197,6 +8203,25 @@ async function runMiniDesireEdit(chatId,edit){
 // First live-safe visual state: a neutral public location illustration.
 // Exact NPC scenes require an explicit authoritative visibility/action source.
 // Neither the schedule nor existing model-generated location markers supply it.
+function cityFrameLight(time) {
+  const hour = time.getUTCHours();
+  return hour >= 6 && hour < 18 ? "day" : "night";
+}
+
+async function loadGroupFrameResidents(worldId) {
+  const rows = await db("city_world_residents", {
+    world_id: "eq." + worldId, select: "world_id,character_id,characters(id,age,portrait_url)", limit: "101",
+  });
+  if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => row.world_id !== worldId)) {
+    throw new Error("Unconfirmed group frame roster");
+  }
+  return rows.map(row => {
+    const person = row.characters;
+    const adult = /^\d+$/.test(String(person?.age)) && Number(person.age) >= 18 && Number(person.age) <= 120;
+    return { id: row.character_id, portrait_url: adult && person.id === row.character_id ? person.portrait_url : null };
+  });
+}
+
 async function loadCityVisualState(chatId){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("Missing visual world scope");
@@ -8213,19 +8238,32 @@ async function loadCityVisualState(chatId){
     const position=positions[0];
     const location=CITY_LOCATIONS.find(l=>l.id===(position?.location_id||"home"));
     const world=states[0]?.world_state,clock=readCityClock(world?.city_clock);
-    const hour=cityTimeAt(clock,Date.now()).getUTCHours();
+    const light=cityFrameLight(cityTimeAt(clock,Date.now()));
     const wizardActive=wizards.has(chatId);
+    const paused=storyState.active||storyState.uncertain||callActive||wizardActive||carOccupied;
+    let groupPeople=[];
+    if(cityGroupFrames&&!paused&&location&&!location.private&&!cityClockPending(world)){
+      try {groupPeople=cityGroupRoster(world,await loadGroupFrameResidents(worldId)).get(location.id)||[];}
+      catch { /* The neutral illustration remains available. */ }
+    }
     return {povWorldId:String(worldId),view:{location,positionUpdatedAt:position?.updated_at},
       // Standing is a default camera for neutral art only.
-      viewpoint:"standing",light:hour>=6&&hour<18?"day":"night",
+      viewpoint:"standing",light,groupPeople,
       cityTime:clock?{revision:clock.revision,pending:cityClockPending(world)}:null,
-      paused:storyState.active||storyState.uncertain||callActive||wizardActive||carOccupied,
+      paused,
       storyActive:storyState.active,callActive,wizardActive,
       characters:[],confirmedScene:null};
   });
 }
-const visualService=createCityVisualService({db,loadState:loadCityVisualState,
-  storage:createCityImageStorage({supabaseUrl:SUPABASE_URL,apiKey:SUPABASE_KEY})});
+const cityArtStorage=createCityImageStorage({supabaseUrl:SUPABASE_URL,apiKey:SUPABASE_KEY});
+const cityGroupApiKey=process.env.CITY_GROUP_IMAGE_API_KEY;
+const cityGroupFrames=cityGroupApiKey ? createCityGroupFrames({
+  storage:cityArtStorage,
+  loadAssets:state=>loadApprovedSceneAssets(db,state),
+  readPortrait:url=>readPublicCityPortrait(url,SUPABASE_URL),
+  generate:(prompt,references)=>generateCityGroupFrame({apiKey:cityGroupApiKey,prompt,references}),
+}) : null;
+const visualService=createCityVisualService({db,loadState:loadCityVisualState,storage:cityArtStorage,groupFrames:cityGroupFrames});
 const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENERATION_ENABLED !== "false"
   ? createCityCharacterOutfits({
     portraitOrigin: SUPABASE_URL,

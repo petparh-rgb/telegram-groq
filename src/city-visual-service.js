@@ -25,7 +25,7 @@ export async function loadApprovedSceneAssets(db,state){
 // The caller must authenticate Telegram init data, resolve the authorized
 // world and provide an authoritative observation source. No client-supplied
 // participants, viewpoint or event data enter selection.
-export function createCityVisualService({db,loadState,storage,now=()=>Date.now()}){
+export function createCityVisualService({db,loadState,storage,groupFrames,now=()=>Date.now()}){
   if(typeof db!=="function"||typeof loadState!=="function"||typeof storage?.readScene!=="function")throw new TypeError("Invalid visual service dependencies");
   const loadVisualState=async userId=>{
     const state=await loadState(userId);
@@ -39,10 +39,18 @@ export function createCityVisualService({db,loadState,storage,now=()=>Date.now()
       // Expire the client frame quickly, even when the map is not refreshed.
       const evidenceAt=Date.parse(loaded.state?.confirmedScene?.observedAt);
       const ttlMs=result.illustration==="exact"?Math.max(0,Math.min(15000,evidenceAt+300000-at)):120000;
+      const group=groupFrames?.current(loaded.state,loaded.assets);
+      if(group?.frame)return {status:"unknown",assetId:group.frame.id,illustration:"group",locationId,clockRevision,ttlMs:15000};
       const asset=loaded.assets.find(a=>a.id===result.assetId);
       const lightingFallback=result.illustration==="environment"&&asset&&asset.light!=="any"&&asset.light!==loaded.state.light;
-      return {...result,locationId,clockRevision,ttlMs,lightingFallback:Boolean(lightingFallback)};
+      return {...result,locationId,clockRevision,ttlMs:group?.pending?Math.min(ttlMs,10000):ttlMs,lightingFallback:Boolean(lightingFallback)};
     },
-    image:async(userId,assetId)=>readCurrentCityScene({loadVisualState:()=>loadVisualState(userId),storage,requestedAssetId:assetId,now}),
+    image:async(userId,assetId)=>{
+      const loaded=await loadVisualState(userId);
+      const group=groupFrames?.current(loaded.state,loaded.assets)?.frame;
+      if(group?.id===assetId)return {bytes:group.bytes,contentType:group.contentType};
+      return readCurrentCityScene({loadVisualState:()=>loadVisualState(userId),storage,requestedAssetId:assetId,now,
+        initialState:loaded});
+    },
   };
 }
