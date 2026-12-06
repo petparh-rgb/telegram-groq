@@ -60,7 +60,7 @@ import { validateArchiveBatchResult, FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedF
 import { createWorldLifeSystem } from "./world-life.js";
 import { livingWorldPreview } from "./living-world/live-preview.js";
 import { readLivePlanningSummary } from "./living-world/live-planning.js";
-import { readLiveExecutionSummary } from "./living-world/live-executor.js";
+import { readLiveExecutionSummary, isLiveResidentInTransit } from "./living-world/live-executor.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
 import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStoryOwnerChatId } from "./free-chat.js";
@@ -1042,7 +1042,7 @@ function isPrivateCityUser(ctx) {
 function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
-    cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow);
+    cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   const observed = projectWorldLocation(row, person.id, now, blocked);
   const position = row?.world_state?.per_character?.[String(person.id)];
@@ -8107,7 +8107,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
           locationId:presence?.locationId||null,
           parentLocationId:presence?.parentLocationId||null,
           presenceSource:presence?.presenceSource||null,
-          activity:presence?.activity||"Местоположение не подтверждено"};
+          activity:isLiveResidentInTransit(profileWorld?.world_state,person.id)?"В пути":presence?.activity||"Местоположение не подтверждено"};
       });
       let relationshipEdges=[],relationshipMapReady=false;
       const ids=characters.map(c=>c.characterId).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));

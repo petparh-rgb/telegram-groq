@@ -93,8 +93,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  e.lastCommittedAt=nowIso;
  return {changed:true,world:{...world,per_character:people,living_world_execution:e},...delta};
 }
+export function isLiveResidentInTransit(world,id){
+ const trip=world?.living_world_execution?.journeys?.[String(id)];
+ const person=world?.per_character?.[String(id)];
+ return Boolean(key(trip?.id)&&person?.living_world_trip_id===trip.id&&!person.public_location_id);
+}
 export function readLiveExecutionSummary(world){
  const e=world?.living_world_execution;
  if(!validExecution(e))return null;
- return {departures:e.departures,arrivals:e.arrivals,cancellations:e.cancellations,inTransit:Object.keys(e.journeys).length,lastCommittedAt:e.lastCommittedAt??null};
+ return {departures:e.departures,arrivals:e.arrivals,cancellations:e.cancellations,inTransit:Object.keys(e.journeys).filter(id=>isLiveResidentInTransit(world,id)).length,lastCommittedAt:e.lastCommittedAt??null};
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {advanceLivePublicMovement,readLiveExecutionSummary} from "../src/living-world/live-executor.js";
+import {advanceLivePublicMovement,readLiveExecutionSummary,isLiveResidentInTransit} from "../src/living-world/live-executor.js";
 import {createCityClock,skipCityClock} from "../src/city-clock.js";
 const t=Date.parse("2026-12-07T12:00:00Z"),m=60000,iso=new Date(t).toISOString();
 const profile=(id,name="Алина")=>({id,name,age:26});
@@ -47,4 +47,13 @@ test("only six residents dispatched and journals use individual actor scope",()=
  const d=advanceLivePublicMovement({...input,roster,world:{per_character}});
  assert.equal(d.departures,6);assert.equal(Object.keys(d.world.living_world_execution.journeys).length,6);
  assert.ok(d.world.living_world_execution.journal.every(e=>e.knownBy.length===1&&e.knownBy[0]===e.actorId));
+});
+
+test("a trip marker blocks inferred presence only while the matching journey exists",()=>{
+ const input=seed(),d=advanceLivePublicMovement(input);
+ assert.equal(isLiveResidentInTransit(d.world,"a"),true);assert.equal(isLiveResidentInTransit(d.world,"b"),false);
+ const a=advanceLivePublicMovement({...input,world:d.world,cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(isLiveResidentInTransit(a.world,"a"),false);
+ const changed={...d.world,per_character:{...d.world.per_character,a:{public_location_id:"park"}}};
+ assert.equal(isLiveResidentInTransit(changed,"a"),false);assert.equal(readLiveExecutionSummary(changed).inTransit,0);
 });
