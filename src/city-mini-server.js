@@ -8,6 +8,7 @@ import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { sanitizeWorldLocation, sanitizePublicMovement } from "./city-world-location.js";
 import { validStoryCursor } from "./city-story-dialogue.js";
 import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
+import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -286,6 +287,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           observedMovement:sanitizeWorldLocation(c.observedLocation)?.locationId===c.observedMovement?.toId
             ?sanitizePublicMovement(c.observedMovement):null,
         })),
+        livingWorld:sanitizeLivingWorldPreview(state.livingWorld),
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
         locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),

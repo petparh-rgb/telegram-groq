@@ -516,6 +516,7 @@ export const cityMiniScript = `
     simulationStatus.textContent = [
       data?.cityTime?.pending ? "Город обрабатывает перемотку." : "",
       updated ? "Последнее обновление города: " + updated + " UTC" : "",
+      data?.livingWorld?.mode==="shadow" ? "Living World: наблюдение · подтверждённые позиции "+data.livingWorld.observed+"/"+data.livingWorld.residents+" · возможные действия "+data.livingWorld.proposals+" (не исполняются)." : data?.livingWorld?.mode==="paused" ? "Living World: наблюдение приостановлено." : data?.livingWorld?.mode==="unavailable" ? "Living World: наблюдение недоступно." : "",
     ].filter(Boolean).join(" ");
     simulationStatus.hidden = !simulationStatus.textContent;
 

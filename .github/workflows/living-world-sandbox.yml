@@ -38,3 +38,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t memory-ai-release-check .
+      - run: docker run --rm --entrypoint node memory-ai-release-check --check src/bot.js

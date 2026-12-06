@@ -5,8 +5,12 @@
       "src/**",
       "package.json",
       "pnpm-lock.yaml",
-      "railway.json"
-    ]
+      "railway.json",
+      "Dockerfile",
+      ".dockerignore"
+    ],
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile"
   },
   "deploy": {
     "healthcheckPath": "/healthz",

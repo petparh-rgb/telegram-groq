@@ -58,6 +58,7 @@ import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-gua
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
 import { validateArchiveBatchResult, FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch, buildFactArchiveCursorFilter } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
+import { livingWorldPreview } from "./living-world/live-preview.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
 import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStoryOwnerChatId } from "./free-chat.js";
@@ -8110,7 +8111,9 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
       const sharedHomePresent = characters.some(person => person.sharedHomePresence === "confirmed");
-      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
+        paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
+      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld };
     });
 }
 // Only the primary authorized account receives background invitations. The
