@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runStoryPostTurn } from "../src/story-post-turn.js";
+import { recoverDeliveredGroupTurn, runStoryPostTurn } from "../src/story-post-turn.js";
 
 function deferred() {
   let resolve, reject;
@@ -48,4 +48,53 @@ test("unsuccessful relationship write prevents turn completion", async () => {
     updatePairRelations: () => false,
     updatePlayerRelations: () => true,
   }), false);
+});
+
+test("the next Telegram turn resumes only derived writes for an exact delivered group scene", async () => {
+  const characters = [{ id: "alice" }, { id: "bob" }];
+  const turn = {
+    id: "77", telegram_chat_id: "123", telegram_message_id: 10,
+    turn_generation_mode: "group", turn_responder_ids: ["alice", "bob"],
+  };
+  const replies = [
+    { character_id: "bob", content: "Второй ответ", delivered_at: "2026-12-06T00:00:00Z" },
+    { character_id: "alice", content: "Первый ответ", delivered_at: "2026-12-06T00:00:00Z" },
+  ];
+  let completed = 0;
+  let attempt = 0;
+  const options = {
+    story: { id: "story", characters },
+    turn, chatId: 123, messageId: 11,
+    readReplies: async (...args) => {
+      assert.deepEqual(args, ["story", "123", 10]);
+      return replies;
+    },
+    complete: async (source, dialogue) => {
+      assert.equal(source.id, "77");
+      assert.deepEqual(dialogue, [
+        { character: characters[0], answer: "Первый ответ" },
+        { character: characters[1], answer: "Второй ответ" },
+      ]);
+      if (++attempt === 1) throw new Error("Derived write interrupted");
+      source.processed_at = "2026-12-06T00:01:00Z";
+      completed++;
+    },
+  };
+  await assert.rejects(recoverDeliveredGroupTurn(options), /Derived write interrupted/);
+  assert.equal(await recoverDeliveredGroupTurn(options), true);
+  assert.equal(await recoverDeliveredGroupTurn(options), false);
+  assert.equal(completed, 1);
+
+  const pending = { ...turn, processed_at: null };
+  for (const change of [
+    { chatId: 999 },
+    { messageId: 10 },
+    { turn: { ...pending, mini_story_turn: true } },
+    { readReplies: async () => replies.slice(0, 1) },
+    { readReplies: async () => [replies[0], { ...replies[1], delivered_at: null }] },
+    { readReplies: async () => [replies[0], { ...replies[1], character_id: "other" }] },
+  ]) {
+    assert.equal(await recoverDeliveredGroupTurn({ ...options, turn: pending, ...change }), false);
+  }
+  assert.equal(completed, 1);
 });

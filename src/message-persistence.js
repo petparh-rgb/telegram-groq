@@ -129,6 +129,18 @@ export function createMessagePersistence(db) {
     }
   }
 
+  async function getLatestStoryTurn(storyId) {
+    const rows = await db("messages", {
+      story_id: "eq." + String(storyId),
+      role: "eq.user",
+      or: "(mini_story_turn.eq.true,telegram_message_id.not.is.null)",
+      order: "created_at.desc,id.desc",
+      limit: "1",
+    });
+    if (!Array.isArray(rows)) throw new Error("Story recovery lookup not confirmed");
+    return rows[0] ?? null;
+  }
+
   async function getTurnReplies(storyId, telegramChatId, telegramMessageId) {
     const chatId = normalizeTelegramChatId(telegramChatId);
     const id = normalizeTelegramMessageId(telegramMessageId);
@@ -178,5 +190,5 @@ export function createMessagePersistence(db) {
     return true;
   }
 
-  return { saveMessage, getTurnReplies, getPendingMiniTurn, getMiniTurnReplies, setTurnResponders, markDelivered, markProcessed };
+  return { saveMessage, getLatestStoryTurn, getTurnReplies, getPendingMiniTurn, getMiniTurnReplies, setTurnResponders, markDelivered, markProcessed };
 }

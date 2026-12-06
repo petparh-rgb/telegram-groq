@@ -16,7 +16,7 @@ import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-sta
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
-import { runStoryPostTurn } from "./story-post-turn.js";
+import { recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
@@ -3960,6 +3960,19 @@ async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
   });
 }
 
+async function completeStoryPostTurn(story, turn, text, replies, sceneState, playerName = "Макс") {
+  const saved = await runStoryPostTurn({
+    updateScene: () => updateSceneContinuityState(story, sceneState, text),
+    updatePairRelations: () => updateRelationshipDynamics(story, text, replies, turn.id),
+    updatePlayerRelations: () => updateCharacterRelationsWithMax(
+      story, text, replies, getSharedPlayerTelegramId(), playerName, turn.id
+    ),
+    onTiming: timings => console.log("Story post-turn timings", timings),
+  });
+  if (!saved) throw new Error("Story turn derived relationship updates were not fully persisted");
+  await messagePersistence.markProcessed(turn.id);
+}
+
 async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
@@ -4643,25 +4656,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
 
   }
 
-// Update independent derived data concurrently, without releasing the
-// chat lease or marking the turn complete before both branches settle.
-const relationshipsSaved = await runStoryPostTurn({
-  updateScene: () => updateSceneContinuityState(story, sceneState, text),
-  updatePairRelations: () => updateRelationshipDynamics(
-    story, text, firstRound, persistedUserMessage?.id
-  ),
-  updatePlayerRelations: () => updateCharacterRelationsWithMax(
-    story, text, firstRound, getSharedPlayerTelegramId(),
-    playerName, persistedUserMessage?.id
-  ),
-  onTiming: timings => console.log("Story post-turn timings", timings),
-});
-if (!relationshipsSaved) {
-  throw new Error("Story turn derived relationship updates were not fully persisted");
-}
-if (persistedUserMessage?.id) {
-  await messagePersistence.markProcessed(persistedUserMessage.id);
-}
+  await completeStoryPostTurn(story, persistedUserMessage, text, firstRound, sceneState, playerName);
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
@@ -5283,6 +5278,23 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
       activeStories.set(chatId, active);
       if(await messagePersistence.getPendingMiniTurn(active.id)){
         await ctx.reply("Восстанови незавершённый ход в Mini App перед продолжением.");
+        return;
+      }
+
+      try {
+        await recoverDeliveredGroupTurn({
+          story: active,
+          turn: await messagePersistence.getLatestStoryTurn(active.id),
+          chatId,
+          messageId: ctx.message?.message_id,
+          readReplies: messagePersistence.getTurnReplies,
+          complete: async (turn, replies) => completeStoryPostTurn(
+            active, turn, turn.content, replies, await getSceneContinuityState(active.id)
+          ),
+        });
+      } catch (error) {
+        logSafeError("Could not complete the previous Telegram group turn", error);
+        await ctx.reply("Предыдущий групповой ход ещё не завершён. Используй /recover_turn перед повторной отправкой.");
         return;
       }
 
@@ -6029,15 +6041,7 @@ bot.command("recover_turn", async (ctx) => {
     const story = storyId && await loadStoryForChat(ctx.chat.id, storyId);
     if (!story) return ctx.reply("Нет активной истории для восстановления.");
 
-    const rows = await db("messages", {
-      story_id: "eq." + storyId,
-      role: "eq.user",
-      or: "(mini_story_turn.eq.true,telegram_message_id.not.is.null)",
-      order: "created_at.desc,id.desc",
-      limit: "1",
-    });
-    if (!Array.isArray(rows)) throw new Error("Story recovery lookup not confirmed");
-    const turn = rows[0];
+    const turn = await messagePersistence.getLatestStoryTurn(storyId);
     if (!turn || turn.processed_at || turn.mini_story_turn
       || String(turn.telegram_chat_id) !== String(ctx.chat.id)
       || turn.turn_generation_mode !== "group") {
