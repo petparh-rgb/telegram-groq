@@ -1035,9 +1035,9 @@ async function showCity(ctx, destination = null, map = false) {
     keyboard.text("Карта", "city_map").text("Обновить", "city_refresh");
     keyboard.row().text("Журнал перемещений", "city_journal");
     keyboard.row().text("Планы города", "city_calendar");
-    const miniHost = String(process.env.RAILWAY_PUBLIC_DOMAIN || "").trim();
-    if (/^[a-z0-9][a-z0-9.-]*\.up\.railway\.app$/i.test(miniHost)) {
-      keyboard.row().webApp("🗺 Открыть карту", "https://" + miniHost + "/city-app");
+    const miniAppUrl = cityMiniAppUrl();
+    if (miniAppUrl && ctx.chat?.type === "private") {
+      keyboard.row().webApp("🗺 Открыть карту", miniAppUrl);
     }
     const text = [
       "🏙 Живой город",
@@ -5916,27 +5916,20 @@ async function showRelationshipSettings(ctx) {
   );
 }
 
+function cityMiniAppUrl() {
+  const host = String(process.env.RAILWAY_PUBLIC_DOMAIN || "").trim();
+  return /^[a-z0-9][a-z0-9.-]*\.up\.railway\.app$/i.test(host) ? "https://" + host + "/city-app" : null;
+}
+
 async function showMainMenu(ctx) {
-  const keyboard = new Keyboard()
-    .text("/newcharacter").text("/characters")
-    .row()
-    .text("/editcharacter").text("/deletecharacter")
-    .row()
-    .text("🖼 Аватарки").text("/newstory")
-    .row()
-    .text("/stories").text("💬 Свободный чат")
-    .row()
-    .text("📞 Телефон")
-    .row()
-    .text("❤️ Настройки отношений").text("/hangup")
-    .row()
-    .text("🧪 Черновик Софии")
-    .row()
-    .text("🏙 Город")
-    .row()
-    .text("/cancel").text("/help")
-    .resized()
-    .persistent();
+  const keyboard = new Keyboard();
+  const miniAppUrl = cityMiniAppUrl();
+  if (miniAppUrl && ctx.chat?.type === "private") {
+    keyboard.webApp("🗺 Открыть Mini App", miniAppUrl);
+  } else {
+    keyboard.text("🏙 Город");
+  }
+  keyboard.text("/hangup").resized().persistent();
 
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
 }
