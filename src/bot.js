@@ -16,6 +16,7 @@ import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-sta
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs } from "./provider-retry.js";
+import { runStoryPostTurn } from "./story-post-turn.js";
 
 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
@@ -432,7 +433,7 @@ const groq = {
 
         // AI Horde is a fallback: avoid its worker-discovery and generation latency when Groq is available.
         if (skipAiHorde) {
-          console.log("AI Horde skipped for latency-sensitive verification");
+          console.log("AI Horde skipped for latency-sensitive structured request");
         } else if (AI_HORDE_CHAT_ENABLED && Date.now() < aiHordeCooldownUntil) {
           aiHordeError = new Error("AI Horde cooldown is active");
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
@@ -820,7 +821,7 @@ const groq = {
 
         const providerDiagnostics = [
           createProviderDiagnostic("groq", groqError),
-          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, skipReason: skipAiHorde ? "лимит вывода 1024 токена недостаточен для общей сцены" : undefined, disabled: !AI_HORDE_CHAT_ENABLED }),
+          createProviderDiagnostic("ai_horde", aiHordeError, { skipped: skipAiHorde, skipReason: skipAiHorde ? "служебный запрос с ограничением задержки или формата" : undefined, disabled: !AI_HORDE_CHAT_ENABLED }),
           createProviderDiagnostic("sensenova", sensenovaError),
           createProviderDiagnostic("yandex", yandexError),
           createProviderDiagnostic("zai", zaiError),
@@ -3532,6 +3533,7 @@ async function updateRelationshipDynamics(story, userText, replies, turnId) {
 
     const changes=await loadOrCreateRelationshipPlan(db,turnId,"pair",async()=>{
     const result = await groq.chat.completions.create({
+      skipAiHorde: true,
       model: "qwen/qwen3.8-27b",
       messages: [
         {
@@ -3603,6 +3605,7 @@ async function updateCharacterRelationsWithMax(story, userText, replies, telegra
 
     const changes=await loadOrCreateRelationshipPlan(db,turnId,"player",async()=>{
     const result = await groq.chat.completions.create({
+      skipAiHorde: true,
       model: "openai/gpt-oss-20b",
       messages: [
         {
@@ -3674,6 +3677,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
       latestEvent,
     });
     const result = await groq.chat.completions.create({
+      skipAiHorde: true,
       model: "qwen/qwen3.8-27b",
       messages: [
         {
@@ -4646,21 +4650,20 @@ async function processStoryMessage(ctx, story, text) {
 
   }
 
-// Save the completed scene after every user turn, independently of the slower general summary.
-await updateSceneContinuityState(story, sceneState, text);
-
-const storyRelationshipsSaved = await updateRelationshipDynamics(
-  story, text, firstRound, persistedUserMessage?.id
-);
-const playerRelationshipsSaved = await updateCharacterRelationsWithMax(
-  story,
-  text,
-  firstRound,
-  getSharedPlayerTelegramId(),
-  playerName,
-  persistedUserMessage?.id
-);
-if (!storyRelationshipsSaved || !playerRelationshipsSaved) {
+// Update independent derived data concurrently, without releasing the
+// chat lease or marking the turn complete before both branches settle.
+const relationshipsSaved = await runStoryPostTurn({
+  updateScene: () => updateSceneContinuityState(story, sceneState, text),
+  updatePairRelations: () => updateRelationshipDynamics(
+    story, text, firstRound, persistedUserMessage?.id
+  ),
+  updatePlayerRelations: () => updateCharacterRelationsWithMax(
+    story, text, firstRound, getSharedPlayerTelegramId(),
+    playerName, persistedUserMessage?.id
+  ),
+  onTiming: timings => console.log("Story post-turn timings", timings),
+});
+if (!relationshipsSaved) {
   throw new Error("Story turn derived relationship updates were not fully persisted");
 }
 if (persistedUserMessage?.id) {
