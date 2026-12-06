@@ -120,9 +120,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         for await(const chunk of request){bytes+=chunk.length;if(bytes>12000){tooLarge=true;continue;}chunks.push(chunk);}
         if(tooLarge){json(413,{error:"too_large"});return;}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {id,lastId,message}=body||{};
-        if(typeof id!=="string"||!meetingId.test(id)||!validStoryCursor(lastId)||typeof message!=="string"||!message.trim()||message.length>2000){json(400,{error:"invalid_message"});return;}
-        const result=await storyMessage(userId,id,lastId,message.trim());
+        const {id,lastId,message,resumeId=null}=body||{};
+        const resume=typeof resumeId==="string"&&/^\d{1,20}$/.test(resumeId);
+        if(typeof id!=="string"||!meetingId.test(id)||!validStoryCursor(lastId)||(resumeId!==null&&!resume)||(!resume&&(typeof message!=="string"||!message.trim()||message.length>2000))){json(400,{error:"invalid_message"});return;}
+        const result=resume?await storyMessage(userId,id,lastId,"",resumeId):await storyMessage(userId,id,lastId,message.trim());
         json(result.ok?200:409,{ok:Boolean(result.ok),message:String(result.message||"").slice(0,400)});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
     }
@@ -133,7 +134,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(story.scene||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
-          lastId:validStoryCursor(story.lastId)?story.lastId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
+          lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
           messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant","event"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
