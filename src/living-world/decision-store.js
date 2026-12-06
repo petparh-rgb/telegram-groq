@@ -67,6 +67,10 @@ export function createMemoryDecisionStore(snapshot={worlds:[],records:[]}){
       worlds.set(worldId,next);records.set(key,record);
       return {status:"committed",record:clone(record)};
     },
+    async readRecords(worldId,throughRevision){
+      if(!validId(worldId)||!Number.isSafeInteger(throughRevision)||throughRevision<0)throw TypeError("Invalid record scope");
+      return clone([...records.values()].filter(r=>r.worldId===worldId&&r.event.revision<=throughRevision).sort((a,b)=>a.event.revision-b.event.revision));
+    },
     snapshot(){return clone({worlds:[...worlds.values()],records:[...records.values()]});}
   };
 }
