@@ -1,3 +1,4 @@
+import { confirmedSharedHome, ownLocationReply, sharedHomeContext } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, projectSofiaPrivateEncounters } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
@@ -1313,10 +1314,12 @@ const phone = createPhoneSystem({
   groq,
   getCharacter,
   getConfirmedEncounterReply: async (character, chatId, query, previousTurns) => {
-    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
+    const locationReply = ownLocationReply(state, character, query);
+    if (locationReply) return locationReply;
+    if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns);
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
@@ -1389,6 +1392,7 @@ const phone = createPhoneSystem({
 
     const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
     const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query) : "";
+    const locationContext = worldId ? sharedHomeContext(await readCityClockState(worldId), memoryCharacter) : "";
     let residentRelationships = "";
     if (worldId) try {
       const residents = await loadScheduledCityResidents(worldId);
@@ -1424,6 +1428,7 @@ const phone = createPhoneSystem({
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
+      locationContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
@@ -7939,7 +7944,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      return { worldId, view, paused, carOccupied, cityNow, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
+      const sharedHomePresent = view.location.id === "home" && !pending && !storyState.active && !storyState.uncertain && roster.some(person => confirmedSharedHome(profileWorld, person, now));
+      return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
 // Only the primary authorized account receives background invitations. The

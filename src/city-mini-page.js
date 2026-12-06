@@ -435,7 +435,7 @@ export const cityMiniScript = `
     if(person?.observedLocation?.locationId&&!busy)selectLocation(person.observedLocation.locationId);
   });
   function renderCatalog(current){
-    const people=data.characters||[],locs=data.locations;
+    const people=(data.characters||[]).map(person=>data.currentId==="home"&&data.sharedHomePresent&&String(person.name).toLocaleLowerCase("ru-RU")==="софия"?{...person,locationId:"home",parentLocationId:null,activity:"Дома · подтверждённая отметка",sharedHomePresent:true}:person),locs=data.locations;
     byId("hero-position").textContent="Макс · "+(current?.name||"Город")+" · "+(data.paused?"Пауза":"Свободное перемещение");
     const placePanel=byId("place-cards");placePanel.replaceChildren();
     byId("places-title").textContent=cityFilter==="places"?"Все локации":"Ближайшие локации";
@@ -466,7 +466,7 @@ export const cityMiniScript = `
         const body=element("div","","card-body");body.append(element("strong",person.name),element("small",locs.find(l=>l.id===person.locationId)?.name||"Локация неизвестна"),element("small",person.activity||""));
         const nearby=person.locationId===data.currentId;
         const visitor=(data.visitors||[]).some(v=>v.characterId===person.characterId);
-        if(nearby)body.append(element("div",!data.paused&&visitor?"Можно подойти":"По расписанию рядом","character-presence"));
+        if(nearby)body.append(element("div",person.sharedHomePresent?"Дома по последней отметке":!data.paused&&visitor?"Можно подойти":"По расписанию рядом","character-presence"));
         else if(person.locationId&&current?.links.includes(person.locationId))body.append(element("div","В соседней локации","character-presence"));
         if(person.profile?.profession)body.append(element("small",person.profile.profession));
         button.append(photo,body);button.addEventListener("click",()=>showCharacterProfile(person.characterId));panel.append(button);
@@ -610,6 +610,7 @@ export const cityMiniScript = `
         const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
         if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
       }
+      if(loc.id==="home"&&data.sharedHomePresent)add(panel,"p","София дома по последней подтверждённой отметке.","muted");
       const offer=data.initiative,offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?offer.characterId+":"+offer.offerId:"";
       if(!data.paused&&offerVisitor&&!ignoredOffers.has(offerKey)){

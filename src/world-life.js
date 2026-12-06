@@ -1,3 +1,4 @@
+import { sharedHomeAt } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -797,6 +798,7 @@ export function createWorldLifeSystem({
               ...(previousState.per_character?.[id] || {}),
               ...value,
               private_notes: privateNotesByCharacter[id] || "",
+              shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
               public_location_id: Object.hasOwn(simulation.per_character,id)
                 ? normalizePublicLocation(simulation.per_character[id].public_location_id)
