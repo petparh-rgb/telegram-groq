@@ -134,7 +134,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(story.scene||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
-          participants:(story.participants||[]).slice(0,100).map(p=>({name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
+          participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
+          invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
           messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
@@ -145,9 +146,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let bytes=0;const chunks=[];
         for await(const chunk of request){bytes+=chunk.length;if(bytes>16000){json(413,{error:"too_large"});return;}chunks.push(chunk);}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {action,id,title,scene,characterIds}=body||{};
+        const {action,id,title,scene,characterIds,characterId,token}=body||{};
         let payload;
         if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="invite"&&typeof id==="string"&&meetingId.test(id)&&typeof characterId==="string"&&meetingId.test(characterId))payload={id,characterId};
+        if(["accept_invite","decline_invite"].includes(action)&&typeof id==="string"&&meetingId.test(id)&&typeof token==="string"&&/^[a-f0-9]{16}$/.test(token))payload={id,token};
         if(action==="create"&&typeof title==="string"&&title.trim()&&title.length<=120&&typeof scene==="string"&&scene.trim()&&scene.length<=2000&&Array.isArray(characterIds)&&characterIds.length>=1&&characterIds.length<=10&&new Set(characterIds).size===characterIds.length&&characterIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={title:title.trim(),scene:scene.trim(),characterIds};
         if(!payload){json(400,{error:"invalid_story_action"});return;}
         const result=await storyAction(userId,action,payload);
