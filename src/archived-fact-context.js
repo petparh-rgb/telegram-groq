@@ -38,14 +38,19 @@ export function createArchivedFactContextLoader({
     }
     const archiveQueries = [];
     if (chatId) archiveQueries.push(readArchivePages({ chat_id: `eq.${chatId}` }));
-    if (storyId) archiveQueries.push(readArchivePages({ story_id: `eq.${String(storyId)}` }));
+    if (storyId) archiveQueries.push(readArchivePages({ story_id: `eq.${String(storyId)}`, ...(chatId ? { chat_id: `eq.${chatId}` } : {}) }));
     const archivePages = await Promise.all(archiveQueries);
     const factById = new Map();
     for (const row of archivePages.flat()) {
       const key = String(row.id || `${row.story_id || ""}:${row.fact_key || row.fact || ""}`);
       if (!factById.has(key)) factById.set(key, row);
     }
-    const factRows = [...factById.values()];
+    const factRows = [...factById.values()].filter(row =>
+      String(row.story_id || "").trim() &&
+      (chatId || String(row.story_id) === String(storyId)) &&
+      Array.isArray(row.known_by) && row.known_by.map(String).includes(characterKey) &&
+      Array.isArray(row.source_message_ids) && row.source_message_ids.length > 0
+    );
     let relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, query, limit);
     // Keep a small autobiographical baseline when current wording does not
     // share literal tokens with older facts. Knowledge boundaries remain strict.
@@ -54,43 +59,56 @@ export function createArchivedFactContextLoader({
     }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
 
-    const sourceMessageIds = [...new Set(
-      relevantFacts.flatMap((item) => Array.isArray(item.source_message_ids) ? item.source_message_ids.map(String) : [])
-    )].slice(0, sourceLimit);
+    // The output evidence budget must not cut off all sources for later facts.
+    // Read bounded groups of source IDs, then apply the budget to proven facts.
+    const sourceIdsFor = item => [...new Set(item.source_message_ids.map(String).filter(id => /^[A-Za-z0-9_-]+$/.test(id)))].slice(0, 40);
+    const sourceMessageIds = [...new Set(relevantFacts.flatMap(sourceIdsFor))];
     if (!sourceMessageIds.length) return { context: "", directEvidence: "" };
+    const sourceMessages = [];
+    for (let offset = 0; offset < sourceMessageIds.length; offset += 50) {
+      const ids = sourceMessageIds.slice(offset, offset + 50);
+      const rows = await db("messages", {
+        id: `in.(${ids.join(",")})`,
+        select: "id,story_id,role,character_id,content,created_at",
+        order: "created_at.asc,id.asc",
+        limit: String(ids.length),
+      });
+      if (!Array.isArray(rows)) throw new Error("Invalid archive source page");
+      sourceMessages.push(...rows.filter(row => ids.includes(String(row.id))));
+    }
 
-    // Message IDs are globally unique, so evidence for a recalled fact may
-    // belong to an older story. Never filter it back to the active story.
-    const sourceMessages = await db("messages", {
-      id: `in.(${sourceMessageIds.join(",")})`,
-      select: "id,story_id,role,character_id,content,created_at",
-      order: "created_at.asc",
-      limit: String(sourceLimit),
-    });
-
-    // Treat stored known_by as a claim, not proof. A character may recall an
-    // archived fact only when at least one cited source is their own saved
-    // assistant message. This fails closed for legacy rows with over-broad
-    // grants and prevents a bad archive record from exposing another cast
-    // member's private event.
-    const authoredSourceIds = new Set(sourceMessages
-      .filter((message) => message.role === "assistant"
-        && String(message.character_id || "") === characterKey)
-      .map((message) => String(message.id)));
-    relevantFacts = relevantFacts.filter((item) =>
-      Array.isArray(item.known_by)
-      && item.known_by.map(String).includes(characterKey)
-      && Array.isArray(item.source_message_ids)
-      && item.source_message_ids.some((id) => authoredSourceIds.has(String(id)))
-    );
+    // A cited reply must belong to both the requested character AND the
+    // fact's original story. A malformed cross-story reference is not proof.
+    const ownSources = new Map(sourceMessages.filter(message =>
+      message.role === "assistant" && String(message.character_id || "") === characterKey
+      && String(message.story_id || "").trim()
+    ).map(message => [String(message.id), message]));
+    const retainedSourceIds = new Set();
+    const provenFacts = [];
+    for (const item of relevantFacts) {
+      const matching = sourceIdsFor(item).filter(id => {
+        const source = ownSources.get(id);
+        return source && String(source.story_id) === String(item.story_id);
+      });
+      if (!matching.length) continue;
+      const available = matching.find(id => retainedSourceIds.has(id)) ||
+        (retainedSourceIds.size < sourceLimit ? matching[0] : null);
+      if (!available) continue;
+      retainedSourceIds.add(available);
+      provenFacts.push(item);
+    }
+    relevantFacts = provenFacts;
+    // Additional excerpts may be included only from facts actually retained.
+    for (const item of relevantFacts) {
+      for (const id of sourceIdsFor(item)) {
+        if (retainedSourceIds.size >= sourceLimit) break;
+        if (String(ownSources.get(id)?.story_id || "") === String(item.story_id)) retainedSourceIds.add(id);
+      }
+    }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
 
     let roster = Array.isArray(options.characters) ? [...options.characters] : [];
-    const authorIds = [...new Set(
-      sourceMessages
-        .filter((message) => message.role === "assistant" && message.character_id)
-        .map((message) => String(message.character_id))
-    )];
+    const authorIds = retainedSourceIds.size ? [characterKey] : [];
     const missingAuthorIds = authorIds.filter((id) =>
       !roster.some((item) => String(item.id) === id)
     );
@@ -134,9 +152,8 @@ export function createArchivedFactContextLoader({
     // Never replay the full user-authored message into a character prompt.
     // Direct evidence is restricted to this character's own source messages;
     // a legacy or malformed known_by array must not widen the evidence set.
-    const visibleSourceMessages = sourceMessages.filter((message) =>
-      message.role === "assistant" && String(message.character_id || "") === characterKey
-    );
+    const visibleSourceMessages = [...retainedSourceIds].map(id => ownSources.get(id))
+      .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.id).localeCompare(String(b.id)));
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)
       : "";

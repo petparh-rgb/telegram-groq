@@ -1428,6 +1428,7 @@ const phone = createPhoneSystem({
     const calls = await db("calls", {
       chat_id: `eq.${String(chatId)}`,
       status: "eq.completed",
+      or: `(and(call_type.eq.incoming,caller_id.eq.${String(characterId)}),and(call_type.neq.incoming,receiver_id.eq.${String(characterId)}))`,
       select: "id,caller_id,receiver_id,call_type,started_at,continuity_summary",
       order: "started_at.desc",
       limit: "100",
@@ -1440,10 +1441,10 @@ const phone = createPhoneSystem({
       const rows = await db("call_messages", {
         call_id: `eq.${call.id}`,
         select: "speaker_type,content,created_at",
-        order: "created_at.asc",
+        order: "created_at.desc,id.desc",
         limit: "80",
       });
-      const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", rows)
+      const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", [...rows].reverse())
         .replaceAll("Пользователь:", "Макс:");
       const summary = String(call.continuity_summary || "").trim();
       return [summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
@@ -2545,11 +2546,6 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
     }),
-    incomingRelations: () => db("character_relationships", {
-      target_character_id: `eq.${character.id}`,
-      select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
-      limit: "100",
-    }),
     archivedFactContext: async () => getArchivedFactContext(story.id, character.id, await recallQuery(), {
       characters: story.characters,
       characterName: character.name,
@@ -2562,7 +2558,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
-    outgoingRelations, incomingRelations, archivedFactContext,
+    outgoingRelations, archivedFactContext,
   } = replyContext;
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
@@ -2573,11 +2569,6 @@ const relationLines = [
     const target = characterById.get(String(row.target_character_id));
     if (!target) return "";
     return `Твоё отношение к ${target.name}: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${row.history || "нет записей"}.`;
-  }),
-  ...incomingRelations.map((row) => {
-    const source = characterById.get(String(row.character_id));
-    if (!source) return "";
-    return `Отношение ${source.name} к тебе: доверие ${row.trust ?? 50}/100, симпатия ${row.affection ?? 0}/100, напряжение ${row.tension ?? 0}/100, влечение ${row.sexual_attraction ?? 0}/100. История: ${row.history || "нет записей"}.`;
   }),
 ].filter(Boolean);
 const characterRelationsText = relationLines.length
@@ -3503,6 +3494,7 @@ async function createLongTermMemory(story, character) {
   if (existingStoryMemory?.id) {
     const updated = await db("character_long_term_memories", {
       id: `eq.${String(existingStoryMemory.id)}`,
+      character_id: `eq.${String(character.id)}`,
     }, "PATCH", { memory: memoryText });
     if (!Array.isArray(updated) || !updated.length) {
       throw new Error("Long-term memory update was not confirmed");
