@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sharedHomeAt, confirmedSharedHome, ownLocationReply, sharedHomeContext } from "../src/shared-home-presence.js";
+import { sharedHomeAt, confirmedSharedHome, ownLocationReply, sharedHomeContext, sharedHomePresence } from "../src/shared-home-presence.js";
 test("shared home is a fresh explicit observation, never a schedule or private room inference",()=>{
  const sofia={id:"s",name:"София"}, other={id:"x",name:"Анна"}, at="2026-12-06T12:00:00Z", now=new Date("2026-12-06T12:10:00Z");
  assert.equal(sharedHomeAt(sofia,{location:"Дом"},null,at),at);
@@ -37,4 +37,16 @@ test("the morning routine supersedes a fresh public observation without confirmi
   assert.equal(ownLocationReply(row, sofia, "Ты где?", morning), "По утреннему распорядку я дома до десяти.");
   assert.match(sharedHomeContext(row, sofia, morning), /распорядку София дома/);
   assert.equal(confirmedSharedHome(row, sofia, morning), false);
+});
+
+test("Sofia can be displayed at the shared home as soon as the city reaches 06:00", () => {
+  const sofia = { id: "s", name: "София" };
+  const at = Date.parse("2026-12-06T08:00:00Z");
+  const world = { world_state: {
+    city_clock: { realAnchorMs: at - 60_000, cityAnchorMs: Date.parse("2026-12-06T05:56:00Z"), rate: 4, revision: 1 },
+  } };
+  assert.equal(sharedHomePresence(world, sofia, new Date(at - 1)), null);
+  assert.equal(sharedHomePresence(world, sofia, new Date(at)), "scheduled");
+  assert.equal(sharedHomePresence(world, { id: "r", name: "Роман" }, new Date(at)), null);
+  assert.equal(sharedHomePresence(world, sofia, new Date(at + 3_600_000)), null);
 });

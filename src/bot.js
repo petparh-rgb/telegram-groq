@@ -1,4 +1,4 @@
-import { confirmedSharedHome, isSofiaHomeMorning, ownLocationReply, sharedHomeContext } from "./shared-home-presence.js";
+import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, spontaneousSofiaPhoneReply } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
@@ -7944,11 +7944,13 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const visitors = filterCityVisitorsForStory(getCityVisitors(roster, view.location.id, cityNow), storyState);
       const initiative = paused || pending ? null : await readCityInitiative(worldId, view.location.id, visitors, now);
       const occupied = new Set(storyState.occupiedIds || []);
+      const showHomePresence = view.location.id === "home" && !pending;
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
         const routine = getCityZoneRoutine(person, cityNow);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         const publicPositionUnavailable = unavailable || isSofiaHomeMorning(person, cityNow);
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
+          sharedHomePresence: showHomePresence && !unavailable ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           observedLocation:projectWorldLocation(profileWorld,person.id,now,publicPositionUnavailable),
           observedMovement:projectPublicMovement(profileWorld,person.id,now,publicPositionUnavailable),
@@ -7964,7 +7966,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      const sharedHomePresent = view.location.id === "home" && !pending && !storyState.active && !storyState.uncertain && roster.some(person => confirmedSharedHome(profileWorld, person, now));
+      const sharedHomePresent = characters.some(person => person.sharedHomePresence === "confirmed");
       return { worldId, view, paused, carOccupied, cityNow, sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady };
     });
 }
