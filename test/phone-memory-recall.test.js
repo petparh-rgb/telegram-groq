@@ -18,3 +18,16 @@ test("phone memory loader forwards query to personal and archived recall", () =>
   assert.match(loader, /getLongTermMemories\(characterId, query\)/);
   assert.match(loader, /getArchivedFactContext\(memoryStory\?\.id \|\| null, characterId, query,/);
 });
+
+import { formatPhoneResidentRelationships, extractPhoneResidentRelationships } from "../src/phone-resident-relationships.js";
+test("phone relationship context is outgoing, world scoped and canonical",()=>{
+ const residents=[{id:"a",name:"Анна"},{id:"b",name:"Борис"}];
+ const rows=[{character_id:"a",target_character_id:"b",relationship:"Персональный тренер"},{character_id:"b",target_character_id:"a",relationship:"Чужая запись"},{character_id:"a",target_character_id:"c",relationship:"Другой мир"}];
+ const facts=formatPhoneResidentRelationships("a",residents,rows);
+ assert.match(facts,/Борис: Персональный тренер/);
+ assert.doesNotMatch(facts,/Чужая запись|Другой мир/);
+ assert.equal(formatPhoneResidentRelationships("c",residents,rows),"");
+ assert.equal(extractPhoneResidentRelationships("other\n\n"+facts+"\n\nnext"),facts);
+ assert.match(bot,/formatPhoneResidentRelationships\(characterId, residents, rows\)/);
+ assert.match(phone,/extractPhoneResidentRelationships\(characterMemoryContext\)/);
+});
