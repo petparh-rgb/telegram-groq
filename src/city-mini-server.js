@@ -10,7 +10,7 @@ import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, portraitOrigin, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, portraitOrigin, visualService, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -30,7 +30,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-visual","/city-scene-image"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -42,6 +42,24 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
     if(userId===null){json(401,{error:"unauthorized"});return true;}
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-visual"){
+      if(typeof visualService?.project!=="function"){json(200,{status:"unknown",assetId:null,illustration:null});return true;}
+      void Promise.resolve().then(()=>visualService.project(userId)).then(result=>{
+        const status=["observed","unknown","unavailable"].includes(result?.status)?result.status:"unknown";
+        const assetId=meetingId.test(String(result?.assetId||""))&&status!=="unavailable"?result.assetId:null;
+        const illustration=assetId&&["exact","environment"].includes(result?.illustration)&&!(result.illustration==="exact"&&status!=="observed")?result.illustration:null;
+        json(200,{status,assetId:illustration?assetId:null,illustration});
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
+    if(path==="/city-scene-image"){
+      const assetId=request.headers["x-city-asset-id"];
+      if(typeof assetId!=="string"||!meetingId.test(assetId)){json(400,{error:"invalid_asset"});return true;}
+      if(typeof visualService?.image!=="function"){json(404,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>visualService.image(userId,assetId)).then(result=>{
+        if(!result||!Buffer.isBuffer(result.bytes)||result.bytes.length>8*1024*1024||!["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});response.end(result.bytes);
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
     if(path==="/city-clock-skip"){
       if(typeof clockAction!=="function"){json(503,{error:"unavailable"});return true;}
       const hours=request.headers["x-city-skip-hours"],revision=request.headers["x-city-clock-revision"];
