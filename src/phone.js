@@ -6,7 +6,7 @@ import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
 import { buildProfanityContext } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
-import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE } from "./phone-continuity.js";
+import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 
@@ -1056,7 +1056,7 @@ const characters = uniqueCharacters;
       const rows = await db("call_messages", {
         call_id: "eq." + String(call.id),
         select: "speaker_type,character_id,content,created_at",
-        order: "created_at.desc",
+        order: "created_at.desc,id.desc",
         limit: String(pending),
       });
       const transcript = rows.reverse();
@@ -1078,7 +1078,7 @@ const characters = uniqueCharacters;
         return;
       }
 
-      await db("calls", {
+      const written = await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
         status: "eq.active",
@@ -1086,6 +1086,10 @@ const characters = uniqueCharacters;
         continuity_summary: summary,
         continuity_pending_messages: 0,
       });
+      if (!confirmPhoneContinuityWrite(written, call.id, summary)) {
+        console.warn("Phone continuity write not confirmed; keeping pending transcript");
+        return;
+      }
       call.continuitySummary = summary;
       call.continuityPendingMessages = 0;
       console.log("Phone continuity summary updated", {
@@ -1123,7 +1127,7 @@ const characters = uniqueCharacters;
     const recentRows = await db("call_messages", {
       call_id: "eq." + call.id,
       select: "speaker_type,character_id,content,created_at",
-      order: "created_at.desc",
+      order: "created_at.desc,id.desc",
       limit: "60",
     });
     const rows = recentRows.reverse();
