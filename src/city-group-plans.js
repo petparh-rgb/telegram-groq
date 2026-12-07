@@ -88,14 +88,22 @@ export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
     let status="unconfirmed";
     if(decision?.status==="cancelled")status="cancelled";
     if(decision?.status==="completed"&&typeof decision.event_description==="string"&&decision.event_description.trim()){
-      const expected=plan.participant_ids.slice().sort().join("|");
-      const event=(events||[]).find(e=>{
-        const occurred=Date.parse(e.occurred_at);
-        return e.description===decision.event_description.trim()
-          &&Array.isArray(e.participant_ids)&&[...new Set(e.participant_ids)].sort().join("|")===expected
-          &&Number.isFinite(occurred)&&occurred>=Date.parse(plan.starts_at)&&occurred<=Date.parse(plan.ends_at);
+      const expected=JSON.stringify(plan.participant_ids.slice().sort());
+      const matches=(Array.isArray(events)?events:[]).filter(e=>{
+        const occurred=Date.parse(e?.occurred_at);
+        return e?.description===decision.event_description.trim()
+          &&Array.isArray(e.participant_ids)&&e.participant_ids.every(id=>typeof id==="string")
+          &&JSON.stringify(e.participant_ids.slice().sort())===expected
+          &&Number.isFinite(occurred)&&occurred>=Date.parse(plan.starts_at)&&occurred<Date.parse(plan.ends_at)
+          // Older persisted events may not carry a structured location.
+          // Reject an explicit contradictory location, never infer one.
+          &&(e.location_id==null||e.location_id===plan.location_id);
       });
-      if(event)status="completed";
+      // Replaying the same persisted event is harmless; distinct matching
+      // events are ambiguous. A missing event key is not a replay identity.
+      const keys=new Set(matches.map(e=>e.event_key).filter(k=>typeof k==="string"&&k.trim()));
+      const sameReplay=matches.length>1&&keys.size===1&&matches.every(e=>e.event_key===[...keys][0]&&e.occurred_at===matches[0].occurred_at&&e.location_id===matches[0].location_id);
+      if(matches.length===1||sameReplay)status="completed";
     }
     output.push({...plan,plan_id:planId,status,resolved_at:now.toISOString()});
   }
