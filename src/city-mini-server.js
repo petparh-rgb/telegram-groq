@@ -244,7 +244,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if (offerId !== null && (typeof offerId !== "string" || !/^\d{1,12}$/.test(offerId))) {
         json(400,{error:"invalid_offer"});return true;
       }
-      if (!CITY_LOCATIONS.some(x=>x.id===location && x.id!=="home") || typeof character!=="string" || !meetingId.test(character)) {
+      if (!CITY_LOCATIONS.some(x=>x.id===location && (!x.private||x.id==="home")) || typeof character!=="string" || !meetingId.test(character)) {
         json(400,{error:"invalid_meeting"});return true;
       }
       if (typeof meetState !== "function") {json(503,{error:"unavailable"});return true;}

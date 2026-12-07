@@ -26,3 +26,15 @@ test("invalid character records are rejected", () => {
     assert.equal(buildCityMeeting({...base, character:{...character,...patch}}),null);
   }
 });
+
+test("confirmed shared home allows ordinary Sofia dialogue, but not forecasts or unrelated residents",()=>{
+ const home={...base,locationId:"home",expectedLocationId:"home"};
+ assert.equal(buildCityMeeting(home),null);
+ const meeting=buildCityMeeting({...home,confirmedSharedHome:true});
+ assert.equal(meeting.characterId,character.id);
+ assert.match(meeting.scene,/общий дом/);
+ assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,character:{...character,name:"Анна"}}),null);
+ assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,initiatedByCharacter:true}),null);
+ assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,expectedLocationId:"gym"}),null);
+ assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,character:{...character,age:17}}),null);
+});
