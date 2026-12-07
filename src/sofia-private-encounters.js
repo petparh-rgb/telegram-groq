@@ -165,7 +165,7 @@ export function projectSofiaEncounterWitness(history, locationId, now = Date.now
   if (event?.endedAt !== null || event.zoneId !== locationId || event.intimate !== true ||
       (event.inMaxPresence && !homeWitnessEnabled) ||
       typeof event.observation?.text !== "string") return null;
-  const age = now - Date.parse(event.observation.at);
+  const age = now - Date.parse(event.observation.sourceAt || event.observation.at);
   if (!Number.isFinite(age) || age < 0 || age > 30 * 60_000) return null;
   return { locationId, text: event.observation.text };
 }
@@ -192,7 +192,24 @@ export function projectSofiaEncounterParticipation(history, locationId, now, hom
   const characterIds = [event.sofiaId, ...event.participants.map(person => person.id)];
   if (characterIds.length < 2 || characterIds.length > 10 || new Set(characterIds).size !== characterIds.length ||
       characterIds.some(id => typeof id !== "string" || !id)) return null;
-  return { ...witness, encounterId: encounterId(event), characterIds };
+  return { ...witness, encounterId: encounterId(event), characterIds, observedAt: event.observation.at };
+}
+
+export function advanceObservedEncounter(history, entry, nextText, now = Date.now()) {
+  const event = history?.at(-1);
+  if (!event || event.endedAt !== null || encounterId(event) !== entry.encounterId ||
+      event.observation?.at !== entry.observedAt) return null;
+  const text = typeof nextText === "string" ? nextText.replace(/\s+/gu, " ").trim() : "";
+  const previous = Array.isArray(event.details) ? event.details : [];
+  const normalize = value => String(value).trim().toLocaleLowerCase("ru-RU").replaceAll("ё", "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (text.length < 20 || text.length > 720 ||
+      [event.observation.text, ...previous].some(detail => normalize(detail) === normalize(text))) return null;
+  return [...history.slice(0, -1), {
+    ...event,
+    details: [...previous, text],
+    observation: { text, at: new Date(now).toISOString(), sourceAt: event.observation.sourceAt || entry.observedAt },
+  }];
 }
 
 export function projectSofiaPrivateEncounters(history) {
