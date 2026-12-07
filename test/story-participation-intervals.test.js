@@ -28,3 +28,13 @@ test("malformed, overlapping, missing or inactive intervals fail closed",()=>{
  for(const rows of [[],[returned],[initial,{...returned,joinedMessageId:initial.leftMessageId}],[{...initial,leftMessageId:null},returned],[{...initial,source:"invited"}],[{...initial,leftMessageId:"9223372036854775808"}],[{...returned,joinedMessageId:9007199254740998}],[initial,{...returned,source:"invited"}]])assert.throws(()=>normalizeParticipationIntervals(rows));
  assert.throws(()=>projectParticipationContext({story:{},history:[],intervalRows:[initial]}),/not active/);
 });
+
+import {normalizeArchivedFacts} from "../src/fact-archive.js";
+test("archiving never credits a returned participant with events from an absent interval",()=>{
+ const roster=[{id:"a",name:"Анна"}],rows=new Map([["a",[initial,returned]]]);
+ const messages=[{id:"9007199254740993",role:"assistant",character_id:"a",content:"Ранее договорились встретиться."},{id:"9007199254740996",role:"user",content:"Событие отсутствия."},{id:"9007199254740999",role:"assistant",character_id:"a",content:"После возвращения договорились созвониться."}];
+ const raw=[{fact:"Во время отсутствия произошло неизвестное событие.",source_message_ids:[messages[1].id,messages[2].id]},{fact:"После возвращения договорились созвониться.",source_message_ids:[messages[2].id]}];
+ const out=normalizeArchivedFacts(raw,messages,["a"],roster,new Map(),rows);
+ assert.equal(out.length,1);assert.deepEqual(out[0].source_message_ids,[messages[2].id]);
+ assert.throws(()=>normalizeArchivedFacts(raw,messages,["a"],roster,new Map(),new Map()));
+});
