@@ -1,5 +1,6 @@
+import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
-import { getCityLocation } from "./city-navigation.js";
+import { formatCityClock, getCityLocation } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
 import {isNightClubOpen} from "./night-club.js";
 
@@ -152,6 +153,19 @@ export function getCityRoutine(character, now = new Date()) {
     if(hash%100<chance){locationId="nightclub";activity="Свободное время";}
   }
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
+}
+
+export function formatRoutineReplyContext(character, cityTime) {
+  const current = getCityRoutine(character, cityTime);
+  const upcoming = compactRoutineForecast(character, cityTime.getTime(), getCityRoutine).intervals
+    .filter(slot => Date.parse(slot.from) - cityTime.getTime() <= 6 * 3600000)
+    .filter(slot => slot.activity !== current?.activity || slot.optional_location).slice(0, 2);
+  return [
+    "Текущее время города: " + formatCityClock(cityTime) + ".",
+    current?.locationId ? "По распорядку сейчас: " + current.activity + " (" + (getCityLocation(current.locationId)?.name || "место не уточнено") + ")." : "",
+    ...upcoming.map(slot => "По распорядку с " + formatCityClock(new Date(slot.from)) + ": " + slot.activity + "."),
+    "На прямой вопрос о времени, планах или спешке сначала ответь по существу от первого лица. Распорядок подсказывает планы, но сам по себе не подтверждает, где ты сейчас. Если план неизвестен, скажи об этом естественно.",
+  ].filter(Boolean).join(" ");
 }
 
 // Preserve the building-level routine for calendars and established plans.

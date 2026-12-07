@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "../src/city-meetings.js";
-import { getCityVisitors } from "../src/city-routines.js";
+import { buildCityMeeting, cityMeetingButtons, cityMeetingSceneForDisplay, localPrivateMeetingPresence } from "../src/city-meetings.js";
+import { formatRoutineReplyContext, getCityVisitors } from "../src/city-routines.js";
 
 const character = { id: "00000000-0000-4000-8000-000000000001", name: "София", age: "27" };
 const now = new Date("2026-12-07T16:30:00Z");
@@ -69,4 +69,25 @@ test("Sofia's home schedule lets Max call out without inventing confirmed presen
   assert.equal(buildCityMeeting({ ...request, expectedLocationId: "homekitchen" }), null);
   assert.equal(buildCityMeeting({ ...request, initiatedByCharacter: true }), null);
   assert.equal(buildCityMeeting({ ...request, locationId: "gymshower", expectedLocationId: "gymshower" }), null);
+});
+
+test("the transcript shows a readable opening for existing generated home stories", () => {
+  for (const confirmed of [true, false]) {
+    const meeting = buildCityMeeting({ ...base, locationId: "homehall", expectedLocationId: "homehall",
+      confirmedSharedHome: confirmed, scheduledSharedHome: !confirmed });
+    assert.match(meeting.scene, /Не приписывай Максу/);
+    const display = cityMeetingSceneForDisplay(meeting.title, meeting.scene);
+    assert.doesNotMatch(display, /Не приписывай|Покажи ответ|Продолжай/);
+    assert.match(display, confirmed ? /Макс и София дома/ : /По распорядку/);
+    assert.equal(cityMeetingSceneForDisplay("Моя история", meeting.scene), meeting.scene);
+  }
+  assert.equal(cityMeetingSceneForDisplay("Разговор дома — София", "Моя обстановка"), "Моя обстановка");
+});
+
+test("dialogue context uses Sofia's city clock and distinguishes plans from observations", () => {
+  const context = formatRoutineReplyContext(character, new Date("2026-12-07T11:55:00Z"));
+  assert.match(context, /11:55/);
+  assert.match(context, /Рабочие дела/);
+  assert.match(context, /ответь по существу от первого лица/);
+  assert.match(context, /не подтверждает, где ты сейчас/);
 });

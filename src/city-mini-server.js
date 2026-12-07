@@ -1,3 +1,4 @@
+import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
@@ -194,7 +195,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(typeof loadStoryTranscript!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
-        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(story.scene||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
+        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),

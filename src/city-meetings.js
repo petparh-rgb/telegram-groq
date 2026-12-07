@@ -3,6 +3,22 @@ import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
 
+const SOFIA_HOME_TITLE = "Разговор дома — София";
+const SOFIA_HOME_OPENING = "Локация: общий дом Макса и Софии. ";
+const SOFIA_HOME_CONFIRMED = "Они находятся дома одновременно.";
+const SOFIA_HOME_SCHEDULED = "По распорядку София может быть дома. Её точная позиция не подтверждена.";
+
+export function cityMeetingSceneForDisplay(title, scene) {
+  if (title !== SOFIA_HOME_TITLE) return scene;
+  if (scene?.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_CONFIRMED)) {
+    return "Макс и София дома. Макс хочет с ней поговорить.";
+  }
+  if (scene?.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_SCHEDULED)) {
+    return "Макс дома. По распорядку София может быть дома, и он хочет её позвать.";
+  }
+  return scene;
+}
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const eligible=character=>uuidPattern.test(String(character?.id||""))&&/^\d{1,3}$/.test(String(character.age).trim())&&Number(character.age)>=18&&Number(character.age)<=120&&String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 
@@ -21,7 +37,7 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
   if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
-    return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. " + (confirmedSharedHome ? "Они находятся дома одновременно." : "По распорядку София может быть дома. Её точная позиция не подтверждена. Макс может позвать её. Покажи ответ только если София может услышать и сама решит отозваться.") + " Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
+    return {characterId:String(character.id),title:SOFIA_HOME_TITLE,scene:SOFIA_HOME_OPENING + (confirmedSharedHome ? SOFIA_HOME_CONFIRMED : SOFIA_HOME_SCHEDULED + " Макс может позвать её. Покажи ответ только если София может услышать и сама решит отозваться.") + " Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
   }
   if(location.private){
     if(initiatedByCharacter||!eligible(character)||presence?.presenceSource!=="local_confirmed"||

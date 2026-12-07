@@ -2680,7 +2680,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     memories: () => getMemories(story.id, character.id),
     longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, await recallQuery()),
+    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, await recallQuery(), character),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -3398,8 +3398,9 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState),
-    worldLife.getCharacterContext(story.world_id, character.id),
+    worldLife.getCharacterContext(story.world_id, character.id, "", character),
   ]);
+  const routineContext = worldLifeContext.split("\n").find(line => line.startsWith("Текущее время города: "));
   ({story,sceneState}=personalContext);
   const history=personalContext.history;
   const relationshipSettings = await getChatRelationshipSettings(chatId);
@@ -3491,6 +3492,7 @@ ${rejectedText}` : ""}
             ].join("\n\n")
           },
           { role: "system", content: sceneInstructionContext },
+          ...(routineContext ? [{ role: "system", content: routineContext }] : []),
           {
             role: "user",
             content: attempt === 0 || !lastRejectedAnswer

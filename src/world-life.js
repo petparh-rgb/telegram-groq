@@ -12,7 +12,7 @@ import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
-import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
+import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
@@ -1308,7 +1308,7 @@ export function createWorldLifeSystem({
     return { total, upserted };
   }
 
-  async function getCharacterContext(worldId, characterId, query = "") {
+  async function getCharacterContext(worldId, characterId, query = "", character = null) {
     try {
       const key = String(worldId);
       let cached = contextCache.get(key);
@@ -1380,10 +1380,14 @@ export function createWorldLifeSystem({
           : `- [${sentAt}] ${names.get(senderId) || "Персонаж"} написал(а) тебе: «${message.message_text}»`;
       });
       const publicActivity=readOwnPublicActivity({worldId:key,world:cached.state,actorId:String(characterId)});
-      if (!characterState && !knownEvents.length && !privateMessageContext.length&&!publicActivity.length) return "";
+      const clock = readCityClock(cached.state.city_clock);
+      const routineContext = character && clock && !cityClockPending(cached.state)
+        ? formatRoutineReplyContext(character, cityTimeAt(clock, Date.now())) : "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
-        readCityClock(cached.state.city_clock) ? `Сейчас в городе ${cityTimeAt(cached.state.city_clock,Date.now()).toISOString()} (игровое время). Даты ниже — реальные серверные отметки записи, не время игровых суток. Не путай эти шкалы.` : "",
+        routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),
+        clock ? "Даты записей событий ниже — реальные серверные отметки. Время города и распорядок указаны отдельно." : "",
         characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",
         cached.lastSimulatedAt ? `Последний общий цикл мира: ${new Date(cached.lastSimulatedAt).toLocaleString("ru-RU")}.` : "",
         characterState ? `Последнее зафиксированное состояние твоей жизни: ${JSON.stringify(characterState)}` : "",
