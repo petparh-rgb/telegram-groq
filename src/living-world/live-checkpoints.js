@@ -2,10 +2,10 @@
 // Canonical tuples survive PostgreSQL JSONB object-key reordering.
 import {createHash} from "node:crypto";
 import {createDecisionState} from "./decision-engine.js";
-import {projectWorldLocation} from "../city-world-location.js";
+import {projectWorldLocation,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {isLiveResidentInTransit} from "./live-executor.js";
-const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
+const ordinary={has:isPublicMovementLocation};
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const rev=v=>Number.isSafeInteger(v)&&v>=0;
