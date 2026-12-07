@@ -107,6 +107,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const s=createDecisionState({worldId,cityMs,playerId:"__player__",residents:[{id,locationId:observed.locationId}]});
    const plan=planResidentDay(s,id,profile,cityMs,{routine:routineFor});
    if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
+   // Check the full destination at estimated arrival, not just the next edge.
+   // A changing schedule must not dispatch a new trip to an expired activity.
+   if(!time(plan.estimatedArrivalAt))continue;
+   const arrivalRoutine=routineFor(profile,new Date(plan.estimatedArrivalAt));
+   if(!allowed(arrivalRoutine?.locationId)||
+      (arrivalRoutine.scheduledZoneId||arrivalRoutine.locationId)!==plan.goal?.destinationId||
+      arrivalRoutine.activity!==routine.activity)continue;
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
    if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
