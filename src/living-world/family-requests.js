@@ -50,6 +50,8 @@ export function advanceFamilyRequests({previous,worldId,characters,cityMs,realMs
   if(!time(ct)||ct>cityMs)continue;
   const q=quoteCityCart({lines:p.lines,storeId:p.store_id,cityMs:ct});
   if(!q)continue;
+  const basketKey=lines=>JSON.stringify(lines.map(({sku,quantity})=>[sku,quantity]).sort(([a],[b])=>a.localeCompare(b)));
+  if(rows.some(r=>r.requesterId===requesterId&&r.storeId===p.store_id&&r.status==="pending"&&cityMs<r.createdCityAt+2*DAY&&basketKey(r.lines)===basketKey(q.lines)))continue;
   if(!isOnlineStore(p.store_id)){
    const pos=projectWorldLocation({world_state:world},requesterId,new Date(at));
    if(!pos||pos.locationId!==p.store_id||at-Date.parse(pos.observedAt)>30*60000)continue;
