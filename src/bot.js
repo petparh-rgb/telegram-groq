@@ -1233,8 +1233,9 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
           }
         }
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null });
-        if (!meeting || view.location.id === "home") {
+        const homeConfirmed=view.location.id==="home"&&character&&sharedHomePresence(clockRow,character,now)==="confirmed"&&!isLiveResidentInTransit(clockRow?.world_state,character.id);
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homeConfirmed });
+        if (!meeting) {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
         const story = await insert("stories", {
