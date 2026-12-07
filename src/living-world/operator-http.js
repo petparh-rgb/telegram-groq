@@ -1,0 +1,33 @@
+// Separate operator endpoint. No writes, world tick, LLM or raw state responses.
+import {verifyCityInitData} from "../city-mini-auth.js";
+import {projectLivingWorldOperator} from "./operator-projection.js";
+import {readOperatorTelemetry} from "./operator-telemetry.js";
+const headers={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'"};
+export function parseOperatorAdmins(value,allowedUsers){
+ if(typeof value!=="string"||!value.trim()||value.length>1024)return new Set();
+ const parts=value.split(",").map(x=>x.trim());
+ if(parts.some(x=>!/^\d+$/.test(x)||!Number.isSafeInteger(Number(x))||Number(x)<=0||!allowedUsers?.has(Number(x))))return new Set();
+ return new Set(parts.map(Number));
+}
+export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,now=Date.now}={}){
+ const inFlight=new Set();
+ return function handle(request,response,path){
+  if(path!=="/city-world-control")return false;
+  const send=(status,body)=>{response.writeHead(status,headers);response.end(JSON.stringify(body));};
+  if(request.method!=="GET"){send(405,{error:"method_not_allowed"});return true;}
+  if(!enabled){send(404,{error:"not_found"});return true;}
+  const userId=verifyCityInitData(request.headers?.["x-telegram-init-data"],botToken,allowedUsers,now());
+  if(userId===null){send(401,{error:"unauthorized"});return true;}
+  if(!admins?.has(userId)){send(403,{error:"forbidden"});return true;}
+  if(!isReady()||typeof loadSnapshot!=="function"){send(503,{error:"unavailable"});return true;}
+  if(inFlight.has(userId)){send(429,{error:"busy"});return true;}
+  inFlight.add(userId);
+  void Promise.resolve().then(()=>loadSnapshot(userId)).then(snapshot=>{
+   const data=projectLivingWorldOperator(snapshot);
+   if(data.status!=="snapshot"){send(503,{error:"unavailable"});return;}
+   const telemetry=readOperatorTelemetry({worldId:snapshot.worldId,state:snapshot.world.living_world_operator_telemetry,actorIds:data.residents.map(r=>r.actorId),now:snapshot.realMs});
+   send(200,{...data,telemetry});
+  }).catch(()=>send(503,{error:"unavailable"})).finally(()=>inFlight.delete(userId));
+  return true;
+ };
+}
