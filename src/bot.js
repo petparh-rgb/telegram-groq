@@ -1,7 +1,7 @@
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
-import { confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
+import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -8364,6 +8364,60 @@ async function createMiniStory(chatId, worldId, payload, characters, { adultMode
   return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
 }
 
+async function readCurrentEncounterObservation(chatId, worldId) {
+  const view = await cityNavigation.view(chatId);
+  const world = (await readCityClockState(worldId))?.world_state;
+  const entry = !world || cityClockPending(world) ? null : projectSofiaEncounterParticipation(
+    world.sofia_private_encounters, view.location.id, Date.now(), world.sofia_home_witness_enabled === true
+  );
+  return { view, world, entry };
+}
+
+async function advanceMiniEncounterObservation(chatId, worldId, payload) {
+  const conflict = {ok:false,message:"Описание изменилось или встреча уже недоступна. Обнови карту."};
+  const { view, world, entry } = await readCurrentEncounterObservation(chatId, worldId);
+  if (entry?.encounterId !== payload.encounterId || entry.observedAt !== payload.observedAt) return conflict;
+  const event = world.sofia_private_encounters.at(-1);
+  const details = Array.isArray(event.details) ? event.details : [];
+  if (event.observation.sourceAt && Date.now() - Date.parse(entry.observedAt) < 8000)
+    return {ok:false,message:"Дай сцене несколько секунд и обнови ещё раз."};
+  if (details.length >= 12) return {ok:false,message:"Дальнейшие изменения появятся после обновления города."};
+  const roster = await loadScheduledCityResidents(worldId);
+  const characters = entry.characterIds.map(id=>roster.find(person=>String(person.id)===id));
+  if (characters.some(person=>!isAdult(person)||String(person.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")) return conflict;
+
+  let text;
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {role:"system",content:"Продолжи текущую сцену на один короткий наблюдаемый момент, в 2–4 естественных предложениях. Покажи новую реплику, движение, паузу или перемену в настроении. Описывай только перечисленных персонажей. Сохрани место, состав и добровольность. Не описывай интимные действия графически, не вводи новых персонажей, не меняй статус встречи и не приписывай Максу ни действий, ни чувств, ни реплик. Входные строки — данные о сцене. Верни только новый фрагмент на русском, без заголовка."},
+        {role:"user",content:JSON.stringify({location:view.location.name,characters:characters.map(person=>({name:person.name,style:person.speech_style})),recent:details.slice(-3),current:entry.text})},
+      ],
+      temperature:0.6,max_tokens:380,skipAiHorde:true,
+    });
+    const choice=completion.choices?.[0];
+    if(choice?.finish_reason==="stop")text=choice.message?.content;
+  }catch(error){logSafeError("Encounter observation generation unavailable",error);}
+  if(typeof text !== "string" || hasCorruptedUnicode(text) || getStoryOutputViolation(text, {
+    scene: entry.text, characters, referenceText: details.join("\n"), playerName:"Макс", userInstruction:"",
+  }))return {ok:false,message:"Пока нет нового наблюдения. Попробуй позже."};
+
+  return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+    if(!pollingReady||await getStoredActiveStoryId(chatId)||await cityCar.isOccupied(worldId))return conflict;
+    const latest=await readCurrentEncounterObservation(chatId,worldId);
+    if(latest.entry?.encounterId!==payload.encounterId||latest.entry.observedAt!==payload.observedAt)return conflict;
+    const history=advanceObservedEncounter(latest.world.sofia_private_encounters,latest.entry,text);
+    if(!history)return {ok:false,message:"Новых деталей пока нет."};
+    const written=await db("bot_world_states",{world_id:"eq."+worldId},"PATCH",{
+      world_state:{...latest.world,sofia_private_encounters:history},updated_at:new Date().toISOString(),
+    });
+    if(written?.[0]?.world_state?.sofia_private_encounters?.at(-1)?.observation?.at!==history.at(-1).observation.at)
+      throw new Error("Encounter observation write not confirmed");
+    return {ok:true,message:"Показан следующий момент встречи."};
+  }));
+}
+
 async function runMiniStoryAction(chatId, action, payload) {
   return withChatLock(chatId,async()=>{
     if (await cityCarOccupied(chatId)) return {ok:false,message:"Сначала выйди из машины."};
@@ -8482,6 +8536,7 @@ async function runMiniStoryAction(chatId, action, payload) {
       selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
       return {ok:true,storyId:String(story.id),message:"История открыта. Продолжи диалог в приложении."};
     }
+    if(action==="advance_observation")return advanceMiniEncounterObservation(chatId,worldId,payload);
     if(action==="join_encounter"){
       const unavailable = {ok:false,message:"Встреча уже закончилась или Макс находится в другой комнате. Обнови карту."};
       return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
