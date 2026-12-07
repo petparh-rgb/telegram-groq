@@ -87,3 +87,22 @@ test("does not start a public route if the scheduled activity expires before est
  assert.equal(result.changed,false);
  assert.equal(world.per_character.a.public_location_id,"cafe");
 });
+
+test("a committed active public agreement guides movement even without a routine",()=>{
+ const input=seed();const roster=[profile("a","Тест А"),profile("b","Тест Б")];
+ const plan={participant_ids:["a","b"],location_id:"park",activity:"walk",starts_at:new Date(t-m).toISOString(),ends_at:new Date(t+60*m).toISOString()};
+ const world={per_character:{a:{public_location_id:"cafe",public_location_at:iso},b:{public_location_id:"park",public_location_at:iso}},public_group_plans:[plan]};
+ const result=advanceLivePublicMovement({...input,roster,world});
+ assert.equal(result.departures,1);assert.equal(result.world.living_world_execution.journeys.a.fromId,"cafe");
+ assert.equal(result.world.per_character.b.public_location_id,"park");
+ assert.equal(result.world.living_world_execution.journeys.b,undefined);
+ assert.equal(result.world.living_world_presence,undefined);
+ const arrived=advanceLivePublicMovement({...input,roster,world:result.world,cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(arrived.arrivals,1);
+ assert.equal(advanceLivePublicMovement({...input,roster,world:{...world,public_group_plans:[],living_world_public_invitations:{version:1,items:[{status:"pending",plan}]}}}).changed,false);
+});
+test("an agreement too close to its end does not dispatch a new route",()=>{
+ const input=seed(),roster=[profile("a","Тест А"),profile("b","Тест Б")];
+ const world={per_character:{a:{public_location_id:"cafe",public_location_at:iso},b:{public_location_id:"park",public_location_at:iso}},public_group_plans:[{participant_ids:["a","b"],location_id:"park",activity:"walk",starts_at:new Date(t-59*m).toISOString(),ends_at:new Date(t+m).toISOString()}]};
+ assert.equal(advanceLivePublicMovement({...input,roster,world}).changed,false);
+});

@@ -2,6 +2,7 @@
 // Single atomic world-state write by the existing locked background tick.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
+import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
@@ -40,6 +41,16 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const id=String(p?.id??"");
   if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
  }
+ // Only committed, schedule-validated public agreements can override optional
+ // routine movement. This is a route objective, not attendance.
+ const agreements=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs));
+ const meetingFor=(id,at)=>agreements.find(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)<=at&&at<Date.parse(p.ends_at));
+ const meetingRoutine=(profile,at)=>{
+  const routine=routineFor(profile,new Date(at));
+  if(routine?.locationId&&routine.activity!=="Свободное время")return routine;
+  const meeting=meetingFor(profile.id,at);
+  return meeting&&allowed(meeting.location_id)?{locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)}:routine;
+ };
  const nowIso=new Date(realMs).toISOString(),delta={departures:0,arrivals:0,cancellations:0};
  function record(actorId,type,details){
   const rev=++e.revision;
@@ -62,12 +73,14 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  for(const [id,trip] of pending){
   if(!actorAllowed(id))continue;
   const p=people[id],profile=profiles.get(id);
-  const routine=profile&&routineFor(profile,new Date(cityMs));
+  const routine=profile&&meetingRoutine(profile,cityMs);
   const privateExit=Array.isArray(trip?.privateExitPath);
   const supported=privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
   const valid=key(id)&&key(trip?.id)&&supported&&allowed(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
     trip.legacyCheckpoint===checkpointIso&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
     p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&allowed(routine?.locationId);
+  // An in-flight edge is a real movement, even if an agreement ends. Do not
+  // invent a new destination or mark the meeting complete on arrival.
   if(!valid){cancel(id,trip,p,"context_changed");continue;}
   const travel=privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
   if(cityMs<trip.departCityMs+travel||realMs<=trip.departRealMs)continue;
@@ -93,27 +106,28 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const candidates=[];
   for(const [id,profile] of profiles){
    if(!actorAllowed(id))continue;
-   const routine=routineFor(profile,new Date(cityMs));
+   const routine=meetingRoutine(profile,cityMs);
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
    if(!allowed(observed?.locationId)){
     if(privateEgress&&expandedZones){
      const origin=readPrivateExitOrigin(people[id],profile,realMs);
      const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
-     if(path.length>1)candidates.push({id,observed:origin,privateExitPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+     // Keep the existing private-egress authority separate from social plans.
+     if(path.length>1&&!routine.meetingId)candidates.push({id,observed:origin,privateExitPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
     }
     continue;
    }
    const s=createDecisionState({worldId,cityMs,playerId:"__player__",residents:[{id,locationId:observed.locationId}]});
-   const plan=planResidentDay(s,id,profile,cityMs,{routine:routineFor});
+   const plan=planResidentDay(s,id,profile,cityMs,{routine:(p,at)=>meetingRoutine(p,at.getTime())});
    if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
    // Check the full destination at estimated arrival, not just the next edge.
    // A changing schedule must not dispatch a new trip to an expired activity.
    if(!time(plan.estimatedArrivalAt))continue;
-   const arrivalRoutine=routineFor(profile,new Date(plan.estimatedArrivalAt));
+   const arrivalRoutine=meetingRoutine(profile,plan.estimatedArrivalAt);
    if(!allowed(arrivalRoutine?.locationId)||
       (arrivalRoutine.scheduledZoneId||arrivalRoutine.locationId)!==plan.goal?.destinationId||
-      arrivalRoutine.activity!==routine.activity)continue;
+      arrivalRoutine.activity!==routine.activity||arrivalRoutine.meetingId!==routine.meetingId)continue;
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
    if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
