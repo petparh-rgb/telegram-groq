@@ -3,6 +3,7 @@
 import {getCityRoutine,registeredRoutine} from "../city-routines.js";
 import {readPublicGroupPlans} from "../city-group-plans.js";
 import {summarizeLeisureHabits} from "./resident-leisure-habits.js";
+import {readDevelopmentLocationWeights} from "./resident-development.js";
 const HOUR=3600000,MAX=100;
 const places=["cafe","park","waterfront","mall","restaurant"];
 const choices=new Set([...places,"stay","default"]);
@@ -24,7 +25,7 @@ function optional(profile,at){
  const r=getCityRoutine(profile,new Date(at));
  return r?.activity==="Свободное время"&&places.includes(r.locationId)&&!registeredRoutine(profile,new Date(at))?r:null;
 }
-export function readInitiativeOptions({previous,characters,worldId,cityMs,occupiedIds=[],world}={}){
+export function readInitiativeOptions({previous,characters,worldId,cityMs,realMs,occupiedIds=[],world}={}){
  if(!key(worldId)||!time(cityMs)||!Array.isArray(characters)||!Array.isArray(occupiedIds))return [];
  const old=read(previous,worldId,cityMs);
  if(!old)return [];
@@ -35,18 +36,19 @@ export function readInitiativeOptions({previous,characters,worldId,cityMs,occupi
   const id=String(profile.id),r=optional(profile,cityMs);
   if(!r||occupied.has(id)||agreements.some(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)<=cityMs&&cityMs<Date.parse(p.ends_at)))continue;
   const habits=summarizeLeisureHabits(world?.per_character?.[id]?.living_world_leisure_habits,cityMs);
-  const ranked=places.map(locationId=>({choice:locationId,habit_days:habits.find(h=>h.locationId===locationId)?.days||0,default:locationId===r.locationId})).sort((a,b)=>b.habit_days-a.habit_days||Number(b.default)-Number(a.default)||a.choice.localeCompare(b.choice));
+  const weights=readDevelopmentLocationWeights({previous:world?.living_world_resident_development,actorId:id,worldId,realMs});
+  const ranked=places.map(locationId=>({choice:locationId,habit_days:habits.find(h=>h.locationId===locationId)?.days||0,default:locationId===r.locationId,experience_weight:weights[locationId]||0})).sort((a,b)=>(b.habit_days+b.experience_weight)-(a.habit_days+a.experience_weight)||Number(b.default)-Number(a.default)||a.choice.localeCompare(b.choice));
   const active=old.find(x=>x.actorId===id&&x.until>cityMs);
   output.push({actor_id:id,options:[...ranked,{choice:"stay"},{choice:"default"}],current_choice:active?.choice??null,until:active?new Date(active.until).toISOString():null});
  }
  return output.slice(0,MAX);
 }
-export function advanceInitiative({previous,characters,worldId,cityMs,occupiedIds=[],world,proposals}={}){
+export function advanceInitiative({previous,characters,worldId,cityMs,realMs,occupiedIds=[],world,proposals}={}){
  if(!key(worldId)||!time(cityMs)||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  const rows=read(previous,worldId,cityMs);
  if(!rows)return previous;
  const roster=new Map(characters.filter(adult).map(c=>[String(c.id),c]));
- const options=new Map(readInitiativeOptions({previous,characters,worldId,cityMs,occupiedIds,world}).map(o=>[o.actor_id,o]));
+ const options=new Map(readInitiativeOptions({previous,characters,worldId,cityMs,realMs,occupiedIds,world}).map(o=>[o.actor_id,o]));
  const existing=new Map(rows.filter(x=>x.until>cityMs&&roster.has(x.actorId)).map(x=>[x.actorId,x]));
  const candidates=Array.isArray(proposals)?proposals.slice(0,12):[];
  let added=0;
