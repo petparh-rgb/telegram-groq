@@ -1,0 +1,54 @@
+-- Synthetic disposable fixture only.
+INSERT INTO public.characters VALUES
+('00000000-0000-0000-0000-000000000001','Test A','30'),
+('00000000-0000-0000-0000-000000000002','Test B','31');
+INSERT INTO public.stories(id,world_id,chat_id,adult_mode) VALUES
+('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','test',false);
+INSERT INTO public.bot_chat_state VALUES('test','10000000-0000-0000-0000-000000000001');
+INSERT INTO public.story_characters(story_id,character_id,sort_order) VALUES
+('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',0);
+INSERT INTO public.messages(story_id,character_id,role,content) VALUES
+('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','assistant','Original message remains');
+CREATE FUNCTION public.test_fail_roster_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+ IF current_setting('test.fail_delete',true)='yes' THEN RAISE EXCEPTION 'injected departure failure'; END IF; RETURN OLD;
+END $$;
+CREATE TRIGGER test_fail_roster_delete BEFORE DELETE ON public.story_characters FOR EACH ROW EXECUTE FUNCTION public.test_fail_roster_delete();
+SET ROLE service_role;
+DO $$
+DECLARE
+ s uuid:='10000000-0000-0000-0000-000000000001'; w uuid:='20000000-0000-0000-0000-000000000001';
+ a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002';
+ r jsonb; j bigint; l bigint; absence bigint; ret bigint;
+BEGIN
+ r:=public.resolve_story_invitation('test',w,s,'invite',b); j:=(r->>'eventId')::bigint;
+ IF j IS NULL THEN RAISE EXCEPTION 'Fixture invitation failed'; END IF;
+ r:=public.bootstrap_story_participation('test',w,s);
+ IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.story_participation_intervals)<>2 THEN RAISE EXCEPTION 'Bootstrap failed %',r; END IF;
+ IF (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=b) IS DISTINCT FROM j THEN RAISE EXCEPTION 'Invitation boundary lost'; END IF;
+ IF (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=a) IS NOT NULL THEN RAISE EXCEPTION 'Invented initial timestamp'; END IF;
+ IF public.bootstrap_story_participation('test',w,s)->>'code' IS DISTINCT FROM 'already_initialized' THEN RAISE EXCEPTION 'Duplicate bootstrap'; END IF;
+ IF public.transition_story_participation('wrong',w,s,b,'leave',j)->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Cross-chat mutation'; END IF;
+ IF public.transition_story_participation('test',w,s,b,'leave',j-1)->>'code' IS DISTINCT FROM 'history_changed' THEN RAISE EXCEPTION 'Stale cursor accepted'; END IF;
+ PERFORM set_config('test.fail_delete','yes',true);
+ BEGIN
+  PERFORM public.transition_story_participation('test',w,s,b,'leave',j);
+  RAISE EXCEPTION 'Expected injected failure';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'injected departure failure' THEN RAISE; END IF; END;
+ PERFORM set_config('test.fail_delete','no',true);
+ IF (SELECT count(*) FROM public.messages)<>2 OR (SELECT count(*) FROM public.story_characters)<>2 OR EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE left_message_id IS NOT NULL) THEN RAISE EXCEPTION 'Partial departure'; END IF;
+ r:=public.transition_story_participation('test',w,s,b,'leave',j); l:=(r->>'eventId')::bigint;
+ IF l IS NULL OR (SELECT count(*) FROM public.story_characters)<>1 OR (SELECT left_message_id FROM public.story_participation_intervals WHERE character_id=b) IS DISTINCT FROM l THEN RAISE EXCEPTION 'Departure failed %',r; END IF;
+ IF public.transition_story_participation('test',w,s,a,'leave',l)->>'code' IS DISTINCT FROM 'last_participant' THEN RAISE EXCEPTION 'Last participant removed'; END IF;
+ IF public.transition_story_participation('test',w,s,b,'leave',j)->>'code' IS DISTINCT FROM 'history_changed' THEN RAISE EXCEPTION 'Replay changed state'; END IF;
+ INSERT INTO public.messages(story_id,character_id,role,content) VALUES(s,a,'assistant','Event during absence') RETURNING id INTO absence;
+ r:=public.transition_story_participation('test',w,s,b,'return',absence);ret:=(r->>'eventId')::bigint;
+ IF ret IS NULL OR (SELECT count(*) FROM public.story_characters)<>2 OR (SELECT count(*) FROM public.story_participation_intervals WHERE character_id=b)<>2 THEN RAISE EXCEPTION 'Return failed %',r; END IF;
+ IF (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=b AND left_message_id IS NULL) IS DISTINCT FROM ret THEN RAISE EXCEPTION 'Return interval missing'; END IF;
+ IF (SELECT count(*) FROM public.messages)<>5 OR NOT EXISTS(SELECT 1 FROM public.messages WHERE content='Original message remains') OR NOT EXISTS(SELECT 1 FROM public.story_invitations WHERE character_id=b AND event_message_id=j AND status='accepted') THEN RAISE EXCEPTION 'Historical data changed'; END IF;
+ IF public.transition_story_participation('test',w,s,b,'return',ret)->>'code' IS DISTINCT FROM 'already_active' THEN RAISE EXCEPTION 'Duplicate return'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF has_table_privilege('anon','public.story_participation_intervals','SELECT') OR has_table_privilege('authenticated','public.story_participation_intervals','SELECT') OR has_function_privilege('anon','public.transition_story_participation(text,uuid,uuid,uuid,text,bigint)','EXECUTE') OR has_function_privilege('authenticated','public.transition_story_participation(text,uuid,uuid,uuid,text,bigint)','EXECUTE') THEN RAISE EXCEPTION 'Participation API exposed'; END IF;
+END $$;
+SELECT 'Story participation assertions passed' AS result;
