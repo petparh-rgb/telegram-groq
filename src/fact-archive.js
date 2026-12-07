@@ -1,4 +1,5 @@
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
+import {normalizeParticipationIntervals,participationAllowsSources} from "./story-participation-intervals.js";
 
 export const FACT_ARCHIVE_BATCH_SIZE = 20;
 
@@ -53,11 +54,18 @@ export function messageAtOrAfterJoin(messageId, joinMessageId) {
 
 export const SOFIA_LESSON_KEY_PREFIX = "sofia lesson ";
 
-export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = [], joinMessageIds = new Map()) {
+export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, characterRoster = [], joinMessageIds = new Map(), participationRowsByCharacter = null) {
   const messages = Array.isArray(sourceMessages) ? sourceMessages : [];
   const allowedMessageIds = new Set(messages.map((message) => String(message.id)).filter(Boolean));
   const allowedCharacterIds = new Set((characterIds || []).map(String));
   const messageById = new Map(messages.map((message) => [String(message.id), message]));
+  const intervalsByCharacter=new Map();
+  if(participationRowsByCharacter!==null){
+    if(!(participationRowsByCharacter instanceof Map))throw Error("Participation ledger not confirmed");
+    for(const id of allowedCharacterIds){
+      intervalsByCharacter.set(id,normalizeParticipationIntervals(participationRowsByCharacter.get(id)));
+    }
+  }
   const seen = new Set();
   const normalized = [];
 
@@ -87,7 +95,7 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
         // Do not infer that a late arrival witnessed an earlier event merely
         // because the extractor cites both an old message and a later reply.
         // Explicit retellings can be archived from their later sources alone.
-        if (allowedCharacterIds.has(authorId) && sourceMessageIds.every(sourceId=>messageAtOrAfterJoin(sourceId,joinMessageIds.get(authorId)))) authorIds.add(authorId);
+        if (allowedCharacterIds.has(authorId) && (participationRowsByCharacter!==null?participationAllowsSources(sourceMessageIds,intervalsByCharacter.get(authorId)):sourceMessageIds.every(sourceId=>messageAtOrAfterJoin(sourceId,joinMessageIds.get(authorId))))) authorIds.add(authorId);
       }
     }
     if (lesson) {
