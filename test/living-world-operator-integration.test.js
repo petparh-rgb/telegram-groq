@@ -116,3 +116,26 @@ test("a failed snapshot read returns a generic 503 without leaking a private err
  assert.equal(result.status,503);
  assert.deepEqual(result.body,{error:"unavailable"});
 });
+
+test("slow operator read times out without releasing its guard or leaking a late response",async()=>{
+ let clock=now,loads=0,resolveRead;
+ const pending=new Promise(resolve=>{resolveRead=resolve;});
+ const handler=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>clock,timeoutMs:10,isReady:()=>true,loadSnapshot:()=>{loads++;return loads===1?pending:snapshot;}});
+ const result=await request(handler);
+ assert.equal(result.status,504);
+ assert.deepEqual(result.body,{error:"timeout"});
+ clock+=5000;
+ assert.equal((await request(handler)).status,429);
+ assert.equal(loads,1);
+ resolveRead(snapshot);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await request(handler)).status,200);
+ assert.equal(loads,2);
+});
+test("an operator read cannot publish data after service readiness is lost",async()=>{
+ let ready=true;
+ const handler=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>ready,loadSnapshot:()=>{ready=false;return snapshot;}});
+ const result=await request(handler);
+ assert.equal(result.status,503);
+ assert.deepEqual(result.body,{error:"unavailable"});
+});
