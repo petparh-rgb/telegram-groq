@@ -43,6 +43,21 @@ function executionEvents(e,worldId,ids,realMs,cityMs){
  }
  return out.sort((a,b)=>b.revision-a.revision);
 }
+function presenceRows(world,worldId,ids,realMs,cityMs){
+ const store=world.living_world_presence;
+ if(store?.version!==1||!Array.isArray(store.events)||store.events.length>128)return null;
+ const seen=new Set(),out=[];
+ for(const raw of store.events){
+  if(!raw||raw.worldId!==worldId||raw.type!=="public_co_presence"||!key(raw.id)||!raw.id.startsWith("presence-")||seen.has(raw.id)||
+   !ordinary.has(raw.locationId)||!time(raw.cityMs)||raw.cityMs>cityMs||!validAt(raw.recordedAt,realMs)||
+   !Array.isArray(raw.participantIds)||raw.participantIds.length<2||raw.participantIds.length>4||
+   new Set(raw.participantIds).size!==raw.participantIds.length||!raw.participantIds.every(id=>ids.has(id))||
+   !Array.isArray(raw.knownBy)||raw.knownBy.length!==raw.participantIds.length||!raw.participantIds.every(id=>raw.knownBy.includes(id)))continue;
+  seen.add(raw.id);
+  out.push({id:raw.id,type:raw.type,locationId:raw.locationId,participantIds:[...raw.participantIds],cityMs:raw.cityMs,recordedAt:iso(date(raw.recordedAt))});
+ }
+ return out.sort((a,b)=>date(b.recordedAt)-date(a.recordedAt)||a.id.localeCompare(b.id));
+}
 function planningRows(report,summary,ids,realMs,cityMs){
  if(!summary||report.cityMs>cityMs||!Array.isArray(report.plans)||report.plans.length!==summary.residents||report.plans.length>100)return null;
  const seen=new Set(),out=[];
@@ -82,6 +97,8 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
  const executionSummary=readLiveExecutionSummary(world);
  const events=executionSummary?executionEvents(execution,worldId,ids,realMs,cityMs):[];
  const checkpoint=readPublicCheckpointSummary(world,worldId);
+ const presence=presenceRows(world,worldId,ids,realMs,cityMs);
+ const clock=readCityClock(world.city_clock);
  const residents=[...ids].map(([actorId,name])=>{
   const trip=executionSummary&&Object.hasOwn(execution.journeys,actorId)?execution.journeys[actorId]:null;
   const transit=Boolean(executionEnabled&&!suspended&&!blocked.has(actorId)&&trip&&tripKey(trip.id)&&ordinary.has(trip.fromId)&&ordinary.has(trip.toId)&&
@@ -96,8 +113,8 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   {id:"decision_engine",status:"unknown"},
   {id:"resident_planner",status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",lastRecordedAt:plans?planSummary.sourceCheckpointAt:null},
   {id:"movement_executor",status:!executionEnabled?"disabled":suspended?"paused":executionSummary?"snapshot_available":"unknown",lastRecordedAt:validAt(executionSummary?.lastCommittedAt,realMs)?iso(date(executionSummary.lastCommittedAt)):null},
-  {id:"activity_journal",status:executionSummary?"snapshot_available":"unknown"},
-  {id:"world_clock",status:suspended?"paused":"unknown"},
+  {id:"activity_journal",status:executionSummary||presence!==null?"snapshot_available":"unknown"},
+  {id:"world_clock",status:pending?"paused":clock?"snapshot_available":"unknown"},
   {id:"checkpoints",status:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?"snapshot_available":"unknown",lastRecordedAt:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?checkpoint.lastSavedAt:null},
   ...unknownModules.map(id=>({id,status:"unknown"}))
  ];
@@ -105,6 +122,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   summary:{residents:residents.length,observed:residents.filter(r=>r.status==="observed").length,inTransit:residents.filter(r=>r.status==="in_transit").length,unknown:residents.filter(r=>r.status==="unknown").length},
   residents,planning:{status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",items:plans??[]},
   movement:{status:executionSummary?"snapshot_available":"unknown",items:events,retentionLimit:128,completeHistory:false,unlinkedCancellations:events.filter(e=>e.type==="cancel_journey").length},
+  presence:{status:presence===null?"unknown":"snapshot_available",items:presence??[],retentionLimit:128,completeHistory:false},
   // Cancellation is an operational outcome, not automatically a software error.
   errors:{status:"unknown",items:[],completeHistory:false},modules};
 }
