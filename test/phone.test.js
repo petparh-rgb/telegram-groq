@@ -1189,3 +1189,15 @@ test("discussion call persists its selected encounter and recovers a failed open
   assert.equal(await restarted.phone.runMiniMessage(restarted.ctx, callId, "Расскажи", initial.tables.call_messages[0].id), true);
   assert.equal(initial.tables.call_messages.at(-1).content, "Продолжаю о той встрече.");
 });
+
+test("natural conversation guidance applies to callers other than Sofia", async () => {
+  const { phone, ctx, requests } = makeHarness({
+    story: null,
+    characters: [{ id: "roman", name: "Роман", age: 32, speech_style: "Коротко и по делу" }],
+  });
+  await phone.startCall(ctx, "roman");
+  const prompt = requests.find(request => request.messages[0]?.content.includes("Ты — Роман")).messages[0].content;
+  assert.match(prompt, /Коротко и по делу/);
+  assert.match(prompt, /Друг, незнакомец и коллега ответят по-разному/);
+  assert.match(prompt, /Если собеседник сменил тему/);
+});
