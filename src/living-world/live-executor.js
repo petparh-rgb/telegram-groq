@@ -4,7 +4,7 @@ import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
 import {getCityRoutine} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
-import {projectWorldLocation,updatePublicMovement} from "../city-world-location.js";
+import {readResidentMovementAnchor,updatePublicMovement} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -64,13 +64,14 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(!arrived?.ok){cancel(id,trip,p,"route_unavailable");continue;}
   const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
   people[id]={...rest,location:location.name,current_activity:"Прибытие: "+location.name,public_location_id:trip.toId,public_location_at:nowIso,
+   living_world_last_public_position:{locationId:trip.toId,observedAt:nowIso},
    public_movement:updatePublicMovement({public_location_id:trip.fromId,public_location_at:trip.observedAt},trip.toId,nowIso,true)};
   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});
  }
  if(!pending.length&&allowDepart){
   const candidates=[];
   for(const [id,profile] of profiles){
-   const observed=projectWorldLocation({world_state:world},id,new Date(realMs));
+   const observed=readResidentMovementAnchor(world,id,new Date(realMs));
    if(!ordinary.has(observed?.locationId)||people[id]?.living_world_trip_id)continue;
    const routine=getCityRoutine(profile,new Date(cityMs));
    if(!ordinary.has(routine?.locationId))continue;
@@ -84,7 +85,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const {id,observed,moved} of candidates.slice(0,MAX_PENDING)){
    const tripId="lw-"+(e.revision+1),toId=moved.event.toId;
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision};
-   people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso};
+   people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}};
    record(id,"depart",{tripId,fromId:observed.locationId,toId});
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
