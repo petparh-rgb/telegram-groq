@@ -711,14 +711,14 @@ export const cityMiniScript = `
         const accept=add(actions,"button","Поговорить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
         const ignore=add(actions,"button","Не сейчас","secondary");ignore.disabled=busy;ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});
       }
-      if(!resident)add(panel,"p",loc.private?"Приватная зона. Сведения о посетителях скрыты.":data.visitors.length?"Доступные встречи: позиции и прогнозы":"Сейчас нет доступных встреч","muted");
+      if(!resident)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?"Доступные встречи: позиции и прогнозы":"Сейчас нет доступных встреч","muted");
       for(const visitor of data.visitors){
         const row=add(panel,"div","","person");
         const profile=(data.characters||[]).find(person=>person.characterId===visitor.characterId)||{name:visitor.name};
         row.append(portraitThumbnail(profile));
         const details=add(row,"div","");
         add(details,"strong",visitor.name);add(details,"small",visitor.activity);
-        if(visitor.characterId&&!data.paused){const button=add(row,"button","Подойти");button.disabled=busy;button.addEventListener("click",()=>meet(visitor.characterId));}
+        if(visitor.characterId&&!data.paused){const button=add(row,"button",loc.private?"Поговорить":"Подойти");button.disabled=busy;button.addEventListener("click",()=>meet(visitor.characterId));}
       }
     }else{
       const occupants=(data.characters||[]).filter(person=>person.locationId===selected);

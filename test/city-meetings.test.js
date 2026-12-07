@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCityMeeting, cityMeetingButtons } from "../src/city-meetings.js";
+import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "../src/city-meetings.js";
 import { getCityVisitors } from "../src/city-routines.js";
 
 const character = { id: "00000000-0000-4000-8000-000000000001", name: "София", age: "27" };
@@ -37,4 +37,19 @@ test("confirmed shared home allows ordinary Sofia dialogue, but not forecasts or
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,initiatedByCharacter:true}),null);
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,expectedLocationId:"gym"}),null);
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,character:{...character,age:17}}),null);
+});
+
+test("any registered adult can start a local ordinary conversation from an exact confirmed private room",()=>{
+ const resident={...character,name:"Анна"};
+ const person={private_zone_id:"homeliving",last_background_update_at:now.toISOString()};
+ const args={character:resident,person,locationId:"homeliving",now};
+ const presence=localPrivateMeetingPresence(args);
+ assert.equal(presence?.presenceSource,"local_confirmed");
+ assert.ok(buildCityMeeting({...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence}));
+ for(const patch of [{locationId:"homekitchen"},{blocked:true},{person:{...person,public_location_id:"park"}},{person:{...person,living_world_trip_id:"lw-1"}},{now:new Date(now.getTime()+7200001)},{character:{...resident,age:17}}]){
+  assert.equal(localPrivateMeetingPresence({...args,...patch}),null);
+ }
+ assert.equal(buildCityMeeting({...base,character:resident,locationId:"homekitchen",expectedLocationId:"homekitchen",presence}),null);
+ assert.equal(buildCityMeeting({...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence:{...presence,presenceSource:"schedule"}}),null);
+ assert.equal(buildCityMeeting({...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence,initiatedByCharacter:true}),null);
 });
