@@ -1,3 +1,4 @@
+import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
@@ -2906,6 +2907,7 @@ ${antiRepetitionContext}
 - Всегда учитывай пол других персонажей из их профилей.
 - Не меняй пол персонажа и не делай предположений о нём.
 Пиши естественно, выразительно и с конкретными действиями.
+${NATURAL_CHARACTER_DIALOGUE}
 Используй диалоги, жесты, эмоции и описание окружающей обстановки.
 ПРАВИЛА БОГАТСТВА РЕЧИ И ЛЕКСИЧЕСКОГО РАЗНООБРАЗИЯ:
 - Используй разнообразный, богатый и естественный словарный запас.
@@ -3379,6 +3381,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 ${sceneInstructionContext}
 ${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
+${NATURAL_CHARACTER_DIALOGUE}
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
 - либо сделать собственное осмысленное действие;

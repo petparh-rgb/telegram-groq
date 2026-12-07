@@ -259,8 +259,8 @@ test("Mini App phone turn recalls a matching private encounter without an active
     return tables.call_messages.at(-1).content;
   };
   assert.match(await send("Ты видела его голым?"), /не могу сказать наверняка.*остались наедине/);
-  assert.match(await send(followUp), /это была измена.*мы остались вдвоём.*не сказали тебе/);
-  assert.match(await send("Что значит дурачились?"), /действительно помню.*мы остались вдвоём.*не сказали тебе/);
+  assert.match(await send(followUp), /мы остались вдвоём.*не сказали тебе/);
+  assert.match(await send("Что значит дурачились?"), /Это всё, что я помню/);
   assert.equal(replies.length, 0);
   assert.equal(confirmedSofiaPhoneReply([encounter], "char-1", followUp, [
     { speaker_type: "user", content: question },

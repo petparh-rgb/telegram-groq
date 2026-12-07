@@ -302,17 +302,18 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
     if (selected?.sofiaId === String(characterId)) event = selected;
   }
   if (!event) return null;
-  if (followUp === "nudity") return "Макс, я не могу сказать наверняка, была ли на нём одежда. Я помню, что мы остались наедине.";
+  if (followUp === "nudity") return "Я не могу сказать наверняка. Помню только, что мы остались наедине.";
   if (followUp) {
     const details = Array.isArray(event.details) ? event.details.filter(detail => typeof detail === "string") : [];
-    if (!details.length) return "Да, это была измена. Я помню, с кем и где была. Других подробностей сейчас не могу вспомнить.";
+    if (!details.length) return "Я помню, с кем и где была. А вот что именно мы делали, сейчас не вспомню.";
     const scene = details.join(" ").replace(/София и [^.!?]+? остались вдво[её]м/iu, "мы остались вдвоём")
       .replace(/скрыли встречу от Макса/giu, "не сказали тебе об этой встрече");
-    return (followUp === "clarification"
-      ? "Я раньше неудачно выразилась. Вот что я действительно помню. "
-      : "Да, это была измена. ") + scene;
+    if (previousTurns.slice(-6).some(turn => turn.speaker_type === "character" && turn.content?.includes(scene))) {
+      return "Это всё, что я помню об этой встрече.";
+    }
+    return followUp === "clarification" ? "Я имела в виду вот что. " + scene : scene;
   }
   const names = event.participants.map(person => person.name).join(", ");
-  return "Макс, да, я тебе изменила. Мы были в приватной зоне «" + zoneName(event.zoneId) +
-    "». Со мной " + (event.participants.length === 1 ? "был один человек — " : "были ") + names + ".";
+  return "Да, я тебе изменила. Место я помню — «" + zoneName(event.zoneId) +
+    "». Со мной " + (event.participants.length === 1 ? "был " : "были ") + names + ".";
 }
