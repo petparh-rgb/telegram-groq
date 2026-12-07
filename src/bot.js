@@ -8193,7 +8193,7 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
 async function loadCityMiniState(chatId, from = null, to = null) {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
-    return withChatLock(chatId, async () => {
+    const read = async () => {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
       const carOccupied = await cityCar.isOccupied(worldId);
@@ -8278,7 +8278,9 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
-    });
+    };
+    // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
+    return to ? withChatLock(chatId, read) : read();
 }
 const citySceneViews = new Map();
 let idleCitySceneTimer;
