@@ -1322,10 +1322,10 @@ export const cityMiniScript = `
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
       if(transcriptId===id){
         await openStoryTranscript(id);
-        if(proposal&&result.ok&&transcriptData?.active&&transcriptData.id===id&&!transcriptData.pendingTurnId&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
+        if(proposal&&result.ok&&transcriptData?.active&&transcriptData.id===id&&(!transcriptData.pendingTurnId||transcriptData.finalizing)&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
           pendingSceneTravel={...proposal,sent:true,lastId:transcriptData.lastId};renderStoryDraft();
         }
-        if(transcriptData)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
+        if(transcriptData&&!result.finalizing)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
       }
     }catch{
       // The write may have succeeded. Disable another send until an explicit
@@ -1349,31 +1349,38 @@ export const cityMiniScript = `
     void fetch("/city-story-transcript", { headers: { "X-Telegram-Init-Data": app.initData,
       "X-Story-Id": transcriptId, "X-Story-Presence": "1" }, cache: "no-store" }).catch(() => {});
   }, 60_000);
-  async function openStoryTranscript(id){
+  async function openStoryTranscript(id, quiet=false){
     if(!app?.initData||storyBusy)return;
     const version=++transcriptVersion;
-    if(transcriptId!==id)byId("story-draft").value="";
-    transcriptId=id;transcriptData=null;renderStoryDraft();
-    byId("story-transcript").hidden=false;byId("story-list").hidden=true;
-    byId("story-transcript-title").textContent="История";
-    byId("story-transcript-note").textContent="Загрузка переписки…";
-    byId("story-transcript-scene").textContent="";
-    byId("story-transcript-roster").replaceChildren();
-    byId("story-transcript-messages").replaceChildren();
+    if(!quiet){
+      if(transcriptId!==id)byId("story-draft").value="";
+      transcriptId=id;transcriptData=null;renderStoryDraft();
+      byId("story-transcript").hidden=false;byId("story-list").hidden=true;
+      byId("story-transcript-title").textContent="История";
+      byId("story-transcript-note").textContent="Загрузка переписки…";
+      byId("story-transcript-scene").textContent="";
+      byId("story-transcript-roster").replaceChildren();
+      byId("story-transcript-messages").replaceChildren();
+    }
     try{
       const response=await fetch("/city-story-transcript",{headers:{"X-Telegram-Init-Data":app.initData,"X-Story-Id":id},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const story=await response.json();if(version!==transcriptVersion||transcriptId!==id||story.id!==id)return;
       byId("story-transcript-title").textContent=story.title;
       byId("story-transcript-scene").textContent=story.scene?"Начальная обстановка: "+story.scene:"";
-      const roster=byId("story-transcript-roster");
+      const roster=byId("story-transcript-roster");roster.replaceChildren();
       for(const person of story.participants){const row=element("div","","story-roster-person");row.append(portraitThumbnail(person),element("span",person.name));roster.append(row);}
-      const messages=byId("story-transcript-messages");
+      const messages=byId("story-transcript-messages");messages.replaceChildren();
       for(const message of story.messages){const bubble=element("div","","story-message"+(message.role==="user"?" mine":""));bubble.append(element("strong",message.name),element("p",message.text));messages.append(bubble);}
       if(!story.messages.length)messages.append(element("p","Реплик пока нет.","muted"));
       messages.scrollTop=messages.scrollHeight;
       transcriptData=story;renderStoryDraft();
       byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+(story.active?(story.blockReason||(story.pendingTurnId?"Есть незавершённый ход. Нажми «Восстановить ход».":"Пиши от лица Макса.")):"Только просмотр.");
+      if(story.finalizing)setTimeout(() => {
+        if (version === transcriptVersion && activeTab === "stories-tab" && transcriptId === id && !document.hidden) {
+          void openStoryTranscript(id,true);
+        }
+      }, 4000);
     }catch{if(version===transcriptVersion)byId("story-transcript-note").textContent="Не удалось загрузить переписку. Нажми обновление.";}
   }
   byId("story-transcript-back").addEventListener("click",closeStoryTranscript);
