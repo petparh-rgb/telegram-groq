@@ -610,6 +610,17 @@ export const cityMiniScript = `
     }
   }
   for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
+  async function joinNearbyScene(characterId){
+    if(busy||storyBusy||transcriptSending||selected!==data?.currentId||!data.sceneJoinStoryId||
+      !data.sceneJoinCandidates?.includes(characterId))return;
+    const id=data.sceneJoinStoryId,locationId=data.currentId;
+    await selectTab("stories-tab");
+    if(storyNeedsRefresh||!storyData.some(s=>s.id===id&&s.active))return;
+    await openStoryTranscript(id);
+    if(activeTab!=="stories-tab"||transcriptData?.id!==id||!transcriptData.active||transcriptData.blocked||transcriptData.pendingTurnId||
+      (transcriptData.participants||[]).some(p=>p.characterId===characterId))return;
+    await performInvitation("join_nearby",{characterId,locationId,lastId:transcriptData.lastId});
+  }
   function canProposeSceneTravel(id){
     return Boolean(data?.paused&&data.storyActive&&data.sceneTravelStoryId&&!data.callActive&&!data.wizardActive&&!data.carOccupied&&!data.cityTime?.pending&&
       data.sceneTravelDestinations?.includes(id)&&data.locations.find(l=>l.id===data.currentId)?.links.includes(id)&&
@@ -733,7 +744,18 @@ export const cityMiniScript = `
         const accept=add(actions,"button","Поговорить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
         const ignore=add(actions,"button","Не сейчас","secondary");ignore.disabled=busy;ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});
       }
-      if(!resident)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?"Доступные встречи: позиции и прогнозы":"Сейчас нет доступных встреч","muted");
+      if(data.sceneJoinStoryId&&data.sceneJoinCandidates?.length){
+        add(panel,"p","Рядом с участниками текущей сцены","muted");
+        for(const id of data.sceneJoinCandidates){
+          const person=(data.characters||[]).find(p=>p.characterId===id);
+          if(!person)continue;
+          const row=add(panel,"div","","person");row.append(portraitThumbnail(person));
+          const details=add(row,"div","");add(details,"strong",person.name);add(details,"small","Подтверждённая позиция");
+          const button=add(row,"button","Добавить в текущую сцену");button.disabled=busy||storyBusy||transcriptSending;
+          button.addEventListener("click",()=>joinNearbyScene(id));
+        }
+      }
+      if(!resident&&!data.sceneJoinCandidates?.length)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?"Доступные встречи: позиции и прогнозы":"Сейчас нет доступных встреч","muted");
       for(const visitor of data.visitors){
         const row=add(panel,"div","","person");
         const profile=(data.characters||[]).find(person=>person.characterId===visitor.characterId)||{name:visitor.name};
@@ -1117,6 +1139,7 @@ export const cityMiniScript = `
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();storyBusy=false;
       byId("story-invite-people").hidden=true;
+      if(action==="join_nearby"&&result.ok&&data?.sceneJoinCandidates){data.sceneJoinCandidates=data.sceneJoinCandidates.filter(value=>value!==payload.characterId);}
       if(transcriptId===id){await openStoryTranscript(id);if(transcriptData)byId("story-transcript-note").textContent=result.message||"Состав обновлён.";}
     }catch{storyBusy=false;transcriptData=null;renderStoryDraft();byId("story-transcript-note").textContent="Результат не подтверждён. Обнови переписку перед повтором.";}
   }
