@@ -9,6 +9,8 @@ const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
 export const MAX_IMBA_CAPITAL=100000000;
 import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
 export {CITY_PRICE_LIST};
+import {isAssetSku,isAssetService} from "./property-assets.js";
+const assetIdValid=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=LIMIT;
@@ -33,7 +35,7 @@ export function readEconomyAccounts(previous,w,realMs){
     if(t.category!=="work"||t.amount!==WAGE||lastDay!==null&&day(t.cityAt)<=lastDay)return null;
     earned+=t.amount;lastDay=day(t.cityAt);
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
-   else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)){spent+=t.amount;}
+   else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
    else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
    else return null;
@@ -100,11 +102,12 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
     const pos=projectWorldLocation({world_state:world},a.actorId,new Date(at));
     if(!pos||at-Date.parse(pos.observedAt)>30*60000||!(pos.locationId===locationId||getCityLocation(pos.locationId)?.parent===locationId))continue;
    }
+   if(isAssetService(category)&&!assetIdValid(p.asset_id))continue;
    amount=CITY_PRICE_LIST[category];
    if(amount>a.balance||!money(a.spent+amount))continue;
    a.spent+=amount;a.balance-=amount;
   }
-  a.lastRealAt=at;a.journal.push({id:txId(worldId,a.actorId,e.event_key),eventKey:e.event_key,kind:p.kind,category,amount,balanceAfter:a.balance,realAt:at,cityAt:ct,...(locationId?{locationId}:{})});
+  a.lastRealAt=at;a.journal.push({id:txId(worldId,a.actorId,e.event_key),eventKey:e.event_key,kind:p.kind,category,amount,balanceAfter:a.balance,realAt:at,cityAt:ct,...(locationId?{locationId}:{}) ,...(isAssetService(category)?{assetId:p.asset_id}:{})});
   a.journal=a.journal.slice(-KEEP);used.add(e.event_key);added++;
  }
  return {version:1,worldId,accounts:[...accounts.values()].sort((a,b)=>a.actorId.localeCompare(b.actorId))};
@@ -119,7 +122,7 @@ export function applyPlayerPurchase({previous,characters,worldId,playerId,cityMs
  if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
  const matches=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
  if(matches.length!==1)return fail("player_unconfirmed");
- if(!catalogPurchaseAllowed(sku,storeId,cityMs,{adult:true}))return fail("item_unavailable");
+ if(!catalogPurchaseAllowed(sku,storeId,cityMs,{adult:true})||isAssetSku(sku)||isAssetService(sku))return fail("item_unavailable");
  if(!isOnlineStore(storeId)&&(storeId!==confirmedLocationId||conditionsEnabled&&!cityEntryAllowed(worldId,storeId,cityMs)))return fail("venue_unavailable");
  const rows=readEconomyAccounts(previous,worldId,realMs);
  if(!rows)return fail("invalid_ledger");
@@ -175,15 +178,17 @@ export function quoteCityCart({lines,storeId,cityMs}={}){
   if(typeof x?.sku!=="string"||seen.has(x.sku)||x.sku==="delivery"||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>5||!catalogPurchaseAllowed(x.sku,storeId,cityMs,{adult:true}))return null;
   seen.add(x.sku);out.push({sku:x.sku,quantity:x.quantity,unitPrice:CITY_PRICE_LIST[x.sku]});
  }
- const shipping=isOnlineStore(storeId)?CITY_PRICE_LIST.delivery:0;
+ const special=out.filter(x=>isAssetSku(x.sku)||isAssetService(x.sku));
+ if(special.length&&(out.length!==1||special[0].quantity!==1))return null;
+ const shipping=["online_market","online_intimate"].includes(storeId)?CITY_PRICE_LIST.delivery:0;
  const total=out.reduce((s,x)=>s+x.quantity*x.unitPrice,shipping);
  return money(total)&&total>0?{lines:out,shipping,total}:null;
 }
 function validCartReceipt(t){
  const q=quoteCityCart({lines:t.lines,storeId:t.locationId,cityMs:t.cityAt});
- return q&&t.amount===q.total&&t.shipping===q.shipping&&JSON.stringify(t.lines)===JSON.stringify(q.lines);
+ return q&&t.amount===q.total&&t.shipping===q.shipping&&JSON.stringify(t.lines)===JSON.stringify(q.lines)&&(!q.lines.some(x=>isAssetService(x.sku))||assetIdValid(t.assetId));
 }
-export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,realMs,sequence,lines,storeId,confirmedLocationId,conditionsEnabled=false,beneficiaryId,requestId}={}){
+export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,realMs,sequence,lines,storeId,confirmedLocationId,conditionsEnabled=false,beneficiaryId,requestId,assetId}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
  const player=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
@@ -191,6 +196,7 @@ export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,rea
  if(!isOnlineStore(storeId)&&(storeId!==confirmedLocationId||conditionsEnabled&&!cityEntryAllowed(worldId,storeId,cityMs)))return fail("venue_unavailable");
  const q=quoteCityCart({lines,storeId,cityMs});
  if(!q)return fail("invalid_cart");
+ if(q.lines.some(x=>isAssetService(x.sku))&&!assetIdValid(assetId))return fail("asset_unconfirmed");
  if(beneficiaryId!==undefined&&(!key(beneficiaryId)||beneficiaryId===playerId||!/^[a-f0-9]{32}$/.test(requestId||"")||characters.filter(c=>adult(c)&&String(c.id)===beneficiaryId).length!==1))return fail("beneficiary_unconfirmed");
  const rows=readEconomyAccounts(previous,worldId,realMs);
  if(!rows)return fail("invalid_ledger");
@@ -199,7 +205,7 @@ export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,rea
  if(sequence!==(a.playerSequence??0)+1||a.lastRealAt!==null&&realMs<=a.lastRealAt)return fail("stale_request");
  if(q.total>a.balance||!money(a.spent+q.total))return fail("insufficient_funds");
  const e="worldlife:"+worldId+":player-cart:"+sequence;
- const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase_cart",category:"cart",amount:q.total,balanceAfter:a.balance-q.total,realAt:realMs,cityAt:cityMs,locationId:storeId,lines:q.lines,shipping:q.shipping,...(beneficiaryId===undefined?{}:{beneficiaryId,requestId})};
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase_cart",category:"cart",amount:q.total,balanceAfter:a.balance-q.total,realAt:realMs,cityAt:cityMs,locationId:storeId,lines:q.lines,shipping:q.shipping,...(assetId?{assetId}:{}),...(beneficiaryId===undefined?{}:{beneficiaryId,requestId})};
  a.balance-=q.total;a.spent+=q.total;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
  return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
 }

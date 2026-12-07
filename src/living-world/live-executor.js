@@ -2,6 +2,7 @@
 // Single atomic world-state write by the existing locked background tick.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
+import {readAssetRegistry,planOwnedCarRoute,recordConfirmedCarTrip} from "./property-assets.js";
 import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
 import {readLifePlanHints} from "./resident-life-plans.js";
@@ -25,7 +26,7 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,allowedActorIds=null,participationStoryId=null,cityConditionsEnabled=process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true"}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,allowedActorIds=null,participationStoryId=null,cityConditionsEnabled=process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",vehicleEnabled=process.env.LIVING_WORLD_OWNED_VEHICLES_ENABLED==="true"}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
@@ -43,10 +44,11 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const old=world.living_world_execution??initial();
  if(!validExecution(old)||old.revision>Number.MAX_SAFE_INTEGER-20)return no;
  const e={...old,journeys:{...old.journeys},journal:[...old.journal]};
+ let commerce=world.living_world_city_inventory;
  const people={...(world.per_character||{})},profiles=new Map();
  for(const p of roster){
   const id=String(p?.id??"");
-  if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
+  if(key(id)&&id!=="__player__"&&age(p.age)&&!["макс","max"].includes(String(p.name??"").trim().toLocaleLowerCase("ru-RU")))profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
  }
  // Only committed, schedule-validated public agreements can override optional
  // routine movement. This is a route objective, not attendance.
@@ -113,6 +115,12 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const departed=applyWorldDecision(s,{id:"depart",worldId,actorId:id,revision:0,type:"depart",destinationId:trip.toId},trip.departCityMs);
   const arrived=departed.ok&&applyWorldDecision(departed.state,{id:"arrive",worldId,actorId:id,revision:1,type:"arrive",destinationId:trip.toId},cityMs);
   if(!arrived?.ok){cancel(id,trip,p,"route_unavailable");continue;}
+  if(trip.carAssetId){
+   const evidence=e.journal.find(x=>x.type==="depart"&&x.actorId===id&&x.tripId===trip.id&&x.carAssetId===trip.carAssetId&&x.fromId===trip.fromId&&x.toId===trip.toId);
+   const driven=evidence&&recordConfirmedCarTrip(commerce,{actorId:id,assetId:trip.carAssetId,fromId:trip.fromId,toId:trip.toId,route:[trip.fromId,trip.toId],departCityAt:trip.departCityMs,arriveCityAt:cityMs,realAt:realMs,source:"worldlife:"+worldId+":car-trip:"+trip.id});
+   if(!driven?.ok){cancel(id,trip,p,"vehicle_context_changed");continue;}
+   commerce=driven.state;
+  }
   const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
   people[id]={...rest,location:location.name,current_activity:"Прибытие: "+location.name,public_location_id:trip.toId,public_location_at:nowIso,
    living_world_last_public_position:{locationId:trip.toId,observedAt:nowIso},
@@ -122,7 +130,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const habits=recordLeisureArrival(p.living_world_leisure_habits,{destinationId:trip.leisureDestinationId,locationId:trip.toId,activity:routine.activity,cityMs});
    if(habits!==undefined)people[id].living_world_leisure_habits=habits;
   }
-  delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});
+  delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId,...(trip.carAssetId?{carAssetId:trip.carAssetId,mode:"car"}:{})});
  }
  if(!pending.some(([id])=>actorAllowed(id))&&pending.length<MAX_PENDING&&allowDepart){
   const candidates=[];
@@ -156,17 +164,19 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
   for(const {id,observed,moved,privateExitPath,leisureDestinationId,needKind,lifePlanId,lifePlanStep,initiativeChoice,cityConditionReason} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(leisureDestinationId?{leisureDestinationId}:{})};
+   const registry=vehicleEnabled&&!privateExitPath?readAssetRegistry(commerce,worldId,cityMs,realMs):null;
+   const car=registry?.rows.find(a=>a.ownerId===id&&a.kind==="car"&&a.parkedAt===observed.locationId&&a.nextServiceAt>cityMs+5*60000&&planOwnedCarRoute(commerce,{actorId:id,assetId:a.id,fromId:observed.locationId,toId,cityMs})?.route.length===2);
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(car?{carAssetId:car.id}:{}),...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(privateExitPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
-   record(id,"depart",privateExitPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(needKind?{needKind}:{}),...(lifePlanId?{lifePlanId,lifePlanStep}:{}),...(initiativeChoice?{initiativeChoice}:{}),...(cityConditionReason?{cityConditionReason}:{})});
+   record(id,"depart",privateExitPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(car?{carAssetId:car.id,mode:"car"}:{}),...(needKind?{needKind}:{}),...(lifePlanId?{lifePlanId,lifePlanStep}:{}),...(initiativeChoice?{initiativeChoice}:{}),...(cityConditionReason?{cityConditionReason}:{})});
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }
  if(!Object.values(delta).some(Boolean))return no;
  e.lastCommittedAt=nowIso;
- return {changed:true,world:{...world,per_character:people,living_world_execution:e},...delta};
+ return {changed:true,world:{...world,per_character:people,living_world_execution:e,...(commerce!==world.living_world_city_inventory?{living_world_city_inventory:commerce}:{})},...delta};
 }
 export function isLiveResidentInTransit(world,id){
  const trip=world?.living_world_execution?.journeys?.[String(id)];
