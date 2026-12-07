@@ -27,6 +27,10 @@ function validatePlan(raw,roster,now,allowStarted=false,allowEndedSince=null,che
   }
   return {participant_ids:ids,location_id:raw.location_id,activity:raw.activity,starts_at:new Date(start).toISOString(),ends_at:new Date(end).toISOString()};
 }
+export function normalizePublicGroupPlan(raw,characters,now=new Date(),{checkSchedule=true}={}){
+  const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
+  return validatePlan(raw,roster,now.getTime(),false,null,checkSchedule);
+}
 const overlaps=(a,b)=>a.starts_at<b.ends_at&&b.starts_at<a.ends_at&&a.participant_ids.some(id=>b.participant_ids.includes(id));
 
 export function readPublicGroupPlans(raw,characters,now=new Date(),allowEndedSince=null){
