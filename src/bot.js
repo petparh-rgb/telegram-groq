@@ -35,6 +35,7 @@ import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
 import {executeSceneParticipation} from "./city-scene-participation-service.js";
 import {prepareSceneParticipation} from "./city-scene-participation.js";
 import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
+import {initializeNewParticipation} from "./story-participation-bootstrap.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -1272,6 +1273,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         if (!Array.isArray(links) || links.length !== 1) throw new Error("City story membership was not confirmed");
         const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
         await setStoredActiveStory(chatId, story.id);
+        await bootstrapCreatedStoryParticipation(chatId,story,[character]);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
         return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и первым начинает разговор: «Привет, Макс!»\nНапиши свой ответ."
@@ -2624,6 +2626,12 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   }
 }
 
+async function bootstrapCreatedStoryParticipation(chatId,story,characters){
+  const enabled=process.env.LIVING_WORLD_PARTICIPATION_BOOTSTRAP_NEW_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true";
+  if(!enabled)return;
+  const result=await initializeNewParticipation({enabled,db,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(story.world_id),storyId:String(story.id),characterIds:characters.map(c=>String(c.id))});
+  if(!result.ok)logSafeError("New participation bootstrap unavailable",new Error(result.reason));
+}
 async function readOptionalParticipationLedger(storyId,characters){
   if(process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true")return null;
   return readParticipationLedger(db,storyId,characters.map(c=>String(c.id)));
@@ -8387,7 +8395,7 @@ async function runMiniStoryAction(chatId, action, payload) {
             const row=await readCityClockState(worldId);
             const roster=await loadScheduledCityResidents(worldId);
             const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
-            return {story,chatId:String(chatId),worldId:String(worldId),activeId:await getStoredActiveStoryId(chatId),storyState:state,currentId:current.location.id,world:row?.world_state,roster,ledger,currentCursor:await readStoryCursor(db,payload.id),realMs:Date.now(),blocked:false};
+            return {story,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(worldId),activeId:await getStoredActiveStoryId(chatId),storyState:state,currentId:current.location.id,world:row?.world_state,roster,ledger,currentCursor:await readStoryCursor(db,payload.id),realMs:Date.now(),blocked:false};
           },
           onCommitted:async()=>{
             activeStories.delete(chatId);
@@ -8466,6 +8474,7 @@ async function runMiniStoryAction(chatId, action, payload) {
     if(!Array.isArray(links)||links.length!==characters.length)throw new Error("Story membership not confirmed");
     const generationMode=await saveStoryGenerationMode(story.id,chatId,"individual");
     await setStoredActiveStory(chatId,story.id);
+    await bootstrapCreatedStoryParticipation(chatId,story,characters);
     activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
     selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
     return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
@@ -8553,7 +8562,7 @@ async function loadMiniStoryTranscript(chatId,id){
       if(Array.isArray(positions)&&positions.length===1&&String(positions[0].world_id)===String(worldId)){
         const currentId=positions[0].location_id,expectedIds=characters.map(c=>String(c.id));
         const activeIds=new Set(expectedIds),actions=[];
-        const snapshot={story,chatId:String(chatId),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false};
+        const snapshot={story,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false};
         for(const [characterId] of ledger){
           const action=activeIds.has(characterId)?"leave":"return";
           const check=prepareSceneParticipation({...snapshot,characterId,action});

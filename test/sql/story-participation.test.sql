@@ -64,3 +64,28 @@ DO $$ BEGIN
  IF has_table_privilege('anon','public.story_participation_intervals','SELECT') OR has_table_privilege('authenticated','public.story_participation_intervals','SELECT') OR has_function_privilege('anon','public.transition_story_participation(text,uuid,uuid,uuid,text,bigint)','EXECUTE') OR has_function_privilege('authenticated','public.transition_story_participation(text,uuid,uuid,uuid,text,bigint)','EXECUTE') THEN RAISE EXCEPTION 'Participation API exposed'; END IF;
 END $$;
 SELECT 'Story participation assertions passed' AS result;
+
+-- New empty story initialization is separate from historical reconciliation.
+INSERT INTO public.stories(id,world_id,chat_id,adult_mode) VALUES
+('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','new-test',false);
+INSERT INTO public.bot_chat_state VALUES('new-test','10000000-0000-0000-0000-000000000002');
+INSERT INTO public.story_characters(story_id,character_id,sort_order) VALUES
+('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001',0);
+SET ROLE service_role;
+DO $$
+DECLARE s uuid:='10000000-0000-0000-0000-000000000002'; w uuid:='20000000-0000-0000-0000-000000000001';
+ a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002'; r jsonb;
+BEGIN
+ IF public.bootstrap_new_story_participation('new-test',w,s,ARRAY[a,a])->>'code' IS DISTINCT FROM 'invalid_roster' THEN RAISE EXCEPTION 'Duplicate roster accepted'; END IF;
+ IF public.bootstrap_new_story_participation('new-test',w,s,ARRAY[b])->>'code' IS DISTINCT FROM 'roster_mismatch' THEN RAISE EXCEPTION 'Wrong roster accepted'; END IF;
+ IF public.bootstrap_new_story_participation('wrong',w,s,ARRAY[a])->>'code' IS DISTINCT FROM 'inactive_story' THEN RAISE EXCEPTION 'Wrong account accepted'; END IF;
+ r:=public.bootstrap_new_story_participation('new-test',w,s,ARRAY[a]);
+ IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.story_participation_intervals WHERE story_id=s)<>1 THEN RAISE EXCEPTION 'New story bootstrap failed %',r; END IF;
+ IF public.bootstrap_new_story_participation('new-test',w,s,ARRAY[a])->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'New bootstrap replay failed'; END IF;
+ INSERT INTO public.messages(story_id,character_id,role,content) VALUES(s,a,'assistant','Existing dialogue');
+ IF public.bootstrap_new_story_participation('new-test',w,s,ARRAY[a])->>'code' IS DISTINCT FROM 'not_new_story' THEN RAISE EXCEPTION 'Non-empty story accepted'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF has_function_privilege('anon','public.bootstrap_new_story_participation(text,uuid,uuid,uuid[])','EXECUTE') OR has_function_privilege('authenticated','public.bootstrap_new_story_participation(text,uuid,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'Bootstrap exposed'; END IF;
+END $$;
