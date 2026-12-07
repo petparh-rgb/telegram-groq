@@ -13,7 +13,7 @@ button{font:inherit;font-weight:650;border:1px solid transparent;border-radius:1
 .map-shell{border:1px solid #3b5055;border-radius:17px;overflow:hidden;background:#1a3335}
 #map{display:block;width:100%;height:auto;max-height:47vh;touch-action:manipulation}#map text{font:650 10px system-ui,sans-serif;fill:#edf5ef;pointer-events:none}#map .district{font-size:7px;letter-spacing:1.2px;fill:#9db7ae}#map .road{stroke:#466060;stroke-width:11;stroke-linecap:round}#map .lane{stroke:#a4b8aa;stroke-width:.7;stroke-dasharray:3 5;opacity:.5}#map .route{stroke:#64d7ad;stroke-width:2;stroke-dasharray:4 4;opacity:.9}#map .tile{fill:#294448;stroke:#607b76;stroke-width:1}#map .node{cursor:pointer;outline:none}#map .node.selected .tile,#map .node:focus .tile{stroke:#f5e1a3;stroke-width:2}#map .node.current .tile{fill:#25584d;stroke:#65d9ad;stroke-width:2}#map .building{fill:none;stroke:#dae9db;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}#map .current .building{stroke:#b6ffe1}#map .pin{fill:#65d9ad;stroke:#132b27;stroke-width:1.5}#map .pintext{fill:#112b24;font-size:7px;font-weight:900}#map .reachable .tile{stroke:#7cae96}#map .current.selected .tile{stroke:#f5e1a3}
 .legend{display:flex;gap:12px;align-items:center;padding:8px 10px;background:#15282d;color:#b6c8c3;font-size:10px}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;background:var(--accent)}.legend span:nth-child(2) i{background:#f5e1a3}.legend span:nth-child(3) i{border:1px solid #7cae96;background:transparent}
-section{padding:13px;background:var(--panel);border:1px solid var(--line);border-radius:15px;margin-top:10px}h2{font-size:17px;letter-spacing:-.3px;line-height:1.25;margin:0 0 5px}p{margin:5px 0;line-height:1.4}#description{color:var(--muted);font-size:12px}#position{color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.3px;margin:0 0 5px}#move{width:100%;margin-top:10px}#move:disabled{background:#283943;color:#b8c8cf;opacity:1}#visitors:empty{display:none}#visitors{margin-top:9px}.person{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0}.person div{min-width:0}.person strong{display:block;font-size:13px}.person button{padding:7px 10px;min-height:38px;font-size:12px;flex-shrink:0}.invite{border:1px solid #497a69;background:#203d37;border-radius:11px;padding:10px;margin-bottom:8px}.invite .actions{margin-top:7px}.invite button{flex:1;font-size:12px}.list-note{color:var(--muted);font-size:12px}.entry{padding:10px 0;border-top:1px solid var(--line);font-size:13px} [hidden]{display:none!important}
+section{padding:13px;background:var(--panel);border:1px solid var(--line);border-radius:15px;margin-top:10px}h2{font-size:17px;letter-spacing:-.3px;line-height:1.25;margin:0 0 5px}p{margin:5px 0;line-height:1.4}#description{color:var(--muted);font-size:12px}#position{color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.3px;margin:0 0 5px}#visitors:empty{display:none}#visitors{margin-top:9px}.person{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0}.person div{min-width:0}.person strong{display:block;font-size:13px}.person button{padding:7px 10px;min-height:38px;font-size:12px;flex-shrink:0}.invite{border:1px solid #497a69;background:#203d37;border-radius:11px;padding:10px;margin-bottom:8px}.invite .actions{margin-top:7px}.invite button{flex:1;font-size:12px}.list-note{color:var(--muted);font-size:12px}.entry{padding:10px 0;border-top:1px solid var(--line);font-size:13px} [hidden]{display:none!important}
 @media(min-width:500px){#map{max-height:420px}}
 
 :root{--bg:#090710;--panel:#1b1729;--line:#393047;--text:#fff;--muted:#b7afc6;--accent:#c6a0ff;--art:url(data:image/webp;base64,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)}
@@ -24,10 +24,10 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .hero{position:relative;overflow:hidden;border:1px solid #8261a8;border-radius:17px;min-height:145px;isolation:isolate;padding:15px;display:flex;flex-direction:column;justify-content:end;background:#281937;box-shadow:0 0 22px #6535ac30}.hero:before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--art);background-size:100% 180%;background-position:0 0}.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0b071bd9,#0b071b20),linear-gradient(0deg,#090611bd,transparent 70%)}.hero h2{font:700 29px/1.1 Georgia,serif;letter-spacing:-.7px}.hero p{max-width:250px;font-size:13px}.hero .position{display:inline-flex;color:#fff;font-size:11px;background:#1f142bba;border:1px solid #76618e;border-radius:12px;padding:6px 10px;align-self:start;margin-top:8px}
 .section-head{display:flex;align-items:center;justify-content:space-between;margin:17px 0 9px;gap:8px}.section-head h2{font-size:19px;margin:0}.link{background:none;border:0;color:#d3afff;font-size:12px;min-height:36px;padding:4px 0;white-space:nowrap}
 .catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.place,.profile{min-width:0;text-align:left;background:linear-gradient(140deg,#292139,#171421);border:1px solid #50445c;border-radius:15px;overflow:hidden;padding:0;position:relative;box-shadow:0 6px 18px #0003}.place.active{border-color:#d29bff;box-shadow:0 0 11px #b958f17a}.place:disabled,.profile:disabled{opacity:.7}.art{height:88px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at top,#6f497f,#29203e 60%,#191527);color:#eee}.art.gym,.art.restaurant,.art.waterfront{background-image:var(--art);background-repeat:no-repeat}.art.gym{background-size:200% 450%;background-position:0 71.4286%}.art.restaurant{background-size:200% 450%;background-position:100% 71.4286%}.art.waterfront{background-size:100% 450%;background-position:0 100%}.art svg{width:50px;height:50px;stroke:#e4c5ff;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 8px #ad66ff)}.card-body{padding:10px;min-width:0}.card-body strong{display:block;color:white;font-size:14px;line-height:1.25}.card-body small{display:block;font-size:11px;margin-top:5px;color:#c1b6cf}.person-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portrait{height:165px;background:radial-gradient(ellipse at 50% 20%,#74558c,#28213a 70%);display:flex;align-items:center;justify-content:center;color:#e8cfff;font-size:44px;overflow:hidden}.portrait img{width:100%;height:100%;object-fit:cover;object-position:center 25%}.profile .card-body{padding:10px}.badge-text{font-size:10px;color:#d3a9ff;margin-top:4px}
-#map-shell{margin-top:12px}.map-shell{border-color:#645074}section{background:#1b1626;border-color:#443651}#position{color:#d5a9ff}#move{background:linear-gradient(135deg,#7335b8,#8e43c4)}#move:disabled{background:#302638;color:#b8adca}.person{border-color:#443651}.invite{background:#30213f;border-color:#8151b2}
+#map-shell{margin-top:12px}.map-shell{border-color:#645074}section{background:#1b1626;border-color:#443651}#position{color:#d5a9ff}.person{border-color:#443651}.invite{background:#30213f;border-color:#8151b2}
 .bottom{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(94%,540px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px;border:1px solid #554564;border-radius:25px;background:#211a2ce8;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 8px 30px #000a}.bottom button{background:none;border:0;border-radius:20px;color:#bdb2cf;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px;padding:6px 0;font-size:10px;letter-spacing:-.25px}.bottom button span{font-size:21px;line-height:1.1}.bottom button[aria-selected="true"]{background:radial-gradient(ellipse,#633696,#36224d);color:#fff;box-shadow:0 0 10px #9c50d94d}.bottom button[aria-selected="true"] span{color:#e1b5ff}
 
-.route-hint{margin:8px 0;color:#d4b8fa;font-size:12px;line-height:1.45}.route-next{width:100%;margin-top:5px;font-size:13px}.location-person{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #443651}.mini-portrait{width:42px;height:48px;flex-shrink:0;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:#423052;color:#e4c9ff}.mini-portrait img{width:100%;height:100%;object-fit:cover}.location-person strong{display:block;font-size:13px}.location-person small{display:block}.map-people{fill:#bda0ff;stroke:#271c38;stroke-width:1.2}.map-person-text{fill:#181123!important;font-size:9px!important;font-weight:800!important}.empty-state{grid-column:1/-1;color:var(--muted);padding:10px 0;font-size:12px}
+.location-person{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #443651}.mini-portrait{width:42px;height:48px;flex-shrink:0;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:#423052;color:#e4c9ff}.mini-portrait img{width:100%;height:100%;object-fit:cover}.location-person strong{display:block;font-size:13px}.location-person small{display:block}.map-people{fill:#bda0ff;stroke:#271c38;stroke-width:1.2}.map-person-text{fill:#181123!important;font-size:9px!important;font-weight:800!important}.empty-state{grid-column:1/-1;color:var(--muted);padding:10px 0;font-size:12px}
 
 .bottom{grid-template-columns:repeat(6,minmax(0,1fr));width:min(97%,560px)}.bottom button{font-size:clamp(8px,2.4vw,10px)}.bottom .phone-icon svg{height:22px;width:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.phone-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #443651}.phone-info{flex:1;min-width:0}.phone-info strong,.phone-info small{display:block}.phone-row button{font-size:12px;padding:7px 10px;min-height:44px}.phone-controls{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.phone-controls button{flex:1;font-size:13px}.phone-hero{padding:18px;border:1px solid #76549c;background:radial-gradient(ellipse at 70% 0%,#503079,#1c162b 65%);border-radius:16px}.phone-hero h2{font-size:20px}#phone-status{min-height:20px;color:var(--muted);font-size:12px}
 
@@ -81,7 +81,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
 <div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><button id="move" disabled>Перейти</button><div id="route-hint"></div><div id="visitors"></div></section>
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><p id="profile-outfit-status" class="muted" role="status" hidden></p><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
@@ -196,25 +196,13 @@ export const cityMiniScript = `
     }catch{if(valid())clearCityVisual();}
   }
   byId("city-visual-refresh").addEventListener("click",refreshCityVisual);
-  function selectLocation(id){
+  const atHomeEntrance=id=>id==="home"||id==="homehall";
+  async function selectLocation(id){
     if(busy||!data?.locations.some(l=>l.id===id))return;
-    selected=id;cityFilter="all";selectTab("map-tab");render();
+    const destination=id==="home"&&data.locations.some(l=>l.id==="homehall")?"homehall":id;
+    selected=destination;cityFilter="all";selectTab("map-tab",false);render();
     byId("location-panel").scrollIntoView?.({behavior:"smooth",block:"nearest"});
-  }
-  function shortestRoute(start,end){
-    if(start===end)return [start];
-    const byLocation=new Map(data.locations.map(loc=>[loc.id,loc]));
-    const queue=[[start]],seen=new Set([start]);
-    for(let i=0;i<queue.length;i++){
-      const path=queue[i];
-      for(const next of byLocation.get(path[path.length-1])?.links||[]){
-        if(seen.has(next)||!byLocation.has(next))continue;
-        const candidate=[...path,next];
-        if(next===end)return candidate;
-        seen.add(next);queue.push(candidate);
-      }
-    }
-    return [];
+    if(destination!==data.currentId)await move(destination);
   }
   function portraitThumbnail(person){
     const photo=element("div","","mini-portrait");
@@ -447,7 +435,8 @@ export const cityMiniScript = `
     byId("hero-position").textContent="Макс · "+(current?.name||"Город")+" · "+(data.paused?"Пауза":"Свободное перемещение");
     const placePanel=byId("place-cards");placePanel.replaceChildren();
     byId("places-title").textContent=cityFilter==="places"?"Все локации":"Ближайшие локации";
-    const ids=cityFilter==="places"?locs.filter(l=>!l.parent&&!l.id.startsWith("club")).map(l=>l.id):[data.currentId,...(current?.links||[])];
+    const around=current?.id==="homehall"?locs.find(l=>l.id==="home")?.links||[]:current?.links||[];
+    const ids=cityFilter==="places"?locs.filter(l=>!l.parent&&!l.id.startsWith("club")).map(l=>l.id):[...new Set([data.currentId,...around])];
     for(const id of ids){
       const loc=locs.find(l=>l.id===id);if(!loc)continue;
       const button=element("button","","place"+(id===selected?" active":""));button.disabled=busy;
@@ -455,7 +444,7 @@ export const cityMiniScript = `
       if(!["gym","restaurant","waterfront"].includes(id)){
         const icon=svg("svg",{viewBox:"-20 -20 40 40","aria-hidden":"true"});icon.append(svg("path",{d:symbols[id]||symbols.center}));art.append(icon);
       }
-      const body=element("div","","card-body");body.append(element("strong",loc.name),element("small",id===data.currentId?"Вы здесь":current?.links.includes(id)?"Доступен переход":"Дальняя локация"));
+      const body=element("div","","card-body");body.append(element("strong",loc.name),element("small",id===data.currentId?"Вы здесь":data.paused&&!canProposeSceneTravel(id)?"Карта на паузе":"Нажмите, чтобы открыть"));
       const occupants=loc.private?[]:people.filter(p=>p.locationId===id||p.parentLocationId===id);
       body.append(element("small",loc.private?"Приватная зона":occupants.length?"Позиции: "+occupants.map(p=>p.name+(p.presenceSource==="observed"?" (отметка)":" (прогноз)")).join(", "):"Нет доступных позиций"));
       const observed=people.filter(p=>p.observedLocation?.locationId===id);
@@ -709,7 +698,7 @@ export const cityMiniScript = `
         const count=svg("text",{class:"map-person-text",x:x-width/2+6,y:y-height/2+7,"text-anchor":"middle"});count.textContent=String(occupants.length);group.append(count);
         group.setAttribute("aria-label",loc.name+(isCurrent?", здесь Макс":"")+", позиции: "+occupants.map(p=>p.name+(p.presenceSource==="observed"?" (отметка)":" (прогноз)")).join(", "));
       }
-      const choose=()=>{if(!busy){selected=loc.id;render();}};
+      const choose=()=>selectLocation(loc.id);
       group.addEventListener("click",choose);
       group.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose();}});
       map.append(group);
@@ -722,19 +711,6 @@ export const cityMiniScript = `
     const witnessed=data.witnessedEncounter;
     encounter.hidden=Boolean(data.paused||data.cityTime?.pending||loc?.id!==data.currentId||witnessed?.locationId!==data.currentId);
     encounter.textContent=encounter.hidden?"":witnessed.text;
-    const move=byId("move");
-    const propose=canProposeSceneTravel(selected);
-    move.disabled=busy||(!propose&&(data.paused||!current?.links.includes(selected)));
-    move.textContent=busy?"Подождите…":propose?"Предложить перейти · "+loc.name:data.paused?"Движение недоступно · вернитесь в бот":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти · "+loc.name:"Нет прямого пути";
-    const routePanel=byId("route-hint");routePanel.replaceChildren();
-    if(!data.paused&&selected!==data.currentId&&!current?.links.includes(selected)){
-      const route=shortestRoute(data.currentId,selected);
-      if(route.length>2){
-        routePanel.append(element("p","Маршрут: "+route.map(id=>data.locations.find(l=>l.id===id)?.name||id).join(" → "),"route-hint"));
-        const next=element("button","Следующий шаг · "+data.locations.find(l=>l.id===route[1]).name,"route-next secondary");
-        next.disabled=busy;next.addEventListener("click",()=>selectLocation(route[1]));routePanel.append(next);
-      }
-    }
     const panel=byId("visitors");panel.replaceChildren();
     const add=(parent,tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;};
     if(loc?.id===data.currentId){
@@ -742,7 +718,7 @@ export const cityMiniScript = `
         const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
         if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
       }
-      const resident = loc.id==="home" ? (data.characters||[]).find(person=>person.sharedHomePresence) : null;
+      const resident = atHomeEntrance(loc.id) ? (data.characters||[]).find(person=>person.sharedHomePresence) : null;
       if(resident){
         const row=add(panel,"div","","location-person");
         row.append(portraitThumbnail(resident));
@@ -825,7 +801,7 @@ export const cityMiniScript = `
   async function load(){
     if(!app?.initData){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
     if(busy||desireSaving)return;
-    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
+    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;
     try{
       const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
@@ -834,6 +810,7 @@ export const cityMiniScript = `
       const skipFinished = Boolean(next.cityTime && !next.cityTime.pending && (
         data?.cityTime?.pending || (clockNeedsRefresh && next.cityTime.revision !== data?.cityTime?.revision)
       ));
+      if (!data || selected === data.currentId && next.currentId !== data.currentId) selected=next.currentId;
       data = next;
       if (data.carOccupied && !carState && byId("city-car-panel").hidden) {
         openCarPanel();
@@ -853,13 +830,12 @@ export const cityMiniScript = `
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
-  async function move(){
+  async function move(to){
     if(busy||!data||!app?.initData)return;
-    if(canProposeSceneTravel(selected))return proposeSceneTravel();
-    if(data.paused)return;
-    const from=data.currentId,to=selected;
-    if(!data.locations.find(x=>x.id===from)?.links.includes(to))return;
-    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
+    if(canProposeSceneTravel(to))return proposeSceneTravel();
+    if(data.paused||data.cityTime?.pending)return;
+    const from=data.currentId;
+    busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;
     try{
       const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
@@ -870,7 +846,7 @@ export const cityMiniScript = `
   }
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
-    const homeMeeting=data.currentId==="home"&&data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
+    const homeMeeting=atHomeEntrance(data.currentId)&&data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
     if(!homeMeeting&&!data.visitors.some(v=>v.characterId===characterId))return;
     busy=true;byId("refresh").disabled=true;render();
     try{
@@ -1380,7 +1356,7 @@ export const cityMiniScript = `
     if(!title||!scene||!storySelected.size){byId("story-status").textContent="Укажи название, обстановку и участников.";return;}
     performStory("create",{title,scene,characterIds:[...storySelected]});
   });
-  function selectTab(id){
+  function selectTab(id,refreshMap=true){
     const previous=activeTab;
     activeTab=id;
     if(id!=="characters-tab")clearCharacterOutfit();
@@ -1392,7 +1368,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")return loadPhone();if(id==="map-tab"&&previous!=="map-tab")load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")return loadPhone();if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
@@ -1400,7 +1376,6 @@ export const cityMiniScript = `
   byId("map-scale").addEventListener("click",()=>{overviewMap=!overviewMap;if(data)render();});
   byId("show-map").addEventListener("click",()=>{const panel=byId("map-shell");panel.hidden=!panel.hidden;byId("show-map").textContent=panel.hidden?"На карте ›":"Скрыть карту";});
   byId("show-people").addEventListener("click",()=>selectTab("characters-tab"));
-  byId("move").addEventListener("click",move);
   byId("refresh").addEventListener("click",()=>["journal","calendar"].includes(activeTab)?loadList(activeTab):activeTab==="stories-tab"?loadStories():activeTab==="phone-tab"?loadPhone():load());
   for(const key of ["close","open-stories","open-settings","phone-return"])byId(key).addEventListener("click",()=>app?.close());
   byId("auto-refresh").addEventListener("click",()=>{

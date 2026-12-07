@@ -9,7 +9,7 @@ import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStory
 import {projectParticipationContext} from "./story-participation-intervals.js";
 import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
-import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntrance } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
@@ -984,7 +984,7 @@ const cityCar = createCityCar({
     const blocked = storyState.active || wizards.has(chatId) || storyQueues.has(chatId)
       || memoryBackfillJobs.has("owner") || cityClockPending(clockState)
       || calls.some(call => !isMiniPhoneCallExpired(call, "ringing")) || await phone.isCallActive(chatId);
-    return { locationId: view.location.id, blocked };
+    return { locationId: isSharedHomeEntrance(view.location.id) ? "home" : view.location.id, blocked };
   },
 });
 async function cityCarOccupied(chatId) {
@@ -1257,7 +1257,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           }
         }
         const homePerson=clockRow?.world_state?.per_character?.[String(character?.id)];
-        const homeConfirmed=view.location.id==="home"&&character&&!homePerson?.private_zone_id&&sharedHomePresence(clockRow,character,now)==="confirmed"&&!isLiveResidentInTransit(clockRow?.world_state,character.id);
+        const homeConfirmed=isSharedHomeEntrance(view.location.id)&&character&&!homePerson?.private_zone_id&&sharedHomePresence(clockRow,character,now)==="confirmed"&&!isLiveResidentInTransit(clockRow?.world_state,character.id);
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homeConfirmed });
         if (!meeting) {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
@@ -8154,10 +8154,11 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
       const carOccupied = await cityCar.isOccupied(worldId);
-      const paused = storyState.active || callActive || wizards.has(chatId) || carOccupied;
+      const paused = storyState.active || storyState.uncertain || callActive || wizards.has(chatId) || carOccupied;
       const current = await cityNavigation.view(chatId);
-      const view = to && !paused && current.location.id === from
-        ? await cityNavigation.move(chatId, to)
+      const view = to && !paused && current.location.id === from &&
+          !cityClockPending((await readCityClockState(worldId))?.world_state)
+        ? await cityNavigation.move(chatId, to, { directFrom: from })
         : current;
       const roster = await loadScheduledCityResidents(worldId);
       // Optional display-only data: failure must not block city navigation.
@@ -8179,7 +8180,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const initiative = paused || pending || view.location.private || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
         ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });
       const occupied = new Set(storyState.occupiedIds || []);
-      const showHomePresence = view.location.id === "home" && !pending;
+      const showHomePresence = isSharedHomeEntrance(view.location.id) && !pending;
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
         const presence = cityResidentPresence(person, profileWorld, cityNow, now, storyState);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
