@@ -500,7 +500,7 @@ export const cityMiniScript = `
 
   // Operator UI never invokes a game action or the ordinary city refresh.
   const operatorDialog=byId("operator-dialog");
-  const operatorTabs={residents:"Жители",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули",providers:"ИИ"};
+  const operatorTabs={residents:"Жители",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули",providers:"ИИ",queue:"Очередь"};
   const operatorLabels={fallback:"Резервный ответ",failed:"Цепочка исчерпана",cooldown:"Пауза провайдера",authentication:"Ошибка авторизации",request_too_large:"Слишком большой запрос",invalid_request:"Некорректный запрос",upstream_error:"Ошибка провайдера",network:"Сбой сети",provider_error:"Ошибка запроса",content_filtered:"Отклонено провайдером",configured:"Включено в настройках",clock_pending:"Обрабатывается изменение времени",world_busy:"Мир занят активным взаимодействием",presence_unconfirmed:"Присутствие не подтверждено",journey_unconfirmed:"Маршрут требует подтверждения",public_position_confirmed:"Публичная позиция подтверждена",position_unknown:"Нет актуальной отметки позиции",observed:"Подтверждено",in_transit:"В пути",unknown:"Нет данных",snapshot_available:"Есть снимок",paused:"Приостановлен",disabled:"Отключён",stale:"Устарело",success:"Успешное выполнение",degraded:"Деградация",error:"Ошибка",planned:"План",no_action:"Без действия",blocked:"Заблокировано",pending:"Ожидает",executed:"Выполнено",cancelled:"Отменено",ready:"Готовый план",at_destination:"Уже в нужной локации",idle:"Нет текущего действия",occupied:"Занят",on_call:"Звонок",unknown_position:"Позиция не подтверждена",profile_unconfirmed:"Профиль не подтверждён",nonpublic_routine:"Публичный план недоступен",route_unavailable:"Маршрут недоступен",goal_expires_before_arrival:"Цель истекает до прибытия",journey_blocked:"Маршрут заблокирован",unavailable:"Недоступно",depart:"Отправление",arrive:"Прибытие",cancel_journey:"Отмена маршрута",context_changed:"Контекст изменился",rate_limited:"Лимит запросов",provider_unavailable:"Провайдер недоступен",timeout:"Тайм-аут",unexpected_error:"Ошибка генерации"};
   const opLabel=k=>Object.hasOwn(operatorLabels,k)?operatorLabels[k]:k||"Не зарегистрировано";
   const opTime=v=>{if(v==null)return "—";const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString("ru-RU",{timeZone:"UTC",hour12:false}):"—"};
@@ -525,6 +525,11 @@ export const cityMiniScript = `
       const name=id=>names[id]||"ИИ";
       return [...(p.providers||[]).map(x=>line(name(x.provider),"Наблюдения за час",[ "Успешные ответы: "+x.successes,"Ошибки: "+x.failures+" · паузы: "+x.cooldowns,"Лимиты: "+x.rateLimits+" · тайм-ауты: "+x.timeouts,"Последний успех: "+opTime(x.lastSuccessAt),"Последний отказ: "+opLabel(x.lastFailureCategory)+" · "+opTime(x.lastFailureAt)])),
        ...(p.items||[]).map(x=>line(x.winner?name(x.winner):"Цепочка ИИ",opLabel(x.outcome),["Время: "+opTime(x.at),"Длительность: "+x.durationMs+" мс",...x.failures.map(f=>name(f.provider)+": "+opLabel(f.category)+(f.httpStatus?" · HTTP "+f.httpStatus:"")+(f.retryAfterMs!==null?" · пауза "+Math.ceil(f.retryAfterMs/1000)+" с":""))],x.at))];
+    }
+    if(operatorTab==="queue"){
+      const q=s.turnDiagnostics;if(!q||q.status!=="observed")return [];
+      return [line("Очередь текущего процесса","Диагностика",["Ожидают: "+q.waiting,"Обрабатываются: "+q.processing,"Дольше минуты: "+q.slow,...(q.capacityReached?["Достигнут предел наблюдений"]:[])]),
+       ...q.items.map(x=>line(x.channel==="telegram"?"Telegram":"Mini App",x.phase==="waiting"?"Ожидание блокировки":"Обработка",["Всего: "+Math.floor(x.elapsedMs/1000)+" с","На текущем этапе: "+Math.floor(x.phaseMs/1000)+" с",...(x.slow?["Длительная обработка; зависание не подтверждено"]:[])]))];
     }
     const health=new Map((t.health||[]).map(m=>[m.module,m]));
     const all=[...new Set([...s.modules.map(m=>m.id),...health.keys()])];
@@ -1255,7 +1260,9 @@ export const cityMiniScript = `
     const proposal=pendingSceneTravel?.id===id&&!pendingSceneTravel.sent&&!d.pendingTurnId&&message===pendingSceneTravel.message?pendingSceneTravel:null;
     pendingSceneTravel=null;
     transcriptSending=true;storyBusy=true;renderStoryDraft();renderStories();
-    byId("story-transcript-note").textContent="Персонажи отвечают…";
+    const started=Date.now();
+    const showWait=()=>{if(transcriptSending&&transcriptId===id){const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));byId("story-transcript-note").textContent="Обрабатывается ход · "+seconds+" с"+(seconds>=60?" · ответ занимает больше времени, повторно не отправляй":"");}};
+    showWait();const waitTimer=window.setInterval(showWait,1000);
     try{
       const response=await fetch("/city-story-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify(d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
@@ -1275,7 +1282,7 @@ export const cityMiniScript = `
       renderStoryDraft();renderStories();
       byId("story-send-row").hidden=false;
       byId("story-transcript-note").textContent="Результат не подтверждён. Обнови переписку и проверь реплики перед повтором.";
-    }
+    }finally{window.clearInterval(waitTimer);}
   }
   byId("story-draft").addEventListener("input",renderStoryDraft);
   byId("story-send").addEventListener("click",sendStoryDraft);

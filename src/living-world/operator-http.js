@@ -49,7 +49,7 @@ export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=
    let providerDiagnostics;
    // This is a trusted process-local projection, only after authentication.
    try{if(typeof loadProviderDiagnostics==="function")providerDiagnostics=loadProviderDiagnostics();}catch{/* Optional diagnostics cannot break the world read. */}
-   send(200,{...data,telemetry,readChecks,...(providerDiagnostics?{providerDiagnostics}:{})});
+   send(200,{...data,telemetry,readChecks,...(providerDiagnostics?{providerDiagnostics}:{}),...(snapshot.turnDiagnostics?{turnDiagnostics:snapshot.turnDiagnostics}:{})});
   }).catch(()=>send(503,{error:"unavailable"})).finally(()=>{clearTimeout(timer);inFlight.delete(userId);});
   return true;
  };
