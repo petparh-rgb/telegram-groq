@@ -18,9 +18,14 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,allowedActorIds=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
+ // Scoped ticks must neither cancel nor advance another actor's trip.
+ if(allowedActorIds!==null&&(!Array.isArray(allowedActorIds)||allowedActorIds.length>100||allowedActorIds.some(id=>!key(id))||new Set(allowedActorIds).size!==allowedActorIds.length))return no;
+ const scope=allowedActorIds===null?null:new Set(allowedActorIds);
+ const actorAllowed=id=>scope===null||scope.has(id);
+ if(scope&&!scope.size)return no;
  const allowed=id=>expandedZones?isPublicMovementLocation(id):ordinary.has(id);
  const routineFor=expandedZones?getCityZoneRoutine:getCityRoutine;
  const checkpoint=Date.parse(lastSimulatedAt||"");
@@ -54,6 +59,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  // Never infer an arrival if an authoritative legacy checkpoint intervened.
  const pending=Object.entries(e.journeys);
  for(const [id,trip] of pending){
+  if(!actorAllowed(id))continue;
   const p=people[id],profile=profiles.get(id);
   const routine=profile&&routineFor(profile,new Date(cityMs));
   const privateExit=Array.isArray(trip?.privateExitPath);
@@ -85,6 +91,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  if(!pending.length&&allowDepart){
   const candidates=[];
   for(const [id,profile] of profiles){
+   if(!actorAllowed(id))continue;
    const routine=routineFor(profile,new Date(cityMs));
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));

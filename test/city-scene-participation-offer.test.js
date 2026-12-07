@@ -5,7 +5,7 @@ const s="12345678-1234-1234-1234-123456789abc",w="22345678-1234-1234-1234-123456
 const t=Date.parse("2026-12-07T12:00:00Z");
 function seed(i=0){
  const realMs=t+i*1800000,at=new Date(realMs).toISOString();
- const profile=id=>({id,name:"Житель "+id[0],age:30,initiative:10,citySchedule:{schedule_days:[1],schedule_start:0,schedule_end:23,schedule_location:"cafe",schedule_activity:"Свободное время"}});
+ const profile=id=>({id,name:"Житель "+id[0],age:30,initiative:10,citySchedule:{schedule_days:[1],schedule_start:0,schedule_end:23,schedule_location:"cafecounter",schedule_activity:"Свободное время"}});
  const snapshot={story:{id:s,chat_id:"123",world_id:w,adult_mode:false},chatId:"123",worldId:w,activeId:s,storyState:{active:true,occupiedIds:[a,b]},currentId:"cafe",world:{per_character:Object.fromEntries([a,b,c].map(id=>[id,{public_location_id:"cafe",public_location_at:at,current_mood:"Спокойное"}]))},roster:[a,b,c].map(profile),ledger:new Map([[a,[{source:"initial",joinedMessageId:null,leftMessageId:null}]],[b,[{source:"initial",joinedMessageId:null,leftMessageId:null}]],[c,[{source:"initial",joinedMessageId:null,leftMessageId:"31"}]]]),lastId:"52",currentCursor:"52",expectedIds:[a,b],realMs,blocked:false};
  return {snapshot,actions:[{characterId:a,action:"leave_scene"},{characterId:c,action:"return_scene"}],messages:[{id:"31",created_at:new Date(realMs-3600000).toISOString()}],relations:[{character_id:c,trust:100,tension:0}],cityMs:t};
 }

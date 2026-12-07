@@ -1703,6 +1703,25 @@ worldLife = createWorldLifeSystem({
     }
     return pollingReady;
   },
+  loadDepartedMovementIds: async (chatId,worldId,storyId) => {
+    if(!pollingReady||process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true"||process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED!=="true"||await cityCar.isOccupied(worldId))return null;
+    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+    // Another account's active story or live call may occupy these residents.
+    for(const id of ids){
+      if(wizards.has(id)||storyQueues.has(id)||await phone.isCallActive(id))return null;
+      const active=await getStoredActiveStoryId(id);
+      if(active&&String(active)!==String(storyId))return null;
+      const calls=await db("calls",{chat_id:"eq."+String(id),status:"in.(active,held,ringing)",select:"id",limit:"1"});
+      if(!Array.isArray(calls)||calls.length)return null;
+    }
+    if(String(await getStoredActiveStoryId(chatId)||"")!==String(storyId)||await messagePersistence.getPendingMiniTurn(storyId))return null;
+    const state=await readCityStoryState({db,chatId,worldId});
+    if(!state.active||state.uncertain||!state.occupiedIds.length)return null;
+    const ledger=await readParticipationLedger(db,storyId,state.occupiedIds);
+    if(!ledger)return null;
+    const active=new Set(state.occupiedIds);
+    return [...ledger.keys()].filter(id=>!active.has(id)).sort();
+  },
   canExecutePublicMovement: async (chatId,worldId) => {
     if(!pollingReady||await cityCar.isOccupied(worldId))return false;
     const state=await readCityStoryState({db,chatId,worldId});
