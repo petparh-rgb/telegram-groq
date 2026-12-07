@@ -70,3 +70,15 @@ test("meeting completion rejects duplicate participants, conflicting places and 
  assert.equal(resolve([event,{...event}]),"completed");
  for(const events of [[{...event,participant_ids:["s","s","d"]}],[{...event,location_id:"park"}],[{...event,occurred_at:plan.ends_at}],[event,{...event,event_key:"event-2"}],[event,{...event,occurred_at:"2026-12-07T19:45:00Z"}]])assert.equal(resolve(events),"unconfirmed");
 });
+
+test("strict meeting results require scoped presence followed by a participant-known event",()=>{
+ const plan=mergePublicGroupPlans([],[base],roster,now)[0],id=groupPlanId(plan),later=new Date("2026-12-07T20:30:00Z");
+ const decision={plan_id:id,status:"completed",event_description:"Обсудили рабочие планы"};
+ const event={description:decision.event_description,participant_ids:["s","d"],known_by:["s","d"],occurred_at:"2026-12-07T19:40:00Z"};
+ const proof={plan_id:id,participant_ids:["d","s"],location_id:"cafe",observed_city_at:"2026-12-07T19:30:00Z"};
+ const result=(e,p)=>resolvePublicGroupPlans([plan],[decision],[e],later,{presenceEvidence:p})[0].status;
+ assert.equal(result(event,[proof]),"completed");
+ for(const p of [[],[{...proof,location_id:"park"}],[{...proof,participant_ids:["d","x"]}],[proof,proof]])assert.equal(result(event,p),"unconfirmed");
+ assert.equal(result({...event,occurred_at:"2026-12-07T19:20:00Z"},[proof]),"unconfirmed");
+ assert.equal(result({...event,known_by:["d","s","x"]},[proof]),"unconfirmed");
+});

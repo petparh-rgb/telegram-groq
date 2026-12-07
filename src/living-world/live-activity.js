@@ -109,3 +109,21 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
  }
  return items.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,15);
 }
+
+// Read committed evidence for the specific agreement, not a forecast or a
+// current-location claim. Only participants are entitled to the event.
+export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occupiedIds=[]}={}){
+ if(!key(worldId)||!time(realMs)||!time(cityMs)||!Array.isArray(plans)||!Array.isArray(occupiedIds))return [];
+ const occupied=new Set(occupiedIds.map(String));
+ const events=scopedEvents(world,worldId,realMs);
+ const result=[];
+ for(const plan of plans.slice(0,12)){
+  if(!Array.isArray(plan?.participant_ids)||plan.participant_ids.length<2||plan.participant_ids.length>4||new Set(plan.participant_ids).size!==plan.participant_ids.length||!plan.participant_ids.every(key)||plan.participant_ids.some(id=>occupied.has(id))||!ordinary.has(plan.location_id))continue;
+  const start=date(plan.starts_at),end=date(plan.ends_at);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)continue;
+  const planId=groupPlanId(plan),ids=JSON.stringify([...plan.participant_ids].sort());
+  const event=events.find(e=>e.id==="presence-"+planId&&e.type==="public_co_presence"&&e.locationId===plan.location_id&&e.cityMs>=start&&e.cityMs<end&&e.cityMs<=cityMs&&Array.isArray(e.participantIds)&&JSON.stringify([...e.participantIds].sort())===ids&&Array.isArray(e.knownBy)&&JSON.stringify([...e.knownBy].sort())===ids);
+  if(event)result.push({plan_id:planId,participant_ids:[...plan.participant_ids],location_id:plan.location_id,observed_city_at:new Date(event.cityMs).toISOString()});
+ }
+ return result;
+}

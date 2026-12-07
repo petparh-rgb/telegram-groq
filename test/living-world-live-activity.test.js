@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {observePublicPlanPresence,readOwnPublicActivity,projectUnifiedActivity} from "../src/living-world/live-activity.js";
+import {observePublicPlanPresence,readOwnPublicActivity,projectUnifiedActivity,readConfirmedPlanPresence} from "../src/living-world/live-activity.js";
 const t=Date.parse("2026-12-06T15:00:00Z"),m=60000,iso=v=>new Date(v).toISOString();
 const roster=[{id:"a",name:"Житель А",age:26},{id:"b",name:"Житель Б",age:27},{id:"c",name:"Житель В",age:28}];
 const p={participant_ids:["a","b"],location_id:"cafe",activity:"coffee",starts_at:iso(t-10*m),ends_at:iso(t+50*m)};
@@ -57,4 +57,17 @@ test("staggered committed arrivals establish co-presence only while both remain 
  const ambiguous=structuredClone(w);ambiguous.living_world_execution.journal.push({...ambiguous.living_world_execution.journal[0],locationId:"park"});
  assert.equal(observePublicPlanPresence(input(ambiguous)).changed,false);
  const missing=structuredClone(w);missing.living_world_execution.journal.shift();assert.equal(observePublicPlanPresence(input(missing)).changed,false);
+});
+
+test("meeting evidence is scoped to an exact agreement and its unoccupied participants",()=>{
+ const observed=observePublicPlanPresence(input(state())).world;
+ const args={...input(observed),plans:[p]};
+ const evidence=readConfirmedPlanPresence(args);
+ assert.equal(evidence.length,1);assert.deepEqual(evidence[0].participant_ids,["a","b"]);assert.equal(evidence[0].observed_city_at,iso(t));
+ assert.deepEqual(readConfirmedPlanPresence({...args,occupiedIds:["a"]}),[]);
+ assert.deepEqual(readConfirmedPlanPresence({...args,worldId:"foreign"}),[]);
+ assert.deepEqual(readConfirmedPlanPresence({...args,plans:[{...p,location_id:"park"}]}),[]);
+ const event=observed.living_world_presence.events[0];
+ const conflicting=structuredClone(observed);conflicting.living_world_presence.events.push({...event,knownBy:["a","c"]});
+ assert.deepEqual(readConfirmedPlanPresence({...args,world:conflicting}),[]);
 });
