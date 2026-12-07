@@ -60,7 +60,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
     const phoneState={contacts:[{id:characterId,name:"София",portraitUrl:"https://example.test/portrait.webp"}],live:phoneActive?[{id:characterId,characterId,name:"София",status:"active",startedAt:new Date(Date.now()-65000).toISOString()}]:phoneHeld?[{id:characterId,name:"София",status:"held"}]:[],recent:[],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
-    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
+    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"},{locationName:"Кафе · Туалет",partnerCount:1,startsAt:"2026-12-05T22:40:00Z",endsAt:"2026-12-05T22:55:00Z",intimacyConfirmed:true,encounterId:"a".repeat(32)}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
   const window={
@@ -177,8 +177,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("city-list").children.filter(el=>el.className==="calendar-event").length,1);
   const encounters=elements.get("city-list").children;
   assert.ok(encounters.some(element=>element.textContent==="Приватные встречи Софии"));
-  const encounter=encounters.find(element=>element.children.some(child=>child.textContent==="Измена · Ночной клуб · Кабинка 1"));
+  const encounter=encounters.find(element=>element.children.some(child=>child.textContent==="Приватная встреча · Ночной клуб · Кабинка 1"));
   assert.ok(encounter.children.some(element=>element.textContent==="Других участников: 2"));
+  assert.ok(encounters.some(element=>element.children.some(child=>child.textContent==="Измена · Кафе · Туалет")));
   elements.get("journal").events.click();await flush();
   assert.ok(requests.includes("/city-journal"));
   assert.equal(elements.get("calendar-filters").hidden,true);
