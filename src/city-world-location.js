@@ -101,3 +101,31 @@ export function readResidentMovementAnchor(world,actorId,now=new Date()){
  if(!point||!durable||point.locationId!==durable.locationId||point.observedAt!==durable.observedAt)return null;
  return point;
 }
+
+// Migrate existing residents without changing their actual location or time.
+// The initial placement ledger can restore a historical point only, never
+// recreate a current position after a later unknown/private transition.
+export function backfillResidentPublicAnchors({worldId,world,roster,realMs}={}){
+ const no={changed:false,world,count:0};
+ if(typeof worldId!=="string"||!world?.per_character||!Array.isArray(roster)||roster.length>100||
+   !Number.isSafeInteger(realMs)||realMs<0||realMs>8640000000000000)return no;
+ const now=new Date(realMs),people={...world.per_character};
+ const origin=world.living_world_resident_origins;
+ const entries=origin?.version===1&&origin.worldId===worldId&&Array.isArray(origin.entries)&&origin.entries.length<=100?origin.entries:[];
+ let count=0;
+ for(const profile of roster){
+  const id=String(profile?.id??"");
+  if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)||["__proto__","constructor","prototype","__player__"].includes(id)||
+   !/^\d{1,3}$/.test(String(profile?.age??"").trim())||Number(profile.age)<18||Number(profile.age)>120||
+   String(profile.name??"").trim().toLocaleLowerCase("ru-RU")==="макс"||!Object.hasOwn(people,id))continue;
+  const person=people[id];
+  if(!person||typeof person!=="object"||Array.isArray(person))continue;
+  const saved=readLastKnownPublicPosition(person,now);
+  const entry=entries.find(e=>e?.actorId===id&&e.source==="author_initialization");
+  const original=validPublicPoint(entry?.locationId,origin?.initializedAt,now);
+  const point=saved&&(!original||Date.parse(saved.observedAt)>=Date.parse(original.observedAt))?saved:original;
+  if(!point||person.living_world_last_public_position?.locationId===point.locationId&&person.living_world_last_public_position?.observedAt===point.observedAt)continue;
+  people[id]={...person,living_world_last_public_position:point};count++;
+ }
+ return count?{changed:true,world:{...world,per_character:people},count}:no;
+}
