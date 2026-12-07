@@ -1,6 +1,7 @@
 import { getCityLocation } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
+import { readConfirmedPrivatePosition } from "./city-private-position.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const eligible=character=>uuidPattern.test(String(character?.id||""))&&/^\d{1,3}$/.test(String(character.age).trim())&&Number(character.age)>=18&&Number(character.age)<=120&&String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
@@ -11,8 +12,7 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
  const location=getCityLocation(locationId);
  if(blocked||!eligible(character)||!location?.private||location.id==="home"||person?.private_zone_id!==location.id||
   person.public_location_id||person.living_world_trip_id)return null;
- const at=Date.parse(person.last_background_update_at||""),elapsed=now.getTime()-at;
- if(!Number.isFinite(elapsed)||elapsed<0||elapsed>2*3600000)return null;
+ if(readConfirmedPrivatePosition(person,now)?.locationId!==location.id)return null;
  return {characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
 }
 
