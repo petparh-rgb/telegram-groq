@@ -6,6 +6,7 @@ import {projectWorldLocation} from "../city-world-location.js";
 import {getCityLocation} from "../city-navigation.js";
 import {createHash} from "node:crypto";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
+export const MAX_IMBA_CAPITAL=100000000;
 import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
 export {CITY_PRICE_LIST};
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
@@ -21,27 +22,28 @@ export function readEconomyAccounts(previous,w,realMs){
  if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.accounts)||previous.accounts.length>MAX)return null;
  const seen=new Set(),used=new Set(),rows=[];
  for(const a of previous.accounts){
-  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||a.balance!==OPENING+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
+  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||![0,MAX_IMBA_CAPITAL].includes(a.imbaCapital??0)||a.balance!==OPENING+(a.imbaCapital??0)+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
    !(a.playerSequence===undefined||Number.isSafeInteger(a.playerSequence)&&a.playerSequence>=0)||
    !(a.lastIncomeDay===null||Number.isSafeInteger(a.lastIncomeDay)&&a.lastIncomeDay>=0)||
    !(a.lastRealAt===null||time(a.lastRealAt)&&a.lastRealAt<=realMs)||!Array.isArray(a.journal)||a.journal.length>KEEP)return null;
-  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,lastDay=null;
+  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,capital=0,lastDay=null;
   for(const t of a.journal){
    if(!t||!eventKey(t.eventKey,w)||used.has(t.eventKey)||t.id!==txId(w,a.actorId,t.eventKey)||!time(t.realAt)||t.realAt<=last||t.realAt>realMs||!time(t.cityAt)||!money(t.amount)||!money(t.balanceAfter))return null;
    if(t.kind==="income"){
     if(t.category!=="work"||t.amount!==WAGE||lastDay!==null&&day(t.cityAt)<=lastDay)return null;
     earned+=t.amount;lastDay=day(t.cityAt);
-   }else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)){spent+=t.amount;}
-   else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)){spent+=t.amount;}
+   }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
+   else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)){spent+=t.amount;}
+   else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
    else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
    else return null;
    if(last>=0){
     const prev=a.journal[a.journal.indexOf(t)-1];
-    if(t.balanceAfter!==prev.balanceAfter+(["income","transfer_in"].includes(t.kind)?t.amount:-t.amount))return null;
+    if(t.balanceAfter!==prev.balanceAfter+(["income","transfer_in","capital"].includes(t.kind)?t.amount:-t.amount))return null;
    }
    used.add(t.eventKey);last=t.realAt;
   }
-  if(earned>a.earned||spent>a.spent||incoming>(a.incoming??0)||outgoing>(a.outgoing??0)||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&(a.earned!==0||a.spent!==0||(a.incoming??0)!==0||(a.outgoing??0)!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
+  if(capital>(a.imbaCapital??0)||earned>a.earned||spent>a.spent||incoming>(a.incoming??0)||outgoing>(a.outgoing??0)||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&((a.imbaCapital??0)!==0||a.earned!==0||a.spent!==0||(a.incoming??0)!==0||(a.outgoing??0)!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
   seen.add(a.actorId);rows.push({...a,journal:a.journal.map(t=>({...t}))});
  }
  const sum=(field)=>rows.reduce((n,a)=>n+(a[field]??0),0);
@@ -161,7 +163,7 @@ export function readPlayerWallet({previous,characters,worldId,playerId,realMs}={
  const rows=readEconomyAccounts(previous,worldId,realMs);
  if(!rows)return null;
  const a=rows.find(x=>x.actorId===playerId)||init(playerId);
- return {actorId:playerId,balance:a.balance,spent:a.spent,earned:a.earned,incoming:a.incoming??0,outgoing:a.outgoing??0,nextSequence:(a.playerSequence??0)+1,journal:a.journal.map(t=>({...t}))};
+ return {actorId:playerId,balance:a.balance,imbaEnabled:a.imbaCapital===MAX_IMBA_CAPITAL,imbaCapital:a.imbaCapital??0,spent:a.spent,earned:a.earned,incoming:a.incoming??0,outgoing:a.outgoing??0,nextSequence:(a.playerSequence??0)+1,journal:a.journal.map(t=>({...t}))};
 }
 
 // All lines and shipping are paid in one receipt or none. Prices are
@@ -181,7 +183,7 @@ function validCartReceipt(t){
  const q=quoteCityCart({lines:t.lines,storeId:t.locationId,cityMs:t.cityAt});
  return q&&t.amount===q.total&&t.shipping===q.shipping&&JSON.stringify(t.lines)===JSON.stringify(q.lines);
 }
-export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,realMs,sequence,lines,storeId,confirmedLocationId,conditionsEnabled=false}={}){
+export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,realMs,sequence,lines,storeId,confirmedLocationId,conditionsEnabled=false,beneficiaryId,requestId}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
  const player=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
@@ -189,6 +191,7 @@ export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,rea
  if(!isOnlineStore(storeId)&&(storeId!==confirmedLocationId||conditionsEnabled&&!cityEntryAllowed(worldId,storeId,cityMs)))return fail("venue_unavailable");
  const q=quoteCityCart({lines,storeId,cityMs});
  if(!q)return fail("invalid_cart");
+ if(beneficiaryId!==undefined&&(!key(beneficiaryId)||beneficiaryId===playerId||!/^[a-f0-9]{32}$/.test(requestId||"")||characters.filter(c=>adult(c)&&String(c.id)===beneficiaryId).length!==1))return fail("beneficiary_unconfirmed");
  const rows=readEconomyAccounts(previous,worldId,realMs);
  if(!rows)return fail("invalid_ledger");
  let a=rows.find(x=>x.actorId===playerId);
@@ -196,7 +199,28 @@ export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,rea
  if(sequence!==(a.playerSequence??0)+1||a.lastRealAt!==null&&realMs<=a.lastRealAt)return fail("stale_request");
  if(q.total>a.balance||!money(a.spent+q.total))return fail("insufficient_funds");
  const e="worldlife:"+worldId+":player-cart:"+sequence;
- const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase_cart",category:"cart",amount:q.total,balanceAfter:a.balance-q.total,realAt:realMs,cityAt:cityMs,locationId:storeId,lines:q.lines,shipping:q.shipping};
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase_cart",category:"cart",amount:q.total,balanceAfter:a.balance-q.total,realAt:realMs,cityAt:cityMs,locationId:storeId,lines:q.lines,shipping:q.shipping,...(beneficiaryId===undefined?{}:{beneficiaryId,requestId})};
  a.balance-=q.total;a.spent+=q.total;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
+}
+
+// One-time, explicitly authorized fictional wealth grant. Server adapter must
+// establish the world and player identity from trusted state. Not an NPC action.
+export function enableMaxImba({previous,characters,worldId,playerId,cityMs,realMs,sequence}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
+ const players=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
+ if(players.length!==1)return fail("player_unconfirmed");
+ const rows=readEconomyAccounts(previous,worldId,realMs);
+ if(!rows)return fail("invalid_ledger");
+ let a=rows.find(x=>x.actorId===playerId);
+ if(!a){if(rows.length>=MAX)return fail("account_limit");a=init(playerId);rows.push(a);}
+ if(a.imbaCapital===MAX_IMBA_CAPITAL)return fail("already_enabled");
+ if(sequence!==(a.playerSequence??0)+1||a.lastRealAt!==null&&realMs<=a.lastRealAt)return fail("stale_request");
+ if(!money(a.balance+MAX_IMBA_CAPITAL))return fail("balance_limit");
+ const e="worldlife:"+worldId+":max-imba:"+playerId;
+ a.balance+=MAX_IMBA_CAPITAL;a.imbaCapital=MAX_IMBA_CAPITAL;a.playerSequence=sequence;a.lastRealAt=realMs;
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"capital",category:"imba",amount:MAX_IMBA_CAPITAL,balanceAfter:a.balance,realAt:realMs,cityAt:cityMs};
+ a.journal=[...a.journal,receipt].slice(-KEEP);
  return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
 }
