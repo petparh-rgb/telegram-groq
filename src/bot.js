@@ -28,6 +28,7 @@ import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-sta
 import {eligibleSceneTravelStory,sceneTravelNeighbors} from "./city-scene-travel.js";
 import {nearbySceneJoinCandidates} from "./city-scene-local-join.js";
 import {chooseLocalSceneOffer} from "./city-scene-initiative.js";
+import {chooseSceneDepartureOffer} from "./city-scene-departure.js";
 import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
@@ -8149,13 +8150,14 @@ async function loadCityMiniState(chatId, from = null, to = null) {
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,select:"character_id,target_character_id,trust,affection,tension",order:"character_id.asc,target_character_id.asc",limit:"1000"});
         if(Array.isArray(rows)){relationshipEdges=projectCityRelationshipEdges(rows,characters);relationshipMapReady=true;}
       }catch(error){logSafeError("City relationship map unavailable",error);}
-      let sceneTravelStoryId=null,sceneTravelDestinations=[],sceneJoinStoryId=null,sceneJoinCandidates=[],sceneJoinOffer=null;
-      if((process.env.LIVING_WORLD_SCENE_TRAVEL_ENABLED==="true"||process.env.LIVING_WORLD_LOCAL_SCENE_JOIN_ENABLED==="true")&&storyState.active&&!storyState.uncertain&&!pending&&profileWorld&&!callActive&&!carOccupied&&!wizards.has(chatId)){
+      let sceneTravelStoryId=null,sceneTravelDestinations=[],sceneJoinStoryId=null,sceneJoinCandidates=[],sceneJoinOffer=null,sceneDepartureOffer=null;
+      if((process.env.LIVING_WORLD_SCENE_TRAVEL_ENABLED==="true"||process.env.LIVING_WORLD_LOCAL_SCENE_JOIN_ENABLED==="true"||process.env.LIVING_WORLD_SCENE_DEPARTURE_ENABLED==="true")&&storyState.active&&!storyState.uncertain&&!pending&&profileWorld&&!callActive&&!carOccupied&&!wizards.has(chatId)){
         try{
           const activeId=await getStoredActiveStoryId(chatId);
           const rows=activeId?await db("stories",{id:"eq."+String(activeId),chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),select:"id,chat_id,world_id,adult_mode",limit:"1"}):[];
           const blocked=Boolean(await miniStoryBlockReason(chatId))||(activeId&&Boolean(await messagePersistence.getPendingMiniTurn(activeId)));
           const scope={story:rows?.[0],chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId,activeId,storyState,currentId:view.location.id,blocked};
+          if(process.env.LIVING_WORLD_SCENE_DEPARTURE_ENABLED==="true")sceneDepartureOffer=chooseSceneDepartureOffer({...scope,world:profileWorld.world_state,roster,realMs:now.getTime(),cityMs:cityNow.getTime()});
           if(process.env.LIVING_WORLD_SCENE_TRAVEL_ENABLED==="true"){
             sceneTravelStoryId=eligibleSceneTravelStory(scope);
             if(sceneTravelStoryId)sceneTravelDestinations=sceneTravelNeighbors(view.location.id,cityNow);
@@ -8174,7 +8176,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     });
 }
 // Only the primary authorized account receives background invitations. The
