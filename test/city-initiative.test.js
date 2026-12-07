@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "../src/city-initiative.js";
 import { buildCityMeeting } from "../src/city-meetings.js";
 const id="12345678-1234-1234-1234-123456789abc";
-const visitor={characterId:id,activity:"Свободное время"};
+const visitor={characterId:id,locationId:"cafe",activity:"Последняя подтверждённая позиция",presenceSource:"observed",initiativeEligible:true};
 const common={worldId:"world",locationId:"cafe",visitors:[visitor],relations:[{character_id:id,trust:100,affection:100,tension:0}]};
 test("city initiative is stable within a slot and excludes paused, busy and tense characters",()=>{
   let found=null;
@@ -15,7 +15,7 @@ test("city initiative is stable within a slot and excludes paused, busy and tens
     if(result)found=result;
     assert.equal(chooseCityInitiative({...input,paused:true}),null);
     assert.equal(chooseCityInitiative({...input,locationId:"home"}),null);
-    assert.equal(chooseCityInitiative({...input,visitors:[{...visitor,activity:"Тренировка"}]}),null);
+    assert.equal(chooseCityInitiative({...input,visitors:[{...visitor,initiativeEligible:false}]}),null);
     assert.equal(chooseCityInitiative({...input,relations:[{character_id:id,trust:100,affection:100,tension:90}]}),null);
     assert.equal(chooseCityInitiative({...input,moods:{[id]:{current_mood:"устала"}}}),null);
   }
@@ -50,4 +50,13 @@ test("background invitations respect the durable contact cooldown and establishe
   }
   assert.equal(found.characterId,id);
   assert.equal(found.locationId,"cafe");
+});
+
+test("autonomous offers require an observed exact location and available schedule",()=>{
+ for(let k=0;k<48;k++){
+  const now=new Date(Date.UTC(2026,11,5,0,k*30));
+  for(const entry of [{...visitor,presenceSource:"schedule"},{...visitor,locationId:"park"},{...visitor,initiativeEligible:false}]){
+   assert.equal(chooseCityInitiative({...common,visitors:[entry],now}),null);
+  }
+ }
 });
