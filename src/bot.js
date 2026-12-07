@@ -60,6 +60,7 @@ import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, for
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
+import {saveDialogueExample,dialogueExampleContext,sofiaExampleRecipient} from "./dialogue-examples.js";
 import httpsModule from "node:https";
 import { requestAiHorde } from "./ai-horde.js";
 import { generateCityOutfit, getSofiaPortraitForMode } from "./image-generator.js";
@@ -3147,13 +3148,15 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 - Не описывай то, чего ты не мог видеть или слышать.
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
+  const ordinaryExamples=await loadOrdinaryDialogueExamples(story,character);
   const protectedUserSettings = [
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
     `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
     `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
-    "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя."
+    "Соблюдай эти значения буквально. Не подменяй их общими правилами и не меняй без прямого указания пользователя.",
+    ordinaryExamples
   ].join("\n\n");
   const replyMessages = [
     { role: "system", content: protectedUserSettings },
@@ -3482,6 +3485,7 @@ ${rejectedText ? `ПРЕДЫДУЩИЙ НЕПОДХОДЯЩИЙ ОТВЕТ (НЕ
 ${rejectedText}` : ""}
 `;
 
+  const ordinaryExamples=await loadOrdinaryDialogueExamples(story,character);
   let lastRejectedAnswer = String(rejectedText || "").slice(0, 1800);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -3496,7 +3500,8 @@ ${rejectedText}` : ""}
 `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
               characterProfanityContext,
               `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${forceSofiaProfanity ? "жёсткий (для режима Софии)" : (story.profanity_level || "не указан")}.`,
-              "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
+              "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию.",
+              ordinaryExamples
             ].join("\n\n")
           },
           { role: "system", content: sceneInstructionContext },
@@ -6220,10 +6225,40 @@ function cityMiniAppUrl() {
   return /^[a-z0-9][a-z0-9.-]*\.up\.railway\.app$/i.test(host) ? "https://" + host + "/city-app" : null;
 }
 
+async function showDialogueExamplesMenu(ctx){
+  if(!isPrivateCityUser(ctx))return;
+  if(wizards.has(ctx.chat.id)){await ctx.reply("Сначала заверши текущее действие или используй /cancel.");return;}
+  const worldId=await getWorldIdForChat(ctx.chat.id);
+  if(!worldId){await ctx.reply("Мир недоступен.");return;}
+  const roster=await loadScheduledCityResidents(worldId);
+  const keyboard=new InlineKeyboard();
+  if(sofiaExampleRecipient(roster))keyboard.text("Для Софии","dialogue_examples_sofia").row();
+  keyboard.text("Для всех","dialogue_examples_all");
+  await ctx.reply("📚 Обучение бота — примеры обычного диалога. Выбери получателя. Личные примеры доступны только выбранному персонажу.",{reply_markup:keyboard});
+}
+bot.command("dialogue_examples",showDialogueExamplesMenu);
+bot.hears("📚 Обучение бота",showDialogueExamplesMenu);
+bot.callbackQuery(/^dialogue_examples_(sofia|all)$/,async ctx=>{
+  await ctx.answerCallbackQuery();
+  if(!isPrivateCityUser(ctx)||wizards.has(ctx.chat.id))return;
+  const worldId=await getWorldIdForChat(ctx.chat.id);
+  if(!worldId)return;
+  const scope=ctx.match[1],roster=await loadScheduledCityResidents(worldId),recipientId=scope==="sofia"?sofiaExampleRecipient(roster):null;
+  if(scope==="sofia"&&!recipientId){await ctx.reply("София не найдена однозначно.");return;}
+  wizards.set(ctx.chat.id,{type:"dialogue_example",worldId:String(worldId),scope,recipientId});
+  await ctx.reply("Отправь один пример обычного разговора (до 1000 символов). Для отмены — /cancel.");
+});
+async function loadOrdinaryDialogueExamples(story,character){
+  if(story?.adult_mode||!story?.world_id||!character?.id)return "";
+  try{
+    const worldId=String(story.world_id),row=await readCityClockState(worldId);
+    return dialogueExampleContext({previous:row?.world_state?.dialogue_examples_v1,worldId,characterId:String(character.id)});
+  }catch(error){logSafeError("Dialogue examples unavailable",error);return "";}
+}
 async function showMainMenu(ctx) {
   // Reply-keyboard Web Apps receive no signed initData. Launch through an
   // inline Web App button instead; keep the persistent keyboard as text.
-  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").resized().persistent();
+  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").row().text("📚 Обучение бота").resized().persistent();
   const miniAppUrl = cityMiniAppUrl();
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
   if (miniAppUrl && ctx.chat?.type === "private") {
@@ -7780,6 +7815,30 @@ bot.on("message:text", async (ctx) => {
   return;
 }
   const wizard = wizards.get(chatId);
+  if(wizard?.type==="dialogue_example"){
+    if(!isPrivateCityUser(ctx))return;
+    if(!text||text.length>1000||text.startsWith("/")){await ctx.reply("Нужен обычный текст до 1000 символов или /cancel.");return;}
+    try{
+      const result=await withChatLock(chatId,async()=>{
+        const worldId=await getWorldIdForChat(chatId);
+        if(String(worldId)!==wizard.worldId)return {ok:false,reason:"world_changed"};
+        return withChatLock("world-state:"+String(worldId),async()=>{
+          const roster=await loadScheduledCityResidents(worldId);
+          if(wizard.scope==="sofia"&&sofiaExampleRecipient(roster)!==wizard.recipientId)return {ok:false,reason:"recipient_changed"};
+          const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
+          if(!Array.isArray(rows)||rows.length!==1||!rows[0].world_state||!rows[0].updated_at)return {ok:false,reason:"world_unavailable"};
+          const world=rows[0].world_state,now=Date.now();
+          const saved=saveDialogueExample({previous:world.dialogue_examples_v1,worldId:String(worldId),characters:roster,scope:wizard.scope,text,realMs:now});
+          if(!saved.ok)return saved;
+          const written=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+rows[0].updated_at},"PATCH",{world_state:{...world,dialogue_examples_v1:saved.state},updated_at:new Date(Math.max(now,Date.parse(rows[0].updated_at)+1)).toISOString()});
+          return {ok:Array.isArray(written)&&written.length===1&&written[0]?.world_state?.dialogue_examples_v1?.examples?.at(-1)?.id===saved.state.examples.at(-1).id};
+        });
+      });
+      if(result.ok){wizards.delete(chatId);await ctx.reply(wizard.scope==="sofia"?"Пример сохранён только для Софии.":"Пример сохранён для всех.");}
+      else await ctx.reply("Пример не сохранён: "+(result.reason==="duplicate"?"уже есть в библиотеке.":"библиотека или мир недоступны. Можно повторить или /cancel."));
+    }catch(error){logSafeError("Dialogue example save failed",error);await ctx.reply("Не удалось подтвердить сохранение.");}
+    return;
+  }
   if (wizard?.type === "sofia_draft_field") {
     if (text.length > 3500) {
       await ctx.reply("Слишком длинный текст. Ограничение — 3500 символов.");
