@@ -456,9 +456,28 @@ test("home dialogue endpoint delegates to confirmed Sofia meeting and rejects un
   confirmed=true;
   assert.equal((await fetch(url,{method:"POST",headers})).status,200);
   assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-Offer":"123"}})).status,409);
-  for(const loc of CITY_LOCATIONS.filter(x=>x.private&&x.id!=="home")){
-   assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-Location":loc.id}})).status,400);
+  const otherRooms=CITY_LOCATIONS.filter(x=>x.private&&x.id!=="home");
+  for(const loc of otherRooms){
+   assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-Location":loc.id}})).status,409);
   }
-  assert.equal(calls,3);
+  assert.equal(calls,3+otherRooms.length);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("private-room visitors are limited to confirmed residents in the player's actual room",async()=>{
+ const id="12345678-1234-1234-1234-123456789abc";
+ const other="22345678-1234-1234-1234-123456789abc";
+ let paused=false,location="homeliving";
+ const visitors=[{name:"Анна",characterId:id,locationId:"homeliving",activity:"Находится здесь",presenceSource:"local_confirmed"},{name:"Виктория",characterId:other,locationId:"homekitchen",presenceSource:"local_confirmed"},{name:"Прогноз",characterId:other,locationId:"homeliving",presenceSource:"schedule"}];
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({view:cityView({location_id:location}),paused,visitors,characters:[{name:"Анна",characterId:id,locationId:"homeliving"}]}),meetState:async()=>({opened:false})});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-api",headers={"X-Telegram-Init-Data":signed()};
+ try{
+  const read=async()=>await (await fetch(url,{headers})).json();
+  const state=await read();
+  assert.deepEqual(state.visitors,[{name:"Анна",activity:"Находится здесь",characterId:id}]);
+  assert.equal(state.characters[0].locationId,null);
+  paused=true;assert.deepEqual((await read()).visitors,[]);
+  paused=false;location="home";assert.deepEqual((await read()).visitors,[]);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
