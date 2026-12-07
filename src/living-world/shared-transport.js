@@ -27,7 +27,7 @@ function read(previous,w,cityMs,realMs){
    if(!time(r.departCityAt)||r.departCityAt<r.createdCityAt||r.departCityAt>=r.expiresAt||r.departCityAt>cityMs||!time(r.departRealAt)||r.departRealAt<=r.createdRealAt||r.departRealAt>realMs||!validTransportRoute(r.route,r.fromId,r.toId,r.departCityAt)||r.earliestArrivalAt!==r.departCityAt+(r.route.length-1)*5*60000||r.mode==="taxi"&&(!hex(r.receiptId)||r.fare!==taxiFare(r.route.length-1)||r.fare>r.maxFare)||r.mode==="car"&&(r.receiptId!==null||r.fare!==0))return null;
    if(r.status==="arrived"&&(!time(r.arrivedCityAt)||r.arrivedCityAt<r.earliestArrivalAt||r.arrivedCityAt>cityMs||!time(r.arrivedRealAt)||r.arrivedRealAt<=r.departRealAt||r.arrivedRealAt>realMs))return null;
   }else if(r.route!==undefined||r.receiptId!==undefined)return null;
-  if(r.responseSource!==undefined){if(typeof r.responseSource!=="string"||r.responseSource.length>300||!r.responseSource.startsWith("worldlife:"+w+":")||sources.has(r.responseSource)||r.responseSource===r.source)return null;sources.add(r.responseSource);}
+  if(r.responseSource!==undefined){if(typeof r.responseSource!=="string"||r.responseSource.length>300||!r.responseSource.startsWith("worldlife:"+w+":")||sources.has(r.responseSource)||r.responseSource===r.source||!time(r.responseRealAt)||r.responseRealAt<=r.createdRealAt||r.responseRealAt>realMs)return null;sources.add(r.responseSource);}
   if(r.cancelSource!==undefined){if(r.status!=="cancelled"||typeof r.cancelSource!=="string"||r.cancelSource.length>300||!r.cancelSource.startsWith("worldlife:"+w+":")||sources.has(r.cancelSource)||r.cancelSource===r.source)return null;sources.add(r.cancelSource);}
   if(r.status==="cancelled"&&!r.cancelSource)return null;
   if(r.mode==="car"&&["accepted","declined","in_transit","arrived"].includes(r.status)&&!r.responseSource)return null;
@@ -82,7 +82,7 @@ export function applyTransportAction({previous,commerce,worldId,characters,actor
   if(!r||realMs<=r.createdRealAt)return fail("ride_unavailable");
   if(["accept","decline"].includes(action.kind)){
    if(r.mode!=="car"||r.status!=="offered"||r.passengerId!==actorId)return fail("not_passenger");
-   r.status=action.kind==="accept"?"accepted":"declined";r.responseSource=source;
+   r.status=action.kind==="accept"?"accepted":"declined";r.responseSource=source;r.responseRealAt=realMs;
   }else if(action.kind==="cancel"){
    if(r.ownerId!==actorId||!["offered","accepted"].includes(r.status))return fail("cannot_cancel");
    r.status="cancelled";r.cancelSource=source;
@@ -94,7 +94,7 @@ export function dispatchTransportRide({previous,economy,commerce,worldId,charact
  const fail=reason=>({ok:false,reason,state:previous,economy,commerce});
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!Array.isArray(characters)||!Array.isArray(unavailableIds))return fail("invalid_dispatch");
  const rows=read(previous,worldId,cityMs,realMs),r=rows?.find(r=>r.id===rideId&&r.status==="accepted");
- if(!r||cityMs>=r.expiresAt||realMs<=r.createdRealAt||participants(r).some(id=>unavailableIds.includes(id)||freshPosition(positions,id,realMs)!==r.fromId||characters.filter(c=>adult(c)&&String(c.id)===id).length!==1))return fail("participants_unavailable");
+ if(!r||cityMs>=r.expiresAt||realMs<=(r.responseRealAt??r.createdRealAt)||participants(r).some(id=>unavailableIds.includes(id)||freshPosition(positions,id,realMs)!==r.fromId||characters.filter(c=>adult(c)&&String(c.id)===id).length!==1))return fail("participants_unavailable");
  const q=transportRoute({worldId,fromId:r.fromId,toId:r.toId,cityMs,conditionsEnabled});
  if(!q)return fail("route_unavailable");
  let payment=null;
