@@ -73,8 +73,8 @@ export function registeredRoutine(character, now) {
 }
 
 // Optional personal outings in stable blocks; work and registered shifts win.
-// No outing is a record of attendance. Unknown residents without a valid
-// registered schedule are not assigned an invented life.
+// An outing is a possible destination for a registered resident. The
+// executor still requires a committed origin and arrival.
 const residentLeisure = Object.freeze({
   "софия":["cafe","mall","waterfront","park"],
   "роман":["park","cafe","waterfront","restaurant"],
@@ -101,9 +101,10 @@ export function weightedLeisureChoice(choices,preferences,hash){
   for(let i=0;i<choices.length;i++){if(draw<weights[i])return choices[i];draw-=weights[i];}
   return null;
 }
-export function personalOuting(character, now){
-  const name=normalize(character?.name), choices=Object.hasOwn(residentLeisure,name)?residentLeisure[name]:null;
-  if(!choices||!character?.id||!isAdult(character))return null;
+export function personalOuting(character, now, includeUnscheduled = false){
+  const name=normalize(character?.name), choices=Object.hasOwn(residentLeisure,name)
+    ? residentLeisure[name] : includeUnscheduled ? ["cafe","park","waterfront","mall","restaurant"] : null;
+  if(!choices||!name||name==="макс"||!character?.id||!isAdult(character))return null;
   const hour=now.getUTCHours()+now.getUTCMinutes()/60;
   const block=hour>=8&&hour<10?"morning":hour>=13&&hour<15?"afternoon":hour>=19&&hour<22?"evening":null;
   if(!block)return null;

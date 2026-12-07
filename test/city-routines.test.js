@@ -134,3 +134,11 @@ test("optional resident outings stay stable within each block and allow days of 
  assert.ok(visits>0&&rest>0);
  assert.equal(personalOuting({...c,name:"Неизвестный"},at("2026-12-07T19:00:00")),null);
 });
+
+test("an adult resident without a named or registered schedule can have leisure destinations", () => {
+  const resident = { id: "new-resident", name: "Леонид", age: 31 };
+  const outings = Array.from({ length: 14 }, (_, day) =>
+    personalOuting(resident, new Date(Date.UTC(2026, 11, 1 + day, 19)), true));
+  assert.ok(outings.some(routine => routine?.locationId));
+  assert.equal(getCityRoutine(resident, new Date("2026-12-07T03:00:00Z")), null);
+});

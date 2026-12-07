@@ -35,7 +35,7 @@ import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
 import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
-const SIMULATION_INTERVAL_MS = 15 * 60_000;
+const SIMULATION_INTERVAL_MS = 5 * 60_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
 const SIMULATION_RETRY_MAX_MS = 6 * 60 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;

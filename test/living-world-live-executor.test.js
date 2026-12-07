@@ -119,3 +119,14 @@ test("committed needs guide leisure movement but cannot replace work or an activ
  const work=advanceLivePublicMovement({...seed(),roster,world:{per_character:{a:{public_location_id:"cafe",public_location_at:iso}},living_world_resident_needs:{a:{...needs,updatedAt:t}}}});
  assert.equal(work.departures,1);assert.equal(work.world.living_world_execution.journal[0].needKind,undefined);
 });
+
+test("available residents can depart while another resident is still in transit", () => {
+  const input = seed();
+  input.world.per_character.b.public_location_id = "cafe";
+  const first = advanceLivePublicMovement({ ...input, allowedActorIds: ["a"] });
+  const second = advanceLivePublicMovement({ ...input, world: first.world, cityMs: t + m, realMs: t + m });
+  assert.equal(second.departures, 1);
+  assert.equal(second.arrivals, 0);
+  assert.deepEqual(second.world.living_world_execution.journeys.a, first.world.living_world_execution.journeys.a);
+  assert.equal(isLiveResidentInTransit(second.world, "b"), true);
+});

@@ -5,7 +5,7 @@ import {planResidentDay} from "./resident-planner.js";
 import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
-import {getCityRoutine,getCityZoneRoutine} from "../city-routines.js";
+import {getCityRoutine,getCityZoneRoutine,personalOuting} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
@@ -48,7 +48,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const agreements=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs));
  const meetingFor=(id,at)=>agreements.find(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)<=at&&at<Date.parse(p.ends_at));
  const meetingRoutine=(profile,at)=>{
-  const routine=routineFor(profile,new Date(at));
+  const date=new Date(at);
+  const routine=routineFor(profile,date) || personalOuting(profile,date,true);
   if(routine?.locationId&&routine.activity!=="Свободное время")return routine;
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
@@ -74,6 +75,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  // Finish or cancel outstanding trips before scheduling another batch.
  // Never infer an arrival if an authoritative legacy checkpoint intervened.
  const pending=Object.entries(e.journeys);
+ const processedActors=new Set(pending.map(([id])=>id));
  for(const [id,trip] of pending){
   if(!actorAllowed(id))continue;
   const p=people[id],profile=profiles.get(id);
@@ -111,10 +113,10 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   }
   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});
  }
- if(!pending.some(([id])=>actorAllowed(id))&&pending.length<MAX_PENDING&&allowDepart){
+ if(allowDepart&&Object.keys(e.journeys).length<MAX_PENDING){
   const candidates=[];
   for(const [id,profile] of profiles){
-   if(!actorAllowed(id))continue;
+   if(!actorAllowed(id)||processedActors.has(id))continue;
    const routine=meetingRoutine(profile,cityMs);
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
