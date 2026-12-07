@@ -2,14 +2,14 @@
 // Public co-presence is narrower than a completed meeting.
 import {getCityLocation,formatCityClock} from "../city-navigation.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
-import {projectWorldLocation,normalizePublicLocation} from "../city-world-location.js";
+import {projectWorldLocation,normalizePublicLocation,isPublicMovementLocation} from "../city-world-location.js";
 import {readCityClock,cityTimeAt,cityClockPending} from "../city-clock.js";
 import {isLiveResidentInTransit} from "./live-executor.js";
 import {isResidentOriginPosition} from "./resident-origins.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const date=v=>typeof v==="string"?Date.parse(v):NaN;
-const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
+const ordinary={has:isPublicMovementLocation};
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
 const namesOf=roster=>new Map((Array.isArray(roster)?roster.slice(0,100):[]).filter(p=>key(String(p?.id??""))&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(p=>[String(p.id),String(p.name||"Житель").slice(0,80)]));
 const statuses={completed:"завершён",declined:"отклонён",missed:"пропущен",cancelled:"отменён"};
