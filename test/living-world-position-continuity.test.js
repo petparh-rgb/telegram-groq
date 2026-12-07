@@ -72,3 +72,12 @@ test("occupied residents keep their location and stale anchors do not prove pres
  assert.equal(merged.public_location_at,at);
  assert.deepEqual(merged.living_world_last_public_position,point);
 });
+
+test("public projection rejects conflicting private, home and transit markers",()=>{
+ for(const marker of [{private_zone_id:"homeliving"},{shared_home_at:at},{living_world_trip_id:"lw-1"}]){
+  const world={per_character:{a:{...initial,...marker}}};
+  assert.equal(projectWorldLocation({world_state:world},"a",new Date(t)),null);
+  assert.equal(readResidentMovementAnchor(world,"a",new Date(t)),null);
+  assert.deepEqual(readLastKnownPublicPosition(world.per_character.a,new Date(t)),point);
+ }
+});

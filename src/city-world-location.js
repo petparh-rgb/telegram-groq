@@ -11,9 +11,14 @@ export function normalizePublicLocation(value){
 export function isPublicMovementLocation(id){
  return Boolean(normalizePublicLocation(id)&&id!=="clubrestroom");
 }
+// An explicit private/home/travel marker cannot coexist with confirmed public presence.
+export function hasNonpublicPositionMarker(person){
+ return Boolean(person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id);
+}
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
   const person=state?.world_state?.per_character?.[String(characterId)];
+  if(hasNonpublicPositionMarker(person))return null;
   const id=normalizePublicLocation(person?.public_location_id);
   const at=Date.parse(person?.public_location_at||"");
   const elapsed=now.getTime()-at;

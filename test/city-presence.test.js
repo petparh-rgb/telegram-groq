@@ -31,3 +31,12 @@ test("recent nonpublic mark is bounded by real observation time",()=>{
   assert.equal(recentNonpublicPosition({last_background_update_at:"2026-12-01T09:00:00Z"},now),false);
   assert.equal(recentNonpublicPosition({public_location_id:"gym",last_background_update_at:"2026-12-01T11:00:00Z"},now),false);
 });
+
+test("durable nonpublic and travel markers suppress fallback even when stale or contradictory",()=>{
+ const now=new Date("2026-12-01T12:00:00Z");
+ for(const marker of [{private_zone_id:"homeliving"},{shared_home_at:"2026-12-01T00:00:00Z"},{living_world_trip_id:"lw-1"}]){
+  const person={...marker,public_location_id:"cafe",last_background_update_at:"2026-12-01T00:00:00Z"};
+  assert.equal(recentNonpublicPosition(person,now),true);
+  assert.equal(resolveCityPresence({...base,recentlyNonpublic:recentNonpublicPosition(person,now)}),null);
+ }
+});
