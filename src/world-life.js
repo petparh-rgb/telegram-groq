@@ -20,6 +20,7 @@ import { runDepartedMovementTick } from "./living-world/departed-movement-tick.j
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
+import {readLifePlanHints,advanceLifePlans} from "./living-world/resident-life-plans.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
 import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
 import {loadResidentDiary} from "./living-world/resident-diary.js";
@@ -778,6 +779,8 @@ export function createWorldLifeSystem({
               "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",
               `ПОДСКАЗКИ РАСПОРЯДКА НА КОНЕЦ ИНТЕРВАЛА: ${JSON.stringify(currentPublicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
+              `ДОЛГОСРОЧНЫЕ ПЛАНЫ (намерения, не совершённые действия): ${JSON.stringify(readLifePlanHints({previous:storedPreviousState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds}))}`,
+              "При наличии естественного повода можешь вернуть resident_life_plans (до двух новых): [{actor_id,kind (routine, learning, errands, leisure),duration_days (2–30)}]. Учитывай профессию, характер, заданные цели и обязательства. Не создавай планы занятым персонажам. Для существующего плана можно вернуть resident_life_progress: [{actor_id,plan_id,step (точный next_step из входа),event_description (дословное описание нового обычного индивидуального события events)}]. Только реально состоявшийся этап; максимум один этап за цикл. Не придумывай события ради прогресса. Оба списка могут быть пустыми.",
               `ПОВТОРЯВШИЕСЯ ПОДТВЕРЖДЁННЫЕ МЕСТА ДОСУГА (не доказательство текущей позиции или симпатии к месту): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),summarizeLeisureHabits(storedPerCharacter[String(c.id)]?.living_world_leisure_habits,cityNow)]).filter(([,items])=>items.length)))}`,
               "При выборе необязательного досуга учитывай повторявшиеся посещения, но оставляй разнообразие и не меняй обязательные занятия. Не придумывай посещения только для формирования привычки.",
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
@@ -1088,6 +1091,7 @@ export function createWorldLifeSystem({
         }
         nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
+        nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
         nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
