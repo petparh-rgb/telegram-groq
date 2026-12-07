@@ -228,6 +228,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     if (!matches.length) return clip(original, limit);
 
     const priorities = [
+      "RECENT_DIALOGUE",
       "SCENE_STATE",
       "PLAYER_AGENCY",
       "RELATIONSHIP_RULES",
@@ -245,6 +246,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "RELATIONSHIPS",
     ];
     const sectionCaps = {
+      RECENT_DIALOGUE: 3000,
       SCENE_STATE: 450,
       PLAYER_AGENCY: 700,
       RELATIONSHIP_RULES: 900,

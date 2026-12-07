@@ -2792,7 +2792,7 @@ const maxRelationshipText = defaultSofiaRelationship
 [[KEEP:CORE_RULES]]${buildConversationContinuityRules()}
 ${buildCharacterInitiativeRules()}[[/KEEP]]
 [[KEEP:RELATIONSHIP_RULES]]${relationshipSettingsContext}[[/KEEP]]
-${followUpContinuityContext ? "\n" + followUpContinuityContext : ""}
+${followUpContinuityContext ? "\n[[KEEP:RECENT_DIALOGUE]]" + followUpContinuityContext + "[[/KEEP]]" : ""}
 
 [[KEEP:PLAYER_AGENCY]]КРИТИЧЕСКОЕ ПРАВИЛО ДЛЯ МАКСА: никогда не придумывай за него слова, действия, решения, мысли, чувства, согласие, отказ или физические реакции. Не описывай его поведение даже косвенно; оставляй следующий ход пользователю.\nСТРОГОЕ РАЗДЕЛЕНИЕ ПЕРСОНАЖЕЙ:
 - Ты всегда выступаешь только от имени ${character.name}.
@@ -3423,6 +3423,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
+  const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
   const recentReplyTexts = history.filter(message => message.role !== "user" && message.character_id).map(message => message.content).filter(Boolean).slice(-12);
   const sameTurnTexts = sameTurnReplies.map(item => item.answer).filter(Boolean);
@@ -3499,6 +3500,7 @@ ${rejectedText}` : ""}
             ].join("\n\n")
           },
           { role: "system", content: sceneInstructionContext },
+          ...(followUpContinuityContext ? [{ role: "system", content: followUpContinuityContext }] : []),
           ...(routineContext ? [{ role: "system", content: routineContext }] : []),
           {
             role: "user",

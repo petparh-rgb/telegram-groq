@@ -370,3 +370,17 @@ test("provider compaction preserves the actual Max-agency rules from production 
   assert.ok(result.includes("Не продолжай за него сцену и не приписывай ему мысли, чувства, реплики, решения, согласие, отказ или физические реакции."));
   assert.ok(limited.some((item) => item.content.includes("LATEST_USER_INSTRUCTION")));
 });
+
+test("provider compaction retains both sides of the latest follow-up", () => {
+  const messages = [
+    { role: "system", content: "Background ".repeat(1200) +
+      "[[KEEP:RECENT_DIALOGUE]]София сказала, что встреча в пятницу. Макс уточнил: «В котором часу?»[[/KEEP]]" +
+      "[[KEEP:SCENE_STATE]]Место встречи — кафе.[[/KEEP]]" },
+    { role: "user", content: "В котором часу?" },
+  ];
+  const [system, user] = limitProviderMessages(messages, 1800);
+  assert.match(system.content, /София сказала, что встреча в пятницу/);
+  assert.match(system.content, /В котором часу/);
+  assert.match(system.content, /Место встречи — кафе/);
+  assert.equal(user.content, "В котором часу?");
+});
