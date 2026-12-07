@@ -209,10 +209,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let bytes=0;const chunks=[];
         for await(const chunk of request){bytes+=chunk.length;if(bytes>16000){json(413,{error:"too_large"});return;}chunks.push(chunk);}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId,expectedIds,encounterId,observedAt}=body||{};
+        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId,expectedIds,encounterId,observedAt,acceptInvitation}=body||{};
         let payload;
         if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
-        if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId};
+        if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId,...(acceptInvitation===true?{acceptInvitation:true}:{})};
         if(action==="advance_observation"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId)&&
           typeof observedAt==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(observedAt))payload={encounterId,observedAt};
         if(action==="join_nearby"&&typeof id==="string"&&meetingId.test(id)&&typeof characterId==="string"&&meetingId.test(characterId)&&
@@ -287,7 +287,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         moved: moving && Boolean(state.view.moved),
         ...(state.witnessedEncounter?.locationId === state.view.location.id && typeof state.witnessedEncounter.text === "string"
           ? { witnessedEncounter: { locationId: state.view.location.id, text: state.witnessedEncounter.text.slice(0,720),
-            ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt} : {}) } } : {}),
+            ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt,
+              ...(typeof state.witnessedEncounter.invitation==="string"?{invitation:state.witnessedEncounter.invitation.slice(0,180)}:{})} : {}) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
         cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))

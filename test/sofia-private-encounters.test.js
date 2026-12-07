@@ -297,3 +297,27 @@ test("refresh adds a new observation to the same scene without extending its sou
   assert.equal(advanceObservedEncounter(original, entry, scene.summary.toUpperCase(), moment + 1_000), null);
   assert.equal(projectSofiaEncounterParticipation(next, "clubstallone", moment + 30 * 60_000 + 1), null);
 });
+
+test("Sofia can offer Max an invitation only once and with agreement from the full cast", () => {
+  const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["s", "r", "v"], consent: true,
+    intimacy: "ongoing", summary: "Они продолжают разговор." };
+  const history = advance([], attendees, 1, scene);
+  const moment = Date.parse(checkpoint(1));
+  const read = (events, now) => projectSofiaEncounterParticipation(events, "clubstallone", now);
+  const entry = read(history, moment);
+  const description = "София переглянулась с Романом и Викторией.";
+  const invitation = { speakerId: "s", agreedIds: ["s", "r", "v"], text: "Макс, хочешь к нам?" };
+  const incomplete = advanceObservedEncounter(history, entry, description, moment + 15_000, {
+    ...invitation, agreedIds: ["s", "r"],
+  });
+  assert.equal(read(incomplete, moment + 15_000).invitation, undefined);
+  const invited = advanceObservedEncounter(history, entry, description, moment + 15_000, invitation);
+  const next = read(invited, moment + 15_000);
+  assert.equal(next.invitation, invitation.text);
+  assert.equal(invited[0].invitedMax, true);
+  assert.equal(invited[0].details.at(-1), "София пригласила Макса: «Макс, хочешь к нам?».");
+  const later = advanceObservedEncounter(invited, next, "Роман дождался ответа и перевёл взгляд на Софию.", moment + 30_000, invitation);
+  assert.equal(read(later, moment + 30_000).invitation, undefined);
+  assert.equal(later[0].details.filter(detail => detail.includes("пригласила Макса")).length, 1);
+});

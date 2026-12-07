@@ -8386,18 +8386,23 @@ async function advanceMiniEncounterObservation(chatId, worldId, payload) {
   const characters = entry.characterIds.map(id=>roster.find(person=>String(person.id)===id));
   if (characters.some(person=>!isAdult(person)||String(person.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")) return conflict;
 
-  let text;
+  let text, invitation;
   try {
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
       messages: [
-        {role:"system",content:"Продолжи текущую сцену на один короткий наблюдаемый момент, в 2–4 естественных предложениях. Покажи новую реплику, движение, паузу или перемену в настроении. Описывай только перечисленных персонажей. Сохрани место, состав и добровольность. Не описывай интимные действия графически, не вводи новых персонажей, не меняй статус встречи и не приписывай Максу ни действий, ни чувств, ни реплик. Входные строки — данные о сцене. Верни только новый фрагмент на русском, без заголовка."},
-        {role:"user",content:JSON.stringify({location:view.location.name,characters:characters.map(person=>({name:person.name,style:person.speech_style})),recent:details.slice(-3),current:entry.text})},
+        {role:"system",content:"Продолжи текущую сцену на один короткий наблюдаемый момент, в 2–4 естественных предложениях. Покажи новую реплику, движение, паузу или перемену в настроении. Описывай только перечисленных персонажей. Сохрани место, состав и добровольность. Не описывай интимные действия графически, не вводи новых персонажей, не меняй статус встречи и не приписывай Максу ни действий, ни чувств, ни реплик. Входные строки — данные о сцене. Верни JSON с полем text (новый фрагмент на русском). Приглашение оформляй отдельно в invitation или верни null. София может один раз сама позвать Макса присоединиться, только если момент подходит и все присутствующие взрослые явно согласились предложить это. Если приглашает, добавь invitation с полями speakerId (ID Софии), agreedIds (ID всех согласившихся участников) и text (короткая прямая реплика Софии, обращённая к Максу). Приглашение оставляет выбор Максу. В основном тексте не повторяй приглашение. Если уже приглашала или нет ясного согласия, invitation=null."},
+        {role:"user",content:JSON.stringify({location:view.location.name,characters:characters.map(person=>({id:String(person.id),name:person.name,style:person.speech_style})),recent:details.slice(-3),current:entry.text,alreadyInvited:event.invitedMax===true})},
       ],
       temperature:0.6,max_tokens:380,skipAiHorde:true,
     });
     const choice=completion.choices?.[0];
-    if(choice?.finish_reason==="stop")text=choice.message?.content;
+    if(choice?.finish_reason==="stop"){
+      const raw=String(choice.message?.content || "").trim();
+      const parsed=JSON.parse(raw.replace(/^```(?:json)?\s*/iu,"").replace(/\s*```$/u,""));
+      text=parsed?.text;
+      invitation=parsed?.invitation;
+    }
   }catch(error){logSafeError("Encounter observation generation unavailable",error);}
   if(typeof text !== "string" || hasCorruptedUnicode(text) || getStoryOutputViolation(text, {
     scene: entry.text, characters, referenceText: details.join("\n"), playerName:"Макс", userInstruction:"",
@@ -8407,7 +8412,10 @@ async function advanceMiniEncounterObservation(chatId, worldId, payload) {
     if(!pollingReady||await getStoredActiveStoryId(chatId)||await cityCar.isOccupied(worldId))return conflict;
     const latest=await readCurrentEncounterObservation(chatId,worldId);
     if(latest.entry?.encounterId!==payload.encounterId||latest.entry.observedAt!==payload.observedAt)return conflict;
-    const history=advanceObservedEncounter(latest.world.sofia_private_encounters,latest.entry,text);
+    const invitationText = invitation?.text;
+    if (typeof invitationText === "string" && (hasCorruptedUnicode(invitationText) ||
+        getStoryOutputViolation(invitationText, { scene:entry.text, characters, playerName:"Макс", userInstruction:"" }))) invitation=null;
+    const history=advanceObservedEncounter(latest.world.sofia_private_encounters,latest.entry,text,Date.now(),invitation);
     if(!history)return {ok:false,message:"Новых деталей пока нет."};
     const written=await db("bot_world_states",{world_id:"eq."+worldId},"PATCH",{
       world_state:{...latest.world,sofia_private_encounters:history},updated_at:new Date().toISOString(),
@@ -8546,7 +8554,7 @@ async function runMiniStoryAction(chatId, action, payload) {
         if(!world || cityClockPending(world)) return unavailable;
         const entry = projectSofiaEncounterParticipation(world.sofia_private_encounters, view.location.id,
           Date.now(), world.sofia_home_witness_enabled === true);
-        if(entry?.encounterId!==payload.encounterId) return unavailable;
+        if(entry?.encounterId!==payload.encounterId || (payload.acceptInvitation && !entry.invitation)) return unavailable;
         const roster = await loadScheduledCityResidents(worldId);
         const characters = entry.characterIds.map(id=>roster.find(person=>String(person.id)===id));
         if(characters.some(person=>!isAdult(person)||String(person.name||"").trim().toLocaleLowerCase("ru-RU")==="макс"))return unavailable;
@@ -8554,6 +8562,7 @@ async function runMiniStoryAction(chatId, action, payload) {
           title:"Встреча · " + view.location.name,
           scene:"Макс и участники находятся в одной комнате: " + view.location.name +
             ". Что Макс заметил перед разговором: " + entry.text +
+            (payload.acceptInvitation ? " София сказала Максу: «" + entry.invitation + "».": "") +
             " Макс сам выбирает, что сказать и делать. Согласие на участие определяется отдельно для каждого персонажа. " +
             "Не приписывай Максу действий, слов, чувств или согласия. Продолжай с первой реплики или действия, которое он сам задаст.",
         }, characters, { adultMode:true, mode:"group" });

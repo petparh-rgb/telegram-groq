@@ -192,10 +192,11 @@ export function projectSofiaEncounterParticipation(history, locationId, now, hom
   const characterIds = [event.sofiaId, ...event.participants.map(person => person.id)];
   if (characterIds.length < 2 || characterIds.length > 10 || new Set(characterIds).size !== characterIds.length ||
       characterIds.some(id => typeof id !== "string" || !id)) return null;
-  return { ...witness, encounterId: encounterId(event), characterIds, observedAt: event.observation.at };
+  return { ...witness, encounterId: encounterId(event), characterIds, observedAt: event.observation.at,
+    ...(typeof event.observation.invitation === "string" ? { invitation: event.observation.invitation } : {}) };
 }
 
-export function advanceObservedEncounter(history, entry, nextText, now = Date.now()) {
+export function advanceObservedEncounter(history, entry, nextText, now = Date.now(), invitation = null) {
   const event = history?.at(-1);
   if (!event || event.endedAt !== null || encounterId(event) !== entry.encounterId ||
       event.observation?.at !== entry.observedAt) return null;
@@ -205,10 +206,17 @@ export function advanceObservedEncounter(history, entry, nextText, now = Date.no
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   if (text.length < 20 || text.length > 720 ||
       [event.observation.text, ...previous].some(detail => normalize(detail) === normalize(text))) return null;
+  const approvedIds = Array.isArray(invitation?.agreedIds) ? new Set(invitation.agreedIds) : new Set();
+  const offer = !event.invitedMax && invitation?.speakerId === event.sofiaId &&
+    approvedIds.size === entry.characterIds.length && entry.characterIds.every(id => approvedIds.has(id)) &&
+    typeof invitation.text === "string" && invitation.text.trim().length >= 5 && invitation.text.trim().length <= 180
+    ? invitation.text.replace(/\s+/gu, " ").trim() : "";
   return [...history.slice(0, -1), {
     ...event,
-    details: [...previous, text],
-    observation: { text, at: new Date(now).toISOString(), sourceAt: event.observation.sourceAt || entry.observedAt },
+    ...(offer ? { invitedMax: true } : {}),
+    details: [...previous, text, ...(offer ? ["София пригласила Макса: «" + offer + "»."] : [])],
+    observation: { text, at: new Date(now).toISOString(), sourceAt: event.observation.sourceAt || entry.observedAt,
+      ...(offer ? { invitation: offer } : {}) },
   }];
 }
 
