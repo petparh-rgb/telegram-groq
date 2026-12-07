@@ -14,7 +14,7 @@ export const itemPlacement=i=>i.usage?.placement??"carried";
 export function validItemUsage(i,w,cityMs,realMs){
  if(i.usage===undefined)return true;
  const u=i.usage;
- return u&&placements.has(u.placement)&&Number.isInteger(u.consumed)&&u.consumed>=0&&u.consumed<=i.quantity&&(!u.consumed||consumables.has(i.sku))&&(u.placement!=="worn"||Object.hasOwn(wearable,i.sku)&&u.consumed===0)&&time(u.cityAt)&&u.cityAt>=i.acquiredAt&&u.cityAt<=cityMs&&time(u.realAt)&&u.realAt<=realMs&&key(u.actorId)&&u.actorId===i.ownerId&&hex(u.operationId);
+ return u&&placements.has(u.placement)&&Number.isInteger(u.consumed)&&u.consumed>=0&&u.consumed<=i.quantity&&(!u.consumed||consumables.has(i.sku))&&(u.placement!=="worn"||Object.hasOwn(wearable,i.sku)&&u.consumed===0)&&time(u.cityAt)&&u.cityAt>=i.acquiredAt&&u.cityAt<=cityMs&&time(u.realAt)&&u.realAt<=realMs&&key(u.actorId)&&u.actorId===i.ownerId&&hex(u.operationId)&&(u.storageId===undefined||u.placement==="home"&&hex(u.storageId));
 }
 export function validItemOperations(state,w,realMs){
  const rows=state.itemOperations??[];
@@ -38,7 +38,7 @@ export function validWardrobe(state){
 }
 // Mutates only a validated cloned commerce state. Adapter must establish
 // actor identity and own-home presence from trusted state, never client text.
-export function applyOwnedItemOperation(state,{actorId,action,cityMs,realMs,source,atOwnHome=false}={}){
+export function applyOwnedItemOperation(state,{actorId,action,cityMs,realMs,source,atOwnHome=false,storageId}={}){
  const fail=reason=>({ok:false,reason});
  if(!key(actorId)||!time(cityMs)||!time(realMs)||!action||typeof source!=="string"||!source.startsWith("worldlife:"+state.worldId+":")||source.length>300)return fail("invalid_operation");
  const ops=state.itemOperations??[];
@@ -49,10 +49,10 @@ export function applyOwnedItemOperation(state,{actorId,action,cityMs,realMs,sour
  const placement=itemPlacement(i);
  let next=placement,consumed=i.usage?.consumed??0,other=null;
  if(action.kind==="store"){
-  if(!atOwnHome||placement!=="carried")return fail("home_or_item_unavailable");
+  if(!atOwnHome||placement!=="carried"||storageId!==undefined&&!hex(storageId))return fail("home_or_item_unavailable");
   next="home";
  }else if(action.kind==="retrieve"){
-  if(!atOwnHome||placement!=="home")return fail("home_or_item_unavailable");
+  if(!atOwnHome||placement!=="home"||i.usage?.storageId!==storageId)return fail("home_or_item_unavailable");
   next="carried";
  }else if(action.kind==="wear"){
   if(!Object.hasOwn(wearable,i.sku)||placement!=="carried")return fail("not_wearable");
@@ -68,7 +68,7 @@ export function applyOwnedItemOperation(state,{actorId,action,cityMs,realMs,sour
  }else return fail("unknown_operation");
  const usage=(item,placement,consumed)=>({placement,consumed,cityAt:cityMs,realAt:realMs,actorId,operationId:id});
  if(other)other.usage=usage(other,"carried",other.usage?.consumed??0);
- i.usage=usage(i,next,consumed);
+ i.usage={...usage(i,next,consumed),...(next==="home"&&storageId!==undefined?{storageId}:{})};
  state.itemOperations=[...ops,{id,actorId,source,realAt:realMs}];
  return {ok:true};
 }
