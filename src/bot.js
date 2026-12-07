@@ -40,7 +40,7 @@ import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
-import { resolveWorldIdForChat } from "./world-id.js";
+import { resolveWorldIdForChat, resolveAllowedWorldAccounts } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
@@ -8493,11 +8493,18 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   const started=Date.now();
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("Missing operator world");
+  const accountIds = await resolveAllowedWorldAccounts(db, worldId, chatId, ALLOWED_USERS);
+  if (process.env.SHARED_WORLD_SCOPE_ENABLED === "true" && !accountIds.includes(SHARED_PLAYER_TELEGRAM_ID)) {
+    throw new Error("Operator world does not own the shared chat state");
+  }
+  // The canonical chat can coexist with legacy per-account rows. Keep this
+  // filter unnormalized while restricting both to the authorized world.
+  const accountFilter = "(" + accountIds.map(id => "chat_id.eq." + id).join(",") + ")";
   const [roster,rows,storyRows,callRows,carOccupied]=await Promise.all([
     loadScheduledCityResidents(worldId,{operatorRead:true}),
     db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,last_simulated_at",limit:"2"}),
-    db("bot_chat_state",{or:getAllowedWorldChatFilter(),select:"active_story_id",limit:"101"}),
-    db("calls",{or:getAllowedWorldChatFilter(),status:"in.(active,held,ringing)",select:"id",limit:"1"}),
+    db("bot_chat_state",{or:accountFilter,select:"active_story_id",limit:"101"}),
+    db("calls",{or:accountFilter,status:"in.(active,held,ringing)",select:"id",limit:"1"}),
     cityCar.isOccupied(worldId),
   ]);
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||!rows[0].world_state||
@@ -8505,7 +8512,7 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   const row=rows[0],world=row.world_state,realMs=Date.now(),cityNow=cityTimeAt(world.city_clock,realMs);
   // Conservatively suppress current positions during any shared account activity.
   const paused=storyRows.some(s=>Boolean(s.active_story_id))||callRows.length>0||carOccupied||
-    [...ALLOWED_USERS].some(id=>wizards.has(id))||Boolean(world.pending_incoming_call);
+    accountIds.some(id=>wizards.has(id))||Boolean(world.pending_incoming_call);
   const occupiedIds=roster.filter(p=>!isLiveResidentInTransit(world,p.id)&&
     cityResidentPresence(p,row,cityNow,new Date(realMs))?.presenceSource!=="observed").map(p=>String(p.id));
   return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,

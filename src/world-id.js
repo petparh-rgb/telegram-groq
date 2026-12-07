@@ -21,3 +21,18 @@ export async function resolveWorldIdForChat(db, chatId) {
   if (!worldId) throw new Error("No shared world is registered for this Telegram account");
   return worldId;
 }
+
+export async function resolveAllowedWorldAccounts(db, worldId, userId, allowedUsers) {
+  const rows = await db("bot_world_accounts", {
+    world_id: "eq." + worldId,
+    select: "world_id,telegram_user_id",
+    limit: "101",
+  });
+  if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => row?.world_id !== worldId)) {
+    throw new Error("Unconfirmed operator account scope");
+  }
+  const ids = [...new Set(rows.map(row => Number(row.telegram_user_id))
+    .filter(id => Number.isSafeInteger(id) && id > 0 && allowedUsers.has(id)))];
+  if (!ids.includes(Number(userId))) throw new Error("Operator account not registered in world");
+  return ids;
+}

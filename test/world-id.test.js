@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getWorldIdFromStory, resolveWorldIdForChat } from "../src/world-id.js";
+import { getWorldIdFromStory, resolveWorldIdForChat, resolveAllowedWorldAccounts } from "../src/world-id.js";
 
 test("story world identity is distinct from its story identity", () => {
   assert.equal(getWorldIdFromStory({ id: "story-1", world_id: "world-1" }), "world-1");
@@ -34,4 +34,22 @@ test("unknown owner chat cannot silently create or select a world", async () => 
 test("group chat IDs cannot accidentally resolve to a private owner world", async () => {
   const db = async () => [];
   await assert.rejects(() => resolveWorldIdForChat(db, "-100123"), /non-private Telegram user ID/);
+});
+
+test("operator activity is scoped to allowed accounts registered in the selected world", async () => {
+  const allowed = new Set([100, 200, 300]);
+  const rows = [
+    { world_id: "world-a", telegram_user_id: "100" },
+    { world_id: "world-a", telegram_user_id: "300" },
+    { world_id: "world-a", telegram_user_id: "400" },
+  ];
+  const read = async (table, params) => {
+    assert.equal(table, "bot_world_accounts");
+    assert.equal(params.world_id, "eq.world-a");
+    return rows;
+  };
+  assert.deepEqual(await resolveAllowedWorldAccounts(read, "world-a", 100, allowed), [100, 300]);
+  await assert.rejects(resolveAllowedWorldAccounts(read, "world-a", 200, allowed), /not registered/);
+  const mixed = async () => [...rows, { world_id: "world-b", telegram_user_id: "200" }];
+  await assert.rejects(resolveAllowedWorldAccounts(mixed, "world-a", 100, allowed), /scope/);
 });
