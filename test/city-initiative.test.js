@@ -60,3 +60,14 @@ test("autonomous offers require an observed exact location and available schedul
   }
  }
 });
+
+test("resident initiative changes offer frequency without bypassing availability or relationship guards",()=>{
+ let low=0,high=0,standard=0;
+ for(let k=0;k<480;k++){
+  const now=new Date(Date.UTC(2026,11,5,0,k*30));
+  const run=initiative=>chooseCityInitiative({...common,now,visitors:[{...visitor,initiative}]});
+  const a=run(1),b=run(10),d=run(8);low+=Number(Boolean(a));high+=Number(Boolean(b));standard+=Number(Boolean(d));
+  if(a)assert.ok(b);assert.deepEqual(run(undefined),d);assert.deepEqual(run("invalid"),d);
+ }
+ assert.ok(high>low);assert.ok(standard>low);
+});

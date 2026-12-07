@@ -1089,7 +1089,7 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const observed = projectWorldLocation(row, person.id, now, blocked);
   const position = row?.world_state?.per_character?.[String(person.id)];
   return resolveCityPresence({
-    characterId: person.id, name: person.name, routine: getCityZoneRoutine(person, cityNow),
+    characterId: person.id, name: person.name, initiative:person.initiative, routine: getCityZoneRoutine(person, cityNow),
     observation: observed, recentlyNonpublic: recentNonpublicPosition(position, now), blocked,
     getLocation: id => CITY_LOCATIONS.find(location => location.id === id),
     locationAllowed: id => !(id === "nightclub" || id.startsWith("club")) || (cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6),
