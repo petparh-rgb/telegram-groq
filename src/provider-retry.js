@@ -86,3 +86,9 @@ export function createQuotaCooldown({ now = Date.now } = {}) {
     },
   };
 }
+
+// Shared provider pauses are extended, never shortened by an overlapping request.
+export function extendProviderCooldown(previousUntil,delayMs,now=Date.now()) {
+  if (!Number.isFinite(now)||!Number.isFinite(delayMs)||delayMs<0) return previousUntil;
+  return Math.max(Number.isFinite(previousUntil)?previousUntil:0,now+delayMs);
+}

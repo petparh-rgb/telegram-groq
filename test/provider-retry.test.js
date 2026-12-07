@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRetryAfterMs, providerRetryDelayMs, createQuotaCooldown } from "../src/provider-retry.js";
+import { parseRetryAfterMs, providerRetryDelayMs, createQuotaCooldown, extendProviderCooldown } from "../src/provider-retry.js";
 
 test("compound reset durations", () => {
   assert.equal(parseRetryAfterMs({"x-ratelimit-reset-tokens":"1h2m3.5s"}), 3723500);
@@ -66,4 +66,14 @@ test("only the exact model named in the rate-limit message gets a scoped cooldow
   scoped.record({ status: 429, message: "Rate limit reached for model \"vendor/qwen3.5-large\" in organization." }, "vendor/qwen3.5-large");
   assert.equal(scoped.remaining("vendor/qwen3.5-large"), 60_000);
   assert.equal(scoped.remaining("other"), 0);
+});
+
+test("provider pauses cannot be shortened by concurrent or late failures",()=>{
+ const now=1000,until=extendProviderCooldown(0,300000,now);
+ assert.equal(until,301000);
+ assert.equal(extendProviderCooldown(until,60000,now+1000),until);
+ assert.equal(extendProviderCooldown(until,600000,now+2000),603000);
+ assert.equal(extendProviderCooldown(until,NaN,now),until);
+ assert.equal(extendProviderCooldown(until,-1,now),until);
+ assert.equal(extendProviderCooldown(until,5000,until+1000),until+6000);
 });
