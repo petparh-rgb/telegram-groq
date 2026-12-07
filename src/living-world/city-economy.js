@@ -2,16 +2,16 @@
 // purchases are attempts, and an event alone does not establish payment.
 import {getCityRoutine} from "../city-routines.js";
 import {cityEntryAllowed} from "./city-conditions.js";
+import {projectWorldLocation} from "../city-world-location.js";
+import {getCityLocation} from "../city-navigation.js";
 import {createHash} from "node:crypto";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
-export const CITY_PRICE_LIST=Object.freeze({
- coffee:200,meal:450,groceries:600,shopping:900,leisure:350,gift:700
-});
-const venues={coffee:["cafe"],meal:["cafe","restaurant"],groceries:["mall"],shopping:["mall"],leisure:["mall","park","waterfront"],gift:["mall"]};
+import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
+export {CITY_PRICE_LIST};
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=LIMIT;
-const adult=c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс";
+const adult=c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&!["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"));
 const eventKey=(v,w)=>typeof v==="string"&&v.startsWith("worldlife:"+w+":")&&v.length<=300;
 const txId=(w,a,e)=>createHash("sha256").update(JSON.stringify([w,a,e])).digest("hex").slice(0,32);
 const day=at=>Math.floor(at/DAY);
@@ -21,26 +21,30 @@ function read(previous,w,realMs){
  if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.accounts)||previous.accounts.length>MAX)return null;
  const seen=new Set(),used=new Set(),rows=[];
  for(const a of previous.accounts){
-  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||a.balance!==OPENING+a.earned-a.spent||
+  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||a.balance!==OPENING+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
+   !(a.playerSequence===undefined||Number.isSafeInteger(a.playerSequence)&&a.playerSequence>=0)||
    !(a.lastIncomeDay===null||Number.isSafeInteger(a.lastIncomeDay)&&a.lastIncomeDay>=0)||
    !(a.lastRealAt===null||time(a.lastRealAt)&&a.lastRealAt<=realMs)||!Array.isArray(a.journal)||a.journal.length>KEEP)return null;
-  let last=-1,earned=0,spent=0,lastDay=null;
+  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,lastDay=null;
   for(const t of a.journal){
    if(!t||!eventKey(t.eventKey,w)||used.has(t.eventKey)||t.id!==txId(w,a.actorId,t.eventKey)||!time(t.realAt)||t.realAt<=last||t.realAt>realMs||!time(t.cityAt)||!money(t.amount)||!money(t.balanceAfter))return null;
    if(t.kind==="income"){
     if(t.category!=="work"||t.amount!==WAGE||lastDay!==null&&day(t.cityAt)<=lastDay)return null;
     earned+=t.amount;lastDay=day(t.cityAt);
    }else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)){spent+=t.amount;}
+   else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
    else return null;
    if(last>=0){
     const prev=a.journal[a.journal.indexOf(t)-1];
-    if(t.balanceAfter!==prev.balanceAfter+(t.kind==="income"?t.amount:-t.amount))return null;
+    if(t.balanceAfter!==prev.balanceAfter+(["income","transfer_in"].includes(t.kind)?t.amount:-t.amount))return null;
    }
    used.add(t.eventKey);last=t.realAt;
   }
-  if(earned>a.earned||spent>a.spent||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&(a.earned!==0||a.spent!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
+  if(earned>a.earned||spent>a.spent||incoming>(a.incoming??0)||outgoing>(a.outgoing??0)||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&(a.earned!==0||a.spent!==0||(a.incoming??0)!==0||(a.outgoing??0)!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
   seen.add(a.actorId);rows.push({...a,journal:a.journal.map(t=>({...t}))});
  }
+ const sum=(field)=>rows.reduce((n,a)=>n+(a[field]??0),0);
+ if(sum("incoming")!==sum("outgoing"))return null;
  return rows;
 }
 export function readEconomyHints({previous,characters,worldId,realMs,occupiedIds=[]}={}){
@@ -49,11 +53,11 @@ export function readEconomyHints({previous,characters,worldId,realMs,occupiedIds
  if(!rows)return {wallets:[],prices:CITY_PRICE_LIST};
  const wallets=characters.filter(adult).filter(c=>!blocked.has(String(c.id))).slice(0,MAX).map(c=>{
   const a=rows.find(x=>x.actorId===String(c.id))||init(String(c.id));
-  return {actor_id:a.actorId,balance:a.balance,earned:a.earned,spent:a.spent,last_income_day:a.lastIncomeDay,affordable:Object.keys(CITY_PRICE_LIST).filter(k=>CITY_PRICE_LIST[k]<=a.balance),recent:a.journal.slice(-4).map(t=>({kind:t.kind,category:t.category,amount:t.amount,balance_after:t.balanceAfter}))};
+  return {actor_id:a.actorId,balance:a.balance,earned:a.earned,spent:a.spent,incoming:a.incoming??0,outgoing:a.outgoing??0,last_income_day:a.lastIncomeDay,affordable:Object.keys(CITY_PRICE_LIST).filter(k=>CITY_PRICE_LIST[k]<=a.balance),recent:a.journal.slice(-4).map(t=>({kind:t.kind,category:t.category,amount:t.amount,balance_after:t.balanceAfter}))};
  });
- return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,wallets};
+ return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,online_stores:ONLINE_STORES,wallets};
 }
-export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false}={}){
+export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false,world,requirePresence=false}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  const rows=read(previous,worldId,realMs);
  if(!rows)return previous;
@@ -88,7 +92,11 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
    a.earned+=amount;a.balance+=amount;a.lastIncomeDay=day(ct);
   }else{
    category=p.category;locationId=p.location_id;
-   if(!Object.hasOwn(CITY_PRICE_LIST,category)||!venues[category].includes(locationId)||conditionsEnabled&&!cityEntryAllowed(worldId,locationId,ct))continue;
+   if(!catalogPurchaseAllowed(category,locationId,ct,{adult:true})||conditionsEnabled&&!isOnlineStore(locationId)&&!cityEntryAllowed(worldId,locationId,ct))continue;
+   if(requirePresence&&!isOnlineStore(locationId)){
+    const pos=projectWorldLocation({world_state:world},a.actorId,new Date(at));
+    if(!pos||at-Date.parse(pos.observedAt)>30*60000||!(pos.locationId===locationId||getCityLocation(pos.locationId)?.parent===locationId))continue;
+   }
    amount=CITY_PRICE_LIST[category];
    if(amount>a.balance||!money(a.spent+amount))continue;
    a.spent+=amount;a.balance-=amount;
@@ -97,4 +105,60 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
   a.journal=a.journal.slice(-KEEP);used.add(e.event_key);added++;
  }
  return {version:1,worldId,accounts:[...accounts.values()].sort((a,b)=>a.actorId.localeCompare(b.actorId))};
+}
+
+// Pure, explicit player checkout for a future authenticated server adapter.
+// The adapter must supply the actual world/player/position and monotonic
+// request sequence, under the same world lock as NPC economy commits.
+// Never call this from model output or a client-supplied identity/position.
+export function applyPlayerPurchase({previous,characters,worldId,playerId,cityMs,realMs,sequence,sku,storeId,confirmedLocationId,conditionsEnabled=false}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
+ const matches=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
+ if(matches.length!==1)return fail("player_unconfirmed");
+ if(!catalogPurchaseAllowed(sku,storeId,cityMs,{adult:true}))return fail("item_unavailable");
+ if(!isOnlineStore(storeId)&&(storeId!==confirmedLocationId||conditionsEnabled&&!cityEntryAllowed(worldId,storeId,cityMs)))return fail("venue_unavailable");
+ const rows=read(previous,worldId,realMs);
+ if(!rows)return fail("invalid_ledger");
+ let a=rows.find(x=>x.actorId===playerId);
+ if(!a){if(rows.length>=MAX)return fail("account_limit");a=init(playerId);rows.push(a);}
+ const lastSequence=a.playerSequence??0;
+ if(!Number.isSafeInteger(lastSequence)||lastSequence<0||sequence!==lastSequence+1||a.lastRealAt!==null&&realMs<=a.lastRealAt)return fail("stale_request");
+ const amount=CITY_CATALOG[sku].price;
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const e="worldlife:"+worldId+":player-purchase:"+sequence;
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase",category:sku,amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs,locationId:storeId};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
+}
+
+// Explicit player-originated transfer, not autonomous gifting or consent.
+// Both sides are returned in one new world-state value; adapter must commit
+// atomically under world lock, never as two independent writes.
+export function applyPlayerTransfer({previous,characters,worldId,playerId,recipientId,amount,cityMs,realMs,sequence}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!key(worldId)||!key(playerId)||!key(recipientId)||playerId===recipientId||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!money(amount)||amount<1||!Array.isArray(characters))return fail("invalid_request");
+ const player=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
+ const recipient=characters.filter(c=>adult(c)&&String(c.id)===recipientId);
+ if(player.length!==1||recipient.length!==1)return fail("participant_unconfirmed");
+ const rows=read(previous,worldId,realMs);
+ if(!rows)return fail("invalid_ledger");
+ const a=rows.find(x=>x.actorId===playerId)||init(playerId),b=rows.find(x=>x.actorId===recipientId)||init(recipientId);
+ if(rows.length+Number(!rows.includes(a))+Number(!rows.includes(b))>MAX)return fail("account_limit");
+ if(sequence!==(a.playerSequence??0)+1||[a,b].some(x=>x.lastRealAt!==null&&realMs<=x.lastRealAt))return fail("stale_request");
+ if(amount>a.balance||!money(b.balance+amount)||!money((a.outgoing??0)+amount)||!money((b.incoming??0)+amount))return fail("insufficient_funds_or_limit");
+ const prefix="worldlife:"+worldId+":player-transfer:"+sequence;
+ const transferId=txId(worldId,playerId,prefix);
+ a.balance-=amount;b.balance+=amount;a.outgoing=(a.outgoing??0)+amount;b.incoming=(b.incoming??0)+amount;a.playerSequence=sequence;
+ const receipt=(account,other,kind,suffix)=>({id:txId(worldId,account.actorId,prefix+suffix),eventKey:prefix+suffix,kind,category:"transfer",amount,balanceAfter:account.balance,realAt:realMs,cityAt:cityMs,counterpartyId:other.actorId,transferId});
+ const debit=receipt(a,b,"transfer_out",":out"),credit=receipt(b,a,"transfer_in",":in");
+ for(const [account,tx] of [[a,debit],[b,credit]]){account.lastRealAt=realMs;account.journal=[...account.journal,tx].slice(-KEEP);if(!rows.includes(account))rows.push(account);}
+ return {ok:true,receipt:debit,state:{version:1,worldId,accounts:rows.sort((x,y)=>x.actorId.localeCompare(y.actorId))}};
+}
+export function readPlayerWallet({previous,characters,worldId,playerId,realMs}={}){
+ if(!key(worldId)||!key(playerId)||!time(realMs)||!Array.isArray(characters)||!characters.some(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120))return null;
+ const rows=read(previous,worldId,realMs);
+ if(!rows)return null;
+ const a=rows.find(x=>x.actorId===playerId)||init(playerId);
+ return {actorId:playerId,balance:a.balance,spent:a.spent,earned:a.earned,incoming:a.incoming??0,outgoing:a.outgoing??0,nextSequence:(a.playerSequence??0)+1,journal:a.journal.map(t=>({...t}))};
 }
