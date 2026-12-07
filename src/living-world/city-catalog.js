@@ -1,0 +1,55 @@
+// Fictional goods and services only. No external shops or real payments.
+// Keys are stable SKUs; legacy prices are kept for existing wallet receipts.
+import {isNightClubOpen} from "../night-club.js";
+const entries=[
+ ["coffee","Кофе",200,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
+ ["meal","Обед",450,["cafe","restaurant","cafehall","cafewindow","cafepatio","resthall","restterrace","mallfood"]],
+ ["groceries","Продукты",600,["mall","mallshops","online_market"]],
+ ["shopping","Покупки",900,["mall","mallshops","centerstreet","online_market"]],
+ ["leisure","Развлечения",350,["mall","park","waterfront","mallcinema"]],
+ ["gift","Подарок",700,["mall","mallshops","centerstreet","online_market"]],
+ ["tea","Чай",150,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
+ ["dessert","Десерт",250,["cafe","cafecounter","cafehall","cafewindow","cafepatio","resthall","restaurant","mallfood"]],
+ ["snack","Перекус",180,["cafe","cafecounter","mallfood","officebreak","park","waterfront"]],
+ ["dinner","Ужин",850,["restaurant","resthall","restterrace"]],
+ ["juice","Сок",200,["cafe","cafecounter","restaurant","restbar","clubbar","mallfood"]],
+ ["club_entry","Вход в клуб",500,["nightclub","clubfoyer"]],
+ ["club_drink","Безалкогольный коктейль",300,["clubbar","clublounge"]],
+ ["cloakroom","Гардероб",100,["clubcloakroom"]],
+ ["club_table","Столик в клубе",1200,["clublounge","clubvip"]],
+ ["gym_pass","Разовое посещение зала",450,["gym","reception"]],
+ ["gym_month","Абонемент в зал",3000,["gym","reception","online_market"]],
+ ["trainer_session","Занятие с тренером",900,["gym","reception"]],
+ ["water","Питьевая вода",80,["gym","reception","gymlounge","cafe","cafecounter","mallfood","park","waterfront"]],
+ ["cinema_ticket","Билет в кино",500,["mall","mallcinema"]],
+ ["clothing","Одежда",1800,["mall","mallshops","centerstreet","online_market"]],
+ ["shoes","Обувь",2200,["mall","mallshops","online_market"]],
+ ["flowers","Цветы",700,["mallshops","centerstreet","online_market"]],
+ ["cosmetics","Косметика",950,["mall","mallshops","online_market"]],
+ ["household","Товары для дома",1200,["mall","mallshops","online_market"]],
+ ["electronics","Электроника",3500,["mall","mallshops","online_market"]],
+ ["book","Книга",500,["mallshops","centerstreet","online_market"]],
+ ["transport","Проезд",100,["centerstop","resstreet"]],
+ ["parking","Парковка",150,["resparking","centerparking","mallparking"]],
+ ["market_goods","Товар на ярмарке",450,["center","centersquare","centerstreet"]],
+ ["park_activity","Прокат инвентаря",350,["park","parksport","waterfront"]],
+ ["intimate_hygiene","Средства интимной гигиены",450,["online_intimate"]],
+ ["condoms","Презервативы",350,["online_intimate"]],
+ ["personal_lubricant","Персональный лубрикант",500,["online_intimate"]],
+ ["underwear","Нижнее бельё",1300,["online_intimate","mallshops"]],
+ ["delivery","Доставка заказа",150,["online_market","online_intimate"]]
+];
+export const ONLINE_STORES=Object.freeze(["online_market","online_intimate"]);
+export const CITY_CATALOG=Object.freeze(Object.fromEntries(entries.map(([id,name,price,locations])=>[id,Object.freeze({id,name,price,locations:Object.freeze(locations),adultOnly:locations.includes("online_intimate")&&id!=="delivery"})])));
+export const CITY_PRICE_LIST=Object.freeze(Object.fromEntries(entries.map(([id,,price])=>[id,price])));
+export const CITY_VENUES=Object.freeze(Object.fromEntries(entries.map(([id,,,locations])=>[id,Object.freeze(locations)])));
+export function isOnlineStore(id){return ONLINE_STORES.includes(id);}
+const clubPlaces=new Set(["nightclub","clubfoyer","clubbar","clublounge","clubvip","clubcloakroom"]);
+export function catalogPurchaseAllowed(sku,locationId,cityMs,{adult=false}={}){
+ if(!Object.hasOwn(CITY_CATALOG,sku)||!Number.isSafeInteger(cityMs)||cityMs<0||cityMs>8640000000000000)return false;
+ const item=CITY_CATALOG[sku];
+ return item.locations.includes(locationId)&&(!item.adultOnly||adult===true)&&(!clubPlaces.has(locationId)||isNightClubOpen(new Date(cityMs)));
+}
+export function readStoreCatalog(locationId,{adult=false}={}){
+ return Object.values(CITY_CATALOG).filter(item=>item.locations.includes(locationId)&&(!item.adultOnly||adult===true));
+}
