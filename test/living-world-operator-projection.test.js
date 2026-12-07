@@ -123,3 +123,18 @@ test("operator invitation projection exposes only validated public invitation me
  world.living_world_public_invitations.items[0].plan.location_id="home";
  assert.equal(project(world,{publicInvitationsEnabled:true}).invitations.status,"unavailable");
 });
+
+test("operator personal state uses recorded needs and bounded habit evidence, never private text or invented defaults",()=>{
+ const world=createWorld();
+ world.living_world_resident_needs={a:{version:1,updatedAt:cityMs-60000,rest:70,recreation:50,social:90,secret:"DO_NOT_RETURN"},b:{version:1,updatedAt:cityMs+1,rest:0,recreation:0,social:0}};
+ world.per_character.a={...world.per_character.a,current_goal:"DO_NOT_RETURN",living_world_goal_source:"background",living_world_goal_changed_at:stamp,living_world_leisure_habits:{version:1,visits:[{locationId:"cafe",cityDay:"2026-12-06"},{locationId:"cafe",cityDay:"2026-12-07"},{locationId:"home",cityDay:"2026-12-07"}]}};
+ world.living_world_execution.journal[0].needKind="rest";
+ const result=project(world),a=result.residents[0].personalState,b=result.residents[1].personalState;
+ assert.deepEqual(a.needs,{energy:30,rest:70,recreation:50,social:90,cityMs:cityMs-60000});
+ assert.deepEqual(a.goal,{label:null,source:"background",changedAt:stamp});
+ assert.deepEqual(a.habits,[{locationId:"cafe",days:2}]);
+ assert.equal(b.needs,null);assert.equal(b.status,"unknown");
+ assert.equal(result.movement.items.find(e=>e.id==="lw-1").needKind,"rest");
+ assert.equal(project(world,{paused:true}).residents[0].personalState.status,"paused");
+ assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+});
