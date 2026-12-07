@@ -15,7 +15,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
-import { advanceLivePublicMovement } from "./living-world/live-executor.js";
+import { advanceLivePublicMovement, isLiveResidentInTransit } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
@@ -29,7 +29,7 @@ import {advanceEmotionalMemory,buildRepairOpportunity} from "./living-world/resi
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
-import {mergeResidentPrivatePosition} from "./city-private-position.js";
+import {mergeResidentPrivatePosition, privateEncounterCheckpointUpdates} from "./city-private-position.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -864,9 +864,23 @@ export function createWorldLifeSystem({
       const scene = reportedScene && typeof reportedScene === "object"
         ? { ...reportedScene, sofia_lesson: undefined }
         : null;
+      const positionFor = (id) => {
+        const update = simulation.per_character[id];
+        const options = { occupied: occupiedSet.has(id) };
+        const privateUpdate = id === morningSofiaId ? {
+          ...update, private_zone_id: sofiaMorningRoom(new Date(cityNow), update?.private_zone_id, scene?.zone_id),
+        } : update;
+        return {
+          ...mergeResidentPublicPosition(storedPerCharacter[id], update, simulatedAt, options),
+          ...mergeResidentPrivatePosition(storedPerCharacter[id], privateUpdate, simulatedAt, options),
+        };
+      };
       if (scene?.intimacy === "finished" && loadSofiaLearningMemory) {
         const previous = storedPreviousState.sofia_private_encounters;
-        const projected = advanceSofiaPrivateEncounters(previous, simulationCharacters, simulation.per_character, {
+        const positions = Object.fromEntries(Object.keys(simulation.per_character).map(id => [id, positionFor(id)]));
+        const updates = privateEncounterCheckpointUpdates(simulation.per_character, positions, simulatedAt,
+          id => occupiedSet.has(id) || isLiveResidentInTransit(storedPreviousState, id));
+        const projected = advanceSofiaPrivateEncounters(previous, simulationCharacters, updates, {
           recordedAt: simulatedAt, cityAt, scene, maxLocationId: maxLocation,
           homeWitnessEnabled: storedPreviousState.sofia_home_witness_enabled === true,
         });
@@ -983,11 +997,7 @@ export function createWorldLifeSystem({
                 ? id === morningSofiaId : storedPerCharacter[id]?.shared_home_morning === true,
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
-              ...mergeResidentPublicPosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
-              ...mergeResidentPrivatePosition(storedPerCharacter[id], id === morningSofiaId ? {
-                ...simulation.per_character[id],
-                private_zone_id: sofiaMorningRoom(new Date(cityNow), private_zone_id, scene?.zone_id),
-              } : simulation.per_character[id], simulatedAt, {occupied:occupiedSet.has(id)}),
+              ...positionFor(id),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
@@ -1122,11 +1132,13 @@ export function createWorldLifeSystem({
             createdAt: simulatedAt,
           };
         }
+        const encounterUpdates = privateEncounterCheckpointUpdates(simulation.per_character, nextState.per_character, simulatedAt,
+          id => occupiedSet.has(id) || isLiveResidentInTransit(nextState, id));
         const needsHomeCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
-          Object.values(simulation.per_character).some(person => isHomeEncounterZone(person.private_zone_id));
+          Object.values(encounterUpdates).some(person => isHomeEncounterZone(person.private_zone_id));
         const checkedMaxLocation = needsHomeCheck ? await readMaxPosition() : null;
         const privateEncounters = advanceSofiaPrivateEncounters(latestState.sofia_private_encounters,
-          simulationCharacters, simulation.per_character, {
+          simulationCharacters, encounterUpdates, {
             recordedAt: simulatedAt, cityAt,
             scene, maxLocationId: checkedMaxLocation,
             homeWitnessEnabled: latestState.sofia_home_witness_enabled === true &&

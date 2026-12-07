@@ -370,3 +370,32 @@ test("Sofia can offer Max an invitation only once and with agreement from the fu
   const finished = advance(refreshed, attendees, 3, { ...scene, intimacy: "finished" });
   assert.equal(read(advance(finished, attendees, 4, scene), Date.parse(checkpoint(4))).invitation, undefined);
 });
+
+test("the saved room must match the private encounter report after morning routing", async () => {
+  const { mergeResidentPrivatePosition, privateEncounterCheckpointUpdates } = await import("../src/city-private-position.js");
+  const { sofiaMorningRoom } = await import("../src/shared-home-presence.js");
+  const at = "2026-12-07T08:15:00Z";
+  const hall = { private_zone_id: "homehall" };
+  const reports = { s: hall, r: hall };
+  const options = { recordedAt: at, cityAt: at, maxLocationId: "office" };
+  const save = report => mergeResidentPrivatePosition(null, report, at);
+  const positions = {
+    s: save({ private_zone_id: sofiaMorningRoom(new Date(at), hall.private_zone_id) }),
+    r: save(hall),
+  };
+  assert.equal(positions.s.private_zone_id, "homekitchen");
+  assert.equal(advanceSofiaPrivateEncounters([], characters, reports, options)[0].zoneId, "homehall");
+  const updates = privateEncounterCheckpointUpdates(reports, positions, at);
+  assert.deepEqual(advanceSofiaPrivateEncounters([], characters, updates, options), []);
+  const coLocated = { s: save(hall), r: save(hall) };
+  assert.equal(advanceSofiaPrivateEncounters([], characters, privateEncounterCheckpointUpdates(reports, coLocated, at), options)[0].zoneId, "homehall");
+  assert.deepEqual(advanceSofiaPrivateEncounters([], characters,
+    privateEncounterCheckpointUpdates(reports, coLocated, at, id => id === "r"), options), []);
+});
+
+test("a confirmed departure closes the encounter even when one participant was omitted", () => {
+  const history = advance([], { s: privateRoom, r: privateRoom, v: privateRoom }, 1);
+  const next = advance(history, { s: privateRoom, r: elsewhere }, 2);
+  assert.equal(next.length, 1);
+  assert.equal(next[0].endedAt, checkpoint(2));
+});

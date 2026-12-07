@@ -132,17 +132,19 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   if (sofias.length !== 1) return history;
   const [sofiaId] = sofias[0];
   const active = history.at(-1)?.endedAt === null ? history.at(-1) : null;
+  const participantLeft = active?.participants.some(person => Object.hasOwn(updates, person.id) &&
+    privateEncounterZone(updates[person.id]?.private_zone_id) !== active.zoneId);
   if (!Object.hasOwn(updates, sofiaId)) {
-    const departure = active?.participants.some(person => Object.hasOwn(updates, person.id) &&
-      privateEncounterZone(updates[person.id]?.private_zone_id) !== active.zoneId);
-    return departure ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
+    return participantLeft ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   }
 
   // A checkpoint can omit an actor. It cannot confirm that they left a room.
   const reportedZone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
   const zone = allowsHomeEncounter(reportedZone, maxLocationId, homeWitnessEnabled, nightInvitations) ? reportedZone : "";
   if (zone && active?.zoneId === zone && active.participants.some(person =>
-    actors.has(person.id) && !Object.hasOwn(updates, person.id))) return history;
+    actors.has(person.id) && !Object.hasOwn(updates, person.id))) {
+    return participantLeft ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
+  }
 
   const others = [...actors].filter(([id]) => id !== sofiaId &&
     zone && privateEncounterZone(updates[id]?.private_zone_id) === zone)

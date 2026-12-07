@@ -25,3 +25,15 @@ export function readConfirmedPrivatePosition(person,now=new Date()){
  if(!at||now.getTime()-Date.parse(at)>7200000)return null;
  return {locationId:person.private_zone_id,observedAt:at};
 }
+
+// A routine fallback or an old observation can place a resident on the map.
+// Neither confirms that they participated in a new encounter.
+export function privateEncounterCheckpointUpdates(reports, positions, at, blocked = () => false) {
+  const now = new Date(at);
+  return Object.fromEntries(Object.entries(reports).map(([id, report]) => {
+    const position = blocked(id) ? null : readConfirmedPrivatePosition(positions[id], now);
+    const confirmedRoom = Date.parse(position?.observedAt) === now.getTime() && position.locationId === report.private_zone_id
+      ? position.locationId : null;
+    return [id, { private_zone_id: confirmedRoom }];
+  }));
+}
