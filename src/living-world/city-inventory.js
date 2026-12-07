@@ -21,8 +21,10 @@ function read(previous,w,cityMs,realMs){
  if(previous==null)return {version:1,worldId:w,orders:[],items:[],gifts:[]};
  if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.orders)||previous.orders.length>MAX||!Array.isArray(previous.items)||previous.items.length>MAX||!Array.isArray(previous.gifts)||previous.gifts.length>MAX_GIFTS)return null;
  const orders=new Set(),receipts=new Set(),items=new Set(),gifts=new Set(),active=new Set(),evidence=new Set();
+ const evidenceOk=v=>typeof v==="string"&&v.length<=300&&v.startsWith("worldlife:"+w+":")&&!evidence.has(v);
  for(const o of previous.orders){
   if(!hex(o?.receiptId)||o.id!==orderId(w,o.receiptId)||orders.has(o.id)||receipts.has(o.receiptId)||!key(o.buyerId)||!isOnlineStore(o.storeId)||!validLines(o.lines)||!o.lines.every(x=>CITY_CATALOG[x.sku].locations.includes(o.storeId))||!time(o.paidAt)||o.paidAt>cityMs||!time(o.readyAt)||o.readyAt-o.paidAt!==6*H||!["paid","received"].includes(o.status)||!(o.status==="paid"?o.receivedAt===null:time(o.receivedAt)&&o.receivedAt>=o.readyAt&&o.receivedAt<=cityMs))return null;
+  if(o.receiveEvidence!==undefined){if(o.status!=="received"||!evidenceOk(o.receiveEvidence))return null;evidence.add(o.receiveEvidence);}
   orders.add(o.id);receipts.add(o.receiptId);
  }
  for(const i of previous.items){
@@ -45,6 +47,7 @@ function read(previous,w,cityMs,realMs){
   gifts.add(g.id);
  }
  if(previous.items.some(i=>owner.get(i.id)!==i.ownerId)||!validItemOperations(previous,w,realMs)||!validWardrobe(previous))return null;
+ for(const op of previous.itemOperations??[]){if(!evidenceOk(op.source))return null;evidence.add(op.source);}
  if(previous.items.some(i=>i.usage&&!(previous.itemOperations||[]).some(op=>op.id===i.usage.operationId&&op.actorId===i.ownerId&&op.realAt===i.usage.realAt)))return null;
  if(!readAssetRegistry(previous,w,cityMs,realMs))return null;
  return structuredClone(previous);
@@ -99,7 +102,8 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  if(!roster.has(actorId))return fail("unknown_actor");
  const state=read(previous,worldId,cityMs,realMs);
  if(!state)return fail("invalid_state");
- if(evidenceKey!==undefined&&(typeof evidenceKey!=="string"||!evidenceKey.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===evidenceKey||g.resolutionKey===evidenceKey)))return fail("duplicate_evidence");
+ const source=evidenceKey??operationSource;
+ if(source!==undefined&&(typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===source||g.resolutionKey===source)||state.orders.some(o=>o.receiveEvidence===source)||(state.itemOperations??[]).some(op=>op.source===source)))return fail("duplicate_evidence");
  if(["store","retrieve","wear","remove","consume"].includes(action.kind)){
   if(!time(operationCityMs)||!time(operationRealMs)||operationCityMs>cityMs||operationRealMs>realMs)return fail("invalid_operation_time");
   const result=applyOwnedItemOperation(state,{actorId,action,cityMs:operationCityMs,realMs:operationRealMs,source:evidenceKey??operationSource,atOwnHome,storageId});
@@ -108,7 +112,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
   const o=state.orders.find(o=>o.id===action.order_id&&o.buyerId===actorId);
   if(!o||o.status!=="paid"||cityMs<o.readyAt)return fail("order_not_ready");
   if(!addItems(state,o.receiptId,o.buyerId,o.lines,cityMs))return fail("inventory_limit");
-  o.status="received";o.receivedAt=cityMs;
+  o.status="received";o.receivedAt=cityMs;if(source)o.receiveEvidence=source;
  }else if(action.kind==="offer_gift"){
   const i=state.items.find(i=>i.id===action.item_id&&i.ownerId===actorId);
   // Whole lot, not a split; private personal-care goods stay non-transferable.
@@ -117,13 +121,13 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
   if(state.gifts.some(g=>g.id===id))return fail("duplicate_gift");
   const last=state.gifts.filter(g=>g.itemId===i.id).at(-1);
   if(last&&realMs<=last.resolvedRealAt)return fail("stale_gift");
-  state.gifts.push({id,itemId:i.id,fromId:actorId,toId:action.recipient_id,offeredRealAt:realMs,resolvedRealAt:null,status:"pending",...(evidenceKey?{evidenceKey}:{})});
+  state.gifts.push({id,itemId:i.id,fromId:actorId,toId:action.recipient_id,offeredRealAt:realMs,resolvedRealAt:null,status:"pending",...(source?{evidenceKey:source}:{})});
  }else if(["accept_gift","decline_gift"].includes(action.kind)){
   const g=state.gifts.find(g=>g.id===action.gift_id&&g.toId===actorId&&g.status==="pending");
   const i=g&&state.items.find(i=>i.id===g.itemId&&i.ownerId===g.fromId);
   if(!g||!i||realMs<=g.offeredRealAt)return fail("gift_unavailable");
   g.status=action.kind==="accept_gift"?"accepted":"declined";g.resolvedRealAt=realMs;
-  if(evidenceKey)g.resolutionKey=evidenceKey;
+  if(source)g.resolutionKey=source;
   if(g.status==="accepted"){i.ownerId=actorId;delete i.usage;}
  }else return fail("unknown_action");
  return {ok:true,state};
