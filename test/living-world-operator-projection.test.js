@@ -93,3 +93,16 @@ test("public co-presence includes only scoped participants and does not reveal p
  assert.equal(result.presence.completeHistory,false);
  assert.ok(!JSON.stringify(result.presence).includes("DO_NOT_RETURN"));
 });
+
+test("resident diagnostics distinguish confirmed public positions and unavailable observations",()=>{
+ const normal=project();
+ assert.deepEqual(normal.residents.map(r=>r.availabilityReason),["in_transit","public_position_confirmed","position_unknown"]);
+ assert.equal(project(createWorld(),{occupiedIds:["b"]}).residents[1].availabilityReason,"presence_unconfirmed");
+ assert.equal(project(createWorld(),{paused:true}).residents[1].availabilityReason,"world_busy");
+ assert.equal(project(createWorld(),{executionEnabled:false}).residents[0].availabilityReason,"journey_unconfirmed");
+});
+test("participation configuration is shown as configuration, not verified health",()=>{
+ const result=project(createWorld(),{participationFlags:{participation_read:true,participation_write:false,participation_ui:"true",secret:"DO_NOT_RETURN"}});
+ assert.deepEqual(result.modules.filter(m=>m.id.startsWith("participation_")),[{id:"participation_read",status:"configured"},{id:"participation_write",status:"disabled"}]);
+ assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+});
