@@ -59,3 +59,73 @@ export function projectPublicMovement(state,characterId,now=new Date(),unavailab
   const movement=sanitizePublicMovement(state?.world_state?.per_character?.[String(characterId)]?.public_movement,now);
   return movement?.toId===current.locationId&&Date.parse(movement.toAt)<=Date.parse(current.observedAt)?movement:null;
 }
+
+// Durable historical anchor. This is not a fresh observation or proof of
+// attendance. Do not copy private locations or fabricate an observation time.
+function validPublicPoint(id,at,now){
+ const locationId=normalizePublicLocation(id),ms=Date.parse(at||""),real=now.getTime();
+ return locationId&&Number.isFinite(ms)&&Number.isFinite(real)&&ms<=real?{locationId,observedAt:new Date(ms).toISOString()}:null;
+}
+export function readLastKnownPublicPosition(person,now=new Date()){
+ const current=validPublicPoint(person?.public_location_id,person?.public_location_at,now);
+ const old=validPublicPoint(person?.living_world_last_public_position?.locationId,person?.living_world_last_public_position?.observedAt,now);
+ return current&&(!old||Date.parse(current.observedAt)>=Date.parse(old.observedAt))?current:old;
+}
+export function mergeResidentPublicPosition(previous,update,at,{occupied=false}={}){
+ const now=new Date(at),previousPoint=readLastKnownPublicPosition(previous,now);
+ const current=validPublicPoint(previous?.public_location_id,previous?.public_location_at,now);
+ // Omission means no update. Explicit "unchanged" is accepted only when
+ // there is no contradictory new location and an existing public anchor.
+ const unchanged=!update||occupied||(update.position_unchanged===true&&
+  !update.public_location_id&&!update.private_zone_id&&current&&
+  !/^(?:дом|home)$/iu.test(String(update.location||"").trim()));
+ const next=unchanged?current:validPublicPoint(update.public_location_id,at,now);
+ const historical=next||previousPoint;
+ return {
+  public_location_id:next?.locationId??null,
+  public_location_at:next?.observedAt??null,
+  public_movement:updatePublicMovement(previous,next?.locationId,at,!unchanged),
+  ...(historical?{living_world_last_public_position:historical}:{}),
+ };
+}
+// A durable committed anchor can drive a simulation route after observation
+// expiry, but only while it still matches the saved public position. Never
+// resume from a historical-only point after a private or unknown transition.
+export function readResidentMovementAnchor(world,actorId,now=new Date()){
+ const person=world?.per_character?.[String(actorId)];
+ if(!person||person.private_zone_id||person.shared_home_at||person.living_world_trip_id)return null;
+ const fresh=projectWorldLocation({world_state:world},actorId,now);
+ if(fresh)return fresh;
+ const point=validPublicPoint(person.public_location_id,person.public_location_at,now);
+ const durable=person.living_world_last_public_position;
+ if(!point||!durable||point.locationId!==durable.locationId||point.observedAt!==durable.observedAt)return null;
+ return point;
+}
+
+// Migrate existing residents without changing their actual location or time.
+// The initial placement ledger can restore a historical point only, never
+// recreate a current position after a later unknown/private transition.
+export function backfillResidentPublicAnchors({worldId,world,roster,realMs}={}){
+ const no={changed:false,world,count:0};
+ if(typeof worldId!=="string"||!world?.per_character||!Array.isArray(roster)||roster.length>100||
+   !Number.isSafeInteger(realMs)||realMs<0||realMs>8640000000000000)return no;
+ const now=new Date(realMs),people={...world.per_character};
+ const origin=world.living_world_resident_origins;
+ const entries=origin?.version===1&&origin.worldId===worldId&&Array.isArray(origin.entries)&&origin.entries.length<=100?origin.entries:[];
+ let count=0;
+ for(const profile of roster){
+  const id=String(profile?.id??"");
+  if(!/^[A-Za-z0-9_-]{1,80}$/.test(id)||["__proto__","constructor","prototype","__player__"].includes(id)||
+   !/^\d{1,3}$/.test(String(profile?.age??"").trim())||Number(profile.age)<18||Number(profile.age)>120||
+   String(profile.name??"").trim().toLocaleLowerCase("ru-RU")==="макс"||!Object.hasOwn(people,id))continue;
+  const person=people[id];
+  if(!person||typeof person!=="object"||Array.isArray(person))continue;
+  const saved=readLastKnownPublicPosition(person,now);
+  const entry=entries.find(e=>e?.actorId===id&&e.source==="author_initialization");
+  const original=validPublicPoint(entry?.locationId,origin?.initializedAt,now);
+  const point=saved&&(!original||Date.parse(saved.observedAt)>=Date.parse(original.observedAt))?saved:original;
+  if(!point||person.living_world_last_public_position?.locationId===point.locationId&&person.living_world_last_public_position?.observedAt===point.observedAt)continue;
+  people[id]={...person,living_world_last_public_position:point};count++;
+ }
+ return count?{changed:true,world:{...world,per_character:people},count}:no;
+}

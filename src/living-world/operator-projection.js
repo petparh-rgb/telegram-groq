@@ -1,7 +1,7 @@
 // Operator-only projection. Pure read of an already authorized world snapshot.
 // NOT an authorization boundary: caller must verify administrator and resolve
 // worldId and roster server-side. Never expose this via the ordinary city API.
-import {normalizePublicLocation,projectWorldLocation} from "../city-world-location.js";
+import {normalizePublicLocation,projectWorldLocation,readLastKnownPublicPosition} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readLivePlanningSummary} from "./live-planning.js";
 import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
@@ -108,6 +108,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   const position=transit?null:projectWorldLocation({world_state:world},actorId,new Date(realMs),suspended||blocked.has(actorId)||Boolean(trip));
   return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
    locationId:position?.locationId??null,observedAt:position?.observedAt??null,
+   lastKnownPublicPosition:readLastKnownPublicPosition(world.per_character?.[actorId],new Date(realMs)),
    ...(isResidentOriginPosition(world,worldId,actorId,position)?{positionSource:"author_initialization"}:{}),
    trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
  });
