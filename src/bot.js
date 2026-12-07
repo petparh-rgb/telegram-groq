@@ -34,6 +34,7 @@ import {chooseSceneDepartureOffer} from "./city-scene-departure.js";
 import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
 import {executeSceneParticipation} from "./city-scene-participation-service.js";
 import {prepareSceneParticipation} from "./city-scene-participation.js";
+import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -8533,12 +8534,23 @@ async function loadMiniStoryTranscript(chatId,id){
       if(Array.isArray(positions)&&positions.length===1&&String(positions[0].world_id)===String(worldId)){
         const currentId=positions[0].location_id,expectedIds=characters.map(c=>String(c.id));
         const activeIds=new Set(expectedIds),actions=[];
+        const snapshot={story,chatId:String(chatId),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false};
         for(const [characterId] of ledger){
           const action=activeIds.has(characterId)?"leave":"return";
-          const check=prepareSceneParticipation({story,chatId:String(chatId),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,characterId,action,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false});
+          const check=prepareSceneParticipation({...snapshot,characterId,action});
           if(check.ok)actions.push({characterId,name:names.get(characterId),action:action==="leave"?"leave_scene":"return_scene"});
         }
-        if(actions.length)participation={locationId:currentId,actions};
+        if(actions.length){
+          participation={locationId:currentId,actions};
+          if(process.env.LIVING_WORLD_PARTICIPATION_INITIATIVE_ENABLED==="true"){
+            try{
+              const relations=await db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,tension",limit:"100"});
+              const cityMs=cityTimeAt(readCityClock(snapshot.world?.city_clock),snapshot.realMs).getTime();
+              const offer=chooseParticipationOffer({snapshot,actions,messages,relations,cityMs});
+              if(offer)participation.offer=offer;
+            }catch(error){logSafeError("Participation initiative unavailable",error);}
+          }
+        }
       }
     }
     return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,

@@ -12,6 +12,14 @@ import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const participationCursor=id=>typeof id==="string"&&/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n;
+export function projectParticipationControls(p){
+ if(!isPublicMovementLocation(p?.locationId)||!Array.isArray(p?.actions))return null;
+ const actions=p.actions.slice(0,100).filter(a=>a&&typeof a.characterId==="string"&&meetingId.test(a.characterId)&&["leave_scene","return_scene"].includes(a.action)).map(a=>({characterId:a.characterId,action:a.action,name:String(a.name||"Персонаж").slice(0,80)}));
+ const offer=p.offer;
+ const allowed=offer&&typeof offer.offerId==="string"&&/^\d{1,12}$/.test(offer.offerId)&&actions.some(a=>a.characterId===offer.characterId&&a.action===offer.action)&&
+ (offer.action==="leave_scene"?["schedule","rest","personal"].includes(offer.reason):offer.action==="return_scene"&&offer.reason==="resume_conversation");
+ return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
+}
 
 export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true }) {
   let imageOrigin = "";
@@ -189,7 +197,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(story.scene||"").slice(0,4000),active:Boolean(story.active),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
-          ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)&&isPublicMovementLocation(story.participation?.locationId)&&Array.isArray(story.participation?.actions)?{participation:{locationId:story.participation.locationId,actions:story.participation.actions.slice(0,100).filter(p=>p&&meetingId.test(String(p.characterId||""))&&["leave_scene","return_scene"].includes(p.action)).map(p=>({characterId:p.characterId,action:p.action,name:String(p.name||"Персонаж").slice(0,80)}))}}:{}),
+          ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
           messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant","event"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
       }).catch(()=>json(503,{error:"unavailable"}));return true;

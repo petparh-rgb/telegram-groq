@@ -1148,12 +1148,36 @@ export const cityMiniScript = `
     byId("scene-travel-confirm").disabled=blocked||Boolean(d?.pendingTurnId)||!ready;
     byId("scene-travel-confirm-text").textContent=ready?"Переход в «"+p.dest+"». Подтверди только если все участники согласились.":"";
   }
+  const dismissedParticipationOffers=new Set();
   function renderStoryParticipation(story,blocked){
     const panel=byId("story-participation-actions");
     panel.replaceChildren();
     const available=story?.participation,ids=(story?.participants||[]).map(p=>p.characterId);
     panel.hidden=!story?.active||!available?.actions?.length;
     if(panel.hidden)return;
+    const offer=available.offer;
+    const suggested=offer&&available.actions.find(a=>a.characterId===offer.characterId&&a.action===offer.action);
+    const key=suggested?[story.id,available.locationId,offer.offerId,offer.characterId,offer.action].join(":"):"";
+    if(suggested&&!dismissedParticipationOffers.has(key)){
+      const notice=element("div","","entry");
+      const reason={schedule:"По расписанию появились дела.",rest:"Возможно, пора отдохнуть.",personal:"Запланированы личные дела.",resume_conversation:"Есть возможность вернуться к разговору."}[offer.reason];
+      if(reason){
+        notice.append(element("p","Предложение: "+suggested.name+". "+reason));
+        const accept=element("button",offer.action==="leave_scene"?"Подтвердить выход":"Подтвердить возвращение","secondary");
+        const dismiss=element("button","Не сейчас","secondary");
+        accept.disabled=blocked;dismiss.disabled=blocked;
+        accept.addEventListener("click",()=>{
+          if(transcriptData!==story||storyBusy||transcriptSending||story.blocked||story.pendingTurnId)return;
+          dismissedParticipationOffers.add(key);
+          return performInvitation(offer.action,{characterId:offer.characterId,locationId:available.locationId,lastId:story.lastId,expectedIds:ids});
+        });
+        dismiss.addEventListener("click",()=>{
+          if(dismissedParticipationOffers.size>=128)dismissedParticipationOffers.delete(dismissedParticipationOffers.values().next().value);
+          dismissedParticipationOffers.add(key);renderStoryParticipation(story,blocked);
+        });
+        notice.append(accept,dismiss);panel.append(notice);
+      }
+    }
     for(const entry of available.actions){
       const leaving=entry.action==="leave_scene";
       if(!leaving&&entry.action!=="return_scene")continue;
