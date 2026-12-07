@@ -188,7 +188,7 @@ export function quoteCityCart({lines,storeId,cityMs}={}){
 }
 function validCartReceipt(t){
  const q=quoteCityCart({lines:t.lines,storeId:t.locationId,cityMs:t.cityAt});
- return q&&t.amount===q.total&&t.shipping===q.shipping&&JSON.stringify(t.lines)===JSON.stringify(q.lines)&&(!q.lines.some(x=>isAssetService(x.sku))||assetIdValid(t.assetId));
+ return q&&t.amount===q.total&&t.shipping===q.shipping&&t.lines.every((line,i)=>line.sku===q.lines[i].sku&&line.quantity===q.lines[i].quantity&&line.unitPrice===q.lines[i].unitPrice)&&(!q.lines.some(x=>isAssetService(x.sku))||assetIdValid(t.assetId));
 }
 export function applyPlayerCart({previous,characters,worldId,playerId,cityMs,realMs,sequence,lines,storeId,confirmedLocationId,conditionsEnabled=false,beneficiaryId,requestId,assetId}={}){
  const fail=reason=>({ok:false,reason,state:previous});
