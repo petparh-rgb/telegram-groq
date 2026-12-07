@@ -23,6 +23,7 @@ import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
 import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
 import {loadResidentDiary} from "./living-world/resident-diary.js";
+import {advanceSocialExperience} from "./living-world/resident-social-experience.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -685,6 +686,7 @@ export function createWorldLifeSystem({
         plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
         relationshipRows:encounterRelations,
         needsById:storedPreviousState.living_world_resident_needs,
+        socialExperience:storedPreviousState.living_world_social_experience,worldId:String(worldId),realMs:Number.isFinite(lastAt)?lastAt:now,
         seed:String(worldId)+"|"+String(stateRow.last_simulated_at||"")
       });
       const simulationMessages = [
@@ -1080,6 +1082,7 @@ export function createWorldLifeSystem({
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
+        nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);

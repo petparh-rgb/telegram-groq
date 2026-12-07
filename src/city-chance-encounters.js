@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {getCityRoutine} from "./city-routines.js";
 import {SOCIAL_PLACES} from "./city-group-plans.js";
 import {normalizeResidentInitiative} from "./city-initiative.js";
+import {buildFamiliarityWeights} from "./living-world/resident-social-experience.js";
 const HOUR=3600000, COOLDOWN=6*HOUR, RETENTION=7*24*HOUR;
 const adult=c=>c?.id!=null&&/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const pairKey=ids=>JSON.stringify(ids.slice().sort());
@@ -39,14 +40,14 @@ export function buildSocialReadinessWeights(characters,needsById,cityMs){
  }
  return weights;
 }
-const weightedRank=(seed,key,weights,readiness,ids)=>{
+const weightedRank=(seed,key,weights,readiness,ids,familiarity)=>{
  const value=parseInt(rank(seed,key).slice(0,12),16)/0x1000000000000;
  const social=Math.max(-.2,Math.min(.2,ids.reduce((sum,id)=>sum+(readiness.get(id)||0),0)));
- return value-Math.max(-0.4,Math.min(0.4,weights.get(key)||0))-social;
+ return value-Math.max(-0.4,Math.min(0.4,weights.get(key)||0))-social-(familiarity.get(key)||0);
 };
 // Opportunities are derived from overlapping forecast leisure intervals,
 // NOT an assertion that the two people were actually present or interacted.
-export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},relationshipRows=[],needsById=null,seed=""}){
+export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},relationshipRows=[],needsById=null,socialExperience=null,worldId=null,realMs=null,seed=""}){
  const start=Date.parse(from),end=Date.parse(to);
  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return {opportunities:[],cooldowns:{}};
  const occupied=new Set(occupiedIds.map(String));
@@ -77,7 +78,8 @@ export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[
  }
  const opportunities=[],used=new Set(),weights=buildEncounterWeights(relationshipRows,roster);
  const readiness=buildSocialReadinessWeights(roster,needsById,start);
- for(const [key,candidate] of [...candidates].sort((a,b)=>weightedRank(seed,a[0],weights,readiness,a[1].participant_ids)-weightedRank(seed,b[0],weights,readiness,b[1].participant_ids)||a[0].localeCompare(b[0]))){
+ const familiarity=buildFamiliarityWeights({experience:socialExperience,characters:roster,worldId,realMs});
+ for(const [key,candidate] of [...candidates].sort((a,b)=>weightedRank(seed,a[0],weights,readiness,a[1].participant_ids,familiarity)-weightedRank(seed,b[0],weights,readiness,b[1].participant_ids,familiarity)||a[0].localeCompare(b[0]))){
    if(opportunities.length>=3)break;
    if(candidate.participant_ids.some(id=>used.has(id)))continue;
    opportunities.push(candidate);candidate.participant_ids.forEach(id=>used.add(id));
