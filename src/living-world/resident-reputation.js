@@ -74,7 +74,7 @@ export function advanceReputation({previous,characters,worldId,realMs,realStart,
   if(matches.length!==1||used.has(matches[0].event_key))continue;
   const e=matches[0],at=Date.parse(e.occurred_at),x={worldId,observerId:a,subjectId:b,kind,eventKey:e.event_key,at};
   if(kind==="promise"){
-   if(!Number.isInteger(p.due_days)||p.due_days<1||p.due_days>14||!time(at+p.due_days*DAY)||pending.some(q=>q.observerId===a&&q.subjectId===b)||state.direct.some(q=>q.kind==="promise"&&q.at===at&&q.observerId===a&&q.subjectId===b))continue;
+   if(!Number.isInteger(p.due_days)||p.due_days<1||p.due_days>14||!time(at+p.due_days*DAY)||pending.some(q=>q.observerId===a&&q.subjectId===b)||openPromises(state.direct,realMs).some(q=>q.observerId===a&&q.subjectId===b))continue;
    x.dueAt=at+p.due_days*DAY;x.promiseId=promiseId(worldId,b,a,e.event_key);
   }else if(!observations.has(kind)){
    const old=pending.find(q=>q.promiseId===p.promise_id&&q.observerId===a&&q.subjectId===b);
