@@ -1321,19 +1321,20 @@ export const cityMiniScript = `
       const result=await response.json();
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
       if(transcriptId===id){
+        if(proposal&&result.processing)pendingSceneTravel={...proposal,waiting:true};
         await openStoryTranscript(id);
-        if(proposal&&result.ok&&transcriptData?.active&&transcriptData.id===id&&(!transcriptData.pendingTurnId||transcriptData.finalizing)&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
+        if(proposal&&!result.processing&&result.ok&&transcriptData?.active&&transcriptData.id===id&&(!transcriptData.pendingTurnId||transcriptData.finalizing)&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
           pendingSceneTravel={...proposal,sent:true,lastId:transcriptData.lastId};renderStoryDraft();
         }
-        if(transcriptData&&!result.finalizing)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
+        if(transcriptData&&!result.processing&&!result.finalizing)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
       }
     }catch{
-      // The write may have succeeded. Disable another send until an explicit
-      // refresh and inspection, rather than automatically retrying.
+      // Check the saved transcript after an interrupted request without resending the turn.
       draft.value="";transcriptData=null;transcriptSending=false;storyBusy=false;
       renderStoryDraft();renderStories();
       byId("story-send-row").hidden=false;
-      byId("story-transcript-note").textContent="Результат не подтверждён. Обнови переписку и проверь реплики перед повтором.";
+      byId("story-transcript-note").textContent="Соединение прервалось. Проверяем переписку…";
+      if(transcriptId===id)await openStoryTranscript(id,true);
     }finally{window.clearInterval(waitTimer);}
   }
   byId("story-draft").addEventListener("input",renderStoryDraft);
@@ -1374,9 +1375,14 @@ export const cityMiniScript = `
       for(const message of story.messages){const bubble=element("div","","story-message"+(message.role==="user"?" mine":""));bubble.append(element("strong",message.name),element("p",message.text));messages.append(bubble);}
       if(!story.messages.length)messages.append(element("p","Реплик пока нет.","muted"));
       messages.scrollTop=messages.scrollHeight;
-      transcriptData=story;renderStoryDraft();
+      transcriptData=story;
+      if(pendingSceneTravel?.id===id&&pendingSceneTravel.waiting&&!story.processing&&!story.finalizing){
+        pendingSceneTravel=story.active&&!story.pendingTurnId&&story.lastId
+          ? {...pendingSceneTravel,waiting:false,sent:true,lastId:story.lastId} : null;
+      }
+      renderStoryDraft();
       byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+(story.active?(story.blockReason||(story.pendingTurnId?"Есть незавершённый ход. Нажми «Восстановить ход».":"Пиши от лица Макса.")):"Только просмотр.");
-      if(story.finalizing)setTimeout(() => {
+      if(story.processing||story.finalizing)setTimeout(() => {
         if (version === transcriptVersion && activeTab === "stories-tab" && transcriptId === id && !document.hidden) {
           void openStoryTranscript(id,true);
         }

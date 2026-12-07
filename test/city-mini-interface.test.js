@@ -54,8 +54,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     }
     if(path==="/city-move")currentId=options.headers["X-City-To"];
     if(path==="/city-meet"){assert.equal(options.headers["X-City-Character"],characterId);storyActive=true;return {ok:true,status:200,json:async()=>({opened:true,storyId:characterId,message:"Встреча открыта"})};}
-    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,lastId:sceneTravelEnabled?String(storyMessages.length):storyMessages.length===2?"m2":"m4",blocked:finalizing,finalizing,blockReason:finalizing?"Ответы сохранены. Обновляется состояние сцены.":"",participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
-    if(path==="/city-story-message"){const body=JSON.parse(options.body);if(sceneTravelEnabled){assert.equal(body.id,characterId);assert.equal(body.lastId,"2");assert.match(body.message,/Предлагаю вместе перейти/);storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Давай пойдём."});return {ok:true,status:200,json:async()=>({ok:true,message:"Ответ сохранён."})};}assert.deepEqual(body,{id:characterId,lastId:"m2",message:"Как дела?"});storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Хорошо"});finalizing=true;return {ok:true,status:200,json:async()=>({ok:true,finalizing:true,message:"Ответы сохранены."})};}
+    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,lastId:sceneTravelEnabled?String(storyMessages.length):storyMessages.length===2?"m2":"m4",blocked:processing||finalizing,processing,finalizing,blockReason:finalizing?"Ответы сохранены. Обновляется состояние сцены.":processing?"Ход сохранён. Готовим ответы.":"",participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
+    if(path==="/city-story-message"){const body=JSON.parse(options.body);if(sceneTravelEnabled){assert.equal(body.id,characterId);assert.equal(body.lastId,"2");assert.match(body.message,/Предлагаю вместе перейти/);storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Давай пойдём."});return {ok:true,status:200,json:async()=>({ok:true,message:"Ответ сохранён."})};}assert.deepEqual(body,{id:characterId,lastId:"m2",message:"Как дела?"});storyMessages.push({role:"user",name:"Макс",text:body.message});processing=true;return {ok:true,status:202,json:async()=>({ok:true,processing:true,message:"Ход сохранён."})};}
     if(path==="/city-story-action"){const body=JSON.parse(options.body);assert.equal(body.id,characterId);if(body.action==="confirm_travel"){assert.deepEqual(body,{action:"confirm_travel",id:characterId,from:"residential",to:"center",lastId:"4",confirmedIds:[characterId]});currentId="center";storyMessages.push({role:"user",name:"Макс",text:"Переход подтверждён."});return {ok:true,status:200,json:async()=>({ok:true,message:"Переход сохранён."})};}if(body.action==="join_nearby"){assert.deepEqual(body,{action:"join_nearby",id:characterId,characterId:otherId,locationId:"center",lastId:"5"});invited=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Добавлена в сцену"})};}if(body.action==="decline_invite"){assert.equal(body.token,inviteToken);declined=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Отклонено"})};}if(body.action==="invite"){assert.equal(body.characterId,otherId);invited=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Добавлена"})};}assert.equal(body.action,"finish");storyActive=false;return {ok:true,status:200,json:async()=>({ok:true,message:"История завершена."})};}
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
@@ -63,7 +63,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
-  let finalizing = false, finishPoll;
+  let processing = false, finalizing = false, finishPoll;
   const window={
     Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}},
     setInterval(fn,delay){if(delay===15000)clockPoll=fn;return delay;},
@@ -237,6 +237,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("story-send").disabled,false);
   await elements.get("story-send").events.click();await flush();
   assert.ok(requests.includes("/city-story-message"));
+  assert.equal(elements.get("story-transcript-messages").children.length,3);
+  assert.match(elements.get("story-transcript-note").textContent, /Готовим ответы/);
+  assert.equal(storyDraft.disabled,true);
+  processing=false;
+  finalizing=true;
+  storyMessages.push({role:"assistant",name:"София",text:"Хорошо"});
+  finishPoll();await flush();
   assert.equal(elements.get("story-transcript-messages").children.length,4);
   assert.equal(storyDraft.value,"");
   assert.match(elements.get("story-transcript-note").textContent, /Обновляется состояние сцены/);

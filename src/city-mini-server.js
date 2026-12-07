@@ -186,7 +186,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const resume=typeof resumeId==="string"&&/^\d{1,20}$/.test(resumeId);
         if(typeof id!=="string"||!meetingId.test(id)||!validStoryCursor(lastId)||(resumeId!==null&&!resume)||(!resume&&(typeof message!=="string"||!message.trim()||message.length>2000))){json(400,{error:"invalid_message"});return;}
         const result=resume?await storyMessage(userId,id,lastId,"",resumeId):await storyMessage(userId,id,lastId,message.trim());
-        json(result.ok?200:409,{ok:Boolean(result.ok),...(result.finalizing === true ? { finalizing: true } : {}),message:String(result.message||"").slice(0,400)});
+        json(result.ok ? (result.processing ? 202 : 200) : 409,{ok:Boolean(result.ok),...(result.processing === true ? { processing: true } : {}),message:String(result.message||"").slice(0,400)});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
     }
     if(path==="/city-story-transcript"){
@@ -201,7 +201,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         if (story.active) markStoryViewed?.(userId, id);
-        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
+        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),

@@ -4268,6 +4268,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     miniStoryTurn: Boolean(ctx.miniStory),
   });
   if(ctx.miniStory&&!persistedUserMessage?.id)throw new Error("Mini story user message not confirmed");
+  if (ctx.miniStory) ctx.onMiniTurnAccepted?.();
   const generationMode = normalizeStoryGenerationMode(
     persistedUserMessage?.turn_generation_mode || defaultGenerationMode
   );
@@ -8685,7 +8686,7 @@ async function miniStoryBlockReason(chatId){
   if(ringing.some(row=>!isMiniPhoneCallExpired(row,"ringing")))return "Ответь на входящий звонок или отклони его.";
   return null;
 }
-const finalizingMiniStories = new Map();
+const processingMiniStories = new Map();
 
 async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
   const observation=turnMonitor.begin(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),"mini_app");
@@ -8704,10 +8705,14 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
     process:async(story,text,pendingTurn)=>{
       const notices=[];
       const ctx={miniStory:true,miniResumeTurn:pendingTurn,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
-        onMiniRepliesSaved: () => {
+        onMiniTurnAccepted: () => {
           early = true;
-          finalizingMiniStories.set(chatId, id);
-          publish({ ok: true, finalizing: true, message: "Ответы сохранены. Обновляется состояние сцены." });
+          processingMiniStories.set(chatId, { id, finalizing: false });
+          publish({ ok: true, processing: true, message: "Ход сохранён. Готовим ответы." });
+        },
+        onMiniRepliesSaved: () => {
+          const processing = processingMiniStories.get(chatId);
+          if (processing?.id === id) processing.finalizing = true;
         },
         reply:async(value,options)=>{
           // Interactive invitations retain their real Telegram buttons.
@@ -8722,13 +8727,13 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
       try {
         completed = await processStoryMessage(ctx,story,text);
       } finally {
-        if (early) finalizingMiniStories.delete(chatId);
+        if (early) processingMiniStories.delete(chatId);
       }
       return {ok:completed===true,message:notices.join(" ").slice(0,400)|| (completed===true?"Ответы сохранены.":"Ход не завершён. Проверь сохранённые реплики.")};
     }
   });}).catch(error => {
     if (!early) throw error;
-    logSafeError("Mini App turn finalization failed", error);
+    logSafeError("Mini App turn processing failed", error);
     return { ok: false };
   }).finally(() => {
     observation.finish();
@@ -8736,7 +8741,9 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
   return Promise.race([job, visible]);
 }
 async function loadMiniStoryTranscript(chatId,id){
-  const finalizing = finalizingMiniStories.get(chatId) === id;
+  const turn = processingMiniStories.get(chatId);
+  const processing = turn?.id === id;
+  const finalizing = processing && turn.finalizing;
   const read = async () => {
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing world scope");
@@ -8753,7 +8760,9 @@ async function loadMiniStoryTranscript(chatId,id){
     if(!Array.isArray(messages))throw new Error("Invalid transcript");
     const activeId=await getStoredActiveStoryId(chatId);
     const active=String(activeId)===id;
-    const blockReason=active ? finalizing ? "Ответы сохранены. Обновляется состояние сцены." : await miniStoryBlockReason(chatId) : null;
+    const blockReason = !active ? null : processing
+      ? (finalizing ? "Ответы сохранены. Обновляется состояние сцены." : "Ход сохранён. Готовим ответы.")
+      : await miniStoryBlockReason(chatId);
     const lastId=await readStoryCursor(db,id);
     const pendingTurn=active?await messagePersistence.getPendingMiniTurn(id):null;
     const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
@@ -8800,11 +8809,11 @@ async function loadMiniStoryTranscript(chatId,id){
         }
       }
     }
-    return {id,title:story.title,scene:story.scene,active,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    return {id,title:story.title,scene:story.scene,active,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   };
-  return finalizing ? read() : withChatLock(chatId,read);
+  return processing ? read() : withChatLock(chatId,read);
 }
 async function runMiniDesireEdit(chatId,edit){
   if(!ALLOWED_USERS.has(Number(chatId)))return null;
