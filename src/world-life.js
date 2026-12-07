@@ -490,7 +490,7 @@ export function createWorldLifeSystem({
             return true;
           }
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           if(!result.changed&&!presence.changed&&!anchors.changed)return false;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
