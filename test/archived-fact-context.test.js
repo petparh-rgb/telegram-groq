@@ -109,7 +109,7 @@ test("cross-story archive lookup is scoped to the authorized chat and character 
     db: async (table, params) => {
       if (table === "story_fact_archive") {
         archiveParams = params;
-        return [facts[0]];
+        return [{ ...facts[0], chat_id: "965384840" }];
       }
       if (table === "messages") return [
         { id: "m2", story_id: "story-1", role: "assistant", character_id: "sofia", content: "Да, обещаю." },
@@ -164,10 +164,10 @@ test("active story lookup merges prior plots from the same chat and loads old so
     db: async (table, params) => {
       calls.push({ table, params });
       if (table === "story_fact_archive" && params.chat_id && !params.story_id) {
-        return [{ ...facts[0], id: "old-fact", story_id: "old-story", source_message_ids: ["old-message"] }];
-      }
-      if (table === "story_fact_archive" && params.story_id) {
-        return [{ ...facts[0], id: "current-fact", story_id: "current-story", source_message_ids: ["current-message"] }];
+        return [
+          { ...facts[0], chat_id: "965384840", id: "old-fact", story_id: "old-story", source_message_ids: ["old-message"] },
+          { ...facts[0], chat_id: "965384840", id: "current-fact", story_id: "current-story", source_message_ids: ["current-message"] },
+        ];
       }
       if (table === "messages") return [
         { id: "old-message", story_id: "old-story", role: "assistant", character_id: "sofia", content: "В старой истории я обещала приехать.", created_at: "2026-11-01T10:00:00Z" },
@@ -191,6 +191,7 @@ test("active story lookup merges prior plots from the same chat and loads old so
     limit: 10,
     sourceLimit: 20,
   });
+  assert.equal(calls.filter(call => call.table === "story_fact_archive").length, 1);
   assert.match(result.context, /Старая история/);
   assert.match(result.context, /Новая история/);
   assert.match(result.directEvidence, /В старой истории/);
@@ -206,6 +207,7 @@ test("legacy known_by grants cannot expose a fact without the character's own so
     db: async (table) => {
       if (table === "story_fact_archive") return [{
         id: "legacy-leak",
+        chat_id: "test-chat",
         story_id: "old-story",
         fact: "Анна тайно встретилась с Дмитрием.",
         source_message_ids: ["anna-source"],
@@ -239,8 +241,8 @@ test("a cross-story source cannot prove a fact or leak its text", async () => {
     db: async (table, params) => {
       calls.push({ table, params });
       if (table === "story_fact_archive") return [
-        { id: "bad", story_id: "s1", fact: "Unproven fact", known_by: ["c"], source_message_ids: ["wrong"] },
-        { id: "good", story_id: "s1", fact: "Proven fact", known_by: ["c"], source_message_ids: ["right"] },
+        { id: "bad", chat_id: "world", story_id: "s1", fact: "Unproven fact", known_by: ["c"], source_message_ids: ["wrong"] },
+        { id: "good", chat_id: "world", story_id: "s1", fact: "Proven fact", known_by: ["c"], source_message_ids: ["right"] },
       ];
       if (table === "messages") return [
         { id: "wrong", story_id: "s2", role: "assistant", character_id: "c", content: "Wrong-story secret" },
@@ -255,7 +257,7 @@ test("a cross-story source cannot prove a fact or leak its text", async () => {
   assert.match(result.context, /Proven fact/);
   assert.doesNotMatch(result.context, /Unproven fact/);
   assert.equal(result.directEvidence, "Right evidence");
-  assert.ok(calls.some(({table, params}) => table === "story_fact_archive" && params.story_id === "eq.s1" && params.chat_id === "eq.world"));
+  assert.ok(calls.some(({table, params}) => table === "story_fact_archive" && !params.story_id && params.chat_id === "eq.world"));
 });
 
 test("source budget is allocated to proven facts rather than irrelevant early IDs", async () => {
@@ -311,4 +313,33 @@ test("Sofia recalls an archived personal lesson even when the current question u
   assert.match(result.context, /Личный вывод Софии.*важнее всего доверие/);
   const other = await load("story-1", "a", "Как прошёл день?", { characterName: "Анна" });
   assert.equal(other.context, "");
+});
+
+
+test("canonical shared chat scope rejects foreign and missing archive ownership before deduplication", async () => {
+  const calls = [];
+  const load = createArchivedFactContextLoader({
+    normalizeChatId: id => id === "second-account" ? "shared" : id,
+    db: async (table, params) => {
+      calls.push({ table, params });
+      if (table === "story_fact_archive") return [
+        { id: "duplicate", chat_id: "foreign", story_id: "s", fact: "PRIVATE", known_by: ["c"], source_message_ids: ["foreign"] },
+        { id: "missing", story_id: "s", fact: "UNKNOWN_SCOPE", known_by: ["c"], source_message_ids: ["missing"] },
+        { id: "duplicate", chat_id: "shared", story_id: "s", fact: "Confirmed fact", known_by: ["c"], source_message_ids: ["own"] },
+      ];
+      if (table === "messages") {
+        assert.equal(params.id, "in.(own)");
+        return [{ id: "own", story_id: "s", role: "assistant", character_id: "c", content: "Own evidence" }];
+      }
+      return [];
+    },
+    formatStoryTranscript: messages => messages.map(message => message.content).join("\\n"),
+    rankRelevantArchivedFacts: rows => rows,
+  });
+  const result = await load("s", "c", "", { chatId: "second-account" });
+  assert.equal(calls.filter(call => call.table === "story_fact_archive").length, 1);
+  assert.equal(calls[0].params.chat_id, "eq.shared");
+  assert.match(result.context, /Confirmed fact/);
+  assert.doesNotMatch(result.context, /PRIVATE|UNKNOWN_SCOPE/);
+  assert.equal(result.directEvidence, "Own evidence");
 });
