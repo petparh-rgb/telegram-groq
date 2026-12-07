@@ -1,0 +1,100 @@
+// Fictional currency only. The wallet ledger is authoritative; proposed
+// purchases are attempts, and an event alone does not establish payment.
+import {getCityRoutine} from "../city-routines.js";
+import {cityEntryAllowed} from "./city-conditions.js";
+import {createHash} from "node:crypto";
+const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
+export const CITY_PRICE_LIST=Object.freeze({
+ coffee:200,meal:450,groceries:600,shopping:900,leisure:350,gift:700
+});
+const venues={coffee:["cafe"],meal:["cafe","restaurant"],groceries:["mall"],shopping:["mall"],leisure:["mall","park","waterfront"],gift:["mall"]};
+const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
+const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
+const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=LIMIT;
+const adult=c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс";
+const eventKey=(v,w)=>typeof v==="string"&&v.startsWith("worldlife:"+w+":")&&v.length<=300;
+const txId=(w,a,e)=>createHash("sha256").update(JSON.stringify([w,a,e])).digest("hex").slice(0,32);
+const day=at=>Math.floor(at/DAY);
+const init=id=>({actorId:id,balance:OPENING,earned:0,spent:0,lastIncomeDay:null,lastRealAt:null,journal:[]});
+function read(previous,w,realMs){
+ if(previous==null)return [];
+ if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.accounts)||previous.accounts.length>MAX)return null;
+ const seen=new Set(),used=new Set(),rows=[];
+ for(const a of previous.accounts){
+  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||a.balance!==OPENING+a.earned-a.spent||
+   !(a.lastIncomeDay===null||Number.isSafeInteger(a.lastIncomeDay)&&a.lastIncomeDay>=0)||
+   !(a.lastRealAt===null||time(a.lastRealAt)&&a.lastRealAt<=realMs)||!Array.isArray(a.journal)||a.journal.length>KEEP)return null;
+  let last=-1,earned=0,spent=0,lastDay=null;
+  for(const t of a.journal){
+   if(!t||!eventKey(t.eventKey,w)||used.has(t.eventKey)||t.id!==txId(w,a.actorId,t.eventKey)||!time(t.realAt)||t.realAt<=last||t.realAt>realMs||!time(t.cityAt)||!money(t.amount)||!money(t.balanceAfter))return null;
+   if(t.kind==="income"){
+    if(t.category!=="work"||t.amount!==WAGE||lastDay!==null&&day(t.cityAt)<=lastDay)return null;
+    earned+=t.amount;lastDay=day(t.cityAt);
+   }else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)){spent+=t.amount;}
+   else return null;
+   if(last>=0){
+    const prev=a.journal[a.journal.indexOf(t)-1];
+    if(t.balanceAfter!==prev.balanceAfter+(t.kind==="income"?t.amount:-t.amount))return null;
+   }
+   used.add(t.eventKey);last=t.realAt;
+  }
+  if(earned>a.earned||spent>a.spent||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&(a.earned!==0||a.spent!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
+  seen.add(a.actorId);rows.push({...a,journal:a.journal.map(t=>({...t}))});
+ }
+ return rows;
+}
+export function readEconomyHints({previous,characters,worldId,realMs,occupiedIds=[]}={}){
+ if(!key(worldId)||!time(realMs)||!Array.isArray(characters)||!Array.isArray(occupiedIds))return {wallets:[],prices:CITY_PRICE_LIST};
+ const rows=read(previous,worldId,realMs),blocked=new Set(occupiedIds.map(String));
+ if(!rows)return {wallets:[],prices:CITY_PRICE_LIST};
+ const wallets=characters.filter(adult).filter(c=>!blocked.has(String(c.id))).slice(0,MAX).map(c=>{
+  const a=rows.find(x=>x.actorId===String(c.id))||init(String(c.id));
+  return {actor_id:a.actorId,balance:a.balance,earned:a.earned,spent:a.spent,last_income_day:a.lastIncomeDay,affordable:Object.keys(CITY_PRICE_LIST).filter(k=>CITY_PRICE_LIST[k]<=a.balance),recent:a.journal.slice(-4).map(t=>({kind:t.kind,category:t.category,amount:t.amount,balance_after:t.balanceAfter}))};
+ });
+ return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,wallets};
+}
+export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false}={}){
+ if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
+ const rows=read(previous,worldId,realMs);
+ if(!rows)return previous;
+ const accounts=new Map(rows.map(a=>[a.actorId,a])),roster=new Map(characters.filter(adult).map(c=>[String(c.id),c])),blocked=new Set(occupiedIds.map(String));
+ for(const id of roster.keys())if(!blocked.has(id)&&!accounts.has(id)&&accounts.size<MAX)accounts.set(id,init(id));
+ const used=new Set(rows.flatMap(a=>a.journal.map(t=>t.eventKey)));
+ const events=Array.isArray(savedRows)&&typeof runKey==="string"&&runKey.startsWith("worldlife:"+worldId+":")?savedRows.slice(0,24):[];
+ const candidates=[];
+ for(const p of Array.isArray(proposals)?proposals.slice(0,12):[]){
+  const id=p?.actor_id;
+  if(!accounts.has(id)||!roster.has(id)||blocked.has(id)||!["income","purchase"].includes(p.kind)||typeof p.event_description!=="string"||!p.event_description.trim())continue;
+  const matches=events.filter(e=>e?.world_id===worldId&&e.event_type==="offscreen"&&eventKey(e.event_key,worldId)&&e.event_key.startsWith(runKey+":event:")&&e.description===p.event_description.trim()&&Array.isArray(e.participant_ids)&&e.participant_ids.length===1&&e.participant_ids[0]===id&&Array.isArray(e.known_by)&&e.known_by.length===1&&e.known_by[0]===id&&Date.parse(e.occurred_at)>=realStart&&Date.parse(e.occurred_at)<=realMs);
+  if(matches.length!==1)continue;
+  const e=matches[0],at=Date.parse(e.occurred_at),ct=typeof eventCityAt==="function"?eventCityAt(at):NaN;
+  if(!time(ct)||ct>cityMs)continue;
+  candidates.push({p,e,at,ct});
+ }
+ candidates.sort((a,b)=>a.at-b.at||a.e.event_key.localeCompare(b.e.event_key));
+ let added=0;
+ for(const {p,e,at,ct} of candidates){
+  if(added>=4)break;
+  // Ambiguous labels for the same event are not authorized.
+  if(used.has(e.event_key)||candidates.filter(x=>x.e.event_key===e.event_key).length!==1)continue;
+  const a=accounts.get(p.actor_id);
+  if(a.lastRealAt!==null&&at<=a.lastRealAt)continue;
+  let amount,category,locationId;
+  if(p.kind==="income"){
+   const routine=getCityRoutine(roster.get(a.actorId),new Date(ct));
+   if(p.category!=="work"||!routine||!["Рабочие дела","Работа в зале"].includes(routine.activity)||a.lastIncomeDay!==null&&day(ct)<=a.lastIncomeDay)continue;
+   amount=WAGE;category="work";
+   if(!money(a.earned+amount)||!money(a.balance+amount))continue;
+   a.earned+=amount;a.balance+=amount;a.lastIncomeDay=day(ct);
+  }else{
+   category=p.category;locationId=p.location_id;
+   if(!Object.hasOwn(CITY_PRICE_LIST,category)||!venues[category].includes(locationId)||conditionsEnabled&&!cityEntryAllowed(worldId,locationId,ct))continue;
+   amount=CITY_PRICE_LIST[category];
+   if(amount>a.balance||!money(a.spent+amount))continue;
+   a.spent+=amount;a.balance-=amount;
+  }
+  a.lastRealAt=at;a.journal.push({id:txId(worldId,a.actorId,e.event_key),eventKey:e.event_key,kind:p.kind,category,amount,balanceAfter:a.balance,realAt:at,cityAt:ct,...(locationId?{locationId}:{})});
+  a.journal=a.journal.slice(-KEEP);used.add(e.event_key);added++;
+ }
+ return {version:1,worldId,accounts:[...accounts.values()].sort((a,b)=>a.actorId.localeCompare(b.actorId))};
+}
