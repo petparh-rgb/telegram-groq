@@ -8844,6 +8844,7 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,
     paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false",
     participationFlags:{participation_read:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true",participation_bootstrap:process.env.LIVING_WORLD_PARTICIPATION_BOOTSTRAP_NEW_ENABLED==="true",participation_write:process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true",participation_ui:process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true",participation_initiative:process.env.LIVING_WORLD_PARTICIPATION_INITIATIVE_ENABLED==="true",departed_movement:process.env.LIVING_WORLD_DEPARTED_MOVEMENT_ENABLED==="true"},
+    publicInvitationsEnabled:process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED==="true",
     turnDiagnostics:turnMonitor.snapshot(accountIds.map(id=>String(getSharedWorldChatId(id,getSharedWorldScopeOptions())))),
     readEvidence:{databaseReadCompleted:true,elapsedMs:Math.max(0,realMs-started)}};
 }

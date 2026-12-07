@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {projectLivingWorldOperator} from "../src/living-world/operator-projection.js";
+import {advancePublicInvitations} from "../src/living-world/public-invitations-bridge.js";
 const realMs=Date.parse("2026-12-07T08:30:00Z"),cityMs=realMs+3600000;
 const stamp=new Date(realMs-60000).toISOString();
 const roster=[{id:"a",name:"София",age:30},{id:"b",name:"Марк",age:32},{id:"c",name:"Роман",age:32}];
@@ -105,4 +106,20 @@ test("participation configuration is shown as configuration, not verified health
  const result=project(createWorld(),{participationFlags:{participation_read:true,participation_write:false,participation_ui:"true",secret:"DO_NOT_RETURN"}});
  assert.deepEqual(result.modules.filter(m=>m.id.startsWith("participation_")),[{id:"participation_read",status:"configured"},{id:"participation_write",status:"disabled"}]);
  assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+});
+
+test("operator invitation projection exposes only validated public invitation metadata",()=>{
+ const world=createWorld();
+ const at=new Date(cityMs-3600000);
+ const result=advancePublicInvitations({characters:roster,now:at,plans:[],proposals:[{host_id:"b",guest_id:"c",location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T21:00:00.000Z",ends_at:"2026-12-07T22:00:00.000Z"}]});
+ assert.equal(result.ledger.items.length,1);
+ world.living_world_public_invitations=result.ledger;
+ world.living_world_public_invitations.items[0].secret="DO_NOT_RETURN";
+ const projected=project(world,{publicInvitationsEnabled:true}).invitations;
+ assert.equal(projected.status,"snapshot_available");assert.equal(projected.items[0].decision,"pending");assert.equal(projected.items[0].hostId,"b");
+ assert.ok(!JSON.stringify(projected).includes("DO_NOT_RETURN"));
+ assert.equal(project(world).invitations.status,"disabled");
+ assert.equal(project(createWorld(),{publicInvitationsEnabled:true}).invitations.status,"not_recorded");
+ world.living_world_public_invitations.items[0].plan.location_id="home";
+ assert.equal(project(world,{publicInvitationsEnabled:true}).invitations.status,"unavailable");
 });
