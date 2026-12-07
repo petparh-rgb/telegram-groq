@@ -32,6 +32,7 @@ import {nearbySceneJoinCandidates} from "./city-scene-local-join.js";
 import {chooseLocalSceneOffer} from "./city-scene-initiative.js";
 import {chooseSceneDepartureOffer} from "./city-scene-departure.js";
 import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
+import {executeSceneParticipation} from "./city-scene-participation-service.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -8344,6 +8345,41 @@ async function runMiniStoryAction(chatId, action, payload) {
         if(!candidates.some(p=>p.characterId===payload.characterId))return reject;
         const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:payload.characterId});
         return result.ok?{ok:true,storyId:payload.id,message:"Персонаж добавлен в текущую сцену. Переписка сохранена."}:{ok:false,message:invitationFailureMessage(result.code)};
+      }));
+    }
+    // Internal staged action only; the HTTP allowlist and UI are not enabled yet.
+    // Requires an already initialized ledger and the separate read-side flag.
+    if(action==="leave_scene"||action==="return_scene"){
+      const reject={ok:false,message:"Состав сцены изменился или действие недоступно. Обнови карту и переписку."};
+      if(process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED!=="true"||process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true"||String(activeId||"")!==payload.id)return reject;
+      return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+        const result=await executeSceneParticipation({enabled:true,db,request:{...payload,action:action==="leave_scene"?"leave":"return"},
+          loadSnapshot:async()=>{
+            if(await miniStoryBlockReason(chatId)||await messagePersistence.getPendingMiniTurn(payload.id))return null;
+            const story=await loadStoryForChat(chatId,payload.id);
+            if(!story)return null;
+            const state=await readCityStoryState({db,chatId,worldId});
+            const current=await cityNavigation.view(chatId);
+            const row=await readCityClockState(worldId);
+            const roster=await loadScheduledCityResidents(worldId);
+            const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+            return {story,chatId:String(chatId),worldId:String(worldId),activeId:await getStoredActiveStoryId(chatId),storyState:state,currentId:current.location.id,world:row?.world_state,roster,ledger,currentCursor:await readStoryCursor(db,payload.id),realMs:Date.now(),blocked:false};
+          },
+          onCommitted:async()=>{
+            activeStories.delete(chatId);
+            worldLife.invalidateWorldContext(worldId);
+            const refreshed=await loadStoryForChat(chatId,payload.id);
+            if(!refreshed)throw Error("Participation refresh not confirmed");
+            activeStories.set(chatId,refreshed);
+            selectedCharacters.set(chatId,new Set(refreshed.characters.map(c=>c.id)));
+          }
+        });
+        if(result.refreshRequired){
+          activeStories.delete(chatId);
+          worldLife.invalidateWorldContext(worldId);
+          return {ok:result.ok,storyId:payload.id,message:"Обнови переписку и состав сцены перед следующим действием."};
+        }
+        return result.ok?{ok:true,storyId:payload.id,message:"Состав сцены обновлён. История сохранена."}:reject;
       }));
     }
     if(action==="confirm_travel"){
