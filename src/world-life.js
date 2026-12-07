@@ -19,6 +19,7 @@ import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
+import {mergeResidentPrivatePosition} from "./city-private-position.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -921,6 +922,7 @@ export function createWorldLifeSystem({
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
               ...mergeResidentPublicPosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
+              ...mergeResidentPrivatePosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
