@@ -3,6 +3,18 @@ import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const eligible=character=>uuidPattern.test(String(character?.id||""))&&/^\d{1,3}$/.test(String(character.age).trim())&&Number(character.age)>=18&&Number(character.age)<=120&&String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
+
+// Only project a private position at the player's actual room, never into
+// the global map or schedule. A stale/conflicting position is not evidence.
+export function localPrivateMeetingPresence({character,person,locationId,now=new Date(),blocked=false}={}){
+ const location=getCityLocation(locationId);
+ if(blocked||!eligible(character)||!location?.private||location.id==="home"||person?.private_zone_id!==location.id||
+  person.public_location_id||person.living_world_trip_id)return null;
+ const at=Date.parse(person.last_background_update_at||""),elapsed=now.getTime()-at;
+ if(!Number.isFinite(elapsed)||elapsed<0||elapsed>2*3600000)return null;
+ return {characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
+}
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false }) {
   const location = getCityLocation(locationId);
@@ -11,7 +23,12 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
     if(!confirmedSharedHome||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
     return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. Они находятся дома одновременно. Макс хочет поговорить с Софией. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
   }
-  if(location.private)return null;
+  if(location.private){
+    if(initiatedByCharacter||!eligible(character)||presence?.presenceSource!=="local_confirmed"||
+      presence.locationId!==location.id||String(presence.characterId)!==String(character.id))return null;
+    const name=String(character.name).replace(/[\r\n]+/g," ").trim().slice(0,80);
+    return {characterId:String(character.id),title:"Встреча — "+name,scene:"Локация: "+location.name+". Макс и "+name+" находятся в одной локации. Макс хочет начать обычную беседу. Персонаж самостоятельно решает, как ответить и продолжать ли общение. Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
+  }
   const visitor = presence === undefined ? getCityVisitors([character], location.id, now)[0] :
     presence && String(presence.characterId) === String(character.id) && presenceMatchesMeeting(presence, location.id) ? presence : null;
   if (!visitor || !/^\d{1,3}$/.test(String(character.age).trim()) || Number(character.age) < 18 || Number(character.age) > 120 || String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
