@@ -5,6 +5,8 @@ import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
+import {projectParticipationContext} from "./story-participation-intervals.js";
+import {readParticipationLedger,loadHistoricalParticipants} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
@@ -1991,7 +1993,9 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       let batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
       if (!batch.length) return 0;
 
-      const roster = (story.characters || []).map((character) => ({
+      const participationLedger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+      const historicalCharacters=await loadHistoricalParticipants({ledger:participationLedger,activeCharacters:story.characters||[],loadCharacters:ids=>loadCharacterBatch(db,ids)});
+      const roster = historicalCharacters.map((character) => ({
         id: String(character.id),
         name: character.name,
       }));
@@ -2057,7 +2061,7 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       });
       if(!Array.isArray(acceptedInvitations))throw new Error("Invitation knowledge boundaries unavailable");
       const joinMessageIds=new Map(acceptedInvitations.map(row=>[String(row.character_id),String(row.event_message_id)]));
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds);
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds,participationLedger);
       console.log("Archive fact validation counts", { storyId, extractedFacts: extracted.length, acceptedFacts: normalized.length });
       validateArchiveBatchResult(extracted, normalized);
       const storyChatRows = story.chat_id || story.chatId
@@ -2598,7 +2602,16 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   }
 }
 
+async function readOptionalParticipationLedger(storyId,characters){
+  if(process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true")return null;
+  return readParticipationLedger(db,storyId,characters.map(c=>String(c.id)));
+}
 async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
+  const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+  if(ledger!==null){
+    const history=await getMessages(story.id,limit);
+    return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
+  }
   const [history,joins]=await Promise.all([
     getMessages(story.id,limit),
     db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
@@ -8438,7 +8451,9 @@ async function loadMiniStoryTranscript(chatId,id){
     const story=rows[0];
     const characters=await getStoryCharacters(id);
     if(!characters.length||!characters.every(isAdult))return null;
-    const names=new Map(characters.map(c=>[String(c.id),c.name]));
+    const ledger=await readOptionalParticipationLedger(id,characters);
+    const historical=await loadHistoricalParticipants({ledger,activeCharacters:characters,loadCharacters:ids=>loadCharacterBatch(db,ids)});
+    const names=new Map(historical.map(c=>[String(c.id),c.name]));
     const messages=await db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"});
     if(!Array.isArray(messages))throw new Error("Invalid transcript");
     const activeId=await getStoredActiveStoryId(chatId);
