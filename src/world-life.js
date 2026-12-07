@@ -18,6 +18,7 @@ import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/live-activity.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
+import {initializeResidentOrigins} from "./living-world/resident-origins.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -477,6 +478,16 @@ export function createWorldLifeSystem({
           const retry=Date.parse(state.simulation_retry_after||"");
           const dispatched=state.living_world_execution?.lastDispatchCheckpoint===new Date(Date.parse(row.last_simulated_at)).toISOString();
           const roster=await loadWorldCharacters(worldId);
+          const origins=initializeResidentOrigins({worldId:String(worldId),world:state,roster,realMs,cityMs:window.cityEnd,
+            enabled:process.env.LIVING_WORLD_RESIDENT_ORIGINS_ENABLED==="true"});
+          if(origins.changed){
+            if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
+            const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:origins.world,updated_at:new Date(realMs).toISOString()});
+            if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_resident_origins?.initializedAt!==origins.world.living_world_resident_origins.initializedAt)throw new Error("Resident origins commit not confirmed");
+            contextCache.delete(worldId);
+            logger.log("Living World resident origins initialized",{count:origins.initialized});
+            return true;
+          }
           const result=advanceLivePublicMovement({worldId:String(worldId),world:state,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           if(!result.changed&&!presence.changed)return false;
@@ -1007,6 +1018,7 @@ export function createWorldLifeSystem({
         if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;
         if(Object.hasOwn(latestState,"living_world_checkpoints"))nextState.living_world_checkpoints=latestState.living_world_checkpoints;
         if(Object.hasOwn(latestState,"living_world_operator_telemetry"))nextState.living_world_operator_telemetry=latestState.living_world_operator_telemetry;
+        if(Object.hasOwn(latestState,"living_world_resident_origins"))nextState.living_world_resident_origins=latestState.living_world_resident_origins;
         if(cityWindow.clock){
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;

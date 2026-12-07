@@ -6,6 +6,7 @@ import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readLivePlanningSummary} from "./live-planning.js";
 import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
 import {readPublicCheckpointSummary} from "./live-checkpoints.js";
+import {isResidentOriginPosition} from "./resident-origins.js";
 
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -107,6 +108,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   const position=transit?null:projectWorldLocation({world_state:world},actorId,new Date(realMs),suspended||blocked.has(actorId)||Boolean(trip));
   return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
    locationId:position?.locationId??null,observedAt:position?.observedAt??null,
+   ...(isResidentOriginPosition(world,worldId,actorId,position)?{positionSource:"author_initialization"}:{}),
    trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
  });
  const modules=[
