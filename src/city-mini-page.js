@@ -526,11 +526,12 @@ export const cityMiniScript = `
     if(operatorTab==="residents")return s.residents.map(r=>line(r.name,opLabel(r.status),[r.trip?"Маршрут: "+opPlace(r.trip.fromId)+" → "+opPlace(r.trip.toId):"Позиция: "+opPlace(r.locationId),"Снимок: "+opTime(r.observedAt),"ID: "+r.actorId]));
     if(operatorTab==="decisions")return [...s.planning.items.map(p=>line(who(p.actorId)+" · "+opLabel(p.status),"Текущий план, не исполнение",[p.destinationId?"Цель: "+opPlace(p.destinationId):"Код: "+p.status,"Источник: resident_planner","Город: "+opTime(p.cityMs)])),...recorded];
     if(operatorTab==="movement")return movement;
-    if(operatorTab==="timeline")return [...movement,...recorded.filter((_,i)=>t.decisions[i].module!=="movement_executor")].sort((a,b)=>b.time-a.time);
+    const presence=(s.presence?.items||[]).map(e=>line(e.participantIds.map(who).join(", "),"Совместное присутствие",["Место: "+opPlace(e.locationId),"Город: "+opTime(e.cityMs),"Сервер: "+opTime(e.recordedAt),"Разговор или встреча не подтверждены"],Date.parse(e.recordedAt)));
+    if(operatorTab==="timeline")return [...movement,...presence,...recorded.filter((_,i)=>t.decisions[i].module!=="movement_executor")].sort((a,b)=>b.time-a.time);
     if(operatorTab==="errors")return (t.errors||[]).map(e=>line(e.module+" · "+opLabel(e.code),"Зарегистрированная ошибка",["Код: "+e.code,"Сервер: "+opTime(e.realMs),"Попытка: "+e.attempt],e.realMs));
     const health=new Map((t.health||[]).map(m=>[m.module,m]));
     const all=[...new Set([...s.modules.map(m=>m.id),...health.keys()])];
-    return all.map(id=>{const m=s.modules.find(x=>x.id===id),h=health.get(id);const explicit=["paused","disabled"].includes(m?.status);return line(id,opLabel(explicit?m.status:(h?.status&&h.status!=="unknown"?h.status:m?.status)),["Снимок: "+opLabel(m?.status),"Последний сигнал: "+opTime(h?.lastObservedAt??m?.lastRecordedAt),"Последний подтверждённый успех: "+opTime(h?.lastSuccessAt)])});
+    return all.map(id=>{const m=s.modules.find(x=>x.id===id),h=health.get(id);const explicit=["paused","disabled"].includes(m?.status);const check=s.readChecks?.find(x=>x.id===id);const details=["Снимок: "+opLabel(m?.status),"Последний сигнал: "+opTime(h?.lastObservedAt??m?.lastRecordedAt),"Последний подтверждённый успех: "+opTime(h?.lastSuccessAt)];if(check?.status==="scoped_read_completed")details.push("Чтение данных этого снимка: "+check.elapsedMs+" мс · "+opTime(check.observedAt));if(check?.status==="request_served")details.push("HTTP-запрос обработан приложением: "+opTime(check.observedAt));if(check)details.push("Проверка отдельного запроса, не всей инфраструктуры.");return line(id,opLabel(explicit?m.status:(h?.status&&h.status!=="unknown"?h.status:m?.status)),details)});
   }
   function renderOperator(){
     const s=operatorData,metrics=byId("operator-metrics"),container=byId("operator-rows"),tabs=byId("operator-tabs");
