@@ -11,6 +11,7 @@ import { buildConversationContinuityRules, buildFollowUpContinuityContext } from
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite, confirmPhoneHandoffWrite, confirmPhonePendingWrite, usablePhoneContinuitySummary } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { buildEverydayMemoryInitiative } from "./phone-memory-initiative.js";
 
 const FAMILY_ROLE_PATTERN = /(?:пап(?:а|очка|уля|еньк[аиу])|от(?:ец|ца|цу|цом|че|цовск\w*)|бат(?:я|юшк\w*)|доч(?:ь|ка|ери|урк\w*)|сын(?:ок|а|у|ом)?|родител(?:ь|и|ей|ям|ями)|реб[её]нок|дедушк\w*|бабушк\w*)/iu;
 
@@ -915,6 +916,7 @@ const characters = uniqueCharacters;
               "Отвечай на тему разговора. Не поднимай тему приватной встречи внезапно. Если Макс прямо спросил о ней, ответь по памяти. ") +
             buildConversationContinuityRules() + " " +
             buildPhoneContinuityContext(continuitySummary) + " " +
+            buildEverydayMemoryInitiative({ memory: characterMemoryContext, transcript, focusedRetry, callContext }) + " " +
             (mentionContext ? "РАСПОЗНАННЫЕ УПОМИНАНИЯ ПО ID В ЭТОМ ЗВОНКЕ:\n" + mentionContext + "\n" : "") +
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
