@@ -308,6 +308,13 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneJoinStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneJoinCandidates)
           ?{sceneJoinStoryId:state.sceneJoinStoryId,sceneJoinCandidates:[...new Set(state.sceneJoinCandidates.filter(v=>v?.locationId===state.view.location.id&&meetingId.test(String(v.characterId||""))).map(v=>v.characterId))].filter(id=>(state.characters||[]).some(c=>c.characterId===id)).slice(0,100)}:{}),
+        ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&
+          isPublicMovementLocation(state.view.location.id)&&meetingId.test(String(state.sceneJoinStoryId||""))&&state.sceneJoinOffer?.storyId===state.sceneJoinStoryId&&
+          state.sceneJoinOffer.locationId===state.view.location.id&&/^\d{1,12}$/.test(String(state.sceneJoinOffer.offerId||""))&&
+          meetingId.test(String(state.sceneJoinOffer.characterId||""))&&Array.isArray(state.sceneJoinCandidates)&&
+          state.sceneJoinCandidates.some(v=>v.characterId===state.sceneJoinOffer.characterId&&v.locationId===state.view.location.id)&&
+          (state.characters||[]).some(c=>c.characterId===state.sceneJoinOffer.characterId)
+          ?{sceneJoinOffer:{characterId:state.sceneJoinOffer.characterId,offerId:String(state.sceneJoinOffer.offerId)}}:{}),
         visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
         })),
