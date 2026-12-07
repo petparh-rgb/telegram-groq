@@ -135,6 +135,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("story-send").disabled,false);
   elements.get("story-transcript-back").events.click();
   sceneTravelEnabled=false;elements.get("map-tab").events.click();await flush();
+  nodes().find(el=>el.attrs["aria-label"].startsWith("Жилой район")).events.click();
   elements.get("calendar").events.click();await flush();
   assert.equal(elements.get("map-panel").hidden,true);
   assert.equal(elements.get("list-panel").hidden,false);
