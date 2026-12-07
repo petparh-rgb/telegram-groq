@@ -4967,7 +4967,9 @@ const invitationFailureMessage=code=>({
   invalid_character:"Персонаж недоступен.",
   already_member:"Персонаж уже участвует.",
   roster_full:"В истории может быть не более 10 участников.",
-  invalid_inviter:"Автор приглашения не участвует в истории."
+  invalid_inviter:"Автор приглашения не участвует в истории.",
+  return_required:"Персонаж уже участвовал в этой истории. Используй возвращение в сцену.",
+  roster_mismatch:"Состав истории требует проверки. Изменения не сохранены."
 })[code]||"Не удалось подтвердить приглашение.";
 
 async function addCharacterToStory(ctx,characterId,reason="пользователь пригласил персонажа",expectedStoryId=null){
@@ -7131,6 +7133,11 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
         await ctx.editMessageText(
           "«Ждущий пёсик» защищён: персонажей, сообщения и воспоминания этой истории нельзя удалять через меню."
         );
+        return;
+      }
+
+      if(await readOptionalParticipationLedger(story.id,story.characters||[])){
+        await ctx.answerCallbackQuery({text:"Для этой истории используется журнал участия. Удаление реплик через старое меню недоступно.",show_alert:true});
         return;
       }
 
