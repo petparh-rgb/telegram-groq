@@ -1109,7 +1109,7 @@ export function createWorldLifeSystem({
         for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","dialogue_examples_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
