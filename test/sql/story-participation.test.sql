@@ -89,3 +89,12 @@ RESET ROLE;
 DO $$ BEGIN
  IF has_function_privilege('anon','public.bootstrap_new_story_participation(text,uuid,uuid,uuid[])','EXECUTE') OR has_function_privilege('authenticated','public.bootstrap_new_story_participation(text,uuid,uuid,uuid[])','EXECUTE') THEN RAISE EXCEPTION 'Bootstrap exposed'; END IF;
 END $$;
+
+DO $guardtest$
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.stories WHERE participation_managed=false AND id IN(SELECT story_id FROM public.story_participation_intervals)) THEN RAISE EXCEPTION 'Missing durable marker'; END IF;
+ BEGIN
+  UPDATE public.stories SET participation_managed=false WHERE participation_managed=true;
+  RAISE EXCEPTION 'Expected downgrade rejection';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Managed participation cannot be disabled' THEN RAISE; END IF; END;
+END $guardtest$;

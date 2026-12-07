@@ -2,6 +2,14 @@
 -- and archival projections are integrated. Current story_characters stays the
 -- active roster; this table preserves historical participation separately.
 BEGIN;
+-- Sticky activation survives feature-flag rollback; the table must not be dropped.
+ALTER TABLE public.stories ADD COLUMN participation_managed boolean NOT NULL DEFAULT false;
+CREATE FUNCTION public.prevent_participation_downgrade() RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $guard$
+BEGIN
+ IF OLD.participation_managed AND NOT NEW.participation_managed THEN RAISE EXCEPTION 'Managed participation cannot be disabled'; END IF;
+ RETURN NEW;
+END $guard$;
+CREATE TRIGGER prevent_participation_downgrade BEFORE UPDATE OF participation_managed ON public.stories FOR EACH ROW EXECUTE FUNCTION public.prevent_participation_downgrade();
 CREATE TABLE public.story_participation_intervals (
   interval_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   story_id uuid NOT NULL REFERENCES public.stories(id) ON DELETE CASCADE,
@@ -43,6 +51,7 @@ BEGIN
  SELECT c.story_id,c.character_id,i.event_message_id,CASE WHEN i.event_message_id IS NULL THEN 'initial' ELSE 'invited' END
  FROM public.story_characters c LEFT JOIN public.story_invitations i ON i.story_id=c.story_id AND i.character_id=c.character_id AND i.status='accepted'
  WHERE c.story_id=p_story_id;
+ UPDATE public.stories SET participation_managed=true WHERE id=p_story_id;
  RETURN jsonb_build_object('ok',true,'participants',v_count);
 END $$;
 REVOKE ALL ON FUNCTION public.bootstrap_story_participation(text,uuid,uuid) FROM PUBLIC,anon,authenticated;

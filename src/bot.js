@@ -6,7 +6,7 @@ import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-chara
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
 import {projectParticipationContext} from "./story-participation-intervals.js";
-import {readParticipationLedger,loadHistoricalParticipants} from "./story-participation-reader.js";
+import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
@@ -2633,8 +2633,7 @@ async function bootstrapCreatedStoryParticipation(chatId,story,characters){
   if(!result.ok)logSafeError("New participation bootstrap unavailable",new Error(result.reason));
 }
 async function readOptionalParticipationLedger(storyId,characters){
-  if(process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true")return null;
-  return readParticipationLedger(db,storyId,characters.map(c=>String(c.id)));
+  return readParticipationForStory(db,storyId,characters.map(c=>String(c.id)),{enabled:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"});
 }
 async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
   const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);

@@ -42,3 +42,18 @@ export async function loadHistoricalParticipants({ledger,activeCharacters,loadCh
  }
  return [...ledger.keys()].map(id=>activeById.get(id));
 }
+
+/** A write/UI rollback cannot undo a durable knowledge boundary.
+ * SELECT * intentionally supports the pre-migration schema, where the marker
+ * does not yet exist. Network errors and mismatched scope are never legacy. */
+export async function readParticipationForStory(db,storyId,activeIds,{enabled=false}={}){
+ const rows=await db("stories",{id:"eq."+String(storyId),select:"*",limit:"2"});
+ if(!Array.isArray(rows)||rows.length!==1||String(rows[0]?.id)!==String(storyId))throw Error("Participation story unavailable");
+ const marker=rows[0].participation_managed;
+ if(marker!==undefined&&typeof marker!=="boolean")throw Error("Invalid participation marker");
+ if(!enabled&&marker!==true)return null;
+ const ledger=await readParticipationLedger(db,storyId,activeIds);
+ if(marker===true&&!ledger)throw Error("Managed participation ledger missing");
+ if(ledger&&marker!==true)throw Error("Participation activation marker missing");
+ return ledger;
+}

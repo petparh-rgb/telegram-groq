@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readParticipationLedger,loadHistoricalParticipants} from "../src/story-participation-reader.js";
+import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "../src/story-participation-reader.js";
 const rows=[{story_id:"s",character_id:"a",source:"initial",joinedMessageId:null,leftMessageId:"10"},{story_id:"s",character_id:"b",source:"invited",joinedMessageId:"2",leftMessageId:null}];
 test("historical participation reader preserves departed identities without adding active members",async()=>{
  const ledger=await readParticipationLedger(async(table,params)=>{assert.equal(table,"story_participation_intervals");assert.equal(params.story_id,"eq.s");return rows;},"s",["b"]);
@@ -28,4 +28,16 @@ test("historical identity lookup requires exactly one row per missing ID",async(
  }});
  assert.deepEqual(historical,[a,b,active[0]]);
  assert.deepEqual(active,[{id:"c",name:"Марк"}]);
+});
+
+test("managed participation remains readable after feature rollback and never falls back to legacy",async()=>{
+ const db=(marker,ledger=rows)=>async table=>table==="stories"?[{id:"s",participation_managed:marker}]:ledger;
+ assert.equal(await readParticipationForStory(db(undefined),"s",["b"]),null);
+ assert.equal(await readParticipationForStory(db(false),"s",["b"]),null);
+ const managed=await readParticipationForStory(db(true),"s",["b"],{enabled:false});
+ assert.ok(managed.has("a"));
+ await assert.rejects(readParticipationForStory(db(true,[]),"s",["b"]),/ledger missing/);
+ await assert.rejects(readParticipationForStory(db(false),"s",["b"],{enabled:true}),/marker missing/);
+ await assert.rejects(readParticipationForStory(async()=>[{id:"foreign"}],"s",["b"]),/story unavailable/);
+ await assert.rejects(readParticipationForStory(async()=>{throw Error("network");},"s",["b"]),/network/);
 });
