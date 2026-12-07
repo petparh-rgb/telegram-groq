@@ -70,6 +70,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
@@ -8486,11 +8487,43 @@ const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENE
       return state.worldId === worldId ? state : null;
     },
   }) : null;
+// Operator diagnostics must not call loadCityMiniState, withChatLock,
+// cityCar.handle, phone.isCallActive or any restore/reconcile path that may write.
+async function loadLivingWorldOperatorSnapshot(chatId){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)throw new Error("Missing operator world");
+  const [roster,rows,storyRows,callRows,carOccupied]=await Promise.all([
+    loadScheduledCityResidents(worldId),
+    db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,last_simulated_at",limit:"2"}),
+    db("bot_chat_state",{or:getAllowedWorldChatFilter(),select:"active_story_id",limit:"101"}),
+    db("calls",{or:getAllowedWorldChatFilter(),status:"in.(active,held,ringing)",select:"id",limit:"1"}),
+    cityCar.isOccupied(worldId),
+  ]);
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||!rows[0].world_state||
+     !Array.isArray(storyRows)||storyRows.length>100||!Array.isArray(callRows))throw new Error("Unconfirmed operator snapshot");
+  const row=rows[0],world=row.world_state,realMs=Date.now(),cityNow=cityTimeAt(world.city_clock,realMs);
+  // Conservatively suppress current positions during any shared account activity.
+  const paused=storyRows.some(s=>Boolean(s.active_story_id))||callRows.length>0||carOccupied||
+    [...ALLOWED_USERS].some(id=>wizards.has(id))||Boolean(world.pending_incoming_call);
+  const occupiedIds=roster.filter(p=>!isLiveResidentInTransit(world,p.id)&&
+    cityResidentPresence(p,row,cityNow,new Date(realMs))?.presenceSource!=="observed").map(p=>String(p.id));
+  return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,
+    paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"};
+}
+const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
+const operatorEnabled=process.env.LIVING_WORLD_OPERATOR_ENABLED==="true";
+const operatorHandler=createOperatorReadHandler({
+  botToken:process.env.TELEGRAM_BOT_TOKEN,allowedUsers:ALLOWED_USERS,
+  admins:operatorAdmins,
+  enabled:operatorEnabled,isReady:()=>pollingReady,
+  loadSnapshot:loadLivingWorldOperatorSnapshot,
+});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  operatorAccess:userId=>operatorEnabled&&operatorAdmins.has(userId),
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
@@ -8547,7 +8580,7 @@ const cityMiniHandler = createCityMiniHandler({
 const healthServer = createHealthServer(() => ({
   ready: pollingReady,
   sharedWorldScopeEnabled: process.env.SHARED_WORLD_SCOPE_ENABLED === "true",
-}), cityMiniHandler);
+}), (request,response,path)=>operatorHandler(request,response,path)||cityMiniHandler(request,response,path));
 const healthPort = Number(process.env.PORT) || 8080;
 healthServer.on("error", (error) => {
   logSafeError("Health server failed", error);
