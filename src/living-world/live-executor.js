@@ -2,6 +2,7 @@
 // Single atomic world-state write by the existing locked background tick.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
+import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
@@ -100,6 +101,11 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   people[id]={...rest,location:location.name,current_activity:"Прибытие: "+location.name,public_location_id:trip.toId,public_location_at:nowIso,
    living_world_last_public_position:{locationId:trip.toId,observedAt:nowIso},
    public_movement:updatePublicMovement({public_location_id:trip.fromId,public_location_at:trip.observedAt},trip.toId,nowIso,true)};
+  // A final route objective and still-valid leisure routine are both required.
+  if(trip.leisureDestinationId===routine?.locationId&&routine.activity==="Свободное время"&&!routine.meetingId){
+   const habits=recordLeisureArrival(p.living_world_leisure_habits,{destinationId:trip.leisureDestinationId,locationId:trip.toId,activity:routine.activity,cityMs});
+   if(habits!==undefined)people[id].living_world_leisure_habits=habits;
+  }
   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});
  }
  if(!pending.some(([id])=>actorAllowed(id))&&pending.length<MAX_PENDING&&allowDepart){
@@ -129,12 +135,12 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
       (arrivalRoutine.scheduledZoneId||arrivalRoutine.locationId)!==plan.goal?.destinationId||
       arrivalRoutine.activity!==routine.activity||arrivalRoutine.meetingId!==routine.meetingId)continue;
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
-   if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+   if(moved.ok)candidates.push({id,observed,moved,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
+  for(const {id,observed,moved,privateExitPath,leisureDestinationId} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {})};
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(privateExitPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
