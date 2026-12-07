@@ -19,6 +19,7 @@ import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
+import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -705,7 +706,7 @@ export function createWorldLifeSystem({
               "Разрешённые круги доверия: Дмитрий/Дима и Артём могут делиться друг с другом; все женские персонажи могут делиться друг с другом. Это разрешение не означает автоматическую утечку: передача должна быть естественной и явно происходить в переписке или разговоре.",
               "Для каждой передачи верни knowledge_transfers с точным source_event_key из блока отправителя, sender_character_id, recipient_character_id и message_text. Не создавай передачу, если отправитель не знает источник, получатель уже знает его, они не входят в разрешённый круг или в текущем интервале не было реального разговора/сообщения. Не допускай цепочку A→B→C в одном результате: источник передачи должен быть только из входных событий, а не из другой передачи этого же ответа.",
               "У каждого события есть known_by. Содержание события известно ТОЛЬКО персонажам из этого списка. Не раскрывай и не используй частный телефонный разговор как общее знание для остальных. Другой персонаж может узнать его содержание только через отдельное явно описанное событие, в котором участник разговора действительно рассказывает ему об этом.",
-              "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель.",
+              "У каждого персонажа должен быть свой актуальный распорядок, настроение, место и личная цель. Сохраняй прежнюю цель, пока она остаётся актуальной. Меняй её только при завершении дела, изменении обстоятельств или появлении новой обоснованной задачи. Пустое поле не означает отказ от цели. Не меняй цель или настроение занятых активной сценой персонажей.",
               "При ограниченном объёме ответа в первую очередь обнови закадровую жизнь жителей из списка ПРИОРИТЕТ ФОНОВОГО ЦИКЛА. Это очередь давно не обновлявшихся жителей, а не повод придумывать события. Остальной состав доступен для естественных взаимодействий и согласованности. Не отвлекай участников текущей истории.",
               "С 06:00 до 10:00 по времени города София находится в общем доме. В этот период не планируй для неё переходы в общественные места. Для её позиции укажи location=Дом, а public_location_id оставь пустым. Допустима точная приватная зона внутри дома, если сцена действительно в ней происходит.",
               "Односторонняя зависимость: если София в фитнес-клубе, Роман как её тренер тоже должен находиться в этом клубе. Если Роман находится в клубе, София может быть где угодно. Это не означает обязательное совместное занятие. Согласуй конечные позиции обоих, не придумывай события только ради выполнения правила.",
@@ -955,6 +956,7 @@ export function createWorldLifeSystem({
             .map(([id, { private_zone_id, position_unchanged, ...value }]) => [id, {
               ...(previousState.per_character?.[id] || {}),
               ...value,
+              ...preserveResidentIntent(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
               private_notes: privateNotesByCharacter[id] || "",
               last_background_update_at: nextResidentBackgroundCheckpoint(storedPerCharacter[id], simulation.per_character[id], simulatedAt, occupiedSet.has(id)),
               shared_home_morning: Object.hasOwn(simulation.per_character,id)
@@ -980,7 +982,8 @@ export function createWorldLifeSystem({
       // Do not change location, attendance or private notes through this path.
       for(const [id,patch] of Object.entries(dialogueEffects.personal)){
         if(occupiedSet.has(id)||!nextState.per_character[id])continue;
-        for(const [field,value] of Object.entries(patch))if(!simulation.per_character[id]?.[field])nextState.per_character[id][field]=value;
+        const allowedPatch=Object.fromEntries(Object.entries(patch).filter(([field])=>!simulation.per_character[id]?.[field]));
+        Object.assign(nextState.per_character[id],preserveResidentIntent(nextState.per_character[id],allowedPatch,simulatedAt,{source:"dialogue"}));
       }
       delete nextState.simulation_failure_count;
       delete nextState.simulation_retry_after;
