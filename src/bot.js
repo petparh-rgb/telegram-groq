@@ -87,6 +87,7 @@ import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
+import {createProviderRuntimeMonitor} from "./provider-runtime-monitor.js";
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
@@ -407,10 +408,12 @@ function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_
   return limited;
 }
 
+const providerRuntimeMonitor=createProviderRuntimeMonitor();
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
+        const chainStartedAt=Date.now();
         const deadline = createProviderDeadline();
         const deadlineSkipped = new Set();
         const canAttempt = (name, configured) => {
@@ -435,6 +438,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
+        const observeChain=winner=>providerRuntimeMonitor.record({winner,startedAt:chainStartedAt,errors:{groq:groqError,ai_horde:aiHordeError,sensenova:sensenovaError,yandex:yandexError,zai:zaiError,cloudflare:cloudflareError,gigachat:gigachatError}});
         // Primary provider: Groq
         const groqCooldownMs = groqQuotaCooldown.remaining(params.model);
         if (groqClient && groqCooldownMs > 0) {
@@ -458,6 +462,7 @@ const groq = {
             }
             console.log("Groq AI response received");
             trackTelemetry("ai_provider_success", { provider: "groq" });
+            observeChain("groq");
             return result;
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
@@ -501,6 +506,7 @@ const groq = {
               workerId: result.x_horde?.worker_id,
             });
             trackTelemetry("ai_provider_success", { provider: "ai_horde" });
+            observeChain("ai_horde");
             return result;
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
@@ -636,6 +642,7 @@ const groq = {
             } else {
               console.log("SenseNova response received");
               trackTelemetry("ai_provider_success", { provider: "sensenova" });
+            observeChain("sensenova");
               return data;
             }
           } catch (error) {
@@ -672,6 +679,7 @@ const groq = {
             } else {
               console.log("Yandex AI Studio response received");
               trackTelemetry("ai_provider_success", { provider: "yandex" });
+            observeChain("yandex");
               return result;
             }
           } catch (error) {
@@ -741,6 +749,7 @@ const groq = {
 
             console.log("Z.AI response received");
             trackTelemetry("ai_provider_success", { provider: "zai" });
+            observeChain("zai");
             return data;
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
@@ -809,6 +818,7 @@ const groq = {
               emptyError.code = "CLOUDFLARE_EMPTY_RESPONSE";
               throw emptyError;
             }
+            observeChain("cloudflare");
             return {
               id: data.result?.id,
               model: data.result?.model || CLOUDFLARE_MODEL,
@@ -850,6 +860,7 @@ const groq = {
             gigachatCooldownUntil = 0;
             console.log("GigaChat response received");
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
+            observeChain("gigachat");
             return result;
           } catch (error) {
             error.providerDurationMs = Date.now() - providerStartedAt;
@@ -877,6 +888,7 @@ const groq = {
         ];
         const failedCount = providerDiagnostics.filter((item) => item.outcome === "failed").length;
         const cooldownCount = providerDiagnostics.filter((item) => item.category === "cooldown").length;
+        observeChain(null);
         console.error("AI provider chain exhausted", { providerDiagnostics });
         trackTelemetry("ai_provider_chain_failed", {
           provider_count: providerDiagnostics.filter((item) => item.outcome !== "not_configured" && item.outcome !== "skipped").length,
@@ -8834,6 +8846,7 @@ const operatorHandler=createOperatorReadHandler({
   admins:operatorAdmins,
   enabled:operatorEnabled,isReady:()=>pollingReady,
   loadSnapshot:loadLivingWorldOperatorSnapshot,
+  loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,

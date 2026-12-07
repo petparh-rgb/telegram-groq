@@ -9,7 +9,7 @@ export function parseOperatorAdmins(value,allowedUsers){
  if(parts.some(x=>!/^\d+$/.test(x)||!Number.isSafeInteger(Number(x))||Number(x)<=0||!allowedUsers?.has(Number(x))))return new Set();
  return new Set(parts.map(Number));
 }
-export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,now=Date.now,timeoutMs=15000}={}){
+export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,loadProviderDiagnostics,now=Date.now,timeoutMs=15000}={}){
  const inFlight=new Set(),lastRead=new Map();
  const cooldownMs=5000;
  const deadline=Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000?timeoutMs:15000;
@@ -46,7 +46,10 @@ export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=
    const readChecks=[{id:"railway",status:"request_served",observedAt}];
    if(snapshot.readEvidence?.databaseReadCompleted===true&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0)
     readChecks.push({id:"supabase",status:"scoped_read_completed",observedAt:snapshot.realMs,elapsedMs});
-   send(200,{...data,telemetry,readChecks});
+   let providerDiagnostics;
+   // This is a trusted process-local projection, only after authentication.
+   try{if(typeof loadProviderDiagnostics==="function")providerDiagnostics=loadProviderDiagnostics();}catch{/* Optional diagnostics cannot break the world read. */}
+   send(200,{...data,telemetry,readChecks,...(providerDiagnostics?{providerDiagnostics}:{})});
   }).catch(()=>send(503,{error:"unavailable"})).finally(()=>{clearTimeout(timer);inFlight.delete(userId);});
   return true;
  };

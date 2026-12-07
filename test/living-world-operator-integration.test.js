@@ -139,3 +139,10 @@ test("an operator read cannot publish data after service readiness is lost",asyn
  assert.equal(result.status,503);
  assert.deepEqual(result.body,{error:"unavailable"});
 });
+
+test("provider diagnostics are read only for authorized operator requests",async()=>{
+ let reads=0;
+ const h=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>true,loadSnapshot:()=>snapshot,loadProviderDiagnostics:()=>{reads++;return {status:"not_recorded",total:0};}});
+ assert.equal((await request(h,{id:200})).status,403);assert.equal(reads,0);
+ const result=await request(h);assert.equal(result.status,200);assert.deepEqual(result.body.providerDiagnostics,{status:"not_recorded",total:0});assert.equal(reads,1);
+});
