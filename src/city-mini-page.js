@@ -1262,7 +1262,7 @@ export const cityMiniScript = `
     transcriptSending=true;storyBusy=true;renderStoryDraft();renderStories();
     const started=Date.now();
     const showWait=()=>{if(transcriptSending&&transcriptId===id){const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));byId("story-transcript-note").textContent="Обрабатывается ход · "+seconds+" с"+(seconds>=60?" · ответ занимает больше времени, повторно не отправляй":"");}};
-    showWait();const waitTimer=setInterval(showWait,1000);
+    showWait();const waitTimer=window.setInterval(showWait,1000);
     try{
       const response=await fetch("/city-story-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify(d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
@@ -1282,7 +1282,7 @@ export const cityMiniScript = `
       renderStoryDraft();renderStories();
       byId("story-send-row").hidden=false;
       byId("story-transcript-note").textContent="Результат не подтверждён. Обнови переписку и проверь реплики перед повтором.";
-    }finally{clearInterval(waitTimer);}
+    }finally{window.clearInterval(waitTimer);}
   }
   byId("story-draft").addEventListener("input",renderStoryDraft);
   byId("story-send").addEventListener("click",sendStoryDraft);
