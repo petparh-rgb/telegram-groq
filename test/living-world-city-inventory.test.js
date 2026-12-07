@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {quoteCityCart,readPlayerWallet} from "../src/living-world/city-economy.js";
+import {applyPlayerCommerceCart,readOwnerCommerce,applyCommerceAction,recordPurchaseDelta,advanceResidentCommerce} from "../src/living-world/city-inventory.js";
+const H=3600000,t=Date.parse("2026-12-07T12:00:00Z");
+const worldId="w",characters=[{id:"p",name:"Макс",age:30},{id:"s",name:"София",age:27},{id:"a",name:"Алина",age:26}];
+const base={worldId,characters,playerId:"p",cityMs:t,realMs:t,sequence:1};
+const lines=[{sku:"book",quantity:2},{sku:"flowers",quantity:1}];
+const online=()=>applyPlayerCommerceCart({...base,lines,storeId:"online_market"});
+const view=(previous,actorId="p",cityMs=t,realMs=cityMs)=>readOwnerCommerce({previous,worldId,actorId,cityMs,realMs});
+test("atomic cart uses catalog prices, shipping, quantity and cannot partially debit",()=>{
+ const q=quoteCityCart({lines,storeId:"online_market",cityMs:t});
+ assert.equal(q.total,1850);assert.equal(q.shipping,150);
+ const result=online();assert.equal(result.ok,true);assert.equal(result.receipt.amount,1850);
+ assert.equal(readPlayerWallet({...base,previous:result.state}).balance,3150);
+ assert.equal(view(result.commerce).items.length,0);
+ assert.equal(view(result.commerce).orders.length,1);
+ assert.equal(applyPlayerCommerceCart({...base,previous:result.state,commerce:result.commerce,realMs:t+1,lines,storeId:"online_market"}).ok,false);
+ const fail=applyPlayerCommerceCart({...base,lines:[{sku:"electronics",quantity:2}],storeId:"online_market"});
+ assert.equal(fail.ok,false);assert.equal(fail.state,undefined);assert.equal(fail.commerce,undefined);
+ assert.equal(quoteCityCart({lines:[{sku:"book",quantity:1},{sku:"book",quantity:2}],storeId:"online_market",cityMs:t}),null);
+});
+test("delivery stages are deterministic and only the buyer can receive a ready order once",()=>{
+ const r=online(),id=view(r.commerce).orders[0].id;
+ assert.equal(view(r.commerce).orders[0].delivery_status,"packing");
+ assert.equal(view(r.commerce,"p",t+3*H).orders[0].delivery_status,"in_transit");
+ assert.equal(view(r.commerce,"p",t+6*H).orders[0].delivery_status,"ready");
+ const args={worldId,characters,previous:r.commerce,actorId:"p",action:{kind:"receive",order_id:id},cityMs:t+6*H,realMs:t+6*H};
+ assert.equal(applyCommerceAction({...args,cityMs:t+H}).ok,false);
+ assert.equal(applyCommerceAction({...args,actorId:"s"}).ok,false);
+ const got=applyCommerceAction(args);assert.equal(got.ok,true);
+ assert.equal(view(got.state,"p",t+6*H).items.length,2);
+ assert.equal(view(got.state,"p",t+6*H).orders[0].delivery_status,"received");
+ assert.equal(applyCommerceAction({...args,previous:got.state}).ok,false);
+});
+test("physical goods enter inventory, services do not; gift requires a later recipient decision",()=>{
+ const r=applyPlayerCommerceCart({...base,lines:[{sku:"book",quantity:1}],storeId:"mallshops",confirmedLocationId:"mallshops"});
+ assert.equal(r.ok,true);
+ const item=view(r.commerce).items[0],args={worldId,characters,previous:r.commerce,actorId:"p",cityMs:t,realMs:t+1};
+ const offered=applyCommerceAction({...args,action:{kind:"offer_gift",item_id:item.id,recipient_id:"s"}});
+ assert.equal(offered.ok,true);assert.equal(view(offered.state,"p",t,t+1).items.length,1);
+ const g=offered.state.gifts[0],response={...args,previous:offered.state,action:{kind:"accept_gift",gift_id:g.id},realMs:t+2};
+ assert.equal(applyCommerceAction(response).ok,false);
+ assert.equal(applyCommerceAction({...response,actorId:"s",realMs:t+1}).ok,false);
+ const got=applyCommerceAction({...response,actorId:"s"});assert.equal(got.ok,true);
+ assert.equal(view(got.state,"s",t,t+2).items[0].id,item.id);
+ assert.equal(view(got.state,"p",t,t+2).items.length,0);
+ assert.equal(applyCommerceAction({...response,previous:got.state,actorId:"s"}).ok,false);
+ const cafe=applyPlayerCommerceCart({...base,lines:[{sku:"coffee",quantity:1}],storeId:"cafe",confirmedLocationId:"cafe"});
+ assert.equal(cafe.ok,true);assert.equal(view(cafe.commerce).items.length,0);
+});
+test("purchase delta ignores old receipts and refuses duplicate import or fabricated gift evidence",()=>{
+ const r=online();
+ const stable=recordPurchaseDelta({previous:r.commerce,economyBefore:r.state,economyAfter:r.state,worldId,cityMs:t,realMs:t});
+ assert.deepEqual(stable.state,r.commerce);
+ assert.equal(recordPurchaseDelta({previous:r.commerce,economyAfter:r.state,worldId,cityMs:t,realMs:t}).ok,false);
+ assert.deepEqual(advanceResidentCommerce({previous:r.commerce,worldId,characters,cityMs:t+7*H,realMs:t+7*H,realStart:t,proposals:[{actor_id:"s",kind:"receive",order_id:r.commerce.orders[0].id,event_description:"Получение"}],savedRows:[]}),r.commerce);
+});
