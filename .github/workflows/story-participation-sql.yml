@@ -1,0 +1,32 @@
+name: Story participation SQL
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/scene-travel-fixture.sql
+      - run: |
+          psql -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.story_characters ADD COLUMN sort_order integer NOT NULL DEFAULT 0; ALTER TABLE public.messages ADD COLUMN character_id uuid REFERENCES public.characters(id); GRANT DELETE ON public.story_characters TO service_role;'
+      - run: psql -v ON_ERROR_STOP=1 -f sql/atomic_story_invitations.sql
+      - run: psql -v ON_ERROR_STOP=1 -f docs/prototypes/story-participation.sql
+      - run: psql -v ON_ERROR_STOP=1 -f docs/prototypes/story-participation-invitations.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/story-participation.test.sql

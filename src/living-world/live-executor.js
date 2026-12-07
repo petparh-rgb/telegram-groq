@@ -18,9 +18,15 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,allowedActorIds=null,participationStoryId=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
+ // Scoped ticks must neither cancel nor advance another actor's trip.
+ if(allowedActorIds!==null&&(!Array.isArray(allowedActorIds)||allowedActorIds.length>100||allowedActorIds.some(id=>!key(id))||new Set(allowedActorIds).size!==allowedActorIds.length))return no;
+ const scope=allowedActorIds===null?null:new Set(allowedActorIds);
+ const actorAllowed=id=>scope===null||scope.has(id);
+ if(scope&&!scope.size)return no;
+ if(participationStoryId!==null&&(!key(participationStoryId)||scope===null))return no;
  const allowed=id=>expandedZones?isPublicMovementLocation(id):ordinary.has(id);
  const routineFor=expandedZones?getCityZoneRoutine:getCityRoutine;
  const checkpoint=Date.parse(lastSimulatedAt||"");
@@ -54,6 +60,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  // Never infer an arrival if an authoritative legacy checkpoint intervened.
  const pending=Object.entries(e.journeys);
  for(const [id,trip] of pending){
+  if(!actorAllowed(id))continue;
   const p=people[id],profile=profiles.get(id);
   const routine=profile&&routineFor(profile,new Date(cityMs));
   const privateExit=Array.isArray(trip?.privateExitPath);
@@ -82,9 +89,10 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    public_movement:updatePublicMovement({public_location_id:trip.fromId,public_location_at:trip.observedAt},trip.toId,nowIso,true)};
   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});
  }
- if(!pending.length&&allowDepart){
+ if(!pending.some(([id])=>actorAllowed(id))&&pending.length<MAX_PENDING&&allowDepart){
   const candidates=[];
   for(const [id,profile] of profiles){
+   if(!actorAllowed(id))continue;
    const routine=routineFor(profile,new Date(cityMs));
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
@@ -103,9 +111,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath} of candidates.slice(0,MAX_PENDING)){
+  for(const {id,observed,moved,privateExitPath} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(privateExitPath?{privateExitPath}: {})};
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {})};
    people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(privateExitPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.

@@ -247,8 +247,8 @@ test("phone dialogue requires signed identity, bounded JSON and exact call targe
 
 test("story management requires signed user, validates creation and rejects stale story IDs",async()=>{
   const id="12345678-1234-1234-1234-123456789abc";
-  let calls=[];
-  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+  let calls=[],participationEnabled=false;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),participationEnabled:()=>participationEnabled,
     loadStories:async()=>[{id,title:"Тест",active:true,secret:"hidden"}],
     storyAction:async(userId,action,payload)=>{assert.equal(userId,123);calls.push({action,payload});return {ok:action!=="finish",message:"Тест"};}
   });
@@ -293,6 +293,17 @@ test("story management requires signed user, validates creation and rejects stal
     assert.equal(calls.length,7);
     assert.equal((await post(join)).status,200);
     assert.deepEqual(calls[7],{action:"join_nearby",payload:{id,characterId:other,locationId:"cafe",lastId:"52"}});
+    const leave={action:"leave_scene",id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id,other]};
+    assert.equal((await post(leave)).status,400);
+    participationEnabled=true;
+    assert.equal((await post(leave,{"Content-Type":"application/json"})).status,401);
+    for(const patch of [{locationId:"home"},{lastId:"0"},{lastId:"9223372036854775808"},{expectedIds:[id,id]},{expectedIds:[other]},{expectedIds:[id]}])assert.equal((await post({...leave,...patch})).status,400);
+    assert.equal(calls.length,8);
+    assert.equal((await post({...leave,untrusted:"ignored"})).status,200);
+    assert.deepEqual(calls[8],{action:"leave_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id,other]}});
+    assert.equal((await post({...leave,action:"return_scene"})).status,400);
+    assert.equal((await post({...leave,action:"return_scene",expectedIds:[id]})).status,200);
+    assert.deepEqual(calls[9],{action:"return_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id]}});
 
 
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}

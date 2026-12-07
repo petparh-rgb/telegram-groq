@@ -57,3 +57,23 @@ test("a trip marker blocks inferred presence only while the matching journey exi
  const changed={...d.world,per_character:{...d.world.per_character,a:{public_location_id:"park"}}};
  assert.equal(isLiveResidentInTransit(changed,"a"),false);assert.equal(readLiveExecutionSummary(changed).inTransit,0);
 });
+
+test("scoped executor moves only explicitly released actors and leaves other journeys untouched",()=>{
+ const input=seed();input.world.per_character.b.public_location_id="cafe";
+ const d=advanceLivePublicMovement({...input,allowedActorIds:["a"]});
+ assert.equal(d.departures,1);assert.deepEqual(d.world.per_character.b,input.world.per_character.b);
+ const ignored=advanceLivePublicMovement({...input,world:d.world,allowedActorIds:["b"],allowDepart:false,cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(ignored.changed,false);assert.deepEqual(ignored.world,d.world);
+ const arrived=advanceLivePublicMovement({...input,world:d.world,allowedActorIds:["a"],cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(arrived.arrivals,1);assert.deepEqual(arrived.world.per_character.b,input.world.per_character.b);
+ for(const ids of [[],["a","a"],["bad id"],"a"])assert.equal(advanceLivePublicMovement({...input,allowedActorIds:ids}).changed,false);
+});
+
+test("scoped dispatch does not starve behind an unrelated pending journey or exceed global limit",()=>{
+ const input=seed();input.world.per_character.b.public_location_id="cafe";
+ const first=advanceLivePublicMovement({...input,allowedActorIds:["a"],participationStoryId:"s"});
+ const second=advanceLivePublicMovement({...input,world:first.world,allowedActorIds:["b"],participationStoryId:"s"});
+ assert.equal(second.departures,1);
+ assert.deepEqual(second.world.living_world_execution.journeys.a,first.world.living_world_execution.journeys.a);
+ assert.equal(second.world.living_world_execution.journeys.b.participationStoryId,"s");
+});

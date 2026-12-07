@@ -6,6 +6,8 @@ import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
 import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStoryContext } from "./story-turn-participation.js";
+import {projectParticipationContext} from "./story-participation-intervals.js";
+import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntrance } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
@@ -31,6 +33,10 @@ import {nearbySceneJoinCandidates} from "./city-scene-local-join.js";
 import {chooseLocalSceneOffer} from "./city-scene-initiative.js";
 import {chooseSceneDepartureOffer} from "./city-scene-departure.js";
 import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
+import {executeSceneParticipation} from "./city-scene-participation-service.js";
+import {prepareSceneParticipation} from "./city-scene-participation.js";
+import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
+import {initializeNewParticipation} from "./story-participation-bootstrap.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -1268,6 +1274,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         if (!Array.isArray(links) || links.length !== 1) throw new Error("City story membership was not confirmed");
         const generationMode = await saveStoryGenerationMode(story.id, chatId, "individual");
         await setStoredActiveStory(chatId, story.id);
+        await bootstrapCreatedStoryParticipation(chatId,story,[character]);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
         return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
@@ -1699,6 +1706,25 @@ worldLife = createWorldLifeSystem({
     }
     return pollingReady;
   },
+  loadDepartedMovementIds: async (chatId,worldId,storyId) => {
+    if(!pollingReady||process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true"||process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED!=="true"||await cityCar.isOccupied(worldId))return null;
+    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+    // Another account's active story or live call may occupy these residents.
+    for(const id of ids){
+      if(wizards.has(id)||storyQueues.has(id)||await phone.isCallActive(id))return null;
+      const active=await getStoredActiveStoryId(id);
+      if(active&&String(active)!==String(storyId))return null;
+      const calls=await db("calls",{chat_id:"eq."+String(id),status:"in.(active,held,ringing)",select:"id",limit:"1"});
+      if(!Array.isArray(calls)||calls.length)return null;
+    }
+    if(String(await getStoredActiveStoryId(chatId)||"")!==String(storyId)||await messagePersistence.getPendingMiniTurn(storyId))return null;
+    const state=await readCityStoryState({db,chatId,worldId});
+    if(!state.active||state.uncertain||!state.occupiedIds.length)return null;
+    const ledger=await readParticipationLedger(db,storyId,state.occupiedIds);
+    if(!ledger)return null;
+    const active=new Set(state.occupiedIds);
+    return [...ledger.keys()].filter(id=>!active.has(id)).sort();
+  },
   canExecutePublicMovement: async (chatId,worldId) => {
     if(!pollingReady||await cityCar.isOccupied(worldId))return false;
     const state=await readCityStoryState({db,chatId,worldId});
@@ -1992,7 +2018,9 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       let batch = selectFactArchiveBatch(pending, FACT_ARCHIVE_BATCH_SIZE, flushAll);
       if (!batch.length) return 0;
 
-      const roster = (story.characters || []).map((character) => ({
+      const participationLedger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+      const historicalCharacters=await loadHistoricalParticipants({ledger:participationLedger,activeCharacters:story.characters||[],loadCharacters:ids=>loadCharacterBatch(db,ids)});
+      const roster = historicalCharacters.map((character) => ({
         id: String(character.id),
         name: character.name,
       }));
@@ -2058,7 +2086,7 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       });
       if(!Array.isArray(acceptedInvitations))throw new Error("Invitation knowledge boundaries unavailable");
       const joinMessageIds=new Map(acceptedInvitations.map(row=>[String(row.character_id),String(row.event_message_id)]));
-      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds);
+      const normalized = normalizeArchivedFacts(extracted, batch, roster.map((item) => item.id), roster,joinMessageIds,participationLedger);
       console.log("Archive fact validation counts", { storyId, extractedFacts: extracted.length, acceptedFacts: normalized.length });
       validateArchiveBatchResult(extracted, normalized);
       const storyChatRows = story.chat_id || story.chatId
@@ -2599,7 +2627,21 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   }
 }
 
+async function bootstrapCreatedStoryParticipation(chatId,story,characters){
+  const enabled=process.env.LIVING_WORLD_PARTICIPATION_BOOTSTRAP_NEW_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true";
+  if(!enabled)return;
+  const result=await initializeNewParticipation({enabled,db,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(story.world_id),storyId:String(story.id),characterIds:characters.map(c=>String(c.id))});
+  if(!result.ok)logSafeError("New participation bootstrap unavailable",new Error(result.reason));
+}
+async function readOptionalParticipationLedger(storyId,characters){
+  return readParticipationForStory(db,storyId,characters.map(c=>String(c.id)),{enabled:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"});
+}
 async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
+  const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+  if(ledger!==null){
+    const history=await getMessages(story.id,limit);
+    return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
+  }
   const [history,joins]=await Promise.all([
     getMessages(story.id,limit),
     db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
@@ -4957,7 +4999,9 @@ const invitationFailureMessage=code=>({
   invalid_character:"Персонаж недоступен.",
   already_member:"Персонаж уже участвует.",
   roster_full:"В истории может быть не более 10 участников.",
-  invalid_inviter:"Автор приглашения не участвует в истории."
+  invalid_inviter:"Автор приглашения не участвует в истории.",
+  return_required:"Персонаж уже участвовал в этой истории. Используй возвращение в сцену.",
+  roster_mismatch:"Состав истории требует проверки. Изменения не сохранены."
 })[code]||"Не удалось подтвердить приглашение.";
 
 async function addCharacterToStory(ctx,characterId,reason="пользователь пригласил персонажа",expectedStoryId=null){
@@ -7124,6 +7168,11 @@ bot.callbackQuery(/^confirmdelete_(.+)$/, async (ctx) => {
         return;
       }
 
+      if(await readOptionalParticipationLedger(story.id,story.characters||[])){
+        await ctx.answerCallbackQuery({text:"Для этой истории используется журнал участия. Удаление реплик через старое меню недоступно.",show_alert:true});
+        return;
+      }
+
       await db("memories", {
         story_id: `eq.${story.id}`,
         character_id: `eq.${id}`,
@@ -8296,6 +8345,9 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
   return phone.runMiniMessage({chat:{id:chatId,type:"private"}},callId,message,lastId,
     ()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
 }
+function participationUiEnabled(){
+  return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
+}
 async function runMiniStoryAction(chatId, action, payload) {
   return withChatLock(chatId,async()=>{
     if (await cityCarOccupied(chatId)) return {ok:false,message:"Сначала выйди из машины."};
@@ -8328,6 +8380,41 @@ async function runMiniStoryAction(chatId, action, payload) {
         if(!candidates.some(p=>p.characterId===payload.characterId))return reject;
         const result=await resolveStoryInvitation(chatId,story,"invite",{characterId:payload.characterId});
         return result.ok?{ok:true,storyId:payload.id,message:"Персонаж добавлен в текущую сцену. Переписка сохранена."}:{ok:false,message:invitationFailureMessage(result.code)};
+      }));
+    }
+    // Internal staged action only; the HTTP allowlist and UI are not enabled yet.
+    // Requires an already initialized ledger and the separate read-side flag.
+    if(action==="leave_scene"||action==="return_scene"){
+      const reject={ok:false,message:"Состав сцены изменился или действие недоступно. Обнови карту и переписку."};
+      if(!participationUiEnabled()||String(activeId||"")!==payload.id)return reject;
+      return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+        const result=await executeSceneParticipation({enabled:true,db,request:{...payload,action:action==="leave_scene"?"leave":"return"},
+          loadSnapshot:async()=>{
+            if(await miniStoryBlockReason(chatId)||await messagePersistence.getPendingMiniTurn(payload.id))return null;
+            const story=await loadStoryForChat(chatId,payload.id);
+            if(!story)return null;
+            const state=await readCityStoryState({db,chatId,worldId});
+            const current=await cityNavigation.view(chatId);
+            const row=await readCityClockState(worldId);
+            const roster=await loadScheduledCityResidents(worldId);
+            const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+            return {story,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(worldId),activeId:await getStoredActiveStoryId(chatId),storyState:state,currentId:current.location.id,world:row?.world_state,roster,ledger,currentCursor:await readStoryCursor(db,payload.id),realMs:Date.now(),blocked:false};
+          },
+          onCommitted:async()=>{
+            activeStories.delete(chatId);
+            worldLife.invalidateWorldContext(worldId);
+            const refreshed=await loadStoryForChat(chatId,payload.id);
+            if(!refreshed)throw Error("Participation refresh not confirmed");
+            activeStories.set(chatId,refreshed);
+            selectedCharacters.set(chatId,new Set(refreshed.characters.map(c=>c.id)));
+          }
+        });
+        if(result.refreshRequired){
+          activeStories.delete(chatId);
+          worldLife.invalidateWorldContext(worldId);
+          return {ok:result.ok,storyId:payload.id,message:"Обнови переписку и состав сцены перед следующим действием."};
+        }
+        return result.ok?{ok:true,storyId:payload.id,message:"Состав сцены обновлён. История сохранена."}:reject;
       }));
     }
     if(action==="confirm_travel"){
@@ -8390,6 +8477,7 @@ async function runMiniStoryAction(chatId, action, payload) {
     if(!Array.isArray(links)||links.length!==characters.length)throw new Error("Story membership not confirmed");
     const generationMode=await saveStoryGenerationMode(story.id,chatId,"individual");
     await setStoredActiveStory(chatId,story.id);
+    await bootstrapCreatedStoryParticipation(chatId,story,characters);
     activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
     selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
     return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
@@ -8437,12 +8525,14 @@ async function loadMiniStoryTranscript(chatId,id){
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing world scope");
     const rows=await db("stories",{id:"eq."+id,chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
-      select:"id,title,scene,world_id",limit:"1"});
+      select:"id,title,scene,world_id,chat_id,adult_mode",limit:"1"});
     if(!Array.isArray(rows)||!rows[0]||String(rows[0].id)!==id||String(rows[0].world_id)!==String(worldId))return null;
     const story=rows[0];
     const characters=await getStoryCharacters(id);
     if(!characters.length||!characters.every(isAdult))return null;
-    const names=new Map(characters.map(c=>[String(c.id),c.name]));
+    const ledger=await readOptionalParticipationLedger(id,characters);
+    const historical=await loadHistoricalParticipants({ledger,activeCharacters:characters,loadCharacters:ids=>loadCharacterBatch(db,ids)});
+    const names=new Map(historical.map(c=>[String(c.id),c.name]));
     const messages=await db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"});
     if(!Array.isArray(messages))throw new Error("Invalid transcript");
     const activeId=await getStoredActiveStoryId(chatId);
@@ -8456,9 +8546,47 @@ async function loadMiniStoryTranscript(chatId,id){
     const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
     if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
     const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
-    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,
+    const participationEvents=new Map();
+    if(ledger)for(const [characterId,intervals] of ledger){
+      for(const interval of intervals){
+        const name=names.get(characterId)||"Персонаж";
+        if(interval.source==="returned")participationEvents.set(interval.joinedMessageId,name+" возвращается в сцену.");
+        if(interval.leftMessageId)participationEvents.set(interval.leftMessageId,name+" покидает сцену.");
+      }
+    }
+    let participation=null;
+    if(active&&ledger&&participationUiEnabled()&&!blockReason&&!pendingTurn&&lastId){
+      // These are only availability hints. The action reloads everything under
+      // the shared chat/city/world locks and the RPC checks the cursor again.
+      const [positions,clockRow,state,roster]=await Promise.all([
+        db("bot_city_positions",{world_id:"eq."+String(worldId),select:"world_id,location_id",limit:"2"}),
+        readCityClockState(worldId),readCityStoryState({db,chatId,worldId}),loadScheduledCityResidents(worldId)
+      ]);
+      if(Array.isArray(positions)&&positions.length===1&&String(positions[0].world_id)===String(worldId)){
+        const currentId=positions[0].location_id,expectedIds=characters.map(c=>String(c.id));
+        const activeIds=new Set(expectedIds),actions=[];
+        const snapshot={story,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false};
+        for(const [characterId] of ledger){
+          const action=activeIds.has(characterId)?"leave":"return";
+          const check=prepareSceneParticipation({...snapshot,characterId,action});
+          if(check.ok)actions.push({characterId,name:names.get(characterId),action:action==="leave"?"leave_scene":"return_scene"});
+        }
+        if(actions.length){
+          participation={locationId:currentId,actions};
+          if(process.env.LIVING_WORLD_PARTICIPATION_INITIATIVE_ENABLED==="true"){
+            try{
+              const relations=await db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,tension",limit:"100"});
+              const cityMs=cityTimeAt(readCityClock(snapshot.world?.city_clock),snapshot.realMs).getTime();
+              const offer=chooseParticipationOffer({snapshot,actions,messages,relations,cityMs});
+              if(offer)participation.offer=offer;
+            }catch(error){logSafeError("Participation initiative unavailable",error);}
+          }
+        }
+      }
+    }
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
-      messages:messages.slice(0,60).reverse().map(m=>invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+      messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
 async function runMiniDesireEdit(chatId,edit){
@@ -8630,6 +8758,7 @@ const cityMiniHandler = createCityMiniHandler({
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
   loadStoryTranscript:loadMiniStoryTranscript,
+  participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
