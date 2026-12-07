@@ -2,9 +2,9 @@
 // Single atomic world-state write by the existing locked background tick.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
-import {getCityRoutine} from "../city-routines.js";
+import {getCityRoutine,getCityZoneRoutine} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
-import {readResidentMovementAnchor,updatePublicMovement} from "../city-world-location.js";
+import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -17,9 +17,11 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
+ const allowed=id=>expandedZones?isPublicMovementLocation(id):ordinary.has(id);
+ const routineFor=expandedZones?getCityZoneRoutine:getCityRoutine;
  const checkpoint=Date.parse(lastSimulatedAt||"");
  if(!Number.isFinite(checkpoint)||checkpoint>realMs)return no;
  const checkpointIso=new Date(checkpoint).toISOString(),clockRevision=readCityClock(world.city_clock)?.revision??null;
@@ -52,10 +54,10 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const pending=Object.entries(e.journeys);
  for(const [id,trip] of pending){
   const p=people[id],profile=profiles.get(id);
-  const routine=profile&&getCityRoutine(profile,new Date(cityMs));
-  const valid=key(id)&&key(trip?.id)&&ordinary.has(trip.fromId)&&ordinary.has(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
+  const routine=profile&&routineFor(profile,new Date(cityMs));
+  const valid=key(id)&&key(trip?.id)&&allowed(trip.fromId)&&allowed(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
     trip.legacyCheckpoint===checkpointIso&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
-    p?.living_world_trip_id===trip.id&&!p.public_location_id&&profile&&ordinary.has(routine?.locationId);
+    p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&allowed(routine?.locationId);
   if(!valid){cancel(id,trip,p,"context_changed");continue;}
   if(cityMs<trip.departCityMs+5*60000||realMs<=trip.departRealMs)continue;
   const s=createDecisionState({worldId,cityMs:trip.departCityMs,playerId:"__player__",residents:[{id,locationId:trip.fromId}]});
@@ -72,12 +74,12 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const candidates=[];
   for(const [id,profile] of profiles){
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
-   if(!ordinary.has(observed?.locationId)||people[id]?.living_world_trip_id)continue;
-   const routine=getCityRoutine(profile,new Date(cityMs));
-   if(!ordinary.has(routine?.locationId))continue;
+   if(!allowed(observed?.locationId)||people[id]?.living_world_trip_id)continue;
+   const routine=routineFor(profile,new Date(cityMs));
+   if(!allowed(routine?.locationId))continue;
    const s=createDecisionState({worldId,cityMs,playerId:"__player__",residents:[{id,locationId:observed.locationId}]});
-   const plan=planResidentDay(s,id,profile,cityMs);
-   if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(x=>ordinary.has(x)))continue;
+   const plan=planResidentDay(s,id,profile,cityMs,{routine:routineFor});
+   if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
    if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
