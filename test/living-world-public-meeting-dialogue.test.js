@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildPublicMeetingDialogueRows} from "../src/living-world/public-meeting-dialogue.js";
+import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "../src/living-world/public-meeting-dialogue.js";
 import {groupPlanId} from "../src/city-group-plans.js";
 const characters=[{id:"a",name:"Анна",age:30},{id:"b",name:"Иван",age:32},{id:"c",name:"Павел",age:30}];
 const plan={participant_ids:["a","b"],location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T12:00:00.000Z",ends_at:"2026-12-07T13:00:00.000Z"},id=groupPlanId(plan);
@@ -16,4 +16,14 @@ test("reject unobserved, occupied, ambiguous or chronologically invalid dialogue
 });
 test("reject third-party speakers, repeated speech, missing voices and role injection by line breaks",()=>{
  for(const turns of [[proposal.turns[0],{speaker_id:"c",text:"Привет"}],[proposal.turns[0],{speaker_id:"b",text:proposal.turns[0].text}],[proposal.turns[0],{speaker_id:"a",text:"Ещё вопрос"}],[{speaker_id:"a",text:"Привет\nИван: ответ"},proposal.turns[1]]])assert.deepEqual(buildPublicMeetingDialogueRows({...args,proposals:[{...proposal,turns}]}),[]);
+});
+
+test("dialogue consequences require an exact newly inserted event and scoped bounded changes",()=>{
+ const dialogueRows=buildPublicMeetingDialogueRows(args);
+ const effect={...proposal,personal_effects:[{actor_id:"a",mood:"cheerful",goal:"follow_up"},{actor_id:"c",mood:"calm"}],relationship_effects:[{actor_id:"a",target_id:"b",trust:1,affection:2,tension:-1},{actor_id:"b",target_id:"a",trust:3,affection:0,tension:0},{actor_id:"a",target_id:"c",trust:1,affection:0,tension:0}]};
+ const input={proposals:[effect],dialogueRows,savedRows:dialogueRows};
+ const result=readPublicDialogueConsequences(input);
+ assert.deepEqual(result.personal,{a:{current_mood:"Хорошее настроение",current_goal:"Вернуться к обсуждённому вопросу"}});
+ assert.equal(result.relationships.length,1);assert.equal(result.relationships[0].sexual_attraction,0);assert.equal(result.relationships[0].trust,1);
+ for(const patch of [{savedRows:[]},{savedRows:[{...dialogueRows[0],description:"Другой разговор"}]},{occupiedIds:["b"]}])assert.deepEqual(readPublicDialogueConsequences({...input,...patch}),{personal:{},relationships:[]});
 });

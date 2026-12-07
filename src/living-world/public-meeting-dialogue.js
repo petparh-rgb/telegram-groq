@@ -42,3 +42,46 @@ export function buildPublicMeetingDialogueRows({proposals,plans,evidence,charact
  }
  return out;
 }
+
+// Consequences are accepted only from a new, exactly confirmed dialogue row.
+// A duplicate INSERT returning no row cannot authorize another change.
+const moods={calm:"Спокойное настроение",cheerful:"Хорошее настроение",thoughtful:"Задумчивое настроение",concerned:"Обеспокоенность"};
+const goals={follow_up:"Вернуться к обсуждённому вопросу",finish_errand:"Завершить текущие дела",rest:"Немного отдохнуть",keep_contact:"Поддерживать общение"};
+export function readPublicDialogueConsequences({proposals,dialogueRows,savedRows,occupiedIds=[]}={}){
+ const result={personal:{},relationships:[]};
+ if(!Array.isArray(proposals)||!Array.isArray(dialogueRows)||!Array.isArray(savedRows)||!Array.isArray(occupiedIds))return result;
+ const occupied=new Set(occupiedIds.map(String)),personal=new Map(),pairs=new Map();
+ for(const row of dialogueRows.slice(0,2)){
+  const ids=row?.participant_ids;
+  if(!Array.isArray(ids)||ids.length<2||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!key(id)||occupied.has(id)))continue;
+  const id=String(row.event_key||"").split(":").at(-1);
+  if(!/^[a-f0-9]{32}$/.test(id)||row.event_key!=="lw-public-dialogue:"+row.world_id+":"+id)continue;
+  const same=savedRows.filter(s=>s?.event_key===row.event_key);
+  if(same.length!==1)continue;
+  const saved=same[0];
+  if(saved.world_id!==row.world_id||saved.source_story_id!==row.source_story_id||saved.event_type!=="offscreen"||saved.description!==row.description||time(saved.occurred_at)!==time(row.occurred_at)||!Array.isArray(saved.participant_ids)||!Array.isArray(saved.known_by)||sorted(saved.participant_ids)!==sorted(ids)||sorted(saved.known_by)!==sorted(ids))continue;
+  const matches=proposals.slice(0,8).filter(p=>p?.plan_id===id);
+  if(matches.length!==1)continue;
+  const p=matches[0];
+  for(const entry of Array.isArray(p.personal_effects)?p.personal_effects.slice(0,8):[]){
+   const actor=entry?.actor_id;
+   if(!ids.includes(actor))continue;
+   const patch={};
+   if(Object.hasOwn(moods,entry.mood))patch.current_mood=moods[entry.mood];
+   if(Object.hasOwn(goals,entry.goal))patch.current_goal=goals[entry.goal];
+   if(!Object.keys(patch).length)continue;
+   personal.set(actor,personal.has(actor)?null:patch);
+  }
+  for(const entry of Array.isArray(p.relationship_effects)?p.relationship_effects.slice(0,12):[]){
+   const actor=entry?.actor_id,target=entry?.target_id;
+   if(actor===target||!ids.includes(actor)||!ids.includes(target))continue;
+   const fields=["trust","affection","tension"];
+   if(fields.some(f=>!Number.isInteger(entry[f])||Math.abs(entry[f])>2)||!fields.some(f=>entry[f]!==0))continue;
+   const pair=JSON.stringify([actor,target]);
+   pairs.set(pair,pairs.has(pair)?null:{character_id:actor,target_character_id:target,trust:entry.trust,affection:entry.affection,tension:entry.tension,sexual_attraction:0,reason:"Последствие подтверждённого публичного разговора"});
+  }
+ }
+ result.personal=Object.fromEntries([...personal].filter(([,p])=>p!==null));
+ result.relationships=[...pairs.values()].filter(Boolean);
+ return result;
+}
