@@ -6,6 +6,7 @@ import {getCityRoutine,getCityZoneRoutine} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
+import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
@@ -17,7 +18,7 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  const allowed=id=>expandedZones?isPublicMovementLocation(id):ordinary.has(id);
@@ -45,7 +46,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   delete e.journeys[id];
   if(person?.living_world_trip_id===trip?.id){
    const {living_world_trip_id,...rest}=person;
-   people[id]=person.public_location_id?rest:{...rest,location:"Местоположение не подтверждено",current_activity:"Местоположение не подтверждено",public_location_id:null,public_location_at:null,public_movement:null};
+   people[id]=person.public_location_id||person.private_zone_id||person.shared_home_at?rest:{...rest,location:"Местоположение не подтверждено",current_activity:"Местоположение не подтверждено",public_location_id:null,public_location_at:null,public_movement:null};
   }
   record(id,"cancel_journey",{reason});
  }
@@ -55,11 +56,22 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  for(const [id,trip] of pending){
   const p=people[id],profile=profiles.get(id);
   const routine=profile&&routineFor(profile,new Date(cityMs));
-  const valid=key(id)&&key(trip?.id)&&allowed(trip.fromId)&&allowed(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
+  const privateExit=Array.isArray(trip?.privateExitPath);
+  const supported=privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
+  const valid=key(id)&&key(trip?.id)&&supported&&allowed(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
     trip.legacyCheckpoint===checkpointIso&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
     p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&allowed(routine?.locationId);
   if(!valid){cancel(id,trip,p,"context_changed");continue;}
-  if(cityMs<trip.departCityMs+5*60000||realMs<=trip.departRealMs)continue;
+  const travel=privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
+  if(cityMs<trip.departCityMs+travel||realMs<=trip.departRealMs)continue;
+  if(privateExit){
+   if(!validPrivateExitPath(trip.privateExitPath,trip.fromId,trip.toId,trip.departCityMs,cityMs)){cancel(id,trip,p,"route_unavailable");continue;}
+   const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
+   people[id]={...rest,location:location.name,current_activity:"Прибытие: "+location.name,public_location_id:trip.toId,public_location_at:nowIso,
+    private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,
+    living_world_last_public_position:{locationId:trip.toId,observedAt:nowIso},public_movement:null};
+   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId});continue;
+  }
   const s=createDecisionState({worldId,cityMs:trip.departCityMs,playerId:"__player__",residents:[{id,locationId:trip.fromId}]});
   const departed=applyWorldDecision(s,{id:"depart",worldId,actorId:id,revision:0,type:"depart",destinationId:trip.toId},trip.departCityMs);
   const arrived=departed.ok&&applyWorldDecision(departed.state,{id:"arrive",worldId,actorId:id,revision:1,type:"arrive",destinationId:trip.toId},cityMs);
@@ -73,10 +85,17 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  if(!pending.length&&allowDepart){
   const candidates=[];
   for(const [id,profile] of profiles){
-   const observed=readResidentMovementAnchor(world,id,new Date(realMs));
-   if(!allowed(observed?.locationId)||people[id]?.living_world_trip_id)continue;
    const routine=routineFor(profile,new Date(cityMs));
-   if(!allowed(routine?.locationId))continue;
+   if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
+   const observed=readResidentMovementAnchor(world,id,new Date(realMs));
+   if(!allowed(observed?.locationId)){
+    if(privateEgress&&expandedZones){
+     const origin=readPrivateExitOrigin(people[id],profile,realMs);
+     const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
+     if(path.length>1)candidates.push({id,observed:origin,privateExitPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+    }
+    continue;
+   }
    const s=createDecisionState({worldId,cityMs,playerId:"__player__",residents:[{id,locationId:observed.locationId}]});
    const plan=planResidentDay(s,id,profile,cityMs,{routine:routineFor});
    if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
@@ -84,11 +103,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(moved.ok)candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved} of candidates.slice(0,MAX_PENDING)){
-   const tripId="lw-"+(e.revision+1),toId=moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision};
-   people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}};
-   record(id,"depart",{tripId,fromId:observed.locationId,toId});
+  for(const {id,observed,moved,privateExitPath} of candidates.slice(0,MAX_PENDING)){
+   const tripId="lw-"+(e.revision+1),toId=privateExitPath?privateExitPath.at(-1):moved.event.toId;
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(privateExitPath?{privateExitPath}: {})};
+   people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
+    ...(privateExitPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
+   // No private endpoint or path in the public activity journal.
+   record(id,"depart",privateExitPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId});
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }
@@ -99,7 +120,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
 export function isLiveResidentInTransit(world,id){
  const trip=world?.living_world_execution?.journeys?.[String(id)];
  const person=world?.per_character?.[String(id)];
- return Boolean(key(trip?.id)&&person?.living_world_trip_id===trip.id&&!person.public_location_id);
+ return Boolean(key(trip?.id)&&person?.living_world_trip_id===trip.id&&!person.public_location_id&&!person.private_zone_id&&!person.shared_home_at);
 }
 export function readLiveExecutionSummary(world){
  const e=world?.living_world_execution;
