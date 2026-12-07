@@ -25,16 +25,19 @@ const normalize = name => String(name || "").trim().toLocaleLowerCase("ru-RU").r
 // Stable daily variation for ordinary leisure only. Calendar forecasts,
 // location views and meeting validation all use the same calculation.
 const leisureAlternatives = Object.freeze(["park", "cafe", "mall", "waterfront", "restaurant"]);
-function dailyLeisureLocation(characterId, preferred, now) {
+function dailyLeisureLocation(character, preferred, now) {
   // Keep the preferred activity on roughly half of days. Do not change
   // a scheduled training session or working hours.
   if (!leisureAlternatives.includes(preferred)) return preferred;
-  const key = String(characterId) + "|" + now.toISOString().slice(0, 10);
+  const key = String(character.id) + "|" + now.toISOString().slice(0, 10);
   let hash = 2166136261;
   for (const ch of key) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619) >>> 0;
   if (hash % 2 === 0) return preferred;
   const choices = leisureAlternatives.filter(id => id !== preferred);
-  return choices[Math.floor(hash / 2) % choices.length];
+  // Keep the existing authored preferences stronger than other options.
+  // Every ordinary alternative remains possible; no new traits are inferred.
+  const habits=residentLeisure[normalize(character.name)]||[];
+  return weightedLeisureChoice(choices,habits,hashKey(key+"|alternative"));
 }
 
 function isAdult(character) {
@@ -87,6 +90,16 @@ const residentLeisure = Object.freeze({
 });
 const outingActivities = {cafe:"Свободное время",mall:"Свободное время",waterfront:"Свободное время",park:"Свободное время",restaurant:"Свободное время",center:"Свободное время",gym:"Свободное время"};
 function hashKey(key){let hash=2166136261;for(const ch of key)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;return hash;}
+// Stable weighted choice: first authored preference has weight 3, second
+// has weight 2, and other places have weight 1. No attendance is inferred.
+export function weightedLeisureChoice(choices,preferences,hash){
+  const weights=choices.map(id=>{const index=preferences.indexOf(id);return index===0?3:index===1?2:1;});
+  const total=weights.reduce((a,b)=>a+b,0);
+  if(!total||!Number.isSafeInteger(hash)||hash<0)return null;
+  let draw=hash%total;
+  for(let i=0;i<choices.length;i++){if(draw<weights[i])return choices[i];draw-=weights[i];}
+  return null;
+}
 export function personalOuting(character, now){
   const name=normalize(character?.name), choices=Object.hasOwn(residentLeisure,name)?residentLeisure[name]:null;
   if(!choices||!character?.id||!isAdult(character))return null;
@@ -96,7 +109,7 @@ export function personalOuting(character, now){
   const seed=String(character.id)+"|"+now.toISOString().slice(0,10)+"|"+block;
   // Rest days and at-home time remain possible; never fill every empty slot.
   if(hashKey(seed+"|attendance")%100>=55)return null;
-  const locationId=choices[hashKey(seed+"|place")%choices.length];
+  const locationId=weightedLeisureChoice(choices,choices,hashKey(seed+"|place"));
   return {characterId:String(character.id),name:String(character.name),locationId,activity:outingActivities[locationId]};
 }
 
@@ -123,9 +136,9 @@ export function getCityRoutine(character, now = new Date()) {
     locationId = plan.work;
     activity = name === "роман" ? "Работа в зале" : ["анна", "сюзи"].includes(name) ? "Личные дела" : "Рабочие дела";
   } else if (working && name !== "софия" && hour >= plan.from && hour < plan.until) {
-    locationId = dailyLeisureLocation(character.id, plan.after, now); activity = "Свободное время";
+    locationId = dailyLeisureLocation(character, plan.after, now); activity = "Свободное время";
   } else if (!working && hour >= 12 && hour < 15) {
-    locationId = dailyLeisureLocation(character.id, plan.weekend, now); activity = "Свободное время";
+    locationId = dailyLeisureLocation(character, plan.weekend, now); activity = "Свободное время";
   }
   if(!locationId){const outing=personalOuting(character,now);if(outing)return outing;}
   // Optional evening outing, stable for one night across midnight.
