@@ -1,3 +1,4 @@
+import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { IDLE_CITY_SCENE_MS, idleCitySceneDeparture } from "./city-idle-scene.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
@@ -8253,11 +8254,14 @@ async function loadCityMiniState(chatId, from = null, to = null) {
           }
         }catch(error){logSafeError("Scene travel proposal unavailable",error);}
       }
+      const sofiaStatus = projectSofiaCityStatus({ row: profileWorld, roster, currentId: view.location.id,
+        cityNow, now, witnessedEncounter, blocked: id => pending || storyState.uncertain ||
+          (storyState.active && (!occupied.size || occupied.has(id))) });
       const sharedHomePresent = characters.some(person => person.sharedHomePresence === "confirmed");
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     });
 }
 const citySceneViews = new Map();

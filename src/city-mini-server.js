@@ -303,6 +303,15 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           : null,
         carOccupied: state.carOccupied === true,
         sharedHomePresent: isSharedHomeLocation(state.view.location.id) && state.sharedHomePresent === true,
+        ...(state.sofiaStatus && ["confirmed", "scheduled", "transit", "unknown"].includes(state.sofiaStatus.status) ? {
+          sofiaStatus: {
+            status: state.sofiaStatus.status,
+            location: String(state.sofiaStatus.location || "").slice(0, 80),
+            activity: String(state.sofiaStatus.activity || "").slice(0, 180),
+            observedAt: typeof state.sofiaStatus.observedAt === "string" ? state.sofiaStatus.observedAt : null,
+            nearby: Array.isArray(state.sofiaStatus.nearby) ? state.sofiaStatus.nearby.slice(0, 8).map(name => String(name).slice(0, 80)) : [],
+          },
+        } : {}),
         cityOutfitsEnabled: Boolean(cityOutfits),
         ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),

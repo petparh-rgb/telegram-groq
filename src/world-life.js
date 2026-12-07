@@ -1,6 +1,6 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
-import { isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
+import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -845,7 +845,15 @@ export function createWorldLifeSystem({
         throw error;
       }
 
-      const morningSofia = simulationCharacters.find(person => isSofiaHomeMorning(person, new Date(cityNow)));
+      const sofia = simulationCharacters.find(person => String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "софия");
+      const sofiaUpdate = sofia && simulation.per_character[String(sofia.id)];
+      if (sofiaUpdate && !isSofiaHomeMorning(sofia, new Date(cityNow)) && isHomeScheduleActivity(sofiaUpdate.current_activity)) {
+        sofiaUpdate.current_activity = "";
+        if (!sofiaUpdate.private_zone_id && !sofiaUpdate.public_location_id && /^дома?$/iu.test(sofiaUpdate.location.trim())) {
+          sofiaUpdate.location = "";
+        }
+      }
+      const morningSofia = sofia && isSofiaHomeMorning(sofia, new Date(cityNow)) ? sofia : null;
       const morningSofiaId = morningSofia ? String(morningSofia.id) : null;
       if (morningSofiaId) {
         const update = simulation.per_character[morningSofiaId] || {};

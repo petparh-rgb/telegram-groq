@@ -76,6 +76,12 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
   </div>
 </section>
 
+<section id="sofia-city-status" hidden aria-labelledby="sofia-city-title">
+  <h2 id="sofia-city-title">София сейчас</h2>
+  <p id="sofia-city-location"></p>
+  <p id="sofia-city-activity"></p>
+  <p id="sofia-city-nearby"></p>
+</section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
@@ -698,8 +704,23 @@ export const cityMiniScript = `
     renderStoryDraft();
     byId("story-transcript-note").textContent="Предложение подготовлено. Отправь его, чтобы участники могли ответить. Позиции на карте пока не меняются.";
   }
+  function renderSofiaStatus() {
+    const status = data.sofiaStatus;
+    byId("sofia-city-status").hidden = !status;
+    if (!status) return;
+    const at = Date.parse(status.observedAt);
+    const elapsed = Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 60000)) : null;
+    byId("sofia-city-location").textContent = status.status === "confirmed"
+      ? status.location + (elapsed === null ? "" : elapsed === 0 ? " · только что" : " · " + elapsed + " мин назад")
+      : status.status === "scheduled" ? status.location + " · по расписанию"
+      : status.status === "transit" ? "В пути" : "Место не подтверждено";
+    byId("sofia-city-activity").textContent = status.activity ||
+      (status.status === "transit" ? "Перемещается по городу" : "Занятие не подтверждено");
+    byId("sofia-city-nearby").textContent = status.nearby?.length
+      ? "Рядом по отметкам: " + status.nearby.join(", ") : "Нет подтверждённых отметок о том, кто рядом";
+  }
   function render() {
-    renderClock();renderCityVisual();
+    renderClock();renderCityVisual();renderSofiaStatus();
     const map=byId("map");map.replaceChildren();
     const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
     const currentArea=data.locations.find(l=>l.id===data.currentId);

@@ -3,6 +3,7 @@ import { getCityLocation, isSharedHomeLocation } from "./city-navigation.js";
 import { projectWorldLocation } from "./city-world-location.js";
 import { cityTimeAt, readCityClock } from "./city-clock.js";
 const isSofia = person => String(person?.name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
+export const isHomeScheduleActivity = activity => /^дома? по (?:утреннему )?(?:расписанию|распорядку)(?: до 10(?::00)?)?[.!]?$/iu.test(String(activity || "").trim());
 export function isSofiaHomeMorning(character, cityTime) {
   const hour = cityTime.getUTCHours();
   return isSofia(character) && hour >= 6 && hour < 10;
@@ -18,7 +19,7 @@ export function sharedHomeAt(character, update, previous, at) {
   if (!isSofia(character)) return null;
   if (!update) return previous?.shared_home_at || null;
   if (update.public_location_id || update.private_zone_id) return null;
-  return /^(дом|home)$/iu.test(String(update.location || "").trim()) ? at : null;
+  return /^(дома?|home)$/iu.test(String(update.location || "").trim()) ? at : null;
 }
 function scheduledSharedHome(row, character, now) {
   return isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
