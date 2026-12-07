@@ -974,6 +974,17 @@ bot.use(async (ctx, next) => {
     return;
   }
 
+  // The main menu needs only Telegram, even while the world is busy.
+  if (isStartCommandText(ctx.message?.text)) {
+    try {
+      await showMainMenu(ctx);
+    } catch (error) {
+      logSafeError("Start command failed", error);
+      await ctx.reply("Не удалось открыть главное меню. Попробуй ещё раз: /start");
+    }
+    return;
+  }
+
   const cityCommand = /^\/city(?:@\w+)?(?:\s|$)/.test(ctx.message?.text || "") || ctx.message?.text === "🏙 Город";
   const cityCallback = /^city_(?:refresh|map|journal|calendar)$/.test(ctx.callbackQuery?.data || "");
   if (ctx.chat?.type === "private" && !cityCommand && !cityCallback && await cityCarOccupied(ctx.chat.id)) {
@@ -1311,18 +1322,6 @@ bot.callbackQuery(/^city_meet_([a-z]+)_([0-9a-f-]{36})$/i, async ctx => {
   } catch (error) {
     logSafeError("City meeting failed", error);
     await ctx.reply("Не удалось открыть встречу. Проверь /stories и /city.");
-  }
-});
-
-// Handle /start from raw Telegram text before command and conversation handlers.
-// This also accepts /start@botname and deep-link payloads from Telegram clients.
-bot.on("message:text", async (ctx, next) => {
-  if (!isStartCommandText(ctx.message.text)) return next();
-  try {
-    await showMainMenu(ctx);
-  } catch (error) {
-    logSafeError("Start command failed", error);
-    await ctx.reply("Не удалось открыть главное меню. Попробуй ещё раз: /start");
   }
 });
 
@@ -9090,25 +9089,32 @@ function logPollingError(error) {
 
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
   console.log("Telegram polling lock acquired; starting the single active poller");
-  pollingReady = true;
-  try{await initializeCityClock(SHARED_PLAYER_TELEGRAM_ID);}catch(error){logSafeError("City clock activation failed",error);}
-  worldLife.start();
-  idleCitySceneSince = Date.now();
-  idleCitySceneTimer = setInterval(() => { void idleCitySceneTick(); }, 60_000);
-  idleCitySceneTimer.unref();
-  if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
-    cityInvitationTimer = setInterval(()=>{void cityInvitationTick();},5*60*1000);
-    cityInvitationTimer.unref();
-  }
-  // A bounded one-time startup check, with no production writes or user content.
-  void runCityDiagnostics({
-    readState: () => loadCityMiniState(SHARED_PLAYER_TELEGRAM_ID),
-    readJournal: () => readCityJournal(SHARED_PLAYER_TELEGRAM_ID),
-    readSimulationStatus: async () => readWorldSimulationStatus(db, await getWorldIdForChat(SHARED_PLAYER_TELEGRAM_ID)),
-  }).then(report => console.log("City diagnostics", JSON.stringify(report)))
-    .catch(() => console.warn("City diagnostics failed"));
   try {
-    await bot.start();
+    await bot.start({
+      onStart: () => {
+        pollingReady = true;
+        console.log("Telegram long polling ready");
+        void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
+          .catch(error => logSafeError("City clock activation failed", error))
+          .finally(() => {
+            if (!pollingReady) return;
+            worldLife.start();
+            idleCitySceneSince = Date.now();
+            idleCitySceneTimer = setInterval(() => { void idleCitySceneTick(); }, 60_000);
+            idleCitySceneTimer.unref();
+            if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
+              cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000);
+              cityInvitationTimer.unref();
+            }
+            void runCityDiagnostics({
+              readState: () => loadCityMiniState(SHARED_PLAYER_TELEGRAM_ID),
+              readJournal: () => readCityJournal(SHARED_PLAYER_TELEGRAM_ID),
+              readSimulationStatus: async () => readWorldSimulationStatus(db, await getWorldIdForChat(SHARED_PLAYER_TELEGRAM_ID)),
+            }).then(report => console.log("City diagnostics", JSON.stringify(report)))
+              .catch(() => console.warn("City diagnostics failed"));
+          });
+      },
+    });
   } finally {
     pollingReady = false;
     worldLife.stop();
