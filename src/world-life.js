@@ -1,7 +1,7 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
 import { isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
-import { advanceSofiaPrivateEncounters, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory } from "./world-id.js";
@@ -625,6 +625,7 @@ export function createWorldLifeSystem({
         } catch { return null; }
       };
       const maxLocation = await readMaxPosition();
+      const nightInvitations = canSofiaInviteAtNight(new Date(cityNow), maxLocation);
       const currentPublicRoutines = simulationCharacters.flatMap(character => {
         const routine = getCityZoneRoutine(character, new Date(cityNow));
         return routine?.locationId ? [{
@@ -700,9 +701,12 @@ export function createWorldLifeSystem({
                 ? "Включён режим «При Максе дома». Макс находится в комнате " + maxLocation + ". София может осознанно начать романтическую сцену с одним или несколькими взрослыми персонажами в этой комнате при согласии всех. Учитывай размер комнаты и причину присутствия каждого. Если сцена действительно происходит, укажи для Софии и её партнёров этот private_zone_id, а в sofia_private_scene их точный состав, consent=true и intimacy=ongoing. Опиши только наблюдаемые действия без графических подробностей. Макс наблюдает только в рамках выбранного режима. Не перемещай его, не записывай его в участники и не приписывай ему действий, реплик или чувств."
                 : isMaxAtWork(maxLocation)
                   ? "Сейчас позиция Макса подтверждена в деловом квартале. Приватная встреча Софии с другими взрослыми дома, в том числе в спальне, возможна, если это следует из симуляции. Не меняй позицию Макса."
-                  : "Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
+                  : nightInvitations ? "" : "Не планируй приватную встречу Софии с другими взрослыми в домашних комнатах.",
+              nightInvitations
+                ? "Сейчас между 22:00 и 06:00 по времени города. София может по собственной инициативе пригласить домой одного или нескольких взрослых, если они свободны и заинтересованы. Используй подходящую домашнюю комнату. Позиция Макса: " + maxLocation + ". Если он в другой комнате, это не означает, что он видел встречу. Его комнату можно использовать только по правилам включённого режима «При Максе дома». Приглашение можно показать в личной переписке, но считай встречу состоявшейся только при подтверждённом присутствии каждого."
+                : "",
               "Если по ходу симуляции начинается новая приватная встреча Софии, выбирай место под ситуацию. Помимо туалетов доступны отдельная комната кафе, закрытый зал ресторана, отдельная гостиная ТЦ и другие подходящие приватные комнаты. Если несколько мест одинаково подходят, предпочитай здание, которое не использовалось в последних встречах. Не прерывай текущую встречу ради смены места и не нарушай расписание или доступность зоны.",
-              "Для новой встречи естественны разные составы: один партнёр или двое-трое других взрослых одновременно, когда у каждого есть причина быть там. Для группы выбирай просторную комнату, не кабинку туалета. Указывай каждого реального участника; совпадение расписания, наблюдение или случайный визит не делают персонажа участником. Не добавляй людей ради числа и не создавай встречу только ради разнообразия.",
+              "Для новой встречи дома или в других подходящих приватных местах естественны разные составы: одна взрослая женщина, один взрослый мужчина, несколько женщин, несколько мужчин или смешанная компания. Обычно это от одного до трёх других участников одновременно, если у каждого есть причина прийти. Учитывай установленные предпочтения каждого, не выводи их из пола и не считай согласие одного согласием остальных. Для группы выбирай просторную комнату, не кабинку туалета. Указывай каждого реального участника; совпадение расписания, наблюдение или случайный визит не делают персонажа участником. Не добавляй людей ради числа и не создавай встречу только ради разнообразия.",
               encounterVariety.length ? "Последние завершённые приватные встречи, только зоны и число других участников для разнообразия: " + JSON.stringify(encounterVariety) : "",
               "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (конкретные подробности этого отрезка встречи, без домыслов о Максе и без указаний модели), intimacy (ongoing, если добровольная близость взрослых происходит сейчас, finished, если завершилась, либо none), consent (true, только если все участники явно согласны). В summary описывай только действия, реально состоявшиеся в симуляции. Если intimacy=ongoing, описывай действия, которые можно увидеть в комнате прямо сейчас, глазами вошедшего наблюдателя, не придумывая действия или реакции Макса. Совпадение зоны само по себе не подтверждает близость. Не добавляй это в общие события или отношения автоматически.",
               activeEncounterActors.length > 1 && activeEncounterActors.every(id => simulationCharacterIds.has(id))

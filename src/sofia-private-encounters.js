@@ -98,16 +98,23 @@ function closeEncounter(event, scene, cityAt) {
   };
 }
 
-function allowsHomeEncounter(zone, maxLocationId, homeWitnessEnabled) {
-  return !isHomeEncounterZone(zone) || isMaxAtWork(maxLocationId) ||
-    (homeWitnessEnabled === true && maxLocationId === zone);
+export function canSofiaInviteAtNight(cityTime, maxLocationId) {
+  const hour = cityTime.getUTCHours();
+  return Boolean(getCityLocation(maxLocationId)) && (hour >= 22 || hour < 6);
+}
+
+function allowsHomeEncounter(zone, maxLocationId, homeWitnessEnabled, nightInvitations) {
+  if (!isHomeEncounterZone(zone)) return true;
+  if (maxLocationId === zone) return homeWitnessEnabled === true;
+  return isMaxAtWork(maxLocationId) || nightInvitations;
 }
 
 export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId, homeWitnessEnabled = false }) {
   let history = Array.isArray(previous) ? previous : [];
   const previousActive = history.at(-1);
+  const nightInvitations = canSofiaInviteAtNight(new Date(cityAt), maxLocationId);
   if (previousActive?.endedAt === null &&
-      (!allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled) ||
+      (!allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled, nightInvitations) ||
         (previousActive.inMaxPresence && maxLocationId !== previousActive.zoneId))) {
     if (maxLocationId == null) return history;
     history = [...history.slice(0, -1), closeEncounter(previousActive, scene, cityAt)];
@@ -125,7 +132,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
 
   // A checkpoint can omit an actor. It cannot confirm that they left a room.
   const reportedZone = privateEncounterZone(updates[sofiaId]?.private_zone_id);
-  const zone = allowsHomeEncounter(reportedZone, maxLocationId, homeWitnessEnabled) ? reportedZone : "";
+  const zone = allowsHomeEncounter(reportedZone, maxLocationId, homeWitnessEnabled, nightInvitations) ? reportedZone : "";
   if (zone && active?.zoneId === zone && active.participants.some(person =>
     actors.has(person.id) && !Object.hasOwn(updates, person.id))) return history;
 
