@@ -13,6 +13,7 @@ import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relati
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
+import {advancePublicInvitations,readPublicInvitationInbox} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -619,6 +620,8 @@ export function createWorldLifeSystem({
       const occupiedIds = hasActiveStory ? story.characters.map(character => String(character.id)) : [];
       const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
       const occupiedSet = new Set(occupiedIds);
+      const invitationFlowEnabled=process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED==="true";
+      const pendingPublicInvitations=invitationFlowEnabled?readPublicInvitationInbox(storedPreviousState.living_world_public_invitations,simulationCharacters,new Date(cityNow)):[];
       // The central simulator represents the complete expanded roster, not just
       // the active story. Do not expose events that only scene participants know.
       const recentEvents = filterWorldEventsVisibleToAll(
@@ -708,7 +711,9 @@ export function createWorldLifeSystem({
               "Для совершеннолетних персонажей можешь вернуть character_desire: объект ID → целое число 0–100, характеризующее текущее общее сексуальное желание, не отношение к конкретному человеку. Это только числовой показатель состояния, а не повод создавать сексуальную сцену или считать согласие данным. Оставляй показатель без изменений, если нет оснований. Не возвращай его для Макса или занятых активной историей персонажей.",
               "Учитывай географию публичных локаций и реальные промежутки времени. Соседние публичные места: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+" → "+l.links.filter(id=>id!=="home").join(",")).join("; ")+". Переход через несколько мест возможен, если прошло достаточно времени. Не выдумывай остановки, знакомства или встречи на промежуточных точках. Не перемещай Макса без его действий.",
               "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
-              "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
+              invitationFlowEnabled
+                ? "Новые публичные встречи начинаются только с приглашения. Верни public_invitations (максимум 2): host_id, guest_id (два разных взрослых жителя, не Макс), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at, ends_at (UTC ISO Z), начало через 3–24 часа, длительность 30–120 минут. Не назначай на работу, тренировку или существующую встречу. На уже сохранённые приглашения можешь вернуть public_invitation_responses: invitation_id, actor_id (только ID гостя), decision accept или decline. Гость самостоятельно решает, возможен отказ. Не отвечай на новое приглашение в том же цикле. Не создавай события или изменения отношений только из приглашения или принятия. Поле public_group_plans оставь пустым. Старые согласованные планы сохраняются. Оба новых списка могут быть пустыми."
+                : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Если последнее подтверждённое публичное место сохраняется без новой проверки и перемещения, верни position_unchanged=true, public_location_id и private_zone_id пустыми. Не ставь этот флаг, если персонаж ушёл, находится в неизвестном или частном месте. При новом подтверждённом месте верни его ID; не обновляй время старой отметки только ради заполнения поля.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
               "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
@@ -750,6 +755,7 @@ export function createWorldLifeSystem({
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов ${cityWindow.clock?"игрового времени":"реального времени"}.`,
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
+              ...(invitationFlowEnabled?[`ОЖИДАЮЩИЕ ОТВЕТА ПУБЛИЧНЫЕ ПРИГЛАШЕНИЯ: ${JSON.stringify(pendingPublicInvitations)}`]:[]),
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
@@ -930,8 +936,10 @@ export function createWorldLifeSystem({
         );
       }
 
+      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:parsed.public_invitations,responses:parsed.public_invitation_responses,characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
+        ...(publicInvitationUpdate?.ledger!==undefined?{living_world_public_invitations:publicInvitationUpdate.ledger}:Object.hasOwn(storedPreviousState,"living_world_public_invitations")?{living_world_public_invitations:storedPreviousState.living_world_public_invitations}:{}),
         // Do not persist a global narrative summary assembled from private character memories.
         world_summary: "",
         per_character: Object.fromEntries(
@@ -950,7 +958,7 @@ export function createWorldLifeSystem({
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
-        public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow),{occupiedIds}),
+        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow),{occupiedIds}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
             ...eventRows.filter(e=>e.event_type==="offscreen"),
