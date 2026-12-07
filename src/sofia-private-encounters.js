@@ -92,10 +92,19 @@ function closeEncounter(event, scene, cityAt) {
     ...event,
     endedAt: cityAt,
     observation: null,
+    maxInvitation: null,
     ...rememberSceneLesson(event, lesson),
     details: finalDetail ? [...details, summary] : details,
     intimate: event.intimate === true || confirmedFinish,
   };
+}
+
+const OBSERVATION_LIFETIME_MS = 30 * 60_000;
+
+function storedMaxInvitation(event) {
+  return event.maxInvitation ?? (typeof event.observation?.invitation === "string"
+    ? { text: event.observation.invitation, at: event.observation.at }
+    : null);
 }
 
 export function canSofiaInviteAtNight(cityTime, maxLocationId) {
@@ -114,8 +123,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   const previousActive = history.at(-1);
   const nightInvitations = canSofiaInviteAtNight(new Date(cityAt), maxLocationId);
   if (previousActive?.endedAt === null &&
-      (!allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled, nightInvitations) ||
-        (previousActive.inMaxPresence && maxLocationId !== previousActive.zoneId))) {
+      !allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled, nightInvitations)) {
     if (maxLocationId == null) return history;
     history = [...history.slice(0, -1), closeEncounter(previousActive, scene, cityAt)];
   }
@@ -146,12 +154,20 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   const observation = intimate && scene.intimacy === "ongoing" ? { text: summary, at: recordedAt } : null;
   const inMaxPresence = isHomeEncounterZone(zone) && maxLocationId === zone && homeWitnessEnabled;
   if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
-      Boolean(active.inMaxPresence) === inMaxPresence &&
       active.participants.length === others.length && others.every((person, i) => person.id === active.participants[i].id)) {
     const details = active.details || [];
     const finished = intimate && scene.intimacy === "finished";
     const updatedDetails = summary && !details.includes(summary) && (details.length < 5 || (finished && details.length === 5)) ? [...details, summary] : details;
-    return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails, ...rememberSceneLesson(active, lesson), intimate: active.intimate === true || intimate, observation }];
+    return [...history.slice(0, -1), {
+      ...active,
+      ...(inMaxPresence && intimate ? { inMaxPresence: true } : {}),
+      lastSeenAt: cityAt,
+      details: updatedDetails,
+      ...rememberSceneLesson(active, lesson),
+      intimate: active.intimate === true || intimate,
+      observation,
+      maxInvitation: finished ? null : storedMaxInvitation(active),
+    }];
   }
   const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
@@ -166,7 +182,7 @@ export function projectSofiaEncounterWitness(history, locationId, now = Date.now
       (event.inMaxPresence && !homeWitnessEnabled) ||
       typeof event.observation?.text !== "string") return null;
   const age = now - Date.parse(event.observation.sourceAt || event.observation.at);
-  if (!Number.isFinite(age) || age < 0 || age > 30 * 60_000) return null;
+  if (!Number.isFinite(age) || age < 0 || age > OBSERVATION_LIFETIME_MS) return null;
   return { locationId, text: event.observation.text };
 }
 
@@ -192,8 +208,10 @@ export function projectSofiaEncounterParticipation(history, locationId, now, hom
   const characterIds = [event.sofiaId, ...event.participants.map(person => person.id)];
   if (characterIds.length < 2 || characterIds.length > 10 || new Set(characterIds).size !== characterIds.length ||
       characterIds.some(id => typeof id !== "string" || !id)) return null;
+  const invitation = storedMaxInvitation(event);
+  const invitationAge = now - Date.parse(invitation?.at);
   return { ...witness, encounterId: encounterId(event), characterIds, observedAt: event.observation.at,
-    ...(typeof event.observation.invitation === "string" ? { invitation: event.observation.invitation } : {}) };
+    ...(invitationAge >= 0 && invitationAge <= OBSERVATION_LIFETIME_MS ? { invitation: invitation.text } : {}) };
 }
 
 export function advanceObservedEncounter(history, entry, nextText, now = Date.now(), invitation = null) {
@@ -215,8 +233,8 @@ export function advanceObservedEncounter(history, entry, nextText, now = Date.no
     ...event,
     ...(offer ? { invitedMax: true } : {}),
     details: [...previous, text, ...(offer ? ["София пригласила Макса: «" + offer + "»."] : [])],
-    observation: { text, at: new Date(now).toISOString(), sourceAt: event.observation.sourceAt || entry.observedAt,
-      ...(offer ? { invitation: offer } : {}) },
+    observation: { text, at: new Date(now).toISOString(), sourceAt: event.observation.sourceAt || entry.observedAt },
+    maxInvitation: offer ? { text: offer, at: new Date(now).toISOString() } : storedMaxInvitation(event),
   }];
 }
 
@@ -241,11 +259,11 @@ export function getSofiaPrivateEncounterMemories(history, characterId) {
   if (!Array.isArray(history)) return [];
   return history.filter(event => privateEncounterZone(event.zoneId) && Array.isArray(event.participants) &&
     [event.sofiaId, ...event.participants.map(person => person.id)].includes(String(characterId)))
-    .slice(-12)
     .map(event => ({
       description: "Личное воспоминание о встрече Софии в приватной зоне «" + zoneName(event.zoneId) +
         "». По правилам мира это была измена. Другие участники: " + event.participants.map(person => person.name).join(", ") +
         ". Игровое время начала: " + event.startedAt + (event.endedAt ? ". Встреча закончилась." : ". Последняя отметка: встреча ещё продолжалась.") +
+        (event.inMaxPresence === true ? " Макс был в комнате в один из моментов встречи." : "") +
         (event.details?.length ? " Сохранённые подробности сцены: " + event.details.join(" ") : ""),
       occurred_at: event.recordedAt,
       importance: 5,

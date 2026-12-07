@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { rankCharacterKnownWorldEvents } from "../src/world-life.js";
 import { advanceObservedEncounter, advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaEncounterParticipation, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
 
 const characters = [
@@ -264,6 +265,40 @@ test("Sofia can host a mixed group at night while Max is elsewhere in the house"
   assert.equal(run(night, room, true)[0].inMaxPresence, true);
 });
 
+test("Max entering and leaving the room keeps the same encounter and its participants' memory", () => {
+  const room = "homeliving";
+  const position = { private_zone_id: room };
+  const updates = { s: position, r: position, v: position };
+  const scene = { zone_id: room, participant_ids: ["s", "r", "v"], consent: true,
+    intimacy: "ongoing", summary: "Они продолжают разговор в гостиной." };
+  const at = (previous, minute, maxLocationId) => advanceSofiaPrivateEncounters(previous, characters, updates, {
+    recordedAt: checkpoint(minute), cityAt: checkpoint(minute), maxLocationId, homeWitnessEnabled: true, scene,
+  });
+  const start = at([], 1, "homekitchen");
+  const [original] = projectSofiaPrivateEncounters(start);
+  const witnessed = at(start, 2, room);
+  const left = at(witnessed, 3, "homekitchen");
+  assert.equal(left.length, 1);
+  assert.equal(left[0].endedAt, null);
+  assert.equal(projectSofiaPrivateEncounters(left)[0].encounterId, original.encounterId);
+  assert.equal(projectSofiaEncounterParticipation(left, "homekitchen", Date.parse(checkpoint(3)), true), null);
+  for (const id of ["s", "r", "v"]) {
+    assert.match(getSofiaPrivateEncounterMemories(left, id)[0].description, /Макс был в комнате/);
+  }
+  assert.deepEqual(getSofiaPrivateEncounterMemories(left, "u"), []);
+});
+
+test("relevant older personal encounters reach the context ranker", () => {
+  const events = Array.from({ length: 20 }, (_, i) => ({
+    zoneId: "clubstallone", sofiaId: "s", participants: [{ id: "r", name: "Роман" }],
+    recordedAt: checkpoint(i), startedAt: checkpoint(i), endedAt: checkpoint(i + 1),
+    details: [i === 0 ? "Они обсудили телескоп и созвездия." : "Они поговорили о музыке."],
+  }));
+  const memories = getSofiaPrivateEncounterMemories(events, "r");
+  const [best] = rankCharacterKnownWorldEvents(memories, "r", "телескоп", 1);
+  assert.match(best.description, /телескоп/);
+});
+
 test("the player can join only a fresh visible encounter and receives its exact cast", () => {
   const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
   const scene = { zone_id: "clubstallone", participant_ids: ["r", "v", "s"], consent: true,
@@ -318,6 +353,20 @@ test("Sofia can offer Max an invitation only once and with agreement from the fu
   assert.equal(invited[0].invitedMax, true);
   assert.equal(invited[0].details.at(-1), "София пригласила Макса: «Макс, хочешь к нам?».");
   const later = advanceObservedEncounter(invited, next, "Роман дождался ответа и перевёл взгляд на Софию.", moment + 30_000, invitation);
-  assert.equal(read(later, moment + 30_000).invitation, undefined);
+  assert.equal(read(later, moment + 30_000).invitation, invitation.text);
   assert.equal(later[0].details.filter(detail => detail.includes("пригласила Макса")).length, 1);
+  const [old] = invited;
+  const legacy = [{ ...old, maxInvitation: undefined,
+    observation: { ...old.observation, invitation: invitation.text } }];
+  const refreshed = advance(legacy, attendees, 2, scene);
+  assert.equal(read(refreshed, Date.parse(checkpoint(2))).invitation, invitation.text);
+  const changedCast = advance(refreshed, { ...attendees, v: elsewhere }, 3, {
+    ...scene, participant_ids: ["s", "r"],
+  });
+  assert.equal(read(changedCast, Date.parse(checkpoint(3))).invitation, undefined);
+  const stillOngoing = advance(refreshed, attendees, 32, scene);
+  assert.ok(read(stillOngoing, Date.parse(checkpoint(32))));
+  assert.equal(read(stillOngoing, Date.parse(checkpoint(32))).invitation, undefined);
+  const finished = advance(refreshed, attendees, 3, { ...scene, intimacy: "finished" });
+  assert.equal(read(advance(finished, attendees, 4, scene), Date.parse(checkpoint(4))).invitation, undefined);
 });
