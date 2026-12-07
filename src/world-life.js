@@ -21,6 +21,7 @@ import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresen
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
+import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -771,6 +772,8 @@ export function createWorldLifeSystem({
               `ПОВТОРЯВШИЕСЯ ПОДТВЕРЖДЁННЫЕ МЕСТА ДОСУГА (не доказательство текущей позиции или симпатии к месту): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),summarizeLeisureHabits(storedPerCharacter[String(c.id)]?.living_world_leisure_habits,cityNow)]).filter(([,items])=>items.length)))}`,
               "При выборе необязательного досуга учитывай повторявшиеся посещения, но оставляй разнообразие и не меняй обязательные занятия. Не придумывай посещения только для формирования привычки.",
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
+              `ПОТРЕБНОСТИ ЖИТЕЛЕЙ (условные игровые значения 0–100, не факт выполненного действия): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),describeDailyNeeds(storedPreviousState.living_world_resident_needs?.[String(c.id)],cityNow,{occupied:occupiedSet.has(String(c.id))})]).filter(([,v])=>v)))}`,
+              "Учитывай энергию, потребность в отдыхе, досуге и общении при выборе необязательных занятий. Не отменяй рабочие обязанности или активные сцены. Если обычный индивидуальный отдых или досуг реально произошёл в интервале и записан отдельным событием events с единственным участником, можешь вернуть resident_need_activities: [{actor_id,need (rest или recreation),event_description (дословное описание этого события)}]. Не добавляй фиктивные события ради снижения потребностей. Пустой список допустим.",
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ СИМУЛЯЦИИ: ${JSON.stringify(recentEvents)}`,
             ].join("\n\n"),
@@ -1074,6 +1077,7 @@ export function createWorldLifeSystem({
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
+        nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
         const contact = simulation.incoming_call;
