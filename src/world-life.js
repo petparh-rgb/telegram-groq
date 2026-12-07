@@ -20,6 +20,7 @@ import { runDepartedMovementTick } from "./living-world/departed-movement-tick.j
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
+import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -767,6 +768,8 @@ export function createWorldLifeSystem({
               "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",
               `ПОДСКАЗКИ РАСПОРЯДКА НА КОНЕЦ ИНТЕРВАЛА: ${JSON.stringify(currentPublicRoutines)}`,
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
+              `ПОВТОРЯВШИЕСЯ ПОДТВЕРЖДЁННЫЕ МЕСТА ДОСУГА (не доказательство текущей позиции или симпатии к месту): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),summarizeLeisureHabits(storedPerCharacter[String(c.id)]?.living_world_leisure_habits,cityNow)]).filter(([,items])=>items.length)))}`,
+              "При выборе необязательного досуга учитывай повторявшиеся посещения, но оставляй разнообразие и не меняй обязательные занятия. Не придумывай посещения только для формирования привычки.",
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ СИМУЛЯЦИИ: ${JSON.stringify(recentEvents)}`,
@@ -958,6 +961,7 @@ export function createWorldLifeSystem({
               ...value,
               ...preserveResidentIntent(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
               private_notes: privateNotesByCharacter[id] || "",
+              ...(storedPerCharacter[id]?.living_world_leisure_habits?{living_world_leisure_habits:storedPerCharacter[id].living_world_leisure_habits}:{}),
               last_background_update_at: nextResidentBackgroundCheckpoint(storedPerCharacter[id], simulation.per_character[id], simulatedAt, occupiedSet.has(id)),
               shared_home_morning: Object.hasOwn(simulation.per_character,id)
                 ? id === morningSofiaId : storedPerCharacter[id]?.shared_home_morning === true,
