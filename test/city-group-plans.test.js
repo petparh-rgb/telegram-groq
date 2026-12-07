@@ -59,3 +59,14 @@ test("occupied residents cannot receive new background agreements but keep exist
  assert.equal(mergePublicGroupPlans(existing,[later],roster,now,{occupiedIds:[]}).length,2);
  assert.deepEqual(mergePublicGroupPlans(existing,[later],roster,now,{occupiedIds:null}),existing);
 });
+
+test("meeting completion rejects duplicate participants, conflicting places and events at the exclusive end",()=>{
+ const plan=mergePublicGroupPlans([],[base],roster,now)[0],id=groupPlanId(plan);
+ const later=new Date("2026-12-07T20:30:00Z");
+ const decision={plan_id:id,status:"completed",event_description:"Встреча за кофе состоялась"};
+ const event={description:decision.event_description,participant_ids:["s","d"],occurred_at:"2026-12-07T19:30:00Z",location_id:"cafe",event_key:"event-1"};
+ const resolve=events=>resolvePublicGroupPlans([plan],[decision],events,later)[0].status;
+ assert.equal(resolve([event]),"completed");
+ assert.equal(resolve([event,{...event}]),"completed");
+ for(const events of [[{...event,participant_ids:["s","s","d"]}],[{...event,location_id:"park"}],[{...event,occurred_at:plan.ends_at}],[event,{...event,event_key:"event-2"}],[event,{...event,occurred_at:"2026-12-07T19:45:00Z"}]])assert.equal(resolve(events),"unconfirmed");
+});
