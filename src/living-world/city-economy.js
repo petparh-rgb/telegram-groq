@@ -2,6 +2,8 @@
 // purchases are attempts, and an event alone does not establish payment.
 import {getCityRoutine} from "../city-routines.js";
 import {cityEntryAllowed} from "./city-conditions.js";
+import {projectWorldLocation} from "../city-world-location.js";
+import {getCityLocation} from "../city-navigation.js";
 import {createHash} from "node:crypto";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
 import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
@@ -55,7 +57,7 @@ export function readEconomyHints({previous,characters,worldId,realMs,occupiedIds
  });
  return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,online_stores:ONLINE_STORES,wallets};
 }
-export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false}={}){
+export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false,world,requirePresence=false}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  const rows=read(previous,worldId,realMs);
  if(!rows)return previous;
@@ -91,6 +93,10 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
   }else{
    category=p.category;locationId=p.location_id;
    if(!catalogPurchaseAllowed(category,locationId,ct,{adult:true})||conditionsEnabled&&!isOnlineStore(locationId)&&!cityEntryAllowed(worldId,locationId,ct))continue;
+   if(requirePresence&&!isOnlineStore(locationId)){
+    const pos=projectWorldLocation({world_state:world},a.actorId,new Date(at));
+    if(!pos||at-Date.parse(pos.observedAt)>30*60000||!(pos.locationId===locationId||getCityLocation(pos.locationId)?.parent===locationId))continue;
+   }
    amount=CITY_PRICE_LIST[category];
    if(amount>a.balance||!money(a.spent+amount))continue;
    a.spent+=amount;a.balance-=amount;
@@ -150,7 +156,7 @@ export function applyPlayerTransfer({previous,characters,worldId,playerId,recipi
  return {ok:true,receipt:debit,state:{version:1,worldId,accounts:rows.sort((x,y)=>x.actorId.localeCompare(y.actorId))}};
 }
 export function readPlayerWallet({previous,characters,worldId,playerId,realMs}={}){
- if(!key(worldId)||!key(playerId)||!time(realMs)||!Array.isArray(characters)||!characters.some(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))))return null;
+ if(!key(worldId)||!key(playerId)||!time(realMs)||!Array.isArray(characters)||!characters.some(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120))return null;
  const rows=read(previous,worldId,realMs);
  if(!rows)return null;
  const a=rows.find(x=>x.actorId===playerId)||init(playerId);
