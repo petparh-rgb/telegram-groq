@@ -115,12 +115,12 @@ export function applyResidenceAction({previous,commerce,worldId,characters,actor
   if(!item)return fail("unowned_item");
   if(action.kind==="furnish"){
    if(f||item.placement!=="carried"||state.furnishings.length>=MAX)return fail("item_unavailable");
-   const stored=applyCommerceAction({previous:commerce,worldId,characters,actorId,cityMs,realMs,action:{kind:"store",item_id:item.id},atOwnHome:true,operationSource:source});
+   const stored=applyCommerceAction({previous:commerce,worldId,characters,actorId,cityMs,realMs,action:{kind:"store",item_id:item.id},atOwnHome:true,operationSource:source,storageId:p.id});
    if(!stored.ok)return fail(stored.reason);
    nextCommerce=stored.state;state.furnishings.push({itemId:item.id,propertyId:p.id,ownerId:actorId,roomId:here.roomId,realAt:realMs,operationId:op.id});
   }else{
    if(!f||f.propertyId!==p.id||f.roomId!==here.roomId||item.placement!=="home")return fail("item_not_in_room");
-   const got=applyCommerceAction({previous:commerce,worldId,characters,actorId,cityMs,realMs,action:{kind:"retrieve",item_id:item.id},atOwnHome:true,operationSource:source});
+   const got=applyCommerceAction({previous:commerce,worldId,characters,actorId,cityMs,realMs,action:{kind:"retrieve",item_id:item.id},atOwnHome:true,operationSource:source,storageId:p.id});
    if(!got.ok)return fail(got.reason);
    nextCommerce=got.state;state.furnishings=state.furnishings.filter(x=>x.itemId!==item.id);
   }
@@ -135,7 +135,7 @@ export function readResidenceView({previous,commerce,worldId,actorId,cityMs,real
  const x=read(previous,commerce,worldId,cityMs,realMs);
  if(!x||!key(actorId))return null;
  const {state,properties}=x,ownedItems=readOwnerCommerce({previous:commerce,worldId,actorId,cityMs,realMs})?.items??[];
- return {homes:[...properties.values()].filter(p=>p.ownerId===actorId||allowed(state,p,actorId,cityMs)).map(p=>({id:p.id,sku:p.sku,district:p.district,owner:p.ownerId===actorId,rooms:layouts[p.sku].map(id=>({id,name:names[id]})),furnishings:p.ownerId===actorId?state.furnishings.filter(f=>f.propertyId===p.id&&ownedItems.some(i=>i.id===f.itemId&&i.placement==="home")).map(f=>({item_id:f.itemId,room_id:f.roomId})):[]})),grants:state.grants.filter(g=>g.ownerId===actorId||g.guestId===actorId).slice(-20).map(g=>({...g,displayStatus:["offered","accepted"].includes(g.status)&&cityMs>=g.expiresAt?"expired":g.status})),presence:state.presence.find(v=>v.actorId===actorId)??null,activities:state.activities.filter(a=>a.actorId===actorId).slice(-10)};
+ return {homes:[...properties.values()].filter(p=>p.ownerId===actorId||allowed(state,p,actorId,cityMs)).map(p=>({id:p.id,sku:p.sku,district:p.district,owner:p.ownerId===actorId,rooms:layouts[p.sku].map(id=>({id,name:names[id]})),furnishings:p.ownerId===actorId?state.furnishings.filter(f=>f.propertyId===p.id&&ownedItems.some(i=>i.id===f.itemId&&i.placement==="home"&&i.usage?.storageId===p.id)).map(f=>({item_id:f.itemId,room_id:f.roomId})):[]})),grants:state.grants.filter(g=>g.ownerId===actorId||g.guestId===actorId).slice(-20).map(g=>({...g,displayStatus:["offered","accepted"].includes(g.status)&&cityMs>=g.expiresAt?"expired":g.status})),presence:state.presence.find(v=>v.actorId===actorId)??null,activities:state.activities.filter(a=>a.actorId===actorId).slice(-10)};
 }
 // Background simulation may propose invitations, keys, decisions and
 // household activities. It never asserts entry, room movement or departure.
