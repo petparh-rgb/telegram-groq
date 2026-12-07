@@ -106,3 +106,16 @@ test("an agreement too close to its end does not dispatch a new route",()=>{
  const world={per_character:{a:{public_location_id:"cafe",public_location_at:iso},b:{public_location_id:"park",public_location_at:iso}},public_group_plans:[{participant_ids:["a","b"],location_id:"park",activity:"walk",starts_at:new Date(t-59*m).toISOString(),ends_at:new Date(t+m).toISOString()}]};
  assert.equal(advanceLivePublicMovement({...input,roster,world}).changed,false);
 });
+
+test("committed needs guide leisure movement but cannot replace work or an active agreement",()=>{
+ const at=Date.parse("2026-12-07T17:10:00Z"),stamp=new Date(at).toISOString();
+ const roster=[profile("a")],needs={version:1,updatedAt:at,rest:90,recreation:10,social:20};
+ const world={per_character:{a:{public_location_id:"office",public_location_at:stamp}},living_world_resident_needs:{a:needs}};
+ const input={...seed(),world,roster,cityMs:at,realMs:at,lastSimulatedAt:stamp};
+ const result=advanceLivePublicMovement(input);
+ assert.equal(result.departures,1);
+ assert.equal(result.world.living_world_execution.journal[0].needKind,"rest");
+ assert.deepEqual(result.world.living_world_resident_needs.a,needs);
+ const work=advanceLivePublicMovement({...seed(),roster,world:{per_character:{a:{public_location_id:"cafe",public_location_at:iso}},living_world_resident_needs:{a:{...needs,updatedAt:t}}}});
+ assert.equal(work.departures,1);assert.equal(work.world.living_world_execution.journal[0].needKind,undefined);
+});
