@@ -33,6 +33,7 @@ import {chooseLocalSceneOffer} from "./city-scene-initiative.js";
 import {chooseSceneDepartureOffer} from "./city-scene-departure.js";
 import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
 import {executeSceneParticipation} from "./city-scene-participation-service.js";
+import {prepareSceneParticipation} from "./city-scene-participation.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -8313,6 +8314,9 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
   return phone.runMiniMessage({chat:{id:chatId,type:"private"}},callId,message,lastId,
     ()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId));
 }
+function participationUiEnabled(){
+  return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
+}
 async function runMiniStoryAction(chatId, action, payload) {
   return withChatLock(chatId,async()=>{
     if (await cityCarOccupied(chatId)) return {ok:false,message:"Сначала выйди из машины."};
@@ -8351,7 +8355,7 @@ async function runMiniStoryAction(chatId, action, payload) {
     // Requires an already initialized ledger and the separate read-side flag.
     if(action==="leave_scene"||action==="return_scene"){
       const reject={ok:false,message:"Состав сцены изменился или действие недоступно. Обнови карту и переписку."};
-      if(process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED!=="true"||process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true"||String(activeId||"")!==payload.id)return reject;
+      if(!participationUiEnabled()||String(activeId||"")!==payload.id)return reject;
       return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
         const result=await executeSceneParticipation({enabled:true,db,request:{...payload,action:action==="leave_scene"?"leave":"return"},
           loadSnapshot:async()=>{
@@ -8489,7 +8493,7 @@ async function loadMiniStoryTranscript(chatId,id){
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing world scope");
     const rows=await db("stories",{id:"eq."+id,chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
-      select:"id,title,scene,world_id",limit:"1"});
+      select:"id,title,scene,world_id,chat_id,adult_mode",limit:"1"});
     if(!Array.isArray(rows)||!rows[0]||String(rows[0].id)!==id||String(rows[0].world_id)!==String(worldId))return null;
     const story=rows[0];
     const characters=await getStoryCharacters(id);
@@ -8510,9 +8514,36 @@ async function loadMiniStoryTranscript(chatId,id){
     const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
     if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
     const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
-    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,
+    const participationEvents=new Map();
+    if(ledger)for(const [characterId,intervals] of ledger){
+      for(const interval of intervals){
+        const name=names.get(characterId)||"Персонаж";
+        if(interval.source==="returned")participationEvents.set(interval.joinedMessageId,name+" возвращается в сцену.");
+        if(interval.leftMessageId)participationEvents.set(interval.leftMessageId,name+" покидает сцену.");
+      }
+    }
+    let participation=null;
+    if(active&&ledger&&participationUiEnabled()&&!blockReason&&!pendingTurn&&lastId){
+      // These are only availability hints. The action reloads everything under
+      // the shared chat/city/world locks and the RPC checks the cursor again.
+      const [positions,clockRow,state,roster]=await Promise.all([
+        db("bot_city_positions",{world_id:"eq."+String(worldId),select:"world_id,location_id",limit:"2"}),
+        readCityClockState(worldId),readCityStoryState({db,chatId,worldId}),loadScheduledCityResidents(worldId)
+      ]);
+      if(Array.isArray(positions)&&positions.length===1&&String(positions[0].world_id)===String(worldId)){
+        const currentId=positions[0].location_id,expectedIds=characters.map(c=>String(c.id));
+        const activeIds=new Set(expectedIds),actions=[];
+        for(const [characterId] of ledger){
+          const action=activeIds.has(characterId)?"leave":"return";
+          const check=prepareSceneParticipation({story,chatId:String(chatId),worldId:String(worldId),activeId,storyState:state,currentId,world:clockRow?.world_state,roster,ledger,characterId,action,lastId,currentCursor:lastId,expectedIds,realMs:Date.now(),blocked:false});
+          if(check.ok)actions.push({characterId,name:names.get(characterId),action:action==="leave"?"leave_scene":"return_scene"});
+        }
+        if(actions.length)participation={locationId:currentId,actions};
+      }
+    }
+    return {id,title:story.title,scene:story.scene,active,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
-      messages:messages.slice(0,60).reverse().map(m=>invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+      messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   });
 }
 async function runMiniDesireEdit(chatId,edit){
@@ -8684,6 +8715,7 @@ const cityMiniHandler = createCityMiniHandler({
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
   loadStoryTranscript:loadMiniStoryTranscript,
+  participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
   loadStories: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
