@@ -7,7 +7,7 @@ const roster=[{id:"a",name:"София",age:30},{id:"b",name:"Марк",age:32},
 const event=(revision,actorId,type,extra={})=>({id:"lw-"+revision,worldId:"world1",actorId,type,cityMs:cityMs-60000,recordedAt:stamp,revision,knownBy:[actorId],...extra});
 const createWorld=()=>({
  per_character:{a:{living_world_trip_id:"lw-1",private_memory:"DO_NOT_RETURN"},b:{public_location_id:"cafe",public_location_at:stamp,location:"DO_NOT_RETURN"},c:{public_location_id:"home",public_location_at:stamp}},
- living_world_execution:{version:1,revision:4,departures:2,arrivals:0,cancellations:1,lastCommittedAt:stamp,journeys:{a:{id:"lw-1",fromId:"center",toId:"cafe",departRealMs:realMs-60000,departCityMs:cityMs-60000}},journal:[
+ living_world_execution:{version:1,revision:4,departures:2,arrivals:0,cancellations:1,lastCommittedAt:stamp,journeys:{a:{id:"lw-1",fromId:"center",toId:"cafe",departRealMs:realMs-60000,departCityMs:cityMs-60000,legacyCheckpoint:stamp,clockRevision:null}},journal:[
  event(1,"a","depart",{tripId:"lw-1",fromId:"center",toId:"cafe",secret:"DO_NOT_RETURN"}),
  event(2,"b","cancel_journey",{reason:"context_changed"}),
  event(3,"c","depart",{tripId:"lw-3",fromId:"home",toId:"cafe"}),
@@ -73,4 +73,13 @@ test("scales to 23 and 50 fictional residents, without asserting health from mis
   assert.equal(result.summary.unknown,size);
   assert.ok(result.modules.every(m=>m.status==="unknown"));
  }
+});
+
+test("disabled or superseded journeys and future plans are not current",()=>{
+ const world=createWorld();
+ assert.equal(project(world,{executionEnabled:false}).residents[0].status,"unknown");
+ world.living_world_execution.journeys.a.legacyCheckpoint=new Date(realMs-120000).toISOString();
+ assert.equal(project(world).residents[0].status,"unknown");
+ world.living_world_plan.cityMs=cityMs+1;
+ assert.equal(project(world).planning.status,"unknown");
 });
