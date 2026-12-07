@@ -3,6 +3,8 @@
 import {createHash} from "node:crypto";
 import {CITY_CATALOG,isOnlineStore} from "./city-catalog.js";
 import {readEconomyAccounts,applyPlayerCart} from "./city-economy.js";
+import {validItemUsage,validItemOperations,validWardrobe,remainingQuantity,itemPlacement,applyOwnedItemOperation,projectOwnedItems} from "./owned-items.js";
+import {confirmedSharedHome} from "../shared-home-presence.js";
 const H=3600000,MAX=600,MAX_GIFTS=300;
 const goods=new Set(["groceries","shopping","gift","clothing","shoes","flowers","cosmetics","household","electronics","book","market_goods","intimate_hygiene","condoms","personal_lubricant","underwear"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
@@ -24,6 +26,7 @@ function read(previous,w,cityMs,realMs){
  }
  for(const i of previous.items){
   if(!hex(i?.receiptId)||!goods.has(i.sku)||i.id!==itemId(w,i.receiptId,i.sku)||items.has(i.id)||!key(i.buyerId)||!key(i.ownerId)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>5||!time(i.acquiredAt)||i.acquiredAt>cityMs)return null;
+  if(!validItemUsage(i,w,cityMs,realMs))return null;
   const order=previous.orders.find(o=>o.receiptId===i.receiptId);
   if(order&&(order.status!=="received"||order.buyerId!==i.buyerId||!order.lines.some(x=>x.sku===i.sku&&x.quantity===i.quantity)||i.acquiredAt!==order.receivedAt))return null;
   items.add(i.id);
@@ -40,7 +43,8 @@ function read(previous,w,cityMs,realMs){
   if(g.status==="accepted")owner.set(g.itemId,g.toId);
   gifts.add(g.id);
  }
- if(previous.items.some(i=>owner.get(i.id)!==i.ownerId))return null;
+ if(previous.items.some(i=>owner.get(i.id)!==i.ownerId)||!validItemOperations(previous,w,realMs)||!validWardrobe(previous))return null;
+ if(previous.items.some(i=>i.usage&&!(previous.itemOperations||[]).some(op=>op.id===i.usage.operationId&&op.actorId===i.ownerId&&op.realAt===i.usage.realAt)))return null;
  return structuredClone(previous);
 }
 function addItems(state,receiptId,buyerId,lines,cityMs){
@@ -81,9 +85,9 @@ export function readOwnerCommerce({previous,worldId,actorId,cityMs,realMs}={}){
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs))return null;
  const state=read(previous,worldId,cityMs,realMs);
  if(!state)return null;
- return {items:state.items.filter(i=>i.ownerId===actorId),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20)};
+ return {...projectOwnedItems(state.items.filter(i=>i.ownerId===actorId)),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20)};
 }
-export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,realMs,action,evidenceKey}={}){
+export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,realMs,action,evidenceKey,atOwnHome=false,operationSource,operationCityMs=cityMs,operationRealMs=realMs}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs)||!Array.isArray(characters)||!action)return fail("invalid_request");
  const roster=new Map(characters.filter(isAdult).map(c=>[String(c.id),c]));
@@ -91,7 +95,11 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  const state=read(previous,worldId,cityMs,realMs);
  if(!state)return fail("invalid_state");
  if(evidenceKey!==undefined&&(typeof evidenceKey!=="string"||!evidenceKey.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===evidenceKey||g.resolutionKey===evidenceKey)))return fail("duplicate_evidence");
- if(action.kind==="receive"){
+ if(["store","retrieve","wear","remove","consume"].includes(action.kind)){
+  if(!time(operationCityMs)||!time(operationRealMs)||operationCityMs>cityMs||operationRealMs>realMs)return fail("invalid_operation_time");
+  const result=applyOwnedItemOperation(state,{actorId,action,cityMs:operationCityMs,realMs:operationRealMs,source:evidenceKey??operationSource,atOwnHome});
+  if(!result.ok)return fail(result.reason);
+ }else if(action.kind==="receive"){
   const o=state.orders.find(o=>o.id===action.order_id&&o.buyerId===actorId);
   if(!o||o.status!=="paid"||cityMs<o.readyAt)return fail("order_not_ready");
   if(!addItems(state,o.receiptId,o.buyerId,o.lines,cityMs))return fail("inventory_limit");
@@ -99,7 +107,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  }else if(action.kind==="offer_gift"){
   const i=state.items.find(i=>i.id===action.item_id&&i.ownerId===actorId);
   // Whole lot, not a split; private personal-care goods stay non-transferable.
-  if(!i||CITY_CATALOG[i.sku].adultOnly||!roster.has(action.recipient_id)||actorId===action.recipient_id||state.gifts.length>=MAX_GIFTS||state.gifts.some(g=>g.itemId===i.id&&g.status==="pending"))return fail("gift_unavailable");
+  if(!i||remainingQuantity(i)!==i.quantity||itemPlacement(i)!=="carried"||CITY_CATALOG[i.sku].adultOnly||!roster.has(action.recipient_id)||actorId===action.recipient_id||state.gifts.length>=MAX_GIFTS||state.gifts.some(g=>g.itemId===i.id&&g.status==="pending"))return fail("gift_unavailable");
   const id=hash(worldId,i.id,actorId,action.recipient_id,realMs);
   if(state.gifts.some(g=>g.id===id))return fail("duplicate_gift");
   const last=state.gifts.filter(g=>g.itemId===i.id).at(-1);
@@ -111,7 +119,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
   if(!g||!i||realMs<=g.offeredRealAt)return fail("gift_unavailable");
   g.status=action.kind==="accept_gift"?"accepted":"declined";g.resolvedRealAt=realMs;
   if(evidenceKey)g.resolutionKey=evidenceKey;
-  if(g.status==="accepted")i.ownerId=actorId;
+  if(g.status==="accepted"){i.ownerId=actorId;delete i.usage;}
  }else return fail("unknown_action");
  return {ok:true,state};
 }
@@ -129,11 +137,11 @@ export function readResidentCommerceHints({previous,worldId,characters,cityMs,re
  for(const c of characters.filter(isAdult).filter(c=>!isPlayer(c)).slice(0,100)){
   const id=String(c.id);if(blocked.has(id))continue;
   const view=readOwnerCommerce({previous,worldId,actorId:id,cityMs,realMs});
-  if(view&&(view.items.length||view.orders.length||view.gifts.length))out[id]={items:view.items.slice(-20),orders:view.orders.slice(-10),gifts:view.gifts.filter(g=>g.status==="pending")};
+  if(view&&(view.items.length||view.orders.length||view.gifts.length))out[id]={items:view.items.slice(-20),visibleOutfit:view.visibleOutfit,storedCount:view.storedCount,orders:view.orders.slice(-10),gifts:view.gifts.filter(g=>g.status==="pending")};
  }
  return out;
 }
-export function advanceResidentCommerce({previous,worldId,characters,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt}={}){
+export function advanceResidentCommerce({previous,worldId,characters,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,world}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  let state=read(previous,worldId,cityMs,realMs);
  if(!state)return previous;
@@ -147,6 +155,7 @@ export function advanceResidentCommerce({previous,worldId,characters,cityMs,real
   if(p.kind==="offer_gift"){if(!roster.has(p.recipient_id)||blocked.has(p.recipient_id))continue;ids.push(p.recipient_id);}
   else if(["accept_gift","decline_gift"].includes(p.kind)){const g=before.gifts.find(g=>g.id===p.gift_id&&g.toId===id&&g.status==="pending");if(!g||!roster.has(g.fromId)||blocked.has(g.fromId))continue;ids.push(g.fromId);}
   else if(p.kind==="receive"){if(!before.orders.some(o=>o.id===p.order_id&&o.buyerId===id&&o.status==="paid"))continue;}
+  else if(["store","retrieve","wear","remove","consume"].includes(p.kind)){if(!before.items.some(i=>i.id===p.item_id&&i.ownerId===id))continue;}
   else continue;
   const same=xs=>Array.isArray(xs)&&xs.length===ids.length&&[...xs].sort().every((v,i)=>v===[...ids].sort()[i]);
   const m=rows.filter(e=>e?.world_id===worldId&&e.event_type==="offscreen"&&typeof e.event_key==="string"&&e.event_key.startsWith(runKey+":event:")&&!used.has(e.event_key)&&e.description===p.event_description.trim()&&same(e.participant_ids)&&same(e.known_by)&&Date.parse(e.occurred_at)>=realStart&&Date.parse(e.occurred_at)<=realMs);
@@ -157,7 +166,12 @@ export function advanceResidentCommerce({previous,worldId,characters,cityMs,real
   if(p.kind==="receive"&&ct<before.orders.find(o=>o.id===p.order_id).readyAt)continue;
   if(["accept_gift","decline_gift"].includes(p.kind)&&Date.parse(m[0].occurred_at)<=before.gifts.find(g=>g.id===p.gift_id).offeredRealAt)continue;
   if(p.kind==="offer_gift"&&!before.items.some(i=>i.id===p.item_id&&i.ownerId===id))continue;
-  const result=applyCommerceAction({previous:state,worldId,characters,actorId:id,cityMs,realMs,action:p,evidenceKey:m[0].event_key});
+  const isItemAction=["store","retrieve","wear","remove","consume"].includes(p.kind);
+  const eventAt=Date.parse(m[0].occurred_at);
+  // Shared home is the only currently confirmed own-home authority for NPCs.
+  const person=world?.per_character?.[id];
+  const atOwnHome=Boolean(person&&!person.private_zone_id&&!person.living_world_trip_id&&confirmedSharedHome({world_state:world},roster.get(id),new Date(eventAt)));
+  const result=applyCommerceAction({previous:state,worldId,characters,actorId:id,cityMs,realMs,action:p,evidenceKey:m[0].event_key,atOwnHome,operationCityMs:isItemAction?ct:cityMs,operationRealMs:isItemAction?eventAt:realMs});
   if(result.ok){state=result.state;used.add(m[0].event_key);}
  }
  return state;
