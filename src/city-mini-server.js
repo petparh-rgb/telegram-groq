@@ -244,7 +244,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if (offerId !== null && (typeof offerId !== "string" || !/^\d{1,12}$/.test(offerId))) {
         json(400,{error:"invalid_offer"});return true;
       }
-      if (!CITY_LOCATIONS.some(x=>x.id===location && (!x.private||x.id==="home")) || typeof character!=="string" || !meetingId.test(character)) {
+      if (!CITY_LOCATIONS.some(x=>x.id===location) || typeof character!=="string" || !meetingId.test(character)) {
         json(400,{error:"invalid_meeting"});return true;
       }
       if (typeof meetState !== "function") {json(503,{error:"unavailable"});return true;}
@@ -295,11 +295,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
         locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),
-        initiative:!state.paused && state.view.location.id!=="home" && typeof meetState==="function" &&
+        initiative:!state.paused && !state.view.location.private && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
           ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
-        visitors:(state.view.location.private?[]:state.visitors).map(({name,activity,characterId})=>({
+        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
         })),
       });
