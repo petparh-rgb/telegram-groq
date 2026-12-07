@@ -62,7 +62,7 @@ test("scoped executor moves only explicitly released actors and leaves other jou
  const input=seed();input.world.per_character.b.public_location_id="cafe";
  const d=advanceLivePublicMovement({...input,allowedActorIds:["a"]});
  assert.equal(d.departures,1);assert.deepEqual(d.world.per_character.b,input.world.per_character.b);
- const ignored=advanceLivePublicMovement({...input,world:d.world,allowedActorIds:["b"],cityMs:t+5*m,realMs:t+2*m});
+ const ignored=advanceLivePublicMovement({...input,world:d.world,allowedActorIds:["b"],allowDepart:false,cityMs:t+5*m,realMs:t+2*m});
  assert.equal(ignored.changed,false);assert.deepEqual(ignored.world,d.world);
  const arrived=advanceLivePublicMovement({...input,world:d.world,allowedActorIds:["a"],cityMs:t+5*m,realMs:t+2*m});
  assert.equal(arrived.arrivals,1);assert.deepEqual(arrived.world.per_character.b,input.world.per_character.b);
