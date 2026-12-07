@@ -610,6 +610,24 @@ export const cityMiniScript = `
     }
   }
   for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
+  const departureReasonLabels={schedule:"По расписанию появились дела",rest:"Нужен отдых",personal:"Запланированы личные дела"};
+  async function discussSceneDeparture(offer){
+    if(busy||storyBusy||transcriptSending||selected!==data?.currentId||!offer||data.sceneDepartureOffer?.offerId!==offer.offerId||
+      data.sceneDepartureOffer.characterId!==offer.characterId||data.sceneDepartureOffer.storyId!==offer.storyId)return;
+    const id=offer.storyId;
+    await selectTab("stories-tab");
+    if(storyNeedsRefresh||!storyData.some(s=>s.id===id&&s.active))return;
+    await openStoryTranscript(id);
+    if(activeTab!=="stories-tab"||transcriptData?.id!==id||!transcriptData.active||transcriptData.blocked||transcriptData.pendingTurnId||
+      (transcriptData.participants||[]).length<2)return;
+    const person=transcriptData.participants.find(p=>p.characterId===offer.characterId);
+    if(!person)return;
+    const draft=byId("story-draft");
+    if(String(draft.value||"").trim()){byId("story-transcript-note").textContent="Сначала закончи имеющийся черновик.";return;}
+    draft.value=person.name+", тебе нужно идти по своим делам или ты хочешь остаться с нами?";
+    renderStoryDraft();
+    byId("story-transcript-note").textContent="Предложение обсудить уход подготовлено. Участник пока остаётся в сцене.";
+  }
   async function joinNearbyScene(characterId){
     if(busy||storyBusy||transcriptSending||selected!==data?.currentId||!data.sceneJoinStoryId||
       !data.sceneJoinCandidates?.includes(characterId))return;
@@ -743,6 +761,18 @@ export const cityMiniScript = `
         const actions=add(invitation,"div","","actions");
         const accept=add(actions,"button","Поговорить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
         const ignore=add(actions,"button","Не сейчас","secondary");ignore.disabled=busy;ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});
+      }
+      const departure=data.sceneDepartureOffer,departureKey=departure?"departure:"+departure.storyId+":"+data.currentId+":"+departure.characterId+":"+departure.offerId:"";
+      const departing=departure&&(data.characters||[]).find(p=>p.characterId===departure.characterId);
+      if(departing&&!ignoredOffers.has(departureKey)&&departureReasonLabels[departure.reason]){
+        const invitation=add(panel,"div","","invite");
+        add(invitation,"strong",departing.name+" может завершить своё участие");
+        add(invitation,"small",departureReasonLabels[departure.reason]);
+        const actions=add(invitation,"div","","actions");
+        const discuss=add(actions,"button","Обсудить уход");discuss.disabled=busy||storyBusy||transcriptSending;
+        discuss.addEventListener("click",()=>discussSceneDeparture(departure));
+        const dismiss=add(actions,"button","Не сейчас","secondary");dismiss.disabled=busy;
+        dismiss.addEventListener("click",()=>{ignoredOffers.add(departureKey);render();});
       }
       const joinOffer=data.sceneJoinOffer,joinOfferKey=joinOffer?"scene:"+data.sceneJoinStoryId+":"+data.currentId+":"+joinOffer.characterId+":"+joinOffer.offerId:"";
       const joinPerson=joinOffer&&data.sceneJoinCandidates?.includes(joinOffer.characterId)&&(data.characters||[]).find(p=>p.characterId===joinOffer.characterId);
