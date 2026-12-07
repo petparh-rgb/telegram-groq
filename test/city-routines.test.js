@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getCityRoutine, getCityVisitors, getCityZoneRoutine } from "../src/city-routines.js";
+import { getCityRoutine, getCityVisitors, getCityZoneRoutine, weightedLeisureChoice, personalOuting } from "../src/city-routines.js";
 
 const sofia = {id:"sofia",name:"София",age:"27"};
 const roman = {id:"roman",name:"Роман",age:"32"};
@@ -114,4 +114,23 @@ test("Sofia stays home from 06:00 until 10:00 city time, even during overlapping
   assert.equal(getCityRoutine(withShift, at("2026-12-07T10:00:00")).locationId, "gym");
   assert.equal(getCityRoutine(sofia, at("2026-12-06T09:30:00")).locationId, "home");
   assert.deepEqual(getCityVisitors([sofia], "home", at("2026-12-07T09:00:00")), []);
+});
+
+test("authored leisure preferences have bounded weights without excluding alternatives",()=>{
+ const choices=["cafe","park","mall","restaurant"],preferred=["park","cafe"];
+ const counts=Object.fromEntries(choices.map(id=>[id,0]));
+ for(let hash=0;hash<70;hash++)counts[weightedLeisureChoice(choices,preferred,hash)]++;
+ assert.deepEqual(counts,{cafe:20,park:30,mall:10,restaurant:10});
+ assert.equal(weightedLeisureChoice([],[],0),null);
+});
+test("optional resident outings stay stable within each block and allow days of rest",()=>{
+ const c={id:"mark",name:"Марк",age:30};let visits=0,rest=0;
+ for(let day=1;day<=31;day++){
+  const time=new Date(Date.UTC(2026,11,day,19,10));
+  const visit=personalOuting(c,time);
+  assert.deepEqual(visit,personalOuting(c,new Date(+time+30*60000)));
+  if(visit){visits++;assert.ok(["center","waterfront","park","cafe"].includes(visit.locationId));}else rest++;
+ }
+ assert.ok(visits>0&&rest>0);
+ assert.equal(personalOuting({...c,name:"Неизвестный"},at("2026-12-07T19:00:00")),null);
 });
