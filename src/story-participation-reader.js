@@ -32,7 +32,12 @@ export async function loadHistoricalParticipants({ledger,activeCharacters,loadCh
  const missing=[...ledger.keys()].filter(id=>!activeById.has(id));
  if(missing.length){
   const historical=await loadCharacters(missing);
-  if(!Array.isArray(historical)||historical.length!==missing.length||historical.some(c=>!missing.includes(String(c.id))))throw Error("Historical identities unavailable");
+  if(!Array.isArray(historical)||historical.length!==missing.length)throw Error("Historical identities unavailable");
+  const remaining=new Set(missing);
+  for(const c of historical){
+   if(!c||!c.id||!remaining.delete(String(c.id)))throw Error("Historical identities unavailable");
+  }
+  if(remaining.size)throw Error("Historical identities unavailable");
   for(const c of historical)activeById.set(String(c.id),c);
  }
  return [...ledger.keys()].map(id=>activeById.get(id));

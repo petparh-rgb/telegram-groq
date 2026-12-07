@@ -15,3 +15,17 @@ test("partial ledger and foreign history never grant unrestricted context",async
  }
  await assert.rejects(readParticipationLedger(async()=>rows,"s",["a","b"]),/roster mismatch/);
 });
+
+test("historical identity lookup requires exactly one row per missing ID",async()=>{
+ const ledger=new Map([["a",[]],["b",[]],["c",[]]]);
+ const active=[{id:"c",name:"Марк"}];
+ const a={id:"a",name:"Анна"}, b={id:"b",name:"Илья"};
+ for(const invalid of [[a,a],[a,null],[a,{}],[a,{id:""}],[a,{id:"foreign"}],[a],[a,b,b],null]){
+  await assert.rejects(loadHistoricalParticipants({ledger,activeCharacters:active,loadCharacters:async()=>invalid}),/Historical identities unavailable/);
+ }
+ const historical=await loadHistoricalParticipants({ledger,activeCharacters:active,loadCharacters:async ids=>{
+  assert.deepEqual(ids,["a","b"]);return [b,a];
+ }});
+ assert.deepEqual(historical,[a,b,active[0]]);
+ assert.deepEqual(active,[{id:"c",name:"Марк"}]);
+});
