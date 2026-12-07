@@ -50,3 +50,12 @@ test("editing a participant schedule does not erase a recorded group result",()=
  assert.deepEqual(readPublicGroupPlans([plan],changedRoster,now),[]);
  assert.equal(mergePublicPlanResults(history,[],changedRoster,later).length,1);
 });
+
+test("occupied residents cannot receive new background agreements but keep existing plans",()=>{
+ const existing=mergePublicGroupPlans([],[base],roster,now);
+ const later={...base,starts_at:"2026-12-07T21:00:00Z",ends_at:"2026-12-07T22:00:00Z"};
+ assert.equal(mergePublicGroupPlans([], [base],roster,now,{occupiedIds:["s"]}).length,0);
+ assert.deepEqual(mergePublicGroupPlans(existing,[later],roster,now,{occupiedIds:["s"]}),existing);
+ assert.equal(mergePublicGroupPlans(existing,[later],roster,now,{occupiedIds:[]}).length,2);
+ assert.deepEqual(mergePublicGroupPlans(existing,[later],roster,now,{occupiedIds:null}),existing);
+});

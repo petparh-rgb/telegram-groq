@@ -950,7 +950,7 @@ export function createWorldLifeSystem({
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),
-        public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow)),
+        public_group_plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow),{occupiedIds}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
             ...eventRows.filter(e=>e.event_type==="offscreen"),
