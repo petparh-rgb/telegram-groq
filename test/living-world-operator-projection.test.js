@@ -83,3 +83,13 @@ test("disabled or superseded journeys and future plans are not current",()=>{
  world.living_world_plan.cityMs=cityMs+1;
  assert.equal(project(world).planning.status,"unknown");
 });
+
+test("public co-presence includes only scoped participants and does not reveal private events",()=>{
+ const world=createWorld();
+ const valid={id:"presence-good",worldId:"world1",type:"public_co_presence",locationId:"cafe",participantIds:["a","b"],knownBy:["a","b"],cityMs,recordedAt:stamp,description:"DO_NOT_RETURN"};
+ world.living_world_presence={version:1,events:[valid,{...valid,id:"presence-other",worldId:"world2"},{...valid,id:"presence-private",locationId:"home"},{...valid,id:"presence-unconfirmed",knownBy:["a"]},{...valid,id:"presence-unknown",participantIds:["a","stranger"],knownBy:["a","stranger"]},valid]};
+ const result=project(world);
+ assert.deepEqual(result.presence.items,[{id:"presence-good",type:"public_co_presence",locationId:"cafe",participantIds:["a","b"],cityMs,recordedAt:stamp}]);
+ assert.equal(result.presence.completeHistory,false);
+ assert.ok(!JSON.stringify(result.presence).includes("DO_NOT_RETURN"));
+});
