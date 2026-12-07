@@ -8064,11 +8064,11 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
 adminMaintenanceTimer?.unref();
 
 // City residents are explicitly scoped to the current world, never the global character library.
-async function loadScheduledCityResidents(worldId) {
+async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
   if (!worldId) return [];
   const rows = await db("city_world_residents", {
     world_id: "eq." + worldId,
-    select: "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
+    select: operatorRead ? "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age)" : "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
@@ -8493,7 +8493,7 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("Missing operator world");
   const [roster,rows,storyRows,callRows,carOccupied]=await Promise.all([
-    loadScheduledCityResidents(worldId),
+    loadScheduledCityResidents(worldId,{operatorRead:true}),
     db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,last_simulated_at",limit:"2"}),
     db("bot_chat_state",{or:getAllowedWorldChatFilter(),select:"active_story_id",limit:"101"}),
     db("calls",{or:getAllowedWorldChatFilter(),status:"in.(active,held,ringing)",select:"id",limit:"1"}),
