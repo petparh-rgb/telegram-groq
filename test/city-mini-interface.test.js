@@ -96,7 +96,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Ночной клуб"));
   assert.equal(elements.get("character-cards").children.length,1);
   assert.equal(elements.get("nearby-cards").children.length,1);
-  assert.doesNotMatch(cityMiniHtml,/<input|💎/);
+  const operatorMarkup=cityMiniHtml.match(/<dialog id="operator-dialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(operatorMarkup);
+  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,""),/<input|💎/);
+  assert.equal((operatorMarkup.match(/<input\b/g)||[]).length,1);
+  assert.match(operatorMarkup,/<input id="operator-search"/);
+  assert.equal(elements.get("open-operator").hidden,true);
+  assert.ok(!requests.includes("/city-world-control"));
   elements.get("show-map").events.click();
   assert.equal(elements.get("map-shell").hidden,true); // DOM test shim does not parse initial hidden attributes
   elements.get("show-map").events.click();
