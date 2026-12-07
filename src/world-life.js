@@ -15,6 +15,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
+import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/live-activity.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
@@ -474,29 +475,15 @@ export function createWorldLifeSystem({
       // Managed active scenes release only explicitly departed residents.
       // No new scheduler, origins, private routes or observations of the scene.
       if(hasActiveStory&&process.env.LIVING_WORLD_DEPARTED_MOVEMENT_ENABLED==="true"&&process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"&&typeof loadWorldCharacters==="function"){
-        const handled=await withChatLock("world-state:"+String(worldId),async()=>{
-          if(!(await canSimulate(chatId)))return false;
-          const scope=await loadDepartedMovementIds(chatId,worldId,storyId);
-          if(!Array.isArray(scope)||!scope.length)return false;
-          const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state,last_simulated_at,updated_at",limit:"1"});
-          const row=rows?.[0];
-          if(!Array.isArray(rows)||rows.length!==1||String(row?.world_id)!==String(worldId)||row.last_simulated_at!==stateRow.last_simulated_at||!row.updated_at)return false;
-          const state=row.world_state||{},realMs=Date.now(),window=citySimulationWindow(state,Date.parse(row.last_simulated_at),realMs);
-          if(cityClockPending(state)||state.pending_incoming_call)return false;
-          const roster=await loadWorldCharacters(worldId);
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:state,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,
-            expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:false,allowedActorIds:scope});
-          // Do not let the legacy model overwrite an in-flight scoped trip.
-          if(!result.changed)return scope.some(id=>Boolean(state.living_world_execution?.journeys?.[id]));
-          const confirmed=await loadDepartedMovementIds(chatId,worldId,storyId);
-          if(!(await canSimulate(chatId))||!Array.isArray(confirmed)||JSON.stringify([...confirmed].sort())!==JSON.stringify([...scope].sort()))return false;
-          const next=recordOperatorMovement({worldId:String(worldId),previous:state,world:result.world,realMs,enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
-          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at,updated_at:"eq."+row.updated_at},"PATCH",{world_state:next,updated_at:new Date(realMs).toISOString()});
-          if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==result.world.living_world_execution?.revision)throw Error("Departed resident movement commit not confirmed");
-          contextCache.delete(worldId);
-          return true;
-        });
-        if(handled)return;
+        const outcome=await withChatLock("world-state:"+String(worldId),()=>runDepartedMovementTick({
+          worldId:String(worldId),storyId:String(storyId),initialRow:stateRow,db,
+          loadScope:()=>loadDepartedMovementIds(chatId,worldId,storyId),
+          canSimulate:()=>canSimulate(chatId),loadRoster:()=>loadWorldCharacters(worldId),
+          expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",
+          telemetryEnabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"
+        }));
+        if(outcome.committed)contextCache.delete(worldId);
+        if(outcome.handled)return;
       }
       if(!hasActiveStory&&process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"&&typeof loadWorldCharacters==="function"&&await canExecutePublicMovement(chatId,worldId)){
         const moved=await withChatLock("world-state:"+String(worldId),async()=>{

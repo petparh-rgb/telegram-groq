@@ -68,3 +68,12 @@ test("scoped executor moves only explicitly released actors and leaves other jou
  assert.equal(arrived.arrivals,1);assert.deepEqual(arrived.world.per_character.b,input.world.per_character.b);
  for(const ids of [[],["a","a"],["bad id"],"a"])assert.equal(advanceLivePublicMovement({...input,allowedActorIds:ids}).changed,false);
 });
+
+test("scoped dispatch does not starve behind an unrelated pending journey or exceed global limit",()=>{
+ const input=seed();input.world.per_character.b.public_location_id="cafe";
+ const first=advanceLivePublicMovement({...input,allowedActorIds:["a"],participationStoryId:"s"});
+ const second=advanceLivePublicMovement({...input,world:first.world,allowedActorIds:["b"],participationStoryId:"s"});
+ assert.equal(second.departures,1);
+ assert.deepEqual(second.world.living_world_execution.journeys.a,first.world.living_world_execution.journeys.a);
+ assert.equal(second.world.living_world_execution.journeys.b.participationStoryId,"s");
+});
