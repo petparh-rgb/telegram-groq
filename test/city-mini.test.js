@@ -285,6 +285,15 @@ test("story management requires signed user, validates creation and rejects stal
     assert.equal(calls.length,6);
     assert.equal((await post(travel)).status,200);
     assert.deepEqual(calls[6],{action:"confirm_travel",payload:{id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]}});
+    const join={action:"join_nearby",id,characterId:other,locationId:"cafe",lastId:"52"};
+    assert.equal((await post(join,{"Content-Type":"application/json"})).status,401);
+    for(const patch of [{locationId:"home"},{locationId:"clubrestroom"},{characterId:"bad"},{lastId:"bad cursor"}]){
+      assert.equal((await post({...join,...patch})).status,400);
+    }
+    assert.equal(calls.length,7);
+    assert.equal((await post(join)).status,200);
+    assert.deepEqual(calls[7],{action:"join_nearby",payload:{id,characterId:other,locationId:"cafe",lastId:"52"}});
+
 
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
@@ -488,5 +497,18 @@ test("private-room visitors are limited to confirmed residents in the player's a
   assert.equal(state.characters[0].locationId,null);
   paused=true;assert.deepEqual((await read()).visitors,[]);
   paused=false;location="home";assert.deepEqual((await read()).visitors,[]);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("nearby join projection never includes other rooms or unregistered candidates",async()=>{
+ const id="12345678-1234-1234-1234-123456789abc",other="22345678-1234-1234-1234-123456789abc",third="32345678-1234-1234-1234-123456789abc";
+ let location="cafe",callActive=false;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({view:cityView({location_id:location}),paused:true,storyActive:true,callActive,visitors:[],characters:[{characterId:id,name:"Анна"},{characterId:other,name:"Марк"}],sceneJoinStoryId:third,sceneJoinCandidates:[{characterId:id,locationId:"cafe"},{characterId:other,locationId:"park"},{characterId:third,locationId:"cafe"}]})});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const read=async()=>await (await fetch("http://127.0.0.1:"+server.address().port+"/city-api",{headers:{"X-Telegram-Init-Data":signed()}})).json();
+ try{
+  assert.deepEqual((await read()).sceneJoinCandidates,[id]);
+  callActive=true;assert.equal((await read()).sceneJoinCandidates,undefined);
+  callActive=false;location="home";assert.equal((await read()).sceneJoinCandidates,undefined);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });

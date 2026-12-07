@@ -199,9 +199,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let bytes=0;const chunks=[];
         for await(const chunk of request){bytes+=chunk.length;if(bytes>16000){json(413,{error:"too_large"});return;}chunks.push(chunk);}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds}=body||{};
+        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId}=body||{};
         let payload;
         if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="join_nearby"&&typeof id==="string"&&meetingId.test(id)&&typeof characterId==="string"&&meetingId.test(characterId)&&
+          typeof locationId==="string"&&isPublicMovementLocation(locationId)&&validStoryCursor(lastId))payload={id,characterId,locationId,lastId};
         if(action==="confirm_travel"&&typeof id==="string"&&meetingId.test(id)&&typeof lastId==="string"&&/^\d{1,19}$/.test(lastId)&&
           typeof from==="string"&&typeof to==="string"&&from!==to&&isPublicMovementLocation(from)&&isPublicMovementLocation(to)&&
           Array.isArray(confirmedIds)&&confirmedIds.length>=1&&confirmedIds.length<=10&&new Set(confirmedIds).size===confirmedIds.length&&confirmedIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={id,from,to,lastId,confirmedIds};
@@ -304,6 +306,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
           ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
+        ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneJoinStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneJoinCandidates)
+          ?{sceneJoinStoryId:state.sceneJoinStoryId,sceneJoinCandidates:[...new Set(state.sceneJoinCandidates.filter(v=>v?.locationId===state.view.location.id&&meetingId.test(String(v.characterId||""))).map(v=>v.characterId))].filter(id=>(state.characters||[]).some(c=>c.characterId===id)).slice(0,100)}:{}),
         visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
         })),
