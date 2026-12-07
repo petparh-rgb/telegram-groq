@@ -1,6 +1,7 @@
 // Fictional goods and services only. No external shops or real payments.
 // Keys are stable SKUs; legacy prices are kept for existing wallet receipts.
 import {isNightClubOpen} from "../night-club.js";
+import {ASSET_TYPES,ASSET_SERVICES} from "./property-assets.js";
 const entries=[
  ["coffee","Кофе",200,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
  ["meal","Обед",450,["cafe","restaurant","cafehall","cafewindow","cafepatio","resthall","restterrace","mallfood"]],
@@ -37,9 +38,12 @@ const entries=[
  ["condoms","Презервативы",350,["online_intimate"]],
  ["personal_lubricant","Персональный лубрикант",500,["online_intimate"]],
  ["underwear","Нижнее бельё",1300,["online_intimate","mallshops"]],
- ["delivery","Доставка заказа",150,["online_market","online_intimate"]]
+ ["delivery","Доставка заказа",150,["online_market","online_intimate"]],
+ ...Object.entries(ASSET_TYPES).map(([id,a])=>[id,a.name,a.price,[a.kind==="car"?"online_auto":"online_property"]]),
+ ["car_service","Обслуживание автомобиля",ASSET_SERVICES.car_service,["online_auto"]],
+ ["property_service","Содержание недвижимости",ASSET_SERVICES.property_service,["online_property"]]
 ];
-export const ONLINE_STORES=Object.freeze(["online_market","online_intimate"]);
+export const ONLINE_STORES=Object.freeze(["online_market","online_intimate","online_auto","online_property"]);
 export const CITY_CATALOG=Object.freeze(Object.fromEntries(entries.map(([id,name,price,locations])=>[id,Object.freeze({id,name,price,locations:Object.freeze(locations),adultOnly:locations.includes("online_intimate")&&id!=="delivery"})])));
 export const CITY_PRICE_LIST=Object.freeze(Object.fromEntries(entries.map(([id,,price])=>[id,price])));
 export const CITY_VENUES=Object.freeze(Object.fromEntries(entries.map(([id,,,locations])=>[id,Object.freeze(locations)])));
