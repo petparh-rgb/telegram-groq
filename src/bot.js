@@ -8490,6 +8490,7 @@ const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENE
 // Operator diagnostics must not call loadCityMiniState, withChatLock,
 // cityCar.handle, phone.isCallActive or any restore/reconcile path that may write.
 async function loadLivingWorldOperatorSnapshot(chatId){
+  const started=Date.now();
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("Missing operator world");
   const [roster,rows,storyRows,callRows,carOccupied]=await Promise.all([
@@ -8508,7 +8509,7 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   const occupiedIds=roster.filter(p=>!isLiveResidentInTransit(world,p.id)&&
     cityResidentPresence(p,row,cityNow,new Date(realMs))?.presenceSource!=="observed").map(p=>String(p.id));
   return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,
-    paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"};
+    paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false",readEvidence:{databaseReadCompleted:true,elapsedMs:Math.max(0,realMs-started)}};
 }
 const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
 const operatorEnabled=process.env.LIVING_WORLD_OPERATOR_ENABLED==="true";
