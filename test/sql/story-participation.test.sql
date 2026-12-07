@@ -1,7 +1,8 @@
 -- Synthetic disposable fixture only.
 INSERT INTO public.characters VALUES
 ('00000000-0000-0000-0000-000000000001','Test A','30'),
-('00000000-0000-0000-0000-000000000002','Test B','31');
+('00000000-0000-0000-0000-000000000002','Test B','31'),
+('00000000-0000-0000-0000-000000000003','Test C','32');
 INSERT INTO public.stories(id,world_id,chat_id,adult_mode) VALUES
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','test',false);
 INSERT INTO public.bot_chat_state VALUES('test','10000000-0000-0000-0000-000000000001');
@@ -18,7 +19,8 @@ DO $$
 DECLARE
  s uuid:='10000000-0000-0000-0000-000000000001'; w uuid:='20000000-0000-0000-0000-000000000001';
  a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002';
- r jsonb; j bigint; l bigint; absence bigint; ret bigint;
+ c uuid:='00000000-0000-0000-0000-000000000003';
+ r jsonb; j bigint; l bigint; absence bigint; ret bigint; old_token text; new_event bigint;
 BEGIN
  r:=public.resolve_story_invitation('test',w,s,'invite',b); j:=(r->>'eventId')::bigint;
  IF j IS NULL THEN RAISE EXCEPTION 'Fixture invitation failed'; END IF;
@@ -39,6 +41,8 @@ BEGIN
  r:=public.transition_story_participation('test',w,s,b,'leave',j); l:=(r->>'eventId')::bigint;
  IF l IS NULL OR (SELECT count(*) FROM public.story_characters)<>1 OR (SELECT left_message_id FROM public.story_participation_intervals WHERE character_id=b) IS DISTINCT FROM l THEN RAISE EXCEPTION 'Departure failed %',r; END IF;
  IF public.transition_story_participation('test',w,s,a,'leave',l)->>'code' IS DISTINCT FROM 'last_participant' THEN RAISE EXCEPTION 'Last participant removed'; END IF;
+ SELECT token INTO old_token FROM public.story_invitations WHERE character_id=b AND status='accepted';
+ IF public.resolve_story_invitation('test',w,s,'accept_invite',NULL,old_token)->>'code' IS DISTINCT FROM 'return_required' OR public.resolve_story_invitation('test',w,s,'invite',b)->>'code' IS DISTINCT FROM 'return_required' THEN RAISE EXCEPTION 'Old invite bypassed return interval'; END IF;
  IF public.transition_story_participation('test',w,s,b,'leave',j)->>'code' IS DISTINCT FROM 'history_changed' THEN RAISE EXCEPTION 'Replay changed state'; END IF;
  INSERT INTO public.messages(story_id,character_id,role,content) VALUES(s,a,'assistant','Event during absence') RETURNING id INTO absence;
  r:=public.transition_story_participation('test',w,s,b,'return',absence);ret:=(r->>'eventId')::bigint;
@@ -46,6 +50,14 @@ BEGIN
  IF (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=b AND left_message_id IS NULL) IS DISTINCT FROM ret THEN RAISE EXCEPTION 'Return interval missing'; END IF;
  IF (SELECT count(*) FROM public.messages)<>5 OR NOT EXISTS(SELECT 1 FROM public.messages WHERE content='Original message remains') OR NOT EXISTS(SELECT 1 FROM public.story_invitations WHERE character_id=b AND event_message_id=j AND status='accepted') THEN RAISE EXCEPTION 'Historical data changed'; END IF;
  IF public.transition_story_participation('test',w,s,b,'return',ret)->>'code' IS DISTINCT FROM 'already_active' THEN RAISE EXCEPTION 'Duplicate return'; END IF;
+ r:=public.resolve_story_invitation('test',w,s,'invite',c);new_event:=(r->>'eventId')::bigint;
+ IF new_event IS NULL OR (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=c) IS DISTINCT FROM new_event THEN RAISE EXCEPTION 'New invitation interval not recorded'; END IF;
+ SET CONSTRAINTS ALL IMMEDIATE;
+ BEGIN
+  DELETE FROM public.story_characters WHERE story_id=s AND character_id=c;
+  RAISE EXCEPTION 'Expected roster guard';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Managed participation roster mismatch' THEN RAISE; END IF; END;
+ IF (SELECT count(*) FROM public.story_characters)<>3 OR (SELECT count(*) FROM public.story_participation_intervals WHERE left_message_id IS NULL)<>3 THEN RAISE EXCEPTION 'Roster guard left partial state'; END IF;
 END $$;
 RESET ROLE;
 DO $$ BEGIN
