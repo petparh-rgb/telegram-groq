@@ -38,7 +38,7 @@ export function readEconomyAccounts(previous,w,realMs){
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
-   else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&validTransportRoute(t.route,t.route?.[0],t.route?.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
+   else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&Array.isArray(t.route)&&validTransportRoute(t.route,t.route[0],t.route.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
    else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
    else return null;
    if(last>=0){
@@ -237,7 +237,7 @@ export function enableMaxImba({previous,characters,worldId,playerId,cityMs,realM
 // with a dispatched ride in the same world lock. Never expose as NPC tool.
 export function debitTaxiFare({previous,characters,worldId,payerId,rideId,route,cityMs,realMs}={}){
  const fail=reason=>({ok:false,reason,state:previous});
- if(!key(worldId)||!key(payerId)||!assetIdValid(rideId)||!time(cityMs)||!time(realMs)||!validTransportRoute(route,route?.[0],route?.at(-1),cityMs)||!Array.isArray(characters)||characters.filter(c=>String(c?.id??"")===payerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).length!==1)return fail("invalid_taxi");
+ if(!key(worldId)||!key(payerId)||!assetIdValid(rideId)||!time(cityMs)||!time(realMs)||!Array.isArray(route)||!validTransportRoute(route,route[0],route.at(-1),cityMs)||!Array.isArray(characters)||characters.filter(c=>String(c?.id??"")===payerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).length!==1)return fail("invalid_taxi");
  const rows=readEconomyAccounts(previous,worldId,realMs);
  if(!rows)return fail("invalid_ledger");
  let a=rows.find(x=>x.actorId===payerId);
