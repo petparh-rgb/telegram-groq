@@ -94,6 +94,22 @@ function residentState(world,actorId,realMs,cityMs,blocked){
  return {status:blocked?"paused":!needs&&!goal&&!habits.length?"unknown":needs&&cityMs-needs.cityMs>24*3600000?"stale":"snapshot_available",needs,goal,habits};
 }
 
+// Build a bounded personal history only from the already validated projection.
+ // Server and game timestamps are intentionally kept in different groups.
+export function projectResidentHistory(resident,movement,presence,invitations){
+ const id=resident.actorId,server=[],city=[];
+ for(const e of movement)if(e.actorId===id)server.push({kind:"movement",...e});
+ for(const e of presence)if(e.participantIds.includes(id))server.push({kind:"presence",...e});
+ const g=resident.personalState?.goal;
+ if(g?.changedAt)server.push({kind:"goal",id:"goal-"+id,recordedAt:g.changedAt,label:g.label,source:g.source});
+ for(const e of invitations)if(e.hostId===id||e.guestId===id){
+  city.push({kind:"invitation_created",id:e.id+"-created",cityAt:e.createdAt,hostId:e.hostId,guestId:e.guestId,locationId:e.locationId});
+  if(e.resolvedAt)city.push({kind:"invitation_resolved",id:e.id+"-resolved",cityAt:e.resolvedAt,hostId:e.hostId,guestId:e.guestId,locationId:e.locationId,decision:e.decision});
+ }
+ const order=field=>(a,b)=>date(b[field])-date(a[field])||a.id.localeCompare(b.id);
+ return {server:server.sort(order("recordedAt")).slice(0,40),city:city.sort(order("cityAt")).slice(0,40),completeHistory:false};
+}
+
 export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled,participationFlags=null,publicInvitationsEnabled=false}={}){
  // Fail closed on missing occupancy/feature-state information, incomplete roster
  // or invalid snapshots. A future endpoint must provide these from trusted state.
@@ -133,6 +149,8 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
    ...(isResidentOriginPosition(world,worldId,actorId,position)?{positionSource:"author_initialization"}:{}),
    trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
  });
+ const invitations=projectPublicInvitations(world.living_world_public_invitations,roster,new Date(cityMs),publicInvitationsEnabled);
+ for(const resident of residents)resident.history=projectResidentHistory(resident,events,presence??[],invitations.items);
  const modules=[
   {id:"decision_engine",status:"unknown"},
   {id:"resident_planner",status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",lastRecordedAt:plans?planSummary.sourceCheckpointAt:null},
@@ -147,7 +165,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   summary:{residents:residents.length,observed:residents.filter(r=>r.status==="observed").length,inTransit:residents.filter(r=>r.status==="in_transit").length,unknown:residents.filter(r=>r.status==="unknown").length},
   residents,planning:{status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",items:plans??[]},
   movement:{status:executionSummary?"snapshot_available":"unknown",items:events,retentionLimit:128,completeHistory:false,unlinkedCancellations:events.filter(e=>e.type==="cancel_journey").length},
-  invitations:projectPublicInvitations(world.living_world_public_invitations,roster,new Date(cityMs),publicInvitationsEnabled),
+  invitations,
   presence:{status:presence===null?"unknown":"snapshot_available",items:presence??[],retentionLimit:128,completeHistory:false},
   // Cancellation is an operational outcome, not automatically a software error.
   errors:{status:"unknown",items:[],completeHistory:false},modules};

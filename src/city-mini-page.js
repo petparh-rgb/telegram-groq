@@ -500,12 +500,12 @@ export const cityMiniScript = `
 
   // Operator UI never invokes a game action or the ordinary city refresh.
   const operatorDialog=byId("operator-dialog");
-  const operatorTabs={residents:"Жители",personal:"Состояние",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули",providers:"ИИ",queue:"Очередь",invitations:"Приглашения"};
+  const operatorTabs={residents:"Жители",personal:"Состояние",history:"История жителя",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули",providers:"ИИ",queue:"Очередь",invitations:"Приглашения"};
   const operatorLabels={fallback:"Резервный ответ",failed:"Цепочка исчерпана",cooldown:"Пауза провайдера",authentication:"Ошибка авторизации",request_too_large:"Слишком большой запрос",invalid_request:"Некорректный запрос",upstream_error:"Ошибка провайдера",network:"Сбой сети",provider_error:"Ошибка запроса",content_filtered:"Отклонено провайдером",configured:"Включено в настройках",clock_pending:"Обрабатывается изменение времени",world_busy:"Мир занят активным взаимодействием",presence_unconfirmed:"Присутствие не подтверждено",journey_unconfirmed:"Маршрут требует подтверждения",public_position_confirmed:"Публичная позиция подтверждена",position_unknown:"Нет актуальной отметки позиции",observed:"Подтверждено",in_transit:"В пути",unknown:"Нет данных",snapshot_available:"Есть снимок",paused:"Приостановлен",disabled:"Отключён",stale:"Устарело",success:"Успешное выполнение",degraded:"Деградация",error:"Ошибка",planned:"План",no_action:"Без действия",blocked:"Заблокировано",pending:"Ожидает",executed:"Выполнено",cancelled:"Отменено",ready:"Готовый план",at_destination:"Уже в нужной локации",idle:"Нет текущего действия",occupied:"Занят",on_call:"Звонок",unknown_position:"Позиция не подтверждена",profile_unconfirmed:"Профиль не подтверждён",nonpublic_routine:"Публичный план недоступен",route_unavailable:"Маршрут недоступен",goal_expires_before_arrival:"Цель истекает до прибытия",journey_blocked:"Маршрут заблокирован",unavailable:"Недоступно",depart:"Отправление",arrive:"Прибытие",cancel_journey:"Отмена маршрута",context_changed:"Контекст изменился",rate_limited:"Лимит запросов",provider_unavailable:"Провайдер недоступен",timeout:"Тайм-аут",unexpected_error:"Ошибка генерации"};
   const opLabel=k=>Object.hasOwn(operatorLabels,k)?operatorLabels[k]:k||"Не зарегистрировано";
   const opTime=v=>{if(v==null)return "—";const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString("ru-RU",{timeZone:"UTC",hour12:false}):"—"};
   const opPlace=id=>data?.locations?.find(l=>l.id===id&&!l.private)?.name||labels[id]||id||"—";
-  let operatorData=null,operatorTab="residents",operatorLimit=12,operatorVersion=0;
+  let operatorData=null,operatorTab="residents",operatorLimit=12,operatorVersion=0,operatorResidentId=null;
   function operatorRows(){
     const s=operatorData;if(!s)return [];
     const t=s.telemetry||{},names=new Map(s.residents.map(r=>[r.actorId,r.name])),who=id=>names.get(id)||"Житель";
@@ -521,6 +521,19 @@ export const cityMiniScript = `
         ...((p.habits||[]).length?p.habits.map(h=>"Досуг: "+opPlace(h.locationId)+" · "+h.days+" дн. из последних 30"):["Повторные посещения пока не зарегистрированы"])
       ]);
     });
+    if(operatorTab==="history"){
+      const resident=s.residents.find(r=>r.actorId===operatorResidentId);
+      if(!resident)return [];
+      const h=resident.history||{},rows=[];
+      for(const e of h.server||[]){
+        const stamp=["Сервер UTC: "+opTime(e.recordedAt)];
+        if(e.kind==="movement")rows.push(line(opLabel(e.type),"История перемещений",[...stamp,"Город: "+opTime(e.cityMs),e.fromId?"Маршрут: "+opPlace(e.fromId)+" → "+opPlace(e.toId):e.locationId?"Место: "+opPlace(e.locationId):"Причина отмены: "+opLabel(e.reason),...(e.needKind?["Причина маршрута: "+(e.needKind==="rest"?"Отдых":"Досуг")]:[])],Date.parse(e.recordedAt)));
+        else if(e.kind==="presence")rows.push(line("Совместное присутствие","Разговор не подтверждён",[...stamp,"Город: "+opTime(e.cityMs),"Место: "+opPlace(e.locationId),"Участники: "+e.participantIds.map(who).join(", ")],Date.parse(e.recordedAt)));
+        else if(e.kind==="goal")rows.push(line("Последнее изменение цели","Сохранённая отметка",[...stamp,"Цель: "+(e.label||"Сохранена; свободный текст скрыт"),"Источник: "+(e.source==="dialogue"?"Разговор":e.source==="background"?"Фоновая симуляция":"Не зарегистрирован")],Date.parse(e.recordedAt)));
+      }
+      for(const e of h.city||[])rows.push(line(e.kind==="invitation_created"?"Создание приглашения":"Решение по приглашению","Игровая хронология",["Город: "+opTime(e.cityAt),who(e.hostId)+" → "+who(e.guestId),"Место: "+opPlace(e.locationId),...(e.decision?["Решение: "+(({accepted:"Принято, не факт встречи",declined:"Отклонено",expired:"Истекло"})[e.decision]||"Неизвестно")]:[])],Date.parse(e.cityAt)));
+      return rows;
+    }
     if(operatorTab==="decisions")return [...s.planning.items.map(p=>line(who(p.actorId)+" · "+opLabel(p.status),"Текущий план, не исполнение",[p.destinationId?"Цель: "+opPlace(p.destinationId):"Код: "+p.status,"Источник: resident_planner","Город: "+opTime(p.cityMs)])),...recorded];
     if(operatorTab==="movement")return movement;
     if(operatorTab==="invitations")return (s.invitations?.items||[]).map(r=>line(who(r.hostId)+" → "+who(r.guestId),r.expiredByTime?"Срок истёк, решение не записано":({pending:"Ожидает ответа",accepted:"Принято, не факт встречи",declined:"Отклонено",expired:"Истекло"})[r.decision]||"Неизвестно",["Место: "+opPlace(r.locationId),"Занятие: "+(({coffee:"Кофе",walk:"Прогулка",meal:"Обед или ужин",shopping:"Покупки"})[r.activity]||"—"),"Начало (город): "+opTime(r.startsAt),"Конец (город): "+opTime(r.endsAt),"Создано: "+opTime(r.createdAt),"Решение: "+opTime(r.resolvedAt)],Date.parse(r.resolvedAt||r.createdAt)));
@@ -551,6 +564,14 @@ export const cityMiniScript = `
     if(!s)return;
     for(const [name,value] of [["Жители",s.summary.residents],["Позиции известны",s.summary.observed],["В пути",s.summary.inTransit],["Неизвестно",s.summary.unknown]]){const box=element("div","","operator-metric");box.append(element("strong",String(value)),element("small",name));metrics.append(box);}
     for(const [key,name] of Object.entries(operatorTabs)){const btn=element("button",name,"secondary");btn.setAttribute("aria-pressed",String(key===operatorTab));btn.addEventListener("click",()=>{operatorTab=key;operatorLimit=12;byId("operator-search").value="";renderOperator();});tabs.append(btn);}
+    if(operatorTab==="history"){
+      if(!s.residents.some(r=>r.actorId===operatorResidentId))operatorResidentId=s.residents[0]?.actorId||null;
+      const picker=element("select","","secondary");picker.setAttribute("aria-label","Выберите жителя");
+      for(const r of s.residents){const option=element("option",r.name+" · "+r.actorId.slice(0,8));option.value=r.actorId;picker.append(option);}
+      if(operatorResidentId)picker.value=operatorResidentId;
+      picker.addEventListener("change",()=>{operatorResidentId=picker.value;operatorLimit=12;byId("operator-search").value="";renderOperator();});
+      container.append(picker,element("p","Сначала серверные события, затем приглашения по игровому времени. История ограничена; показана только последняя сохранённая смена цели.","muted"));
+    }
     const search=byId("operator-search").value.trim().toLocaleLowerCase("ru");
     const rows=operatorRows().filter(r=>[r.title,r.status,...r.details].join(" ").toLocaleLowerCase("ru").includes(search));
     if(operatorTab==="errors"){const t=s.telemetry?.status;container.append(element("p",t==="unavailable"?"Журнал телеметрии недоступен или повреждён.":t==="not_recorded"?"Телеметрия ещё не зарегистрирована.":"История ограничена. Отсутствие записей не доказывает отсутствие ошибок.","muted"));}
@@ -584,7 +605,7 @@ export const cityMiniScript = `
     }catch(error){if(version===operatorVersion&&operatorDialog.open){operatorData=null;renderOperator();byId("operator-status").textContent=["401","403","404"].includes(error.message)?"Доступ недоступен.":error.message==="429"?"Слишком частое обновление. Повторите через 5 секунд.":"Снимок недоступен. Повторите вручную.";}}
     finally{if(version===operatorVersion)byId("operator-refresh").disabled=false;}
   }
-  byId("open-operator").addEventListener("click",()=>{if(!data?.operatorAccess)return;operatorTab="residents";operatorLimit=12;byId("operator-search").value="";operatorDialog.showModal();void loadOperator();});
+  byId("open-operator").addEventListener("click",()=>{if(!data?.operatorAccess)return;operatorTab="residents";operatorResidentId=null;operatorLimit=12;byId("operator-search").value="";operatorDialog.showModal();void loadOperator();});
   byId("operator-close").addEventListener("click",()=>operatorDialog.close());
   operatorDialog.addEventListener("close",()=>{operatorVersion++;operatorData=null;renderOperator();byId("operator-refresh").disabled=false;});
   byId("operator-refresh").addEventListener("click",()=>void loadOperator());

@@ -138,3 +138,18 @@ test("operator personal state uses recorded needs and bounded habit evidence, ne
  assert.equal(project(world,{paused:true}).residents[0].personalState.status,"paused");
  assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
 });
+
+test("resident history isolates exact actor IDs and separates server and game clocks",()=>{
+ const world=createWorld();
+ world.per_character.a.current_goal="DO_NOT_RETURN";world.per_character.a.living_world_goal_changed_at=stamp;world.per_character.a.living_world_goal_source="background";
+ world.living_world_presence={version:1,events:[{id:"presence-good",worldId:"world1",type:"public_co_presence",locationId:"cafe",participantIds:["a","b"],knownBy:["a","b"],cityMs,recordedAt:stamp}]};
+ const invitation=advancePublicInvitations({characters:roster,now:new Date(cityMs-3600000),plans:[],proposals:[{host_id:"b",guest_id:"c",location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T21:00:00.000Z",ends_at:"2026-12-07T22:00:00.000Z"}]});
+ world.living_world_public_invitations=invitation.ledger;
+ const result=project(world,{publicInvitationsEnabled:true}),[a,b,c]=result.residents.map(r=>r.history);
+ assert.deepEqual(a.server.map(e=>e.kind).sort(),["goal","movement","presence"]);
+ assert.deepEqual(a.city,[]);
+ assert.equal(b.city.length,1);assert.equal(c.city.length,1);assert.equal(c.server.length,0);
+ assert.ok(b.server.every(e=>e.kind==="presence"||e.actorId==="b"));
+ assert.ok(a.server.every(e=>e.kind!=="movement"||e.actorId==="a"));
+ assert.equal(a.completeHistory,false);assert.ok(!JSON.stringify(result).includes("DO_NOT_RETURN"));
+});
