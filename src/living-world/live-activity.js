@@ -5,6 +5,7 @@ import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {projectWorldLocation,normalizePublicLocation} from "../city-world-location.js";
 import {readCityClock,cityTimeAt,cityClockPending} from "../city-clock.js";
 import {isLiveResidentInTransit} from "./live-executor.js";
+import {isResidentOriginPosition} from "./resident-origins.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const date=v=>typeof v==="string"?Date.parse(v):NaN;
@@ -26,6 +27,7 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   if(seen.has(id))continue;
   const positions=p.participant_ids.map(actorId=>projectWorldLocation({world_state:world},actorId,new Date(realMs),isLiveResidentInTransit(world,actorId)));
   if(!positions.every(pos=>pos?.locationId===p.location_id&&pos.observedAt===positions[0]?.observedAt))continue;
+  if(p.participant_ids.some((actorId,i)=>isResidentOriginPosition(world,worldId,actorId,positions[i])))continue;
   const observedReal=date(positions[0].observedAt);
   if(!Number.isFinite(observedReal)||observedReal>realMs||realMs-observedReal>15*60000||(clock&&observedReal<clock.realAnchorMs))continue;
   const observedCity=cityTimeAt(clock,observedReal).getTime();
