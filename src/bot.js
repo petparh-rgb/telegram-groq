@@ -1,3 +1,4 @@
+import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
@@ -1276,7 +1277,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         await bootstrapCreatedStoryParticipation(chatId,story,[character]);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
         return { opened: true, storyId:String(story.id), message: offerId !== null
-          ? character.name + " замечает Макса и первым начинает разговор: «Привет, Макс!»\nНапиши свой ответ."
+          ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
           : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
     });
@@ -1436,7 +1437,7 @@ const phone = createPhoneSystem({
         select: "id,call_messages!inner(id)",
         "call_messages.speaker_type": "eq.character",
         "call_messages.character_id": `eq.${character.id}`,
-        "call_messages.content": `eq.${opening.text}`,
+        "call_messages.content": "in.(" + [opening.legacyText, opening.text].map(value => JSON.stringify(value)).join(",") + ")",
         limit: "1",
       });
       if (!legacy.length) return opening;
@@ -2948,6 +2949,7 @@ ${antiRepetitionContext}
 - Всегда учитывай пол других персонажей из их профилей.
 - Не меняй пол персонажа и не делай предположений о нём.
 Пиши естественно, выразительно и с конкретными действиями.
+${NATURAL_CHARACTER_DIALOGUE}
 Используй диалоги, жесты, эмоции и описание окружающей обстановки.
 ПРАВИЛА БОГАТСТВА РЕЧИ И ЛЕКСИЧЕСКОГО РАЗНООБРАЗИЯ:
 - Используй разнообразный, богатый и естественный словарный запас.
@@ -3421,6 +3423,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
 ${sceneInstructionContext}
 ${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
+${NATURAL_CHARACTER_DIALOGUE}
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
 - либо сделать собственное осмысленное действие;
@@ -6248,7 +6251,7 @@ bot.callbackQuery("sofia_roleplay_toggle", async (ctx) => {
     await saveSofiaInteractionMode(ctx.chat.id, nextMode);
     await ctx.reply(nextMode === "mistress_slave"
       ? "Включён режим «Госпожа / Раб». Свободные отношения и роль Макса-куколда сохраняются; дополнительно включена ролевая динамика госпожи и подчинённого. Настройка общая для обоих аккаунтов."
-      : "Включён режим «Свободные отношения / Куколд». Ролевая доминация выключена; София свободна в отношениях с другими взрослыми мужчинами и использует более грубую манеру речи с естественным матом. Настройка общая для обоих аккаунтов.");
+      : "Включён режим «Свободные отношения / Куколд». Ролевая доминация выключена; София свободна в отношениях с другими взрослыми персонажами и использует более грубую манеру речи с естественным матом. Настройка общая для обоих аккаунтов.");
     await showRelationshipSettings(ctx);
   } catch (error) {
     logSafeError("Could not toggle Sofia roleplay mode", error);

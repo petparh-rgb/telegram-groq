@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -45,14 +45,14 @@ test("public coincidence, separate rooms and Sofia alone never start a private e
   assert.deepEqual(advance([], { s: privateRoom, m: privateRoom }, 1), []);
 });
 
-test("toilets and showers are encounter zones; home scenes require Max to be at work", () => {
+test("toilets and showers are encounter zones; daytime home scenes require Max to be at work", () => {
   for (const zone of ["parkrestroom", "caferestroom", "officerestroom", "mallrestroom", "gymrestroom",
     "gymshower", "restroom", "waterrestroom", "clubrestroom", "clubstallone", "homebathroom", "homebedroom"]) {
     assert.equal(privateEncounterZone(zone), zone);
   }
   const updates = { s: { private_zone_id: "homebedroom" }, r: { private_zone_id: "homebedroom" } };
   const at = (history, maxLocationId, minute) => advanceSofiaPrivateEncounters(history, characters, updates, {
-    recordedAt: checkpoint(minute), cityAt: checkpoint(minute), maxLocationId,
+    recordedAt: checkpoint(minute), cityAt: checkpoint(minute).replace("T22:", "T14:"), maxLocationId,
   });
   assert.deepEqual(at([], null, 1), []);
   assert.deepEqual(at([], "home", 1), []);
@@ -62,7 +62,7 @@ test("toilets and showers are encounter zones; home scenes require Max to be at 
   assert.equal(at(history, null, 3)[0].endedAt, null);
   const closed = at(history, "homehall", 4);
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].endedAt, checkpoint(4));
+  assert.equal(closed[0].endedAt, checkpoint(4).replace("T22:", "T14:"));
 });
 
 test("only a fresh ongoing confirmed scene in Max's exact room is visible", () => {
@@ -153,9 +153,10 @@ test("the optional home witness mode needs the exact room and a confirmed ongoin
   const updates = { s: { private_zone_id: room }, r: { private_zone_id: room } };
   const scene = { zone_id: room, participant_ids: ["s", "r"], consent: true, intimacy: "ongoing",
     summary: "София и Роман обменялись поцелуем." };
+  const daytime = minute => checkpoint(minute).replace("T22:", "T14:");
   const at = (previous, maxLocationId, homeWitnessEnabled, currentScene = scene, minute = 1) =>
     advanceSofiaPrivateEncounters(previous, characters, updates, {
-      recordedAt: checkpoint(minute), cityAt: checkpoint(minute), maxLocationId, homeWitnessEnabled, scene: currentScene,
+      recordedAt: daytime(minute), cityAt: daytime(minute), maxLocationId, homeWitnessEnabled, scene: currentScene,
     });
   assert.deepEqual(at([], room, false), []);
   assert.deepEqual(at([], "home", true), []);
@@ -166,13 +167,13 @@ test("the optional home witness mode needs the exact room and a confirmed ongoin
   const events = at([], room, true);
   assert.equal(events[0].inMaxPresence, true);
   assert.equal(projectSofiaPrivateEncounters(events)[0].inMaxPresence, true);
-  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(checkpoint(1)), true)?.text, scene.summary);
-  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(checkpoint(1)), false), null);
-  assert.equal(projectSofiaEncounterWitness(events, "homehall", Date.parse(checkpoint(1)), true), null);
+  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(daytime(1)), true)?.text, scene.summary);
+  assert.equal(projectSofiaEncounterWitness(events, room, Date.parse(daytime(1)), false), null);
+  assert.equal(projectSofiaEncounterWitness(events, "homehall", Date.parse(daytime(1)), true), null);
 
   const departed = at(events, "homehall", true, scene, 2);
-  assert.equal(departed[0].endedAt, checkpoint(2));
-  assert.equal(projectSofiaEncounterWitness(departed, room, Date.parse(checkpoint(2)), true), null);
+  assert.equal(departed[0].endedAt, daytime(2));
+  assert.equal(projectSofiaEncounterWitness(departed, room, Date.parse(daytime(2)), true), null);
   assert.equal(at([], "office", false)[0].inMaxPresence, undefined);
 });
 
@@ -192,4 +193,73 @@ test("Sofia's lessons require a confirmed ending and remain private across check
   assert.match(formatSofiaEncounterLessons(departed, "s"), /говорить о границах/);
   assert.equal(formatSofiaEncounterLessons(departed, "r"), "");
   assert.equal(projectSofiaPrivateEncounters(departed)[0].sofiaLessons, undefined);
+});
+
+test("Sofia says where the café encounter happened in a natural sentence", () => {
+  const startedAt = checkpoint(1);
+  const event = {
+    zoneId: "caferestroom", sofiaId: "s", participants: [{ id: "r", name: "Роман" }],
+    startedAt, endedAt: checkpoint(2), intimate: true, details: ["Мы остались вдвоём."],
+  };
+  const [opening] = sofiaPhoneOpenings([event], "s");
+  assert.match(opening.text, /Это было в туалете кафе\. Там были я и Роман\./);
+  assert.match(opening.legacyText, /Кафе · Туалет/);
+  assert.match(confirmedSofiaPhoneReply([event], "s", "Расскажи", [
+    { speaker_type: "character", content: opening.legacyText },
+  ]), /остались вдвоём/);
+});
+
+test("a private restaurant hall keeps all three adults with Sofia in one encounter", () => {
+  const room = { private_zone_id: "restprivatehall" };
+  const roster = [...characters, { id: "d", name: "Дмитрий", age: 30 }];
+  const attendees = { s: room, r: room, v: room, d: room, u: room };
+  const scene = {
+    zone_id: "restprivatehall", participant_ids: ["r", "v", "d", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они согласились провести вечер вместе.",
+  };
+  const history = advanceSofiaPrivateEncounters([], roster, attendees, {
+    recordedAt: checkpoint(1), cityAt: checkpoint(1), scene,
+  });
+  assert.equal(history.length, 1);
+  assert.deepEqual(history[0].participants.map(person => person.id), ["d", "r", "v"]);
+  const [entry] = projectSofiaPrivateEncounters(history);
+  assert.equal(entry.partnerCount, 3);
+  assert.match(entry.locationName, /Ресторан.*Закрытый зал/);
+  assert.equal(entry.intimacyConfirmed, true);
+  assert.deepEqual(getSofiaPrivateEncounterMemories(history, "d")[0].known_by, ["s", "d", "r", "v"]);
+  assert.deepEqual(getSofiaPrivateEncounterMemories(history, "u"), []);
+
+  const wrongCast = advanceSofiaPrivateEncounters([], roster, attendees, {
+    recordedAt: checkpoint(1), cityAt: checkpoint(1),
+    scene: { ...scene, participant_ids: ["s", "r"] },
+  });
+  assert.equal(projectSofiaPrivateEncounters(wrongCast)[0].intimacyConfirmed, false);
+  assert.deepEqual(recentEncounterVariety(history), []);
+  const closed = advanceSofiaPrivateEncounters(history, roster, { s: elsewhere }, {
+    recordedAt: checkpoint(2), cityAt: checkpoint(2),
+  });
+  assert.deepEqual(recentEncounterVariety(closed), [{
+    zone_id: "restprivatehall", building_id: "restaurant", other_participants: 3,
+  }]);
+});
+
+test("Sofia can host a mixed group at night while Max is elsewhere in the house", () => {
+  const room = "homeliving";
+  const position = { private_zone_id: room };
+  const updates = { s: position, r: position, v: position };
+  const scene = { zone_id: room, participant_ids: ["s", "r", "v"], consent: true,
+    intimacy: "ongoing", summary: "София, Роман и Виктория остались вместе в гостиной." };
+  const run = (cityAt, maxLocationId, homeWitnessEnabled = false) => advanceSofiaPrivateEncounters([], characters, updates, {
+    recordedAt: checkpoint(1), cityAt, maxLocationId, homeWitnessEnabled, scene,
+  });
+  const night = checkpoint(1);
+  assert.deepEqual(run(night, null), []);
+  assert.deepEqual(run(night, room), []);
+  assert.deepEqual(run("2026-12-07T06:00:00Z", "homekitchen"), []);
+  const [event] = run(night, "homekitchen");
+  assert.deepEqual(event.participants.map(person => person.name), ["Роман", "Виктория"]);
+  assert.equal(event.intimate, true);
+  assert.equal(event.inMaxPresence, undefined);
+  assert.equal(run("2026-12-07T05:59:59Z", "center").length, 1);
+  assert.equal(run(night, room, true)[0].inMaxPresence, true);
 });
