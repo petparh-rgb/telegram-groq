@@ -17,7 +17,7 @@ import {advancePublicInvitations,readPublicInvitationInbox} from "./living-world
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
-import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/live-activity.js";
+import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -632,6 +632,7 @@ export function createWorldLifeSystem({
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
       const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
+      const confirmedMeetingPresence=invitationFlowEnabled?readConfirmedPlanPresence({worldId:String(worldId),world:storedPreviousState,plans:oldPublicPlans,realMs:now,cityMs:cityNow,occupiedIds}):null;
       const readMaxPosition = async () => {
         try {
           const positions = await db("bot_city_positions", {
@@ -755,7 +756,7 @@ export function createWorldLifeSystem({
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов ${cityWindow.clock?"игрового времени":"реального времени"}.`,
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
-              ...(invitationFlowEnabled?[`ОЖИДАЮЩИЕ ОТВЕТА ПУБЛИЧНЫЕ ПРИГЛАШЕНИЯ: ${JSON.stringify(pendingPublicInvitations)}`]:[]),
+              ...(invitationFlowEnabled?[`ОЖИДАЮЩИЕ ОТВЕТА ПУБЛИЧНЫЕ ПРИГЛАШЕНИЯ: ${JSON.stringify(pendingPublicInvitations)}`,`ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ (НЕ ФАКТ РАЗГОВОРА): ${JSON.stringify(confirmedMeetingPresence)}`,"Для завершённого публичного плана разрешено развить обычное общение участников только после указанного подтверждённого времени совместного присутствия, в пределах плана. Не утверждай, что они общались только потому, что пришли. При естественном поводе создай конкретное нейтральное событие, известное только точному составу участников; иначе оставь результат unconfirmed. Без записи присутствия результат completed недопустим. Не превращай приглашение или расписание в событие."]:[]),
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
@@ -963,7 +964,7 @@ export function createWorldLifeSystem({
           resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
             ...eventRows.filter(e=>e.event_type==="offscreen"),
             ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
-          ].map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow)),simulationCharacters,new Date(cityNow)),
+          ].map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow),{presenceEvidence:confirmedMeetingPresence}),simulationCharacters,new Date(cityNow)),
         chance_encounter_cooldowns:chances.cooldowns,
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,

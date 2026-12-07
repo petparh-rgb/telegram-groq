@@ -80,7 +80,7 @@ export function groupPlanId(plan){
   return createHash("sha256").update(JSON.stringify([plan.participant_ids.slice().sort(),plan.location_id,plan.activity,plan.starts_at,plan.ends_at])).digest("hex").slice(0,32);
 }
 const resultStates=new Set(["completed","cancelled","unconfirmed"]);
-export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
+export function resolvePublicGroupPlans(plans,decisions,events,now=new Date(),{presenceEvidence=null}={}){
   const output=[];
   const nowMs=now.getTime();
   const candidates=Array.isArray(decisions)?decisions.slice(0,16):[];
@@ -93,6 +93,8 @@ export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
     if(decision?.status==="cancelled")status="cancelled";
     if(decision?.status==="completed"&&typeof decision.event_description==="string"&&decision.event_description.trim()){
       const expected=JSON.stringify(plan.participant_ids.slice().sort());
+      const proof=Array.isArray(presenceEvidence)?presenceEvidence.filter(e=>e?.plan_id===planId&&e.location_id===plan.location_id&&Array.isArray(e.participant_ids)&&JSON.stringify([...e.participant_ids].sort())===expected&&date(e.observed_city_at)>=date(plan.starts_at)&&date(e.observed_city_at)<date(plan.ends_at)):[];
+      const confirmedAt=proof.length===1?date(proof[0].observed_city_at):NaN;
       const matches=(Array.isArray(events)?events:[]).filter(e=>{
         const occurred=Date.parse(e?.occurred_at);
         return e?.description===decision.event_description.trim()
@@ -101,7 +103,8 @@ export function resolvePublicGroupPlans(plans,decisions,events,now=new Date()){
           &&Number.isFinite(occurred)&&occurred>=Date.parse(plan.starts_at)&&occurred<Date.parse(plan.ends_at)
           // Older persisted events may not carry a structured location.
           // Reject an explicit contradictory location, never infer one.
-          &&(e.location_id==null||e.location_id===plan.location_id);
+          &&(e.location_id==null||e.location_id===plan.location_id)
+          &&(presenceEvidence===null||Number.isFinite(confirmedAt)&&occurred>=confirmedAt&&Array.isArray(e.known_by)&&JSON.stringify([...e.known_by].sort())===expected);
       });
       // Replaying the same persisted event is harmless; distinct matching
       // events are ambiguous. A missing event key is not a replay identity.
