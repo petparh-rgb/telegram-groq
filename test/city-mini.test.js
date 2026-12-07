@@ -512,3 +512,18 @@ test("nearby join projection never includes other rooms or unregistered candidat
   callActive=false;location="home";assert.equal((await read()).sceneJoinCandidates,undefined);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("departure offer is projected only for the current ordinary public scene location",async()=>{
+ const id="12345678-1234-1234-1234-123456789abc",storyId="22345678-1234-1234-1234-123456789abc";
+ let location="cafe",callActive=false,reason="rest",offerLocation="cafe";
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({view:cityView({location_id:location}),paused:true,storyActive:true,callActive,visitors:[],characters:[{characterId:id,name:"Анна"}],sceneDepartureOffer:{characterId:id,storyId,locationId:offerLocation,reason,offerId:"123",privateData:"not exposed"}})});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const read=async()=>await (await fetch("http://127.0.0.1:"+server.address().port+"/city-api",{headers:{"X-Telegram-Init-Data":signed()}})).json();
+ try{
+  assert.deepEqual((await read()).sceneDepartureOffer,{characterId:id,storyId,reason:"rest",offerId:"123"});
+  callActive=true;assert.equal((await read()).sceneDepartureOffer,undefined);
+  callActive=false;offerLocation="park";assert.equal((await read()).sceneDepartureOffer,undefined);
+  offerLocation="cafe";reason="untrusted";assert.equal((await read()).sceneDepartureOffer,undefined);
+  reason="rest";location="home";offerLocation="home";assert.equal((await read()).sceneDepartureOffer,undefined);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
