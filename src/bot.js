@@ -88,6 +88,7 @@ import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import {createProviderRuntimeMonitor} from "./provider-runtime-monitor.js";
+import {createTurnMonitor} from "./turn-monitor.js";
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
@@ -409,6 +410,7 @@ function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_
 }
 
 const providerRuntimeMonitor=createProviderRuntimeMonitor();
+const turnMonitor=createTurnMonitor();
 const groq = {
   chat: {
     completions: {
@@ -5526,9 +5528,11 @@ function textInvitationError(result){
 
 async function replyInStory(ctx, story, text, beforeProcess = null) {
   const chatId = ctx.chat.id;
+  const observation=turnMonitor.begin(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),"telegram");
   const previous = storyQueues.get(chatId) || Promise.resolve();
   const current = previous.catch(() => {}).then(() =>
     withChatLock(chatId, async () => {
+      observation.start();
       const localActive = activeStories.get(chatId);
       const storedState = await getStoredActiveStoryState(chatId);
       const storedStoryId = storedState?.active_story_id || null;
@@ -5592,6 +5596,7 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
   try {
     await current;
   } finally {
+    observation.finish();
     if (storyQueues.get(chatId) === current) {
       storyQueues.delete(chatId);
     }
@@ -8598,7 +8603,8 @@ async function miniStoryBlockReason(chatId){
   return null;
 }
 async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
-  return withChatLock(chatId,()=>runMiniStoryTurn({id,lastId,message,db,resumeId,loadPending:()=>messagePersistence.getPendingMiniTurn(id),
+  const observation=turnMonitor.begin(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),"mini_app");
+  try {return await withChatLock(chatId,()=>{observation.start();return runMiniStoryTurn({id,lastId,message,db,resumeId,loadPending:()=>messagePersistence.getPendingMiniTurn(id),
     blocked:()=>miniStoryBlockReason(chatId),
     loadActive:async expected=>{
       if(String(await getStoredActiveStoryId(chatId)||"")!==expected)return null;
@@ -8622,7 +8628,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
       const completed=await processStoryMessage(ctx,story,text);
       return {ok:completed===true,message:notices.join(" ").slice(0,400)|| (completed===true?"Ответы сохранены.":"Ход не завершён. Проверь сохранённые реплики.")};
     }
-  }));
+  });});}finally{observation.finish();}
 }
 async function loadMiniStoryTranscript(chatId,id){
   return withChatLock(chatId,async()=>{
@@ -8837,6 +8843,7 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,
     paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false",
     participationFlags:{participation_read:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true",participation_bootstrap:process.env.LIVING_WORLD_PARTICIPATION_BOOTSTRAP_NEW_ENABLED==="true",participation_write:process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true",participation_ui:process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true",participation_initiative:process.env.LIVING_WORLD_PARTICIPATION_INITIATIVE_ENABLED==="true",departed_movement:process.env.LIVING_WORLD_DEPARTED_MOVEMENT_ENABLED==="true"},
+    turnDiagnostics:turnMonitor.snapshot(accountIds.map(id=>String(getSharedWorldChatId(id,getSharedWorldScopeOptions())))),
     readEvidence:{databaseReadCompleted:true,elapsedMs:Math.max(0,realMs-started)}};
 }
 const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
