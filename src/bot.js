@@ -39,7 +39,7 @@ import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
 import {initializeNewParticipation} from "./story-participation-bootstrap.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
-import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
+import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
 import { recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
@@ -500,7 +500,7 @@ const groq = {
               models: AI_HORDE_MODELS,
               deadline,
             });
-            aiHordeCooldownUntil = 0;
+            // Do not clear a cooldown recorded by a concurrent request.
             console.log("AI Horde response received", {
               model: result.model,
               workerId: result.x_horde?.worker_id,
@@ -512,13 +512,13 @@ const groq = {
             error.providerDurationMs = Date.now() - providerStartedAt;
             aiHordeError = error;
             if ([429, 503].includes(Number(error?.status))) {
-              aiHordeCooldownUntil = Date.now() + 90_000;
+              aiHordeCooldownUntil = extendProviderCooldown(aiHordeCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             } else if (Number(error?.status) === 403 || Number(error?.status) === 400) {
-              aiHordeCooldownUntil = Date.now() + 5 * 60_000;
+              aiHordeCooldownUntil = extendProviderCooldown(aiHordeCooldownUntil, 5 * 60_000);
               error.retryAfterMs = 5 * 60_000;
             } else if (!deadline.expired() && (error?.name === "TimeoutError" || error?.name === "AbortError")) {
-              aiHordeCooldownUntil = Date.now() + 90_000;
+              aiHordeCooldownUntil = extendProviderCooldown(aiHordeCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("AI Horde failed", error);
@@ -649,10 +649,10 @@ const groq = {
             error.providerDurationMs = Date.now() - providerStartedAt;
             sensenovaError = error;
             if (Number(error?.status) === 429) {
-              sensenovaCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
+              sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, parseRetryAfterMs(error?.headers));
               error.retryAfterMs = sensenovaCooldownUntil - Date.now();
             } else if (!deadline.expired() && isTransientProviderFailure(error)) {
-              sensenovaCooldownUntil = Date.now() + 90_000;
+              sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("SenseNova failed", error);
@@ -671,7 +671,7 @@ const groq = {
           try {
             console.log("Switching to Yandex AI Studio...");
             const result = await requestYandex(params, deadline);
-            yandexCooldownUntil = 0;
+            // Do not clear a cooldown recorded by a concurrent request.
             if (result?.choices?.[0]?.finish_reason === "content_filter") {
               yandexError = new Error("Yandex AI Studio blocked generation with content_filter");
               yandexError.code = "CONTENT_FILTERED";
@@ -687,10 +687,10 @@ const groq = {
             yandexError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
-              yandexCooldownUntil = Date.now() + cooldownMs;
+              yandexCooldownUntil = extendProviderCooldown(yandexCooldownUntil, cooldownMs);
               error.retryAfterMs = cooldownMs;
             } else if (!deadline.expired() && isTransientProviderFailure(error)) {
-              yandexCooldownUntil = Date.now() + 90_000;
+              yandexCooldownUntil = extendProviderCooldown(yandexCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("Yandex AI Studio failed", error);
@@ -755,10 +755,10 @@ const groq = {
             error.providerDurationMs = Date.now() - providerStartedAt;
             zaiError = error;
             if (Number(error?.status) === 429) {
-              zaiCooldownUntil = Date.now() + parseRetryAfterMs(error?.headers);
+              zaiCooldownUntil = extendProviderCooldown(zaiCooldownUntil, parseRetryAfterMs(error?.headers));
               error.retryAfterMs = zaiCooldownUntil - Date.now();
             } else if (!deadline.expired() && isTransientProviderFailure(error)) {
-              zaiCooldownUntil = Date.now() + 90_000;
+              zaiCooldownUntil = extendProviderCooldown(zaiCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("Z.AI failed", error);
@@ -834,10 +834,10 @@ const groq = {
             const detail = safeErrorMessage(error).toLowerCase();
             if (Number(error?.status) === 429) {
               const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
-              cloudflareCooldownUntil = Date.now() + (quotaExhausted ? 6 * 60 * 60_000 : 120_000);
+              cloudflareCooldownUntil = extendProviderCooldown(cloudflareCooldownUntil, (quotaExhausted ? 6 * 60 * 60_000 : 120_000));
               error.retryAfterMs = cloudflareCooldownUntil - Date.now();
             } else if (!deadline.expired() && isTransientProviderFailure(error)) {
-              cloudflareCooldownUntil = Date.now() + 90_000;
+              cloudflareCooldownUntil = extendProviderCooldown(cloudflareCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("Cloudflare failed", error);
@@ -857,7 +857,7 @@ const groq = {
             console.log("Switching to GigaChat...");
             const result = await requestGigaChat(params, deadline);
             assertCompletionNotFiltered(result, "gigachat");
-            gigachatCooldownUntil = 0;
+            // Do not clear a cooldown recorded by a concurrent request.
             console.log("GigaChat response received");
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
             observeChain("gigachat");
@@ -867,10 +867,10 @@ const groq = {
             gigachatError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
-              gigachatCooldownUntil = Date.now() + cooldownMs;
+              gigachatCooldownUntil = extendProviderCooldown(gigachatCooldownUntil, cooldownMs);
               error.retryAfterMs = cooldownMs;
             } else if (!deadline.expired() && isTransientProviderFailure(error)) {
-              gigachatCooldownUntil = Date.now() + 90_000;
+              gigachatCooldownUntil = extendProviderCooldown(gigachatCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
             logSafeError("GigaChat failed", error);
