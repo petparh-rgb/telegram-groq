@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {advanceLivePublicMovement,readLiveExecutionSummary,isLiveResidentInTransit} from "../src/living-world/live-executor.js";
 import {createCityClock,skipCityClock} from "../src/city-clock.js";
+import {advanceLifePlans} from "../src/living-world/resident-life-plans.js";
 const t=Date.parse("2026-12-07T12:00:00Z"),m=60000,iso=new Date(t).toISOString();
 const profile=(id,name="Алина")=>({id,name,age:26});
 const seed=()=>({worldId:"w",cityMs:t,realMs:t,lastSimulatedAt:iso,roster:[profile("a"),profile("b","Виктория"),profile("c"),profile("d","Макс")],
@@ -118,4 +119,19 @@ test("committed needs guide leisure movement but cannot replace work or an activ
  assert.deepEqual(result.world.living_world_resident_needs.a,needs);
  const work=advanceLivePublicMovement({...seed(),roster,world:{per_character:{a:{public_location_id:"cafe",public_location_at:iso}},living_world_resident_needs:{a:{...needs,updatedAt:t}}}});
  assert.equal(work.departures,1);assert.equal(work.world.living_world_execution.journal[0].needKind,undefined);
+});
+
+test("a recorded practical life milestone guides an ordinary route without completing the step",()=>{
+ const at=Date.parse("2026-12-07T17:10:00Z"),stamp=new Date(at).toISOString(),roster=[profile("a")];
+ const initial=advanceLifePlans({characters:roster,worldId:"w",cityMs:at-86400000,proposals:[{actor_id:"a",kind:"errands",duration_days:7}]});
+ const event={world_id:"w",event_type:"offscreen",event_key:"worldlife:w:s:checkpoint:event:0",description:"Подготовила список дел",participant_ids:["a"],known_by:["a"],occurred_at:stamp};
+ const life=advanceLifePlans({previous:initial,characters:roster,worldId:"w",cityMs:at,progress:[{actor_id:"a",plan_id:initial.items[0].id,step:"prepare",event_description:event.description}],savedRows:[event],runKey:"worldlife:w:s:checkpoint",realStart:at-86400000,realEnd:at});
+ const world={per_character:{a:{public_location_id:"office",public_location_at:stamp}},living_world_resident_life_plans:life};
+ const result=advanceLivePublicMovement({...seed(),world,roster,cityMs:at,realMs:at,lastSimulatedAt:stamp});
+ assert.equal(result.departures,1);assert.equal(result.world.living_world_execution.journal[0].lifePlanStep,"complete_errand");
+ assert.deepEqual(result.world.living_world_resident_life_plans,life);
+ const withNeeds={...world,living_world_resident_needs:{a:{version:1,updatedAt:at,rest:90,recreation:10,social:20}}};
+ const need=advanceLivePublicMovement({...seed(),world:withNeeds,roster,cityMs:at,realMs:at,lastSimulatedAt:stamp});
+ assert.equal(need.world.living_world_execution.journal[0].lifePlanStep,undefined);
+ assert.equal(need.world.living_world_execution.journal[0].needKind,"rest");
 });
