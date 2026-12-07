@@ -19,6 +19,7 @@ import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
+import {mergeResidentPrivatePosition} from "./city-private-position.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -490,7 +491,7 @@ export function createWorldLifeSystem({
             return true;
           }
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           if(!result.changed&&!presence.changed&&!anchors.changed)return false;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
@@ -921,6 +922,7 @@ export function createWorldLifeSystem({
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
               ...mergeResidentPublicPosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
+              ...mergeResidentPrivatePosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),

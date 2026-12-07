@@ -1,7 +1,7 @@
 // Operator-only projection. Pure read of an already authorized world snapshot.
 // NOT an authorization boundary: caller must verify administrator and resolve
 // worldId and roster server-side. Never expose this via the ordinary city API.
-import {normalizePublicLocation,projectWorldLocation,readLastKnownPublicPosition} from "../city-world-location.js";
+import {normalizePublicLocation,projectWorldLocation,readLastKnownPublicPosition,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readLivePlanningSummary} from "./live-planning.js";
 import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
@@ -11,7 +11,7 @@ import {isResidentOriginPosition} from "./resident-origins.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const date=v=>typeof v==="string"?Date.parse(v):NaN;
-const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
+const ordinary={has:isPublicMovementLocation};
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
 const planCodes=new Set(["ready","at_destination","idle","occupied","unknown_position","nonpublic_routine","route_unavailable","goal_expires_before_arrival","unavailable"]);
 const cancelCodes=new Set(["context_changed","route_unavailable"]);

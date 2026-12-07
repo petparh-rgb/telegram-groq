@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advanceLivePublicMovement,isLiveResidentInTransit} from "../src/living-world/live-executor.js";
+import {isPublicMovementLocation} from "../src/city-world-location.js";
+import {mergeResidentPrivatePosition,readConfirmedPrivatePosition} from "../src/city-private-position.js";
+import {projectLivingWorldOperator} from "../src/living-world/operator-projection.js";
+import {capturePublicCheckpoint} from "../src/living-world/live-checkpoints.js";
+const t=Date.parse("2026-12-07T12:00:00Z"),m=60000,iso=new Date(t).toISOString();
+const profile={id:"trainer",name:"Роман",age:32,citySchedule:{schedule_days:[1,2,3,4,5],schedule_start:9,schedule_end:19,schedule_location:"gymweights",schedule_activity:"Работа"}};
+const seed=()=>({worldId:"w",world:{per_character:{trainer:{public_location_id:"mall",public_location_at:iso}}},roster:[profile],cityMs:t,realMs:t,lastSimulatedAt:iso,expandedZones:true});
+test("expanded executor reaches exact gym work zone through connected timed steps",()=>{
+ const a=seed(),depart=advanceLivePublicMovement(a);
+ assert.equal(depart.departures,1);
+ assert.equal(depart.world.living_world_execution.journeys.trainer.toId,"gym");
+ assert.equal(isLiveResidentInTransit(depart.world,"trainer"),true);
+ const arrive=advanceLivePublicMovement({...a,world:depart.world,cityMs:t+5*m,realMs:t+2*m});
+ assert.equal(arrive.arrivals,1);assert.equal(arrive.world.per_character.trainer.public_location_id,"gym");
+ const next=advanceLivePublicMovement({...a,world:arrive.world,cityMs:t+6*m,realMs:t+3*m});
+ assert.equal(next.departures,1);assert.equal(next.world.living_world_execution.journeys.trainer.toId,"gymweights");
+ const end=advanceLivePublicMovement({...a,world:next.world,cityMs:t+11*m,realMs:t+4*m});
+ assert.equal(end.arrivals,1);assert.equal(end.world.per_character.trainer.public_location_id,"gymweights");
+ assert.equal(end.world.living_world_execution.journal.length,4);
+ const cp=capturePublicCheckpoint({...a,world:end.world,realMs:t+4*m,cityMs:t+11*m});
+ assert.equal(cp.checkpoint.residents[0].locationId,"gymweights");
+});
+test("expanded zones are opt-in and private rooms cannot be automatic public destinations",()=>{
+ const a=seed();
+ assert.equal(advanceLivePublicMovement({...a,expandedZones:false}).changed,false);
+ for(const id of ["home","homebedroom","gymshower","clubstallone","clubrestroom"])assert.equal(isPublicMovementLocation(id),false);
+ for(const id of ["gym","gymweights","cafecounter","mallshops","clubbar"])assert.equal(isPublicMovementLocation(id),true);
+ assert.equal(advanceLivePublicMovement({...a,world:{per_character:{trainer:{private_zone_id:"gymchanging",private_zone_at:iso}}}}).changed,false);
+});
+test("exact private location persists only with explicit valid observation and no public conflict",()=>{
+ const p=mergeResidentPrivatePosition({}, {private_zone_id:"officemeeting"},iso);
+ assert.deepEqual(p,{private_zone_id:"officemeeting",private_zone_at:iso});
+ const later=new Date(t+60*m).toISOString();
+ assert.deepEqual(mergeResidentPrivatePosition(p,undefined,later),p);
+ assert.equal(readConfirmedPrivatePosition(p,new Date(t+3*3600000)),null);
+ assert.deepEqual(mergeResidentPrivatePosition(p,{public_location_id:"office"},later),{private_zone_id:null,private_zone_at:null});
+ assert.deepEqual(mergeResidentPrivatePosition(p,{private_zone_id:"gym",public_location_id:""},later),{private_zone_id:null,private_zone_at:null});
+ assert.equal(readConfirmedPrivatePosition({...p,public_location_id:"office"},new Date(t)),null);
+});
+test("operator and public checkpoints do not expose exact private positions",()=>{
+ const a=seed(),world={per_character:{trainer:{private_zone_id:"officemeeting",private_zone_at:iso}}};
+ const result=projectLivingWorldOperator({...a,world,occupiedIds:[],paused:false,planningEnabled:true,executionEnabled:true});
+ assert.equal(result.residents[0].locationId,null);
+ assert.ok(!JSON.stringify(result).includes("officemeeting"));
+ const cp=capturePublicCheckpoint({...a,world});
+ assert.equal(cp.checkpoint.residents[0].locationId,null);
+ assert.ok(!JSON.stringify(cp).includes('"locationId":"officemeeting"'));
+});
