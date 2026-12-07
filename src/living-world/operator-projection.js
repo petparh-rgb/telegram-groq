@@ -8,6 +8,7 @@ import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.
 import {readPublicCheckpointSummary} from "./live-checkpoints.js";
 import {isResidentOriginPosition} from "./resident-origins.js";
 import {projectPublicInvitations} from "./public-invitations-bridge.js";
+import {summarizeLeisureHabits} from "./resident-leisure-habits.js";
 
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -34,6 +35,7 @@ function executionEvents(e,worldId,ids,realMs,cityMs){
   if(raw.type==="depart"){
    if(!tripKey(raw.tripId)||raw.tripId!==raw.id||!ordinary.has(raw.fromId)||!ordinary.has(raw.toId)||raw.fromId===raw.toId)continue;
    Object.assign(item,{tripId:raw.tripId,fromId:raw.fromId,toId:raw.toId});
+   if(["rest","recreation"].includes(raw.needKind))item.needKind=raw.needKind;
   }else if(raw.type==="arrive"){
    if(!tripKey(raw.tripId)||!ordinary.has(raw.locationId))continue;
    Object.assign(item,{tripId:raw.tripId,locationId:raw.locationId});
@@ -78,6 +80,20 @@ function planningRows(report,summary,ids,realMs,cityMs){
  return out;
 }
 
+// The operator sees recorded numeric signals, not guessed initial values or
+// private free-text narratives. Goal provenance is separate from its content.
+function residentState(world,actorId,realMs,cityMs,blocked){
+ const raw=world.living_world_resident_needs?.[actorId],person=world.per_character?.[actorId];
+ const valid=raw?.version===1&&time(raw.updatedAt)&&raw.updatedAt<=cityMs&&["rest","recreation","social"].every(k=>typeof raw[k]==="number"&&Number.isFinite(raw[k])&&raw[k]>=0&&raw[k]<=100);
+ const needs=valid?{energy:Math.round((100-raw.rest)*100)/100,rest:raw.rest,recreation:raw.recreation,social:raw.social,cityMs:raw.updatedAt}:null;
+ const goalRecorded=typeof person?.current_goal==="string"&&Boolean(person.current_goal.trim());
+ const goalSource=["background","dialogue"].includes(person?.living_world_goal_source)?person.living_world_goal_source:null;
+ const publicGoalLabels=new Set(["Вернуться к обсуждённому вопросу","Завершить текущие дела","Немного отдохнуть","Поддерживать общение"]);
+ const goal=goalRecorded?{label:goalSource==="dialogue"&&publicGoalLabels.has(person.current_goal)?person.current_goal:null,source:goalSource,changedAt:validAt(person.living_world_goal_changed_at,realMs)?iso(date(person.living_world_goal_changed_at)):null}:null;
+ const habits=summarizeLeisureHabits(person?.living_world_leisure_habits,cityMs);
+ return {status:blocked?"paused":!needs&&!goal&&!habits.length?"unknown":needs&&cityMs-needs.cityMs>24*3600000?"stale":"snapshot_available",needs,goal,habits};
+}
+
 export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled,participationFlags=null,publicInvitationsEnabled=false}={}){
  // Fail closed on missing occupancy/feature-state information, incomplete roster
  // or invalid snapshots. A future endpoint must provide these from trusted state.
@@ -113,6 +129,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
    locationId:position?.locationId??null,observedAt:position?.observedAt??null,availabilityReason:reason,
    lastKnownPublicPosition:readLastKnownPublicPosition(world.per_character?.[actorId],new Date(realMs)),
+   personalState:residentState(world,actorId,realMs,cityMs,suspended||blocked.has(actorId)),
    ...(isResidentOriginPosition(world,worldId,actorId,position)?{positionSource:"author_initialization"}:{}),
    trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
  });
