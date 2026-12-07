@@ -1066,3 +1066,12 @@ test("Sofia compares a confirmed ending with her own long-term memory in a separ
   assert.match(input.priorEpisodeLessons, /заранее спросить/);
   assert.deepEqual(row.world_state.sofia_private_encounters[0].sofiaLessons, [priorLesson, learned]);
 });
+
+test("simulation retains exact public map labels when the provider omits the location ID", () => {
+  const update = value => normalizeWorldSimulation({ per_character: { sofia: value }, events: [] }, characters, 2).per_character.sofia;
+  assert.equal(update({ location: "Кафе", public_location_id: "" }).public_location_id, "cafe");
+  assert.equal(update({ location: "возле кафе" }).public_location_id, "");
+  assert.equal(update({ location: "Кафе", private_zone_id: "caferestroom" }).public_location_id, "");
+  assert.equal(update({ location: "Кафе", position_unchanged: true }).public_location_id, "");
+  assert.equal(update({ location: "Кафе", public_location_id: "unknown" }).public_location_id, "");
+});

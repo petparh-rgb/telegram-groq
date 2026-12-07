@@ -5,6 +5,14 @@ export const PUBLIC_CITY_LOCATIONS=Object.freeze(CITY_LOCATIONS.filter(l=>l.id!=
 export function normalizePublicLocation(value){
   return typeof value==="string"&&value!=="home"&&getCityLocation(value)&&!getCityLocation(value).private?value:null;
 }
+// A simulator may return the exact map label instead of its identifier.
+export function readExplicitPublicLocation(value) {
+  const name = typeof value === "string" ? value.trim().toLocaleLowerCase("ru-RU") : "";
+  if (!name) return null;
+  const matches = PUBLIC_CITY_LOCATIONS.filter(location => location.id !== "clubrestroom" &&
+    location.name.toLocaleLowerCase("ru-RU") === name);
+  return matches.length === 1 ? matches[0].id : null;
+}
 // The club restroom is treated as a restricted meeting area even though
 // the navigation graph labels its common passage public. Do not autonomously
 // route residents through it or disclose its occupancy in movement logs.
@@ -89,7 +97,7 @@ export function mergeResidentPublicPosition(previous,update,at,{occupied=false}=
  // there is no contradictory new location and an existing public anchor.
  const unchanged=!update||occupied||(update.position_unchanged===true&&
   !update.public_location_id&&!update.private_zone_id&&current&&
-  !/^(?:дом|home)$/iu.test(String(update.location||"").trim()));
+  !/^(?:дома?|home)$/iu.test(String(update.location||"").trim()));
  const next=unchanged?current:validPublicPoint(update.public_location_id,at,now);
  const historical=next||previousPoint;
  return {

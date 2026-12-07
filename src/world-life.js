@@ -10,7 +10,7 @@ import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
-import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
+import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, readExplicitPublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
@@ -258,14 +258,18 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
   if (result.per_character && typeof result.per_character === "object" && !Array.isArray(result.per_character)) {
     for (const [id, value] of Object.entries(result.per_character)) {
       if (!ids.has(String(id)) || !value || typeof value !== "object") continue;
+      const location = findCharacterIdentityConflicts(value.location, characters, "Макс").length ? "" : clampText(value.location, 180);
+      const publicLocation = normalizePublicLocation(value.public_location_id) ||
+        (!value.public_location_id && !value.private_zone_id && value.position_unchanged !== true
+          ? readExplicitPublicLocation(location) : null);
       perCharacter[String(id)] = {
         current_activity: findCharacterIdentityConflicts(value.current_activity, characters, "Макс").length ? "" : clampText(value.current_activity, 300),
         current_mood: findCharacterIdentityConflicts(value.current_mood, characters, "Макс").length ? "" : clampText(value.current_mood, 180),
         current_goal: findCharacterIdentityConflicts(value.current_goal, characters, "Макс").length ? "" : clampText(value.current_goal, 300),
-        location: findCharacterIdentityConflicts(value.location, characters, "Макс").length ? "" : clampText(value.location, 180),
-        public_location_id: normalizePublicLocation(value.public_location_id)||"",
+        location,
+        public_location_id: publicLocation || "",
         ...(value.position_unchanged===true&&!value.public_location_id&&!value.private_zone_id?{position_unchanged:true}:{}),
-        ...(!normalizePublicLocation(value.public_location_id) && privateEncounterZone(value.private_zone_id)
+        ...(!publicLocation && privateEncounterZone(value.private_zone_id)
           ? { private_zone_id: value.private_zone_id } : {}),
       };
     }
@@ -625,7 +629,12 @@ export function createWorldLifeSystem({
             limit: "100",
           });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
-      const occupiedIds = hasActiveStory ? story.characters.map(character => String(character.id)) : [];
+      const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
+        .filter(id => isLiveResidentInTransit(storedPreviousState, id)));
+      const occupiedIds = [...new Set([
+        ...(hasActiveStory ? story.characters.map(character => String(character.id)) : []),
+        ...travellingIds,
+      ])];
       const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
       const occupiedSet = new Set(occupiedIds);
       const invitationFlowEnabled=process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED==="true";
@@ -727,7 +736,7 @@ export function createWorldLifeSystem({
                 ? "Новые публичные встречи начинаются только с приглашения. Верни public_invitations (максимум 2): host_id, guest_id (два разных взрослых жителя, не Макс), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at, ends_at (UTC ISO Z), начало через 3–24 часа, длительность 30–120 минут. Не назначай на работу, тренировку или существующую встречу. На уже сохранённые приглашения можешь вернуть public_invitation_responses: invitation_id, actor_id (только ID гостя), decision accept или decline. Гость самостоятельно решает, возможен отказ. Не отвечай на новое приглашение в том же цикле. Не создавай события или изменения отношений только из приглашения или принятия. Поле public_group_plans оставь пустым. Старые согласованные планы сохраняются. Оба новых списка могут быть пустыми."
                 : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Если последнее подтверждённое публичное место сохраняется без новой проверки и перемещения, верни position_unchanged=true, public_location_id и private_zone_id пустыми. Не ставь этот флаг, если персонаж ушёл, находится в неизвестном или частном месте. При новом подтверждённом месте верни его ID; не обновляй время старой отметки только ради заполнения поля.",
-              "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
+              "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Для жителей из приоритетного списка установи конкретное занятие и место к концу интервала, если это следует из симуляции. Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
               "Прихожая дома — проходная зона. Не оставляй Софию там между контрольными точками без конкретного занятия или продолжающейся встречи. Для бытовых занятий выбирай подходящую комнату дома.",
               "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
               storedPreviousState.sofia_home_witness_enabled === true && isHomeEncounterZone(maxLocation)
@@ -1007,6 +1016,7 @@ export function createWorldLifeSystem({
               // A new global checkpoint must not refresh an omitted character's location.
               ...positionFor(id),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
+              ...(travellingIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
         public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow),{occupiedIds}),
