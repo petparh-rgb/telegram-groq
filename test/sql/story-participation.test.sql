@@ -24,6 +24,8 @@ DECLARE
 BEGIN
  r:=public.resolve_story_invitation('test',w,s,'invite',b); j:=(r->>'eventId')::bigint;
  IF j IS NULL THEN RAISE EXCEPTION 'Fixture invitation failed'; END IF;
+ r:=public.inspect_story_participation('test',w,s);
+ IF r->>'consistentSurvivingRecords' IS DISTINCT FROM 'true' OR r->>'requiresHistoricalReview' IS DISTINCT FROM 'true' OR EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=s) THEN RAISE EXCEPTION 'Preflight changed history %',r; END IF;
  r:=public.bootstrap_story_participation('test',w,s);
  IF r->>'ok' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM public.story_participation_intervals)<>2 THEN RAISE EXCEPTION 'Bootstrap failed %',r; END IF;
  IF (SELECT joined_message_id FROM public.story_participation_intervals WHERE character_id=b) IS DISTINCT FROM j THEN RAISE EXCEPTION 'Invitation boundary lost'; END IF;
@@ -98,3 +100,17 @@ BEGIN
   RAISE EXCEPTION 'Expected downgrade rejection';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Managed participation cannot be disabled' THEN RAISE; END IF; END;
 END $guardtest$;
+
+DO $inspecttest$
+DECLARE s uuid:='10000000-0000-0000-0000-000000000003'; w uuid:='20000000-0000-0000-0000-000000000001'; a uuid:='00000000-0000-0000-0000-000000000001'; b uuid:='00000000-0000-0000-0000-000000000002'; r jsonb;
+BEGIN
+ INSERT INTO public.stories(id,world_id,chat_id,adult_mode) VALUES(s,w,'legacy-test',false);
+ INSERT INTO public.bot_chat_state VALUES('legacy-test',s::text);
+ INSERT INTO public.story_characters(story_id,character_id,sort_order) VALUES(s,a,0);
+ INSERT INTO public.messages(story_id,character_id,role,content) VALUES(s,b,'assistant','Unresolved historic participant');
+ r:=public.inspect_story_participation('legacy-test',w,s);
+ IF r->>'unresolvedMessages' IS DISTINCT FROM '1' OR r->>'consistentSurvivingRecords' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Unresolved history accepted %',r; END IF;
+ IF public.bootstrap_story_participation('legacy-test',w,s)->>'ok' IS DISTINCT FROM 'false' OR EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=s) THEN RAISE EXCEPTION 'Unsafe legacy bootstrap'; END IF;
+ IF public.inspect_story_participation('wrong',w,s)->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Foreign story inspection'; END IF;
+ IF has_function_privilege('anon','public.inspect_story_participation(text,uuid,uuid)','EXECUTE') OR has_function_privilege('authenticated','public.inspect_story_participation(text,uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'Inspection exposed'; END IF;
+END $inspecttest$;

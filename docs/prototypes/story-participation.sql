@@ -29,19 +29,42 @@ REVOKE ALL ON public.story_participation_intervals FROM PUBLIC,anon,authenticate
 GRANT SELECT,INSERT,UPDATE ON public.story_participation_intervals TO service_role;
 GRANT USAGE,SELECT ON SEQUENCE public.story_participation_intervals_interval_id_seq TO service_role;
 
+-- Read-only preflight for existing stories. Passing means surviving records
+-- are consistent, NOT that deleted history can be reconstructed.
+CREATE FUNCTION public.inspect_story_participation(p_chat_id text,p_world_id uuid,p_story_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
+AS $inspect$
+DECLARE v_managed boolean; v_count integer; v_unknown integer; v_invalid integer; v_early integer; v_pending integer;
+BEGIN
+ SELECT participation_managed INTO v_managed FROM public.stories WHERE id=p_story_id AND world_id=p_world_id AND chat_id=p_chat_id AND adult_mode=false;
+ IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'code','invalid_story'); END IF;
+ SELECT count(*) INTO v_count FROM public.story_characters WHERE story_id=p_story_id;
+ SELECT count(*) INTO v_unknown FROM public.messages m WHERE m.story_id=p_story_id AND m.character_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.story_characters c WHERE c.story_id=p_story_id AND c.character_id=m.character_id);
+ SELECT count(*) INTO v_invalid FROM public.story_invitations i WHERE i.story_id=p_story_id AND i.status='accepted' AND (NOT EXISTS(SELECT 1 FROM public.story_characters c WHERE c.story_id=p_story_id AND c.character_id=i.character_id) OR NOT EXISTS(SELECT 1 FROM public.messages m WHERE m.id=i.event_message_id AND m.story_id=p_story_id AND m.role='user'));
+ SELECT count(*) INTO v_early FROM public.messages m JOIN public.story_invitations i ON i.story_id=m.story_id AND i.character_id=m.character_id AND i.status='accepted' WHERE m.story_id=p_story_id AND m.id<i.event_message_id;
+ SELECT count(*) INTO v_pending FROM public.messages WHERE story_id=p_story_id AND mini_story_turn AND processed_at IS NULL;
+ RETURN jsonb_build_object('ok',true,'managed',v_managed,'participants',v_count,'unresolvedMessages',v_unknown,'invalidInvitations',v_invalid,'earlyMessages',v_early,'pendingTurns',v_pending,
+  'consistentSurvivingRecords',NOT v_managed AND v_count BETWEEN 1 AND 10 AND v_unknown=0 AND v_invalid=0 AND v_early=0 AND v_pending=0,
+  'requiresHistoricalReview',NOT v_managed);
+END $inspect$;
+REVOKE ALL ON FUNCTION public.inspect_story_participation(text,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.inspect_story_participation(text,uuid,uuid) TO service_role;
+
 -- Explicit, scoped initialization: use existing accepted invitation events
 -- for confirmed lower bounds; do not infer missing departed participants.
 -- A previously destructively edited story requires separate reconciliation.
 CREATE FUNCTION public.bootstrap_story_participation(p_chat_id text,p_world_id uuid,p_story_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path=''
 AS $$
-DECLARE v_count integer; v_active text;
+DECLARE v_count integer; v_active text; v_review jsonb;
 BEGIN
  SELECT active_story_id INTO v_active FROM public.bot_chat_state WHERE chat_id=p_chat_id FOR UPDATE;
  IF v_active IS DISTINCT FROM p_story_id::text OR p_story_id IS NULL THEN RETURN jsonb_build_object('ok',false,'code','inactive_story'); END IF;
  PERFORM 1 FROM public.stories WHERE id=p_story_id AND world_id=p_world_id AND chat_id=p_chat_id FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'code','invalid_story'); END IF;
  IF EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=p_story_id) THEN RETURN jsonb_build_object('ok',false,'code','already_initialized'); END IF;
+ v_review:=public.inspect_story_participation(p_chat_id,p_world_id,p_story_id);
+ IF v_review->>'consistentSurvivingRecords' IS DISTINCT FROM 'true' THEN RETURN jsonb_build_object('ok',false,'code','historical_members_unresolved'); END IF;
  SELECT count(*) INTO v_count FROM public.story_characters WHERE story_id=p_story_id;
  IF v_count NOT BETWEEN 1 AND 10 THEN RETURN jsonb_build_object('ok',false,'code','invalid_roster'); END IF;
  IF EXISTS(SELECT 1 FROM public.messages m WHERE m.story_id=p_story_id AND m.character_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.story_characters c WHERE c.story_id=p_story_id AND c.character_id=m.character_id))

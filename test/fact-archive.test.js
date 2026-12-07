@@ -237,3 +237,17 @@ test("a lesson with Max is indexed from Sofia's exact saved words and belongs to
   assert.deepEqual(archive({ ...lesson, source_message_ids: ["3"] }), []);
   assert.deepEqual(archive({ ...lesson, fact: "Она решила переехать в другой город." }), []);
 });
+
+test("managed archive rejects absent and unknown sources instead of silently trimming them",()=>{
+ const ledger=new Map([
+  ["a",[{source:"initial",joinedMessageId:null,leftMessageId:"20"},{source:"returned",joinedMessageId:"40",leftMessageId:null}]],
+  ["b",[{source:"initial",joinedMessageId:null,leftMessageId:null}]]
+ ]);
+ const messages=[{id:"10",role:"assistant",character_id:"a"},{id:"30",role:"assistant",character_id:"b"},{id:"41",role:"assistant",character_id:"a"}];
+ const fact="Персонаж рассказал о поездке в субботу.";
+ const extract=ids=>normalizeArchivedFacts([{fact,source_message_ids:ids}],messages,["a","b"],[],new Map(),ledger);
+ assert.deepEqual(extract(["10","30","41"])[0].known_by,["b"]);
+ assert.deepEqual(extract(["41","999"]),[]);
+ assert.deepEqual(extract([41]),[]);
+ assert.deepEqual(extract(["10","41"])[0].known_by,["a"]);
+});

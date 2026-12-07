@@ -127,7 +127,7 @@ BEGIN
   RAISE EXCEPTION 'Moving a membership between stories is not supported';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.stories WHERE id=v_story) OR
- NOT EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=v_story) THEN RETURN NULL; END IF;
+ NOT EXISTS(SELECT 1 FROM public.stories WHERE id=v_story AND participation_managed) THEN RETURN NULL; END IF;
  IF EXISTS(SELECT character_id FROM public.story_characters WHERE story_id=v_story EXCEPT SELECT character_id FROM public.story_participation_intervals WHERE story_id=v_story AND left_message_id IS NULL)
  OR EXISTS(SELECT character_id FROM public.story_participation_intervals WHERE story_id=v_story AND left_message_id IS NULL EXCEPT SELECT character_id FROM public.story_characters WHERE story_id=v_story) THEN
   RAISE EXCEPTION 'Managed participation roster mismatch';

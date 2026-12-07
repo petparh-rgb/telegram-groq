@@ -76,6 +76,9 @@ export function normalizeArchivedFacts(rawFacts, sourceMessages, characterIds, c
     // Do not store a model-generated fact that explicitly renames a registered person.
     if (findCharacterIdentityConflicts(fact, characterRoster, "Макс").length) continue;
 
+    // In a managed history never silently discard an unavailable citation: it
+    // could refer to a message from an absent interval or another archive batch.
+    if(participationRowsByCharacter!==null&&(!Array.isArray(raw?.source_message_ids)||raw.source_message_ids.some(id=>typeof id!=="string"||!allowedMessageIds.has(id))))continue;
     const sourceMessageIds = [...new Set(
       (Array.isArray(raw.source_message_ids) ? raw.source_message_ids : [])
         .map(String)
