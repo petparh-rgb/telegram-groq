@@ -28,3 +28,14 @@ test("literal names with punctuation and Cyrillic variants are recognized", () =
   assert.equal(hasForeignSpeakerHeading("**Анна (VIP)**: Привет", "София", ["Анна (VIP)"]), true);
   assert.equal(hasForeignSpeakerHeading("АРТЁМ: Привет", "София", ["Артем"]), true);
 });
+
+test("recognizes repeated segments with full-width punctuation and semicolons",()=>{
+  assert.equal(findDeliveryDuplicate("Я уже закрыла дверь！Я уже закрыла дверь！"),"repeated_segment");
+  assert.equal(findDeliveryDuplicate("Я уже закрыла дверь; я уже закрыла дверь."),"repeated_segment");
+});
+test("exact duplicated unpunctuated block is withheld without rejecting ordinary echoes",()=>{
+  const phrase="Я оставила ключи на столе рядом с книгой";
+  assert.equal(findDeliveryDuplicate(phrase+" "+phrase),"repeated_segment");
+  assert.equal(findDeliveryDuplicate("да да да да"),null);
+  assert.equal(findDeliveryDuplicate("Я оставила ключи на столе и забрала книгу"),null);
+});

@@ -33,3 +33,13 @@ test("unified journal uses committed movement and scoped terminal call metadata 
  assert.equal(readOwnPublicActivity({...input(w),actorId:"b"}).length,0);
  assert.equal(readOwnPublicActivity({...input(w),actorId:"a"})[0].id,"lw-1");
 });
+
+test("identical replay events are deduplicated and conflicting event identities are withheld",()=>{
+ const w=state(),event={id:"lw-1",worldId:"w",actorId:"a",knownBy:["a"],type:"arrive",locationId:"cafe",cityMs:t,recordedAt:iso(t)};
+ w.living_world_execution={journal:[event,{...event}]};
+ assert.equal(readOwnPublicActivity({...input(w),actorId:"a"}).length,1);
+ assert.equal(projectUnifiedActivity(input(w)).length,1);
+ w.living_world_execution.journal.push({...event,locationId:"park"});
+ assert.equal(readOwnPublicActivity({...input(w),actorId:"a"}).length,0);
+ assert.equal(projectUnifiedActivity(input(w)).length,0);
+});

@@ -11,7 +11,7 @@ function substantial(text) {
 }
 
 function segments(text) {
-  return String(text || "").split(/[\n.!?…]+/u).map(normalize).filter(substantial);
+  return String(text || "").normalize("NFKC").split(/[\n.!?…;。！？；]+/u).map(normalize).filter(substantial);
 }
 
 export function findDeliveryDuplicate(text, priorReplies = []) {
@@ -23,6 +23,13 @@ export function findDeliveryDuplicate(text, priorReplies = []) {
     seen.add(part);
   }
   if (!substantial(full)) return null;
+  // Detect an exact duplicated entire block even when the model omits sentence
+  // boundaries. Short acknowledgements and partial echoes are not loops.
+  const words = full.split(" ");
+  if (words.length >= 12 && words.length % 2 === 0) {
+    const half = words.length / 2;
+    if (words.slice(0, half).every((word, i) => word === words[i + half])) return "repeated_segment";
+  }
   for (const prior of priorReplies.slice(-12)) {
     const normalized = normalize(prior);
     if (substantial(normalized) && normalized === full) return "repeated_reply";

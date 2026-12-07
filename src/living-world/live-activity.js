@@ -40,11 +40,18 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
 }
 function scopedEvents(world,worldId,realMs){
  const entries=[...(Array.isArray(world?.living_world_execution?.journal)?world.living_world_execution.journal.slice(-128):[]),...(Array.isArray(world?.living_world_presence?.events)?world.living_world_presence.events.slice(-128):[])];
- const seen=new Set();
- return entries.filter(e=>{
-  if(!inScope(e,worldId)||date(e.recordedAt)>realMs||seen.has(e.id))return false;
-  seen.add(e.id);return true;
- });
+ // Ignore identical replay records. A contradictory reuse of an event ID
+ // is ambiguous; suppress both rather than letting array order choose a fact.
+ const byId=new Map(),conflicts=new Set();
+ for(const e of entries){
+  if(!inScope(e,worldId)||date(e.recordedAt)>realMs)continue;
+  const signature=JSON.stringify([e.type,e.actorId??null,e.cityMs,e.recordedAt,e.fromId??null,e.toId??null,e.locationId??null,
+   Array.isArray(e.participantIds)?[...e.participantIds].sort():null,Array.isArray(e.knownBy)?[...e.knownBy].sort():null]);
+  const prior=byId.get(e.id);
+  if(!prior)byId.set(e.id,{event:e,signature});
+  else if(prior.signature!==signature)conflicts.add(e.id);
+ }
+ return [...byId].filter(([id])=>!conflicts.has(id)).map(([,entry])=>entry.event);
 }
 function eventText(e,names,actorId=null){
  const who=id=>actorId===id?"Ты":names?.get(id)||"Житель";
