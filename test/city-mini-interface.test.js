@@ -23,7 +23,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let cityTime = null, lastSimulatedAt = null, clockPoll = null;
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId]}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
+  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId],sceneJoinOffer:invited?null:{characterId:otherId,offerId:"100"}}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
   let storyActive=true,closed=0,meetingReady=false,invited=false,declined=false;
   const otherId="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
@@ -145,6 +145,12 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   sceneJoinEnabled=true;
   elements.get("map-tab").events.click();await flush();
   nodes().find(el=>el.attrs["aria-label"].startsWith("Центр города")).events.click();
+  const offer=elements.get("visitors").children.find(el=>el.children.some(child=>child.textContent==="Анна предлагает присоединиться к разговору"));
+  assert.ok(offer);
+  const beforeDismiss=requests.length;
+  offer.children.flatMap(el=>el.children).find(el=>el.textContent==="Не сейчас").events.click();
+  assert.equal(requests.length,beforeDismiss);
+  assert.ok(!elements.get("visitors").children.some(el=>el.children.some(child=>child.textContent==="Анна предлагает присоединиться к разговору")));
   const nearby=elements.get("visitors").children.flatMap(el=>el.children).find(el=>el.textContent==="Добавить в текущую сцену");
   assert.ok(nearby);assert.equal(nearby.disabled,false);
   const beforeJoin=requests.length;
