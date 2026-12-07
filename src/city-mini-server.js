@@ -5,7 +5,7 @@ import { CITY_LOCATIONS, validateCityMove } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
-import { sanitizeWorldLocation, sanitizePublicMovement } from "./city-world-location.js";
+import { sanitizeWorldLocation, sanitizePublicMovement, isPublicMovementLocation } from "./city-world-location.js";
 import { validStoryCursor } from "./city-story-dialogue.js";
 import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
 import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
@@ -276,6 +276,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         cityOutfitsEnabled: Boolean(cityOutfits),
         ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
+        ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneTravelStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneTravelDestinations)&&state.cityNow instanceof Date
+          ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
           sharedHomePresence: state.view.location.id === "home" && ["confirmed", "scheduled"].includes(c.sharedHomePresence)

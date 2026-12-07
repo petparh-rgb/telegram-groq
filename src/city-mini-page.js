@@ -610,6 +610,24 @@ export const cityMiniScript = `
     }
   }
   for(const hours of [1,3,6,12])byId("clock-skip-"+hours).addEventListener("click",()=>skipClock(hours));
+  function canProposeSceneTravel(id){
+    return Boolean(data?.paused&&data.storyActive&&data.sceneTravelStoryId&&!data.callActive&&!data.wizardActive&&!data.carOccupied&&!data.cityTime?.pending&&
+      data.sceneTravelDestinations?.includes(id)&&data.locations.find(l=>l.id===data.currentId)?.links.includes(id)&&
+      data.locations.find(l=>l.id===id&&!l.private));
+  }
+  async function proposeSceneTravel(){
+    if(busy||storyBusy||transcriptSending||!canProposeSceneTravel(selected))return;
+    const id=data.sceneTravelStoryId,dest=data.locations.find(l=>l.id===selected).name;
+    await selectTab("stories-tab");
+    if(storyNeedsRefresh||!storyData.some(s=>s.id===id&&s.active))return;
+    await openStoryTranscript(id);
+    if(activeTab!=="stories-tab"||!transcriptData?.active||transcriptData.id!==id||transcriptData.blocked||transcriptData.pendingTurnId)return;
+    const draft=byId("story-draft");
+    if(!String(draft.value||"").trim())draft.value="Предлагаю вместе перейти в локацию «"+dest+"». Кто хочет пойти со мной?";
+    else {byId("story-transcript-note").textContent="Сначала закончи имеющийся черновик. Предложение перехода не отправлено.";return;}
+    renderStoryDraft();
+    byId("story-transcript-note").textContent="Предложение подготовлено. Отправь его, чтобы участники могли ответить. Позиции на карте пока не меняются.";
+  }
   function render() {
     renderClock();renderCityVisual();
     const map=byId("map");map.replaceChildren();
@@ -673,8 +691,9 @@ export const cityMiniScript = `
     encounter.hidden=Boolean(data.paused||data.cityTime?.pending||loc?.id!==data.currentId||witnessed?.locationId!==data.currentId);
     encounter.textContent=encounter.hidden?"":witnessed.text;
     const move=byId("move");
-    move.disabled=busy||data.paused||!current?.links.includes(selected);
-    move.textContent=busy?"Подождите…":data.paused?"Движение недоступно · вернитесь в бот":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти · "+loc.name:"Нет прямого пути";
+    const propose=canProposeSceneTravel(selected);
+    move.disabled=busy||(!propose&&(data.paused||!current?.links.includes(selected)));
+    move.textContent=busy?"Подождите…":propose?"Предложить перейти · "+loc.name:data.paused?"Движение недоступно · вернитесь в бот":selected===data.currentId?"Вы уже здесь":current?.links.includes(selected)?"Перейти · "+loc.name:"Нет прямого пути";
     const routePanel=byId("route-hint");routePanel.replaceChildren();
     if(!data.paused&&selected!==data.currentId&&!current?.links.includes(selected)){
       const route=shortestRoute(data.currentId,selected);
@@ -732,7 +751,7 @@ export const cityMiniScript = `
       if(!data.paused)add(panel,"p","Встречи доступны после перехода в эту локацию.","muted");
     }
     if(data.paused){
-      const reason=data.storyActive?"Завершите активную историю":data.callActive?"Завершите звонок":data.wizardActive?"Завершите настройку":"Завершите текущий разговор или настройку";
+      const reason=data.storyActive?(data.sceneTravelStoryId?"Предложите переход в соседнюю публичную локацию или продолжите историю":"Завершите активную историю"):data.callActive?"Завершите звонок":data.wizardActive?"Завершите настройку":"Завершите текущий разговор или настройку";
       add(panel,"p",reason+". Карта остаётся доступной.","muted");
       if(data.storyActive){const resume=add(panel,"button","Продолжить активную историю");resume.addEventListener("click",async()=>{await selectTab("stories-tab");const active=storyNeedsRefresh?null:storyData.find(s=>s.active);if(active?.id)await openStoryTranscript(active.id);});}
     }
@@ -769,7 +788,9 @@ export const cityMiniScript = `
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
   async function move(){
-    if(busy||!data||!app?.initData||data.paused)return;
+    if(busy||!data||!app?.initData)return;
+    if(canProposeSceneTravel(selected))return proposeSceneTravel();
+    if(data.paused)return;
     const from=data.currentId,to=selected;
     if(!data.locations.find(x=>x.id===from)?.links.includes(to))return;
     busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;byId("move").disabled=true;
