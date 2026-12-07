@@ -1,3 +1,4 @@
+import {hasNonpublicPositionMarker} from "./city-world-location.js";
 // Keep observed location separate from a schedule prediction. Never expose
 // private location names or present a forecast as a confirmed visit.
 export function resolveCityPresence({ characterId, name, routine, observation, recentlyNonpublic = false, blocked = false, getLocation, locationAllowed = () => true }) {
@@ -25,7 +26,11 @@ export function presenceMatchesMeeting(presence, locationId) {
 }
 
 export function recentNonpublicPosition(person, now) {
-  if (!person || person.public_location_id) return false;
+  if (!person) return false;
+  // Durable explicit markers remain authoritative until reconciled by a writer.
+  // A stale or conflicting observation is not permission to forecast a visit.
+  if (hasNonpublicPositionMarker(person)) return true;
+  if (person.public_location_id) return false;
   const at = Date.parse(person.last_background_update_at || "");
   const elapsed = now.getTime() - at;
   return Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2 * 3600000;
