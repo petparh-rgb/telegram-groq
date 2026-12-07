@@ -5,7 +5,8 @@ import { once } from "node:events";
 import { verifyCityInitData } from "../src/city-mini-auth.js";
 import { createCityMiniHandler } from "../src/city-mini-server.js";
 import { createHealthServer } from "../src/health-server.js";
-import { cityView } from "../src/city-navigation.js";
+import { cityView, CITY_LOCATIONS } from "../src/city-navigation.js";
+import { buildCityMeeting } from "../src/city-meetings.js";
 
 const token = "test-token";
 const allowed = new Set([123]);
@@ -135,7 +136,7 @@ test("meeting endpoint authenticates identity, checks input and reports conflict
   try{
     assert.equal((await fetch(url+"/city-meet",{headers})).status,405);
     assert.equal((await fetch(url+"/city-meet",{method:"POST"})).status,401);
-    assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Location":"home"}})).status,400);
+    assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Location":"invalid-location"}})).status,400);
     assert.equal((await fetch(url+"/city-meet",{method:"POST",headers:{...headers,"X-City-Character":"bad"}})).status,400);
     assert.equal(calls,0);
     const before=await (await fetch(url+"/city-api",{headers})).json();
@@ -434,4 +435,30 @@ test("the shared home displays Sofia's morning presence without exposing it in o
     server.closeAllConnections?.();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test("home dialogue endpoint delegates to confirmed Sofia meeting and rejects unrelated private locations",async()=>{
+ const characterId="12345678-1234-1234-1234-123456789abc";
+ const character={id:characterId,name:"София",age:27};
+ let confirmed=false,calls=0;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({view:cityView({location_id:"home"}),paused:false,visitors:[]}),
+ meetState:async(userId,location,id,offerId)=>{
+  calls++;assert.equal(userId,123);
+  const meeting=buildCityMeeting({character:id===characterId?character:null,locationId:"home",expectedLocationId:location,confirmedSharedHome:confirmed,initiatedByCharacter:offerId!==null});
+  return meeting?{opened:true,storyId:characterId,message:"Opened"}:{opened:false,message:"Not confirmed"};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-meet";
+ const headers={"X-Telegram-Init-Data":signed(),"X-City-Location":"home","X-City-Character":characterId};
+ try{
+  assert.equal((await fetch(url,{method:"POST",headers})).status,409);
+  confirmed=true;
+  assert.equal((await fetch(url,{method:"POST",headers})).status,200);
+  assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-Offer":"123"}})).status,409);
+  for(const loc of CITY_LOCATIONS.filter(x=>x.private&&x.id!=="home")){
+   assert.equal((await fetch(url,{method:"POST",headers:{...headers,"X-City-Location":loc.id}})).status,400);
+  }
+  assert.equal(calls,3);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
