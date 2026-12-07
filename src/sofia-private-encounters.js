@@ -109,13 +109,12 @@ function allowsHomeEncounter(zone, maxLocationId, homeWitnessEnabled, nightInvit
   return isMaxAtWork(maxLocationId) || nightInvitations;
 }
 
-export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId, homeWitnessEnabled = false }) {
+export function advanceSofiaPrivateEncounters(previous, characters, updates, { recordedAt, cityAt, scene, maxLocationId, homeWitnessEnabled = false, witnessPositionConfirmed = true }) {
   let history = Array.isArray(previous) ? previous : [];
   const previousActive = history.at(-1);
   const nightInvitations = canSofiaInviteAtNight(new Date(cityAt), maxLocationId);
   if (previousActive?.endedAt === null &&
-      (!allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled, nightInvitations) ||
-        (previousActive.inMaxPresence && maxLocationId !== previousActive.zoneId))) {
+      !allowsHomeEncounter(previousActive.zoneId, maxLocationId, homeWitnessEnabled, nightInvitations)) {
     if (maxLocationId == null) return history;
     history = [...history.slice(0, -1), closeEncounter(previousActive, scene, cityAt)];
   }
@@ -144,26 +143,27 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   const { summary, intimate } = sceneFacts(scene, zone, participantIds);
   const lesson = completedSceneLesson(scene, intimate);
   const observation = intimate && scene.intimacy === "ongoing" ? { text: summary, at: recordedAt } : null;
-  const inMaxPresence = isHomeEncounterZone(zone) && maxLocationId === zone && homeWitnessEnabled;
+  const sameRoomAtHome = isHomeEncounterZone(zone) && maxLocationId === zone;
+  const maxWasPresent = Boolean(observation && witnessPositionConfirmed && maxLocationId === zone &&
+    (!sameRoomAtHome || homeWitnessEnabled));
   if (active && active.zoneId === zone && active.sofiaId === sofiaId &&
-      Boolean(active.inMaxPresence) === inMaxPresence &&
       active.participants.length === others.length && others.every((person, i) => person.id === active.participants[i].id)) {
     const details = active.details || [];
     const finished = intimate && scene.intimacy === "finished";
     const updatedDetails = summary && !details.includes(summary) && (details.length < 5 || (finished && details.length === 5)) ? [...details, summary] : details;
-    return [...history.slice(0, -1), { ...active, lastSeenAt: cityAt, details: updatedDetails, ...rememberSceneLesson(active, lesson), intimate: active.intimate === true || intimate, observation }];
+    return [...history.slice(0, -1), { ...active, ...(maxWasPresent ? { inMaxPresence: true } : {}), lastSeenAt: cityAt, details: updatedDetails, ...rememberSceneLesson(active, lesson), intimate: active.intimate === true || intimate, observation }];
   }
   const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
-  if (inMaxPresence && !observation) return closed;
-  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], ...rememberSceneLesson(null, lesson), intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
+  if (sameRoomAtHome && !maxWasPresent) return closed;
+  return [...closed, { zoneId: zone, ...(maxWasPresent ? { inMaxPresence: true } : {}), sofiaId, participants: others, details: summary ? [summary] : [], ...rememberSceneLesson(null, lesson), intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
 }
 
 export function projectSofiaEncounterWitness(history, locationId, now = Date.now(), homeWitnessEnabled = false) {
   if (!Array.isArray(history) || !privateEncounterZone(locationId)) return null;
   const event = history.at(-1);
   if (event?.endedAt !== null || event.zoneId !== locationId || event.intimate !== true ||
-      (event.inMaxPresence && !homeWitnessEnabled) ||
+      (isHomeEncounterZone(locationId) && event.inMaxPresence && !homeWitnessEnabled) ||
       typeof event.observation?.text !== "string") return null;
   const age = now - Date.parse(event.observation.at);
   if (!Number.isFinite(age) || age < 0 || age > 30 * 60_000) return null;
@@ -204,11 +204,12 @@ export function getSofiaPrivateEncounterMemories(history, characterId) {
   if (!Array.isArray(history)) return [];
   return history.filter(event => privateEncounterZone(event.zoneId) && Array.isArray(event.participants) &&
     [event.sofiaId, ...event.participants.map(person => person.id)].includes(String(characterId)))
-    .slice(-12)
     .map(event => ({
       description: "Личное воспоминание о встрече Софии в приватной зоне «" + zoneName(event.zoneId) +
-        "». По правилам мира это была измена. Другие участники: " + event.participants.map(person => person.name).join(", ") +
-        ". Игровое время начала: " + event.startedAt + (event.endedAt ? ". Встреча закончилась." : ". Последняя отметка: встреча ещё продолжалась.") +
+        (event.intimate === true ? "». Близость подтверждена. " : "». Близость не подтверждена. ") +
+        "Участники: София, " + event.participants.map(person => person.name).join(", ") +
+        (event.inMaxPresence === true ? ". Макс был в той же комнате во время встречи." : ".") +
+        " Игровое время начала: " + event.startedAt + (event.endedAt ? ". Встреча закончилась." : ". Последняя отметка: встреча ещё продолжалась.") +
         (event.details?.length ? " Сохранённые подробности сцены: " + event.details.join(" ") : ""),
       occurred_at: event.recordedAt,
       importance: 5,
@@ -332,6 +333,7 @@ function encounterFollowUpKind(question) {
   if (typeof question !== "string") return null;
   const text = question.trim().toLocaleLowerCase("ru-RU").replaceAll("ё", "е")
     .replace(/[?!.…\s]+$/u, "").replace(/^(?:(?:а|и|ну)\s+)*/u, "");
+  if (/^(?:я там был|ты меня там видела|я был в комнате|я был с вами|помнишь,? я был там)$/u.test(text)) return "presence";
   if (/^(?:ты )?видела (?:его|ее) (?:голым|голой|обнаженным|обнаженной|без одежды)$/u.test(text)) return "nudity";
   if (/^что (?:ты имеешь в виду|значит) «?(?:дурачились|поиграли|помылись)»?$/u.test(text)) return "clarification";
   if (/^(?:что (?:вы|ты) (?:там |тогда )?(?:делали|делала|сделали|сделала)|что (?:там |тогда )?(?:было|произошло) дальше|расскажи (?:об этом |про это )?подробнее|что дальше|расскажи|подробнее)(?:\s+(?:вдвоем|вместе|потом|там|тогда))*$/u.test(text)) return "details";
@@ -362,6 +364,7 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
     if (selected?.sofiaId === String(characterId)) event = selected;
   }
   if (!event) return null;
+  if (followUp === "presence") return event.inMaxPresence ? "Да, ты был в той же комнате." : "Не помню, чтобы ты был в комнате с нами.";
   if (followUp === "nudity") return "Я не могу сказать наверняка. Помню только, что мы остались наедине.";
   if (followUp) {
     const details = Array.isArray(event.details) ? event.details.filter(detail => typeof detail === "string") : [];
