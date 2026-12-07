@@ -1155,8 +1155,9 @@ test("Sofia starts normally and can bring up a completed encounter on a later re
   };
   assert.doesNotMatch(await send("Что нового?"), /Я тебе изменила/);
   assert.doesNotMatch(await send("Ты любишь музыку?"), /Я тебе изменила/);
-  assert.match(await send("Что у тебя нового?"), /Я тебе изменила.*в душевой фитнес-клуба.*Роман/);
-  assert.equal(initiativeReads, 1);
+  assert.equal(await send("Что у тебя нового?"), "Есть кое-что личное. У тебя есть минутка?");
+  assert.match(await send("Да, расскажи"), /Я тебе изменила.*в душевой фитнес-клуба.*Роман/);
+  assert.equal(initiativeReads, 2);
   await send("Расскажи");
   assert.match(tables.call_messages.at(-1).content, /После тренировки мы остались в душевой вдвоём/);
 });

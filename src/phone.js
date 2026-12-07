@@ -545,11 +545,19 @@ const characters = uniqueCharacters;
 
   async function getLaterEncounterReply(call, chatId, message, rows) {
     if (call.encounterId || !rows.some(turn => turn.speaker_type === "user")) return null;
+    const hint = "Есть кое-что личное. У тебя есть минутка?";
+    const previous = rows.at(-1);
+    const followsHint = previous?.speaker_type === "character" && previous.content === hint;
+    const accepts = /^(?:(?:ну|а)\s+)?(?:да(?:[,.]?\s+(?:говори|расскажи|конечно|слушаю))?|конечно|давай|говори|расскажи|я слушаю|слушаю|что (?:такое|случилось)|о ч[её]м)[?!.\s]*$/iu;
     const invitation = /^(?:(?:ну|а)\s+)?(?:что у тебя нового|что нового|как (?:у тебя )?(?:дела|прош[её]л день)|есть что рассказать|что хочешь рассказать|ты хотела (?:что-то )?сказать)[?!.\s]*$/iu;
-    if (!invitation.test(message.trim()) || rows.some(turn => turn.speaker_type === "character" &&
-        /я тебе изменила/iu.test(turn.content))) return null;
+    const wantsToHear = followsHint && accepts.test(message.trim());
+    const canOffer = invitation.test(message.trim()) && !rows.some(turn => turn.speaker_type === "character" &&
+        (turn.content === hint || /я тебе изменила/iu.test(turn.content)));
+    if (!wantsToHear && !canOffer) return null;
     try {
-      return await getSpontaneousEncounterReply?.(call.character, chatId, null, false) || null;
+      const opening = await getSpontaneousEncounterReply?.(call.character, chatId, null, false);
+      if (!opening?.text) return null;
+      return wantsToHear ? opening : { text: hint };
     } catch {
       console.warn("Spontaneous phone encounter recall unavailable; using ordinary reply");
       return null;
