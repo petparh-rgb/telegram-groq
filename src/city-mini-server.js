@@ -12,7 +12,7 @@ import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -274,6 +274,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         carOccupied: state.carOccupied === true,
         sharedHomePresent: state.view.location.id === "home" && state.sharedHomePresent === true,
         cityOutfitsEnabled: Boolean(cityOutfits),
+        ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),

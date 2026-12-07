@@ -17,6 +17,7 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { observePublicPlanPresence,readOwnPublicActivity } from "./living-world/live-activity.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
+import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
@@ -481,7 +482,9 @@ export function createWorldLifeSystem({
           if(!result.changed&&!presence.changed)return false;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:presence.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
-          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:snapshot.world,updated_at:new Date(realMs).toISOString()});
+          const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
+            enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
+          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if(snapshot.changed&&saved[0]?.world_state?.living_world_checkpoints?.items?.at(-1)?.checksum!==snapshot.checkpoint.checksum)throw Error("Public checkpoint write not confirmed");
           contextCache.delete(worldId);
@@ -510,11 +513,10 @@ export function createWorldLifeSystem({
             const failureCount = Math.max(0, Number(latestState.simulation_failure_count) || 0) + 1;
             const retryAt = new Date(now + getWorldSimulationRetryDelayMs(failureCount)).toISOString();
             await db("bot_world_states", { world_id: `eq.${worldId}` }, "PATCH", {
-              world_state: {
-                ...latestState,
-                simulation_failure_count: failureCount,
-                simulation_retry_after: retryAt,
-              },
+              world_state: recordOperatorGenerationFailure({worldId:String(worldId),realMs:now,error,
+                enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true",
+                world:{...latestState,simulation_failure_count:failureCount,simulation_retry_after:retryAt},
+              }),
               updated_at: new Date().toISOString(),
             });
             logger.warn("World-life simulation deferred after generation failure", {
@@ -1004,6 +1006,7 @@ export function createWorldLifeSystem({
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
         if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;
         if(Object.hasOwn(latestState,"living_world_checkpoints"))nextState.living_world_checkpoints=latestState.living_world_checkpoints;
+        if(Object.hasOwn(latestState,"living_world_operator_telemetry"))nextState.living_world_operator_telemetry=latestState.living_world_operator_telemetry;
         if(cityWindow.clock){
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
@@ -1053,6 +1056,9 @@ export function createWorldLifeSystem({
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:nextState,roster:worldCharacters,realMs:Date.parse(simulatedAt),cityMs:cityNow,lastSimulatedAt:simulatedAt,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           if(snapshot.changed)nextState.living_world_checkpoints=snapshot.world.living_world_checkpoints;
         }
+        const instrumentedState=recordOperatorPlanning({worldId:String(worldId),world:nextState,realMs:Date.parse(simulatedAt),lastSimulatedAt:simulatedAt,
+          enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
+        if(Object.hasOwn(instrumentedState,"living_world_operator_telemetry"))nextState.living_world_operator_telemetry=instrumentedState.living_world_operator_telemetry;
         const checkpointRows = await db("bot_world_states", {
           world_id: `eq.${worldId}`,
         }, "PATCH", {

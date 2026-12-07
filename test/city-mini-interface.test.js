@@ -19,11 +19,11 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   for(const [,id] of cityMiniHtml.matchAll(/\bid="([^"]+)"/g))elements.set(id,new Element(id));
   const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
   let car = { status: "parked", revision: 0, parkingId: "home", canSeat: true, routes: [] };
-  let currentId="home";
+  let currentId="home",operatorAccess=false;
   let cityTime = null, lastSimulatedAt = null, clockPoll = null;
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({currentId,clock:"12:00",paused:false,moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...(meetingReady?[{characterId:otherId,name:"Анна",locationId:"cafe",activity:"Прогулка"}]:[])]});
+  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:false,moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...(meetingReady?[{characterId:otherId,name:"Анна",locationId:"cafe",activity:"Прогулка"}]:[])]});
   let storyActive=true,closed=0,meetingReady=false,invited=false,declined=false;
   const otherId="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
@@ -31,6 +31,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let transcript=[{speaker:"character",text:"Привет"}];
   const fetch=async(path,options)=>{
     requests.push(path);
+    if(path==="/city-world-control")return {ok:true,status:200,json:async()=>({status:"snapshot",serverMs:Date.now(),cityMs:Date.now(),summary:{residents:1,observed:1,inTransit:0,unknown:0},residents:[{actorId:characterId,name:"София",status:"observed",locationId:"cafe"}],planning:{items:[]},movement:{items:[]},modules:[],telemetry:{status:"unavailable"}})};
     if(path==="/city-visual")return {ok:true,json:async()=>({assetId:characterId,locationId:currentId,clockRevision:cityTime?.revision??null,illustration:"environment",ttlMs:120000})};
     if(path==="/city-scene-image")return {ok:true,blob:async()=>({type:"image/png",size:12})};
     if (path === "/city-car" || path === "/city-car-action") {
@@ -96,7 +97,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Ночной клуб"));
   assert.equal(elements.get("character-cards").children.length,1);
   assert.equal(elements.get("nearby-cards").children.length,1);
-  assert.doesNotMatch(cityMiniHtml,/<input|💎/);
+  const operatorMarkup=cityMiniHtml.match(/<dialog id="operator-dialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(operatorMarkup);
+  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,""),/<input|💎/);
+  assert.equal((operatorMarkup.match(/<input\b/g)||[]).length,1);
+  assert.match(operatorMarkup,/<input id="operator-search"/);
+  assert.equal(elements.get("open-operator").hidden,true);
+  assert.ok(!requests.includes("/city-world-control"));
   elements.get("show-map").events.click();
   assert.equal(elements.get("map-shell").hidden,true); // DOM test shim does not parse initial hidden attributes
   elements.get("show-map").events.click();
@@ -310,5 +317,20 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("city-car-progress").hidden, true);
   assert.equal(elements.get("city-car-exit").hidden, true);
   assert.equal(requests.filter(path => path === "/city-api").length, readsBeforeDrive + 1);
+
+  operatorAccess=true;
+  elements.get("settings-tab").events.click();
+  elements.get("refresh").events.click();await flush();
+  assert.equal(elements.get("open-operator").hidden,false);
+  const operatorReadStart=requests.length;
+  elements.get("open-operator").events.click();await flush();
+  assert.equal(elements.get("operator-dialog").open,true);
+  assert.deepEqual(requests.slice(operatorReadStart),["/city-world-control"]);
+  assert.ok(elements.get("operator-rows").children.some(row=>row.children.some(child=>child.textContent==="София")));
+  elements.get("operator-tabs").children.find(b=>b.textContent==="Ошибки").events.click();
+  assert.ok(elements.get("operator-rows").children.some(row=>row.textContent.includes("недоступен или повреждён")));
+  elements.get("operator-close").events.click();
+  assert.equal(elements.get("operator-dialog").open,false);
+  assert.equal(elements.get("operator-rows").children.length,0);
 
 });

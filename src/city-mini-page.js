@@ -55,6 +55,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-visual-viewer::backdrop{background:rgba(0,0,0,.82)}
 #city-visual-close{justify-self:end}
 #city-visual-large{display:block;width:100%;height:100%;object-fit:contain}
+#operator-dialog{width:min(96%,650px);max-height:92dvh;background:#100b19;color:#f4f1fc;border:1px solid #554563;border-radius:16px;padding:14px;overflow:auto}#operator-dialog::backdrop{background:#000b}.operator-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.operator-metrics,.operator-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.operator-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-tabs button[aria-pressed=true]{border-color:#65d9ad;color:#65d9ad}.operator-metric{background:#20192c;border-radius:10px;padding:9px}.operator-metric strong{display:block;color:#65d9ad;font-size:23px}.operator-search{width:100%;margin:8px 0;padding:10px;border:1px solid #554563;background:#15101d;color:inherit;border-radius:8px}.operator-entry{border-top:1px solid #443751;padding:10px 0;overflow-wrap:anywhere}.operator-entry small{display:block}.operator-entry p{margin:3px 0}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -87,10 +88,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3><div id="story-transcript-roster" class="story-roster"></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="story-transcript-messages" class="story-transcript-messages"></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
-<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
+<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main>
 <dialog id="city-visual-viewer" aria-label="Просмотр кадра"><button type="button" id="city-visual-close" autofocus>Закрыть</button><img id="city-visual-large" alt=""></dialog>
+<dialog id="operator-dialog" aria-label="Управление миром"><div class="operator-top"><div><small>MEMORY AI / ADMIN</small><h2>Living World</h2></div><button id="operator-close" class="secondary">Закрыть</button></div><p class="muted">Только диагностика. Приватные события не отображаются.</p><button id="operator-refresh" class="secondary">Обновить данные</button><p id="operator-status" role="status" class="muted"></p><div id="operator-metrics" class="operator-metrics"></div><nav id="operator-tabs" class="operator-tabs" aria-label="Разделы диагностики"></nav><input id="operator-search" class="operator-search" type="search" aria-label="Поиск по записям" placeholder="Поиск по имени, коду, месту"><div id="operator-rows"></div><button id="operator-more" class="secondary" hidden>Показать ещё</button></dialog>
 </body></html>`;
 
 export const cityMiniScript = `
@@ -507,7 +509,72 @@ export const cityMiniScript = `
     }
   }
 
+  // Operator UI never invokes a game action or the ordinary city refresh.
+  const operatorDialog=byId("operator-dialog");
+  const operatorTabs={residents:"Жители",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули"};
+  const operatorLabels={observed:"Подтверждено",in_transit:"В пути",unknown:"Нет данных",snapshot_available:"Есть снимок",paused:"Приостановлен",disabled:"Отключён",stale:"Устарело",success:"Успешное выполнение",degraded:"Деградация",error:"Ошибка",planned:"План",no_action:"Без действия",blocked:"Заблокировано",pending:"Ожидает",executed:"Выполнено",cancelled:"Отменено",ready:"Готовый план",at_destination:"Уже в нужной локации",idle:"Нет текущего действия",occupied:"Занят",on_call:"Звонок",unknown_position:"Позиция не подтверждена",profile_unconfirmed:"Профиль не подтверждён",nonpublic_routine:"Публичный план недоступен",route_unavailable:"Маршрут недоступен",goal_expires_before_arrival:"Цель истекает до прибытия",journey_blocked:"Маршрут заблокирован",unavailable:"Недоступно",depart:"Отправление",arrive:"Прибытие",cancel_journey:"Отмена маршрута",context_changed:"Контекст изменился",rate_limited:"Лимит запросов",provider_unavailable:"Провайдер недоступен",timeout:"Тайм-аут",unexpected_error:"Ошибка генерации"};
+  const opLabel=k=>Object.hasOwn(operatorLabels,k)?operatorLabels[k]:k||"Не зарегистрировано";
+  const opTime=v=>{if(v==null)return "—";const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString("ru-RU",{timeZone:"UTC",hour12:false}):"—"};
+  const opPlace=id=>data?.locations?.find(l=>l.id===id&&!l.private)?.name||labels[id]||id||"—";
+  let operatorData=null,operatorTab="residents",operatorLimit=12,operatorVersion=0;
+  function operatorRows(){
+    const s=operatorData;if(!s)return [];
+    const t=s.telemetry||{},names=new Map(s.residents.map(r=>[r.actorId,r.name])),who=id=>names.get(id)||"Житель";
+    const line=(title,status,details,time)=>({title,status,details,time:time||0});
+    const movement=s.movement.items.map(e=>line(who(e.actorId)+" · "+opLabel(e.type),"Подтверждённое событие",[e.fromId?"Маршрут: "+opPlace(e.fromId)+" → "+opPlace(e.toId):e.locationId?"Место: "+opPlace(e.locationId):"Причина: "+opLabel(e.reason), "ID: "+(e.tripId||"связь не зарегистрирована"),"Город: "+opTime(e.cityMs),"Сервер: "+opTime(e.recordedAt)],Date.parse(e.recordedAt)));
+    const recorded=(t.decisions||[]).map(e=>line(who(e.actorId)+" · "+opLabel(e.code),opLabel(e.outcome),["Источник: "+e.module,"Код: "+e.code,"Город: "+opTime(e.cityMs),"Сервер: "+opTime(e.realMs)],e.realMs));
+    if(operatorTab==="residents")return s.residents.map(r=>line(r.name,opLabel(r.status),[r.trip?"Маршрут: "+opPlace(r.trip.fromId)+" → "+opPlace(r.trip.toId):"Позиция: "+opPlace(r.locationId),"Снимок: "+opTime(r.observedAt),"ID: "+r.actorId]));
+    if(operatorTab==="decisions")return [...s.planning.items.map(p=>line(who(p.actorId)+" · "+opLabel(p.status),"Текущий план, не исполнение",[p.destinationId?"Цель: "+opPlace(p.destinationId):"Код: "+p.status,"Источник: resident_planner","Город: "+opTime(p.cityMs)])),...recorded];
+    if(operatorTab==="movement")return movement;
+    const presence=(s.presence?.items||[]).map(e=>line(e.participantIds.map(who).join(", "),"Совместное присутствие",["Место: "+opPlace(e.locationId),"Город: "+opTime(e.cityMs),"Сервер: "+opTime(e.recordedAt),"Разговор или встреча не подтверждены"],Date.parse(e.recordedAt)));
+    if(operatorTab==="timeline")return [...movement,...presence,...recorded.filter((_,i)=>t.decisions[i].module!=="movement_executor")].sort((a,b)=>b.time-a.time);
+    if(operatorTab==="errors")return (t.errors||[]).map(e=>line(e.module+" · "+opLabel(e.code),"Зарегистрированная ошибка",["Код: "+e.code,"Сервер: "+opTime(e.realMs),"Попытка: "+e.attempt],e.realMs));
+    const health=new Map((t.health||[]).map(m=>[m.module,m]));
+    const all=[...new Set([...s.modules.map(m=>m.id),...health.keys()])];
+    return all.map(id=>{const m=s.modules.find(x=>x.id===id),h=health.get(id);const explicit=["paused","disabled"].includes(m?.status);const check=s.readChecks?.find(x=>x.id===id);const details=["Снимок: "+opLabel(m?.status),"Последний сигнал: "+opTime(h?.lastObservedAt??m?.lastRecordedAt),"Последний подтверждённый успех: "+opTime(h?.lastSuccessAt)];if(check?.status==="scoped_read_completed")details.push("Чтение данных этого снимка: "+check.elapsedMs+" мс · "+opTime(check.observedAt));if(check?.status==="request_served")details.push("HTTP-запрос обработан приложением: "+opTime(check.observedAt));if(check)details.push("Проверка отдельного запроса, не всей инфраструктуры.");return line(id,opLabel(explicit?m.status:(h?.status&&h.status!=="unknown"?h.status:m?.status)),details)});
+  }
+  function renderOperator(){
+    const s=operatorData,metrics=byId("operator-metrics"),container=byId("operator-rows"),tabs=byId("operator-tabs");
+    metrics.replaceChildren();tabs.replaceChildren();container.replaceChildren();
+    byId("operator-more").hidden=true;
+    if(!s)return;
+    for(const [name,value] of [["Жители",s.summary.residents],["Позиции известны",s.summary.observed],["В пути",s.summary.inTransit],["Неизвестно",s.summary.unknown]]){const box=element("div","","operator-metric");box.append(element("strong",String(value)),element("small",name));metrics.append(box);}
+    for(const [key,name] of Object.entries(operatorTabs)){const btn=element("button",name,"secondary");btn.setAttribute("aria-pressed",String(key===operatorTab));btn.addEventListener("click",()=>{operatorTab=key;operatorLimit=12;byId("operator-search").value="";renderOperator();});tabs.append(btn);}
+    const search=byId("operator-search").value.trim().toLocaleLowerCase("ru");
+    const rows=operatorRows().filter(r=>[r.title,r.status,...r.details].join(" ").toLocaleLowerCase("ru").includes(search));
+    if(operatorTab==="errors"){const t=s.telemetry?.status;container.append(element("p",t==="unavailable"?"Журнал телеметрии недоступен или повреждён.":t==="not_recorded"?"Телеметрия ещё не зарегистрирована.":"История ограничена. Отсутствие записей не доказывает отсутствие ошибок.","muted"));}
+    if(operatorTab==="modules"&&s.telemetry?.status==="unavailable")container.append(element("p","Телеметрия недоступна; показаны только доступные снимки.","muted"));
+    if(operatorTab==="movement"||operatorTab==="timeline")container.append(element("p","Ограниченный журнал. Пропущенные записи и неподтверждённые прибытия не восстанавливаются догадкой.","muted"));
+    if(!rows.length)container.append(element("p",search?"Нет записей по запросу":"Нет зарегистрированных данных.","muted"));
+    for(const row of rows.slice(0,operatorLimit)){const item=element("article","","operator-entry");item.append(element("strong",row.title),element("small",row.status,"muted"));for(const value of row.details)item.append(element("p",value));container.append(item);}
+    byId("operator-more").hidden=rows.length<=operatorLimit;
+  }
+  async function loadOperator(){
+    if(!operatorDialog.open||!data?.operatorAccess||!app?.initData)return;
+    const version=++operatorVersion;
+    operatorData=null;renderOperator();byId("operator-refresh").disabled=true;
+    byId("operator-status").textContent="Загрузка диагностического снимка…";
+    try{
+      const response=await fetch("/city-world-control",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      if(!response.ok)throw new Error(String(response.status));
+      const snapshot=await response.json();
+      if(version!==operatorVersion||!operatorDialog.open)return;
+      if(snapshot.status!=="snapshot")throw new Error("unavailable");
+      operatorData=snapshot;
+      byId("operator-status").textContent="Город: "+opTime(snapshot.cityMs)+" · Сервер UTC: "+opTime(snapshot.serverMs)+" · Последняя симуляция: "+opTime(snapshot.lastSimulatedAt);
+      renderOperator();
+    }catch(error){if(version===operatorVersion&&operatorDialog.open){operatorData=null;renderOperator();byId("operator-status").textContent=["401","403","404"].includes(error.message)?"Доступ недоступен.":error.message==="429"?"Слишком частое обновление. Повторите через 5 секунд.":"Снимок недоступен. Повторите вручную.";}}
+    finally{if(version===operatorVersion)byId("operator-refresh").disabled=false;}
+  }
+  byId("open-operator").addEventListener("click",()=>{if(!data?.operatorAccess)return;operatorTab="residents";operatorLimit=12;byId("operator-search").value="";operatorDialog.showModal();void loadOperator();});
+  byId("operator-close").addEventListener("click",()=>operatorDialog.close());
+  operatorDialog.addEventListener("close",()=>{operatorVersion++;operatorData=null;renderOperator();byId("operator-refresh").disabled=false;});
+  byId("operator-refresh").addEventListener("click",()=>void loadOperator());
+  byId("operator-search").addEventListener("input",()=>{operatorLimit=12;renderOperator();});
+  byId("operator-more").addEventListener("click",()=>{operatorLimit+=12;renderOperator();});
   function renderClock(){
+    byId("open-operator").hidden=data?.operatorAccess!==true;
+    if(!data?.operatorAccess&&operatorDialog.open)operatorDialog.close();
     const simulationStatus = byId("city-simulation-status");
     const timestamp = Date.parse(data?.lastSimulatedAt || "");
     const updated = Number.isFinite(timestamp)
