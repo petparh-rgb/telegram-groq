@@ -1322,6 +1322,12 @@ export const cityMiniScript = `
     pendingSceneTravel=null;transcriptId=null;transcriptVersion++;transcriptData=null;byId("story-draft").value="";renderStoryDraft();byId("story-transcript").hidden=true;
     byId("story-list").hidden=false;
   }
+  window.setInterval(() => {
+    if (document.hidden || activeTab !== "stories-tab" || !transcriptId || !transcriptData?.active ||
+        byId("story-transcript").hidden || !app?.initData) return;
+    void fetch("/city-story-transcript", { headers: { "X-Telegram-Init-Data": app.initData,
+      "X-Story-Id": transcriptId, "X-Story-Presence": "1" }, cache: "no-store" }).catch(() => {});
+  }, 60_000);
   async function openStoryTranscript(id){
     if(!app?.initData||storyBusy)return;
     const version=++transcriptVersion;
