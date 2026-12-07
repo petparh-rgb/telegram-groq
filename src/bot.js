@@ -106,6 +106,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   db,
   formatStoryTranscript,
   rankRelevantArchivedFacts,
+  normalizeChatId: chatId => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";

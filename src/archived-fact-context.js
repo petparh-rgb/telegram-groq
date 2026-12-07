@@ -4,10 +4,12 @@ export function createArchivedFactContextLoader({
   db,
   formatStoryTranscript,
   rankRelevantArchivedFacts,
+  normalizeChatId = value => String(value),
 }) {
   if (typeof db !== "function") throw new TypeError("db function is required");
   if (typeof formatStoryTranscript !== "function") throw new TypeError("formatStoryTranscript function is required");
   if (typeof rankRelevantArchivedFacts !== "function") throw new TypeError("rankRelevantArchivedFacts function is required");
+  if (typeof normalizeChatId !== "function") throw new TypeError("normalizeChatId function is required");
 
   return async function getArchivedFactContext(storyId, characterId, query = "", options = {}) {
     const characterKey = String(characterId || "").trim();
@@ -15,7 +17,8 @@ export function createArchivedFactContextLoader({
 
     const chatId = options.chatId === null || options.chatId === undefined
       ? ""
-      : String(options.chatId);
+      : String(normalizeChatId(options.chatId) ?? "");
+    if (options.chatId !== null && options.chatId !== undefined && !chatId) return { context: "", directEvidence: "" };
     if (!storyId && !chatId) return { context: "", directEvidence: "" };
 
     const limit = Math.max(1, Math.min(20, Number(options.limit) || 8));
@@ -38,12 +41,15 @@ export function createArchivedFactContextLoader({
         if (page.length < pageSize) return rows;
       }
     }
-    const archiveQueries = [];
-    if (chatId) archiveQueries.push(readArchivePages({ chat_id: `eq.${chatId}` }));
-    if (storyId) archiveQueries.push(readArchivePages({ story_id: `eq.${String(storyId)}`, ...(chatId ? { chat_id: `eq.${chatId}` } : {}) }));
-    const archivePages = await Promise.all(archiveQueries);
+    // A chat-scoped scan already contains the current story. Avoid a second
+    // overlapping scan and verify returned scope BEFORE deduplicating.
+    const archiveRows = await readArchivePages(chatId
+      ? { chat_id: `eq.${chatId}` }
+      : { story_id: `eq.${String(storyId)}` });
     const factById = new Map();
-    for (const row of archivePages.flat()) {
+    for (const row of archiveRows) {
+      if (!row || typeof row !== "object" || !String(row.story_id || "").trim()) continue;
+      if (chatId ? String(row.chat_id ?? "") !== chatId : String(row.story_id) !== String(storyId)) continue;
       const key = String(row.id || `${row.story_id || ""}:${row.fact_key || row.fact || ""}`);
       if (!factById.has(key)) factById.set(key, row);
     }
