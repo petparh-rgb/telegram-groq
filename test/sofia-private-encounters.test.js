@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -192,4 +192,18 @@ test("Sofia's lessons require a confirmed ending and remain private across check
   assert.match(formatSofiaEncounterLessons(departed, "s"), /говорить о границах/);
   assert.equal(formatSofiaEncounterLessons(departed, "r"), "");
   assert.equal(projectSofiaPrivateEncounters(departed)[0].sofiaLessons, undefined);
+});
+
+test("Sofia says where the café encounter happened in a natural sentence", () => {
+  const startedAt = checkpoint(1);
+  const event = {
+    zoneId: "caferestroom", sofiaId: "s", participants: [{ id: "r", name: "Роман" }],
+    startedAt, endedAt: checkpoint(2), intimate: true, details: ["Мы остались вдвоём."],
+  };
+  const [opening] = sofiaPhoneOpenings([event], "s");
+  assert.match(opening.text, /Это было в туалете кафе\. Там были я и Роман\./);
+  assert.match(opening.legacyText, /Кафе · Туалет/);
+  assert.match(confirmedSofiaPhoneReply([event], "s", "Расскажи", [
+    { speaker_type: "character", content: opening.legacyText },
+  ]), /остались вдвоём/);
 });

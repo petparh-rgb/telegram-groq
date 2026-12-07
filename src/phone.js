@@ -1,3 +1,4 @@
+import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
 import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
 
@@ -152,7 +153,7 @@ export function buildPhoneReplyInstruction(transcript = [], characterName = "П�
   const lastUser = [...messages].reverse().find((message) => message.speaker_type === "user");
   const previousCharacter = [...messages].reverse().find((message) => message.speaker_type !== "user");
   if (!lastUser) {
-    return "Ты ответила на звонок. Поздоровайся и начни разговор естественно.";
+    return "Начало звонка. Поздоровайся и начни разговор естественно.";
   }
   const latestText = String(lastUser.content || "").trim().slice(0, 1200);
   const previousText = String(previousCharacter?.content || "").trim().slice(0, 1400);
@@ -160,7 +161,7 @@ export function buildPhoneReplyInstruction(transcript = [], characterName = "П�
     "ОБЯЗАТЕЛЬНО ОТВЕТЬ ИМЕННО НА ПОСЛЕДНЮЮ РЕПЛИКУ МАКСА, А НЕ НА ПРЕДЫДУЩИЕ ТЕМЫ.",
     "Последняя реплика Макса: «" + latestText + "».",
     buildFollowUpContinuityContext({ latestUserMessage: latestText, previousCharacterMessage: previousText, characterName }),
-    "Не копируй предыдущий ответ целиком. Не повторяй недавние ответы, даже другими словами. Используй предыдущую реплику как контекст разговора, но не как доказательство события. Если надёжные источники ей противоречат, прямо уточни или исправь прежнее утверждение. Если Макс задаёт короткий уточняющий вопрос, объясни конкретную предыдущую фразу, на которую он ссылается. Не меняй смысл и участников описанной тобой фантазии или желания. Не используй неподтверждённое обозначение отношений с третьим лицом как отвлекающее заверение.",
+    "Не копируй предыдущий ответ целиком. Не пересказывай недавние ответы без новой причины. Если Макс переспрашивает или просит уточнить, можно коротко повторить подтверждённый факт. Используй предыдущую реплику как контекст разговора, но не как доказательство события. Если надёжные источники ей противоречат, прямо уточни или исправь прежнее утверждение. Если Макс задаёт короткий уточняющий вопрос, объясни конкретную предыдущую фразу, на которую он ссылается. Не меняй смысл и участников описанной тобой фантазии или желания. Не используй неподтверждённое обозначение отношений с третьим лицом как отвлекающее заверение.",
     "Скажи новую, конкретную реплику по существу последнего вопроса. Если вопрос о желании, чувствах или выборе — дай прямой ответ. Если фактов не знаешь, честно скажи об этом."
   ].filter(Boolean).join("\n");
 }
@@ -529,26 +530,38 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
-    let disclosure;
-    try {
-      disclosure = await getSpontaneousEncounterReply?.(call.character, chatId, call.encounterId, call.selectedEncounter);
-    } catch {
-      console.warn("Spontaneous phone encounter recall unavailable; using ordinary greeting");
-    }
-    if (typeof disclosure === "string") return disclosure;
-    if (disclosure?.encounterId && disclosure.text) {
-      if (call.encounterId !== disclosure.encounterId) {
-        const updated = await db("calls", { id: "eq." + call.id, chat_id: "eq." + chatId }, "PATCH", {
-          context: [call.callContext, recoverableOpening, encounterMarker(disclosure.encounterId)].filter(Boolean).join("\n"),
-        });
-        if (updated?.[0]?.id !== call.id) throw new Error("Phone encounter context was not persisted");
-        call.encounterId = disclosure.encounterId;
+    if (call.selectedEncounter) {
+      try {
+        const opening = await getSpontaneousEncounterReply?.(call.character, chatId, call.encounterId, true);
+        if (opening?.text) return opening.text;
+      } catch {
+        console.warn("Selected phone encounter unavailable; using ordinary greeting");
       }
-      return disclosure.text;
     }
     return generateCharacterReplySafely(
       call.character, call.story, [], call.callContext || "", call.characterMemoryContext || "", chatId
     );
+  }
+
+  async function getLaterEncounterReply(call, chatId, message, rows) {
+    if (call.encounterId || !rows.some(turn => turn.speaker_type === "user")) return null;
+    const hint = "Есть кое-что личное. У тебя есть минутка?";
+    const previous = rows.at(-1);
+    const followsHint = previous?.speaker_type === "character" && previous.content === hint;
+    const accepts = /^(?:(?:ну|а)\s+)?(?:да(?:[,.]?\s+(?:говори|расскажи|конечно|слушаю))?|конечно|давай|говори|расскажи|я слушаю|слушаю|что (?:такое|случилось)|о ч[её]м)[?!.\s]*$/iu;
+    const invitation = /^(?:(?:ну|а)\s+)?(?:что у тебя нового|что нового|как (?:у тебя )?(?:дела|прош[её]л день)|есть что рассказать|что хочешь рассказать|ты хотела (?:что-то )?сказать)[?!.\s]*$/iu;
+    const wantsToHear = followsHint && accepts.test(message.trim());
+    const canOffer = invitation.test(message.trim()) && !rows.some(turn => turn.speaker_type === "character" &&
+        (turn.content === hint || /я тебе изменила/iu.test(turn.content)));
+    if (!wantsToHear && !canOffer) return null;
+    try {
+      const opening = await getSpontaneousEncounterReply?.(call.character, chatId, null, false);
+      if (!opening?.text) return null;
+      return wantsToHear ? opening : { text: hint };
+    } catch {
+      console.warn("Spontaneous phone encounter recall unavailable; using ordinary reply");
+      return null;
+    }
   }
 
   async function recoverGreeting(call, chatId) {
@@ -897,6 +910,9 @@ const characters = uniqueCharacters;
             "Манера речи: " + (character.speech_style || "естественная") + ". " +
             "Тайны: " + (character.secrets || "не указаны") + ". " +
             "Ты разговариваешь по телефону с Максом. " +
+            NATURAL_CHARACTER_DIALOGUE + " " +
+            (!history.length ? "В обычном приветствии просто поздоровайся и начни разговор. Не начинай с признания о личной встрече. " :
+              "Отвечай на тему разговора. Не поднимай тему приватной встречи внезапно. Если Макс прямо спросил о ней, ответь по памяти. ") +
             buildConversationContinuityRules() + " " +
             buildPhoneContinuityContext(continuitySummary) + " " +
             (mentionContext ? "РАСПОЗНАННЫЕ УПОМИНАНИЯ ПО ID В ЭТОМ ЗВОНКЕ:\n" + mentionContext + "\n" : "") +
@@ -917,7 +933,7 @@ const characters = uniqueCharacters;
               : "Долгосрочная память для этого звонка не загружена. Не выдумывай общее прошлое с пользователем. ") +
 
             buildSofiaPhoneDynamicContext(character.name, sofiaMode) + " " +
-            "ФОРМАТ ТЕЛЕФОННОГО РАЗГОВОРА — ОБЯЗАТЕЛЕН: это живой личный диалог только между тобой и Максом. Пиши исключительно СВОИ слова, как если бы говорила вслух в телефон. Никогда не сочиняй, не цитируй и не дописывай реплики, мысли, действия или реакции Макса. Не пиши за него даже для связности. Не используй имена и метки говорящих (включая «София:» и «Макс:»), сценарные тире, ремарки в скобках, авторское повествование, описание жестов, мимики, обстановки или голоса. Не переходи в третье лицо и не пиши «ответил Макс», «я ответила» и подобные конструкции. Не пересказывай сцену из истории как сценарий: можно коротко и естественно вспомнить событие от первого лица, как участница разговора. Ответ — только одна естественная устная реплика от первого лица персонажа " + character.name + ", обычно 1–4 предложения. Закончи мысль полностью и задай вопрос только если он действительно уместен. " +
+            "ФОРМАТ ТЕЛЕФОННОГО РАЗГОВОРА — ОБЯЗАТЕЛЕН: это живой личный диалог только между тобой и Максом. Пиши исключительно СВОИ слова, как в обычном разговоре по телефону. Никогда не сочиняй, не цитируй и не дописывай реплики, мысли, действия или реакции Макса. Не пиши за него даже для связности. Не используй имена и метки говорящих (включая «София:» и «Макс:»), сценарные тире, ремарки в скобках, авторское повествование, описание жестов, мимики, обстановки или голоса. Не переходи в третье лицо и не пиши «ответил Макс», «я ответила» и подобные конструкции. Не пересказывай сцену из истории как сценарий: можно коротко и естественно вспомнить событие от первого лица, своими словами. Ответ — только одна естественная устная реплика от первого лица персонажа " + character.name + ", обычно 1–4 предложения. Закончи мысль полностью и задай вопрос только если он действительно уместен. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             (focusedRetry ? "ПОВТОРНАЯ ПОПЫТКА ПОСЛЕ НЕУДАЧНОГО ОТВЕТА: предыдущий сгенерированный черновик был испорчен. Не копируй его формулировки, но НЕ игнорируй историю разговора, предыдущие действительные реплики персонажа или контекст уточнения. Сосредоточься на последнем сообщении Макса и ответь коротко, прямо и по существу в 1–2 предложениях. Не противоречь своим предыдущим словам и не придумывай встречи или события. " : "") +
             "Отвечай только своими словами, без заголовка и без имени перед репликой.",
@@ -991,6 +1007,7 @@ const characters = uniqueCharacters;
         messages: [
           { role: "system", content: [
             "Ты — строгий проверяющий факты и смысловую последовательность телефонной реплики персонажа " + character.name + ".",
+            "При исправлении сохраняй индивидуальную манеру, темп и отношение персонажа к собеседнику. Правь только то, что мешает смыслу или достоверности. Не дописывай приветствие, ласковое обращение или встречный вопрос.",
             buildPhoneRequestedSpeechStyleContext(transcript),
             buildSofiaPhoneDynamicContext(character.name, sofiaMode),
             "Для Софии эти правила действуют и при проверке черновика: не добавляй автоматические заверения в исключительности, не заменяй ответ на вопрос о других мужчинах фразами «я вся твоя» или «никто не приставал», если это не отвечает прямо на вопрос. Сохраняй её любовь к Максу отдельно от сексуальной свободы.",
@@ -1221,7 +1238,8 @@ const characters = uniqueCharacters;
         console.warn("Confirmed phone encounter recall unavailable; using ordinary recall");
       }
     }
-    let reply = confirmedReply;
+    const disclosure = confirmedReply ? null : await getLaterEncounterReply(call, ctx.chat.id, message, rows);
+    let reply = confirmedReply || disclosure?.text;
     if (!reply) {
       let mentionContext = "";
       try {
@@ -1264,6 +1282,16 @@ const characters = uniqueCharacters;
     }
 
     await saveCallMessage(call.id, call.character, reply);
+    if (disclosure?.encounterId) {
+      call.encounterId = disclosure.encounterId;
+      try {
+        await db("calls", { id: "eq." + call.id, chat_id: "eq." + ctx.chat.id }, "PATCH", {
+          context: [call.callContext, recoverableOpening, encounterMarker(disclosure.encounterId)].filter(Boolean).join("\n"),
+        });
+      } catch {
+        console.warn("Could not save phone encounter marker; saved reply remains in the transcript");
+      }
+    }
     await incrementPhoneContinuityPending(call, ctx.chat.id);
     await refreshPhoneContinuity(call, ctx.chat.id);
 

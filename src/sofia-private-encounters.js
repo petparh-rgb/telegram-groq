@@ -240,7 +240,35 @@ function matchSofiaEncounter(history, characterId, question) {
 
 const spontaneousOpening = "Макс, я сама хочу тебе кое-что сказать. Я тебе изменила. ";
 
-function spontaneousEncounterLine(event, characterId) {
+const naturalOpening = "Я тебе изменила. ";
+const spokenPlaces = {
+  caferestroom: "в туалете кафе",
+  gymshower: "в душевой фитнес-клуба",
+  gymchanging: "в раздевалке фитнес-клуба",
+  homebedroom: "в спальне дома",
+  homebathroom: "в ванной дома",
+  homehall: "в прихожей",
+  homeliving: "в гостиной",
+  homekitchen: "на кухне",
+  homebalcony: "на балконе дома",
+  clubrestroom: "в туалете ночного клуба",
+  clubstallone: "в первой кабинке туалета ночного клуба",
+  clubstalltwo: "во второй кабинке туалета ночного клуба",
+  clubstallthree: "в третьей кабинке туалета ночного клуба",
+  parkrestroom: "в туалете парка",
+  officemeeting: "в переговорной в офисе",
+  officerestroom: "в туалете в офисе",
+  mallrestroom: "в туалете торгового центра",
+  gymrestroom: "в туалете фитнес-клуба",
+  restroom: "в туалете ресторана",
+  waterrestroom: "в туалете на набережной",
+};
+
+function spokenEncounterLocation(event) {
+  return spokenPlaces[event.zoneId] || "в месте, которое на карте называется «" + zoneName(event.zoneId) + "»";
+}
+
+function spontaneousEncounterLine(event, characterId, legacy = false) {
   if (event?.sofiaId !== String(characterId) || !event.endedAt || event.intimate !== true ||
       !privateEncounterZone(event.zoneId) || !event.participants?.length) return null;
   const started = Date.parse(event.startedAt);
@@ -248,6 +276,11 @@ function spontaneousEncounterLine(event, characterId) {
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "UTC", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
   }).format(started);
+  if (!legacy) {
+    const names = event.participants.map(person => person.name).join(", ");
+    return naturalOpening + "Это было " + spokenEncounterLocation(event) +
+      ". Там были я и " + names + ". Это было " + time + ".";
+  }
   return spontaneousOpening + "Место — «" +
     zoneName(event.zoneId) + "». Со мной " +
     (event.participants.length === 1 ? "был один человек — " : "были ") +
@@ -259,12 +292,12 @@ export function sofiaPhoneOpenings(history, characterId, selectedId = null) {
   if (selectedId) {
     const event = findSofiaEncounter(history, selectedId);
     if (event?.sofiaId !== String(characterId)) return [];
-    return [{ encounterId: selectedId, text: "Макс, я помню встречу в зоне «" +
-      zoneName(event.zoneId) + "». Со мной были: " + event.participants.map(person => person.name).join(", ") + "." }];
+    return [{ encounterId: selectedId, text: "Да, я помню. Мы встретились " + spokenEncounterLocation(event) + ". Там были я и " +
+      event.participants.map(person => person.name).join(", ") + "." }];
   }
   return history.slice().reverse().flatMap(event => {
     const text = spontaneousEncounterLine(event, characterId);
-    return text ? [{ encounterId: encounterId(event), text }] : [];
+    return text ? [{ encounterId: encounterId(event), text, legacyText: spontaneousEncounterLine(event, characterId, true) }] : [];
   });
 }
 
@@ -288,8 +321,12 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
   let event = matchSofiaEncounter(history, characterId, question);
   if (!event && followUp) {
     for (const turn of previousTurns.slice(-12).reverse()) {
-      if (turn.speaker_type === "character" && turn.content?.startsWith(spontaneousOpening)) {
-        event = history.find(candidate => spontaneousEncounterLine(candidate, characterId) === turn.content);
+      if (turn.speaker_type === "character" &&
+          (turn.content?.startsWith(spontaneousOpening) || turn.content?.startsWith(naturalOpening))) {
+        const matches = history.filter(candidate =>
+          spontaneousEncounterLine(candidate, characterId) === turn.content ||
+          spontaneousEncounterLine(candidate, characterId, true) === turn.content);
+        event = matches.length === 1 ? matches[0] : null;
         if (event) break;
       }
       if (turn.speaker_type !== "user") continue;
@@ -302,17 +339,18 @@ export function confirmedSofiaPhoneReply(history, characterId, question, previou
     if (selected?.sofiaId === String(characterId)) event = selected;
   }
   if (!event) return null;
-  if (followUp === "nudity") return "Макс, я не могу сказать наверняка, была ли на нём одежда. Я помню, что мы остались наедине.";
+  if (followUp === "nudity") return "Я не могу сказать наверняка. Помню только, что мы остались наедине.";
   if (followUp) {
     const details = Array.isArray(event.details) ? event.details.filter(detail => typeof detail === "string") : [];
-    if (!details.length) return "Да, это была измена. Я помню, с кем и где была. Других подробностей сейчас не могу вспомнить.";
+    if (!details.length) return "Я помню, с кем и где была. А вот что именно мы делали, сейчас не вспомню.";
     const scene = details.join(" ").replace(/София и [^.!?]+? остались вдво[её]м/iu, "мы остались вдвоём")
       .replace(/скрыли встречу от Макса/giu, "не сказали тебе об этой встрече");
-    return (followUp === "clarification"
-      ? "Я раньше неудачно выразилась. Вот что я действительно помню. "
-      : "Да, это была измена. ") + scene;
+    if (previousTurns.slice(-6).some(turn => turn.speaker_type === "character" && turn.content?.includes(scene))) {
+      return "Это всё, что я помню об этой встрече.";
+    }
+    return followUp === "clarification" ? "Я имела в виду вот что. " + scene : scene;
   }
   const names = event.participants.map(person => person.name).join(", ");
-  return "Макс, да, я тебе изменила. Мы были в приватной зоне «" + zoneName(event.zoneId) +
-    "». Со мной " + (event.participants.length === 1 ? "был один человек — " : "были ") + names + ".";
+  return "Да, я тебе изменила. Это было " + spokenEncounterLocation(event) +
+    ". Там были я и " + names + ".";
 }
