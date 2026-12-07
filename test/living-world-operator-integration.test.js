@@ -70,3 +70,16 @@ test("Mini App operator dialog has a hidden entry and a syntactically valid clie
  assert.doesNotThrow(()=>new Script(cityMiniScript));
  assert.match(cityMiniScript,/fetch\("\/city-world-control"/);
 });
+
+test("repeated authorized reads are rate limited even after the first request finishes",async()=>{
+ let clock=now,loads=0;
+ const handler=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>clock,isReady:()=>true,loadSnapshot:()=>{loads++;return snapshot;}});
+ assert.equal((await request(handler)).status,200);
+ await new Promise(resolve=>setImmediate(resolve));
+ const limited=await request(handler);
+ assert.equal(limited.status,429);assert.equal(limited.headers["retry-after"],"5");
+ assert.equal(loads,1);
+ clock+=5000;
+ assert.equal((await request(handler)).status,200);
+ assert.equal(loads,2);
+});
