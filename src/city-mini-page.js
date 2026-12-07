@@ -744,6 +744,17 @@ export const cityMiniScript = `
         const accept=add(actions,"button","Поговорить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
         const ignore=add(actions,"button","Не сейчас","secondary");ignore.disabled=busy;ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});
       }
+      const joinOffer=data.sceneJoinOffer,joinOfferKey=joinOffer?"scene:"+data.sceneJoinStoryId+":"+data.currentId+":"+joinOffer.characterId+":"+joinOffer.offerId:"";
+      const joinPerson=joinOffer&&data.sceneJoinCandidates?.includes(joinOffer.characterId)&&(data.characters||[]).find(p=>p.characterId===joinOffer.characterId);
+      if(joinPerson&&!ignoredOffers.has(joinOfferKey)){
+        const invitation=add(panel,"div","","invite");
+        add(invitation,"strong",joinPerson.name+" предлагает присоединиться к разговору");
+        const actions=add(invitation,"div","","actions");
+        const accept=add(actions,"button","Присоединить");accept.disabled=busy||storyBusy||transcriptSending;
+        accept.addEventListener("click",()=>joinNearbyScene(joinOffer.characterId));
+        const decline=add(actions,"button","Не сейчас","secondary");decline.disabled=busy;
+        decline.addEventListener("click",()=>{ignoredOffers.add(joinOfferKey);render();});
+      }
       if(data.sceneJoinStoryId&&data.sceneJoinCandidates?.length){
         add(panel,"p","Рядом с участниками текущей сцены","muted");
         for(const id of data.sceneJoinCandidates){
