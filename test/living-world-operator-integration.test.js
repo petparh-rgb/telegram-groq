@@ -51,8 +51,9 @@ test("telemetry capture uses only new committed movement records and is opt-in",
  const world={living_world_execution:{revision:1,journal:[event]}};
  assert.equal(recordOperatorMovement({worldId:"w1",previous:{},world,realMs:now}),world);
  const recorded=recordOperatorMovement({worldId:"w1",previous:{},world,realMs:now,enabled:true});
- assert.equal(recorded.living_world_operator_telemetry.events.length,2);
- assert.equal(recorded.living_world_operator_telemetry.events[0].code,"depart");
+ assert.equal(recorded.living_world_operator_telemetry.events.length,3);
+ assert.equal(recorded.living_world_operator_telemetry.events.find(e=>e.kind==="decision").code,"depart");
+ assert.ok(recorded.living_world_operator_telemetry.events.some(e=>e.module==="activity_journal"&&e.code==="success"));
  assert.ok(!JSON.stringify(recorded.living_world_operator_telemetry).includes("PRIVATE"));
  assert.equal(recordOperatorMovement({worldId:"w1",previous:world,world:recorded,realMs:now,enabled:true}),recorded);
 });
@@ -82,4 +83,36 @@ test("repeated authorized reads are rate limited even after the first request fi
  clock+=5000;
  assert.equal((await request(handler)).status,200);
  assert.equal(loads,2);
+});
+
+test("operator read evidence is scoped to the current request and strips raw input",async()=>{
+ const h=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>true,loadSnapshot:()=>({...snapshot,readEvidence:{databaseReadCompleted:true,elapsedMs:42,secret:"DO_NOT_RETURN"}})});
+ const result=await request(h);
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.readChecks,[{id:"railway",status:"request_served",observedAt:now},{id:"supabase",status:"scoped_read_completed",observedAt:now,elapsedMs:42}]);
+ assert.equal(result.body.modules.find(m=>m.id==="supabase").status,"unknown");
+ assert.ok(!JSON.stringify(result.body).includes("DO_NOT_RETURN"));
+});
+test("50 residents and a burst of 100 requests do not create 100 world reads",async()=>{
+ const roster=Array.from({length:50},(_,i)=>({id:"r"+i,name:"Resident "+i,age:30}));
+ const world={per_character:Object.fromEntries(roster.map(p=>[p.id,{public_location_id:"cafe",public_location_at:new Date(now-1000).toISOString()}]))};
+ let loads=0,resolveRead;
+ const pending=new Promise(resolve=>{resolveRead=resolve;});
+ const handler=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>true,loadSnapshot:()=>{loads++;return pending;}});
+ const first=request(handler);
+ const burst=await Promise.all(Array.from({length:99},()=>request(handler)));
+ assert.equal(loads,1);
+ assert.ok(burst.every(response=>response.status===429));
+ resolveRead({...snapshot,world,roster});
+ const result=await first;
+ assert.equal(result.status,200);
+ assert.equal(result.body.summary.residents,50);
+ assert.equal(result.body.summary.observed,50);
+ assert.ok(Buffer.byteLength(JSON.stringify(result.body))<128*1024);
+});
+test("a failed snapshot read returns a generic 503 without leaking a private error",async()=>{
+ const h=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>true,loadSnapshot:()=>{throw new Error("DO_NOT_RETURN");}});
+ const result=await request(h);
+ assert.equal(result.status,503);
+ assert.deepEqual(result.body,{error:"unavailable"});
 });

@@ -28,7 +28,13 @@ export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=
    const data=projectLivingWorldOperator(snapshot);
    if(data.status!=="snapshot"){send(503,{error:"unavailable"});return;}
    const telemetry=readOperatorTelemetry({worldId:snapshot.worldId,state:snapshot.world.living_world_operator_telemetry,actorIds:data.residents.map(r=>r.actorId),now:snapshot.realMs});
-   send(200,{...data,telemetry});
+   // A successful HTTP/DB read is evidence of this request only; never
+   // turn it into a claim of full Railway or Supabase health.
+   const observedAt=now(),elapsedMs=snapshot.readEvidence?.elapsedMs;
+   const readChecks=[{id:"railway",status:"request_served",observedAt}];
+   if(snapshot.readEvidence?.databaseReadCompleted===true&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0)
+    readChecks.push({id:"supabase",status:"scoped_read_completed",observedAt:snapshot.realMs,elapsedMs});
+   send(200,{...data,telemetry,readChecks});
   }).catch(()=>send(503,{error:"unavailable"})).finally(()=>inFlight.delete(userId));
   return true;
  };
