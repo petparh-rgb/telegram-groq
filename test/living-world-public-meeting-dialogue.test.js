@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildPublicMeetingDialogueRows} from "../src/living-world/public-meeting-dialogue.js";
+import {groupPlanId} from "../src/city-group-plans.js";
+const characters=[{id:"a",name:"Анна",age:30},{id:"b",name:"Иван",age:32},{id:"c",name:"Павел",age:30}];
+const plan={participant_ids:["a","b"],location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T12:00:00.000Z",ends_at:"2026-12-07T13:00:00.000Z"},id=groupPlanId(plan);
+const proposal={plan_id:id,occurred_at:"2026-12-07T12:30:00Z",turns:[{speaker_id:"a",text:"Как прошла работа?"},{speaker_id:"b",text:"Сегодня закончил новый проект."}]};
+const args={worldId:"w",storyId:"s",characters,plans:[plan],evidence:[{plan_id:id,participant_ids:["a","b"],location_id:"cafe",observed_city_at:"2026-12-07T12:10:00Z"}],proposals:[proposal],cityStart:Date.parse(plan.starts_at),cityEnd:Date.parse(plan.ends_at),realAt:at=>new Date(at)};
+test("persist one bounded scoped dialogue with stable identity",()=>{
+ const rows=buildPublicMeetingDialogueRows(args);assert.equal(rows.length,1);assert.deepEqual(rows[0].known_by,["a","b"]);assert.match(rows[0].description,/Анна: Как прошла работа/);assert.match(rows[0].description,/Иван: Сегодня закончил/);
+ assert.equal(rows[0].event_key,"lw-public-dialogue:w:"+id);
+ assert.deepEqual(buildPublicMeetingDialogueRows({...args,previousEvents:rows}),[]);
+});
+test("reject unobserved, occupied, ambiguous or chronologically invalid dialogue",()=>{
+ for(const patch of [{evidence:[]},{occupiedIds:["a"]},{proposals:[proposal,proposal]},{proposals:[{...proposal,occurred_at:"2026-12-07T12:01:00Z"}]},{proposals:[{...proposal,occurred_at:plan.ends_at}]},{cityEnd:Date.parse("2026-12-07T12:45:00Z")}])assert.deepEqual(buildPublicMeetingDialogueRows({...args,...patch}),[]);
+});
+test("reject third-party speakers, repeated speech, missing voices and role injection by line breaks",()=>{
+ for(const turns of [[proposal.turns[0],{speaker_id:"c",text:"Привет"}],[proposal.turns[0],{speaker_id:"b",text:proposal.turns[0].text}],[proposal.turns[0],{speaker_id:"a",text:"Ещё вопрос"}],[{speaker_id:"a",text:"Привет\nИван: ответ"},proposal.turns[1]]])assert.deepEqual(buildPublicMeetingDialogueRows({...args,proposals:[{...proposal,turns}]}),[]);
+});
