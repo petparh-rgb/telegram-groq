@@ -22,6 +22,7 @@ import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./l
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
 import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
+import {loadResidentDiary} from "./living-world/resident-diary.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -1296,23 +1297,15 @@ export function createWorldLifeSystem({
       const key = String(worldId);
       let cached = contextCache.get(key);
       if (!cached || cached.expiresAt <= Date.now()) {
-        const [stateRows, eventRows] = await Promise.all([
-          db("bot_world_states", {
-            world_id: `eq.${key}`,
-            select: "world_state,last_simulated_at",
-            limit: "1",
-          }),
-          db("bot_world_events", {
-            world_id: `eq.${key}`,
-            select: "description,participant_ids,known_by,occurred_at,importance,source_story_id",
-            order: "occurred_at.desc",
-            limit: "200",
-          }),
-        ]);
+        const stateRows = await db("bot_world_states", {
+          world_id: `eq.${key}`,
+          select: "world_state,last_simulated_at",
+          limit: "1",
+        });
         cached = {
           state: stateRows[0]?.world_state || {},
           lastSimulatedAt: stateRows[0]?.last_simulated_at || null,
-          events: eventRows,
+          diaries: new Map(),
           expiresAt: Date.now() + 60_000,
         };
         contextCache.set(key, cached);
@@ -1324,7 +1317,13 @@ export function createWorldLifeSystem({
 
       const characterState = cached.state.per_character?.[String(characterId)] || null;
       const encounterMemories = getSofiaPrivateEncounterMemories(cached.state.sofia_private_encounters, characterId);
-      const knownEvents = rankCharacterKnownWorldEvents([...cached.events, ...encounterMemories], characterId, query, 16)
+      const actorId=String(characterId);
+      if(!cached.diaries.has(actorId)){
+        const diary=await loadResidentDiary(db,key,actorId);
+        if(cached.diaries.size>=100)cached.diaries.delete(cached.diaries.keys().next().value);
+        cached.diaries.set(actorId,diary);
+      }
+      const knownEvents = rankCharacterKnownWorldEvents([...cached.diaries.get(actorId), ...encounterMemories], characterId, query, 16)
         .reverse();
       const sourceStoryIds = [...new Set(knownEvents.map((event) => String(event.source_story_id || "")).filter(Boolean))];
       let sourceStories = [];
