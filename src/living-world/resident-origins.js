@@ -48,3 +48,8 @@ export function initializeResidentOrigins({worldId,world,roster,realMs,cityMs,en
  return {changed:true,initialized:entries.length,world:{...world,per_character:people,
   living_world_resident_origins:{version:1,worldId,initializedAt:now,cityMs,entries,preserved}}};
 }
+
+export function isResidentOriginPosition(world,worldId,actorId,position){
+ const origin=world?.living_world_resident_origins;
+ return Boolean(position&&origin?.version===1&&origin.worldId===worldId&&origin.initializedAt===position.observedAt&&Array.isArray(origin.entries)&&origin.entries.length<=100&&origin.entries.some(e=>e.actorId===actorId&&e.locationId===position.locationId&&e.source==="author_initialization"));
+}
