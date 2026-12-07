@@ -43,7 +43,7 @@ import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
-import { recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
+import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
@@ -419,7 +419,8 @@ const groq = {
     completions: {
       create: async (params) => {
         const chainStartedAt=Date.now();
-        const deadline = createProviderDeadline();
+        const deadline = params.providerTimeoutMs === undefined ? createProviderDeadline() :
+          createProviderDeadline({ timeoutMs: params.providerTimeoutMs });
         const deadlineSkipped = new Set();
         const canAttempt = (name, configured) => {
           if (!configured) return false;
@@ -433,6 +434,7 @@ const groq = {
         const skipAiHorde = params.skipAiHorde === true;
         params = { ...params };
         delete params.skipAiHorde;
+        delete params.providerTimeoutMs;
         const contextLimit = getProviderContextLimit(params.model);
         const systemContextLimit = getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
@@ -3928,7 +3930,7 @@ ID бери только из списка.
   }
 }
 
-async function updateSceneContinuityState(story, previousState = "", latestEvent = "") {
+async function updateSceneContinuityState(story, previousState = "", latestEvent = "", providerTimeoutMs) {
   try {
     // Always rebuild from recent messages after saving a reply. A state update
     // based only on the latest line can discard earlier actions in this turn.
@@ -3944,6 +3946,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
       latestEvent,
     });
     const result = await groq.chat.completions.create({
+      providerTimeoutMs,
       skipAiHorde: true,
       model: "qwen/qwen3.8-27b",
       messages: [
@@ -4234,7 +4237,7 @@ async function deliverGroupSceneReply(ctx, items, onItemDelivered) {
 
 async function completeStoryPostTurn(story, turn, text, replies, sceneState, playerName = "Макс") {
   const saved = await runStoryPostTurn({
-    updateScene: () => updateSceneContinuityState(story, sceneState, text),
+    updateScene: () => updateSceneContinuityState(story, sceneState, text, turn.mini_story_turn ? 20_000 : undefined),
     updatePairRelations: () => updateRelationshipDynamics(story, text, replies, turn.id),
     updatePlayerRelations: () => updateCharacterRelationsWithMax(
       story, text, replies, getSharedPlayerTelegramId(), playerName, turn.id
@@ -4281,6 +4284,16 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       telegramMessageId,
     });
     return;
+  }
+  if (ctx.miniResumeTurn) {
+    const replies = await messagePersistence.getMiniTurnReplies(story.id, persistedUserMessage.id);
+    const completedDialogue = readDeliveredMiniDialogue(persistedUserMessage, replies, story.characters);
+    if (completedDialogue) {
+      ctx.onMiniRepliesSaved?.();
+      const sceneState = await getSceneContinuityState(story.id);
+      await completeStoryPostTurn(story, persistedUserMessage, text, completedDialogue, sceneState);
+      return true;
+    }
   }
   const mentionLibrary = await db("characters", { select: "id,name", order: "created_at.desc", limit: "100" });
   const mentionResolution = resolveCharacterMentions(text, [...story.characters, ...mentionLibrary]);

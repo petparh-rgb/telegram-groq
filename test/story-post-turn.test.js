@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recoverDeliveredGroupTurn, runStoryPostTurn } from "../src/story-post-turn.js";
+import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "../src/story-post-turn.js";
 
 function deferred() {
   let resolve, reject;
@@ -97,4 +97,18 @@ test("the next Telegram turn resumes only derived writes for an exact delivered 
     assert.equal(await recoverDeliveredGroupTurn({ ...options, turn: pending, ...change }), false);
   }
   assert.equal(completed, 1);
+});
+
+test("Mini App resumes only finalization when all exact saved replies were delivered", () => {
+  const turn = { id: "17", mini_story_turn: true, turn_responder_ids: ["a", "b"] };
+  const characters = [{ id: "a" }, { id: "b" }];
+  const a = { character_id: "a", content: "Первый ответ", delivered_at: "2026-12-07T15:00:00Z" };
+  const b = { ...a, character_id: "b", content: "Второй ответ" };
+  assert.deepEqual(readDeliveredMiniDialogue(turn, [b, a], characters), [
+    { character: characters[0], answer: a.content },
+    { character: characters[1], answer: b.content },
+  ]);
+  assert.equal(readDeliveredMiniDialogue(turn, [a], characters), null);
+  assert.equal(readDeliveredMiniDialogue(turn, [a, { ...b, delivered_at: null }], characters), null);
+  assert.equal(readDeliveredMiniDialogue(turn, [a, a], characters), null);
 });

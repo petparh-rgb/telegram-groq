@@ -58,3 +58,18 @@ export async function recoverDeliveredGroupTurn({ story, turn, chatId, messageId
   await complete(turn, dialogue);
   return true;
 }
+
+export function readDeliveredMiniDialogue(turn, replies, characters) {
+  const expected = turn?.turn_responder_ids?.map(String);
+  if (!turn?.mini_story_turn || turn.processed_at || !Array.isArray(expected) || !expected.length ||
+      new Set(expected).size !== expected.length || replies.length !== expected.length) return null;
+  const roster = new Map(characters.map(character => [String(character.id), character]));
+  const saved = new Map(replies.map(reply => [String(reply.character_id), reply]));
+  const dialogue = expected.map(id => {
+    const character = roster.get(id);
+    const reply = saved.get(id);
+    const answer = String(reply?.content || "").trim();
+    return character && reply?.delivered_at && answer ? { character, answer } : null;
+  });
+  return dialogue.every(Boolean) ? dialogue : null;
+}
