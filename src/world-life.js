@@ -10,7 +10,7 @@ import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
-import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition } from "./city-world-location.js";
+import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
@@ -489,9 +489,10 @@ export function createWorldLifeSystem({
             logger.log("Living World resident origins initialized",{count:origins.initialized});
             return true;
           }
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:state,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
+          const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
-          if(!result.changed&&!presence.changed)return false;
+          if(!result.changed&&!presence.changed&&!anchors.changed)return false;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:presence.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
