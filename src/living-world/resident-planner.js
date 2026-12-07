@@ -23,7 +23,7 @@ export function projectResidentNeeds(snapshot,cityMs){
   return Object.fromEntries(Object.entries(needsRates).map(([name,rate])=>[name,bounded(bounded(snapshot?.[name])+rate*hours)]));
 }
 
-export function findDecisionRoute(from,to,cityMs){
+export function findDecisionRoute(from,to,cityMs,{entryAllowed=()=>true}={}){
   if(!publicPlace(from)||!publicPlace(to)||!time(cityMs))return [];
   const queue=[[from]],seen=new Set([from]);
   while(queue.length){
@@ -32,7 +32,7 @@ export function findDecisionRoute(from,to,cityMs){
     const departure=cityMs+(path.length-1)*STEP_MS,arrival=departure+STEP_MS;
     if(!time(arrival))continue;
     for(const id of [...getCityLocation(last).links].sort()){
-      if(seen.has(id)||!publicPlace(id)||
+      if(seen.has(id)||!publicPlace(id)||!entryAllowed(id,departure)||!entryAllowed(id,arrival)||
         !validateCityMove(last,id,new Date(departure))||
         !validateCityMove(last,id,new Date(arrival)))continue;
       seen.add(id);queue.push([...path,id]);
@@ -48,9 +48,9 @@ function currentGoal(goals,cityMs){
     .sort((a,b)=>b.priority-a.priority||a.expiresAt-b.expiresAt||a.id.localeCompare(b.id))[0]||null;
 }
 const status=(kind,extra={})=>({status:kind,action:null,...extra});
-function planTo(actor,goal,cityMs,expiresAt=null){
+function planTo(actor,goal,cityMs,expiresAt=null,entryAllowed=()=>true){
   if(actor.locationId===goal.destinationId)return status("at_destination",{goal});
-  const route=findDecisionRoute(actor.locationId,goal.destinationId,cityMs);
+  const route=findDecisionRoute(actor.locationId,goal.destinationId,cityMs,{entryAllowed});
   if(route.length<2)return status("route_unavailable",{goal});
   const arrivalAt=cityMs+(route.length-1)*STEP_MS;
   if(expiresAt!==null&&arrivalAt>=expiresAt)return status("goal_expires_before_arrival",{goal});
@@ -59,7 +59,7 @@ function planTo(actor,goal,cityMs,expiresAt=null){
 
 // profile, needs snapshot, goals and city clock come from trusted adapters.
 // Existing journeys take precedence. A private routine is not a public visit.
-export function planResidentDay(state,actorId,profile={},cityMs=state?.cityMs,{routine=getCityRoutine}={}){
+export function planResidentDay(state,actorId,profile={},cityMs=state?.cityMs,{routine=getCityRoutine,entryAllowed=()=>true}={}){
   if(!state||!time(cityMs)||cityMs<state.cityMs||!key(actorId)||actorId===state.playerId||
     !Object.hasOwn(state.people||{},actorId))return status("unavailable");
   const actor=state.people[actorId];
@@ -75,19 +75,19 @@ export function planResidentDay(state,actorId,profile={},cityMs=state?.cityMs,{r
   if(scheduled?.locationId&&scheduled.activity!=="Свободное время"){
     const destinationId=scheduled.scheduledZoneId||scheduled.locationId;
     if(!publicPlace(destinationId))return status("nonpublic_routine");
-    return planTo(actor,{kind:"routine",destinationId,activity:scheduled.activity},cityMs);
+    return planTo(actor,{kind:"routine",destinationId,activity:scheduled.activity},cityMs,null,entryAllowed);
   }
   const goal=currentGoal(profile.goals,cityMs);
-  if(goal)return planTo(actor,{id:goal.id,kind:goal.kind,destinationId:goal.destinationId},cityMs,goal.expiresAt);
+  if(goal)return planTo(actor,{id:goal.id,kind:goal.kind,destinationId:goal.destinationId},cityMs,goal.expiresAt,entryAllowed);
   const needs=projectResidentNeeds(profile.needs,cityMs);
   const ordered=Object.keys(needs).filter(k=>needs[k]>=65).sort((a,b)=>needs[b]-needs[a]||a.localeCompare(b));
   for(const kind of ordered){
     const preferred=profile.preferences?.[kind];
-    const options=destinations[kind].filter(publicPlace).map(destinationId=>({destinationId,route:findDecisionRoute(actor.locationId,destinationId,cityMs)}))
+    const options=destinations[kind].filter(publicPlace).map(destinationId=>({destinationId,route:findDecisionRoute(actor.locationId,destinationId,cityMs,{entryAllowed})}))
       .filter(o=>o.route.length).sort((a,b)=>Number(b.destinationId===preferred)-Number(a.destinationId===preferred)||a.route.length-b.route.length||a.destinationId.localeCompare(b.destinationId));
-    if(options.length)return planTo(actor,{kind:"need",need:kind,destinationId:options[0].destinationId},cityMs);
+    if(options.length)return planTo(actor,{kind:"need",need:kind,destinationId:options[0].destinationId},cityMs,null,entryAllowed);
   }
-  if(publicPlace(scheduled?.locationId))return planTo(actor,{kind:"optional_routine",destinationId:scheduled.scheduledZoneId||scheduled.locationId},cityMs);
+  if(publicPlace(scheduled?.locationId))return planTo(actor,{kind:"optional_routine",destinationId:scheduled.scheduledZoneId||scheduled.locationId},cityMs,null,entryAllowed);
   return status("idle");
 }
 
