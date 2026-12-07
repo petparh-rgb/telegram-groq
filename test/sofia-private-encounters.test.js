@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaEncounterParticipation, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -262,4 +262,21 @@ test("Sofia can host a mixed group at night while Max is elsewhere in the house"
   assert.equal(event.inMaxPresence, undefined);
   assert.equal(run("2026-12-07T05:59:59Z", "center").length, 1);
   assert.equal(run(night, room, true)[0].inMaxPresence, true);
+});
+
+test("the player can join only a fresh visible encounter and receives its exact cast", () => {
+  const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "v", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они продолжают разговор." };
+  const history = advance([], attendees, 1, scene);
+  const now = Date.parse(checkpoint(1));
+  assert.deepEqual(projectSofiaEncounterParticipation(history, "clubstallone", now), {
+    locationId: "clubstallone", text: scene.summary,
+    encounterId: projectSofiaPrivateEncounters(history)[0].encounterId,
+    characterIds: ["s", "r", "v"],
+  });
+  assert.equal(projectSofiaEncounterParticipation(history, "clubrestroom", now), null);
+  assert.equal(projectSofiaEncounterParticipation(history, "clubstallone", now + 31 * 60_000), null);
+  const closed = advance(history, { s: elsewhere, r: elsewhere, v: elsewhere }, 2);
+  assert.equal(projectSofiaEncounterParticipation(closed, "clubstallone", Date.parse(checkpoint(2))), null);
 });

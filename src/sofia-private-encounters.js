@@ -183,6 +183,18 @@ export function findSofiaEncounter(history, id) {
     event.participants.length > 0 && encounterId(event) === id);
 }
 
+export function projectSofiaEncounterParticipation(history, locationId, now, homeWitnessEnabled) {
+  if (isHomeEncounterZone(locationId) && homeWitnessEnabled !== true) return null;
+  const witness = projectSofiaEncounterWitness(history, locationId, now, homeWitnessEnabled);
+  if (!witness) return null;
+  const event = history.at(-1);
+  if (!Array.isArray(event.participants)) return null;
+  const characterIds = [event.sofiaId, ...event.participants.map(person => person.id)];
+  if (characterIds.length < 2 || characterIds.length > 10 || new Set(characterIds).size !== characterIds.length ||
+      characterIds.some(id => typeof id !== "string" || !id)) return null;
+  return { ...witness, encounterId: encounterId(event), characterIds };
+}
+
 export function projectSofiaPrivateEncounters(history) {
   if (!Array.isArray(history)) return [];
   return history.slice(-20).reverse().filter(event =>
