@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters } from "../src/sofia-private-encounters.js";
+import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -206,4 +206,38 @@ test("Sofia says where the café encounter happened in a natural sentence", () =
   assert.match(confirmedSofiaPhoneReply([event], "s", "Расскажи", [
     { speaker_type: "character", content: opening.legacyText },
   ]), /остались вдвоём/);
+});
+
+test("a private restaurant hall keeps all three adults with Sofia in one encounter", () => {
+  const room = { private_zone_id: "restprivatehall" };
+  const roster = [...characters, { id: "d", name: "Дмитрий", age: 30 }];
+  const attendees = { s: room, r: room, v: room, d: room, u: room };
+  const scene = {
+    zone_id: "restprivatehall", participant_ids: ["r", "v", "d", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они согласились провести вечер вместе.",
+  };
+  const history = advanceSofiaPrivateEncounters([], roster, attendees, {
+    recordedAt: checkpoint(1), cityAt: checkpoint(1), scene,
+  });
+  assert.equal(history.length, 1);
+  assert.deepEqual(history[0].participants.map(person => person.id), ["d", "r", "v"]);
+  const [entry] = projectSofiaPrivateEncounters(history);
+  assert.equal(entry.partnerCount, 3);
+  assert.match(entry.locationName, /Ресторан.*Закрытый зал/);
+  assert.equal(entry.intimacyConfirmed, true);
+  assert.deepEqual(getSofiaPrivateEncounterMemories(history, "d")[0].known_by, ["s", "d", "r", "v"]);
+  assert.deepEqual(getSofiaPrivateEncounterMemories(history, "u"), []);
+
+  const wrongCast = advanceSofiaPrivateEncounters([], roster, attendees, {
+    recordedAt: checkpoint(1), cityAt: checkpoint(1),
+    scene: { ...scene, participant_ids: ["s", "r"] },
+  });
+  assert.equal(projectSofiaPrivateEncounters(wrongCast)[0].intimacyConfirmed, false);
+  assert.deepEqual(recentEncounterVariety(history), []);
+  const closed = advanceSofiaPrivateEncounters(history, roster, { s: elsewhere }, {
+    recordedAt: checkpoint(2), cityAt: checkpoint(2),
+  });
+  assert.deepEqual(recentEncounterVariety(closed), [{
+    zone_id: "restprivatehall", building_id: "restaurant", other_participants: 3,
+  }]);
 });

@@ -20,6 +20,19 @@ function zoneName(id) {
   return parent ? parent.name + " · " + place.name : place.name;
 }
 
+export function recentEncounterVariety(history) {
+  if (!Array.isArray(history)) return [];
+  return history.filter(event => privateEncounterZone(event.zoneId) && Array.isArray(event.participants) &&
+    event.participants.length > 0 && event.endedAt).slice(-5).map(event => {
+    const place = getCityLocation(event.zoneId);
+    return {
+      zone_id: place.id,
+      building_id: place.parent || (place.id.startsWith("club") ? "nightclub" : place.id),
+      other_participants: event.participants.length,
+    };
+  });
+}
+
 function adultActors(characters) {
   return new Map(characters.filter(person => {
     const age = String(person.age ?? "").trim();
@@ -243,6 +256,9 @@ const spontaneousOpening = "Макс, я сама хочу тебе кое-чт�
 const naturalOpening = "Я тебе изменила. ";
 const spokenPlaces = {
   caferestroom: "в туалете кафе",
+  cafeprivateroom: "в отдельной комнате кафе",
+  mallprivatelounge: "в отдельной гостиной торгового центра",
+  restprivatehall: "в закрытом зале ресторана",
   gymshower: "в душевой фитнес-клуба",
   gymchanging: "в раздевалке фитнес-клуба",
   homebedroom: "в спальне дома",
