@@ -1430,7 +1430,7 @@ const phone = createPhoneSystem({
         select: "id,call_messages!inner(id)",
         "call_messages.speaker_type": "eq.character",
         "call_messages.character_id": `eq.${character.id}`,
-        "call_messages.content": `eq.${opening.text}`,
+        "call_messages.content": `eq.${opening.legacyText}`,
         limit: "1",
       });
       if (!legacy.length) return opening;
