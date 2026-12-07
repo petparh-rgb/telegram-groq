@@ -538,3 +538,36 @@ test("departure offer is projected only for the current ordinary public scene lo
   reason="rest";location="home";offerLocation="home";assert.equal((await read()).sceneDepartureOffer,undefined);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("joining a live encounter requires Telegram identity and passes only the encounter ID", async () => {
+  const encounterId = "a".repeat(32);
+  let actions = 0;
+  const handler = createCityMiniHandler({
+    botToken: token, allowedUsers: allowed, loadState: async () => ({}),
+    storyAction: async (id, action, payload) => {
+      assert.equal(id, 123);
+      assert.equal(action, "join_encounter");
+      assert.deepEqual(payload, { encounterId });
+      actions++;
+      return { ok: false, message: "Встреча уже закончилась." };
+    },
+  });
+  const server = createHealthServer(() => ({ ready: true }), handler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port + "/city-story-action";
+  const request = (id, authenticated = true) => fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(authenticated ? { "X-Telegram-Init-Data": signed() } : {}) },
+    body: JSON.stringify({ action: "join_encounter", encounterId: id, characterIds: ["client-injected"] }),
+  });
+  try {
+    assert.equal((await request(encounterId, false)).status, 401);
+    assert.equal((await request("bad")).status, 400);
+    assert.equal((await request(encounterId)).status, 409);
+    assert.equal(actions, 1);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

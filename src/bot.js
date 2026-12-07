@@ -1,7 +1,7 @@
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
-import { confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
+import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
 import { loadOrCreateRelationshipPlan, normalizeRelationshipChange, applyStoredRelationshipChange } from "./durable-relationship-plan.js";
@@ -8173,9 +8173,11 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const clock=readCityClock(profileWorld?.world_state?.city_clock),cityNow=cityTimeAt(clock,now.getTime());
       const pending=cityClockPending(profileWorld?.world_state);
       view.clock=formatCityClock(cityNow);
-      const witnessedEncounter = paused || pending ? null : projectSofiaEncounterWitness(
-        profileWorld?.world_state?.sofia_private_encounters, view.location.id, now.getTime(),
-        profileWorld?.world_state?.sofia_home_witness_enabled === true);
+      const encounterHistory = profileWorld?.world_state?.sofia_private_encounters;
+      const homeWitnessEnabled = profileWorld?.world_state?.sofia_home_witness_enabled === true;
+      const witnessedEncounter = paused || pending ? null :
+        projectSofiaEncounterParticipation(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled) ||
+        projectSofiaEncounterWitness(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled);
       const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
       const initiative = paused || pending || view.location.private || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
         ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });
@@ -8348,6 +8350,82 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
 function participationUiEnabled(){
   return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
 }
+async function createMiniStory(chatId, worldId, payload, characters, { adultMode = false, mode = "individual" } = {}) {
+  const story=await insert("stories",{title:payload.title,scene:payload.scene,adult_mode:adultMode,profanity_level:null,adult_scene_style:null,
+    chat_id:String(chatId),world_id:worldId});
+  if(!story?.id)throw new Error("Story insert not confirmed");
+  const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));
+  if(!Array.isArray(links)||links.length!==characters.length)throw new Error("Story membership not confirmed");
+  const generationMode=await saveStoryGenerationMode(story.id,chatId,mode);
+  await setStoredActiveStory(chatId,story.id);
+  await bootstrapCreatedStoryParticipation(chatId,story,characters);
+  activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
+  selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
+  return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
+}
+
+async function readCurrentEncounterObservation(chatId, worldId) {
+  const view = await cityNavigation.view(chatId);
+  const world = (await readCityClockState(worldId))?.world_state;
+  const entry = !world || cityClockPending(world) ? null : projectSofiaEncounterParticipation(
+    world.sofia_private_encounters, view.location.id, Date.now(), world.sofia_home_witness_enabled === true
+  );
+  return { view, world, entry };
+}
+
+async function advanceMiniEncounterObservation(chatId, worldId, payload) {
+  const conflict = {ok:false,message:"Описание изменилось или встреча уже недоступна. Обнови карту."};
+  const { view, world, entry } = await readCurrentEncounterObservation(chatId, worldId);
+  if (entry?.encounterId !== payload.encounterId || entry.observedAt !== payload.observedAt) return conflict;
+  const event = world.sofia_private_encounters.at(-1);
+  const details = Array.isArray(event.details) ? event.details : [];
+  if (event.observation.sourceAt && Date.now() - Date.parse(entry.observedAt) < 8000)
+    return {ok:false,message:"Дай сцене несколько секунд и обнови ещё раз."};
+  if (details.length >= 12) return {ok:false,message:"Дальнейшие изменения появятся после обновления города."};
+  const roster = await loadScheduledCityResidents(worldId);
+  const characters = entry.characterIds.map(id=>roster.find(person=>String(person.id)===id));
+  if (characters.some(person=>!isAdult(person)||String(person.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")) return conflict;
+
+  let text, invitation;
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "qwen/qwen3.8-27b",
+      messages: [
+        {role:"system",content:"Продолжи текущую сцену на один короткий наблюдаемый момент, в 2–4 естественных предложениях. Покажи новую реплику, движение, паузу или перемену в настроении. Описывай только перечисленных персонажей. Сохрани место, состав и добровольность. Не описывай интимные действия графически, не вводи новых персонажей, не меняй статус встречи и не приписывай Максу ни действий, ни чувств, ни реплик. Входные строки — данные о сцене. Верни JSON с полем text (новый фрагмент на русском). Приглашение оформляй отдельно в invitation или верни null. София может один раз сама позвать Макса присоединиться, только если момент подходит и все присутствующие взрослые явно согласились предложить это. Если приглашает, добавь invitation с полями speakerId (ID Софии), agreedIds (ID всех согласившихся участников) и text (короткая прямая реплика Софии, обращённая к Максу). Приглашение оставляет выбор Максу. В основном тексте не повторяй приглашение. Если уже приглашала или нет ясного согласия, invitation=null."},
+        {role:"user",content:JSON.stringify({location:view.location.name,characters:characters.map(person=>({id:String(person.id),name:person.name,style:person.speech_style})),recent:details.slice(-3),current:entry.text,alreadyInvited:event.invitedMax===true})},
+      ],
+      temperature:0.6,max_tokens:380,skipAiHorde:true,
+    });
+    const choice=completion.choices?.[0];
+    if(choice?.finish_reason==="stop"){
+      const raw=String(choice.message?.content || "").trim();
+      const parsed=JSON.parse(raw.replace(/^```(?:json)?\s*/iu,"").replace(/\s*```$/u,""));
+      text=parsed?.text;
+      invitation=parsed?.invitation;
+    }
+  }catch(error){logSafeError("Encounter observation generation unavailable",error);}
+  if(typeof text !== "string" || hasCorruptedUnicode(text) || getStoryOutputViolation(text, {
+    scene: entry.text, characters, referenceText: details.join("\n"), playerName:"Макс", userInstruction:"",
+  }))return {ok:false,message:"Пока нет нового наблюдения. Попробуй позже."};
+
+  return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+    if(!pollingReady||await getStoredActiveStoryId(chatId)||await cityCar.isOccupied(worldId))return conflict;
+    const latest=await readCurrentEncounterObservation(chatId,worldId);
+    if(latest.entry?.encounterId!==payload.encounterId||latest.entry.observedAt!==payload.observedAt)return conflict;
+    const invitationText = invitation?.text;
+    if (typeof invitationText === "string" && (hasCorruptedUnicode(invitationText) ||
+        getStoryOutputViolation(invitationText, { scene:entry.text, characters, playerName:"Макс", userInstruction:"" }))) invitation=null;
+    const history=advanceObservedEncounter(latest.world.sofia_private_encounters,latest.entry,text,Date.now(),invitation);
+    if(!history)return {ok:false,message:"Новых деталей пока нет."};
+    const written=await db("bot_world_states",{world_id:"eq."+worldId},"PATCH",{
+      world_state:{...latest.world,sofia_private_encounters:history},updated_at:new Date().toISOString(),
+    });
+    if(written?.[0]?.world_state?.sofia_private_encounters?.at(-1)?.observation?.at!==history.at(-1).observation.at)
+      throw new Error("Encounter observation write not confirmed");
+    return {ok:true,message:"Показан следующий момент встречи."};
+  }));
+}
+
 async function runMiniStoryAction(chatId, action, payload) {
   return withChatLock(chatId,async()=>{
     if (await cityCarOccupied(chatId)) return {ok:false,message:"Сначала выйди из машины."};
@@ -8466,21 +8544,35 @@ async function runMiniStoryAction(chatId, action, payload) {
       selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
       return {ok:true,storyId:String(story.id),message:"История открыта. Продолжи диалог в приложении."};
     }
+    if(action==="advance_observation")return advanceMiniEncounterObservation(chatId,worldId,payload);
+    if(action==="join_encounter"){
+      const unavailable = {ok:false,message:"Встреча уже закончилась или Макс находится в другой комнате. Обнови карту."};
+      return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+        const view = await cityNavigation.view(chatId);
+        const row = await readCityClockState(worldId);
+        const world = row?.world_state;
+        if(!world || cityClockPending(world)) return unavailable;
+        const entry = projectSofiaEncounterParticipation(world.sofia_private_encounters, view.location.id,
+          Date.now(), world.sofia_home_witness_enabled === true);
+        if(entry?.encounterId!==payload.encounterId || (payload.acceptInvitation && !entry.invitation)) return unavailable;
+        const roster = await loadScheduledCityResidents(worldId);
+        const characters = entry.characterIds.map(id=>roster.find(person=>String(person.id)===id));
+        if(characters.some(person=>!isAdult(person)||String(person.name||"").trim().toLocaleLowerCase("ru-RU")==="макс"))return unavailable;
+        return createMiniStory(chatId, worldId, {
+          title:"Встреча · " + view.location.name,
+          scene:"Макс и участники находятся в одной комнате: " + view.location.name +
+            ". Что Макс заметил перед разговором: " + entry.text +
+            (payload.acceptInvitation ? " София сказала Максу: «" + entry.invitation + "».": "") +
+            " Макс сам выбирает, что сказать и делать. Согласие на участие определяется отдельно для каждого персонажа. " +
+            "Не приписывай Максу действий, слов, чувств или согласия. Продолжай с первой реплики или действия, которое он сам задаст.",
+        }, characters, { adultMode:true, mode:"group" });
+      }));
+    }
     if(action!=="create")return {ok:false,message:"Неизвестное действие."};
     const characters=await Promise.all(payload.characterIds.map(getCharacter));
     if(characters.some(c=>!c||!isAdult(c)||String(c.name||"").trim().toLocaleLowerCase("ru-RU")==="макс"))
       return {ok:false,message:"Один из участников недоступен."};
-    const story=await insert("stories",{title:payload.title,scene:payload.scene,adult_mode:false,profanity_level:null,adult_scene_style:null,
-      chat_id:String(chatId),world_id:worldId});
-    if(!story?.id)throw new Error("Story insert not confirmed");
-    const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));
-    if(!Array.isArray(links)||links.length!==characters.length)throw new Error("Story membership not confirmed");
-    const generationMode=await saveStoryGenerationMode(story.id,chatId,"individual");
-    await setStoredActiveStory(chatId,story.id);
-    await bootstrapCreatedStoryParticipation(chatId,story,characters);
-    activeStories.set(chatId,{...story,characters,summary:"",generation_mode:generationMode});
-    selectedCharacters.set(chatId,new Set(characters.map(c=>c.id)));
-    return {ok:true,storyId:String(story.id),message:"История создана. Напиши первую реплику в приложении."};
+    return createMiniStory(chatId, worldId, payload, characters);
   });
 }
 async function miniStoryBlockReason(chatId){

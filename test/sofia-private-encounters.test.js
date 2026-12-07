@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
+import { advanceObservedEncounter, advanceSofiaPrivateEncounters, confirmedSofiaPhoneReply, sofiaPhoneOpenings, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, privateEncounterZone, projectSofiaEncounterWitness, projectSofiaEncounterParticipation, projectSofiaPrivateEncounters, recentEncounterVariety } from "../src/sofia-private-encounters.js";
 
 const characters = [
   { id: "s", name: "София", age: 30 }, { id: "r", name: "Роман", age: 32 },
@@ -262,4 +262,62 @@ test("Sofia can host a mixed group at night while Max is elsewhere in the house"
   assert.equal(event.inMaxPresence, undefined);
   assert.equal(run("2026-12-07T05:59:59Z", "center").length, 1);
   assert.equal(run(night, room, true)[0].inMaxPresence, true);
+});
+
+test("the player can join only a fresh visible encounter and receives its exact cast", () => {
+  const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "v", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они продолжают разговор." };
+  const history = advance([], attendees, 1, scene);
+  const now = Date.parse(checkpoint(1));
+  assert.deepEqual(projectSofiaEncounterParticipation(history, "clubstallone", now), {
+    locationId: "clubstallone", text: scene.summary,
+    encounterId: projectSofiaPrivateEncounters(history)[0].encounterId,
+    characterIds: ["s", "r", "v"], observedAt: checkpoint(1),
+  });
+  assert.equal(projectSofiaEncounterParticipation(history, "clubrestroom", now), null);
+  assert.equal(projectSofiaEncounterParticipation(history, "clubstallone", now + 31 * 60_000), null);
+  const closed = advance(history, { s: elsewhere, r: elsewhere, v: elsewhere }, 2);
+  assert.equal(projectSofiaEncounterParticipation(closed, "clubstallone", Date.parse(checkpoint(2))), null);
+});
+
+test("refresh adds a new observation to the same scene without extending its source lifetime", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они ненадолго замолчали." };
+  const original = advance([], attendees, 1, scene);
+  const moment = Date.parse(checkpoint(1));
+  const entry = projectSofiaEncounterParticipation(original, "clubstallone", moment);
+  const text = "София первой нарушила молчание и тихо спросила Романа, всё ли в порядке.";
+  const next = advanceObservedEncounter(original, entry, text, moment + 15_000);
+  assert.deepEqual(next[0].details, [scene.summary, text]);
+  assert.equal(next[0].observation.sourceAt, checkpoint(1));
+  assert.equal(projectSofiaEncounterParticipation(next, "clubstallone", moment + 15_000).encounterId, entry.encounterId);
+  assert.equal(advanceObservedEncounter(next, entry, "Этот запоздавший фрагмент не должен сохраниться.", moment + 20_000), null);
+  assert.equal(advanceObservedEncounter(original, entry, scene.summary.toUpperCase(), moment + 1_000), null);
+  assert.equal(projectSofiaEncounterParticipation(next, "clubstallone", moment + 30 * 60_000 + 1), null);
+});
+
+test("Sofia can offer Max an invitation only once and with agreement from the full cast", () => {
+  const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["s", "r", "v"], consent: true,
+    intimacy: "ongoing", summary: "Они продолжают разговор." };
+  const history = advance([], attendees, 1, scene);
+  const moment = Date.parse(checkpoint(1));
+  const read = (events, now) => projectSofiaEncounterParticipation(events, "clubstallone", now);
+  const entry = read(history, moment);
+  const description = "София переглянулась с Романом и Викторией.";
+  const invitation = { speakerId: "s", agreedIds: ["s", "r", "v"], text: "Макс, хочешь к нам?" };
+  const incomplete = advanceObservedEncounter(history, entry, description, moment + 15_000, {
+    ...invitation, agreedIds: ["s", "r"],
+  });
+  assert.equal(read(incomplete, moment + 15_000).invitation, undefined);
+  const invited = advanceObservedEncounter(history, entry, description, moment + 15_000, invitation);
+  const next = read(invited, moment + 15_000);
+  assert.equal(next.invitation, invitation.text);
+  assert.equal(invited[0].invitedMax, true);
+  assert.equal(invited[0].details.at(-1), "София пригласила Макса: «Макс, хочешь к нам?».");
+  const later = advanceObservedEncounter(invited, next, "Роман дождался ответа и перевёл взгляд на Софию.", moment + 30_000, invitation);
+  assert.equal(read(later, moment + 30_000).invitation, undefined);
+  assert.equal(later[0].details.filter(detail => detail.includes("пригласила Макса")).length, 1);
 });
