@@ -52,7 +52,7 @@ export function readCityLifeHints({previous,worldId,cityMs,realMs,characters,occ
  const roster=new Set(characters.filter(adult).map(c=>String(c.id))),blocked=new Set(occupiedIds.map(String));
  return {notices:readCityLifeCalendar({worldId,cityMs}),reactions:(rows||[]).filter(x=>cityMs-x.cityAt<=7*DAY&&x.participantIds.every(id=>roster.has(id)&&!blocked.has(id))).slice(-24).map(x=>({notice_id:x.noticeId,participant_ids:x.participantIds,reaction:x.reaction}))};
 }
-export function advanceCityLife({previous,worldId,cityMs,realMs,realStart,characters,occupiedIds=[],proposals,savedRows,runKey}={}){
+export function advanceCityLife({previous,worldId,cityMs,realMs,realStart,characters,occupiedIds=[],proposals,savedRows,runKey,eventCityAt}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  const rows=read(previous,worldId,cityMs,realMs);
  if(!rows)return previous;
@@ -70,8 +70,9 @@ export function advanceCityLife({previous,worldId,cityMs,realMs,realStart,charac
   if(pairs.has(pair))continue;
   const matches=events.filter(e=>e?.world_id===worldId&&e.event_type==="offscreen"&&typeof e.event_key==="string"&&e.event_key.startsWith(runKey+":event:")&&e.event_key.length<=300&&same(e.participant_ids,ids)&&same(e.known_by,ids)&&e.description===p.event_description.trim()&&Date.parse(e.occurred_at)>=realStart&&Date.parse(e.occurred_at)<=realMs);
   if(matches.length!==1||used.has(matches[0].event_key))continue;
-  const e=matches[0];
-  out.push({worldId,noticeId:p.notice_id,participantIds:ids,reaction:p.reaction,cityAt:cityMs,realAt:Date.parse(e.occurred_at),eventKey:e.event_key});used.add(e.event_key);pairs.add(pair);added++;
+  const e=matches[0],at=typeof eventCityAt==="function"?eventCityAt(Date.parse(e.occurred_at)):NaN;
+  if(!time(at)||at>cityMs||!readCityLifeCalendar({worldId,cityMs:at}).some(n=>n.id===p.notice_id))continue;
+  out.push({worldId,noticeId:p.notice_id,participantIds:ids,reaction:p.reaction,cityAt:at,realAt:Date.parse(e.occurred_at),eventKey:e.event_key});used.add(e.event_key);pairs.add(pair);added++;
  }
  return {version:1,items:out};
 }
