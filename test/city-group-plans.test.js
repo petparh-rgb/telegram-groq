@@ -41,3 +41,12 @@ test("ended plans need an explicit matching simulated event, not merely elapsed 
  assert.deepEqual(projectPublicPlanResults(history,roster,later,{active:true,occupiedIds:["s"]}),[]);
  assert.deepEqual(projectPublicPlanResults(history,roster,new Date("2026-12-09T20:30:00Z")),[]);
 });
+
+test("editing a participant schedule does not erase a recorded group result",()=>{
+ const plan=mergePublicGroupPlans([],[base],roster,now)[0];
+ const later=new Date("2026-12-07T20:30:00Z");
+ const history=resolvePublicGroupPlans([plan],[],[],later);
+ const changedRoster=roster.map(c=>c.id==="d"?{...c,citySchedule:{schedule_days:[1],schedule_start:19,schedule_end:21,schedule_location:"center",schedule_activity:"Работа"}}:c);
+ assert.deepEqual(readPublicGroupPlans([plan],changedRoster,now),[]);
+ assert.equal(mergePublicPlanResults(history,[],changedRoster,later).length,1);
+});

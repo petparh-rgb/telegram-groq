@@ -8,7 +8,9 @@ export function resolveCityPresence({ characterId, name, routine, observation, r
     if (!loc || loc.private || !locationAllowed(loc.id)) return null;
     return { characterId: String(characterId), name, locationId: loc.id,
       parentLocationId: loc.parent || null, activity: "Последняя подтверждённая позиция",
-      presenceSource: "observed", observedAt: observation.observedAt };
+      presenceSource: "observed", observedAt: observation.observedAt,
+      // Availability is a schedule hint, not an assertion of actual activity.
+      initiativeEligible: Boolean(routine?.locationId && ["Свободное время","Личные дела"].includes(routine.activity)) };
   }
   if (recentlyNonpublic || !routine?.locationId) return null;
   const loc = getLocation(routine.locationId);

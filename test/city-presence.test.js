@@ -40,3 +40,10 @@ test("durable nonpublic and travel markers suppress fallback even when stale or 
   assert.equal(resolveCityPresence({...base,recentlyNonpublic:recentNonpublicPosition(person,now)}),null);
  }
 });
+
+test("observed position retains honest label while exposing only a schedule availability hint",()=>{
+ const observation={locationId:"cafe",observedAt:"2026-12-01T10:00:00Z"};
+ const free=resolveCityPresence({...base,observation,routine:{locationId:"gym",activity:"Свободное время"}});
+ assert.equal(free.locationId,"cafe");assert.equal(free.activity,"Последняя подтверждённая позиция");assert.equal(free.initiativeEligible,true);
+ assert.equal(resolveCityPresence({...base,observation}).initiativeEligible,false);
+});

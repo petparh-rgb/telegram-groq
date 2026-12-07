@@ -20,8 +20,10 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
     if(tension>=70||trust<20)continue;
     const mood=String(moods[id]?.current_mood||"").toLocaleLowerCase("ru-RU");
     if(/зл[а-яё]*|раздраж|устал|тревож|не хочет общаться|подавлен|измотан/.test(mood))continue;
-    const free=visitor.activity==="Свободное время";
-    if(!free && visitor.activity!=="Личные дела")continue;
+    // A real position is required for autonomous offers. Routine availability
+    // remains distinct from the observed position's human-readable label.
+    if(visitor.presenceSource!=="observed"||visitor.initiativeEligible!==true||visitor.locationId!==locationId)continue;
+    const free=true;
     const positive=/радост|весел|спокой|довол|общитель|хорошее/.test(mood);
     const chance=Math.max(.04,Math.min(.85,.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0)));
     const key=String(worldId)+"|"+locationId+"|"+slot+"|"+id;
