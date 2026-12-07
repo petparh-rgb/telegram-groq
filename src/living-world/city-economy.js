@@ -4,10 +4,8 @@ import {getCityRoutine} from "../city-routines.js";
 import {cityEntryAllowed} from "./city-conditions.js";
 import {createHash} from "node:crypto";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
-export const CITY_PRICE_LIST=Object.freeze({
- coffee:200,meal:450,groceries:600,shopping:900,leisure:350,gift:700
-});
-const venues={coffee:["cafe"],meal:["cafe","restaurant"],groceries:["mall"],shopping:["mall"],leisure:["mall","park","waterfront"],gift:["mall"]};
+import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
+export {CITY_PRICE_LIST};
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=LIMIT;
@@ -51,7 +49,7 @@ export function readEconomyHints({previous,characters,worldId,realMs,occupiedIds
   const a=rows.find(x=>x.actorId===String(c.id))||init(String(c.id));
   return {actor_id:a.actorId,balance:a.balance,earned:a.earned,spent:a.spent,last_income_day:a.lastIncomeDay,affordable:Object.keys(CITY_PRICE_LIST).filter(k=>CITY_PRICE_LIST[k]<=a.balance),recent:a.journal.slice(-4).map(t=>({kind:t.kind,category:t.category,amount:t.amount,balance_after:t.balanceAfter}))};
  });
- return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,wallets};
+ return {currency:"city_credits",opening_balance:OPENING,work_income:WAGE,prices:CITY_PRICE_LIST,venues,online_stores:ONLINE_STORES,wallets};
 }
 export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,conditionsEnabled=false}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
@@ -88,7 +86,7 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
    a.earned+=amount;a.balance+=amount;a.lastIncomeDay=day(ct);
   }else{
    category=p.category;locationId=p.location_id;
-   if(!Object.hasOwn(CITY_PRICE_LIST,category)||!venues[category].includes(locationId)||conditionsEnabled&&!cityEntryAllowed(worldId,locationId,ct))continue;
+   if(!catalogPurchaseAllowed(category,locationId,ct,{adult:true})||conditionsEnabled&&!isOnlineStore(locationId)&&!cityEntryAllowed(worldId,locationId,ct))continue;
    amount=CITY_PRICE_LIST[category];
    if(amount>a.balance||!money(a.spent+amount))continue;
    a.spent+=amount;a.balance-=amount;
@@ -97,4 +95,29 @@ export function advanceEconomy({previous,characters,worldId,cityMs,realMs,realSt
   a.journal=a.journal.slice(-KEEP);used.add(e.event_key);added++;
  }
  return {version:1,worldId,accounts:[...accounts.values()].sort((a,b)=>a.actorId.localeCompare(b.actorId))};
+}
+
+// Pure, explicit player checkout for a future authenticated server adapter.
+// The adapter must supply the actual world/player/position and monotonic
+// request sequence, under the same world lock as NPC economy commits.
+// Never call this from model output or a client-supplied identity/position.
+export function applyPlayerPurchase({previous,characters,worldId,playerId,cityMs,realMs,sequence,sku,storeId,confirmedLocationId,conditionsEnabled=false}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||!Number.isSafeInteger(sequence)||sequence<1||!Array.isArray(characters))return fail("invalid_request");
+ const matches=characters.filter(c=>String(c?.id??"")===playerId&&["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120);
+ if(matches.length!==1)return fail("player_unconfirmed");
+ if(!catalogPurchaseAllowed(sku,storeId,cityMs,{adult:true}))return fail("item_unavailable");
+ if(!isOnlineStore(storeId)&&(storeId!==confirmedLocationId||conditionsEnabled&&!cityEntryAllowed(worldId,storeId,cityMs)))return fail("venue_unavailable");
+ const rows=read(previous,worldId,realMs);
+ if(!rows)return fail("invalid_ledger");
+ let a=rows.find(x=>x.actorId===playerId);
+ if(!a){if(rows.length>=MAX)return fail("account_limit");a=init(playerId);rows.push(a);}
+ const lastSequence=a.playerSequence??0;
+ if(!Number.isSafeInteger(lastSequence)||lastSequence<0||sequence!==lastSequence+1||a.lastRealAt!==null&&realMs<=a.lastRealAt)return fail("stale_request");
+ const amount=CITY_CATALOG[sku].price;
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const e="worldlife:"+worldId+":player-purchase:"+sequence;
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"purchase",category:sku,amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs,locationId:storeId};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
 }
