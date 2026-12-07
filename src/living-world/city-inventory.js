@@ -64,13 +64,15 @@ export function recordPurchaseDelta({previous,economyBefore,economyAfter,worldId
    if(t.cityAt>cityMs)return fail("future_receipt");
    const lines=t.kind==="purchase_cart"?t.lines.map(({sku,quantity})=>({sku,quantity})):[{sku:t.category,quantity:1}];
    if(!validLines(lines))return fail("invalid_receipt");
+   const beneficiary=t.beneficiaryId??a.actorId;
+   if(!key(beneficiary))return fail("invalid_beneficiary");
    // Services are receipts, not physical possessions. Online orders must
    // contain deliverable goods to create a parcel.
    if(!lines.some(x=>goods.has(x.sku)))continue;
    if(isOnlineStore(t.locationId)){
     if(state.orders.length>=MAX||state.orders.some(o=>o.receiptId===t.id)||!time(t.cityAt+6*H))return fail("order_limit_or_duplicate");
-    state.orders.push({id:orderId(worldId,t.id),receiptId:t.id,buyerId:a.actorId,storeId:t.locationId,lines,paidAt:t.cityAt,readyAt:t.cityAt+6*H,status:"paid",receivedAt:null});
-   }else if(!addItems(state,t.id,a.actorId,lines,t.cityAt))return fail("inventory_limit_or_duplicate");
+    state.orders.push({id:orderId(worldId,t.id),receiptId:t.id,buyerId:beneficiary,payerId:a.actorId,storeId:t.locationId,lines,paidAt:t.cityAt,readyAt:t.cityAt+6*H,status:"paid",receivedAt:null});
+   }else if(!addItems(state,t.id,beneficiary,lines,t.cityAt))return fail("inventory_limit_or_duplicate");
   }
  }
  return {ok:true,state};
