@@ -43,3 +43,18 @@ test("identical replay events are deduplicated and conflicting event identities 
  assert.equal(readOwnPublicActivity({...input(w),actorId:"a"}).length,0);
  assert.equal(projectUnifiedActivity(input(w)).length,0);
 });
+
+test("staggered committed arrivals establish co-presence only while both remain present",()=>{
+ const w=state();w.per_character.a.public_location_at=iso(t-2*m);
+ const arrive=(actorId,revision,at)=>({id:"lw-"+revision,worldId:"w",actorId,knownBy:[actorId],type:"arrive",tripId:"lw-1",revision,locationId:"cafe",cityMs:at,recordedAt:iso(at)});
+ w.living_world_execution={journal:[arrive("a",2,t-2*m),arrive("b",3,t)]};
+ const result=observePublicPlanPresence(input(w));
+ assert.equal(result.observations,1);assert.equal(result.world.living_world_presence.events[0].recordedAt,iso(t));
+ assert.equal(result.world.living_world_presence.events[0].type,"public_co_presence");
+ assert.equal(observePublicPlanPresence(input(result.world)).changed,false);
+ const departed=structuredClone(w);departed.living_world_execution.journal.push({id:"lw-4",worldId:"w",actorId:"a",knownBy:["a"],type:"depart",revision:4,cityMs:t,recordedAt:iso(t),fromId:"cafe",toId:"park"});
+ assert.equal(observePublicPlanPresence(input(departed)).changed,false);
+ const ambiguous=structuredClone(w);ambiguous.living_world_execution.journal.push({...ambiguous.living_world_execution.journal[0],locationId:"park"});
+ assert.equal(observePublicPlanPresence(input(ambiguous)).changed,false);
+ const missing=structuredClone(w);missing.living_world_execution.journal.shift();assert.equal(observePublicPlanPresence(input(missing)).changed,false);
+});

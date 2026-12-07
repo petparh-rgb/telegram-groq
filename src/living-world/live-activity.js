@@ -26,12 +26,34 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   const id="presence-"+groupPlanId(p);
   if(seen.has(id))continue;
   const positions=p.participant_ids.map(actorId=>projectWorldLocation({world_state:world},actorId,new Date(realMs),isLiveResidentInTransit(world,actorId)));
-  if(!positions.every(pos=>pos?.locationId===p.location_id&&pos.observedAt===positions[0]?.observedAt))continue;
+  if(!positions.every(pos=>pos?.locationId===p.location_id))continue;
   if(p.participant_ids.some((actorId,i)=>isResidentOriginPosition(world,worldId,actorId,positions[i])))continue;
-  const observedReal=date(positions[0].observedAt);
-  if(!Number.isFinite(observedReal)||observedReal>realMs||realMs-observedReal>15*60000||(clock&&observedReal<clock.realAnchorMs))continue;
+  const timestamps=positions.map(pos=>date(pos.observedAt));
+  if(timestamps.some(at=>!Number.isFinite(at)||at>realMs||realMs-at>15*60000||(clock&&at<clock.realAnchorMs)))continue;
+  const cityTimes=timestamps.map(at=>cityTimeAt(clock,at).getTime());
+  if(cityTimes.some(at=>at<date(p.starts_at)||at>=date(p.ends_at)||at>cityMs))continue;
+  // A shared checkpoint already establishes simultaneous observation.
+  // Staggered observations require stronger evidence: every current position
+  // must be backed by the latest committed arrival of that actor. A later
+  // departure or cancellation invalidates that evidence.
+  if(new Set(timestamps).size>1){
+   const journal=scopedEvents(world,worldId,realMs);
+   const rawJournal=world.living_world_execution?.journal;
+   if(!Array.isArray(rawJournal)||rawJournal.length>128)continue;
+   const confirmed=p.participant_ids.every((actorId,i)=>{
+    const moves=rawJournal.filter(e=>e?.worldId===worldId&&e.actorId===actorId&&["depart","arrive","cancel_journey"].includes(e.type));
+    if(!moves.length||moves.some(e=>!Number.isSafeInteger(e.revision)||e.revision<1||e.id!=="lw-"+e.revision||!Number.isFinite(date(e.recordedAt))||date(e.recordedAt)>realMs))return false;
+    const latest=moves.reduce((a,b)=>a.revision>b.revision?a:b);
+    const matches=journal.filter(e=>e.id===latest.id);
+    return matches.length===1&&latest.type==="arrive"&&latest.locationId===p.location_id&&
+     date(latest.recordedAt)===timestamps[i]&&latest.cityMs===cityTimes[i]&&
+     Array.isArray(latest.knownBy)&&latest.knownBy.length===1&&latest.knownBy[0]===actorId&&
+     /^lw-[1-9]\d{0,15}$/.test(latest.tripId||"");
+   });
+   if(!confirmed)continue;
+  }
+  const observedReal=Math.max(...timestamps);
   const observedCity=cityTimeAt(clock,observedReal).getTime();
-  if(observedCity<date(p.starts_at)||observedCity>=date(p.ends_at)||observedCity>cityMs)continue;
   fresh.push({id,worldId,type:"public_co_presence",cityMs:observedCity,recordedAt:new Date(observedReal).toISOString(),locationId:p.location_id,participantIds:p.participant_ids,knownBy:p.participant_ids});
   seen.add(id);
  }
