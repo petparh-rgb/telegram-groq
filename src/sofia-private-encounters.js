@@ -240,7 +240,7 @@ function matchSofiaEncounter(history, characterId, question) {
 
 const spontaneousOpening = "Макс, я сама хочу тебе кое-что сказать. Я тебе изменила. ";
 
-const naturalOpening = "Макс, я хочу сама тебе сказать. ";
+const naturalOpening = "Есть кое-что, о чём я хочу тебе сказать. ";
 const spokenPlaces = {
   caferestroom: "в туалете кафе",
   gymshower: "в душевой фитнес-клуба",
@@ -279,7 +279,7 @@ function spontaneousEncounterLine(event, characterId, legacy = false) {
   if (!legacy) {
     const names = event.participants.map(person => person.name).join(", ");
     return naturalOpening + "Я тебе изменила. Это было " + spokenEncounterLocation(event) +
-      ". Там были я и " + names + ".";
+      ". Там были я и " + names + ". Это было " + time + ".";
   }
   return spontaneousOpening + "Место — «" +
     zoneName(event.zoneId) + "». Со мной " +
