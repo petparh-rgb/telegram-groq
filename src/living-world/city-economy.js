@@ -9,6 +9,7 @@ const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
 export const MAX_IMBA_CAPITAL=100000000;
 import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
 export {CITY_PRICE_LIST};
+import {taxiFare,validTransportRoute} from "./transport-route.js";
 import {isAssetSku,isAssetService} from "./property-assets.js";
 const assetIdValid=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
@@ -37,6 +38,7 @@ export function readEconomyAccounts(previous,w,realMs){
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
+   else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&validTransportRoute(t.route,t.route?.[0],t.route?.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
    else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
    else return null;
    if(last>=0){
@@ -228,5 +230,22 @@ export function enableMaxImba({previous,characters,worldId,playerId,cityMs,realM
  a.balance+=MAX_IMBA_CAPITAL;a.imbaCapital=MAX_IMBA_CAPITAL;a.playerSequence=sequence;a.lastRealAt=realMs;
  const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"capital",category:"imba",amount:MAX_IMBA_CAPITAL,balanceAfter:a.balance,realAt:realMs,cityAt:cityMs};
  a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
+}
+
+// Trusted transport service only. The caller must commit this debit together
+// with a dispatched ride in the same world lock. Never expose as NPC tool.
+export function debitTaxiFare({previous,characters,worldId,payerId,rideId,route,cityMs,realMs}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!key(worldId)||!key(payerId)||!assetIdValid(rideId)||!time(cityMs)||!time(realMs)||!validTransportRoute(route,route?.[0],route?.at(-1),cityMs)||!Array.isArray(characters)||characters.filter(c=>String(c?.id??"")===payerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).length!==1)return fail("invalid_taxi");
+ const rows=readEconomyAccounts(previous,worldId,realMs);
+ if(!rows)return fail("invalid_ledger");
+ let a=rows.find(x=>x.actorId===payerId);
+ if(!a){if(rows.length>=MAX)return fail("account_limit");a=init(payerId);rows.push(a);}
+ const e="worldlife:"+worldId+":taxi:"+rideId,amount=taxiFare(route.length-1);
+ if(a.lastRealAt!==null&&realMs<=a.lastRealAt||rows.some(x=>x.journal.some(t=>t.eventKey===e)))return fail("stale_request");
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const receipt={id:txId(worldId,payerId,e),eventKey:e,kind:"taxi",category:"taxi_fare",rideId,route:[...route],amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.journal=[...a.journal,receipt].slice(-KEEP);
  return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
 }
