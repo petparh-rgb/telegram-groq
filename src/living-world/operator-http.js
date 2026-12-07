@@ -9,12 +9,19 @@ export function parseOperatorAdmins(value,allowedUsers){
  if(parts.some(x=>!/^\d+$/.test(x)||!Number.isSafeInteger(Number(x))||Number(x)<=0||!allowedUsers?.has(Number(x))))return new Set();
  return new Set(parts.map(Number));
 }
-export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,now=Date.now}={}){
+export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,now=Date.now,timeoutMs=15000}={}){
  const inFlight=new Set(),lastRead=new Map();
  const cooldownMs=5000;
+ const deadline=Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000?timeoutMs:15000;
  return function handle(request,response,path){
   if(path!=="/city-world-control")return false;
-  const send=(status,body)=>{response.writeHead(status,status===429?{...headers,"retry-after":"5"}:headers);response.end(JSON.stringify(body));};
+  let responded=false;
+  const send=(status,body)=>{
+   if(responded||response.destroyed||response.writableEnded)return;
+   responded=true;
+   response.writeHead(status,status===429?{...headers,"retry-after":"5"}:headers);
+   response.end(JSON.stringify(body));
+  };
   if(request.method!=="GET"){send(405,{error:"method_not_allowed"});return true;}
   if(!enabled){send(404,{error:"not_found"});return true;}
   const userId=verifyCityInitData(request.headers?.["x-telegram-init-data"],botToken,allowedUsers,now());
@@ -24,7 +31,12 @@ export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=
   const started=now(),previous=lastRead.get(userId);
   if(inFlight.has(userId)||previous!==undefined&&started-previous<cooldownMs){send(429,{error:"busy"});return true;}
   inFlight.add(userId);lastRead.set(userId,started);
+  // Respond by a fixed deadline, but keep the per-user lease until the
+  // underlying read settles; a timed-out request must not multiply DB load.
+  const timer=setTimeout(()=>send(504,{error:"timeout"}),deadline);
   void Promise.resolve().then(()=>loadSnapshot(userId)).then(snapshot=>{
+   if(responded||response.destroyed||response.writableEnded)return;
+   if(!isReady()){send(503,{error:"unavailable"});return;}
    const data=projectLivingWorldOperator(snapshot);
    if(data.status!=="snapshot"){send(503,{error:"unavailable"});return;}
    const telemetry=readOperatorTelemetry({worldId:snapshot.worldId,state:snapshot.world.living_world_operator_telemetry,actorIds:data.residents.map(r=>r.actorId),now:snapshot.realMs});
@@ -35,7 +47,7 @@ export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=
    if(snapshot.readEvidence?.databaseReadCompleted===true&&Number.isSafeInteger(elapsedMs)&&elapsedMs>=0)
     readChecks.push({id:"supabase",status:"scoped_read_completed",observedAt:snapshot.realMs,elapsedMs});
    send(200,{...data,telemetry,readChecks});
-  }).catch(()=>send(503,{error:"unavailable"})).finally(()=>inFlight.delete(userId));
+  }).catch(()=>send(503,{error:"unavailable"})).finally(()=>{clearTimeout(timer);inFlight.delete(userId);});
   return true;
  };
 }
