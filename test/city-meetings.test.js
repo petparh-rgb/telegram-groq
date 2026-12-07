@@ -33,6 +33,12 @@ test("confirmed shared home allows ordinary Sofia dialogue, but not forecasts or
  const meeting=buildCityMeeting({...home,confirmedSharedHome:true});
  assert.equal(meeting.characterId,character.id);
  assert.match(meeting.scene,/общий дом/);
+ for (const room of ["homehall", "homeliving", "homekitchen", "homebedroom"]) {
+   const request = { ...home, locationId: room, expectedLocationId: room };
+   assert.ok(buildCityMeeting({ ...request, confirmedSharedHome: true }));
+   assert.equal(buildCityMeeting(request), null);
+ }
+
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,character:{...character,name:"Анна"}}),null);
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,initiatedByCharacter:true}),null);
  assert.equal(buildCityMeeting({...home,confirmedSharedHome:true,expectedLocationId:"gym"}),null);

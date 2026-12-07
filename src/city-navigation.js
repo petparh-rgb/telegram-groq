@@ -51,6 +51,8 @@ export function validateCityMove(currentId, destinationId, now = new Date()) {
   return destination;
 }
 
+export const isSharedHomeLocation = id => id === "home" || getCityLocation(id)?.parent === "home";
+
 export const isSharedHomeEntrance = id => id === "home" || id === "homehall";
 
 function resolveDirectCityMove(from, requestedId, now) {

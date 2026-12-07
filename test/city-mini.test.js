@@ -457,7 +457,7 @@ test("the shared home displays Sofia's morning presence without exposing it in o
     for (locationId of ["homebathroom", "residential"]) {
       const state = await read();
       assert.equal(state.currentId, locationId);
-      assert.equal(state.characters[0].sharedHomePresence, null);
+      assert.equal(state.characters[0].sharedHomePresence, locationId === "homebathroom" ? "scheduled" : null);
       assert.equal(state.characters[0].locationId, null);
     }
   } finally {

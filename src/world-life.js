@@ -1,6 +1,6 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
-import { isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
+import { isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
@@ -728,6 +728,7 @@ export function createWorldLifeSystem({
                 : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Если последнее подтверждённое публичное место сохраняется без новой проверки и перемещения, верни position_unchanged=true, public_location_id и private_zone_id пустыми. Не ставь этот флаг, если персонаж ушёл, находится в неизвестном или частном месте. При новом подтверждённом месте верни его ID; не обновляй время старой отметки только ради заполнения поля.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
+              "Прихожая дома — проходная зона. Не оставляй Софию там между контрольными точками без конкретного занятия или продолжающейся встречи. Для бытовых занятий выбирай подходящую комнату дома.",
               "Для каждого персонажа, который в конце интервала действительно находится в конкретной приватной зоне, заполни private_zone_id. Разрешены: "+PRIVATE_ENCOUNTER_ZONES.map(l=>l.id+"="+l.name).join("; ")+". Для нескольких участников одной и той же приватной встречи укажи одинаковый ID только если они действительно находятся вместе. Не выводи приватный ID из расписания и не записывай такую встречу в общий events: персональное воспоминание запишет сервер. Для приватной встречи в туалете клуба используй private_zone_id без public_location_id. При обычной публичной позиции или неопределённости верни пустую строку.",
               storedPreviousState.sofia_home_witness_enabled === true && isHomeEncounterZone(maxLocation)
                 ? "Включён режим «При Максе дома». Макс находится в комнате " + maxLocation + ". София может осознанно начать романтическую сцену с одним или несколькими взрослыми персонажами в этой комнате при согласии всех. Учитывай размер комнаты и причину присутствия каждого. Если сцена действительно происходит, укажи для Софии и её партнёров этот private_zone_id, а в sofia_private_scene их точный состав, consent=true и intimacy=ongoing. Опиши только наблюдаемые действия без графических подробностей. Макс наблюдает только в рамках выбранного режима. Не перемещай его, не записывай его в участники и не приписывай ему действий, реплик или чувств."
@@ -983,7 +984,10 @@ export function createWorldLifeSystem({
               shared_home_at: sharedHomeAt(simulationCharacters.find(person => String(person.id) === id), simulation.per_character[id], storedPerCharacter[id], simulatedAt),
               // A new global checkpoint must not refresh an omitted character's location.
               ...mergeResidentPublicPosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
-              ...mergeResidentPrivatePosition(storedPerCharacter[id],simulation.per_character[id],simulatedAt,{occupied:occupiedSet.has(id)}),
+              ...mergeResidentPrivatePosition(storedPerCharacter[id], id === morningSofiaId ? {
+                ...simulation.per_character[id],
+                private_zone_id: sofiaMorningRoom(new Date(cityNow), private_zone_id, scene?.zone_id),
+              } : simulation.per_character[id], simulatedAt, {occupied:occupiedSet.has(id)}),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
             }])
         ),

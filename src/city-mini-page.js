@@ -196,7 +196,6 @@ export const cityMiniScript = `
     }catch{if(valid())clearCityVisual();}
   }
   byId("city-visual-refresh").addEventListener("click",refreshCityVisual);
-  const atHomeEntrance=id=>id==="home"||id==="homehall";
   async function selectLocation(id){
     if(busy||observationBusy||!data?.locations.some(l=>l.id===id))return;
     const destination=id==="home"&&data.locations.some(l=>l.id==="homehall")?"homehall":id;
@@ -781,7 +780,7 @@ export const cityMiniScript = `
         const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
         if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
       }
-      const resident = atHomeEntrance(loc.id) ? (data.characters||[]).find(person=>person.sharedHomePresence) : null;
+      const resident = (data.characters||[]).find(person=>person.sharedHomePresence && !data.visitors.some(visitor=>visitor.characterId===person.characterId));
       if(resident){
         const row=add(panel,"div","","location-person");
         row.append(portraitThumbnail(resident));
@@ -909,7 +908,7 @@ export const cityMiniScript = `
   }
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
-    const homeMeeting=atHomeEntrance(data.currentId)&&data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
+    const homeMeeting=data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
     if(!homeMeeting&&!data.visitors.some(v=>v.characterId===characterId))return;
     busy=true;byId("refresh").disabled=true;render();
     try{

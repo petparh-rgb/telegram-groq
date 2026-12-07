@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sharedHomeAt, confirmedSharedHome, ownLocationReply, sharedHomeContext, sharedHomePresence } from "../src/shared-home-presence.js";
+import { sharedHomeAt, confirmedSharedHome, ownLocationReply, sharedHomeContext, sharedHomePresence, sofiaMorningRoom } from "../src/shared-home-presence.js";
 test("shared home is a fresh explicit observation, never a schedule or private room inference",()=>{
  const sofia={id:"s",name:"София"}, other={id:"x",name:"Анна"}, at="2026-12-06T12:00:00Z", now=new Date("2026-12-06T12:10:00Z");
  assert.equal(sharedHomeAt(sofia,{location:"Дом"},null,at),at);
@@ -49,4 +49,24 @@ test("Sofia can be displayed at the shared home as soon as the city reaches 06:0
   assert.equal(sharedHomePresence(world, sofia, new Date(at)), "scheduled");
   assert.equal(sharedHomePresence(world, { id: "r", name: "Роман" }, new Date(at)), null);
   assert.equal(sharedHomePresence(world, sofia, new Date(at + 3_600_000)), null);
+});
+
+test("a fresh room inside the home confirms Sofia is home without exposing the room", () => {
+  const sofia = { id: "s", name: "София" };
+  const now = new Date("2026-12-06T14:10:00Z");
+  const person = { private_zone_id: "homekitchen", private_zone_at: now.toISOString() };
+  const world = state => ({ world_state: { per_character: { s: state } } });
+  assert.equal(sharedHomePresence(world(person), sofia, now), "confirmed");
+  assert.equal(ownLocationReply(world(person), sofia, "Ты где?", now), "Я дома.");
+  assert.equal(sharedHomePresence(world({ ...person, private_zone_id: "gymshower" }), sofia, now), null);
+  assert.equal(sharedHomePresence(world({ ...person, living_world_trip_id: "trip" }), sofia, now), null);
+  assert.equal(sharedHomePresence(world(person), sofia, new Date(now.getTime() + 7200001)), null);
+});
+
+test("routine home positions progress through rooms instead of holding the entrance", () => {
+  const room = (hour, position = "homehall", scene) =>
+    sofiaMorningRoom(new Date(Date.UTC(2026, 11, 6, hour)), position, scene);
+  assert.deepEqual([room(6), room(7), room(9)], ["homebedroom", "homekitchen", "homeliving"]);
+  assert.equal(room(8, "homebathroom"), "homebathroom");
+  assert.equal(room(8, "homehall", "homehall"), "homehall");
 });

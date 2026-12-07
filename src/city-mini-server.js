@@ -1,7 +1,7 @@
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
-import { CITY_LOCATIONS, validateCityMove, isSharedHomeEntrance } from "./city-navigation.js";
+import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -295,7 +295,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ? new Date(state.lastSimulatedAt).toISOString()
           : null,
         carOccupied: state.carOccupied === true,
-        sharedHomePresent: isSharedHomeEntrance(state.view.location.id) && state.sharedHomePresent === true,
+        sharedHomePresent: isSharedHomeLocation(state.view.location.id) && state.sharedHomePresent === true,
         cityOutfitsEnabled: Boolean(cityOutfits),
         ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
@@ -303,7 +303,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
-          sharedHomePresence: isSharedHomeEntrance(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
+          sharedHomePresence: isSharedHomeLocation(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
             ? c.sharedHomePresence : null,
           locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
           parentLocationId:CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,

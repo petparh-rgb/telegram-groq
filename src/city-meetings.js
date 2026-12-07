@@ -1,4 +1,4 @@
-import { getCityLocation, isSharedHomeEntrance } from "./city-navigation.js";
+import { getCityLocation, isSharedHomeLocation } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
@@ -19,9 +19,9 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false }) {
   const location = getCityLocation(locationId);
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
-  if(isSharedHomeEntrance(location.id) && (location.id==="home" || confirmedSharedHome)){
+  if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome)){
     if(!confirmedSharedHome||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
-    return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. Они находятся дома одновременно. Макс хочет поговорить с Софией. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
+    return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. Они находятся дома одновременно. Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
   }
   if(location.private){
     if(initiatedByCharacter||!eligible(character)||presence?.presenceSource!=="local_confirmed"||

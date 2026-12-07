@@ -1,10 +1,18 @@
-import { getCityLocation } from "./city-navigation.js";
+import { readConfirmedPrivatePosition } from "./city-private-position.js";
+import { getCityLocation, isSharedHomeLocation } from "./city-navigation.js";
 import { projectWorldLocation } from "./city-world-location.js";
 import { cityTimeAt, readCityClock } from "./city-clock.js";
 const isSofia = person => String(person?.name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
 export function isSofiaHomeMorning(character, cityTime) {
   const hour = cityTime.getUTCHours();
   return isSofia(character) && hour >= 6 && hour < 10;
+}
+export function sofiaMorningRoom(cityTime, proposedRoom, sceneRoom) {
+  if (isSharedHomeLocation(proposedRoom) && proposedRoom !== "home" &&
+      (proposedRoom !== "homehall" || sceneRoom === proposedRoom)) return proposedRoom;
+  if (cityTime.getUTCHours() < 7) return "homebedroom";
+  if (cityTime.getUTCHours() < 9) return "homekitchen";
+  return "homeliving";
 }
 export function sharedHomeAt(character, update, previous, at) {
   if (!isSofia(character)) return null;
@@ -18,9 +26,12 @@ function scheduledSharedHome(row, character, now) {
 export function confirmedSharedHome(row, character, now = new Date()) {
   if (!isSofia(character)) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
+  if (person?.public_location_id || person?.living_world_trip_id) return false;
+  const room = readConfirmedPrivatePosition(person, now);
   if (person?.shared_home_morning && !scheduledSharedHome(row, character, now)) return false;
   const elapsed = now.getTime() - Date.parse(person?.shared_home_at || "");
-  return !person?.public_location_id && Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2*3600000;
+  if (person?.private_zone_id) return Boolean(room && isSharedHomeLocation(room.locationId));
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2*3600000;
 }
 export function sharedHomePresence(row, character, now = new Date()) {
   if (confirmedSharedHome(row, character, now)) return "confirmed";
