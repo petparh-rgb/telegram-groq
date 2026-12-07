@@ -82,6 +82,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import {readCommercePhone,applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
@@ -8857,6 +8858,39 @@ const operatorHandler=createOperatorReadHandler({
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
+// Staged opt-in: the existing chat/city/world lock order and CAS protect
+// the shared player wallet across both authorized Telegram accounts.
+async function runMiniCommercePhone(chatId,request){
+  if(process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true"||!ALLOWED_USERS.has(Number(chatId))||!pollingReady)return null;
+  return withChatLock(chatId,async()=>{
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId)return null;
+    return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+      if(!pollingReady)return null;
+      const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
+      if(!Array.isArray(rows)||rows.length!==1||!rows[0].world_state||!rows[0].updated_at)return null;
+      const world=rows[0].world_state,realMs=Date.now(),clock=readCityClock(world.city_clock),cityMs=cityTimeAt(clock,realMs).getTime();
+      const characters=await loadScheduledCityResidents(worldId);
+      const view=await cityNavigation.view(chatId);
+      const confirmedLocationId=view?.location?.id;
+      const scope={world,worldId:String(worldId),characters,realMs,cityMs,confirmedLocationId,conditionsEnabled:process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true"};
+      if(request===null){
+        const state=readCommercePhone(scope);
+        return state?{ok:true,state}:null;
+      }
+      // Until active-scene commerce is explicitly integrated, do not mutate
+      // world state during scenes, calls, setup, time skips or car occupancy.
+      const storyState=await readCityStoryState({db,chatId,worldId});
+      if(storyState.active||storyState.uncertain||cityClockPending(world)||await miniStoryBlockReason(chatId))return {ok:false,reason:"world_busy"};
+      const result=applyCommercePhoneAction({...scope,request});
+      if(!result.ok)return {ok:false,reason:result.reason};
+      const written=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+rows[0].updated_at},"PATCH",{world_state:result.world,updated_at:new Date(Math.max(realMs,Date.parse(rows[0].updated_at)+1)).toISOString()});
+      if(!Array.isArray(written)||written.length!==1||written[0]?.world_state?.living_world_phone_revision!==result.revision||written[0]?.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id)return {ok:false,reason:"write_not_confirmed"};
+      worldLife.invalidateWorldContext(worldId);
+      return {ok:true,revision:result.revision};
+    }));
+  });
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -8866,6 +8900,7 @@ const cityMiniHandler = createCityMiniHandler({
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
+  commercePhone:runMiniCommercePhone,
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,

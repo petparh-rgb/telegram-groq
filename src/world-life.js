@@ -34,6 +34,7 @@ import {readEconomyHints,advanceEconomy} from "./living-world/city-economy.js";
 import {readResidentCommerceHints,advanceResidentCommerce,recordPurchaseDelta} from "./living-world/city-inventory.js";
 import {readFamilyRequests,advanceFamilyRequests} from "./living-world/family-requests.js";
 import {readFamilyBank,advanceFamilyBank} from "./living-world/family-bank.js";
+import {financeRoster} from "./living-world/finance-player.js";
 import {readResidentTransportHints,advanceResidentTransport} from "./living-world/shared-transport.js";
 import {readResidentResidenceHints,advanceResidentResidences} from "./living-world/private-residences.js";
 import {readFinancialPsychology,advanceFinancialMemory} from "./living-world/financial-psychology.js";
@@ -642,7 +643,8 @@ export function createWorldLifeSystem({
           });
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
       // Max may be excluded from autonomous simulation but still owns the player wallet.
-      const financeCharacters=[...new Map([...worldCharacters.filter(c=>["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))),...simulationCharacters].map(c=>[String(c.id),c])).values()];
+      const financeBase=[...new Map([...worldCharacters.filter(c=>["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU"))),...simulationCharacters].map(c=>[String(c.id),c])).values()];
+      const financeCharacters=financeRoster(financeBase,String(worldId),storedPreviousState.living_world_finance_player_id)?.characters??financeBase.filter(c=>!["макс","max"].includes(String(c.name??"").trim().toLocaleLowerCase("ru-RU")));
       const occupiedIds = hasActiveStory ? story.characters.map(character => String(character.id)) : [];
       const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
       const occupiedSet = new Set(occupiedIds);
@@ -1131,7 +1133,7 @@ export function createWorldLifeSystem({
         for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","living_world_finance_player_id","living_world_phone_revision"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
