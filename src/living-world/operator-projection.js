@@ -7,6 +7,7 @@ import {readLivePlanningSummary} from "./live-planning.js";
 import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
 import {readPublicCheckpointSummary} from "./live-checkpoints.js";
 import {isResidentOriginPosition} from "./resident-origins.js";
+import {projectPublicInvitations} from "./public-invitations-bridge.js";
 
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -77,7 +78,7 @@ function planningRows(report,summary,ids,realMs,cityMs){
  return out;
 }
 
-export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled,participationFlags=null}={}){
+export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled,participationFlags=null,publicInvitationsEnabled=false}={}){
  // Fail closed on missing occupancy/feature-state information, incomplete roster
  // or invalid snapshots. A future endpoint must provide these from trusted state.
  if(!key(worldId)||!world||typeof world!=="object"||Array.isArray(world)||!Array.isArray(roster)||roster.length>100||
@@ -129,6 +130,7 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   summary:{residents:residents.length,observed:residents.filter(r=>r.status==="observed").length,inTransit:residents.filter(r=>r.status==="in_transit").length,unknown:residents.filter(r=>r.status==="unknown").length},
   residents,planning:{status:!planningEnabled?"disabled":suspended?"paused":plans?"snapshot_available":"unknown",items:plans??[]},
   movement:{status:executionSummary?"snapshot_available":"unknown",items:events,retentionLimit:128,completeHistory:false,unlinkedCancellations:events.filter(e=>e.type==="cancel_journey").length},
+  invitations:projectPublicInvitations(world.living_world_public_invitations,roster,new Date(cityMs),publicInvitationsEnabled),
   presence:{status:presence===null?"unknown":"snapshot_available",items:presence??[],retentionLimit:128,completeHistory:false},
   // Cancellation is an operational outcome, not automatically a software error.
   errors:{status:"unknown",items:[],completeHistory:false},modules};

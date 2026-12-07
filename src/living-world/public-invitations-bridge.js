@@ -82,3 +82,13 @@ export function advancePublicInvitations({ledger,plans,proposals,responses,chara
  }
  return {valid:true,ledger:{version:1,items:rows},plans:acceptedPlans};
 }
+
+// Read-only bounded operator view. An elapsed pending invitation is labeled
+// expired by time, but no decision is fabricated or persisted by this read.
+export function projectPublicInvitations(ledger,characters,now=new Date(),enabled=false){
+ const at=now.getTime();
+ if(!Number.isFinite(at)||!Array.isArray(characters))return {status:"unavailable",items:[]};
+ const rows=readLedger(ledger,characters,at);
+ if(rows===null)return {status:"unavailable",items:[]};
+ return {status:!enabled?"disabled":ledger==null?"not_recorded":"snapshot_available",items:rows.map(r=>({id:r.id,hostId:r.hostId,guestId:r.guestId,decision:r.status,expiredByTime:r.status==="pending"&&Date.parse(r.plan.starts_at)<=at,locationId:r.plan.location_id,activity:r.plan.activity,startsAt:r.plan.starts_at,endsAt:r.plan.ends_at,createdAt:r.createdAt,resolvedAt:r.resolvedAt})).sort((a,b)=>Date.parse(b.resolvedAt||b.createdAt)-Date.parse(a.resolvedAt||a.createdAt)),retentionLimit:MAX,completeHistory:false};
+}
