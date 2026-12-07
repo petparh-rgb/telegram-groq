@@ -5,7 +5,7 @@
 export const OPERATOR_TELEMETRY_LIMIT=256;
 export const OPERATOR_TELEMETRY_MAX_AGE_MS=7*24*3600000;
 export const OPERATOR_HEALTH_FRESH_MS=15*60000;
-const modules=new Set(["decision_engine","resident_planner","movement_executor","activity_journal","memory","relationships","phone","world_clock","checkpoints","ai_providers","supabase","railway"]);
+const modules=new Set(["decision_engine","resident_planner","movement_executor","activity_journal","memory","relationships","phone","world_clock","checkpoints","world_simulator","ai_providers","supabase","railway"]);
 const decisions=new Map([
  ["ready","planned"],["at_destination","no_action"],["idle","no_action"],
  ["occupied","blocked"],["on_call","blocked"],["unknown_position","blocked"],
