@@ -1271,8 +1271,10 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
           }
         }
-        const homeConfirmed=isSharedHomeLocation(view.location.id)&&character&&sharedHomePresence(clockRow,character,now)==="confirmed"&&!isLiveResidentInTransit(clockRow?.world_state,character.id);
-        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homeConfirmed });
+        const homePresence = isSharedHomeLocation(view.location.id) && character &&
+          !isLiveResidentInTransit(clockRow?.world_state, character.id)
+          ? sharedHomePresence(clockRow, character, now) : null;
+        const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }

@@ -16,12 +16,12 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
  return {characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
 }
 
-export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false }) {
+export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {
   const location = getCityLocation(locationId);
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
-  if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome)){
-    if(!confirmedSharedHome||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
-    return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. Они находятся дома одновременно. Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
+  if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
+    if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
+    return {characterId:String(character.id),title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии. " + (confirmedSharedHome ? "Они находятся дома одновременно." : "По распорядку София может быть дома. Её точная позиция не подтверждена. Макс может позвать её. Покажи ответ только если София может услышать и сама решит отозваться.") + " Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
   }
   if(location.private){
     if(initiatedByCharacter||!eligible(character)||presence?.presenceSource!=="local_confirmed"||

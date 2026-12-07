@@ -463,7 +463,7 @@ export const cityMiniScript = `
         const nearby=person.locationId===data.currentId;
         const visitor=(data.visitors||[]).some(v=>v.characterId===person.characterId);
         if(nearby&&!person.sharedHomePresence)body.append(element("div",!data.paused&&visitor?"Можно подойти":"По расписанию рядом","character-presence"));
-        else if(person.locationId&&current?.links.includes(person.locationId))body.append(element("div","В соседней локации","character-presence"));
+        else if(!person.sharedHomePresence&&person.locationId&&current?.links.includes(person.locationId))body.append(element("div","В соседней локации","character-presence"));
         if(person.profile?.profession)body.append(element("small",person.profile.profession));
         button.append(photo,body);button.addEventListener("click",()=>showCharacterProfile(person.characterId));panel.append(button);
       }
@@ -789,7 +789,7 @@ export const cityMiniScript = `
         add(details,"small",homePresenceLabel(resident));
         const profile=add(row,"button","Профиль","secondary");
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
-        if(resident.sharedHomePresence==="confirmed"&&data.sharedHomePresent&&!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Поговорить");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
+        if(!data.paused&&!data.cityTime?.pending){const talk=add(row,"button",resident.sharedHomePresence==="scheduled"?"Позвать Софию":"Начать сцену");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
       const offer=data.initiative,offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?offer.characterId+":"+offer.offerId:"";
@@ -908,7 +908,7 @@ export const cityMiniScript = `
   }
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
-    const homeMeeting=data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
+    const homeMeeting=!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence);
     if(!homeMeeting&&!data.visitors.some(v=>v.characterId===characterId))return;
     busy=true;byId("refresh").disabled=true;render();
     try{
