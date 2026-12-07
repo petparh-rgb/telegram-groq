@@ -10,18 +10,20 @@ export function parseOperatorAdmins(value,allowedUsers){
  return new Set(parts.map(Number));
 }
 export function createOperatorReadHandler({botToken,allowedUsers,admins,enabled=false,isReady=()=>false,loadSnapshot,now=Date.now}={}){
- const inFlight=new Set();
+ const inFlight=new Set(),lastRead=new Map();
+ const cooldownMs=5000;
  return function handle(request,response,path){
   if(path!=="/city-world-control")return false;
-  const send=(status,body)=>{response.writeHead(status,headers);response.end(JSON.stringify(body));};
+  const send=(status,body)=>{response.writeHead(status,status===429?{...headers,"retry-after":"5"}:headers);response.end(JSON.stringify(body));};
   if(request.method!=="GET"){send(405,{error:"method_not_allowed"});return true;}
   if(!enabled){send(404,{error:"not_found"});return true;}
   const userId=verifyCityInitData(request.headers?.["x-telegram-init-data"],botToken,allowedUsers,now());
   if(userId===null){send(401,{error:"unauthorized"});return true;}
   if(!admins?.has(userId)){send(403,{error:"forbidden"});return true;}
   if(!isReady()||typeof loadSnapshot!=="function"){send(503,{error:"unavailable"});return true;}
-  if(inFlight.has(userId)){send(429,{error:"busy"});return true;}
-  inFlight.add(userId);
+  const started=now(),previous=lastRead.get(userId);
+  if(inFlight.has(userId)||previous!==undefined&&started-previous<cooldownMs){send(429,{error:"busy"});return true;}
+  inFlight.add(userId);lastRead.set(userId,started);
   void Promise.resolve().then(()=>loadSnapshot(userId)).then(snapshot=>{
    const data=projectLivingWorldOperator(snapshot);
    if(data.status!=="snapshot"){send(503,{error:"unavailable"});return;}

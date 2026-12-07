@@ -513,7 +513,7 @@ export const cityMiniScript = `
   const operatorDialog=byId("operator-dialog");
   const operatorTabs={residents:"Жители",decisions:"Решения",movement:"Маршруты",timeline:"События",errors:"Ошибки",modules:"Модули"};
   const operatorLabels={observed:"Подтверждено",in_transit:"В пути",unknown:"Нет данных",snapshot_available:"Есть снимок",paused:"Приостановлен",disabled:"Отключён",stale:"Устарело",success:"Успешное выполнение",degraded:"Деградация",error:"Ошибка",planned:"План",no_action:"Без действия",blocked:"Заблокировано",pending:"Ожидает",executed:"Выполнено",cancelled:"Отменено",ready:"Готовый план",at_destination:"Уже в нужной локации",idle:"Нет текущего действия",occupied:"Занят",on_call:"Звонок",unknown_position:"Позиция не подтверждена",profile_unconfirmed:"Профиль не подтверждён",nonpublic_routine:"Публичный план недоступен",route_unavailable:"Маршрут недоступен",goal_expires_before_arrival:"Цель истекает до прибытия",journey_blocked:"Маршрут заблокирован",unavailable:"Недоступно",depart:"Отправление",arrive:"Прибытие",cancel_journey:"Отмена маршрута",context_changed:"Контекст изменился",rate_limited:"Лимит запросов",provider_unavailable:"Провайдер недоступен",timeout:"Тайм-аут",unexpected_error:"Ошибка генерации"};
-  const opLabel=k=>operatorLabels[k]||k||"Не зарегистрировано";
+  const opLabel=k=>Object.hasOwn(operatorLabels,k)?operatorLabels[k]:k||"Не зарегистрировано";
   const opTime=v=>{if(v==null)return "—";const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString("ru-RU",{timeZone:"UTC",hour12:false}):"—"};
   const opPlace=id=>data?.locations?.find(l=>l.id===id&&!l.private)?.name||labels[id]||id||"—";
   let operatorData=null,operatorTab="residents",operatorLimit=12,operatorVersion=0;
@@ -541,7 +541,8 @@ export const cityMiniScript = `
     for(const [key,name] of Object.entries(operatorTabs)){const btn=element("button",name,"secondary");btn.setAttribute("aria-pressed",String(key===operatorTab));btn.addEventListener("click",()=>{operatorTab=key;operatorLimit=12;byId("operator-search").value="";renderOperator();});tabs.append(btn);}
     const search=byId("operator-search").value.trim().toLocaleLowerCase("ru");
     const rows=operatorRows().filter(r=>[r.title,r.status,...r.details].join(" ").toLocaleLowerCase("ru").includes(search));
-    if(operatorTab==="errors")container.append(element("p","История ограничена. Отсутствие записей не доказывает отсутствие ошибок.","muted"));
+    if(operatorTab==="errors"){const t=s.telemetry?.status;container.append(element("p",t==="unavailable"?"Журнал телеметрии недоступен или повреждён.":t==="not_recorded"?"Телеметрия ещё не зарегистрирована.":"История ограничена. Отсутствие записей не доказывает отсутствие ошибок.","muted"));}
+    if(operatorTab==="modules"&&s.telemetry?.status==="unavailable")container.append(element("p","Телеметрия недоступна; показаны только доступные снимки.","muted"));
     if(operatorTab==="movement"||operatorTab==="timeline")container.append(element("p","Ограниченный журнал. Пропущенные записи и неподтверждённые прибытия не восстанавливаются догадкой.","muted"));
     if(!rows.length)container.append(element("p",search?"Нет записей по запросу":"Нет зарегистрированных данных.","muted"));
     for(const row of rows.slice(0,operatorLimit)){const item=element("article","","operator-entry");item.append(element("strong",row.title),element("small",row.status,"muted"));for(const value of row.details)item.append(element("p",value));container.append(item);}
@@ -559,9 +560,9 @@ export const cityMiniScript = `
       if(version!==operatorVersion||!operatorDialog.open)return;
       if(snapshot.status!=="snapshot")throw new Error("unavailable");
       operatorData=snapshot;
-      byId("operator-status").textContent="Город: "+opTime(snapshot.cityMs)+" · Сервер UTC: "+opTime(snapshot.serverMs);
+      byId("operator-status").textContent="Город: "+opTime(snapshot.cityMs)+" · Сервер UTC: "+opTime(snapshot.serverMs)+" · Последняя симуляция: "+opTime(snapshot.lastSimulatedAt);
       renderOperator();
-    }catch(error){if(version===operatorVersion&&operatorDialog.open){operatorData=null;renderOperator();byId("operator-status").textContent=["401","403","404"].includes(error.message)?"Доступ недоступен.":"Снимок недоступен. Повторите вручную.";}}
+    }catch(error){if(version===operatorVersion&&operatorDialog.open){operatorData=null;renderOperator();byId("operator-status").textContent=["401","403","404"].includes(error.message)?"Доступ недоступен.":error.message==="429"?"Слишком частое обновление. Повторите через 5 секунд.":"Снимок недоступен. Повторите вручную.";}}
     finally{if(version===operatorVersion)byId("operator-refresh").disabled=false;}
   }
   byId("open-operator").addEventListener("click",()=>{if(!data?.operatorAccess)return;operatorTab="residents";operatorLimit=12;byId("operator-search").value="";operatorDialog.showModal();void loadOperator();});

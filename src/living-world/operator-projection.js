@@ -2,7 +2,7 @@
 // NOT an authorization boundary: caller must verify administrator and resolve
 // worldId and roster server-side. Never expose this via the ordinary city API.
 import {normalizePublicLocation,projectWorldLocation} from "../city-world-location.js";
-import {cityClockPending} from "../city-clock.js";
+import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readLivePlanningSummary} from "./live-planning.js";
 import {readLiveExecutionSummary,isLiveResidentInTransit} from "./live-executor.js";
 import {readPublicCheckpointSummary} from "./live-checkpoints.js";
@@ -43,8 +43,8 @@ function executionEvents(e,worldId,ids,realMs,cityMs){
  }
  return out.sort((a,b)=>b.revision-a.revision);
 }
-function planningRows(report,summary,ids,realMs){
- if(!summary||!Array.isArray(report.plans)||report.plans.length!==summary.residents||report.plans.length>100)return null;
+function planningRows(report,summary,ids,realMs,cityMs){
+ if(!summary||report.cityMs>cityMs||!Array.isArray(report.plans)||report.plans.length!==summary.residents||report.plans.length>100)return null;
  const seen=new Set(),out=[];
  for(const p of report.plans){
   if(!p||!ids.has(p.actorId)||seen.has(p.actorId)||!planCodes.has(p.status))return null;
@@ -77,16 +77,16 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
  const blocked=new Set(occupiedIds),pending=cityClockPending(world),suspended=paused||pending;
  const report=world.living_world_plan;
  const planSummary=suspended?null:readLivePlanningSummary(report,{worldId,lastSimulatedAt,cityClock:world.city_clock,realMs,enabled:planningEnabled});
- const plans=planningRows(report,planSummary,ids,realMs);
+ const plans=planningRows(report,planSummary,ids,realMs,cityMs);
  const execution=world.living_world_execution;
  const executionSummary=readLiveExecutionSummary(world);
  const events=executionSummary?executionEvents(execution,worldId,ids,realMs,cityMs):[];
  const checkpoint=readPublicCheckpointSummary(world,worldId);
  const residents=[...ids].map(([actorId,name])=>{
   const trip=executionSummary&&Object.hasOwn(execution.journeys,actorId)?execution.journeys[actorId]:null;
-  const transit=Boolean(!suspended&&!blocked.has(actorId)&&trip&&tripKey(trip.id)&&ordinary.has(trip.fromId)&&ordinary.has(trip.toId)&&
+  const transit=Boolean(executionEnabled&&!suspended&&!blocked.has(actorId)&&trip&&tripKey(trip.id)&&ordinary.has(trip.fromId)&&ordinary.has(trip.toId)&&
    time(trip.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60000&&
-   time(trip.departCityMs)&&trip.departCityMs<=cityMs&&isLiveResidentInTransit(world,actorId)&&events.some(e=>e.type==="depart"&&e.actorId===actorId&&e.tripId===trip.id&&e.fromId===trip.fromId&&e.toId===trip.toId));
+   time(trip.departCityMs)&&trip.departCityMs<=cityMs&&trip.clockRevision===(readCityClock(world.city_clock)?.revision??null)&&validAt(trip.legacyCheckpoint,realMs)&&date(trip.legacyCheckpoint)===date(lastSimulatedAt)&&isLiveResidentInTransit(world,actorId)&&events.some(e=>e.type==="depart"&&e.actorId===actorId&&e.tripId===trip.id&&e.fromId===trip.fromId&&e.toId===trip.toId));
   const position=transit?null:projectWorldLocation({world_state:world},actorId,new Date(realMs),suspended||blocked.has(actorId)||Boolean(trip));
   return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
    locationId:position?.locationId??null,observedAt:position?.observedAt??null,
