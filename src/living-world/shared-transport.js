@@ -28,6 +28,8 @@ function read(previous,w,cityMs,realMs){
    if(r.status==="arrived"&&(!time(r.arrivedCityAt)||r.arrivedCityAt<r.earliestArrivalAt||r.arrivedCityAt>cityMs||!time(r.arrivedRealAt)||r.arrivedRealAt<=r.departRealAt||r.arrivedRealAt>realMs))return null;
   }else if(r.route!==undefined||r.receiptId!==undefined)return null;
   if(r.responseSource!==undefined){if(typeof r.responseSource!=="string"||r.responseSource.length>300||!r.responseSource.startsWith("worldlife:"+w+":")||sources.has(r.responseSource)||r.responseSource===r.source)return null;sources.add(r.responseSource);}
+  if(r.cancelSource!==undefined){if(r.status!=="cancelled"||typeof r.cancelSource!=="string"||r.cancelSource.length>300||!r.cancelSource.startsWith("worldlife:"+w+":")||sources.has(r.cancelSource)||r.cancelSource===r.source)return null;sources.add(r.cancelSource);}
+  if(r.status==="cancelled"&&!r.cancelSource)return null;
   if(r.mode==="car"&&["accepted","declined","in_transit","arrived"].includes(r.status)&&!r.responseSource)return null;
   if(active(r)&&(r.status==="in_transit"||cityMs<r.expiresAt)){
    for(const id of participants(r)){if(busy.has(id))return null;busy.add(id);}
@@ -60,7 +62,7 @@ export function applyTransportAction({previous,commerce,worldId,characters,actor
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs)||!time(cityMs+2*H)||!Array.isArray(characters)||!action||typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+worldId+":"))return fail("invalid_action");
  const roster=new Map(characters.filter(adult).map(c=>[String(c.id),c])),rows=read(previous,worldId,cityMs,realMs);
- if(!roster.has(actorId)||!rows||rows.some(r=>r.source===source||r.responseSource===source))return fail("invalid_state_or_replay");
+ if(!roster.has(actorId)||!rows||rows.some(r=>r.source===source||r.responseSource===source||r.cancelSource===source))return fail("invalid_state_or_replay");
  if(["offer_car","book_taxi"].includes(action.kind)){
   if(rows.length>=MAX)return fail("ride_limit");
   const mode=action.kind==="offer_car"?"car":"taxi",passengerId=mode==="car"?action.passenger_id:null,assetId=mode==="car"?action.asset_id:null;
@@ -83,7 +85,7 @@ export function applyTransportAction({previous,commerce,worldId,characters,actor
    r.status=action.kind==="accept"?"accepted":"declined";r.responseSource=source;
   }else if(action.kind==="cancel"){
    if(r.ownerId!==actorId||!["offered","accepted"].includes(r.status))return fail("cannot_cancel");
-   r.status="cancelled";
+   r.status="cancelled";r.cancelSource=source;
   }else return fail("unknown_action");
  }
  return {ok:true,state:wrap(worldId,rows)};
@@ -133,15 +135,18 @@ export function readResidentTransportHints({previous,worldId,characters,cityMs,r
 export function advanceResidentTransport({previous,commerce,worldId,characters,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,world,conditionsEnabled=false}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
  let state=previous;
- const roster=new Set(characters.filter(adult).filter(c=>!max(c)).map(c=>String(c.id))),blocked=new Set(occupiedIds.map(String));
+ const roster=new Set(characters.filter(adult).filter(c=>!max(c)).map(c=>String(c.id))),players=new Set(characters.filter(adult).filter(max).map(c=>String(c.id))),blocked=new Set(occupiedIds.map(String));
  const events=Array.isArray(savedRows)&&typeof runKey==="string"&&runKey.startsWith("worldlife:"+worldId+":")?savedRows.slice(0,24):[];
  for(const p of (Array.isArray(proposals)?proposals:[]).slice(0,4)){
   if(!roster.has(p?.actor_id)||blocked.has(p.actor_id)||typeof p.event_description!=="string"||!["offer_car","book_taxi","accept","decline","cancel"].includes(p.kind))continue;
   const old=read(previous,worldId,cityMs,realMs);
   if(!old)break;
   const related=old.find(r=>r.id===p.ride_id);
-  const ids=p.kind==="offer_car"?[p.actor_id,p.passenger_id]:["accept","decline"].includes(p.kind)&&related?participants(related):[p.actor_id];
-  if(ids.some(id=>!roster.has(id)||blocked.has(id)))continue;
+  const parties=p.kind==="offer_car"?[p.actor_id,p.passenger_id]:["accept","decline"].includes(p.kind)&&related?participants(related):[p.actor_id];
+  if(parties.some(id=>!roster.has(id)&&!players.has(id)||roster.has(id)&&blocked.has(id)))continue;
+  // NPC can issue or respond to a player-facing invitation, but its event
+  // must be private to the NPC; it must not claim any player action.
+  const ids=parties.filter(id=>!players.has(id));
   const same=xs=>Array.isArray(xs)&&xs.length===ids.length&&[...xs].sort().every((v,i)=>v===[...ids].sort()[i]);
   const m=events.filter(e=>e?.world_id===worldId&&e.event_type==="offscreen"&&typeof e.event_key==="string"&&e.event_key.startsWith(runKey+":event:")&&e.description===p.event_description.trim()&&same(e.participant_ids)&&same(e.known_by)&&Date.parse(e.occurred_at)>=realStart&&Date.parse(e.occurred_at)<=realMs);
   if(m.length!==1)continue;
