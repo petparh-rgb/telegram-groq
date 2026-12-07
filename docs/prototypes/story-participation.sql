@@ -62,8 +62,8 @@ BEGIN
  IF v_active IS DISTINCT FROM p_story_id::text THEN RETURN jsonb_build_object('ok',false,'code','inactive_story'); END IF;
  PERFORM 1 FROM public.stories WHERE id=p_story_id AND world_id=p_world_id AND chat_id=p_chat_id AND adult_mode=false FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'code','invalid_story'); END IF;
- SELECT max(id) INTO v_cursor FROM public.messages WHERE story_id=p_story_id;
- IF v_cursor IS DISTINCT FROM p_last_message_id THEN RETURN jsonb_build_object('ok',false,'code','history_changed'); END IF;
+ SELECT id INTO v_cursor FROM public.messages WHERE story_id=p_story_id ORDER BY created_at DESC,id DESC LIMIT 1;
+ IF v_cursor IS DISTINCT FROM p_last_message_id OR EXISTS(SELECT 1 FROM public.messages WHERE story_id=p_story_id AND mini_story_turn AND processed_at IS NULL) THEN RETURN jsonb_build_object('ok',false,'code','history_changed'); END IF;
  IF EXISTS(SELECT character_id FROM public.story_characters WHERE story_id=p_story_id EXCEPT SELECT character_id FROM public.story_participation_intervals WHERE story_id=p_story_id AND left_message_id IS NULL)
  OR EXISTS(SELECT character_id FROM public.story_participation_intervals WHERE story_id=p_story_id AND left_message_id IS NULL EXCEPT SELECT character_id FROM public.story_characters WHERE story_id=p_story_id) THEN RETURN jsonb_build_object('ok',false,'code','roster_mismatch'); END IF;
  SELECT count(*),coalesce(max(sort_order),-1)+1 INTO v_count,v_order FROM public.story_characters WHERE story_id=p_story_id;
@@ -74,7 +74,7 @@ BEGIN
  IF p_action='leave' THEN
   IF v_interval IS NULL THEN RETURN jsonb_build_object('ok',false,'code','not_active'); END IF;
   IF v_count<=1 THEN RETURN jsonb_build_object('ok',false,'code','last_participant'); END IF;
-  INSERT INTO public.messages(story_id,character_id,role,content) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' завершает участие в текущей сцене. Остальные продолжают разговор.') RETURNING id INTO v_event;
+  INSERT INTO public.messages(story_id,character_id,role,content,processed_at) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' завершает участие в текущей сцене. Остальные продолжают разговор.',clock_timestamp()) RETURNING id INTO v_event;
   UPDATE public.story_participation_intervals SET left_message_id=v_event WHERE interval_id=v_interval AND left_message_id IS NULL;
   IF NOT FOUND THEN RAISE EXCEPTION 'Interval close not confirmed'; END IF;
   DELETE FROM public.story_characters WHERE story_id=p_story_id AND character_id=p_character_id;
@@ -83,7 +83,7 @@ BEGIN
   IF v_interval IS NOT NULL THEN RETURN jsonb_build_object('ok',false,'code','already_active'); END IF;
   IF v_count>=10 THEN RETURN jsonb_build_object('ok',false,'code','roster_full'); END IF;
   IF NOT EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=p_story_id AND character_id=p_character_id AND left_message_id IS NOT NULL) THEN RETURN jsonb_build_object('ok',false,'code','not_previous_participant'); END IF;
-  INSERT INTO public.messages(story_id,character_id,role,content) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' возвращается в текущую сцену. События отсутствия не становятся его воспоминаниями автоматически.') RETURNING id INTO v_event;
+  INSERT INTO public.messages(story_id,character_id,role,content) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' возвращается в текущую сцену. События отсутствия не становятся его воспоминаниями автоматически.',clock_timestamp()) RETURNING id INTO v_event;
   INSERT INTO public.story_characters(story_id,character_id,sort_order) VALUES(p_story_id,p_character_id,v_order);
   INSERT INTO public.story_participation_intervals(story_id,character_id,joined_message_id,source) VALUES(p_story_id,p_character_id,v_event,'returned');
  END IF;
