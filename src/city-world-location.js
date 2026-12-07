@@ -5,6 +5,12 @@ export const PUBLIC_CITY_LOCATIONS=Object.freeze(CITY_LOCATIONS.filter(l=>l.id!=
 export function normalizePublicLocation(value){
   return typeof value==="string"&&value!=="home"&&getCityLocation(value)&&!getCityLocation(value).private?value:null;
 }
+// The club restroom is treated as a restricted meeting area even though
+// the navigation graph labels its common passage public. Do not autonomously
+// route residents through it or disclose its occupancy in movement logs.
+export function isPublicMovementLocation(id){
+ return Boolean(normalizePublicLocation(id)&&id!=="clubrestroom");
+}
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
   const person=state?.world_state?.per_character?.[String(characterId)];
