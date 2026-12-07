@@ -21,7 +21,8 @@ export const isAssetService=sku=>Object.hasOwn(ASSET_SERVICES,sku);
 const roads=new Set(["resparking","centerparking","mallparking","residential","center","park","waterfront","cafe","restaurant","mall","office"]);
 const road=id=>roads.has(id)&&Boolean(getCityLocation(id));
 export function readAssetRegistry(state,w,cityMs,realMs){
- const rows=state?.assets??[],payments=state?.assetPayments??[],trips=state?.assetTrips??[];
+ if(state?.worldId!==w||!time(cityMs)||!time(realMs))return null;
+ const rows=state.assets??[],payments=state.assetPayments??[],trips=state.assetTrips??[];
  if(!Array.isArray(rows)||rows.length>MAX||!Array.isArray(payments)||payments.length>MAX_PAYMENTS||!Array.isArray(trips)||trips.length>MAX_TRIPS)return null;
  const ids=new Set(),receipts=new Set(),byId=new Map(),paid=new Map(),position=new Map(),tripIds=new Set(),lastTripAt=new Map();
  for(const a of rows){
@@ -86,8 +87,9 @@ function validCarRoute(route,from,to,start,end){
 // Future trusted movement adapter: only use actual confirmed departure and
 // arrival evidence, not a model claim, proposed route, or client input.
 export function recordConfirmedCarTrip(state,{actorId,assetId,fromId,toId,route,departCityAt,arriveCityAt,realAt,source}={}){
+ if(!readAssetRegistry(state,state?.worldId,arriveCityAt,realAt))return {ok:false,reason:"invalid_asset_registry"};
  const a=state?.assets?.find(a=>a.id===assetId&&a.ownerId===actorId&&a.kind==="car"),trips=state?.assetTrips??[];
- if(!a||a.parkedAt!==fromId||!time(realAt)||!time(departCityAt)||!time(arriveCityAt)||departCityAt<a.acquiredAt||arriveCityAt>=a.nextServiceAt||typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+state.worldId+":")||trips.length>=MAX_TRIPS||!validCarRoute(route,fromId,toId,departCityAt,arriveCityAt))return {ok:false,reason:"unconfirmed_trip"};
+ if(!a||a.parkedAt!==fromId||!time(realAt)||!time(departCityAt)||!time(arriveCityAt)||departCityAt<a.acquiredAt||departCityAt>=a.nextServiceAt||typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+state.worldId+":")||trips.length>=MAX_TRIPS||!validCarRoute(route,fromId,toId,departCityAt,arriveCityAt))return {ok:false,reason:"unconfirmed_trip"};
  const id=hash(state.worldId,source,a.id);
  if(trips.some(t=>t.id===id||t.assetId===assetId&&t.arriveCityAt>departCityAt))return {ok:false,reason:"duplicate_or_overlapping_trip"};
  const next=structuredClone(state);
