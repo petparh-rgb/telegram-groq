@@ -26,6 +26,7 @@ import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readPublicCheckpointSummary } from "./living-world/live-checkpoints.js";
 import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
 import {eligibleSceneTravelStory,sceneTravelNeighbors} from "./city-scene-travel.js";
+import {prepareSceneTravelCommit} from "./city-scene-travel-commit.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown } from "./provider-retry.js";
@@ -8152,7 +8153,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
           const activeId=await getStoredActiveStoryId(chatId);
           const rows=activeId?await db("stories",{id:"eq."+String(activeId),chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),select:"id,chat_id,world_id,adult_mode",limit:"1"}):[];
           const blocked=Boolean(await miniStoryBlockReason(chatId))||(activeId&&Boolean(await messagePersistence.getPendingMiniTurn(activeId)));
-          sceneTravelStoryId=eligibleSceneTravelStory({story:rows?.[0],chatId,worldId,activeId,storyState,currentId:view.location.id,blocked});
+          sceneTravelStoryId=eligibleSceneTravelStory({story:rows?.[0],chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId,activeId,storyState,currentId:view.location.id,blocked});
           if(sceneTravelStoryId)sceneTravelDestinations=sceneTravelNeighbors(view.location.id,cityNow);
         }catch(error){logSafeError("Scene travel proposal unavailable",error);}
       }
@@ -8160,7 +8161,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneTravelStoryId,sceneTravelDestinations,sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     });
 }
 // Only the primary authorized account receives background invitations. The
@@ -8291,6 +8292,30 @@ async function runMiniStoryAction(chatId, action, payload) {
     if(!worldId)throw new Error("Missing story world scope");
     const activeId=await getStoredActiveStoryId(chatId);
     if(activeId&&["invite","accept_invite","decline_invite"].includes(action)&&await messagePersistence.getPendingMiniTurn(activeId))return {ok:false,message:"Сначала восстанови незавершённый ход."};
+    if(action==="confirm_travel"){
+      const reject={ok:false,message:"Переход не подтверждён. Обнови карту и переписку; координаты не изменены."};
+      if(process.env.LIVING_WORLD_SCENE_TRAVEL_ENABLED!=="true"||process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED!=="true"||String(activeId||"")!==payload.id)return reject;
+      return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+        if(await miniStoryBlockReason(chatId)||await messagePersistence.getPendingMiniTurn(payload.id))return reject;
+        const story=await loadStoryForChat(chatId,payload.id);
+        const state=await readCityStoryState({db,chatId,worldId});
+        const current=await cityNavigation.view(chatId);
+        if(current.location.id!==payload.from)return reject;
+        const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
+        if(!Array.isArray(rows)||rows.length!==1||!rows[0].updated_at)return reject;
+        const world=rows[0].world_state,realMs=Date.now(),cityMs=cityTimeAt(readCityClock(world?.city_clock),realMs).getTime();
+        const roster=await loadScheduledCityResidents(worldId);
+        const proposal=prepareSceneTravelCommit({story,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),worldId:String(worldId),activeId,storyState:state,currentId:current.location.id,to:payload.to,world,roster,confirmedIds:payload.confirmedIds,lastId:payload.lastId,currentCursor:await readStoryCursor(db,payload.id),realMs,cityMs});
+        if(!proposal.ok)return reject;
+        const raw=await db("rpc/commit_scene_travel",{},"POST",{p_chat_id:String(chatId),p_world_id:String(worldId),p_story_id:payload.id,p_last_id:payload.lastId,p_expected_world_updated_at:rows[0].updated_at,p_from:proposal.from,p_to:proposal.to,p_to_name:CITY_LOCATIONS.find(l=>l.id===proposal.to).name,p_confirmed_ids:proposal.confirmedIds});
+        const result=Array.isArray(raw)?raw[0]:raw;
+        if(!result||typeof result.ok!=="boolean")throw new Error("Scene travel result not confirmed");
+        if(!result.ok)return reject;
+        if(result.storyId!==payload.id||result.locationId!==proposal.to)throw new Error("Scene travel response mismatch");
+        worldLife.invalidateWorldContext(worldId);
+        return {ok:true,storyId:payload.id,message:"Совместный переход сохранён. История продолжается в новой локации."};
+      }));
+    }
     if(action==="invite"||action==="accept_invite"||action==="decline_invite"){
       if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась."};
       const story=await loadStoryForChat(chatId,payload.id);
