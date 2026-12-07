@@ -700,6 +700,7 @@ export const cityMiniScript = `
         add(details,"small",homePresenceLabel(resident));
         const profile=add(row,"button","Профиль","secondary");
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
+        if(resident.sharedHomePresence==="confirmed"&&data.sharedHomePresent&&!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Поговорить");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
       const offer=data.initiative,offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?offer.characterId+":"+offer.offerId:"";
@@ -782,7 +783,8 @@ export const cityMiniScript = `
   }
   async function meet(characterId,offerId=null){
     if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
-    if(!data.visitors.some(v=>v.characterId===characterId))return;
+    const homeMeeting=data.currentId==="home"&&data.sharedHomePresent&&!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence==="confirmed");
+    if(!homeMeeting&&!data.visitors.some(v=>v.characterId===characterId))return;
     busy=true;byId("refresh").disabled=true;render();
     try{
       const response=await fetch("/city-meet",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":data.currentId,"X-City-Character":characterId,...(offerId?{"X-City-Offer":offerId}:{})},cache:"no-store"});
