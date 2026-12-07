@@ -1,7 +1,8 @@
 import {hasNonpublicPositionMarker} from "./city-world-location.js";
 // Keep observed location separate from a schedule prediction. Never expose
 // private location names or present a forecast as a confirmed visit.
-export function resolveCityPresence({ characterId, name, routine, observation, recentlyNonpublic = false, blocked = false, getLocation, locationAllowed = () => true }) {
+import {normalizeResidentInitiative} from "./city-initiative.js";
+export function resolveCityPresence({ characterId, name, routine, observation, recentlyNonpublic = false, blocked = false, initiative, getLocation, locationAllowed = () => true }) {
   if (blocked || !characterId) return null;
   if (observation?.locationId) {
     const loc = getLocation(observation.locationId);
@@ -10,6 +11,7 @@ export function resolveCityPresence({ characterId, name, routine, observation, r
       parentLocationId: loc.parent || null, activity: "Последняя подтверждённая позиция",
       presenceSource: "observed", observedAt: observation.observedAt,
       // Availability is a schedule hint, not an assertion of actual activity.
+      initiative:normalizeResidentInitiative(initiative),
       initiativeEligible: Boolean(routine?.locationId && ["Свободное время","Личные дела"].includes(routine.activity)) };
   }
   if (recentlyNonpublic || !routine?.locationId) return null;

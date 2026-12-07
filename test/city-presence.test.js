@@ -47,3 +47,10 @@ test("observed position retains honest label while exposing only a schedule avai
  assert.equal(free.locationId,"cafe");assert.equal(free.activity,"Последняя подтверждённая позиция");assert.equal(free.initiativeEligible,true);
  assert.equal(resolveCityPresence({...base,observation}).initiativeEligible,false);
 });
+
+test("confirmed public presence carries the resident's bounded initiative setting",()=>{
+ const observation={locationId:"cafe",observedAt:"2026-12-01T10:00:00Z"};
+ assert.equal(resolveCityPresence({...base,observation,initiative:"3"}).initiative,3);
+ assert.equal(resolveCityPresence({...base,observation,initiative:100}).initiative,8);
+ assert.equal(resolveCityPresence({...base,observation,initiative:3,blocked:true}),null);
+});

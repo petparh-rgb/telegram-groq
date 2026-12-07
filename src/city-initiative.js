@@ -4,6 +4,12 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bounded=(value,fallback)=>value==null||value===""||!Number.isFinite(Number(value))?fallback:Math.max(0,Math.min(100,Number(value)));
 const unit=key=>createHash("sha256").update(key).digest().readUInt32BE(0)/4294967296;
 
+// Respect the existing resident profile scale; do not infer traits from a name.
+export function normalizeResidentInitiative(value){
+  if(value==null||value===""||!/^\d+$/.test(String(value).trim()))return 8;
+  const n=Number(value);return n>=1&&n<=10?n:8;
+}
+
 // One stable opportunity per half-hour, location and shared world. It is
 // an offer, not a completed encounter or a new memory until accepted.
 export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[],moods={},now=new Date(),paused=false}) {
@@ -25,7 +31,11 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
     if(visitor.presenceSource!=="observed"||visitor.initiativeEligible!==true||visitor.locationId!==locationId)continue;
     const free=true;
     const positive=/радост|весел|спокой|довол|общитель|хорошее/.test(mood);
-    const chance=Math.max(.04,Math.min(.85,.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0)));
+    const baseline=.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0);
+    // Scale relative to the historical default of eight. Low initiative
+    // reduces frequency but does not forbid an ordinary social interaction.
+    const initiative=normalizeResidentInitiative(visitor.initiative);
+    const chance=Math.max(.04,Math.min(.85,baseline*(.30+.0875*initiative)));
     const key=String(worldId)+"|"+locationId+"|"+slot+"|"+id;
     const draw=unit(key);
     if(draw>=chance)continue;
