@@ -153,6 +153,8 @@ export function advanceResidentCommerce({previous,worldId,characters,cityMs,real
   if(!time(ct)||ct>cityMs)continue;
   // Validate delivery readiness at the actual event time, not the later tick.
   if(p.kind==="receive"&&ct<before.orders.find(o=>o.id===p.order_id).readyAt)continue;
+  if(["accept_gift","decline_gift"].includes(p.kind)&&Date.parse(m[0].occurred_at)<=before.gifts.find(g=>g.id===p.gift_id).offeredRealAt)continue;
+  if(p.kind==="offer_gift"&&!before.items.some(i=>i.id===p.item_id&&i.ownerId===id))continue;
   const result=applyCommerceAction({previous:state,worldId,characters,actorId:id,cityMs,realMs,action:p,evidenceKey:m[0].event_key});
   if(result.ok){state=result.state;used.add(m[0].event_key);}
  }
