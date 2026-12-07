@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {getCityRoutine} from "./city-routines.js";
 import {SOCIAL_PLACES} from "./city-group-plans.js";
+import {normalizeResidentInitiative} from "./city-initiative.js";
 const HOUR=3600000, COOLDOWN=6*HOUR, RETENTION=7*24*HOUR;
 const adult=c=>c?.id!=null&&/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const pairKey=ids=>JSON.stringify(ids.slice().sort());
@@ -24,13 +25,28 @@ export function buildEncounterWeights(rows,characters){
  }
  return weights;
 }
-const weightedRank=(seed,key,weights)=>{
+// Internal readiness signal, separate from relationship preferences and
+// attendance. Missing or future need snapshots are neutral.
+export function buildSocialReadinessWeights(characters,needsById,cityMs){
+ const weights=new Map();
+ if(!Number.isFinite(cityMs)||!Array.isArray(characters))return weights;
+ for(const c of characters.filter(adult).slice(0,100)){
+  const id=String(c.id),raw=needsById&&Object.hasOwn(needsById,id)?needsById[id]:null;
+  const initiative=(normalizeResidentInitiative(c.initiative)-8)*.015;
+  const valid=raw?.version===1&&Number.isSafeInteger(raw.updatedAt)&&raw.updatedAt>=0&&raw.updatedAt<=cityMs&&cityMs-raw.updatedAt<=24*HOUR&&["rest","recreation","social"].every(k=>typeof raw[k]==="number"&&metric(raw[k])!==null);
+  const state=valid?Math.max(-.12,Math.min(.12,(raw.social-50)*.0025-Math.max(0,raw.rest-65)*.003)):0;
+  weights.set(id,Math.max(-.22,Math.min(.16,state+initiative)));
+ }
+ return weights;
+}
+const weightedRank=(seed,key,weights,readiness,ids)=>{
  const value=parseInt(rank(seed,key).slice(0,12),16)/0x1000000000000;
- return value-Math.max(-0.4,Math.min(0.4,weights.get(key)||0));
+ const social=Math.max(-.2,Math.min(.2,ids.reduce((sum,id)=>sum+(readiness.get(id)||0),0)));
+ return value-Math.max(-0.4,Math.min(0.4,weights.get(key)||0))-social;
 };
 // Opportunities are derived from overlapping forecast leisure intervals,
 // NOT an assertion that the two people were actually present or interacted.
-export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},relationshipRows=[],seed=""}){
+export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[],cooldowns={},relationshipRows=[],needsById=null,seed=""}){
  const start=Date.parse(from),end=Date.parse(to);
  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return {opportunities:[],cooldowns:{}};
  const occupied=new Set(occupiedIds.map(String));
@@ -60,7 +76,8 @@ export function buildChanceEncounters({characters,from,to,occupiedIds=[],plans=[
    }
  }
  const opportunities=[],used=new Set(),weights=buildEncounterWeights(relationshipRows,roster);
- for(const [key,candidate] of [...candidates].sort((a,b)=>weightedRank(seed,a[0],weights)-weightedRank(seed,b[0],weights)||a[0].localeCompare(b[0]))){
+ const readiness=buildSocialReadinessWeights(roster,needsById,start);
+ for(const [key,candidate] of [...candidates].sort((a,b)=>weightedRank(seed,a[0],weights,readiness,a[1].participant_ids)-weightedRank(seed,b[0],weights,readiness,b[1].participant_ids)||a[0].localeCompare(b[0]))){
    if(opportunities.length>=3)break;
    if(candidate.participant_ids.some(id=>used.has(id)))continue;
    opportunities.push(candidate);candidate.participant_ids.forEach(id=>used.add(id));

@@ -683,6 +683,7 @@ export function createWorldLifeSystem({
         occupiedIds:hasActiveStory?story.characters.map(c=>String(c.id)):[],
         plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
         relationshipRows:encounterRelations,
+        needsById:storedPreviousState.living_world_resident_needs,
         seed:String(worldId)+"|"+String(stateRow.last_simulated_at||"")
       });
       const simulationMessages = [
@@ -763,7 +764,8 @@ export function createWorldLifeSystem({
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               ...(invitationFlowEnabled?[`ОЖИДАЮЩИЕ ОТВЕТА ПУБЛИЧНЫЕ ПРИГЛАШЕНИЯ: ${JSON.stringify(pendingPublicInvitations)}`,`ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ (НЕ ФАКТ РАЗГОВОРА): ${JSON.stringify(confirmedMeetingPresence)}`,"Для завершённого публичного плана разрешено развить обычное общение участников только после указанного подтверждённого времени совместного присутствия, в пределах плана. Не утверждай, что они общались только потому, что пришли. При естественном поводе создай конкретное нейтральное событие, известное только точному составу участников; иначе оставь результат unconfirmed. Без записи присутствия результат completed недопустим. Не превращай приглашение или расписание в событие."]:[]),
-              `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ): ${JSON.stringify(chances.opportunities)}`,
+              `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ, приоритет учитывает общение и отношения): ${JSON.stringify(chances.opportunities)}`,
+              "Используй возможности общения только как необязательные подсказки для выбора собеседников. Персонаж может предпочесть отдых или отказаться от встречи. Пересечение расписаний не подтверждает совместное присутствие; не записывай разговор только по такой подсказке.",
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
               "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",
