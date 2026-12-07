@@ -38,14 +38,18 @@ export function readPublicGroupPlans(raw,characters,now=new Date(),allowEndedSin
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
 }
-export function mergePublicGroupPlans(previous,proposed,characters,now=new Date()){
+export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(),{occupiedIds=[]}={}){
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   const output=readPublicGroupPlans(previous,characters,now);
+  // Preserve valid existing agreements; only newly proposed plans are blocked.
+  // The simulator must not negotiate on behalf of an occupied participant.
+  if(!Array.isArray(occupiedIds))return output;
+  const occupied=new Set(occupiedIds.map(String));
   let added=0;
   for(const item of Array.isArray(proposed)?proposed.slice(0,12):[]){
     if(output.length>=8||added>=3)break;
     const plan=validatePlan(item,roster,now.getTime());
-    if(!plan||output.some(old=>overlaps(old,plan)))continue;
+    if(!plan||plan.participant_ids.some(id=>occupied.has(id))||output.some(old=>overlaps(old,plan)))continue;
     output.push(plan);added++;
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
