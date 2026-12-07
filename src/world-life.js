@@ -13,7 +13,7 @@ import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relati
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
-import {advancePublicInvitations,readPublicInvitationInbox} from "./living-world/public-invitations-bridge.js";
+import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -24,7 +24,7 @@ import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js"
 import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
 import {loadResidentDiary} from "./living-world/resident-diary.js";
 import {advanceSocialExperience} from "./living-world/resident-social-experience.js";
-import {advanceEmotionalMemory} from "./living-world/resident-emotional-memory.js";
+import {advanceEmotionalMemory,buildRepairOpportunity} from "./living-world/resident-emotional-memory.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -679,6 +679,7 @@ export function createWorldLifeSystem({
           if(Array.isArray(rows))encounterRelations=rows;
         }catch(error){logger.warn("Encounter relationship signals unavailable",{storyId:String(storyId)});}
       }
+      const repairOpportunity=invitationFlowEnabled?buildRepairOpportunity({memory:storedPreviousState.living_world_emotional_memory,characters:simulationCharacters,worldId:String(worldId),realMs:now,cityMs:cityNow,relationshipRows:encounterRelations,occupiedIds,invitations:projectPublicInvitations(storedPreviousState.living_world_public_invitations,simulationCharacters,new Date(cityNow),true),plans:oldPublicPlans}):null;
       const chances=buildChanceEncounters({
         characters:simulationCharacters,
         from:new Date(cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now)).toISOString(),
@@ -769,6 +770,7 @@ export function createWorldLifeSystem({
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
               ...(invitationFlowEnabled?[`ОЖИДАЮЩИЕ ОТВЕТА ПУБЛИЧНЫЕ ПРИГЛАШЕНИЯ: ${JSON.stringify(pendingPublicInvitations)}`,`ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ (НЕ ФАКТ РАЗГОВОРА): ${JSON.stringify(confirmedMeetingPresence)}`,"Для завершённого публичного плана разрешено развить обычное общение участников только после указанного подтверждённого времени совместного присутствия, в пределах плана. Не утверждай, что они общались только потому, что пришли. При естественном поводе создай конкретное нейтральное событие, известное только точному составу участников; иначе оставь результат unconfirmed. Без записи присутствия результат completed недопустим. Не превращай приглашение или расписание в событие."]:[]),
+              ...(repairOpportunity?[`НЕОБЯЗАТЕЛЬНАЯ ВОЗМОЖНОСТЬ ВОССТАНОВИТЬ ОБЩЕНИЕ: ${JSON.stringify(repairOpportunity)}`,"Это только кандидат для обычного публичного приглашения. Если инициатор действительно хочет обсудить разногласие, предложи приглашение по обычным правилам. Гость решает в следующем цикле и может отказать. Не придумывай причину конфликта, извинение, встречу или восстановление доверия. Приглашение не является примирением. Не повторяй недавние отклонённые приглашения."]:[]),
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ, приоритет учитывает общение и отношения): ${JSON.stringify(chances.opportunities)}`,
               "Используй возможности общения только как необязательные подсказки для выбора собеседников. Персонаж может предпочесть отдых или отказаться от встречи. Пересечение расписаний не подтверждает совместное присутствие; не записывай разговор только по такой подсказке.",
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,

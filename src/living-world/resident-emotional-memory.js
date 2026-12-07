@@ -57,3 +57,34 @@ export function buildEmotionalPreferenceWeights({memory,characters,worldId,realM
  for(const [id,value] of weights)weights.set(id,Math.max(-.18,Math.min(.12,value)));
  return weights;
 }
+
+// A repair opportunity is a suggestion, not a decision, invitation or
+// evidence of reconciliation. An earlier rejection always takes precedence.
+export function buildRepairOpportunity({memory,characters,worldId,realMs,cityMs,relationshipRows,occupiedIds=[],invitations,plans=[]}={}){
+ if(!key(worldId)||!Number.isSafeInteger(realMs)||!Number.isSafeInteger(cityMs)||!Array.isArray(characters)||!Array.isArray(occupiedIds)||!Array.isArray(relationshipRows)||!Array.isArray(plans)||!["snapshot_available","not_recorded"].includes(invitations?.status)||!Array.isArray(invitations.items)||memory?.version!==1||!Array.isArray(memory.items)||memory.items.length>MAX)return null;
+ const roster=rosterOf(characters),blocked=new Set(occupiedIds.map(String));
+ const rows=clean(memory.items,roster,worldId,realMs);
+ const latest=new Map();
+ for(const e of rows){
+  const pair=JSON.stringify([e.actorId,e.targetId]),prior=latest.get(pair);
+  if(!prior||e.at>prior.at)latest.set(pair,e);
+  else if(e.at===prior.at&&e.impression!==prior.impression)latest.set(pair,{...e,impression:"ambiguous"});
+ }
+ const metric=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=100;
+ const viable=(a,b)=>{
+  const candidates=relationshipRows.filter(r=>r?.character_id===a&&r.target_character_id===b);
+  return candidates.length===1&&metric(candidates[0].trust)&&metric(candidates[0].tension)&&Number(candidates[0].trust)>=35&&Number(candidates[0].tension)<=65;
+ };
+ for(const e of [...latest.values()].sort((a,b)=>a.at-b.at||a.actorId.localeCompare(b.actorId)||a.targetId.localeCompare(b.targetId))){
+  const a=e.actorId,b=e.targetId;
+  if(e.impression!=="negative"||realMs-e.at<DAY||realMs-e.at>14*DAY||blocked.has(a)||blocked.has(b)||!viable(a,b)||!viable(b,a))continue;
+  // Don't restart a pair with a more recent positive or ambiguous impression.
+  const reverse=latest.get(JSON.stringify([b,a]));
+  if(reverse&&reverse.at>=e.at&&reverse.impression!=="negative")continue;
+  const samePair=(x,y)=>(x===a&&y===b)||(x===b&&y===a);
+  if(invitations.items.some(r=>samePair(r.hostId,r.guestId)))continue;
+  if(plans.some(p=>Array.isArray(p?.participant_ids)&&p.participant_ids.includes(a)&&p.participant_ids.includes(b)&&Date.parse(p.ends_at)>cityMs))continue;
+  return {host_id:a,guest_id:b};
+ }
+ return null;
+}
