@@ -75,7 +75,7 @@ export function applyResidenceAction({previous,commerce,worldId,characters,actor
  if(!key(actorId)||!Array.isArray(characters)||!sourceOk(source,worldId)||!action)return fail("invalid_action");
  const x=read(previous,commerce,worldId,cityMs,realMs),roster=new Set(characters.filter(adult).map(c=>String(c.id)));
  if(!x||!roster.has(actorId)||x.state.operations.length>=MAX_LOG||x.state.operations.some(o=>o.source===source||o.actorId===actorId&&o.realAt>=realMs))return fail("invalid_state_or_replay");
- const {state,properties}=x,op={id:hash(worldId,actorId,source),actorId,source,realAt};
+ const {state,properties}=x,op={id:hash(worldId,actorId,source),actorId,source,realAt:realMs};
  const grant=state.grants.find(g=>g.id===action.grant_id),p=properties.get(grant?.propertyId??action.property_id);
  if(!p)return fail("unknown_property");
  const here=state.presence.find(v=>v.actorId===actorId),owner=p.ownerId===actorId;
