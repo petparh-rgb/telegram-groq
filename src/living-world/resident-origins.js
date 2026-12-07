@@ -41,7 +41,7 @@ export function initializeResidentOrigins({worldId,world,roster,realMs,cityMs,en
   const place=getCityLocation(locationId);
   if(!place||place.private)return no;
   people[id]={...person,location:place.name,public_location_id:locationId,public_location_at:now,
-   public_movement:null};
+   public_movement:null,living_world_last_public_position:{locationId,observedAt:now}};
   entries.push({actorId:id,locationId,source:"author_initialization"});
  }
  if(!entries.length)return no;
