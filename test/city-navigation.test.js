@@ -102,3 +102,24 @@ test("each district has local zones connected to its parent",()=>{
   assert.equal(getCityLocation("parkfountain").private,false);
   assert.equal(validateCityMove("parkalley","gymshower"),null);
 });
+
+test("a Mini App tap saves only the reachable final destination and enters home at the hall", async () => {
+  let state = { world_id: "world-a", location_id: "cafe" };
+  const writes = [];
+  const day = () => new Date("2026-12-05T12:00:00Z");
+  const city = createCityNavigation({
+    resolveWorldId: async () => "world-a", runExclusive: async (_id, task) => task(), now: day,
+    db: async (_table, _params, method, body) => {
+      if (method === "POST") {
+        writes.push(body.location_id);
+        state = body;
+      }
+      return [state];
+    },
+  });
+  assert.equal((await city.move(1, "home", { directFrom: "cafe" })).location.id, "homehall");
+  assert.equal((await city.move(1, "homekitchen", { directFrom: "cafe" })).moved, false);
+  assert.equal((await city.move(1, "homekitchen", { directFrom: "homehall" })).location.id, "homekitchen");
+  assert.equal((await city.move(1, "clubbar", { directFrom: "homekitchen" })).moved, false);
+  assert.deepEqual(writes, ["homehall", "homekitchen"]);
+});

@@ -51,6 +51,25 @@ export function validateCityMove(currentId, destinationId, now = new Date()) {
   return destination;
 }
 
+export const isSharedHomeEntrance = id => id === "home" || id === "homehall";
+
+function resolveDirectCityMove(from, requestedId, now) {
+  const destination = getCityLocation(requestedId === "home" ? "homehall" : requestedId);
+  if (!destination || destination.id === from) return null;
+  const visited = new Set([from]);
+  const queue = [from];
+  for (let index = 0; index < queue.length; index += 1) {
+    const current = queue[index];
+    for (const id of getCityLocation(current)?.links || []) {
+      if (visited.has(id) || !validateCityMove(current, id, now)) continue;
+      if (id === destination.id) return destination;
+      visited.add(id);
+      queue.push(id);
+    }
+  }
+  return null;
+}
+
 export function createCityNavigation({ db, resolveWorldId, runExclusive, now = () => new Date(), cityNow = async () => now(), canMove = async () => true }) {
   if ([db, resolveWorldId, runExclusive, now].some(fn => typeof fn !== "function")) {
     throw new TypeError("City navigation requires storage, world scope and lock");
@@ -75,12 +94,14 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
     return cityView(await getState(worldId), await cityNow(worldId));
   }
 
-  async function move(chatId, destinationId) {
+  async function move(chatId, destinationId, { directFrom = null } = {}) {
     const worldId = await scope(chatId);
     return runExclusive(worldId, async () => {
       const current = await getState(worldId);
       const time=await cityNow(worldId);
-      const destination = validateCityMove(current.location_id, destinationId,time);
+      const destination = directFrom === null
+        ? validateCityMove(current.location_id, destinationId, time)
+        : current.location_id === directFrom ? resolveDirectCityMove(directFrom, destinationId, time) : null;
       if (!destination || !(await canMove(worldId))) return { moved: false, ...cityView(current,time) };
       const rows = await db("bot_city_positions", { on_conflict: "world_id" }, "POST", {
         world_id: worldId, location_id: destination.id, updated_at: now().toISOString(),
