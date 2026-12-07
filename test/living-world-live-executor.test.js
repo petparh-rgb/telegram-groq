@@ -77,3 +77,13 @@ test("scoped dispatch does not starve behind an unrelated pending journey or exc
  assert.deepEqual(second.world.living_world_execution.journeys.a,first.world.living_world_execution.journeys.a);
  assert.equal(second.world.living_world_execution.journeys.b.participationStoryId,"s");
 });
+
+test("does not start a public route if the scheduled activity expires before estimated arrival",()=>{
+ const input=seed();const close=Date.parse("2026-12-07T16:59:00Z");
+ const person=profile("a");
+ const world={per_character:{a:{public_location_id:"cafe",public_location_at:new Date(close).toISOString()}}};
+ const result=advanceLivePublicMovement({...input,roster:[person],world,cityMs:close,realMs:close,lastSimulatedAt:new Date(close).toISOString()});
+ assert.equal(result.departures,0);
+ assert.equal(result.changed,false);
+ assert.equal(world.per_character.a.public_location_id,"cafe");
+});
