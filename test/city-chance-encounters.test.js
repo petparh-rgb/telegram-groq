@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildChanceEncounters,buildEncounterWeights} from "../src/city-chance-encounters.js";
+import {buildChanceEncounters,buildEncounterWeights,buildSocialReadinessWeights} from "../src/city-chance-encounters.js";
 import {getCityRoutine} from "../src/city-routines.js";
 const chars=["София","Алина","Анна","Артём","Дмитрий","Илья","Виктория","Влад","Дарья","Сюзи"].map((name,i)=>({name,id:"c"+i,age:28}));
 const from="2026-12-06T12:00:00Z",to="2026-12-06T15:00:00Z";
@@ -42,4 +42,16 @@ test("relationship preferences remain internal, directional and bounded to the r
  const result=buildChanceEncounters(options);
  assert.deepEqual(result,buildChanceEncounters(options));
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|affection|trust|tension/);
+});
+
+test("social readiness uses only valid committed needs and existing initiative, without exposing scores",()=>{
+ const at=Date.parse(from),people=[{id:"a",name:"Анна",age:30,initiative:8},{id:"b",name:"Иван",age:30,initiative:8},{id:"c",name:"Павел",age:30,initiative:1},{id:"d",name:"Ольга",age:30,initiative:10},{id:"e",name:"Елена",age:30,initiative:8},{id:"max",name:"Макс",age:30}];
+ const base={version:1,updatedAt:at,rest:20,recreation:30,social:100};
+ const values={a:base,b:{...base,rest:100,social:10},e:{...base,updatedAt:at+1},max:base};
+ const scores=buildSocialReadinessWeights(people,values,at);
+ assert.ok(scores.get("a")>0);assert.ok(scores.get("b")<0);assert.ok(scores.get("c")<0);assert.ok(scores.get("d")>0);assert.equal(scores.get("e"),0);assert.equal(scores.has("max"),false);
+ assert.equal(buildSocialReadinessWeights(people,{a:{...base,social:101}},at).get("a"),0);
+ const opts={characters:chars,from,to,seed:"world",needsById:Object.fromEntries(chars.map(c=>[c.id,base]))};
+ const result=buildChanceEncounters(opts);assert.deepEqual(result,buildChanceEncounters(opts));assert.doesNotMatch(JSON.stringify(result),/social|initiative|readiness|rest/);
+ assert.deepEqual(buildChanceEncounters({...opts,occupiedIds:chars.map(c=>c.id)}).opportunities,[]);
 });
