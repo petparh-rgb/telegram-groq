@@ -83,7 +83,7 @@ BEGIN
   IF v_interval IS NOT NULL THEN RETURN jsonb_build_object('ok',false,'code','already_active'); END IF;
   IF v_count>=10 THEN RETURN jsonb_build_object('ok',false,'code','roster_full'); END IF;
   IF NOT EXISTS(SELECT 1 FROM public.story_participation_intervals WHERE story_id=p_story_id AND character_id=p_character_id AND left_message_id IS NOT NULL) THEN RETURN jsonb_build_object('ok',false,'code','not_previous_participant'); END IF;
-  INSERT INTO public.messages(story_id,character_id,role,content) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' возвращается в текущую сцену. События отсутствия не становятся его воспоминаниями автоматически.',clock_timestamp()) RETURNING id INTO v_event;
+  INSERT INTO public.messages(story_id,character_id,role,content,processed_at) VALUES(p_story_id,NULL,'user','[Подтверждённое автором событие] '||v_name||' возвращается в текущую сцену. События отсутствия не становятся его воспоминаниями автоматически.',clock_timestamp()) RETURNING id INTO v_event;
   INSERT INTO public.story_characters(story_id,character_id,sort_order) VALUES(p_story_id,p_character_id,v_order);
   INSERT INTO public.story_participation_intervals(story_id,character_id,joined_message_id,source) VALUES(p_story_id,p_character_id,v_event,'returned');
  END IF;
