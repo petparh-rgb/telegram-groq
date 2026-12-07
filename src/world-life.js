@@ -1070,13 +1070,14 @@ export function createWorldLifeSystem({
             createdAt: simulatedAt,
           };
         }
-        const needsHomeCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
-          Object.values(simulation.per_character).some(person => isHomeEncounterZone(person.private_zone_id));
-        const checkedMaxLocation = needsHomeCheck ? await readMaxPosition() : null;
+        const needsPositionCheck = isHomeEncounterZone(latestState.sofia_private_encounters?.at(-1)?.zoneId) ||
+          Object.values(simulation.per_character).some(person => privateEncounterZone(person.private_zone_id));
+        const checkedMaxLocation = needsPositionCheck ? await readMaxPosition() : null;
         const privateEncounters = advanceSofiaPrivateEncounters(latestState.sofia_private_encounters,
           simulationCharacters, simulation.per_character, {
             recordedAt: simulatedAt, cityAt,
             scene, maxLocationId: checkedMaxLocation,
+            witnessPositionConfirmed: checkedMaxLocation === maxLocation,
             homeWitnessEnabled: latestState.sofia_home_witness_enabled === true &&
               storedPreviousState.sofia_home_witness_enabled === true && checkedMaxLocation === maxLocation,
           });

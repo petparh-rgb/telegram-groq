@@ -263,3 +263,34 @@ test("Sofia can host a mixed group at night while Max is elsewhere in the house"
   assert.equal(run("2026-12-07T05:59:59Z", "center").length, 1);
   assert.equal(run(night, room, true)[0].inMaxPresence, true);
 });
+
+test("every participant remembers Max's confirmed presence without splitting the group encounter", () => {
+  const attendees = { s: privateRoom, r: privateRoom, v: privateRoom };
+  const scene = { zone_id: "clubstallone", participant_ids: ["r", "v", "s"], consent: true,
+    intimacy: "ongoing", summary: "Они согласились остаться вместе." };
+  let history = advance([], attendees, 1, scene);
+  const eventId = projectSofiaPrivateEncounters(history)[0].encounterId;
+  assert.equal(history[0].inMaxPresence, undefined);
+  const at = (previous, minute, position, positionConfirmed) => advanceSofiaPrivateEncounters(previous, characters, attendees, {
+    recordedAt: checkpoint(minute), cityAt: checkpoint(minute), scene,
+    maxLocationId: position, witnessPositionConfirmed: positionConfirmed,
+  });
+  history = at(history, 2, "clubstallone", false);
+  assert.equal(history[0].inMaxPresence, undefined);
+  history = at(history, 3, "clubstallone", true);
+  assert.equal(projectSofiaEncounterWitness(history, "clubstallone", Date.parse(checkpoint(3)))?.text, scene.summary);
+  history = at(history, 4, "clubrestroom", true);
+  assert.equal(history.length, 1);
+  assert.equal(projectSofiaPrivateEncounters(history)[0].encounterId, eventId);
+  assert.equal(projectSofiaPrivateEncounters(history)[0].partnerCount, 2);
+  assert.equal(projectSofiaPrivateEncounters(history)[0].inMaxPresence, true);
+  history = advance(history, { s: elsewhere, r: elsewhere, v: elsewhere }, 5);
+  for (const id of ["s", "r", "v"]) {
+    const [memory] = getSofiaPrivateEncounterMemories(history, id);
+    assert.match(memory.description, /Участники: София, Роман, Виктория\. Макс был в той же комнате/);
+    assert.deepEqual(memory.known_by, ["s", "r", "v"]);
+  }
+  assert.deepEqual(getSofiaPrivateEncounterMemories(history, "m"), []);
+  assert.equal(confirmedSofiaPhoneReply(history, "s", "Я там был?", [], eventId),
+    "Да, ты был в той же комнате.");
+});
