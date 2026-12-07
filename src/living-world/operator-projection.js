@@ -77,7 +77,7 @@ function planningRows(report,summary,ids,realMs,cityMs){
  return out;
 }
 
-export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled}={}){
+export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,realMs,cityMs,lastSimulatedAt,paused,planningEnabled,executionEnabled,participationFlags=null}={}){
  // Fail closed on missing occupancy/feature-state information, incomplete roster
  // or invalid snapshots. A future endpoint must provide these from trusted state.
  if(!key(worldId)||!world||typeof world!=="object"||Array.isArray(world)||!Array.isArray(roster)||roster.length>100||
@@ -106,8 +106,11 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
    time(trip.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60000&&
    time(trip.departCityMs)&&trip.departCityMs<=cityMs&&trip.clockRevision===(readCityClock(world.city_clock)?.revision??null)&&validAt(trip.legacyCheckpoint,realMs)&&date(trip.legacyCheckpoint)===date(lastSimulatedAt)&&isLiveResidentInTransit(world,actorId)&&events.some(e=>e.type==="depart"&&e.actorId===actorId&&e.tripId===trip.id&&e.fromId===trip.fromId&&e.toId===trip.toId));
   const position=transit?null:projectWorldLocation({world_state:world},actorId,new Date(realMs),suspended||blocked.has(actorId)||Boolean(trip));
+  // These are diagnostic evidence codes, not a promise that a meeting can open.
+  // Never expose private location, dialogue or an inferred resident intention.
+  const reason=transit?"in_transit":pending?"clock_pending":paused?"world_busy":blocked.has(actorId)?"presence_unconfirmed":trip?"journey_unconfirmed":position?"public_position_confirmed":"position_unknown";
   return {actorId,name,status:transit?"in_transit":position?"observed":"unknown",
-   locationId:position?.locationId??null,observedAt:position?.observedAt??null,
+   locationId:position?.locationId??null,observedAt:position?.observedAt??null,availabilityReason:reason,
    lastKnownPublicPosition:readLastKnownPublicPosition(world.per_character?.[actorId],new Date(realMs)),
    ...(isResidentOriginPosition(world,worldId,actorId,position)?{positionSource:"author_initialization"}:{}),
    trip:transit?{id:trip.id,fromId:trip.fromId,toId:trip.toId,departCityMs:trip.departCityMs,departRealMs:trip.departRealMs}:null};
@@ -119,7 +122,8 @@ export function projectLivingWorldOperator({worldId,world,roster,occupiedIds,rea
   {id:"activity_journal",status:executionSummary||presence!==null?"snapshot_available":"unknown"},
   {id:"world_clock",status:pending?"paused":clock?"snapshot_available":"unknown"},
   {id:"checkpoints",status:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?"snapshot_available":"unknown",lastRecordedAt:checkpoint&&validAt(checkpoint.lastSavedAt,realMs)?checkpoint.lastSavedAt:null},
-  ...unknownModules.map(id=>({id,status:"unknown"}))
+  ...unknownModules.map(id=>({id,status:"unknown"})),
+  ...["participation_read","participation_bootstrap","participation_write","participation_ui","participation_initiative","departed_movement"].filter(id=>typeof participationFlags?.[id]==="boolean").map(id=>({id,status:participationFlags[id]?"configured":"disabled"}))
  ];
  return {status:"snapshot",serverMs:realMs,cityMs,lastSimulatedAt:validAt(lastSimulatedAt,realMs)?iso(date(lastSimulatedAt)):null,
   summary:{residents:residents.length,observed:residents.filter(r=>r.status==="observed").length,inTransit:residents.filter(r=>r.status==="in_transit").length,unknown:residents.filter(r=>r.status==="unknown").length},
