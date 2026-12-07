@@ -18,7 +18,7 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
-import {buildPublicMeetingDialogueRows} from "./living-world/public-meeting-dialogue.js";
+import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import { capturePublicCheckpoint } from "./living-world/live-checkpoints.js";
 import {recordOperatorMovement,recordOperatorPlanning,recordOperatorGenerationFailure} from "./living-world/operator-capture.js";
 import {initializeResidentOrigins} from "./living-world/resident-origins.js";
@@ -744,6 +744,7 @@ export function createWorldLifeSystem({
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Ночной клуб открыт по игровому UTC с 22:00 до 06:00. Вечернее расписание является возможностью, а не обязательством. Посещения, выпивка и сон происходят независимо от Макса; не связывай употребление алкоголя с согласием, интимными действиями или автоматическими изменениями отношений. Для реально состоявшегося нейтрального события употребления напитков в клубе или завершённого сна можешь вернуть club_operations: [{character_id, event_index, type: drink или sleep, location_id, drinks: целое 1–3 только для drink}]. event_index — индекс соответствующего события в events, начиная с нуля. Не добавляй операции без подтверждающего события. Сон, а не течение времени, сбрасывает условное игровое опьянение. Не меняй Макса или занятых историей персонажей.",
               ...(invitationFlowEnabled?["Для завершившейся подтверждённой публичной встречи можешь дополнительно вернуть public_meeting_dialogues: [{plan_id,occurred_at (игровой UTC ISO Z),turns:[{speaker_id,text}]}]. Максимум два коротких обычных разговора, 2–6 чередующихся реплик, до 220 символов на реплику, каждый участник говорит хотя бы один раз. Не включай Макса, третьих лиц, интимные подробности, частные сведения или выдуманные действия. Время строго после подтверждённого присутствия и до окончания встречи. Не повторяй этот разговор в events. Если данных мало, оставь список пустым."]:[]),
+              ...(invitationFlowEnabled?["В объекте public_meeting_dialogues допускаются необязательные последствия фактического разговора: personal_effects [{actor_id,mood (calm, cheerful, thoughtful, concerned),goal (follow_up, finish_errand, rest, keep_contact)}], relationship_effects [{actor_id,target_id,trust,affection,tension}]. Только участники данного разговора, отдельные направленные изменения, целые дельты от -2 до 2. Не меняй показатели автоматически по факту присутствия. Если оснований нет, оставь оба списка пустыми. Не дублируй изменения в relationship_changes."]:[]),
               "Верни только валидный JSON без Markdown:",
               '{"world_summary":"краткое состояние мира","per_character":{"ID":{"current_activity":"...","current_mood":"...","current_goal":"...","location":"...","public_location_id":"","private_zone_id":"","position_unchanged":false}}, "sofia_private_scene":null, "events":[{"hours_ago":2,"description":"конкретное событие","participant_ids":["ID"],"known_by":["ID"],"importance":1}], "private_messages":[{"sender_character_id":"ID","recipient_character_id":"ID","message_text":"текст реально отправленного сообщения","hours_ago":1}], "knowledge_transfers":[{"source_event_key":"точный ключ исходного события","sender_character_id":"ID","recipient_character_id":"ID","message_text":"что именно он рассказал","hours_ago":1}], "relationship_changes":[{"character_id":"ID","target_character_id":"ID","trust":1,"affection":0,"tension":0,"sexual_attraction":0,"reason":"причина"}], "character_desire":{}, "public_group_plans":[{"participant_ids":["ID","ID"],"location_id":"cafe","activity":"coffee","starts_at":"UTC ISO","ends_at":"UTC ISO"}], "group_plan_results":[{"plan_id":"из входных данных","status":"unconfirmed","event_description":""}], "incoming_call":{"character_id":"ID","reason":"почему звонит"} }',
               "Не включай Макса в participant_ids. Не выдумывай новые ID. В events максимум 4 события. Если ничего значимого не произошло, events может быть пустым.",
@@ -905,9 +906,11 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      if(invitationFlowEnabled)eventRows.push(...buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans,evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}));
+      const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans,evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
+      eventRows.push(...dialogueRows);
+      let savedEventRows=[];
       if (eventRows.length) {
-        await db(
+        savedEventRows=await db(
           "bot_world_events",
           { on_conflict: "event_key" },
           "POST",
@@ -916,6 +919,7 @@ export function createWorldLifeSystem({
         );
       }
 
+      const dialogueEffects=readPublicDialogueConsequences({proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,occupiedIds});
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
         storedPreviousState.private_message_cooldowns || {},
@@ -972,6 +976,12 @@ export function createWorldLifeSystem({
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
       };
+      // Prefer explicit later routine updates over a meeting consequence.
+      // Do not change location, attendance or private notes through this path.
+      for(const [id,patch] of Object.entries(dialogueEffects.personal)){
+        if(occupiedSet.has(id)||!nextState.per_character[id])continue;
+        for(const [field,value] of Object.entries(patch))if(!simulation.per_character[id]?.[field])nextState.per_character[id][field]=value;
+      }
       delete nextState.simulation_failure_count;
       delete nextState.simulation_retry_after;
       // A repeated historical event must not drive relationship drift in a
@@ -981,7 +991,7 @@ export function createWorldLifeSystem({
         ...eventRows.filter(e=>e.event_type==="offscreen"),
         ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
       ];
-      for (const change of filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents)) {
+      for (const change of filterCurrentRelationshipChanges([...simulation.relationship_changes,...dialogueEffects.relationships],currentRunEvents)) {
         await withRelationshipLock(
           withChatLock,
           "pair",
