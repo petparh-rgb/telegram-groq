@@ -92,7 +92,7 @@ export function readOwnerCommerce({previous,worldId,actorId,cityMs,realMs}={}){
  if(!state)return null;
  return {...projectOwnedItems(state.items.filter(i=>i.ownerId===actorId)),assets:projectAssets(state,actorId,cityMs),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20)};
 }
-export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,realMs,action,evidenceKey,atOwnHome=false,operationSource,operationCityMs=cityMs,operationRealMs=realMs}={}){
+export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,realMs,action,evidenceKey,atOwnHome=false,operationSource,operationCityMs=cityMs,operationRealMs=realMs,storageId}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs)||!Array.isArray(characters)||!action)return fail("invalid_request");
  const roster=new Map(characters.filter(isAdult).map(c=>[String(c.id),c]));
@@ -102,7 +102,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  if(evidenceKey!==undefined&&(typeof evidenceKey!=="string"||!evidenceKey.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===evidenceKey||g.resolutionKey===evidenceKey)))return fail("duplicate_evidence");
  if(["store","retrieve","wear","remove","consume"].includes(action.kind)){
   if(!time(operationCityMs)||!time(operationRealMs)||operationCityMs>cityMs||operationRealMs>realMs)return fail("invalid_operation_time");
-  const result=applyOwnedItemOperation(state,{actorId,action,cityMs:operationCityMs,realMs:operationRealMs,source:evidenceKey??operationSource,atOwnHome});
+  const result=applyOwnedItemOperation(state,{actorId,action,cityMs:operationCityMs,realMs:operationRealMs,source:evidenceKey??operationSource,atOwnHome,storageId});
   if(!result.ok)return fail(result.reason);
  }else if(action.kind==="receive"){
   const o=state.orders.find(o=>o.id===action.order_id&&o.buyerId===actorId);
