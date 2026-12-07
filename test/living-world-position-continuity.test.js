@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mergeResidentPublicPosition,readResidentMovementAnchor,readLastKnownPublicPosition,projectWorldLocation} from "../src/city-world-location.js";
+import {mergeResidentPublicPosition,readResidentMovementAnchor,readLastKnownPublicPosition,projectWorldLocation,backfillResidentPublicAnchors} from "../src/city-world-location.js";
 import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
 import {projectLivingWorldOperator} from "../src/living-world/operator-projection.js";
 const t=Date.parse("2026-12-07T10:00:00Z"),later=t+3*3600000,at=new Date(t).toISOString(),laterAt=new Date(later).toISOString();
@@ -51,4 +51,24 @@ test("operator history remains available without exposing private position or tr
  assert.equal(result.residents[0].locationId,null);
  assert.deepEqual(result.residents[0].lastKnownPublicPosition,point);
  assert.ok(!JSON.stringify(result).includes("homeliving"));
+});
+
+test("backfill existing residents without creating new current positions or resetting timestamps",()=>{
+ const world={per_character:{a:{...initial},b:{public_location_id:null,public_location_at:null}},living_world_resident_origins:{version:1,worldId:"w",initializedAt:at,entries:[{actorId:"b",locationId:"park",source:"author_initialization"}]}};
+ const args={worldId:"w",world,roster:[resident,{id:"b",name:"Марк",age:31}],realMs:later};
+ const result=backfillResidentPublicAnchors(args);
+ assert.equal(result.count,2);
+ assert.deepEqual(result.world.per_character.a.living_world_last_public_position,point);
+ assert.equal(result.world.per_character.a.public_location_at,at);
+ assert.deepEqual(result.world.per_character.b.living_world_last_public_position,{locationId:"park",observedAt:at});
+ assert.equal(result.world.per_character.b.public_location_id,null);
+ assert.equal(readResidentMovementAnchor(result.world,"b",new Date(later)),null);
+ assert.equal(backfillResidentPublicAnchors({...args,world:result.world}).changed,false);
+ assert.equal(world.per_character.a.living_world_last_public_position,undefined);
+});
+test("occupied residents keep their location and stale anchors do not prove presence",()=>{
+ const merged=mergeResidentPublicPosition(initial,{public_location_id:"park"},laterAt,{occupied:true});
+ assert.equal(merged.public_location_id,"cafe");
+ assert.equal(merged.public_location_at,at);
+ assert.deepEqual(merged.living_world_last_public_position,point);
 });
