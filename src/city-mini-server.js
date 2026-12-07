@@ -199,9 +199,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let bytes=0;const chunks=[];
         for await(const chunk of request){bytes+=chunk.length;if(bytes>16000){json(413,{error:"too_large"});return;}chunks.push(chunk);}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {action,id,title,scene,characterIds,characterId,token}=body||{};
+        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds}=body||{};
         let payload;
         if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="confirm_travel"&&typeof id==="string"&&meetingId.test(id)&&typeof lastId==="string"&&/^\d{1,19}$/.test(lastId)&&
+          typeof from==="string"&&typeof to==="string"&&from!==to&&isPublicMovementLocation(from)&&isPublicMovementLocation(to)&&
+          Array.isArray(confirmedIds)&&confirmedIds.length>=1&&confirmedIds.length<=10&&new Set(confirmedIds).size===confirmedIds.length&&confirmedIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={id,from,to,lastId,confirmedIds};
         if(action==="invite"&&typeof id==="string"&&meetingId.test(id)&&typeof characterId==="string"&&meetingId.test(characterId))payload={id,characterId};
         if(["accept_invite","decline_invite"].includes(action)&&typeof id==="string"&&meetingId.test(id)&&typeof token==="string"&&/^[a-f0-9]{16}$/.test(token))payload={id,token};
         if(action==="create"&&typeof title==="string"&&title.trim()&&title.length<=120&&typeof scene==="string"&&scene.trim()&&scene.length<=2000&&Array.isArray(characterIds)&&characterIds.length>=1&&characterIds.length<=10&&new Set(characterIds).size===characterIds.length&&characterIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={title:title.trim(),scene:scene.trim(),characterIds};
@@ -277,7 +280,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneTravelStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneTravelDestinations)&&state.cityNow instanceof Date
-          ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
+          ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),
           sharedHomePresence: state.view.location.id === "home" && ["confirmed", "scheduled"].includes(c.sharedHomePresence)

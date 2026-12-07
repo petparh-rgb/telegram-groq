@@ -277,6 +277,15 @@ test("story management requires signed user, validates creation and rejects stal
     assert.deepEqual(calls[4],{action:"accept_invite",payload:{id,token:inviteToken}});
     assert.equal((await post({action:"decline_invite",id,token:inviteToken})).status,200);
     assert.deepEqual(calls[5],{action:"decline_invite",payload:{id,token:inviteToken}});
+    const travel={action:"confirm_travel",id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]};
+    assert.equal((await post(travel,{"Content-Type":"application/json"})).status,401);
+    for(const patch of [{from:"home"},{to:"home"},{to:"clubrestroom"},{lastId:"bad cursor"},{confirmedIds:[]},{confirmedIds:[id,id]}]){
+      assert.equal((await post({...travel,...patch})).status,400);
+    }
+    assert.equal(calls.length,6);
+    assert.equal((await post(travel)).status,200);
+    assert.deepEqual(calls[6],{action:"confirm_travel",payload:{id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]}});
+
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
