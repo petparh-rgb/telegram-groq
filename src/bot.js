@@ -8510,10 +8510,12 @@ async function loadLivingWorldOperatorSnapshot(chatId){
   return {worldId,world,roster,occupiedIds,realMs,cityMs:cityNow.getTime(),lastSimulatedAt:row.last_simulated_at,
     paused,planningEnabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false",executionEnabled:process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"};
 }
+const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
+const operatorEnabled=process.env.LIVING_WORLD_OPERATOR_ENABLED==="true";
 const operatorHandler=createOperatorReadHandler({
   botToken:process.env.TELEGRAM_BOT_TOKEN,allowedUsers:ALLOWED_USERS,
-  admins:parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS),
-  enabled:process.env.LIVING_WORLD_OPERATOR_ENABLED==="true",isReady:()=>pollingReady,
+  admins:operatorAdmins,
+  enabled:operatorEnabled,isReady:()=>pollingReady,
   loadSnapshot:loadLivingWorldOperatorSnapshot,
 });
 const cityMiniHandler = createCityMiniHandler({
@@ -8521,6 +8523,7 @@ const cityMiniHandler = createCityMiniHandler({
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  operatorAccess:userId=>operatorEnabled&&operatorAdmins.has(userId),
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
