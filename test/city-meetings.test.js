@@ -91,3 +91,24 @@ test("dialogue context uses Sofia's city clock and distinguishes plans from obse
   assert.match(context, /ответь по существу от первого лица/);
   assert.match(context, /не подтверждает, где ты сейчас/);
 });
+
+test("other residents receive their own routine and readable city meeting openings", () => {
+  const roman = { ...character, name: "Роман" };
+  const time = new Date("2026-12-07T11:55:00Z");
+  const context = formatRoutineReplyContext(roman, time);
+  assert.match(context, /11:55.*Работа в зале/);
+  assert.doesNotMatch(context, /Рабочие дела/);
+  for (const initiatedByCharacter of [true, false]) {
+    const meeting = buildCityMeeting({ ...base, character: roman, now: time, initiatedByCharacter });
+    const display = cityMeetingSceneForDisplay(meeting.title, meeting.scene);
+    assert.match(display, /Тренажёрный зал.*Роман/);
+    assert.doesNotMatch(display, /Точную первую реплику|Персонаж вправе|Не приписывай/);
+    assert.equal(cityMeetingSceneForDisplay("Моя встреча", meeting.scene), meeting.scene);
+  }
+  const room = "homeliving";
+  const privateMeeting = buildCityMeeting({ ...base, character: roman, locationId: room, expectedLocationId: room,
+    presence: { characterId: roman.id, locationId: room, presenceSource: "local_confirmed" } });
+  const display = cityMeetingSceneForDisplay(privateMeeting.title, privateMeeting.scene);
+  assert.match(display, /Гостиная.*Роман/);
+  assert.doesNotMatch(display, /Персонаж самостоятельно решает|Не приписывай/);
+});

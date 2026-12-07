@@ -9,12 +9,27 @@ const SOFIA_HOME_CONFIRMED = "Они находятся дома одновре�
 const SOFIA_HOME_SCHEDULED = "По распорядку София может быть дома. Её точная позиция не подтверждена.";
 
 export function cityMeetingSceneForDisplay(title, scene) {
-  if (title !== SOFIA_HOME_TITLE) return scene;
-  if (scene?.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_CONFIRMED)) {
-    return "Макс и София дома. Макс хочет с ней поговорить.";
+  if (typeof scene !== "string" || typeof title !== "string") return scene;
+  if (title === SOFIA_HOME_TITLE) {
+    if (scene.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_CONFIRMED)) {
+      return "Макс и София дома. Макс хочет с ней поговорить.";
+    }
+    if (scene.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_SCHEDULED)) {
+      return "Макс дома. По распорядку София может быть дома, и он хочет её позвать.";
+    }
   }
-  if (scene?.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_SCHEDULED)) {
-    return "Макс дома. По распорядку София может быть дома, и он хочет её позвать.";
+
+  for (const [prefix, stops] of [
+    ["Встреча в городе — ", [" Точную первую реплику выбирает сам персонаж", " Персонаж вправе продолжить свои дела"]],
+    ["Встреча — ", [" Персонаж самостоятельно решает, как ответить"]],
+  ]) {
+    if (!title.startsWith(prefix) || !scene.startsWith("Локация: ")) continue;
+    const name = title.slice(prefix.length);
+    if (!name || !scene.includes(name)) continue;
+    for (const stop of stops) {
+      const end = scene.indexOf(stop);
+      if (end > 0) return scene.slice(0, end);
+    }
   }
   return scene;
 }

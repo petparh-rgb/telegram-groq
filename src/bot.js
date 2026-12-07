@@ -1539,7 +1539,10 @@ const phone = createPhoneSystem({
     }));
 
     const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
-    const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query) : "";
+    const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
+    const worldContextLines = worldContext.split("\n");
+    const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
+    const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
     const locationContext = worldId ? sharedHomeContext(await readCityClockState(worldId), memoryCharacter) : "";
     let residentRelationships = "";
     if (worldId) try {
@@ -1577,12 +1580,13 @@ const phone = createPhoneSystem({
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
       locationContext,
+      routineContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
       archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1800) : "",
       archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + String(archivedFacts.directEvidence).slice(-3500) : "",
-      worldContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + String(worldContext).slice(-2500) : "",
+      worldMemoryContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldMemoryContext.slice(-2500) : "",
     ].filter(Boolean).join("\n\n");
   },
   getRelationshipSettingsContext: async (chatId, characterName) =>
