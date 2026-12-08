@@ -906,19 +906,19 @@ export function createWorldLifeSystem({
         }
       }
 
-      // Reacquire only when the chat is free. Revalidate *before* failure
-      // backoff, events, messages or relationship writes.
-      return withChatLock(chatId,async()=>{
-      if(!(await snapshotStillCurrent())){
-        logger.log("Background generation discarded: snapshot changed");
-        return;
-      }
+      // Keep all read-only preparation and external I/O outside the chat lease.
+      // Even failure metadata must be written only after reacquiring and
+      // checking the original snapshot.
       const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
         const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
-        await recordSimulationFailure(error);
-        throw error;
+        return withChatLock(chatId,async()=>{
+          if(!(await snapshotStillCurrent()))return;
+          await recordSimulationFailure(error);
+          throw error;
+        },{tryOnly:true});
       }
+      if(!(await canSimulate(chatId)))return;
 
       const sofia = simulationCharacters.find(person => String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "софия");
       const sofiaUpdate = sofia && simulation.per_character[String(sofia.id)];
@@ -995,7 +995,13 @@ export function createWorldLifeSystem({
           if (!(await canSimulate(chatId))) return;
         }
       }
-      // Recheck the state immediately before the first persisted side effect.
+      // All provider calls and read-only preparation have finished. Acquire
+      // only for validation and persistence, never for network generation.
+      return withChatLock(chatId,async()=>{
+      if(!(await snapshotStillCurrent())){
+        logger.log("Background generation discarded: snapshot changed");
+        return;
+      }
       // Other world-state writers may use their own lease.
       if(!(await canSimulate(chatId))||!isDeepStrictEqual(snapshot.stateRow,jsonSnapshot(await readWorldRow())))return;
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
