@@ -1161,7 +1161,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse("2026-12-07T12:00:00Z");
   let time = noon;
@@ -1170,9 +1170,10 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const old = noon - (due ? 31 : 29) * minute;
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
+  if (romance) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
   const story = { id: "story", world_id: "world", characters: residents };
   const events = [];
-  let requests = 0;
+  let requests = 0, prompt = "";
   let row = {
     world_id: "world", last_simulated_at: initialCheckpoint,
     world_state: {
@@ -1186,6 +1187,10 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const system = createWorldLifeSystem({
     db: async (table, params, method = "GET", body) => {
       if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: null }];
+      if (table === "character_relationships" && romance) return [
+        { character_id:"sofia", target_character_id:"alina", sexual_attraction:97, history:"Приватная запись" },
+        { character_id:"alina", target_character_id:"sofia", sexual_attraction:94 },
+      ];
       if (table === "stories") return [{ id: story.id }];
       if (table === "bot_world_states") {
         if (method === "PATCH") row = { ...row, ...structuredClone(body) };
@@ -1201,8 +1206,9 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     loadStoryForChat: async () => story,
     loadWorldCharacters: async () => residents,
     canExecutePublicMovement: async () => true,
-    groq: { chat: { completions: { create: async () => {
+    groq: { chat: { completions: { create: async ({messages}) => {
       requests++;
+      prompt = messages.map(message => message.content).join("\n");
       return { choices: [{ message: { content: JSON.stringify({
         events: [{ description: "Алина выбрала книгу для чтения.", participant_ids: ["alina"], known_by: ["alina"], importance: 2 }],
         per_character: {},
@@ -1211,7 +1217,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
   });
   return { system, initialCheckpoint, noon, residents, events, logErrors,
-    readRow: () => row, requestCount: () => requests, advance: minutes => { time += minutes * minute; } };
+    readRow: () => row, prompt: () => prompt, requestCount: () => requests, advance: minutes => { time += minutes * minute; } };
 }
 
 test("a due idle-world generation is not displaced by a ready routine departure", async t => {
@@ -1270,4 +1276,16 @@ test("a paused world remains frozen even when an idle generation would be due", 
   assert.equal(f.requestCount(), 0);
   assert.equal(f.readRow().world_state.living_world_execution, undefined);
   assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+});
+
+
+test("the idle-world provider sees Sofia’s optional initiative without private scores or a fabricated encounter",async t=>{
+  const f = publicWorldSchedulerFixture(t,{romance:true});
+  await f.system.tick();
+  assert.deepEqual(f.logErrors,[]);
+  assert.equal(f.requestCount(),1);
+  assert.match(f.prompt(),/ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ[^\n]*"initiator_id":"sofia","other_id":"alina"/);
+  assert.match(f.prompt(),/Другой персонаж может отказаться/);
+  assert.doesNotMatch(f.prompt(),/Приватная запись|sexual_attraction":97/);
+  assert.equal(f.readRow().world_state.sofia_private_encounters,undefined);
 });

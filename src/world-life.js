@@ -1,3 +1,4 @@
+import { chooseSofiaRomanticOpening } from "./sofia-romantic-initiative.js";
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { createProviderDeadline } from "./provider-deadline.js";
 import { isDeepStrictEqual } from "node:util";
@@ -698,7 +699,7 @@ export function createWorldLifeSystem({
         if(encounterIds.length<=1)return [];
         const scope="in.("+encounterIds.join(",")+")";
         const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,
-          select:"character_id,target_character_id,trust,affection,tension",limit:"1000"});
+          select:"character_id,target_character_id,trust,affection,tension,sexual_attraction",limit:"1000"});
         if(!Array.isArray(rows))throw new Error("Unconfirmed relationship snapshot");
         return rows;
       };
@@ -715,6 +716,11 @@ export function createWorldLifeSystem({
         needsById:storedPreviousState.living_world_resident_needs,
         socialExperience:storedPreviousState.living_world_social_experience,emotionalMemory:storedPreviousState.living_world_emotional_memory,worldId:String(worldId),realMs:Number.isFinite(lastAt)?lastAt:now,
         seed:String(worldId)+"|"+String(stateRow.last_simulated_at||"")
+      });
+      const sofiaOpening = chooseSofiaRomanticOpening({
+        characters: simulationCharacters, relationships: encounterRelations, occupiedIds,
+        cooldowns: storedPreviousState.private_message_cooldowns,
+        history: storedPreviousState.sofia_private_encounters, now, cooldownMs: PRIVATE_MESSAGE_COOLDOWN_MS,
       });
       const simulationMessages = [
           {
@@ -799,6 +805,10 @@ export function createWorldLifeSystem({
               ...(repairOpportunity?[`НЕОБЯЗАТЕЛЬНАЯ ВОЗМОЖНОСТЬ ВОССТАНОВИТЬ ОБЩЕНИЕ: ${JSON.stringify(repairOpportunity)}`,"Это только кандидат для обычного публичного приглашения. Если инициатор действительно хочет обсудить разногласие, предложи приглашение по обычным правилам. Гость решает в следующем цикле и может отказать. Не придумывай причину конфликта, извинение, встречу или восстановление доверия. Приглашение не является примирением. Не повторяй недавние отклонённые приглашения."]:[]),
               `ВОЗМОЖНОСТИ СЛУЧАЙНЫХ ВСТРЕЧ (НЕ ФАКТЫ, приоритет учитывает общение и отношения): ${JSON.stringify(chances.opportunities)}`,
               "Используй возможности общения только как необязательные подсказки для выбора собеседников. Персонаж может предпочесть отдых или отказаться от встречи. Пересечение расписаний не подтверждает совместное присутствие; не записывай разговор только по такой подсказке.",
+              ...(sofiaOpening ? [
+                `ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ (не факт и не обязательство): ${JSON.stringify(sofiaOpening)}`,
+                "Если это уместно по хронологии и правилам персонажей, дай Софии самой написать этому взрослому или предложить свидание без участия Макса. Если они ещё не встречались, начни с личного приглашения в private_messages. Не записывай его в публичный журнал и не считай согласием, тайной встречей или изменой. Другой персонаж может отказаться; лишь отдельный подтверждённый эпизод считается произошедшим. Не раскрывай эту возможность как факт, не приписывай Максу действий и не обходи правила приватных зон.",
+              ] : []),
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
               "При смене занятия или места за интервал обнови конечную публичную зону. В пределах здания или парка выбери конкретную подходящую публичную зону. Подсказка распорядка не подтверждает посещение: сохрани фактическую позицию, если текущая активность или события ей соответствуют.",

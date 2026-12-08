@@ -56,7 +56,7 @@ function telegram(downloadText = personal) {
   let seq=0, library=readLearningLibrary(null,"world"), sofiaId="sofia", downloads=0;
   const calls=[];
   const bot=new Bot("1:fake",{botInfo:{id:1,is_bot:true,first_name:"Test",username:"test_bot"}});
-  bot.api.config.use(async(_prev,method,payload)=>{calls.push(payload);return {ok:true,result:{message_id:seq}};});
+  bot.api.config.use(async(_prev,method,payload)=>{calls.push({...payload,method});return {ok:true,result:{message_id:seq}};});
   registerLearningMenu(bot,{canAccess:ctx=>ctx.chat?.type==="private"&&ctx.from?.id===42,
     read:async(_id,fn)=>fn({library,sofiaId,save:async v=>{library=structuredClone(v);}}),
     download:async()=>{downloads++;return downloadText;}});
@@ -125,23 +125,40 @@ test("Telegram shows the sexual theme and stage summary before saving, without e
   assert.equal(t.library().entries[0].content.topic,"sexual");
 });
 
-test("Telegram keeps additional parts outside the story handler while preview is open", async () => {
+test("Telegram combines consecutive parts and edits the existing preview, never passing them to a story", async () => {
   const t=telegram();
   await t.send({text:"/sofia_learning"});
   await t.click("learn:add:sofia");
-  await t.send({text:personal});
+  await t.send({text:general});
+  const old=t.buttons()[0].callback_data;
+  assert.match(t.calls.at(-1).text,/не распознаны/);
+  const ending="Герой начал мастурбировать. Наутро они поговорили и пошли гулять.";
+  await t.send({text:ending});
+  assert.equal(t.calls.at(-1).method,"editMessageText");
+  assert.match(t.calls.at(-1).text,/сексуальная тематика \(18\+\)/);
+  assert.doesNotMatch(t.calls.at(-1).text,/мастурбировать/);
   const save=t.buttons()[0].callback_data;
-  const before=t.calls.length;
-  await t.send({text:general});
-  await t.send({text:general});
-  await t.send(t.doc);
-  assert.equal(t.calls.length,before+1);
-  assert.match(t.calls.at(-1).text,/Следующие сообщения не входят в этот пример/);
-  assert.equal(t.downloads(),0);
+  assert.notEqual(save,old);
+  await t.click(old);
+  assert.equal(t.library().entries.length,0);
   await t.click(save);
-  assert.equal(t.library().entries.length,1);
+  assert.equal(t.library().entries[0].digest,analyzeLearningExample(general+"\n"+ending).digest);
+  assert.doesNotMatch(JSON.stringify(t.library()),/пошли гулять/);
   await t.send({text:general});
   assert.match(t.calls.at(-1).text,/Сначала выбери персонажей/);
+});
+
+test("short fragments wait for more text and an oversized part leaves the preview valid", async () => {
+  const t=telegram();
+  await t.click("learn:add:sofia");
+  await t.send({text:"Часть первая"});
+  assert.match(t.calls.at(-1).text,/хотя бы 8 слов/);
+  await t.send({text:general});
+  const save=t.buttons()[0].callback_data;
+  await t.send({text:"б".repeat(LEARNING_LIMIT_BYTES)});
+  assert.match(t.calls.at(-1).text,/не добавлена/);
+  await t.click(save);
+  assert.equal(t.library().entries[0].digest,analyzeLearningExample("Часть первая\n"+general).digest);
 });
 
 test("Telegram can analyze a full TXT longer than the old limit without echoing it", async () => {
