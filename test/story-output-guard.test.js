@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasCorruptedUnicode } from "../src/story-output-guard.js";
+import { hasCorruptedUnicode, getPlayerAgencyViolationRules as validateDirectAddress } from "../src/story-output-guard.js";
 
 test("rejects accidental CJK characters in Russian story output", () => {
   assert.equal(hasCorruptedUnicode("лежит в моем обнаженном腕е"), true);
@@ -304,4 +304,11 @@ test("allows a speaker explicitly introduced by the user even if not in the cast
     }),
     null
   );
+});
+
+test("Sofia may address Max directly; a narrator cannot record his response as fact",()=>{
+  const direction="— Макс, подойди к окну. Говори тихо.";
+  assert.deepEqual(validateDirectAddress(direction), []);
+  assert.ok(validateDirectAddress(direction+"\nМакс ответил: «Хорошо».").length>0);
+  assert.ok(validateDirectAddress(direction+"\nМакс обнял Софию.").length>0);
 });
