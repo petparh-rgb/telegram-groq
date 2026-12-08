@@ -625,3 +625,32 @@ test("versioned venue art serves only bundled WebP backgrounds without loading a
     assert.equal((await fetch(url+"/city-api")).status,401);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("club preview and entry route use the same city clock; exit remains available after closing",async()=>{
+  let location="center";
+  let cityNow=new Date("2026-12-09T21:59:00Z");
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({
+    view:cityView({location_id:location},cityNow),paused:false,visitors:[],cityNow,
+  })});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-api";
+  const get=async()=>{
+    const result=await fetch(url,{headers:{"X-Telegram-Init-Data":signed()}});
+    assert.equal(result.status,200);
+    return (await result.json()).locations;
+  };
+  try{
+    for(const [clock,open] of [["21:59",false],["22:00",true],["05:59",true],["06:00",false]]){
+      cityNow=new Date("2026-12-09T"+clock+":00Z");
+      const places=await get();
+      assert.equal(places.find(l=>l.id==="stripclub").entryOpen,open);
+      assert.equal(places.find(l=>l.id==="center").links.includes("stripclub"),open);
+      assert.equal(places.find(l=>l.id==="cityhall").entryOpen,undefined);
+    }
+    location="stripclub";
+    const club=(await get()).find(l=>l.id==="stripclub");
+    assert.equal(club.entryOpen,false);
+    assert.deepEqual(club.links,["center"]);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
