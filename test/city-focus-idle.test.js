@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {focusIdleExpired,CITY_FOCUS_IDLE_MS,readFocusAcrossAccounts} from "../src/city-focus-idle.js";
+import {focusIdleExpired,CITY_FOCUS_IDLE_MS,readFocusAcrossAccounts,canRunIdleTask} from "../src/city-focus-idle.js";
 import {createCityClock,setCityClockPaused,cityTimeAt,cityFocusRequired} from "../src/city-clock.js";
 const t=Date.parse("2026-12-07T08:00:00Z"),M=60000;
 test("real-time idle closes only at ten minutes, independent of city clock",()=>{
@@ -40,4 +40,19 @@ test("focus requires every account to be confirmed idle before returning false",
  await assert.rejects(check(async id=>id===1?null:[]),/Unconfirmed city focus/);
  await assert.rejects(check(async()=>Array(100).fill({live:false})),/Unconfirmed city focus/);
  assert.equal(await check(async id=>id===1?null:[{live:true}]),true);
+});
+
+test("busy local work skips remote focus reads without caching idle authorization",async()=>{
+ let busy=true,reads=0;
+ const options={locallyBusy:()=>busy,readFocus:async()=>{reads++;return false;}};
+ assert.equal(await canRunIdleTask(options),false);assert.equal(reads,0);
+ busy=false;
+ assert.equal(await canRunIdleTask(options),true);
+ assert.equal(await canRunIdleTask(options),true);assert.equal(reads,2);
+});
+test("idle authorization rechecks local activity after remote I/O and fails closed on uncertain focus",async()=>{
+ let busy=false;
+ assert.equal(await canRunIdleTask({locallyBusy:()=>busy,readFocus:async()=>{busy=true;return false;}}),false);
+ for(const focus of [true,null,undefined])assert.equal(await canRunIdleTask({locallyBusy:()=>false,readFocus:async()=>focus}),false);
+ await assert.rejects(canRunIdleTask({locallyBusy:()=>false,readFocus:async()=>{throw Error("unavailable");}}),/unavailable/);
 });
