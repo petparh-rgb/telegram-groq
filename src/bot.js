@@ -2720,36 +2720,42 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
-  const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
-  ({story,sceneState,storySummary,groupPlan}=personalContext);
-  const historyPromise=Promise.resolve(personalContext.history);
-  const latestRecallMessage=personalContext.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
-  const recallQuery=String(latestRecallMessage?.content||groupPlan||"");
-  const [replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([loadCharacterReplyContext({
-    history: () => historyPromise,
+  const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
+  const recallContextPromise=personalContextPromise.then(context=>{
+    const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
+    return {query:String(latest?.content||context.groupPlan||""),story:context.story};
+  });
+  const replyContextPromise=loadCharacterReplyContext({
+    history: async () => (await personalContextPromise).history,
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: async () => getLongTermMemories(character.id, recallQuery),
+    longTermMemories: async () => getLongTermMemories(character.id, (await recallContextPromise).query),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, recallQuery, character),
+    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
     }),
-    archivedFactContext: async () => getArchivedFactContext(story.id, character.id, recallQuery, {
-      characters: story.characters,
-      characterName: character.name,
-      chatId,
-      includeChatHistory: true,
-      includeBaselineMemories: true,
-      sourceLimit: 20,
-      limit: 16,
-    }),
-  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error)),
+    archivedFactContext: async () => {
+      const recall=await recallContextPromise;
+      return getArchivedFactContext(story.id, character.id, recall.query, {
+        characters: recall.story.characters,
+        characterName: character.name,
+        chatId,
+        includeChatHistory: true,
+        includeBaselineMemories: true,
+        sourceLimit: 20,
+        limit: 16,
+      });
+    },
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  const [personalContext,replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([
+    personalContextPromise,replyContextPromise,
     telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
     readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
     readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
   ]);
+  ({story,sceneState,storySummary,groupPlan}=personalContext);
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
     outgoingRelations, archivedFactContext,
