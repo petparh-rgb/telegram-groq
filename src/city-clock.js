@@ -8,9 +8,9 @@ const validRevision = n => Number.isSafeInteger(n) && n >= 0;
 export function readCityClock(raw) {
   if (!raw || typeof raw !== "object" || raw.rate !== CITY_CLOCK_RATE ||
       !validTime(raw.realAnchorMs) || !validTime(raw.cityAnchorMs) ||
-      !validRevision(raw.revision)) return null;
+      !validRevision(raw.revision) || (raw.paused!==undefined&&typeof raw.paused!=="boolean")) return null;
   return {realAnchorMs:raw.realAnchorMs,cityAnchorMs:raw.cityAnchorMs,
-    rate:CITY_CLOCK_RATE,revision:raw.revision};
+    rate:CITY_CLOCK_RATE,revision:raw.revision,...(raw.paused===true?{paused:true}:{})};
 }
 export function createCityClock(realNow, cityNow = realNow) {
   if (!validTime(realNow) || !validTime(cityNow)) throw new TypeError("Invalid clock anchor");
@@ -20,7 +20,7 @@ export function cityTimeAt(clock, realNow) {
   const c=readCityClock(clock);
   if (!validTime(realNow)) throw new TypeError("Invalid real time");
   if (!c) return new Date(realNow);
-  const cityMs=c.cityAnchorMs+Math.max(0,realNow-c.realAnchorMs)*c.rate;
+  const cityMs=c.cityAnchorMs+(c.paused?0:Math.max(0,realNow-c.realAnchorMs)*c.rate);
   if (!validTime(cityMs)) throw new RangeError("City time out of range");
   return new Date(cityMs);
 }
@@ -28,7 +28,7 @@ export function cityTimeAt(clock, realNow) {
 // must compare the revision and persist this result under the world lock.
 export function skipCityClock(clock, realNow, hours, expectedRevision) {
   const c=readCityClock(clock);
-  if (!c || !validTime(realNow) || realNow<c.realAnchorMs ||
+  if (!c || c.paused || !validTime(realNow) || realNow<c.realAnchorMs ||
       !CITY_SKIP_HOURS.includes(hours) || c.revision!==expectedRevision ||
       !validRevision(c.revision+1)) return null;
   const target=cityTimeAt(c,realNow).getTime()+hours*HOUR;
@@ -68,4 +68,18 @@ export function eventCityTime(window,realTime){
 export function cityClockPending(state){
   const clock=readCityClock(state?.city_clock);
   return Boolean(clock&&clock.revision>(state.city_clock_processed_revision??0));
+}
+
+// Pause/resume re-anchor at exactly the current city instant. Revision is
+// reserved for manual time skips and must not trigger simulation catch-up.
+export function setCityClockPaused(clock,realNow,paused){
+ const c=readCityClock(clock);
+ if(!c||!validTime(realNow)||realNow<c.realAnchorMs||typeof paused!=="boolean")return null;
+ if(Boolean(c.paused)===paused)return c;
+ const next={...c,realAnchorMs:realNow,cityAnchorMs:cityTimeAt(c,realNow).getTime()};
+ if(paused)next.paused=true;else delete next.paused;
+ return next;
+}
+export function cityFocusRequired({activeStory=false,activeCall=false,transition=false}={}){
+ return Boolean(activeStory||activeCall||transition);
 }
