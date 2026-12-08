@@ -1,4 +1,5 @@
 import { cityVenueArt } from "./city-venue-art.js";
+import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -106,6 +107,18 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #map .planned-route{stroke:#f9d991;stroke-width:3;stroke-linecap:round}
 #city-location-open{align-self:flex-start;margin-top:8px}
 #city-location-controls{flex-wrap:wrap;margin:8px 0}
+.city-location-screen{gap:7px}
+.city-cast-layer{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow:auto;width:min(100%,760px);margin:0 auto;padding:4px 2px;scrollbar-width:thin}
+.city-cast-layer:empty{pointer-events:none}
+.city-cast-sprite{flex:0 0 auto;min-width:52px;min-height:44px;max-width:122px;display:grid;justify-items:center;gap:3px;padding:3px 1px;border:0;border-radius:10px;background:none;color:#fff;box-shadow:none}
+.city-cast-sprite svg{display:block;width:clamp(54px,18vw,112px);height:min(25vh,188px);height:min(25dvh,188px);overflow:visible;filter:drop-shadow(0 3px 8px #170e27d9)}
+.city-cast-sprite .city-cast-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#100b1de8;color:#fff;border:1px solid #736086;border-radius:14px;padding:3px 8px;font-size:12px}
+.city-cast-sprite:focus-visible .city-cast-name,.city-cast-sprite:hover .city-cast-name{border-color:#f5ddff}
+.city-cast-sprite:disabled{opacity:.68}
+#city-full-location-actions .mini-portrait{display:none}
+@keyframes city-cast-arrives{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){.city-cast-sprite{animation:city-cast-arrives .22s ease-out both}}
+@media(max-height:520px){.city-cast-sprite svg{height:min(21dvh,100px)}}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -153,6 +166,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
+    <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><div id="city-full-location-actions"></div></div>
   </div>
 </dialog>
@@ -168,6 +182,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 
 export const cityMiniScript = `
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
+  const spriteShapes = ${JSON.stringify(cityPersonSilhouettes)};
+  const spriteColors = ${JSON.stringify(cityPersonColors)};
 (() => {
   "use strict";
   const app = window.Telegram?.WebApp;
@@ -245,6 +261,66 @@ export const cityMiniScript = `
       locationBackground.src=locationAssetUrl;locationBackground.hidden=false;
     }catch{ /* The current location is still playable without a catalog image. */ }
   }
+  const castLayer=byId("city-cast-layer");
+  const castNodes=new Map();
+  let castLocation=null,castPoll=null;
+  function spriteStyle(id){
+    let hash=2166136261;
+    for(const ch of id)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+    return {shape:spriteShapes[hash%spriteShapes.length],color:spriteColors[(hash>>>8)%spriteColors.length]};
+  }
+  function confirmedCast(){
+    return (data?.visitors||[]).filter(v=>v.present===true&&typeof v.characterId==="string"&&v.characterId&&typeof v.name==="string"&&v.name);
+  }
+  function makeLocationSprite(person){
+    const {shape,color}=spriteStyle(person.characterId);
+    const button=element("button",null,"city-cast-sprite");
+    button.type="button";
+    const figure=svg("svg",{viewBox:"0 0 94 188","aria-hidden":"true"});
+    figure.append(
+      svg("ellipse",{cx:47,cy:178,rx:23,ry:4,fill:"#09050f",opacity:".65"}),
+      svg("path",{d:shape.outline,fill:"#24182e",stroke:color,"stroke-width":"2.2","stroke-linejoin":"round"}),
+      svg("path",{d:shape.detail,fill:"none",stroke:color,"stroke-width":"1.55","stroke-linecap":"round","stroke-linejoin":"round",opacity:".72"}),
+    );
+    const name=element("span",person.name,"city-cast-name");
+    const id=person.characterId;
+    button.append(figure,name);
+    button.addEventListener("click",()=>{
+      if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
+      void meet(id);
+    });
+    return {button,name};
+  }
+  function renderLocationCast(current){
+    const list=confirmedCast();
+    if(castLocation!==current.id){
+      castLayer.replaceChildren();castNodes.clear();castLocation=current.id;
+    }
+    const seen=new Set(),nodes=[];
+    for(const person of list){
+      if(seen.has(person.characterId))continue;
+      seen.add(person.characterId);
+      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person);
+      castNodes.set(person.characterId,sprite);
+      sprite.button.disabled=busy||data.paused||Boolean(data.cityTime?.pending);
+      const label="Поговорить: "+person.name;
+      if(sprite.name.textContent!==person.name)sprite.name.textContent=person.name;
+      if(sprite.button.getAttribute("aria-label")!==label)sprite.button.setAttribute("aria-label",label);
+      nodes.push(sprite.button);
+    }
+    for(const id of castNodes.keys())if(!seen.has(id))castNodes.delete(id);
+    const currentNodes=Array.from(castLayer.children);
+    if(nodes.length!==currentNodes.length||nodes.some((node,i)=>node!==currentNodes[i]))castLayer.replaceChildren(...nodes);
+  }
+  function watchLocationCast(on){
+    if(on&&castPoll===null&&typeof window.setInterval==="function"){
+      castPoll=window.setInterval(()=>{
+        if(locationWindow.open&&!document.hidden&&!data?.paused&&!busy&&autoTimer===null)void load();
+      },30000);
+    }else if(!on&&castPoll!==null){
+      window.clearInterval(castPoll);castPoll=null;
+    }
+  }
   function renderLocationWindow(current){
     const open=byId("city-location-open"),detail=byId("city-location-panel-open"),observations=byId("city-observations-toggle");
     open.disabled=!current||busy||data.carOccupied;
@@ -257,6 +333,7 @@ export const cityMiniScript = `
     byId("city-full-location-note").textContent=current.description||"Местоположение Макса в городе";
     byId("city-location-refresh").disabled=busy;
     void renderLocationBackground(current);
+    renderLocationCast(current);
   }
   function openLocationWindow(){
     if(!data||data.carOccupied||locationWindow.open||!data.locations.some(l=>l.id===data.currentId))return;
@@ -264,12 +341,13 @@ export const cityMiniScript = `
     selected=data.currentId;cityFilter="all";observationsOpen=false;clearCityVisual();
     byId("city-observations-toggle").setAttribute("aria-pressed","false");
     byId("city-full-location-actions").append(locationActions);
-    locationWindow.showModal();
+    locationWindow.showModal();watchLocationCast(true);
     render();
   }
   function restoreLocationActions(){
     if(locationWindow.open)return;
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
+    watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
   }
   function closeLocationWindow(){
     if(locationWindow.open)locationWindow.close();

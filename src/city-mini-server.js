@@ -412,8 +412,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ["schedule","rest","personal"].includes(state.sceneDepartureOffer.reason)&&meetingId.test(String(state.sceneDepartureOffer.characterId||""))&&
           (state.characters||[]).some(c=>c.characterId===state.sceneDepartureOffer.characterId)
           ?{sceneDepartureOffer:{characterId:state.sceneDepartureOffer.characterId,storyId:state.sceneDepartureOffer.storyId,reason:state.sceneDepartureOffer.reason,offerId:String(state.sceneDepartureOffer.offerId)}}:{}),
-        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId})=>({
-          name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
+        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId,locationId,presenceSource})=>({
+          name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {
+            characterId,
+            ...(["observed","local_confirmed"].includes(presenceSource)&&locationId===state.view.location.id?{present:true}:{}),
+          } : {}),
         })),
       });
     }).catch(()=>json(503,{error:"unavailable"}));

@@ -510,7 +510,7 @@ test("private-room visitors are limited to confirmed residents in the player's a
  try{
   const read=async()=>await (await fetch(url,{headers})).json();
   const state=await read();
-  assert.deepEqual(state.visitors,[{name:"Анна",activity:"Находится здесь",characterId:id}]);
+  assert.deepEqual(state.visitors,[{name:"Анна",activity:"Находится здесь",characterId:id,present:true}]);
   assert.equal(state.characters[0].locationId,null);
   paused=true;assert.deepEqual((await read()).visitors,[]);
   paused=false;location="home";assert.deepEqual((await read()).visitors,[]);
@@ -653,4 +653,29 @@ test("club preview and entry route use the same city clock; exit remains availab
     assert.equal(club.entryOpen,false);
     assert.deepEqual(club.links,["center"]);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("location layer receives a confirmed-arrival marker only for a visitor observed here",async()=>{
+ const resident="12345678-1234-1234-1234-123456789abc";
+ const scheduled="22345678-1234-1234-1234-123456789abc";
+ const elsewhere="32345678-1234-1234-1234-123456789abc";
+ let paused=false;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,meetState:async()=>({opened:false}),loadState:async()=>({
+  view:cityView({location_id:"cafe"}),paused,visitors:[
+   {characterId:resident,locationId:"cafe",presenceSource:"observed",name:"София",activity:"На месте"},
+   {characterId:scheduled,locationId:"cafe",presenceSource:"schedule",name:"Анна",activity:"Планы"},
+   {characterId:elsewhere,locationId:"restaurant",presenceSource:"observed",name:"Марк",activity:"На месте"},
+  ],
+ })});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-api";
+ const read=async()=>await (await fetch(url,{headers:{"X-Telegram-Init-Data":signed()}})).json();
+ try{
+  const open=await read();
+  assert.deepEqual(open.visitors.filter(v=>v.present).map(v=>v.characterId),[resident]);
+  paused=true;
+  const closed=await read();
+  assert.ok(closed.visitors.every(v=>v.characterId===undefined&&v.present===undefined));
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
