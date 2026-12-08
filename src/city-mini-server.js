@@ -2,6 +2,7 @@ import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
+import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
@@ -43,6 +44,23 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
   return function handle(request, response, path) {
+    // These content-addressed, bundled backgrounds contain no world or character data.
+    const venueArt = cityVenueAsset(path);
+    if (venueArt) {
+      if (!["GET", "HEAD"].includes(request.method)) {
+        response.writeHead(405, { ...headers, allow: "GET, HEAD" });
+        response.end();
+        return true;
+      }
+      response.writeHead(200, {
+        ...headers,
+        "cache-control": "public, max-age=31536000, immutable",
+        "content-type": "image/webp",
+        "content-length": venueArt.length,
+      });
+      response.end(request.method === "HEAD" ? undefined : venueArt);
+      return true;
+    }
     if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-character-outfit","/city-commerce","/city-commerce-action"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});

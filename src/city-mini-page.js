@@ -1,3 +1,5 @@
+import { cityVenueArt } from "./city-venue-art.js";
+
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Memory AI — Город</title>
@@ -57,6 +59,13 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-visual-large{display:block;width:100%;height:100%;object-fit:contain}
 #operator-dialog{width:min(96%,650px);max-height:92dvh;background:#100b19;color:#f4f1fc;border:1px solid #554563;border-radius:16px;padding:14px;overflow:auto}#operator-dialog::backdrop{background:#000b}.operator-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.operator-metrics,.operator-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.operator-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-tabs button[aria-pressed=true]{border-color:#65d9ad;color:#65d9ad}.operator-metric{background:#20192c;border-radius:10px;padding:9px}.operator-metric strong{display:block;color:#65d9ad;font-size:23px}.operator-search{width:100%;margin:8px 0;padding:10px;border:1px solid #554563;background:#15101d;color:inherit;border-radius:8px}.operator-entry{border-top:1px solid #443751;padding:10px 0;overflow-wrap:anywhere}.operator-entry small{display:block}.operator-entry p{margin:3px 0}
 .commerce-panel{padding:14px;border:1px solid #634a83;border-radius:16px;background:#1a1428;margin:12px 0}.commerce-panel h2,.commerce-panel h3{margin:0 0 6px}.commerce-panel p{margin:4px 0}.commerce-balance{font-size:clamp(23px,7vw,34px);font-weight:750;color:#c4edb9;font-variant-numeric:tabular-nums}.commerce-row{padding:8px 0;border-top:1px solid #423350;overflow-wrap:anywhere}.commerce-row small{display:block}.commerce-actions,.commerce-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}.commerce-controls>*{min-width:0}.commerce-actions span{min-width:16px;text-align:center}.commerce-panel button{min-height:44px;font-size:12px}.commerce-panel button[aria-pressed="true"]{border-color:#bf97ff;background:#4b326c}.commerce-field{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0;font-size:12px}.commerce-field input,.commerce-field select{min-width:0;max-width:100%;background:#281d38;color:#fff;border:1px solid #6d5589;border-radius:8px;padding:8px;min-height:44px}.commerce-field input{width:125px}.commerce-confirm{padding:8px;margin:6px 0;border:1px solid #cfa979;border-radius:9px;background:#30253c}.commerce-confirm strong{display:block;margin-bottom:5px}.commerce-confirm button{margin-right:5px}#commerce-status:empty{display:none}#commerce-refresh{margin-top:8px}
+.venue-interior{margin:12px 0 15px;position:relative;overflow:hidden;border:1px solid var(--venue-edge,#726680);border-radius:14px;isolation:isolate;background:#191620;aspect-ratio:16/9}
+.venue-interior[hidden]{display:none}
+.venue-interior img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.venue-interior figcaption{position:absolute;inset:auto 0 0;padding:24px 12px 10px;background:linear-gradient(transparent,rgba(13,11,21,.93));font-size:12px;font-weight:650;color:#fff;letter-spacing:.025em}
+.venue-interior.cityhall,.art.cityhall{--venue-edge:#9bc6d8}.venue-interior.bank,.art.bank{--venue-edge:#88d2af}.venue-interior.stripclub,.art.stripclub{--venue-edge:#eb80b6}
+.art.cityhall,.art.bank,.art.stripclub{color:var(--venue-edge);background:linear-gradient(150deg,#2c2d44,#1b1828)}
+.art.cityhall svg,.art.bank svg,.art.stripclub svg{color:inherit;stroke:currentColor}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -88,7 +97,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
 <div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><figure id="venue-interior" class="venue-interior" hidden><img id="venue-interior-image" alt="" width="960" height="540" decoding="async" loading="lazy"><figcaption id="venue-interior-label"></figcaption></figure><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><p id="profile-outfit-status" class="muted" role="status" hidden></p><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
@@ -103,6 +112,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 </body></html>`;
 
 export const cityMiniScript = `
+  const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
 (() => {
   "use strict";
   const app = window.Telegram?.WebApp;
@@ -158,8 +168,35 @@ export const cityMiniScript = `
     byId("city-visual-image").replaceChildren();
     byId("city-visual-caption").textContent="Нет актуального подтверждённого кадра.";
   }
+  let displayedVenueId = null;
+  let failedVenueId = null;
+  const venueImage=byId("venue-interior-image");
+  const venueFigure=byId("venue-interior");
+  venueImage.addEventListener("error",()=>{
+    if(!displayedVenueId||venueImage.getAttribute("src")!==venueArt.get(displayedVenueId)?.src)return;
+    failedVenueId=displayedVenueId;
+    venueFigure.hidden=true;
+  });
+  function renderVenueInterior(id){
+    const art=venueArt.get(id);
+    if(!art){
+      venueFigure.hidden=true;
+      if(displayedVenueId!==null)venueImage.removeAttribute("src");
+      displayedVenueId=null;
+      return;
+    }
+    if(displayedVenueId!==id){
+      displayedVenueId=id;
+      failedVenueId=null;
+      venueFigure.className="venue-interior "+id;
+      venueImage.alt=art.alt;
+      byId("venue-interior-label").textContent=art.label;
+      venueImage.setAttribute("src",art.src);
+    }
+    venueFigure.hidden=failedVenueId===id;
+  }
   function visualEligible(){
-    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree","parkrestroom","waterrestroom"].includes(data.currentId)));
+    return Boolean(data&&app?.initData&&!venueArt.has(data.currentId)&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree","parkrestroom","waterrestroom"].includes(data.currentId)));
   }
   function renderCityVisual(){
     const visible=visualEligible();
@@ -780,6 +817,7 @@ export const cityMiniScript = `
       map.append(group);
     }
     const loc=data.locations.find(item=>item.id===selected);
+    renderVenueInterior(loc?.id);
     byId("position").textContent="Макс · "+(current?.name||"Город");
     byId("location").textContent=loc?.name||"Город";
     byId("description").textContent=loc?.description|| (loc?.id===data.currentId?"Текущая локация.":"Выбранная локация.");

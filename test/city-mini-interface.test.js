@@ -9,6 +9,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.textContent="";this.hidden=false;this.disabled=false;}
     setAttribute(k,v){this.attrs[k]=String(v);}
+    getAttribute(k){return this.attrs[k]??null;}
     removeAttribute(k){delete this.attrs[k];delete this[k];}
     showModal(){this.open=true;}
     close(){this.open=false;this.events.close?.();}
@@ -30,11 +31,12 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     return {top,bottom:top+rowHeight};
   };
   let car = { status: "parked", revision: 0, parkingId: "home", canSeat: true, routes: [] };
+  let venueVisitor=null;
   let currentId="home",operatorAccess=false,sceneTravelEnabled=false,sceneJoinEnabled=false;
   let cityTime = null, lastSimulatedAt = null, clockPoll = null;
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId],sceneJoinOffer:invited?null:{characterId:otherId,offerId:"100"}}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
+  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId],sceneJoinOffer:invited?null:{characterId:otherId,offerId:"100"}}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:venueVisitor?[venueVisitor]:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
   let storyMode=false,storyActive=true,closed=0,meetingReady=false,invited=false,declined=false;
   const otherId="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
@@ -436,5 +438,51 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("operator-close").events.click();
   assert.equal(elements.get("operator-dialog").open,false);
   assert.equal(elements.get("operator-rows").children.length,0);
+
+  // The actual Mini App keeps one interior while the selected venue's visitors change.
+  currentId="center";
+  car={status:"parked",revision:5,parkingId:"mallparking",canSeat:false,routes:[]};
+  meetingReady=false;
+  sceneTravelEnabled=false;
+  sceneJoinEnabled=false;
+  elements.get("map-tab").events.click();
+  elements.get("refresh").events.click();await flush();
+  const pick=async (label)=>{
+    const node=nodes().find(el=>el.attrs["aria-label"].startsWith(label));
+    assert.ok(node,label);
+    node.events.click();await flush();
+  };
+  const interior=elements.get("venue-interior");
+  const background=elements.get("venue-interior-image");
+  const readVisuals=()=>requests.filter(path=>path==="/city-visual").length;
+  venueVisitor={name:"София",activity:"По делам",characterId};
+  const visualsBeforeVisit=readVisuals();
+  await pick("Банк");
+  assert.equal(currentId,"bank");
+  assert.equal(interior.hidden,false);
+  const bankArt=background.attrs.src;
+  assert.match(bankArt,/^\/city-venue-art\/bank-[a-f0-9]{20}\.webp$/);
+  const visitors=elements.get("visitors");
+  const contains=(el,name)=>el.textContent===name||el.children.some(child=>contains(child,name));
+  assert.ok(contains(visitors,"София"));
+  venueVisitor={name:"Анна",activity:"По делам",characterId:otherId};
+  cityTime={rate:4,revision:2,pending:false};
+  elements.get("refresh").events.click();await flush();
+  assert.ok(contains(visitors,"Анна"));
+  assert.ok(!contains(visitors,"София"));
+  assert.equal(background.attrs.src,bankArt);
+  assert.equal(readVisuals(),visualsBeforeVisit);
+  venueVisitor=null;
+  await pick("Центр");
+  assert.equal(interior.hidden,true);
+  assert.equal(background.attrs.src,undefined);
+  await pick("Мэрия");
+  assert.match(background.attrs.src,/\/cityhall-/);
+  await pick("Центр");
+  await pick("Стрип-клуб");
+  assert.match(background.attrs.src,/\/stripclub-/);
+  await pick("Центр");
+  await pick("Банк");
+  assert.equal(background.attrs.src,bankArt);
 
 });

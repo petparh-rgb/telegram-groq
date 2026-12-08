@@ -598,3 +598,30 @@ test("signed commerce endpoints reject foreign users and untrusted payload field
     assert.equal(calls,2);
   }finally{server.closeAllConnections();server.close();}
 });
+
+test("versioned venue art serves only bundled WebP backgrounds without loading a world",async()=>{
+  const {cityVenueArt}=await import("../src/city-venue-art.js");
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,isReady:()=>false});
+  const server=createHealthServer(()=>({ready:false}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  try {
+    assert.deepEqual(Object.keys(cityVenueArt),["cityhall","bank","stripclub"]);
+    for(const {src} of Object.values(cityVenueArt)){
+      const res=await fetch(url+src);
+      assert.equal(res.status,200);
+      assert.equal(res.headers.get("content-type"),"image/webp");
+      assert.match(res.headers.get("cache-control"),/public.*immutable/);
+      const bytes=Buffer.from(await res.arrayBuffer());
+      assert.equal(bytes.toString("ascii",8,12),"WEBP");
+      assert.ok(bytes.length>10000&&bytes.length<100000);
+      const head=await fetch(url+src,{method:"HEAD"});
+      assert.equal(head.status,200);
+      assert.equal(head.headers.get("content-length"),String(bytes.length));
+      assert.equal((await head.arrayBuffer()).byteLength,0);
+    }
+    assert.equal((await fetch(url+"/city-venue-art/bank.webp")).status,404);
+    assert.equal((await fetch(url+cityVenueArt.bank.src,{method:"POST"})).status,405);
+    assert.equal((await fetch(url+"/city-api")).status,401);
+  } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
