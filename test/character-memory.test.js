@@ -30,3 +30,12 @@ test("duplicate memories are not repeated in the prompt", () => {
   ], "", 8);
   assert.equal(selected.length, 1);
 });
+
+test("large memory selection preserves older relevant facts, baseline limit and stable tie order",()=>{
+ const rows=Array.from({length:3000},(_,i)=>({id:String(i),memory:"Запись "+i+" о прогулке",importance:5,created_at:"2026-12-01T10:00:00Z"}));
+ rows.push({id:"old",memory:"Договорились о поездке",importance:1,created_at:"2025-01-01T00:00:00Z"});
+ const matches=rankRelevantCharacterMemories(rows,"поездка",16);
+ assert.equal(matches[0].id,"old");
+ assert.deepEqual(matches.slice(1).map(x=>x.id),["0","1","2"]);
+ assert.deepEqual(rankRelevantCharacterMemories(rows,"",3).map(x=>x.id),["0","1","2"]);
+});

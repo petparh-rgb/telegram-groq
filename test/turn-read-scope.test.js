@@ -44,3 +44,23 @@ test("one database snapshot retains different participation boundaries for every
  a.history[1].content="changed";assert.equal(b.history[0].content,"Joined");
  const next=await project("invited");assert.equal(next.history[0].content,"Joined");
 });
+
+test("character memory reads deduplicate exact retries but never share another character or query",async()=>{
+ const read=createTurnReadScope();let calls=0;
+ const loader=async()=>[{id:String(++calls),memory:"own memory"}];
+ const [a,b]=await Promise.all([read.forCharacter("a","query1",loader),read.forCharacter("a","query1",loader)]);
+ assert.equal(calls,1);a[0].memory="changed";assert.equal(b[0].memory,"own memory");
+ assert.equal((await read.forCharacter("b","query1",loader))[0].id,"2");
+ assert.equal((await read.forCharacter("a","query2",loader))[0].id,"3");
+ assert.equal((await read("query1",loader))[0].id,"4");
+ assert.equal((await createTurnReadScope().forCharacter("a","query1",loader))[0].id,"5");
+ assert.throws(()=>read.forCharacter("","query1",loader),TypeError);
+});
+test("failed private memory loads are retried without leaking results between identities",async()=>{
+ const read=createTurnReadScope();let calls=0;
+ const loader=async()=>{if(++calls===1)throw Error("temporary");return [{memory:"recovered"}];};
+ await assert.rejects(read.forCharacter("a","query",loader));
+ assert.deepEqual(await read.forCharacter("b","query",async()=>[{memory:"other"}]),[{memory:"other"}]);
+ assert.deepEqual(await read.forCharacter("a","query",loader),[{memory:"recovered"}]);
+ assert.equal(calls,2);
+});
