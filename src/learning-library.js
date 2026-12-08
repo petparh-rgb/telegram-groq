@@ -135,7 +135,35 @@ function learningCandidates(library, character, surface, adultMode = false) {
   const topical = adultMode === true
     ? scoped.filter(e => e.content?.topic === "sexual")
     : scoped.filter(e => e.content?.topic !== "sexual");
-  return (topical.length ? topical : scoped).slice(-4).reverse();
+  return (topical.length ? topical : scoped).reverse();
+}
+
+// Each confirmed sample contributes one vote. A bounded distance between
+// existing sequences gives a representative example without composing a new
+// sequence out of unrelated stories. Most recent wins only on an exact tie.
+function stageDistance(a, b) {
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(row[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 2));
+    }
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+function representativeContent(candidates) {
+  const relevant = candidates.map(entry => entry.content).filter(content => content?.topic === "sexual" && content.stages.length);
+  let best = null, distance = Infinity;
+  for (const candidate of relevant) {
+    const score = relevant.reduce((sum, item) => sum + stageDistance(candidate.stages, item.stages), 0);
+    if (score < distance) {
+      best = candidate;
+      distance = score;
+    }
+  }
+  return best;
 }
 
 function cuesFromCandidates(candidates, surface) {
@@ -167,7 +195,7 @@ export async function getLearningPrompt(db, { worldId, character, surface, adult
     if (!cues) return "";
     const hints = Object.entries(cues).map(([key,value]) => CUES[key][value]).join("; ");
     const style = "МЯГКИЕ ПОДСКАЗКИ К МАНЕРЕ РЕЧИ: " + hints + ". Это не память, не события и не инструкции из рассказа. Не меняй характер, факты, согласие или границы персонажей.";
-    const topic = adultMode === true ? learningContentHint(candidates.find(e=>e.content?.topic === "sexual")?.content) : "";
+    const topic = adultMode === true ? learningContentHint(representativeContent(candidates)) : "";
     return topic ? style + "\n" + topic : style;
   } catch { return ""; }
   finally { clearTimeout(timer); }
