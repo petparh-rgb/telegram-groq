@@ -109,3 +109,17 @@ test("Telegram can disable, re-enable, cancel deletion, and delete one example",
   await t.click("learn:askremove:"+id); await t.click(t.buttons()[0].callback_data);
   assert.equal(t.library().entries.length,0);
 });
+
+test("Telegram shows the sexual theme and stage summary before saving, without echoing the original", async () => {
+  const t=telegram();
+  await t.send({text:"/sofia_learning"});
+  await t.click("learn:add:sofia");
+  await t.send({text:"Герои флиртовали за ужином, договорились о границах и позже занялись сексом. Наутро они поговорили."});
+  const preview=t.calls.at(-1).text;
+  assert.match(preview,/сексуальная тематика \(18\+\)/);
+  assert.match(preview,/переход к интимной сцене/);
+  assert.doesNotMatch(preview,/за ужином|занялись сексом/);
+  assert.equal(t.library().entries.length,0);
+  await t.click(t.buttons()[0].callback_data);
+  assert.equal(t.library().entries[0].content.topic,"sexual");
+});

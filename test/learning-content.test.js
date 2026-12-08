@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzeLearningContent, describeLearningContent, readLearningContent } from "../src/learning-content.js";
+import { analyzeLearningExample, appendLearningExample, getLearningPrompt, readLearningLibrary, updateLearningEntry } from "../src/learning-library.js";
+
+const example = "Они флиртовали за ужином. Один предложил остаться. Другой спросил: тебе комфортно? Потом они занялись сексом. Наутро обсудили, как они себя чувствовали.";
+
+test("distinguishes sexual content, romance, and plain dialogue without storing excerpts", () => {
+  const result = analyzeLearningExample(example);
+  assert.deepEqual(result.content, {topic:"sexual",stages:["leadup","invitation","check","intimacy","aftermath"]});
+  assert.match(describeLearningContent(result.content), /сексуальная тематика \(18\+\)/);
+  assert.doesNotMatch(JSON.stringify(result), /ужином|как они себя чувствовали/);
+  assert.equal(analyzeLearningContent("Она флиртовала и предложила встретиться в кафе.").topic, "romance");
+  assert.equal(analyzeLearningContent("Они поговорили о музыке и разошлись по домам.").topic, "other");
+  assert.equal(analyzeLearningContent("В этом рассказе нет секса и герои не занимались сексом.").topic, "other");
+  assert.equal(analyzeLearningContent("Близость их взглядов помогла быстро закончить проект.").topic, "other");
+  assert.deepEqual(analyzeLearningContent("Секс и разврат"), {topic:"sexual", stages:[]});
+  assert.throws(()=>readLearningContent({topic:"sexual",stages:["произвольная строка"]}));
+  assert.throws(()=>readLearningContent({topic:"sexual",stages:["aftermath"]}));
+});
+
+test("reupload updates an old duplicate without changing the saved ID or whether it is enabled", () => {
+  const report=analyzeLearningExample(example);
+  const old=appendLearningExample(readLearningLibrary(null,"world"),{...report,content:undefined},"sofia").library;
+  const id=old.entries[0].id;
+  const disabled=updateLearningEntry(old,id,"off");
+  const result=appendLearningExample(disabled,report,"sofia");
+  assert.equal(result.upgraded,true);
+  assert.equal(result.library.entries.length,1);
+  assert.equal(result.library.entries[0].id,id);
+  assert.equal(result.library.entries[0].enabled,false);
+  assert.equal(result.library.entries[0].content.topic,"sexual");
+  assert.equal(appendLearningExample(result.library,report,"sofia").duplicate,true);
+});
+
+test("adult structure hints are restricted to adult mode, same scope, and enabled examples", async () => {
+  const character={id:"sofia",name:"София",age:28};
+  const neutral=analyzeLearningExample("В городе шёл дождь. София открыла книгу и приготовила чай для гостя.");
+  const sexual=analyzeLearningExample(example);
+  const common=appendLearningExample(readLearningLibrary(null,"world"),sexual,null).library;
+  let stored=appendLearningExample(common,neutral,character.id).library;
+  const prompt=(overrides={})=>getLearningPrompt(async()=>[{world_id:"world",learning:stored}],{character,worldId:"world",surface:"story",adultMode:true,...overrides});
+  assert.doesNotMatch(await prompt(),/СТРУКТУРЕ СЦЕНЫ/,"common content does not override personal examples");
+  stored=appendLearningExample(stored,sexual,character.id).library;
+  assert.match(await prompt(),/СТРУКТУРЕ СЦЕНЫ 18\+/);
+  assert.doesNotMatch(await prompt({adultMode:false}),/СТРУКТУРЕ СЦЕНЫ/);
+  assert.match(await prompt({surface:"phone"}),/СТРУКТУРЕ СЦЕНЫ 18\+/);
+  assert.doesNotMatch(await prompt(),/за ужином|занялись сексом/);
+  stored=updateLearningEntry(stored,stored.entries.at(-1).id,"off");
+  assert.doesNotMatch(await prompt(),/СТРУКТУРЕ СЦЕНЫ/);
+});
