@@ -121,19 +121,33 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
       if (!draft.input) return ctx.reply("Добавь ещё текста: для предпросмотра нужно хотя бы 8 слов.");
       return;
     }
-    const entry = queueDraft(id, { ...draft, input: combined, example, stamp: nonce() });
-    const markup = { reply_markup: new InlineKeyboard().text("Сохранить", "learn:save:" + entry.stamp)
-      .text("Отмена", "learn:discard:" + entry.stamp) };
-    const text = scopeName(draft.recipient) + "\nПроверь, что сохранить:\n" + describeLearningContent(example.content)
+    return showPreview(ctx, draft, combined, example, draft.manualAdult === true);
+  }
+
+  async function showPreview(ctx, draft, input, automatic, manualAdult) {
+    const id = ctx.chat.id;
+    if (pending(drafts,id) !== draft) return;
+    const forced = manualAdult && automatic.content.topic !== "sexual";
+    const example = forced ? { ...automatic, content: { topic: "sexual", stages: [] } } : automatic;
+    const entry = queueDraft(id, { ...draft, input, automatic, manualAdult: forced, example, stamp: nonce() });
+    const keyboard = new InlineKeyboard().text("Сохранить", "learn:save:" + entry.stamp)
+      .text("Отмена", "learn:discard:" + entry.stamp);
+    if (automatic.content.topic !== "sexual") keyboard.row().text(
+      forced ? "Вернуть автоанализ" : "Отметить 18+", "learn:" + (forced ? "autotopic:" : "adulttopic:") + entry.stamp
+    );
+    const markup = { reply_markup: keyboard };
+    const text = scopeName(draft.recipient) + "\nПроверь, что сохранить:\n" + (forced
+      ? "Тема: сексуальная тематика (18+), отмечена вручную. Этапы не добавлены."
+      : describeLearningContent(example.content))
       + "\n\n" + describeLearningCues(example.cues)
-      + "\n\nОбъём: " + Buffer.byteLength(combined) + " байт. Можно прислать продолжение до сохранения.";
+      + "\n\nОбъём: " + Buffer.byteLength(input) + " байт. Можно прислать продолжение до сохранения.";
     if (Number.isSafeInteger(entry.previewId)) {
       try { await ctx.api.editMessageText(id, entry.previewId, text, markup); return; }
       catch (error) {
         if (!/message to edit not found|message can.t be edited/i.test(error?.description || "")) {
           // A generic refusal or network failure must not invalidate the only accessible preview.
           if (drafts.get(id) === entry) queueDraft(id, draft);
-          return ctx.reply("Не удалось обновить предпросмотр. Эта часть не добавлена, пришли её ещё раз.");
+          return ctx.reply("Не удалось обновить предпросмотр. Изменение не сохранено, попробуй ещё раз.");
         }
       }
     }
@@ -171,6 +185,16 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     if (ctx.match[1] === "sofia" && !sofiaId) return ctx.reply("Не удалось однозначно определить Софию в этом городе.");
     queueDraft(ctx.chat.id, { worldId: library.worldId, recipient: ctx.match[1] === "sofia" ? sofiaId : null });
     await ctx.reply("Вставь рассказ одним или несколькими сообщениями либо пришли .txt в UTF-8. Общий предел: 128 КБ. Предпросмотр обновится после каждой части. Отмена: /cancel.");
+  })());
+  bot.callbackQuery(/^learn:(adulttopic|autotopic):([a-f0-9]{16})$/, ctx => authorized(ctx, async () => {
+    const id = ctx.chat.id;
+    const draft = pending(drafts,id);
+    if (!draft?.automatic || draft.stamp !== ctx.match[2]) return ctx.reply("Этот черновик устарел. Открой /learning.");
+    if (downloading.has(id)) return ctx.reply("Файл ещё обрабатывается. Дождись предпросмотра.");
+    const scope = await read(id, ({ library, sofiaId }) => library.worldId === draft.worldId
+      && (draft.recipient === null || draft.recipient === sofiaId));
+    if (!scope) return ctx.reply("Получатель изменился. Открой /learning заново.");
+    return showPreview(ctx, draft, draft.input, draft.automatic, ctx.match[1] === "adulttopic");
   })());
   bot.callbackQuery(/^learn:(save|discard):([a-f0-9]{16})$/, ctx => authorized(ctx, async () => {
     const id = ctx.chat.id;
