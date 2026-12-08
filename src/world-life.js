@@ -1,4 +1,5 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
+import { createProviderDeadline } from "./provider-deadline.js";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
 import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
@@ -36,6 +37,9 @@ import { advanceDesire, readDesire } from "./character-desire.js";
 import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
 const SIMULATION_INTERVAL_MS = 5 * 60_000;
+// Background work shares the chat lease with interactive operations.
+// Bound the entire primary provider/retry cycle, not each attempt separately.
+const BACKGROUND_PROVIDER_BUDGET_MS = 30_000;
 const SIMULATION_RETRY_BASE_MS = 30 * 60_000;
 const SIMULATION_RETRY_MAX_MS = 6 * 60 * 60_000;
 const MIN_SIMULATION_GAP_MS = 2 * 60 * 60_000;
@@ -806,7 +810,10 @@ export function createWorldLifeSystem({
       let parsed = null;
       let lastGenerationError = null;
       let lastResponseText = "";
-      for (let attempt = 0; attempt < 2 && !parsed; attempt += 1) {
+      const backgroundDeadline = createProviderDeadline({ timeoutMs: BACKGROUND_PROVIDER_BUDGET_MS });
+      for (let attempt = 0; attempt < 2 && !parsed && !backgroundDeadline.expired(); attempt += 1) {
+        if (attempt > 0 && !(await canSimulate(chatId))) return;
+        if (backgroundDeadline.expired()) break;
         const messages = attempt === 0
           ? simulationMessages
           : [
@@ -821,13 +828,14 @@ export function createWorldLifeSystem({
             temperature: attempt === 0 ? 0.65 : 0.2,
             max_tokens: attempt === 0 ? 3200 : 3600,
             skipAiHorde: true,
+            providerTimeoutMs: backgroundDeadline.limit(BACKGROUND_PROVIDER_BUDGET_MS),
           });
           lastGenerationError = null;
           lastResponseText = String(completion.choices?.[0]?.message?.content || "");
           parsed = parseJsonObject(lastResponseText);
           if(parsed){const candidate=normalizeWorldSimulation(parsed,simulationCharacters,elapsedHours,recentEventRows);if(candidate&&!trainerPresenceCompatible(simulationCharacters,candidate.per_character,storedPerCharacter)){parsed=null;lastGenerationError=new Error("Inconsistent Sofia and trainer location");}}
           if (!parsed && attempt === 0) {
-            logger.warn("World-life simulator returned malformed JSON; retrying once", {
+            logger.warn("World-life simulator returned malformed JSON; retry permitted within remaining budget", {
               storyId: String(storyId),
               responseLength: lastResponseText.length,
               finishReason: String(completion.choices?.[0]?.finish_reason || "unknown"),
@@ -835,12 +843,14 @@ export function createWorldLifeSystem({
           }
         } catch (error) {
           lastGenerationError = error;
-          if (attempt === 0) {
-            logger.warn("World-life simulator request failed; retrying once", {
-              storyId: String(storyId),
-              message: String(error?.message || error).slice(0, 180),
-            });
-          }
+          // A failed provider chain has already tried its available fallbacks.
+          // Let the persisted simulation backoff handle recovery, not another chain
+          // while holding the interactive chat lease.
+          logger.warn("World-life simulator request failed; deferring retry", {
+            storyId: String(storyId),
+            message: String(error?.message || error).slice(0, 180),
+          });
+          break;
         }
       }
 
