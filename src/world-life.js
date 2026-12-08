@@ -1,5 +1,6 @@
 import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { createProviderDeadline } from "./provider-deadline.js";
+import { isDeepStrictEqual } from "node:util";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
 import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
@@ -444,7 +445,7 @@ export function createWorldLifeSystem({
   const contextCache = new Map();
 
   async function simulateStory(chatId, storyId, hasActiveStory = false) {
-    const pendingContact = await withChatLock(chatId, async () => {
+    const prepared = await withChatLock(chatId, async () => {
       if (!(await canSimulate(chatId))) return;
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
@@ -621,18 +622,20 @@ export function createWorldLifeSystem({
         ),
         last_contact_at: storedPreviousState.last_contact_at || null,
       };
-      const recentEventRows = await db("bot_world_events", {
+      const readRecentEventRows = () => db("bot_world_events", {
         world_id: `eq.${worldId}`,
         select: "event_key,description,participant_ids,known_by,occurred_at,event_type,importance,source_story_id",
         order: "occurred_at.desc",
         limit: "40",
       });
-      const worldCharacters = typeof loadWorldCharacters === "function"
-        ? await loadWorldCharacters(worldId)
-        : await db("characters", {
+      const recentEventRows = await readRecentEventRows();
+      const readWorldCharacters = () => typeof loadWorldCharacters === "function"
+        ? loadWorldCharacters(worldId)
+        : db("characters", {
             select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
             limit: "100",
           });
+      const worldCharacters = await readWorldCharacters();
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
         .filter(id => isLiveResidentInTransit(storedPreviousState, id)));
@@ -678,6 +681,7 @@ export function createWorldLifeSystem({
       // Read only numeric social signals within the simulated roster. They
       // rank optional encounters locally and are never added to model context.
       let encounterRelations=[];
+      let encounterRelationsConfirmed=true;
       const simulationCharacterIds = new Set(simulationCharacters.map(character => String(character.id)));
       const encounterVariety = simulationCharacters.some(person => String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "софия")
         ? recentEncounterVariety(storedPreviousState.sofia_private_encounters) : [];
@@ -686,14 +690,16 @@ export function createWorldLifeSystem({
         ? [activeEncounter.sofiaId, ...activeEncounter.participants.map(person => person.id)]
         : [];
       const encounterIds=simulationCharacters.map(c=>String(c.id)).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));
-      if(encounterIds.length>1){
-        try{
-          const scope="in.("+encounterIds.join(",")+")";
-          const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,
-            select:"character_id,target_character_id,trust,affection,tension",limit:"1000"});
-          if(Array.isArray(rows))encounterRelations=rows;
-        }catch(error){logger.warn("Encounter relationship signals unavailable",{storyId:String(storyId)});}
-      }
+      const readEncounterRelations=async()=>{
+        if(encounterIds.length<=1)return [];
+        const scope="in.("+encounterIds.join(",")+")";
+        const rows=await db("character_relationships",{character_id:scope,target_character_id:scope,
+          select:"character_id,target_character_id,trust,affection,tension",limit:"1000"});
+        if(!Array.isArray(rows))throw new Error("Unconfirmed relationship snapshot");
+        return rows;
+      };
+      try{encounterRelations=await readEncounterRelations();}
+      catch(error){encounterRelationsConfirmed=false;logger.warn("Encounter relationship signals unavailable",{storyId:String(storyId)});}
       const repairOpportunity=invitationFlowEnabled?buildRepairOpportunity({memory:storedPreviousState.living_world_emotional_memory,characters:simulationCharacters,worldId:String(worldId),realMs:now,cityMs:cityNow,relationshipRows:encounterRelations,occupiedIds,invitations:projectPublicInvitations(storedPreviousState.living_world_public_invitations,simulationCharacters,new Date(cityNow),true),plans:oldPublicPlans}):null;
       const chances=buildChanceEncounters({
         characters:simulationCharacters,
@@ -807,6 +813,43 @@ export function createWorldLifeSystem({
           },
       ];
 
+      // Capture immutable inputs while the interactive lease is held. A slow
+      // external provider must not monopolize that lease. No writes may occur
+      // during this detached phase, and a stale/unconfirmed read is discarded.
+      if(maxLocation===null||!encounterRelationsConfirmed||!Array.isArray(recentEventRows)||!Array.isArray(worldCharacters))return;
+      const snapshot=structuredClone({stateRow,story,worldCharacters,recentEventRows,maxLocation,encounterRelations,relationshipSettingsContext});
+      const readWorldRow=async()=>{
+        const rows=await db("bot_world_states",{world_id:`eq.${worldId}`,select:"*",limit:"1"});
+        return Array.isArray(rows)&&rows.length===1?rows[0]:null;
+      };
+      const snapshotStillCurrent=async()=>{
+        try{
+          if(!(await canSimulate(chatId)))return false;
+          const active=await db("bot_chat_state",{chat_id:`eq.${chatId}`,select:"active_story_id",limit:"1"});
+          if(!Array.isArray(active)||active.length!==1)return false;
+          if(hasActiveStory){
+            if(String(active[0]?.active_story_id||"")!==String(storyId))return false;
+          }else{
+            if(active[0]?.active_story_id)return false;
+            const latest=await db("stories",{chat_id:`eq.${chatId}`,select:"id",order:"created_at.desc",limit:"1"});
+            if(!Array.isArray(latest)||latest.length!==1||String(latest[0]?.id)!==String(storyId))return false;
+          }
+          const [currentStory,currentRoster,currentEvents,currentLocation,currentRelations,currentSettings]=await Promise.all([
+            loadStoryForChat(chatId,storyId),readWorldCharacters(),readRecentEventRows(),readMaxPosition(),readEncounterRelations(),
+            typeof getRelationshipSettingsContext==="function"?getRelationshipSettingsContext(chatId):"",
+          ]);
+          const currentRow=await readWorldRow();
+          return Boolean(currentRow&&currentLocation!==null&&isDeepStrictEqual(snapshot,{
+            stateRow:currentRow,story:currentStory,worldCharacters:currentRoster,recentEventRows:currentEvents,
+            maxLocation:currentLocation,encounterRelations:currentRelations,relationshipSettingsContext:currentSettings
+          })&&await canSimulate(chatId));
+        }catch(error){
+          logger.warn("Background snapshot could not be revalidated; discarding generation");
+          return false;
+        }
+      };
+      return async function generateAndCommit(){
+      if(!(await canSimulate(chatId)))return;
       let parsed = null;
       let lastGenerationError = null;
       let lastResponseText = "";
@@ -845,7 +888,7 @@ export function createWorldLifeSystem({
           lastGenerationError = error;
           // A failed provider chain has already tried its available fallbacks.
           // Let the persisted simulation backoff handle recovery, not another chain
-          // while holding the interactive chat lease.
+          // rather than immediately repeating the failed external request.
           logger.warn("World-life simulator request failed; deferring retry", {
             storyId: String(storyId),
             message: String(error?.message || error).slice(0, 180),
@@ -854,10 +897,13 @@ export function createWorldLifeSystem({
         }
       }
 
-      // A shutdown or newly requested player turn may have occurred during
-      // generation. Discard this uncommitted simulation rather than compete
-      // with the player's live interaction.
-      if (!(await canSimulate(chatId))) return;
+      // Reacquire only when the chat is free. Revalidate *before* failure
+      // backoff, events, messages or relationship writes.
+      return withChatLock(chatId,async()=>{
+      if(!(await snapshotStillCurrent())){
+        logger.log("Background generation discarded: snapshot changed");
+        return;
+      }
       const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
         const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
@@ -940,6 +986,9 @@ export function createWorldLifeSystem({
           if (!(await canSimulate(chatId))) return;
         }
       }
+      // Recheck the state immediately before the first persisted side effect.
+      // Other world-state writers may use their own lease.
+      if(!(await canSimulate(chatId))||!isDeepStrictEqual(snapshot.stateRow,await readWorldRow()))return;
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
       const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
       contextCache.delete(worldId);
@@ -1216,8 +1265,12 @@ export function createWorldLifeSystem({
       return nextState.pending_incoming_call
         ? { worldId, story, intent: nextState.pending_incoming_call }
         : null;
+      },{tryOnly:true});
+      };
     }, { tryOnly: true });
 
+    // Invoke the continuation only after the preparation lease has been released.
+    const pendingContact=typeof prepared==="function"?await prepared():prepared;
     // The phone subsystem acquires the chat lock itself.
     if (!pendingContact || !phone?.initiateIncomingCall) return;
     const { worldId, story, intent } = pendingContact;
