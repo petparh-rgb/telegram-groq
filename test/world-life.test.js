@@ -1,3 +1,4 @@
+import { analyzeLearningExample, appendLearningExample, readLearningLibrary } from "../src/learning-library.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
@@ -1161,7 +1162,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse("2026-12-07T12:00:00Z");
   let time = noon;
@@ -1170,13 +1171,16 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const old = noon - (due ? 31 : 29) * minute;
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
-  if (romance) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
+  if (romance || learning) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
   const story = { id: "story", world_id: "world", characters: residents };
   const events = [];
   let requests = 0, prompt = "";
   let row = {
     world_id: "world", last_simulated_at: initialCheckpoint,
     world_state: {
+      ...(learning ? {learning_library_v1:appendLearningExample(readLearningLibrary(null,"world"),analyzeLearningExample(
+        "— Давай немного поговорим. Если тебе удобно, встретимся в условном месте у старого маяка."
+      ),"sofia").library} : {}),
       city_clock: { ...createCityClock(noon), ...(paused ? { paused: true } : {}) },
       city_clock_checkpoint_ms: noon - (due ? 124 : 116) * minute,
       ...(retry ? { simulation_retry_after: new Date(noon + 10 * minute).toISOString() } : {}),
@@ -1206,6 +1210,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     loadStoryForChat: async () => story,
     loadWorldCharacters: async () => residents,
     canExecutePublicMovement: async () => true,
+    learningLibraryEnabled: learning,
     groq: { chat: { completions: { create: async ({messages}) => {
       requests++;
       prompt = messages.map(message => message.content).join("\n");
@@ -1288,4 +1293,16 @@ test("the idle-world provider sees Sofia’s optional initiative without private
   assert.match(f.prompt(),/Другой персонаж может отказаться/);
   assert.doesNotMatch(f.prompt(),/Приватная запись|sexual_attraction":97/);
   assert.equal(f.readRow().world_state.sofia_private_encounters,undefined);
+});
+
+
+test("the actual idle-world cycle includes fixed learning cues for Sofia without sharing or writing the example", async t => {
+  const f=publicWorldSchedulerFixture(t,{learning:true});
+  await f.system.tick();
+  assert.deepEqual(f.logErrors,[]);
+  assert.equal(f.requestCount(),1);
+  assert.match(f.prompt(),/ОРИЕНТИРЫ ТОЛЬКО ДЛЯ СОФИИ[^\n]*персонаж иногда сам предлагает следующий шаг/);
+  assert.doesNotMatch(f.prompt(),/старого маяка|ОРИЕНТИР ПО СТРУКТУРЕ/);
+  assert.doesNotMatch(JSON.stringify(f.events),/маяка/);
+  assert.equal(f.readRow().world_state.learning_library_v1.entries.length,1);
 });

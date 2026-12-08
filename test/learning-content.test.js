@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeLearningContent, describeLearningContent, readLearningContent } from "../src/learning-content.js";
-import { analyzeLearningExample, appendLearningExample, getLearningPrompt, readLearningLibrary, updateLearningEntry } from "../src/learning-library.js";
+import { analyzeLearningExample, appendLearningExample, getLearningPrompt, getSofiaBackgroundLearning, readLearningLibrary, updateLearningEntry } from "../src/learning-library.js";
 
 const example = "Они флиртовали за ужином. Один предложил остаться. Другой спросил: тебе комфортно? Потом они занялись сексом. Наутро обсудили, как они себя чувствовали.";
 
@@ -115,4 +115,36 @@ test("context catches direct narration without topic words or named acts, but no
   assert.equal(analyzeLearningContent("Он не стал медленно входить в анус партнёра.").topic,"other");
   assert.equal(analyzeLearningContent("Он вошёл в дом. На листе был рисунок с подписью «анус».").topic,"other");
   assert.equal(analyzeLearningContent("Он вошёл в комнату и поприветствовал остальных гостей.").topic,"other");
+});
+
+test("Sofia’s offscreen guidance is scoped, skips occupied cast and uses structure only for a valid current encounter", () => {
+  const sofia={id:"sofia",name:"София",age:28}, anna={id:"anna",name:"Анна",age:29};
+  const source=analyzeLearningExample(example);
+  let library=appendLearningExample(readLearningLibrary(null,"world"),source,"sofia").library;
+  library=appendLearningExample(library,analyzeLearningExample("В саду они долго обсуждали цветы и выбирали подарок для знакомого."),"anna").library;
+  library.entries[0].raw="Частный исходный рассказ";
+  const guide=(options={})=>getSofiaBackgroundLearning(library,{worldId:"world",characters:[sofia,anna],...options});
+  assert.match(guide(),/ОРИЕНТИРЫ ТОЛЬКО ДЛЯ СОФИИ/);
+  assert.match(guide(),/Подсказка о реакции не снижает/);
+  assert.doesNotMatch(guide(),/Частный исходный рассказ|за ужином|ОРИЕНТИР ПО СТРУКТУРЕ/);
+  assert.equal(guide({worldId:"other"}),"");
+  assert.equal(guide({characters:[anna]}),"");
+  assert.equal(guide({occupiedIds:["sofia"]}),"");
+  const encounter={sofiaId:"sofia",participants:[{id:"anna"}],intimate:true,endedAt:null};
+  assert.match(guide({encounter}),/Только для уже подтверждённой встречи Софии/);
+  assert.doesNotMatch(guide({encounter,occupiedIds:["anna"]}),/ОРИЕНТИР ПО СТРУКТУРЕ/);
+  assert.doesNotMatch(guide({encounter:{...encounter,endedAt:"done"}}),/ОРИЕНТИР ПО СТРУКТУРЕ/);
+  library=updateLearningEntry(library,library.entries[0].id,"off");
+  assert.equal(guide({encounter}),"","another character's private example is never a fallback for Sofia");
+});
+
+test("in conversations with Max the library guides Sofia, not Max or other characters", async () => {
+  const sofia={id:"sofia",name:"София",age:28}, anna={id:"anna",name:"Анна",age:29};
+  const library=appendLearningExample(readLearningLibrary(null,"world"),analyzeLearningExample(example),null).library;
+  const get=(character,surface)=>getLearningPrompt(async()=>[{world_id:"world",learning:library}],{
+    worldId:"world",character,surface,interactionWithPlayer:true});
+  for(const surface of ["story","phone"]) {
+    assert.match(await get(sofia,surface),/Не решай и не говори за Макса/);
+    assert.doesNotMatch(await get(anna,surface),/в собственных словах и решениях Софии/);
+  }
 });
