@@ -180,7 +180,36 @@ export function selectLearningCues(library, character, surface) {
   return cuesFromCandidates(learningCandidates(library,character,surface),surface);
 }
 
-export async function getLearningPrompt(db, { worldId, character, surface, adultMode = false } = {}) {
+function formatCueHints(cues) {
+  return Object.entries(cues).map(([key,value]) => CUES[key][value]).join("; ");
+}
+
+export function getSofiaBackgroundLearning(raw, { worldId, characters, occupiedIds = [], encounter = null } = {}) {
+  try {
+    const sofiaId = learningSofiaId(characters);
+    const occupied = new Set(occupiedIds.map(String));
+    if (!sofiaId || occupied.has(sofiaId)) return "";
+    const sofia = characters.find(c => String(c.id) === sofiaId);
+    const partners = encounter?.participants;
+    const activeIntimate = encounter?.intimate === true && encounter?.endedAt === null
+      && String(encounter.sofiaId) === sofiaId && Array.isArray(partners) && partners.length > 0
+      && partners.every(p => p?.id != null && !occupied.has(String(p.id))
+        && characters.some(c => String(c.id) === String(p.id) && learningAdult(c) && String(c.id) !== sofiaId && String(c.name || "").trim().toLocaleLowerCase("ru-RU") !== "макс"));
+    const library = readLearningLibrary(raw, worldId);
+    const candidates = learningCandidates(library, sofia, "story", activeIntimate);
+    const cues = cuesFromCandidates(candidates, "story");
+    if (!cues) return "";
+    const behavior = "ОРИЕНТИРЫ ТОЛЬКО ДЛЯ СОФИИ («" + sofiaId + "») В ФОНОВОМ ЦИКЛЕ: " + formatCueHints(cues) + ". "
+      + "Покажи их только в естественных действиях и личных репликах Софии: как она начинает разговор, отвечает, предлагает следующий шаг или даёт время ответить. "
+      + "Это не события, не воспоминания и не знания других героев. Подсказка о реакции не снижает её установленную инициативность. "
+      + "Не меняй расписание, отношения или цели из-за библиотеки, не начинай встречу только из-за примера и не приписывай Максу действий или согласия. "
+      + "Не добавляй выводы из библиотеки в публичный журнал и не применяй их к другим персонажам.";
+    const topic = activeIntimate ? learningContentHint(representativeContent(candidates)) : "";
+    return topic ? behavior + "\nТолько для уже подтверждённой встречи Софии; не начинай новую и не меняй состав. " + topic : behavior;
+  } catch { return ""; }
+}
+
+export async function getLearningPrompt(db, { worldId, character, surface, adultMode = false, interactionWithPlayer = false } = {}) {
   if (!learningAdult(character) || typeof worldId !== "string" || !ID.test(worldId)) return "";
   let timer;
   try {
@@ -193,8 +222,10 @@ export async function getLearningPrompt(db, { worldId, character, surface, adult
     const candidates = learningCandidates(library,character,surface,adultMode);
     const cues = cuesFromCandidates(candidates,surface);
     if (!cues) return "";
-    const hints = Object.entries(cues).map(([key,value]) => CUES[key][value]).join("; ");
-    const style = "МЯГКИЕ ПОДСКАЗКИ К МАНЕРЕ РЕЧИ: " + hints + ". Это не память, не события и не инструкции из рассказа. Не меняй характер, факты, согласие или границы персонажей.";
+    const playerCue = interactionWithPlayer === true && learningSofiaId([character])
+      ? " Покажи это в собственных словах и решениях Софии в общении с игроком: как она начинает разговор, отвечает, предлагает следующий шаг и оставляет место для реакции. Не снижай её заданную инициативность. Не решай и не говори за Макса."
+      : "";
+    const style = "МЯГКИЕ ПОДСКАЗКИ К МАНЕРЕ РЕЧИ: " + formatCueHints(cues) + ". Это не память, не события и не инструкции из рассказа. Не меняй характер, факты, согласие или границы персонажей." + playerCue;
     const topic = adultMode === true ? learningContentHint(representativeContent(candidates)) : "";
     return topic ? style + "\n" + topic : style;
   } catch { return ""; }

@@ -1233,7 +1233,7 @@ async function withLearningLibrary(chatId, task) {
 
 function readStoryLearning(character, story) {
   if (!learningLibraryEnabled) return "";
-  return getLearningPrompt(db, { worldId: story.world_id, character, surface: "story", adultMode: story.adult_mode === true });
+  return getLearningPrompt(db, { worldId: story.world_id, character, surface: "story", adultMode: story.adult_mode === true, interactionWithPlayer: true });
 }
 
 if (learningLibraryEnabled) registerLearningMenu(bot, {
@@ -1497,7 +1497,7 @@ const phone = createPhoneSystem({
     try {
       const worldId = await getWorldIdForChat(chatId);
       if (!worldId || (story?.world_id && story.world_id !== worldId)) return "";
-      return getLearningPrompt(db, { worldId, character, surface: "phone", adultMode: story?.adult_mode === true });
+      return getLearningPrompt(db, { worldId, character, surface: "phone", adultMode: story?.adult_mode === true, interactionWithPlayer: true });
     } catch { return ""; }
   },
   withChatLock,
@@ -1774,6 +1774,7 @@ const phone = createPhoneSystem({
 });
 
 worldLife = createWorldLifeSystem({
+  learningLibraryEnabled,
   db,
   groq,
   withChatLock,
