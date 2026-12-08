@@ -44,3 +44,9 @@ export function normalizeSharedWorldRequest(table, params = {}, body = null, opt
   const nextBody = Array.isArray(body) ? body.map(normalizeRow) : normalizeRow(body);
   return { params: nextParams, body: nextBody };
 }
+
+/** Distinct storage keys for chat-scoped reads only. Never use these keys
+ * for per-account local queues, wizards, or authorization checks. */
+export function distinctChatStorageKeys(chatIds, options) {
+  return [...new Set(chatIds.map(id => getSharedWorldChatId(id, options)))];
+}
