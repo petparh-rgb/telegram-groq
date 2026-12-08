@@ -43,7 +43,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 
 .story-controls{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.story-controls button{min-height:44px;flex:1}.story-adult-option{display:flex;align-items:center;gap:8px;min-height:44px;width:fit-content}.story-adult-option input{width:20px;height:20px;accent-color:var(--accent)}.story-compose textarea{width:100%;box-sizing:border-box;border:1px solid #634a80;border-radius:12px;background:#281d36;color:#fff;padding:10px;font:16px system-ui;resize:vertical;margin:5px 0 10px}.story-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.story-people button{display:flex;align-items:center;gap:6px;min-width:0;padding:7px;font-size:12px}.story-people button[aria-pressed="true"]{border:1px solid #c395ff;background:#563282}.story-state{font-size:12px;color:#cebadf;min-height:20px;white-space:pre-wrap}
 
-.story-transcript{margin:12px 0;padding:12px;background:#1f162d;border:1px solid #634a80;border-radius:16px}.story-transcript h3{margin:10px 0}.story-transcript-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cebadf}.story-transcript-messages{display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;padding:10px 0}.story-message{align-self:flex-start;border-radius:14px;background:#31223f;padding:10px;max-width:90%;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}.story-message.mine{align-self:flex-end;background:#573079}.story-message strong{display:block;color:#e3c9ff;font-size:12px;margin-bottom:5px}.story-message p{margin:0}.story-roster{display:flex;flex-wrap:wrap;gap:8px}.story-roster-person{display:flex;align-items:center;gap:6px;font-size:12px}
+.story-transcript{margin:12px 0;padding:12px;background:#1f162d;border:1px solid #634a80;border-radius:16px}.story-transcript h3{margin:10px 0}.story-transcript-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cebadf}.story-transcript-messages{overflow-anchor:none;display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;padding:10px 0}.story-message{align-self:flex-start;border-radius:14px;background:#31223f;padding:10px;max-width:90%;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}.story-message.mine{align-self:flex-end;background:#573079}.story-message strong{display:block;color:#e3c9ff;font-size:12px;margin-bottom:5px}.story-message p{margin:0}.story-roster{display:flex;flex-wrap:wrap;gap:8px}.story-roster-person{display:flex;align-items:center;gap:6px;font-size:12px}
 
 .story-send-row{display:flex;align-items:flex-end;gap:8px;margin-top:12px}.story-send-row textarea{flex:1;min-width:0;min-height:44px;background:#281d36;color:#fff;border:1px solid #634a80;border-radius:12px;font:16px system-ui;padding:10px;box-sizing:border-box;resize:vertical}.story-send-row button{min-height:44px;flex-shrink:0}
 
@@ -1355,10 +1355,58 @@ export const cityMiniScript = `
     void fetch("/city-story-transcript", { headers: { "X-Telegram-Init-Data": app.initData,
       "X-Story-Id": transcriptId, "X-Story-Presence": "1" }, cache: "no-store" }).catch(() => {});
   }, 60_000);
+  let messagePaneStoryId=null,messagePaneKeys=[];
+  function renderTranscriptMessages(story) {
+    const pane=byId("story-transcript-messages");
+    const same=messagePaneStoryId===story.id;
+    const previous=same?messagePaneKeys:[];
+    const keys=story.messages.map(message=>JSON.stringify([message.createdAt,message.role,message.name,message.text]));
+    if(same&&keys.length===previous.length&&keys.every((key,index)=>key===previous[index]))return;
+
+    // Sample the viewport when the response arrives, not when it was requested.
+    // The reader can scroll up while the next participant is still replying.
+    const top=Math.max(0,Number(pane.scrollTop)||0);
+    const followEnd=!same||pane.scrollHeight-pane.clientHeight-top<=44;
+    const nodes=same&&previous.length?Array.from(pane.children):[];
+    const reusable=new Map();
+    for(let i=0;i<previous.length;i++){
+      const group=reusable.get(previous[i])||[];
+      group.push(nodes[i]);reusable.set(previous[i],group);
+    }
+    const next=story.messages.map((message,index)=>{
+      const existing=reusable.get(keys[index])?.shift();
+      if(existing)return existing;
+      const bubble=element("div","","story-message"+(message.role==="user"?" mine":""));
+      bubble.append(element("strong",message.name),element("p",message.text));
+      return bubble;
+    });
+    let anchor,anchorTop;
+    if(!followEnd&&typeof pane.getBoundingClientRect==="function"){
+      const viewport=pane.getBoundingClientRect();
+      const retained=new Set(next);
+      anchor=nodes.find(node=>{
+        if(!retained.has(node))return false;
+        const bounds=node.getBoundingClientRect();
+        return bounds.bottom>viewport.top&&bounds.top<viewport.bottom;
+      });
+      if(anchor)anchorTop=anchor.getBoundingClientRect().top;
+    }
+    if(!next.length)pane.replaceChildren(element("p","Реплик пока нет.","muted"));
+    else if(nodes.length&&nodes.length<next.length&&nodes.every((node,index)=>node===next[index])){
+      pane.append(...next.slice(nodes.length));
+    }else pane.replaceChildren(...next);
+
+    messagePaneStoryId=story.id;messagePaneKeys=keys;
+    const end=Math.max(0,pane.scrollHeight-pane.clientHeight);
+    const anchored=anchor?pane.scrollTop+anchor.getBoundingClientRect().top-anchorTop:top;
+    const target=followEnd?end:Math.max(0,Math.min(end,anchored));
+    if(Number.isFinite(target)&&Math.abs(pane.scrollTop-target)>.5)pane.scrollTop=target;
+  }
+
   async function openStoryTranscript(id, quiet=false){
     if(!app?.initData||storyBusy)return;
     const version=++transcriptVersion;
-    if(!quiet){
+    if(!quiet&&(transcriptId!==id||messagePaneStoryId!==id)){
       if(transcriptId!==id)byId("story-draft").value="";
       transcriptId=id;transcriptData=null;renderStoryDraft();
       byId("story-transcript").hidden=false;byId("story-list").hidden=true;
@@ -1367,6 +1415,7 @@ export const cityMiniScript = `
       byId("story-transcript-scene").textContent="";
       byId("story-transcript-roster").replaceChildren();
       byId("story-transcript-messages").replaceChildren();
+      messagePaneStoryId=null;messagePaneKeys=[];
     }
     try{
       const response=await fetch("/city-story-transcript",{headers:{"X-Telegram-Init-Data":app.initData,"X-Story-Id":id},cache:"no-store"});
@@ -1376,10 +1425,7 @@ export const cityMiniScript = `
       byId("story-transcript-scene").textContent=story.scene?"Начальная обстановка: "+story.scene:"";
       const roster=byId("story-transcript-roster");roster.replaceChildren();
       for(const person of story.participants){const row=element("div","","story-roster-person");row.append(portraitThumbnail(person),element("span",person.name));roster.append(row);}
-      const messages=byId("story-transcript-messages");messages.replaceChildren();
-      for(const message of story.messages){const bubble=element("div","","story-message"+(message.role==="user"?" mine":""));bubble.append(element("strong",message.name),element("p",message.text));messages.append(bubble);}
-      if(!story.messages.length)messages.append(element("p","Реплик пока нет.","muted"));
-      messages.scrollTop=messages.scrollHeight;
+      renderTranscriptMessages(story);
       transcriptData=story;
       if(pendingSceneTravel?.id===id&&pendingSceneTravel.waiting&&!story.processing&&!story.finalizing){
         pendingSceneTravel=story.active&&!story.pendingTurnId&&story.lastId

@@ -18,6 +18,17 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   }
   for(const [,id] of cityMiniHtml.matchAll(/\bid="([^"]+)"/g))elements.set(id,new Element(id));
   const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+  const storyPane=elements.get("story-transcript-messages");
+  const rowHeight=160;
+  storyPane.scrollTop=0;
+  storyPane.clientHeight=120;
+  Object.defineProperty(storyPane,"scrollHeight",{get:()=>storyPane.children.length*rowHeight});
+  storyPane.getBoundingClientRect=()=>({top:100,bottom:100+storyPane.clientHeight});
+  Element.prototype.getBoundingClientRect=function(){
+    const row=storyPane.children.indexOf(this);
+    const top=100+row*rowHeight-storyPane.scrollTop;
+    return {top,bottom:top+rowHeight};
+  };
   let car = { status: "parked", revision: 0, parkingId: "home", canSeat: true, routes: [] };
   let currentId="home",operatorAccess=false,sceneTravelEnabled=false,sceneJoinEnabled=false;
   let cityTime = null, lastSimulatedAt = null, clockPoll = null;
@@ -233,6 +244,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("story-transcript").hidden,false);
   assert.equal(elements.get("story-transcript-messages").children.length,2);
   assert.equal(elements.get("story-transcript-title").textContent,"Тест");
+  assert.equal(storyPane.scrollTop,storyPane.scrollHeight-storyPane.clientHeight,"opening a story starts at the latest reply");
+  const firstBubble=storyPane.children[0];
+  storyPane.scrollTop=75;
   const adultToggle=elements.get("story-adult-mode");
   assert.equal(adultToggle.attrs["aria-pressed"],"false");
   elements.get("story-draft").value="Несохранённая реплика";
@@ -247,6 +261,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.ok(requests.includes("/city-story-message"));
   assert.equal(elements.get("story-transcript-messages").children.length,3);
   assert.match(elements.get("story-transcript-note").textContent, /Готовим ответы/);
+  assert.equal(storyPane.scrollTop,75,"a new turn must not move someone reading earlier replies");
+  assert.equal(storyPane.children[0],firstBubble,"existing replies are appended to, not rebuilt");
   assert.equal(storyDraft.disabled,true);
   assert.equal(elements.get("story-adult-mode").disabled,true);
   processing=false;
@@ -262,6 +278,24 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   finishPoll();await flush();
   assert.equal(storyDraft.disabled,false);
   assert.equal(elements.get("story-transcript-messages").children.length,4);
+  assert.equal(storyPane.scrollTop,75,"polling during a multi-reply turn preserves the reader's position");
+  await elements.get("story-transcript-refresh").events.click();await flush();
+  assert.equal(storyPane.scrollTop,75,"manual refresh of the same story also preserves position");
+  const secondBubble=storyPane.children[1];
+  storyPane.scrollTop=rowHeight+25;
+  const firstMessage=storyMessages.shift();
+  const extra={role:"assistant",name:"София",text:"Дополнительная реплика"};
+  storyMessages.push(extra);
+  await elements.get("story-transcript-refresh").events.click();await flush();
+  assert.equal(storyPane.children[0],secondBubble);
+  assert.equal(storyPane.scrollTop,25,"the first visible retained reply stays anchored when older replies leave the window");
+  storyPane.scrollTop=storyPane.scrollHeight-storyPane.clientHeight;
+  storyMessages.pop();storyMessages.unshift(firstMessage);
+  storyMessages.push(extra);
+  await elements.get("story-transcript-refresh").events.click();await flush();
+  assert.equal(storyPane.scrollTop,storyPane.scrollHeight-storyPane.clientHeight,"a reader already at the bottom follows new replies");
+  storyMessages.pop();
+  await elements.get("story-transcript-refresh").events.click();await flush();
   elements.get("story-transcript-back").events.click();
   assert.equal(elements.get("story-transcript").hidden,true);
   await elements.get("story-list").children[0].children.find(el=>el.tag==="button").events.click();await flush();
