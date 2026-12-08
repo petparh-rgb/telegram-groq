@@ -91,6 +91,7 @@ import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import {createProviderRuntimeMonitor} from "./provider-runtime-monitor.js";
 import {createTurnMonitor} from "./turn-monitor.js";
+import { loadTranscriptInputs } from "./transcript-read-inputs.js";
 import {observeDatabaseRequest} from "./database-timing.js";
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
@@ -8813,11 +8814,13 @@ async function loadMiniStoryTranscript(chatId,id){
     const story=rows[0];
     const characters=await getStoryCharacters(id);
     if(!characters.length||!characters.every(isAdult))return null;
-    const ledger=await readOptionalParticipationLedger(id,characters);
-    const historical=await loadHistoricalParticipants({ledger,activeCharacters:characters,loadCharacters:ids=>loadCharacterBatch(db,ids)});
+    const {ledger,historical,messages,accepted}=await loadTranscriptInputs({
+      readLedger:()=>readOptionalParticipationLedger(id,characters),
+      readHistorical:ledger=>loadHistoricalParticipants({ledger,activeCharacters:characters,loadCharacters:ids=>loadCharacterBatch(db,ids)}),
+      readMessages:()=>db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"}),
+      readAccepted:()=>db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"})
+    });
     const names=new Map(historical.map(c=>[String(c.id),c.name]));
-    const messages=await db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"});
-    if(!Array.isArray(messages))throw new Error("Invalid transcript");
     const activeId=await getStoredActiveStoryId(chatId);
     const active=String(activeId)===id;
     const blockReason = !active ? null : processing
@@ -8828,8 +8831,6 @@ async function loadMiniStoryTranscript(chatId,id){
     const pending=active?await db("story_invitations",{story_id:"eq."+id,status:"eq.pending",expires_at:"gt."+new Date().toISOString(),select:"token,character_id,inviter_id",order:"created_at.asc",limit:"10"}):[];
     if(!Array.isArray(pending))throw new Error("Invitation lookup not confirmed");
     const invitations=pending.filter(p=>!names.has(String(p.character_id))).map(p=>({token:p.token,characterId:String(p.character_id),inviterName:names.get(String(p.inviter_id))||"Персонаж"}));
-    const accepted=await db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"});
-    if(!Array.isArray(accepted))throw new Error("Invitation event lookup not confirmed");
     const invitationEvents=new Map(accepted.map(p=>[String(p.event_message_id),names.get(String(p.character_id))||"Персонаж"]));
     const participationEvents=new Map();
     if(ledger)for(const [characterId,intervals] of ledger){
