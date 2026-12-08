@@ -6,11 +6,11 @@ const time=v=>Number.isSafeInteger(v)&&v>=0;
 const bounded=(v,max)=>Number.isFinite(v)&&v>=0?Math.min(max,Math.round(v)):null;
 // Process-local observation only. No prompts, keys, model payloads, user
 // identifiers, exception messages or arbitrary strings are retained.
-export function createProviderRuntimeMonitor({now=Date.now}={}){
+export function createProviderRuntimeMonitor({now=Date.now,onRecorded}={}){
  let events=[],droppedAt=null;
  const prune=at=>{events=events.filter(e=>e.at<=at&&at-e.at<=windowMs);if(droppedAt!==null&&(droppedAt>at||at-droppedAt>windowMs))droppedAt=null;};
  return {
-  record({winner=null,errors={},startedAt}={}){
+  record({winner=null,errors={},startedAt,durationMs,winnerDurationMs=null}={}){
    try{
     const at=now();
     if(!time(at)||!time(startedAt)||startedAt>at||winner!==null&&!providers.includes(winner))return;
@@ -24,8 +24,10 @@ export function createProviderRuntimeMonitor({now=Date.now}={}){
       durationMs:bounded(error.providerDurationMs,windowMs),retryAfterMs:bounded(error.retryAfterMs,86400000)});
     }
     prune(at);
-    events.push({at,winner,outcome:winner?(failures.length?"fallback":"success"):"failed",durationMs:bounded(at-startedAt,windowMs),failures});
+    const event={at,winner,outcome:winner?(failures.length?"fallback":"success"):"failed",durationMs:bounded(durationMs,windowMs)??bounded(at-startedAt,windowMs),winnerDurationMs:winner?bounded(winnerDurationMs,windowMs):null,failures};
+    events.push(event);
     if(events.length>capacity){droppedAt=events[0].at;events.shift();}
+    try{if(typeof onRecorded==="function")onRecorded({winner:event.winner,outcome:event.outcome,durationMs:event.durationMs,winnerDurationMs:event.winnerDurationMs,failures:event.failures.map(f=>({...f}))});}catch{/* Observer failure must not affect requests. */}
    }catch{/* Observability must never alter provider behavior. */}
   },
   snapshot(){
