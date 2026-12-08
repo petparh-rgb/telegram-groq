@@ -453,7 +453,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        const observeChain=(winner,winnerDurationMs=null)=>providerRuntimeMonitor.record({winner,startedAt:chainStartedAt,durationMs:performance.now()-chainMonotonicStart,winnerDurationMs,errors:{groq:groqError,ai_horde:aiHordeError,sensenova:sensenovaError,yandex:yandexError,zai:zaiError,cloudflare:cloudflareError,gigachat:gigachatError}});
+        const observeChain=(winner,winnerDurationMs=null,winnerUsage=null)=>providerRuntimeMonitor.record({winner,startedAt:chainStartedAt,durationMs:performance.now()-chainMonotonicStart,winnerDurationMs,winnerUsage,errors:{groq:groqError,ai_horde:aiHordeError,sensenova:sensenovaError,yandex:yandexError,zai:zaiError,cloudflare:cloudflareError,gigachat:gigachatError}});
         // Primary provider: Groq
         const groqCooldownMs = groqQuotaCooldown.remaining(params.model);
         if (groqClient && groqCooldownMs > 0) {
@@ -477,7 +477,7 @@ const groq = {
             }
             console.log("Groq AI response received");
             trackTelemetry("ai_provider_success", { provider: "groq" });
-            observeChain("groq",performance.now()-providerStartedAt);
+            observeChain("groq",performance.now()-providerStartedAt,result.usage);
             return result;
           } catch (error) {
             error.providerDurationMs = performance.now() - providerStartedAt;
@@ -521,7 +521,7 @@ const groq = {
               workerId: result.x_horde?.worker_id,
             });
             trackTelemetry("ai_provider_success", { provider: "ai_horde" });
-            observeChain("ai_horde",performance.now()-providerStartedAt);
+            observeChain("ai_horde",performance.now()-providerStartedAt,result.usage);
             return result;
           } catch (error) {
             error.providerDurationMs = performance.now() - providerStartedAt;
@@ -663,7 +663,7 @@ const groq = {
             } else {
               console.log("SenseNova response received");
               trackTelemetry("ai_provider_success", { provider: "sensenova" });
-            observeChain("sensenova",performance.now()-providerStartedAt);
+            observeChain("sensenova",performance.now()-providerStartedAt,data.usage);
               return data;
             }
           } catch (error) {
@@ -700,7 +700,7 @@ const groq = {
             } else {
               console.log("Yandex AI Studio response received");
               trackTelemetry("ai_provider_success", { provider: "yandex" });
-            observeChain("yandex",performance.now()-providerStartedAt);
+            observeChain("yandex",performance.now()-providerStartedAt,result.usage);
               return result;
             }
           } catch (error) {
@@ -770,7 +770,7 @@ const groq = {
 
             console.log("Z.AI response received");
             trackTelemetry("ai_provider_success", { provider: "zai" });
-            observeChain("zai",performance.now()-providerStartedAt);
+            observeChain("zai",performance.now()-providerStartedAt,data.usage);
             return data;
           } catch (error) {
             error.providerDurationMs = performance.now() - providerStartedAt;
@@ -839,7 +839,7 @@ const groq = {
               emptyError.code = "CLOUDFLARE_EMPTY_RESPONSE";
               throw emptyError;
             }
-            observeChain("cloudflare",performance.now()-providerStartedAt);
+            observeChain("cloudflare",performance.now()-providerStartedAt,data.result?.usage);
             return {
               id: data.result?.id,
               model: data.result?.model || CLOUDFLARE_MODEL,
@@ -881,7 +881,7 @@ const groq = {
             // Do not clear a cooldown recorded by a concurrent request.
             console.log("GigaChat response received");
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
-            observeChain("gigachat",performance.now()-providerStartedAt);
+            observeChain("gigachat",performance.now()-providerStartedAt,result.usage);
             return result;
           } catch (error) {
             error.providerDurationMs = performance.now() - providerStartedAt;
