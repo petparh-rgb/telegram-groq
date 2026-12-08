@@ -817,7 +817,9 @@ export function createWorldLifeSystem({
       // external provider must not monopolize that lease. No writes may occur
       // during this detached phase, and a stale/unconfirmed read is discarded.
       if(maxLocation===null||!encounterRelationsConfirmed||!Array.isArray(recentEventRows)||!Array.isArray(worldCharacters))return;
-      const snapshot=structuredClone({stateRow,story,worldCharacters,recentEventRows,maxLocation,encounterRelations,relationshipSettingsContext});
+      // Compare persisted JSON values, not JS-only prototypes or undefined fields.
+      const jsonSnapshot=value=>JSON.parse(JSON.stringify(value));
+      const snapshot=jsonSnapshot({stateRow,story,worldCharacters,recentEventRows,maxLocation,encounterRelations,relationshipSettingsContext});
       const readWorldRow=async()=>{
         const rows=await db("bot_world_states",{world_id:`eq.${worldId}`,select:"*",limit:"1"});
         return Array.isArray(rows)&&rows.length===1?rows[0]:null;
@@ -839,10 +841,17 @@ export function createWorldLifeSystem({
             typeof getRelationshipSettingsContext==="function"?getRelationshipSettingsContext(chatId):"",
           ]);
           const currentRow=await readWorldRow();
-          return Boolean(currentRow&&currentLocation!==null&&isDeepStrictEqual(snapshot,{
+          if(!currentRow||currentLocation===null)return false;
+          const current=jsonSnapshot({
             stateRow:currentRow,story:currentStory,worldCharacters:currentRoster,recentEventRows:currentEvents,
             maxLocation:currentLocation,encounterRelations:currentRelations,relationshipSettingsContext:currentSettings
-          })&&await canSimulate(chatId));
+          });
+          const changed=Object.keys(snapshot).filter(key=>!isDeepStrictEqual(snapshot[key],current[key]));
+          if(changed.length){
+            logger.log("Background snapshot changed",{fields:changed});
+            return false;
+          }
+          return Boolean(await canSimulate(chatId));
         }catch(error){
           logger.warn("Background snapshot could not be revalidated; discarding generation");
           return false;
@@ -887,8 +896,8 @@ export function createWorldLifeSystem({
         } catch (error) {
           lastGenerationError = error;
           // A failed provider chain has already tried its available fallbacks.
-          // Let the persisted simulation backoff handle recovery, not another chain
-          // rather than immediately repeating the failed external request.
+          // Let the persisted simulation backoff handle recovery rather than
+          // immediately repeating the failed external request.
           logger.warn("World-life simulator request failed; deferring retry", {
             storyId: String(storyId),
             message: String(error?.message || error).slice(0, 180),
@@ -988,7 +997,7 @@ export function createWorldLifeSystem({
       }
       // Recheck the state immediately before the first persisted side effect.
       // Other world-state writers may use their own lease.
-      if(!(await canSimulate(chatId))||!isDeepStrictEqual(snapshot.stateRow,await readWorldRow()))return;
+      if(!(await canSimulate(chatId))||!isDeepStrictEqual(snapshot.stateRow,jsonSnapshot(await readWorldRow())))return;
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
       const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
       contextCache.delete(worldId);
