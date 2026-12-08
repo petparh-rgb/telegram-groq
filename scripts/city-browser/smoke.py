@@ -1,0 +1,122 @@
+"""Browser smoke test using only a synthetic loopback fixture; no production credentials."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(p, engine, fixture):
+    runner = getattr(p, engine)
+    opts = {"executable_path": os.environ["CITY_CHROMIUM_BINARY"]} if engine == "chromium" and os.getenv("CITY_CHROMIUM_BINARY") else {}
+    browser = runner.launch(**opts)
+    context = browser.new_context(**p.devices["iPhone 13"])
+    page = context.new_page()
+    page.set_default_timeout(9_000)
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    origin = fixture["url"]
+    telegram = "window.Telegram={WebApp:{initData:" + json.dumps(fixture["signed"]) + ",ready(){},expand(){}}};"
+
+    def route(req):
+        if req.request.url == "https://telegram.org/js/telegram-web-app.js":
+            req.fulfill(content_type="text/javascript", body=telegram)
+        elif req.request.url.startswith(origin + "/"):
+            req.continue_()
+        else:
+            req.abort()
+
+    page.route("**/*", route)
+    def state(phase=None):
+        headers = {"x-fixture-token": fixture["token"]}
+        if phase:
+            headers["x-fixture-phase"] = phase
+            response = context.request.post(origin + "/fixture-state", headers=headers)
+        else:
+            response = context.request.get(origin + "/fixture-state", headers=headers)
+        assert response.ok
+        return response.json()
+
+    def move_result(status):
+        return page.expect_response(lambda r: r.url.endswith("/city-move") and r.status == status)
+
+    state("club_closed")
+    page.goto(origin + "/city-app", wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Жилой район")
+    page.locator("#show-map").tap()
+    expect(page.locator("#city-map-window")).to_be_visible()
+    page.locator("#map-scale").tap()
+    page.locator('#map [role="button"][aria-label^="Стрип-клуб"]').tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Вход с 22:00 до 06:00")
+    expect(page.locator("#city-map-step")).to_be_hidden()
+    # Selection is visual only, even when the point is two steps away.
+    page.locator('#map [role="button"][aria-label^="Банк"]').tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Жилой район → Центр города → Банк")
+    assert state()["moves"] == []
+    state("reject")
+    with move_result(409):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Переход не подтверждён")
+    assert state()["location"] == "residential"
+    state("first")
+    with move_result(200):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-step")).to_have_text("Перейти: Банк")
+    assert state()["moves"] == ["center"]
+    page.locator("#city-map-close").tap()
+    page.locator("#city-location-open").tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Центр города")
+    page.wait_for_function("document.querySelector('#city-location-background').naturalWidth > 0")
+    assert page.locator("#city-location-background").get_attribute("src").startswith("blob:")
+    page.locator("#city-location-map").tap()
+    page.locator("#city-map-destinations").get_by_role("button", name="Банк", exact=True).tap()
+    with move_result(200):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-window")).to_be_hidden()
+    window = page.locator("#city-location-window")
+    expect(window).to_be_visible()
+    expect(page.locator("#city-full-location-title")).to_have_text("Банк")
+    assert state()["moves"] == ["center", "bank"]
+    bounds = window.bounding_box()
+    viewport = page.viewport_size
+    assert abs(bounds["width"] - viewport["width"]) <= 2 and abs(bounds["height"] - viewport["height"]) <= 2, (bounds, viewport)
+
+    background = page.locator("#city-location-background")
+    page.wait_for_function("document.querySelector('#city-location-background').naturalWidth > 0")
+    src = background.get_attribute("src")
+    assert "/city-venue-art/bank-" in src
+    cast = page.locator("#city-cast-layer")
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
+    expect(cast.get_by_role("button", name="Поговорить: Анна")).to_have_count(0)
+    expect(cast.locator("svg")).to_have_count(1)
+    expect(cast.locator("img, image, rect")).to_have_count(0)
+    assert cast.locator("svg").bounding_box()["height"] > 60
+
+    state("second")
+    page.locator("#city-location-refresh").tap()
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_have_count(0)
+    expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
+    expect(background).to_have_attribute("src", src)
+    with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 200):
+        cast.get_by_role("button", name="Поговорить: Анна").tap()
+    expect(window).to_be_hidden()
+    expect(page.locator("#stories-panel")).to_be_visible()
+    assert state()["meetCount"] == 1
+    assert not issues, issues
+    browser.close()
+    print(f"{engine}: mobile navigation, denied move, full-screen background, confirmed silhouettes and tap passed")
+
+
+if __name__ == "__main__":
+    fixture_script = Path(__file__).with_name("fixture.mjs")
+    proc = subprocess.Popen(["node", str(fixture_script)], stdout=subprocess.PIPE, text=True)
+    try:
+        table = json.loads(proc.stdout.readline())
+        with sync_playwright() as pw:
+            for browser_name in sys.argv[1:] or ["chromium"]:
+                exercise(pw, browser_name, table)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
