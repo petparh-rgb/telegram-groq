@@ -60,6 +60,8 @@ import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, for
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
+import { getLearningPrompt, learningSofiaId, readLearningLibrary } from "./learning-library.js";
+import { LEARNING_LABEL, registerLearningMenu } from "./learning-telegram.js";
 import httpsModule from "node:https";
 import { performance } from "node:perf_hooks";
 import { requestAiHorde } from "./ai-horde.js";
@@ -1191,6 +1193,52 @@ async function showCity(ctx, destination = null, map = false) {
     await ctx.reply("Город временно недоступен. Попробуй /city ещё раз.");
   }
 }
+const learningLibraryEnabled = process.env.LEARNING_LIBRARY_ENABLED === "true";
+
+async function withLearningLibrary(chatId, task) {
+  return withChatLock(chatId, async () => {
+    if (await readCityFocus(chatId) || storyQueues.has(chatId) || wizards.has(chatId)) throw new Error("Active interaction");
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) throw new Error("No world");
+    const sofiaId = learningSofiaId(await loadScheduledCityResidents(worldId, { operatorRead: true }));
+    return withChatLock("world-state:" + worldId, async () => {
+      const rows = await db("bot_world_states", {
+        world_id: "eq." + worldId, select: "world_id,world_state,updated_at", limit: "1",
+      });
+      const row = rows?.[0];
+      if (!Array.isArray(rows) || rows.length !== 1 || row.world_id !== worldId || !Number.isFinite(Date.parse(row.updated_at))) {
+        throw new Error("Unconfirmed world");
+      }
+      const state = row.world_state || {};
+      const library = readLearningLibrary(state.learning_library_v1, worldId);
+      const save = async next => {
+        const checked = readLearningLibrary(next, worldId);
+        const result = await db("bot_world_states", {
+          world_id: "eq." + worldId, updated_at: "eq." + row.updated_at,
+        }, "PATCH", {
+          world_state: { ...state, learning_library_v1: checked },
+          updated_at: new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString(),
+        });
+        if (!Array.isArray(result) || result.length !== 1 || result[0]?.world_id !== worldId
+          || JSON.stringify(readLearningLibrary(result[0]?.world_state?.learning_library_v1, worldId)) !== JSON.stringify(checked)) {
+          throw new Error("Unconfirmed library save");
+        }
+        worldLife?.invalidateWorldContext(worldId);
+      };
+      return task({ library, sofiaId, save });
+    });
+  });
+}
+
+function readStoryLearning(character, story) {
+  if (!learningLibraryEnabled) return "";
+  return getLearningPrompt(db, { worldId: story.world_id, character, surface: "story" });
+}
+
+if (learningLibraryEnabled) registerLearningMenu(bot, {
+  canAccess: isPrivateCityUser, read: withLearningLibrary, token: process.env.TELEGRAM_BOT_TOKEN,
+});
+
 bot.on("message:text", async (ctx, next) => {
   const text = String(ctx.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@", 1)[0];
@@ -1441,6 +1489,14 @@ const withTelegramPollingLock = createChatLock({
 });
 let worldLife = null;
 const phone = createPhoneSystem({
+  getLearningContext: async (chatId, character, story) => {
+    if (!learningLibraryEnabled || chatId == null) return "";
+    try {
+      const worldId = await getWorldIdForChat(chatId);
+      if (!worldId || (story?.world_id && story.world_id !== worldId)) return "";
+      return getLearningPrompt(db, { worldId, character, surface: "phone" });
+    } catch { return ""; }
+  },
   withChatLock,
   beforeCallActivation:chatId=>syncCityFocus(chatId,true),
   onCallStateChanged:chatId=>syncCityFocus(chatId),
@@ -2780,11 +2836,12 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       return readShared.forCharacter(String(character.id),key,()=>getArchivedFactContext(story.id,character.id,recall.query,archiveOptions));
     },
   }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
-  const [personalContext,replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([
+  const [personalContext,replyContext,maxRelations,relationshipSettings,libraryCharacters,learningContext] = await Promise.all([
     personalContextPromise,replyContextPromise,
     telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
     readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
     readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
+    readStoryLearning(character, story),
   ]);
   ({story,sceneState,storySummary,groupPlan}=personalContext);
   const {
@@ -2860,6 +2917,7 @@ const maxRelationshipText = defaultSofiaRelationship
 
 [[KEEP:CORE_RULES]]${buildConversationContinuityRules()}
 ${buildCharacterInitiativeRules()}[[/KEEP]]
+${learningContext}
 [[KEEP:RELATIONSHIP_RULES]]${relationshipSettingsContext}[[/KEEP]]
 ${followUpContinuityContext ? "\n[[KEEP:RECENT_DIALOGUE]]" + followUpContinuityContext + "[[/KEEP]]" : ""}
 
@@ -3472,10 +3530,11 @@ const sofiaLearningPrompt = "Когда уже состоявшийся добр
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
-  const [personalContext, worldLifeContext, relationshipSettings] = await Promise.all([
+  const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState),
     worldLife.getCharacterContext(story.world_id, character.id, "", character),
     getChatRelationshipSettings(chatId),
+    readStoryLearning(character, story),
   ]);
   const routineContext = worldLifeContext.split("\n").find(line => line.startsWith("Текущее время города: "));
   ({story,sceneState}=personalContext);
@@ -3518,6 +3577,7 @@ ${sceneInstructionContext}
 ${buildFreeChatContext(story)}
 Это не просьба повторить уже сказанное и не проверка, уместно ли молчать.
 ${NATURAL_CHARACTER_DIALOGUE}
+${learningContext}
 Персонаж должен внести короткий, содержательный вклад в текущую сцену:
 - отреагировать на конкретную реплику или событие;
 - либо сделать собственное осмысленное действие;
@@ -6296,7 +6356,9 @@ function cityMiniAppUrl() {
 async function showMainMenu(ctx) {
   // Reply-keyboard Web Apps receive no signed initData. Launch through an
   // inline Web App button instead; keep the persistent keyboard as text.
-  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").resized().persistent();
+  const keyboard = new Keyboard().text("🏙 Город").text("/hangup");
+  if (learningLibraryEnabled) keyboard.row().text(LEARNING_LABEL);
+  keyboard.resized().persistent();
   const miniAppUrl = cityMiniAppUrl();
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
   if (miniAppUrl && ctx.chat?.type === "private") {
@@ -6319,6 +6381,7 @@ bot.command("help", async (ctx) => {
     "/newstory — новая история\n" +
     "/stories — список сохранённых историй\n" +
     "/freechat — свободный разговор с Софией\n" +
+    (learningLibraryEnabled ? "/learning — общие и личные примеры; /sofia_learning — примеры Софии\n" : "") +
     "/calls — список отложенных звонков\n" +
     "/hold — удержать активный звонок\n" +
     "/hangup — завершить активный звонок\n" +

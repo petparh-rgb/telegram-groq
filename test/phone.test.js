@@ -16,6 +16,7 @@ function makeHarness({
   orderCallMessages = false,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
+  getLearningContext,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
@@ -130,6 +131,7 @@ function makeHarness({
     getActiveStory,
     getStory,
     getRelationshipSettingsContext,
+    getLearningContext,
     getConfirmedEncounterReply,
     getSpontaneousEncounterReply,
     resolveEncounterCharacter,
@@ -1200,4 +1202,24 @@ test("natural conversation guidance applies to callers other than Sofia", async 
   assert.match(prompt, /Коротко и по делу/);
   assert.match(prompt, /Друг, незнакомец и коллега ответят по-разному/);
   assert.match(prompt, /Если собеседник сменил тему/);
+});
+
+test("call generation receives current character-scoped learning hints without making them memory", async () => {
+  const reads=[];
+  let enabled=true;
+  const { phone, ctx, requests, tables } = makeHarness({
+    getLearningContext: async (chatId, character, story) => {
+      reads.push([chatId,character.id,story.id]);
+      return enabled ? "МЯГКАЯ ПОДСКАЗКА: говори короткими фразами." : "";
+    },
+    providerReplies:["Привет, я тебя слышу.","Завтра зайду после работы."],
+  });
+  await phone.startCall(ctx,"char-1");
+  enabled=false;
+  await phone.handleCallMessage(ctx,"Когда ты зайдёшь?");
+  const prompts=requests.filter(r=>r.model==="qwen/qwen3.8-27b").map(r=>r.messages[0].content);
+  assert.match(prompts[0],/МЯГКАЯ ПОДСКАЗКА/);
+  assert.doesNotMatch(prompts[1],/МЯГКАЯ ПОДСКАЗКА/);
+  assert.deepEqual(reads,[[123,"char-1","story-1"],[123,"char-1","story-1"]]);
+  assert.doesNotMatch(JSON.stringify(tables.call_messages),/МЯГКАЯ ПОДСКАЗКА/);
 });
