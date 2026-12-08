@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { performance } from "node:perf_hooks";
 
 const lockScope = new AsyncLocalStorage();
 export function assertChatLockActive() {
@@ -19,6 +20,7 @@ export function createChatLock({
   heartbeatMs = HEARTBEAT_MS,
   acquireTimeoutMs = ACQUIRE_TIMEOUT_MS,
   retryDelayMs = RETRY_DELAY_MS,
+  onTiming,
 }) {
   if (typeof db !== "function") {
     throw new TypeError("createChatLock requires a database function");
@@ -30,7 +32,12 @@ export function createChatLock({
     throw new RangeError("Chat lock acquisition timeout must exceed its lease");
   }
 
-  return async function withChatLock(chatId, task) {
+  const reportTiming = (timing) => {
+    try { if (typeof onTiming === "function") onTiming(timing); } catch { /* telemetry must not affect ownership */ }
+  };
+
+  return async function withChatLock(chatId, task, { tryOnly = false } = {}) {
+    const waitingSince = performance.now();
     const key = String(chatId);
     const token = randomUUID();
     const deadline = Date.now() + acquireTimeoutMs;
@@ -49,13 +56,19 @@ export function createChatLock({
       });
 
       acquired = result === true;
+      if (!acquired && tryOnly) {
+        reportTiming({ tryOnly: true, acquired: false, waitMs: Math.round(performance.now() - waitingSince), holdMs: 0 });
+        return;
+      }
       if (!acquired) await sleep(retryDelayMs);
     }
 
     if (!acquired) {
+      reportTiming({ tryOnly, acquired: false, waitMs: Math.round(performance.now() - waitingSince), holdMs: 0 });
       throw new Error("Timed out waiting for the distributed chat lock");
     }
     lastSuccessfulHeartbeatAt = Date.now();
+    const acquiredAt = performance.now();
 
     async function renewLease() {
       try {
@@ -108,6 +121,7 @@ export function createChatLock({
         // The lease expires automatically if release fails.
         console.warn("Distributed chat lock release failed");
       }
+      reportTiming({ tryOnly, acquired: true, waitMs: Math.round(acquiredAt - waitingSince), holdMs: Math.round(performance.now() - acquiredAt) });
     }
   };
 }
