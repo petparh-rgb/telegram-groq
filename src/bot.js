@@ -14,7 +14,7 @@ import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntr
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
-import {focusIdleExpired,readFocusAcrossAccounts} from "./city-focus-idle.js";
+import {focusIdleExpired,readFocusAcrossAccounts,canRunIdleTask} from "./city-focus-idle.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -1744,13 +1744,13 @@ worldLife = createWorldLifeSystem({
   loadWorldCharacters: loadScheduledCityResidents,
   phone,
   canSimulate: async (chatId) => {
-    if (!pollingReady || memoryBackfillJobs.has("owner") || await readCityFocus(chatId)) return false;
     const ids = process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
       ? [...ALLOWED_USERS] : [Number(chatId)];
-    for (const id of ids) {
-      if (wizards.has(id) || storyQueues.has(id)) return false;
-    }
-    return pollingReady;
+    return canRunIdleTask({
+      locallyBusy: () => !pollingReady || memoryBackfillJobs.has("owner") ||
+        ids.some(id => wizards.has(id) || storyQueues.has(id)),
+      readFocus: () => readCityFocus(chatId),
+    });
   },
   loadDepartedMovementIds: async (chatId,worldId,storyId) => {
     if(!pollingReady||process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED!=="true"||process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED!=="true"||await cityCar.isOccupied(worldId))return null;
