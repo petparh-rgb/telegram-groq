@@ -14,6 +14,7 @@ import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntr
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
+import {focusIdleExpired} from "./city-focus-idle.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -8328,23 +8329,44 @@ async function loadCityMiniState(chatId, from = null, to = null) {
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
 }
-// Reconcile a persisted pause after a crash or expired call. No idle scene
-// is ever closed automatically. The normal start/finish hooks are immediate.
+// Real-time inactivity closes only the active view, not the saved history.
+// Recheck persisted activity under the chat lease; generation is never cut off.
 let cityFocusTimer=null,cityFocusRepairRunning=false;
+function focusInteractionBusy(chatId){
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+  return ids.some(id=>storyQueues.has(id)||processingMiniStories.has(id)||phone.isCallBusy(id));
+}
 async function cityFocusRepairTick(){
   if(!pollingReady||cityFocusRepairRunning)return;
   cityFocusRepairRunning=true;
   try{
     const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
     for(const id of ids){
+      if(focusInteractionBusy(id))continue;
       const worldId=await getWorldIdForChat(id);
-      if(!worldId||storyQueues.has(id))continue;
+      if(!worldId)continue;
       const row=await readCityClockState(worldId);
       const clock=readCityClock(row?.world_state?.city_clock);
-      if(!clock||Boolean(clock.paused)===await readCityFocus(id))continue;
-      await withChatLock(id,()=>syncCityFocus(id));
+      if(!clock?.paused&&!await readCityFocus(id))continue;
+      await withChatLock(id,async()=>{
+        if(!pollingReady||focusInteractionBusy(id))return;
+        const now=Date.now();
+        const active=await getStoredActiveStoryState(id);
+        const storyId=active?.active_story_id;
+        if(storyId){
+          const latest=await db("messages",{story_id:"eq."+String(storyId),role:"in.(user,assistant)",select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
+          if(Array.isArray(latest)&&focusIdleExpired({now,activity:[active.updated_at,latest[0]?.created_at],busy:focusInteractionBusy(id)})){
+            // Messages and pending recovery records remain in storage.
+            // Avoid an additional LLM archive pass on automatic close.
+            await clearStoredActiveStory(id);
+            activeStories.delete(id);
+          }
+        }
+        if(!focusInteractionBusy(id))await phone.closeIdleCallUnderLock(id,Date.now());
+        await syncCityFocus(id);
+      });
     }
-  }catch(error){logSafeError("City focus reconciliation failed",error);}
+  }catch(error){logSafeError("City focus inactivity reconciliation failed",error);}
   finally{cityFocusRepairRunning=false;}
 }
 
