@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { InlineKeyboard } from "grammy";
 import { analyzeLearningExample, appendLearningExample, describeLearningCues, LEARNING_LIMIT_BYTES, updateLearningEntry } from "./learning-library.js";
 
+import { describeLearningContent } from "./learning-content.js";
+
 export const LEARNING_LABEL = "📚 Обучение бота";
 const PENDING_MS = 5 * 60_000;
 const PAGE_SIZE = 6;
@@ -55,7 +57,7 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     if (personalOnly) keyboard.row().text("Общая библиотека", "learn:menu");
     const count = library.entries.filter(e => !personalOnly || (sofiaId && e.recipient === sofiaId)).length;
     await ctx.reply((personalOnly ? "📚 Обучение Софии" : LEARNING_LABEL) + "\nСохранено примеров: " + count
-      + "\nПришли пример после выбора получателя. Сохраняются только подтверждённые признаки стиля, не текст и не события.", { reply_markup: keyboard });
+      + "\nПришли пример после выбора получателя. Сохраняются только подтверждённые признаки темы, развития и стиля, не текст и не события.", { reply_markup: keyboard });
   };
 
   const openEntry = (library, id, sofiaId) => library.entries.find(e => e.id === id
@@ -89,7 +91,7 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     const next = { ...draft, example, stamp: nonce() };
     queue(drafts, ctx.chat.id, next);
     const keyboard = new InlineKeyboard().text("Сохранить", "learn:save:" + next.stamp).text("Отмена", "learn:discard:" + next.stamp);
-    await ctx.reply(scopeName(draft.recipient) + "\nПроверь, что сохранить:\n" + describeLearningCues(example.cues), { reply_markup: keyboard });
+    await ctx.reply(scopeName(draft.recipient) + "\nПроверь, что сохранить:\n" + describeLearningContent(example.content) + "\n\n" + describeLearningCues(example.cues), { reply_markup: keyboard });
   }
 
   bot.on("message:document", async (ctx, next) => {
@@ -113,7 +115,7 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
   bot.callbackQuery(/^learn:add:(sofia|all)$/, ctx => authorized(ctx, async () => {
     const { library, sofiaId } = await read(ctx.chat.id, x => x);
     if (ctx.match[1] === "sofia" && !sofiaId) return ctx.reply("Не удалось однозначно определить Софию в этом городе.");
-    if (library.entries.length >= 30) return ctx.reply("Библиотека заполнена. Удали ненужный пример перед добавлением.");
+    if (library.entries.length >= 30 && library.entries.every(e=>e.content)) return ctx.reply("Библиотека заполнена. Удали ненужный пример перед добавлением.");
     queue(drafts, ctx.chat.id, { worldId: library.worldId, recipient: ctx.match[1] === "sofia" ? sofiaId : null });
     await ctx.reply("Вставь пример сообщением или пришли .txt в UTF-8 до 16 КБ. Сначала покажу признаки для подтверждения. Отмена: /cancel.");
   })());
@@ -130,7 +132,9 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
       return result;
     });
     if (drafts.get(id) === draft) drafts.delete(id);
-    await ctx.reply(!result ? "Получатель изменился. Открой /learning заново." : result.duplicate ? "Такой пример для этого получателя уже есть." : "Пример сохранён: " + scopeName(draft.recipient) + ".");
+    await ctx.reply(!result ? "Получатель изменился. Открой /learning заново."
+      : result.duplicate ? "Такой пример для этого получателя уже есть."
+      : (result.upgraded ? "Анализ сохранённого примера обновлён: " : "Пример сохранён: ") + scopeName(draft.recipient) + ".");
   })());
   bot.callbackQuery(/^learn:list:([as]):([0-4])$/, ctx => authorized(ctx, async () => {
     const { library, sofiaId } = await read(ctx.chat.id, x => x);
@@ -151,7 +155,7 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     const { library, sofiaId } = await read(ctx.chat.id, x => x);
     const e = openEntry(library,id,sofiaId);
     if (!e) return ctx.reply("Пример больше недоступен.");
-    await ctx.reply(scopeName(e.recipient) + " · " + (e.enabled ? "включён" : "выключен") + "\n" + describeLearningCues(e.cues), {
+    await ctx.reply(scopeName(e.recipient) + " · " + (e.enabled ? "включён" : "выключен") + "\n" + describeLearningContent(e.content) + "\n\n" + describeLearningCues(e.cues), {
       reply_markup: new InlineKeyboard().text(e.enabled ? "Отключить" : "Включить", "learn:"+(e.enabled?"off":"on")+":"+id)
         .text("Удалить", "learn:askremove:"+id).row().text("Назад", "learn:list:a:0"),
     });

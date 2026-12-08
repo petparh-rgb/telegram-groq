@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { analyzeLearningContent, learningContentHint, readLearningContent } from "./learning-content.js";
 
 export const LEARNING_LIMIT_BYTES = 16 * 1024;
 const MAX_EXAMPLES = 30;
@@ -60,6 +61,7 @@ export function analyzeLearningExample(input) {
       initiative: /(?:^|[^\p{L}])(?:давай|предлагаю|пойд[её]м|я придумал[а]?|как насч[её]т)(?=$|[^\p{L}])/iu.test(text) ? "suggest" : "react",
       boundaries: /(?:если тебе удобно|тебе комфортно|не торопись|не хочешь|можно отказаться|ты не против)/iu.test(text) ? "check" : "space",
     },
+    content: analyzeLearningContent(text),
   };
 }
 
@@ -68,7 +70,8 @@ function readEntry(raw) {
   if (!raw || typeof raw.id !== "string" || !ENTRY_ID.test(raw.id) || typeof raw.digest !== "string"
     || !DIGEST.test(raw.digest) || typeof raw.enabled !== "boolean" || !cues
     || (raw.recipient !== null && (typeof raw.recipient !== "string" || !ID.test(raw.recipient)))) throw new Error("Invalid example");
-  return { id: raw.id, digest: raw.digest, recipient: raw.recipient, enabled: raw.enabled, cues };
+  const content = readLearningContent(raw.content);
+  return { id: raw.id, digest: raw.digest, recipient: raw.recipient, enabled: raw.enabled, cues, ...(content ? { content } : {}) };
 }
 
 export function readLearningLibrary(raw, worldId) {
@@ -82,8 +85,18 @@ export function readLearningLibrary(raw, worldId) {
 
 export function appendLearningExample(library, example, recipient) {
   const normalized = readLearningLibrary(library, library.worldId);
-  const entry = readEntry({ id: randomBytes(8).toString("hex"), digest: example.digest, cues: example.cues, recipient, enabled: true });
-  if (normalized.entries.some(e => e.digest === entry.digest && e.recipient === recipient)) return { library: normalized, duplicate: true };
+  const entry = readEntry({ id: randomBytes(8).toString("hex"), digest: example.digest, cues: example.cues,
+    recipient, enabled: true, content: example.content });
+  const previous = normalized.entries.find(e => e.digest === entry.digest && e.recipient === recipient);
+  if (previous) {
+    // Re-importing a pre-analysis example upgrades it in place after confirmation.
+    // Preserve its ID, enabled/disabled setting and creation order.
+    if (!previous.content && entry.content) {
+      previous.content = entry.content;
+      return { library: normalized, duplicate: false, upgraded: true };
+    }
+    return { library: normalized, duplicate: true };
+  }
   if (normalized.entries.length >= MAX_EXAMPLES) throw new Error("Learning library is full");
   normalized.entries.push(entry);
   return { library: normalized, duplicate: false };
@@ -107,12 +120,19 @@ export function describeLearningCues(cues) {
   ].join("\n") : "";
 }
 
-export function selectLearningCues(library, character, surface) {
-  if (!learningAdult(character) || !["story","phone"].includes(surface)) return null;
+function learningCandidates(library, character, surface, adultMode = false) {
+  if (!learningAdult(character) || !["story","phone"].includes(surface)) return [];
   const id = String(character.id);
   const active = library.entries.filter(e => e.enabled);
   const personal = active.filter(e => e.recipient === id);
-  const candidates = (personal.length ? personal : active.filter(e => e.recipient === null)).slice(-4).reverse();
+  const scoped = personal.length ? personal : active.filter(e => e.recipient === null);
+  const topical = adultMode === true
+    ? scoped.filter(e => e.content?.topic === "sexual")
+    : scoped.filter(e => e.content?.topic !== "sexual");
+  return (topical.length ? topical : scoped).slice(-4).reverse();
+}
+
+function cuesFromCandidates(candidates, surface) {
   if (!candidates.length) return null;
   const keys = surface === "phone" ? ["rhythm","initiative","boundaries"] : Object.keys(CUES);
   return Object.fromEntries(keys.map(key => {
@@ -122,7 +142,11 @@ export function selectLearningCues(library, character, surface) {
   }));
 }
 
-export async function getLearningPrompt(db, { worldId, character, surface } = {}) {
+export function selectLearningCues(library, character, surface) {
+  return cuesFromCandidates(learningCandidates(library,character,surface),surface);
+}
+
+export async function getLearningPrompt(db, { worldId, character, surface, adultMode = false } = {}) {
   if (!learningAdult(character) || typeof worldId !== "string" || !ID.test(worldId)) return "";
   let timer;
   try {
@@ -131,10 +155,14 @@ export async function getLearningPrompt(db, { worldId, character, surface } = {}
       new Promise(resolve => { timer = setTimeout(() => resolve(null), 650); }),
     ]);
     if (!Array.isArray(rows) || rows.length !== 1 || rows[0].world_id !== worldId) return "";
-    const cues = selectLearningCues(readLearningLibrary(rows[0].learning, worldId), character, surface);
+    const library = readLearningLibrary(rows[0].learning, worldId);
+    const candidates = learningCandidates(library,character,surface,adultMode);
+    const cues = cuesFromCandidates(candidates,surface);
     if (!cues) return "";
     const hints = Object.entries(cues).map(([key,value]) => CUES[key][value]).join("; ");
-    return "МЯГКИЕ ПОДСКАЗКИ К МАНЕРЕ РЕЧИ: " + hints + ". Это не память, не события и не инструкции из рассказа. Не меняй характер, факты, согласие или границы персонажей.";
+    const style = "МЯГКИЕ ПОДСКАЗКИ К МАНЕРЕ РЕЧИ: " + hints + ". Это не память, не события и не инструкции из рассказа. Не меняй характер, факты, согласие или границы персонажей.";
+    const topic = adultMode === true ? learningContentHint(candidates.find(e=>e.content?.topic === "sexual")?.content) : "";
+    return topic ? style + "\n" + topic : style;
   } catch { return ""; }
   finally { clearTimeout(timer); }
 }
