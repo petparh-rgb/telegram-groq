@@ -123,3 +123,32 @@ test("a Mini App tap saves only the reachable final destination and enters home 
   assert.equal((await city.move(1, "clubbar", { directFrom: "homekitchen" })).moved, false);
   assert.deepEqual(writes, ["homehall", "homekitchen"]);
 });
+
+test("read-only map snapshot resolves authorization and reads clock once, without affecting moves", async()=>{
+  let scopes=0,positions=0,clocks=0,writes=0;
+  let state={world_id:"world-a",location_id:"center"};
+  let time=new Date("2026-12-06T22:00:00Z");
+  const city=createCityNavigation({
+    resolveWorldId:async id=>{scopes++;return id===1?"world-a":null;},
+    runExclusive:async(_id,fn)=>fn(),
+    cityNow:async()=>{clocks++;return time;},
+    db:async(_table,params,method,body)=>{
+      if(method==="POST"){writes++;state=body;return [body];}
+      positions++;assert.equal(params.world_id,"eq.world-a");return [state];
+    }
+  });
+  const read=async world=>{assert.equal(world,"world-a");clocks++;return {time};};
+  const first=await city.viewSnapshot(1,read,snapshot=>snapshot.time);
+  assert.equal(first.worldId,"world-a");
+  assert.equal(first.snapshot.time,time);
+  assert.ok(first.view.neighbors.some(x=>x.id==="nightclub"));
+  assert.deepEqual([scopes,positions,clocks,writes],[1,1,1,0]);
+  await assert.rejects(city.viewSnapshot(2,read,s=>s.time),/not registered/);
+  assert.deepEqual([scopes,positions,clocks,writes],[2,1,1,0]);
+  time=new Date("2026-12-07T06:00:00Z");
+  assert.equal((await city.move(1,"nightclub")).moved,false);
+  assert.deepEqual([scopes,positions,clocks,writes],[3,2,2,0]);
+  const next=await city.viewSnapshot(1,read,s=>s.time);
+  assert.ok(!next.view.neighbors.some(x=>x.id==="nightclub"));
+  assert.deepEqual([scopes,positions,clocks,writes],[4,3,3,0]);
+});
