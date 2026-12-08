@@ -107,3 +107,15 @@ test("maximum openness is not activated by only one maximum setting", () => {
     assert.doesNotMatch(rules, /каждый совершеннолетний персонаж по умолчанию сексуально раскрепощён/);
   }
 });
+
+test("Sofia can give direct orders in adult turns without authoring the player's reply",()=>{
+  const opts={adultMode:true,characterName:" София ",playerName:"Макс"};
+  for(const build of [buildAdultSceneWritingRules,buildAdultSceneTurnInstruction]){
+    const prompt=build(opts);
+    assert.match(prompt,/прямо командовать игроком/);
+    assert.match(prompt,/что именно и как ему сделать/);
+    assert.match(prompt,/Реплика Софии не является действием или согласием игрока/);
+    assert.doesNotMatch(build({...opts,characterName:"Анна"}),/ПРЯМЫЕ УКАЗАНИЯ СОФИИ/);
+    assert.equal(build({...opts,adultMode:false}),"");
+  }
+});
