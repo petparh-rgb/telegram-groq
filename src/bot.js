@@ -111,6 +111,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   normalizeChatId: chatId => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
+import { createTurnReadScope } from "./turn-read-scope.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { findDeliveryDuplicate, hasForeignSpeakerHeading } from "./reply-delivery-guard.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
@@ -1878,15 +1879,13 @@ async function getChatRelationshipSettings(chatId) {
     throw new Error("Cannot load relationship settings without a chat ID");
   }
   try {
-    const rows = await db("chat_relationship_settings", {
-      chat_id: `eq.${String(chatId)}`,
-      select: "relationship_mode,custom_rules",
-      limit: "1",
-    });
+    const [rows, worldId] = await Promise.all([
+      db("chat_relationship_settings", {chat_id: `eq.${String(chatId)}`,select: "relationship_mode,custom_rules",limit: "1"}),
+      getWorldIdForChat(chatId),
+    ]);
     // Defaults apply only when no settings row exists. A database/network error
     // must never silently replace the user's saved choices with defaults.
     const settings = rows[0] || fallback;
-    const worldId = await getWorldIdForChat(chatId);
     const worldRows = await db("bot_world_states", {
       world_id: `eq.${worldId}`,
       select: "world_state",
@@ -2707,20 +2706,19 @@ async function readOptionalParticipationLedger(storyId,characters){
   return readParticipationForStory(db,storyId,characters.map(c=>String(c.id)),{enabled:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"});
 }
 async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
-  const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+  const [ledger,history]=await Promise.all([
+    readOptionalParticipationLedger(story.id,story.characters||[]),
+    getMessages(story.id,limit),
+  ]);
   if(ledger!==null){
-    const history=await getMessages(story.id,limit);
     return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
   }
-  const [history,joins]=await Promise.all([
-    getMessages(story.id,limit),
-    db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
-  ]);
+  const joins=await db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"});
   if(!Array.isArray(joins))throw new Error("Character join context not confirmed");
   if(joins.length&&joins[0].event_message_id==null)throw new Error("Missing character join boundary");
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
   const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan);
   ({story,sceneState,storySummary,groupPlan}=personalContext);
   const historyPromise=Promise.resolve(personalContext.history);
@@ -2729,7 +2727,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
     return String(latest?.content || groupPlan || "");
   };
-  const replyContext = await loadCharacterReplyContext({
+  const [replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([loadCharacterReplyContext({
     history: () => historyPromise,
     memories: () => getMemories(story.id, character.id),
     longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
@@ -2749,7 +2747,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       sourceLimit: 20,
       limit: 16,
     }),
-  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error)),
+    telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
+    readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
+    readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
+  ]);
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
     outgoingRelations, archivedFactContext,
@@ -2778,18 +2780,8 @@ const longTermMemoryText = longTermMemories
     return "- " + (date ? `[${date}] ` : "") + "[Личный опыт из прошлых историй] " + String(m.memory || "").trim();
   })
   .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
-const maxRelations = telegramUserId
-  ? await db("character_user_relationships", {
-      character_id: `eq.${character.id}`,
-      telegram_user_id: `eq.${telegramUserId}`,
-      select: "*",
-      limit: "1"
-    })
-  : [];
-
 const maxRelation = maxRelations[0];
 
-const relationshipSettings = await getChatRelationshipSettings(chatId);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
@@ -2807,11 +2799,6 @@ const maxRelationshipText = defaultSofiaRelationship
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
     : `Отношения с ${playerName} пока не определены.`;
 
-    const libraryCharacters = await db("characters", {
-  select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
-    order: "created_at.desc",
-    limit: "100",
-  });
   const allCharacters = Array.from(
     new Map(
       [...story.characters, ...libraryCharacters]
@@ -4061,6 +4048,7 @@ async function generateGroupSceneContributions(
   // Each selected character is generated separately with their own memory,
   // call history, and relationship context; only public prior dialogue is shared.
   const contributions = [];
+  const readShared=createTurnReadScope();
   for (const character of characters) {
     const priorContributions = contributions.map((item) => ({
       character: item.character,
@@ -4086,7 +4074,8 @@ async function generateGroupSceneContributions(
         getSharedPlayerTelegramId(),
         sceneState,
         false,
-        chatId
+        chatId,
+        readShared
       );
       answer = String(answer || "").trim();
       if (!answer || answer.toUpperCase() === "NONE") {
@@ -4344,14 +4333,15 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       return true;
     }
   }
-  const mentionLibrary = await db("characters", { select: "id,name", order: "created_at.desc", limit: "100" });
+  const [mentionLibrary,summaryData,userProfile,sceneState]=await Promise.all([
+    db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}),
+    getStorySummary(story.id),getUserProfile(ctx.from.id),getSceneContinuityState(story.id),
+  ]);
   const mentionResolution = resolveCharacterMentions(text, [...story.characters, ...mentionLibrary]);
   const mentionContext = formatCharacterMentionContext(mentionResolution);
   const generationText = mentionContext ? text + "\n\n" + mentionContext : text;
-  const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
-  const userProfile = await getUserProfile(ctx.from.id);
   // Both authorized Telegram accounts control the same player in the shared world.
   // Never derive the in-story player identity from the sender's account profile.
   const playerName = "Макс";
@@ -4360,7 +4350,6 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
-  const sceneState = await getSceneContinuityState(story.id);
   const freeChat = isFreeChatStory(story);
   let groupPlan = "";
   if (!freeChat) {
@@ -4757,6 +4746,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         generationBatchSize,
         firstCharacterIndex: characterIndex,
       });
+      const readShared=createTurnReadScope();
       initialGenerationBatch = await mapInBatches(batchCharacters, generationBatchSize, async (batchCharacter) => {
         let batchRawAnswer = "";
         let batchContentFiltered = false;
@@ -4773,7 +4763,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
               getSharedPlayerTelegramId(),
               sceneState,
               attempt > 0,
-              ctx.chat.id
+              ctx.chat.id,
+              readShared
             );
           } catch (error) {
             if (error?.code === "CONTENT_FILTERED") {
