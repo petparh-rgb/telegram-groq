@@ -12,7 +12,9 @@ const word = pattern => new RegExp(`(?:^|${WORD})(${pattern})(?=$|${WORD})`, "gi
 
 const INTIMATE = word("секс(?:а|е|ом|у)?|сексуальн[а-яё]+\\s+(?:связ[а-яё]+|близост[а-яё]*|отношени[а-яё]+|сцен[а-яё]+)|интим(?:а|у|е|ом)?|интимн[а-яё]+\\s+(?:близост[а-яё]*|сцен[а-яё]+|связ[а-яё]+)|разврат(?:а|ом|у|е)?|совокуплени[а-яё]+|оргазм(?:а|е|ом|у|ы|ов)?|занял(?:ись|ась|ся)\\s+любовью");
 const INTIMATE_TRANSITION = word("занял(?:ись|ась|ся)\\s+(?:сексом|любовью)|вступи[а-яё]+\\s+в\\s+(?:интимную|сексуальную)\\s+связь|переш[а-яё]+\\s+к\\s+(?:сексу|интимной\\s+близости)|(?:был[аи]?|произош[а-яё]+|начал[а-яё]+)\\s+(?:секс|интимная\\s+близость)|секс\\s+(?:начал[а-яё]+|был[аи]?)");
-const LEADUP = word("флирт(?:а|ом|у|е)?|флиртова[а-яё]+|заигрыва[а-яё]+|заигрыван[а-яё]+|поцелу[а-яё]+|влечени[а-яё]+|искр[а-яё]+\\s+между\\s+ними|романтическ[а-яё]+\\s+(?:свидани[а-яё]+|встреч[а-яё]+)");
+// Direct action verbs catch explicit narration that never names the scene.
+const INTIMATE_ACTION = word("мастурбирова(?:л[аи]?|ть)|мастурбиру(?:ет|ют|я)|эякулирова(?:л[аи]?|ть)|эякулиру(?:ет|ют|я)|достиг(?:ла|ли)?\\s+оргазма");
+const LEADUP = word("флирт(?:а|ом|у|е)?|флиртова[а-яё]+|заигрыва[а-яё]+|заигрыван[а-яё]+|поцелу[а-яё]+|поцелова[а-яё]+|влечени[а-яё]+|искр[а-яё]+\\s+между\\s+ними|романтическ[а-яё]+\\s+(?:свидани[а-яё]+|встреч[а-яё]+)");
 const INVITATION = word("давай|предлагаю|предложи[а-яё]*|сделал[аи]?\\s+первый\\s+шаг|взял[аи]?\\s+инициативу");
 const CHECK = word("ты\\s+хочешь|ты\\s+не\\s+против|если\\s+тебе\\s+удобно|тебе\\s+комфортно|спросил[аи]?\\s+(?:разрешения|согласия)|обсудил[аи]?\\s+границы|можно\\s+отказаться|попросил[аи]?\\s+остановиться|не\\s+торопись");
 const AFTER = word("после\\s+(?:близости|секса|интим[а-яё]*|этого)|потом\\s+(?:они\\s+)?(?:поговорил[аи]?|обсудил[аи]?|замолчал[аи]?)|затем\\s+(?:они\\s+)?(?:поговорил[аи]?|обсудил[аи]?)|наутро|на\\s+следующее\\s+утро");
@@ -22,34 +24,35 @@ function positions(text, pattern) {
 }
 
 function isNarrativeSignal(text, at, cue) {
-  const beginning = Math.max(text.lastIndexOf(".", at - 1), text.lastIndexOf("!", at - 1), text.lastIndexOf("?", at - 1), text.lastIndexOf("\n", at - 1));
-  const prefix = text.slice(Math.max(beginning + 1, at - 85), at).trimEnd();
+  const prefix = text.slice(Math.max(0, at - 85), at).split(/[.!?\n]/u).at(-1).trimEnd();
   const suffix = text.slice(at + cue.length, at + cue.length + 36);
   // A denial or a discussion about the word is not an observed intimacy cue.
-  return !/(?:^|[^\p{L}])(?:без|нет|про|о|об|слово|термин|тем[аеу]|книг[аеу]\s+о)\s*["«„]?$/iu.test(prefix)
+  return !/(?:^|[^\p{L}])(?:без|нет|про|о|об|слов[оаеу]|термин[аеу]?|тем[аеу]|книг[аеу]\s+о)\s*["«„]?$/iu.test(prefix)
     && !/(?:^|[^\p{L}])не\s+(?:было|будет|про|о|об|хотел[аи]?|хочу|хочет|обсуждал[аи]?|занимал(?:ись|ась|ся)|занял(?:ись|ась|ся))\s*["«„]?$/iu.test(prefix)
+    && !/(?:^|[^\p{L}])не(?:\s+(?:стал[аи]?|начал[аи]?|решил[аи]?|хотел[аи]?|буд(?:у|ешь|ет|ем|ете|ут)|нужно|надо|стоит))?$/iu.test(prefix)
     && !/^\s+не\s+(?:было|будет|произош[её]л)/iu.test(suffix);
 }
 
 export function analyzeLearningContent(text) {
   const intimate = positions(text, INTIMATE).filter(x => isNarrativeSignal(text, x.at, x.word));
+  const actions = positions(text, INTIMATE_ACTION).filter(x => isNarrativeSignal(text, x.at, x.word));
   const romance = positions(text, LEADUP);
-  if (!intimate.length && !romance.length) return { topic: "other", stages: [] };
+  const sexual = intimate.length > 0 || actions.length > 0;
+  if (!sexual && !romance.length) return { topic: "other", stages: [] };
   const points = [];
-  if (romance.length) points.push([romance[0].at, "leadup"]);
+  const transition = [...positions(text, INTIMATE_TRANSITION).filter(x => isNarrativeSignal(text,x.at,x.word)), ...actions]
+    .sort((a,b) => a.at-b.at)[0];
+  if (romance.length && (!transition || romance[0].at < transition.at)) points.push([romance[0].at, "leadup"]);
   for (const [pattern, stage] of [[INVITATION,"invitation"], [CHECK,"check"]]) {
     const found = positions(text,pattern)[0];
     if (found) points.push([found.at,stage]);
   }
-  if (intimate.length) {
-    const transition = positions(text, INTIMATE_TRANSITION).find(x => isNarrativeSignal(text,x.at,x.word));
-    if (transition) {
-      points.push([transition.at,"intimacy"]);
-      const later = positions(text,AFTER).find(x => x.at > transition.at);
-      if (later) points.push([later.at,"aftermath"]);
-    }
+  if (transition) {
+    points.push([transition.at,"intimacy"]);
+    const later = positions(text,AFTER).find(x => x.at > transition.at);
+    if (later) points.push([later.at,"aftermath"]);
   }
-  return { topic: intimate.length ? "sexual" : "romance", stages: points.sort((a,b)=>a[0]-b[0]).map(x=>x[1]) };
+  return { topic: sexual ? "sexual" : "romance", stages: points.sort((a,b)=>a[0]-b[0]).map(x=>x[1]) };
 }
 
 export function readLearningContent(raw) {

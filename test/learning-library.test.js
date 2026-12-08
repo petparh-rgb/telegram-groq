@@ -52,14 +52,15 @@ test("provider gets only fixed text scoped to the authorized world",async()=>{
   assert.equal(await getLearningPrompt(async()=>{throw new Error();},{worldId:"world",character:sofia,surface:"story"}),"");
 });
 
-function telegram() {
+function telegram(downloadText = personal) {
   let seq=0, library=readLearningLibrary(null,"world"), sofiaId="sofia", downloads=0;
   const calls=[];
   const bot=new Bot("1:fake",{botInfo:{id:1,is_bot:true,first_name:"Test",username:"test_bot"}});
   bot.api.config.use(async(_prev,method,payload)=>{calls.push(payload);return {ok:true,result:{message_id:seq}};});
   registerLearningMenu(bot,{canAccess:ctx=>ctx.chat?.type==="private"&&ctx.from?.id===42,
     read:async(_id,fn)=>fn({library,sofiaId,save:async v=>{library=structuredClone(v);}}),
-    download:async()=>{downloads++;return personal;}});
+    download:async()=>{downloads++;return downloadText;}});
+  bot.on("message:text", ctx => ctx.reply("Сначала выбери персонажей через /characters."));
   const message=(fields,id=42)=>({message_id:seq,date:1,chat:{id,type:"private"},from:{id,is_bot:false,first_name:"User"},...fields});
   const send=(fields,id)=>bot.handleUpdate({update_id:++seq,message:message(fields,id)});
   const click=(data,id=42)=>bot.handleUpdate({update_id:++seq,callback_query:{id:String(seq),chat_instance:"c",from:message({},id).from,message:message({},id),data}});
@@ -120,6 +121,37 @@ test("Telegram shows the sexual theme and stage summary before saving, without e
   assert.match(preview,/переход к интимной сцене/);
   assert.doesNotMatch(preview,/за ужином|занялись сексом/);
   assert.equal(t.library().entries.length,0);
+  await t.click(t.buttons()[0].callback_data);
+  assert.equal(t.library().entries[0].content.topic,"sexual");
+});
+
+test("Telegram keeps additional parts outside the story handler while preview is open", async () => {
+  const t=telegram();
+  await t.send({text:"/sofia_learning"});
+  await t.click("learn:add:sofia");
+  await t.send({text:personal});
+  const save=t.buttons()[0].callback_data;
+  const before=t.calls.length;
+  await t.send({text:general});
+  await t.send({text:general});
+  await t.send(t.doc);
+  assert.equal(t.calls.length,before+1);
+  assert.match(t.calls.at(-1).text,/Следующие сообщения не входят в этот пример/);
+  assert.equal(t.downloads(),0);
+  await t.click(save);
+  assert.equal(t.library().entries.length,1);
+  await t.send({text:general});
+  assert.match(t.calls.at(-1).text,/Сначала выбери персонажей/);
+});
+
+test("Telegram can analyze a full TXT longer than the old limit without echoing it", async () => {
+  const entire=general.repeat(170)+" Герой начал мастурбировать. Наутро они поговорили.";
+  assert.ok(Buffer.byteLength(entire) > 16 * 1024);
+  const t=telegram(entire);
+  await t.click("learn:add:sofia");
+  await t.send({document:{...t.doc.document,file_size:Buffer.byteLength(entire)}});
+  assert.match(t.calls.at(-1).text,/сексуальная тематика \(18\+\)/);
+  assert.doesNotMatch(t.calls.at(-1).text,/мастурбировать|по парку/);
   await t.click(t.buttons()[0].callback_data);
   assert.equal(t.library().entries[0].content.topic,"sexual");
 });
