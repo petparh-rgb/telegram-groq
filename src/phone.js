@@ -269,6 +269,7 @@ export function createPhoneSystem({
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
   getRelationshipSettingsContext,
+  getLearningContext,
   getSofiaMode,
   withChatLock,
   resolveChatScope,
@@ -873,9 +874,12 @@ const characters = uniqueCharacters;
   async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
-    const relationshipSettingsContext = getRelationshipSettingsContext
-      ? await getRelationshipSettingsContext(chatId, character?.name || "")
-      : "";
+    const [relationshipSettingsContext, learningContext] = await Promise.all([
+      getRelationshipSettingsContext ? getRelationshipSettingsContext(chatId, character?.name || "") : "",
+      typeof getLearningContext === "function"
+        ? Promise.resolve().then(() => getLearningContext(chatId, character, story)).catch(() => "")
+        : "",
+    ]);
     const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
     const sofiaMode = isSofia && typeof getSofiaMode === "function"
       ? await getSofiaMode(chatId)
@@ -918,6 +922,7 @@ const characters = uniqueCharacters;
             "Тайны: " + (character.secrets || "не указаны") + ". " +
             "Ты разговариваешь по телефону с Максом. " +
             NATURAL_CHARACTER_DIALOGUE + " " +
+            (learningContext ? learningContext + " " : "") +
             (!history.length ? "В обычном приветствии просто поздоровайся и начни разговор. Не начинай с признания о личной встрече. " :
               "Отвечай на тему разговора. Не поднимай тему приватной встречи внезапно. Если Макс прямо спросил о ней, ответь по памяти. ") +
             buildConversationContinuityRules() + " " +

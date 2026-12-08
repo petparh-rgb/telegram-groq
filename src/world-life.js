@@ -1189,7 +1189,7 @@ export function createWorldLifeSystem({
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(readCityClock(latestState.city_clock)?.paused)return;
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","learning_library_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
