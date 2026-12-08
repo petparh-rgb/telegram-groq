@@ -1075,3 +1075,73 @@ test("simulation retains exact public map labels when the provider omits the loc
   assert.equal(update({ location: "Кафе", position_unchanged: true }).public_location_id, "");
   assert.equal(update({ location: "Кафе", public_location_id: "unknown" }).public_location_id, "");
 });
+
+test("slow background provider does not hold the chat lease; changed snapshot prevents persistence", async () => {
+  const story = { id:"story",world_id:"world",characters:[{id:"resident",name:"Анна",age:30}] };
+  let row={world_id:"world",last_simulated_at:new Date(Date.now()-3*3600000).toISOString(),world_state:{}};
+  let chatHeld=false, releaseProvider, startedProvider, writes=0, requests=0;
+  const providerStarted=new Promise(resolve=>{startedProvider=resolve;});
+  const providerGate=new Promise(resolve=>{releaseProvider=resolve;});
+  const lock=async(key,task,{tryOnly=false}={})=>{
+    if(key!=="123")return task();
+    if(chatHeld){if(tryOnly)return;throw new Error("chat lease still held");}
+    chatHeld=true;
+    try{return await task();}finally{chatHeld=false;}
+  };
+  const system=createWorldLifeSystem({
+    db:async(table,params,method="GET")=>{
+      if(method!=="GET"){writes++;return [row];}
+      if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
+      if(table==="bot_world_states")return [structuredClone(row)];
+      return [];
+    },
+    withChatLock:lock,loadStoryForChat:async()=>story,loadWorldCharacters:async()=>story.characters,
+    groq:{chat:{completions:{create:async()=>{
+      requests++;
+      startedProvider();
+      await providerGate;
+      return {choices:[{message:{content:JSON.stringify({events:[],per_character:{}})}}]};
+    }}}},
+    logger:{log(){},warn(){},error(){}}
+  });
+  const tick=system.tick();
+  await providerStarted;
+  try {
+    assert.equal(chatHeld,false);
+    await lock("123",async()=>{row={...row,world_state:{revision:1}};});
+  } finally {releaseProvider();await tick;}
+  assert.equal(requests,1);
+  assert.equal(writes,0,"obsolete generation must not write even a checkpoint");
+});
+
+test("unchanged background snapshot commits after reacquiring the chat lease", async () => {
+  const story={id:"story",world_id:"world",characters:[{id:"resident",name:"Анна",age:30}]};
+  const initial=new Date(Date.now()-3*3600000).toISOString();
+  let row={world_id:"world",last_simulated_at:initial,world_state:{}};
+  let chatHeld=false,checkpoints=0,providerSawLease=null;
+  const system=createWorldLifeSystem({
+    db:async(table,params,method="GET",body)=>{
+      if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
+      if(table==="bot_world_states"){
+        if(method==="PATCH"){assert.equal(chatHeld,true);row={...row,...body};checkpoints++;}
+        return [structuredClone(row)];
+      }
+      return [];
+    },
+    withChatLock:async(key,task)=>{
+      if(key!=="123")return task();
+      assert.equal(chatHeld,false);
+      chatHeld=true;try{return await task();}finally{chatHeld=false;}
+    },
+    loadStoryForChat:async()=>story,loadWorldCharacters:async()=>story.characters,
+    groq:{chat:{completions:{create:async()=>{
+      providerSawLease=chatHeld;
+      return {choices:[{message:{content:JSON.stringify({events:[],per_character:{}})}}]};
+    }}}},
+    logger:{log(){},warn(){},error(){}}
+  });
+  await system.tick();
+  assert.equal(providerSawLease,false);
+  assert.equal(checkpoints,1);
+  assert.notEqual(row.last_simulated_at,initial);
+});
