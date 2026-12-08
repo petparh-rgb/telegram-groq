@@ -49,3 +49,28 @@ test("all configured provider attempts and multi-stage transports share the budg
   assert.match(horde, /deadline\.signal\(AI_HORDE_MODEL_LIST_TIMEOUT_MS\)/);
   assert.match(horde, /deadline\.signal\(timeoutMs\)/);
 });
+
+test("background retries share one 30-second budget rather than restarting it", () => {
+  let clock = 0;
+  const deadline = createProviderDeadline({ timeoutMs: 30_000, now: () => clock });
+  assert.equal(deadline.limit(30_000), 30_000);
+  clock += 24_000;
+  assert.equal(deadline.limit(30_000), 6_000);
+  clock += 6_000;
+  assert.equal(deadline.expired(), true);
+  assert.throws(() => deadline.limit(30_000), { code: "AI_DEADLINE_EXCEEDED" });
+});
+
+test("primary background simulation uses a single bounded provider budget and defers transport failures", () => {
+  const source = readFileSync(new URL("../src/world-life.js", import.meta.url), "utf8");
+  assert.match(source, /const BACKGROUND_PROVIDER_BUDGET_MS = 30_000;/);
+  const start = source.indexOf("const backgroundDeadline = createProviderDeadline(");
+  const end = source.indexOf("const simulation = normalizeWorldSimulation(parsed", start);
+  assert.ok(start >= 0 && end > start);
+  const cycle = source.slice(start, end);
+  assert.match(cycle, /attempt < 2 && !parsed && !backgroundDeadline\.expired\(\)/);
+  assert.match(cycle, /attempt > 0 && !\(await canSimulate\(chatId\)\)/);
+  assert.match(cycle, /providerTimeoutMs: backgroundDeadline\.limit\(BACKGROUND_PROVIDER_BUDGET_MS\)/);
+  assert.match(cycle, /deferring retry[\s\S]*?break;/);
+  assert.equal((cycle.match(/createProviderDeadline\(/g) || []).length, 1);
+});
