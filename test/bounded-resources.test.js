@@ -39,3 +39,17 @@ test("negative entries count toward entry limit and replacement releases bytes",
  assert.equal(cache.get("a"),null);assert.deepEqual(cache.stats(),{entries:2,bytes:8});
  cache.set("c","small",2,10);assert.deepEqual(cache.stats(),{entries:2,bytes:2});
 });
+
+test("large roster loads at most three chunks in parallel and preserves order",async()=>{
+ const ids=Array.from({length:201},(_,i)=>"p"+i);
+ let active=0,peak=0,calls=0;
+ const rows=await loadCharacterBatch(async(_,query)=>{
+  active++;peak=Math.max(peak,active);calls++;
+  try{
+   await new Promise(resolve=>setImmediate(resolve));
+   return query.id.slice(4,-1).split(",").reverse().map(id=>({id}));
+  }finally{active--;}
+ },ids);
+ assert.equal(peak,3);assert.equal(calls,5);
+ assert.deepEqual(rows.map(row=>row.id),ids);
+});
