@@ -107,6 +107,11 @@ import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
+import { readPreviousStoryEvidence } from "./prior-story-recall.js";
+
+function mergeStoryRecallEvidence(archive, previous) {
+  return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 1_500);
+}
 
 // The loader is initialized before phone callbacks are registered; its db
 // dependency is a function declaration and is invoked only when context is requested.
@@ -2816,6 +2821,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       const {query}=await recallContextPromise;
       return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query));
     },
+    previousStoryEvidence: async () => {
+      const {query}=await recallContextPromise;
+      return readPreviousStoryEvidence({db, story, character, query, formatTranscript:formatStoryTranscript});
+    },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
     outgoingRelations: () => db("character_relationships", {
@@ -2850,8 +2859,9 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   ({story,sceneState,storySummary,groupPlan}=personalContext);
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
-    outgoingRelations, archivedFactContext,
+    outgoingRelations, archivedFactContext, previousStoryEvidence,
   } = replyContext;
+  const storyRecallEvidence = mergeStoryRecallEvidence(archivedFactContext, previousStoryEvidence);
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
 const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
@@ -2991,8 +3001,8 @@ ${story.adult_mode ? `
 ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
 [[KEEP:ARCHIVED_FACTS]]${archivedFactContext.context || "Пока нет подходящих архивных фактов."}[[/KEEP]]
 ПРЯМЫЕ ФРАГМЕНТЫ ИЗ ПРОШЛЫХ ИСТОРИЙ, ДОСТУПНЫЕ ТЕБЕ:
-[[KEEP:ARCHIVED_EVIDENCE]]${archivedFactContext.directEvidence || "Прямые фрагменты прошлых историй не найдены."}[[/KEEP]]
-Используй архив как краткую подсказку о важных прошлых событиях. Не выдумывай подробности, которых нет в текущем журнале или в проверяемых источниках.
+[[KEEP:ARCHIVED_EVIDENCE]]${storyRecallEvidence || "Прямые фрагменты прошлых историй не найдены."}[[/KEEP]]
+Если тебя прямо спрашивают о прошлом, ответь по подтверждённым фрагментам именно той истории. Назови одну-две уместные детали своими словами; не путай прошлое с происходящим сейчас. Если источника на нужную деталь нет, не додумывай её.
 
 [[KEEP:WORLD_LIFE]]${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}[[/KEEP]]
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
@@ -3497,13 +3507,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     }
   }
 
-  const directRecallEvidence = [
-    archivedFactContext.directEvidence
-      ? "ПЕРВОИСТОЧНИКИ ИЗ ДОЛГОСРОЧНОГО АРХИВА:\n" + archivedFactContext.directEvidence
-      : "",
-    "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName),
-    "ПРЯМЫЕ ЗАПИСИ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (первичный источник):\n" + (privatePhoneContext || "Нет записей."),
-  ].filter(Boolean).join("\n\n");
+  const directRecallEvidence = "ПРЯМОЙ ЖУРНАЛ ТЕКУЩЕЙ ИСТОРИИ (первичный источник):\n" + formatStoryTranscript(history, story.characters, playerName);
   const recallContextHints = [
     "СНИМОК ТЕКУЩЕЙ СЦЕНЫ (контекст, НЕ доказательство):\n" + (sceneState || "Нет сохранённого снимка."),
     "ПАМЯТЬ ЭТОЙ ИСТОРИИ (контекст, НЕ доказательство):\n" + memoryText,
@@ -3518,7 +3522,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     sceneState,
     formatStoryTranscript(history, story.characters, playerName),
     latestUserInstruction,
-    { directEvidence: directRecallEvidence, contextHints: recallContextHints, relationshipRules: relationshipSettingsContext }
+    { directEvidence: directRecallEvidence, archivedEvidence: storyRecallEvidence, phoneEvidence: privatePhoneContext, contextHints: recallContextHints, relationshipRules: relationshipSettingsContext }
   );
   // The verifier may rewrite a draft; recheck the actual returned text.
   if (findDeliveryDuplicate(answer, repetitionReference) || findRepetitions(answer, repetitionReference).length) return "NONE";
@@ -3565,17 +3569,22 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
+  const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
+    getArchivedFactContext(story.id, character.id, latestUserInstruction, {
+      chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,
+    }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
+    readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
+      .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
+    story.adult_mode && isSofia ? getLongTermMemories(character.id, latestUserInstruction)
+      .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
+  ]);
+  const storyRecallEvidence = mergeStoryRecallEvidence(recallArchive, previousEvidence);
   const learningMemory = story.adult_mode && isSofia
-    ? await Promise.all([
-      getLongTermMemories(character.id, latestUserInstruction),
-      getArchivedFactContext(story.id, character.id, latestUserInstruction, {
-        chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,
-      }),
-    ]).then(([memories, archive]) => [
-      memories.slice(0, 6).map(item => String(item.memory || "").slice(0, 300)).join("\n"),
-      archive.context.slice(0, 1600),
-      worldLifeContext.slice(-1800),
-    ].filter(Boolean).join("\n")).catch(() => worldLifeContext.slice(-1800))
+    ? [
+      learningNotes.slice(0, 6).map(item => String(item.memory || "").slice(0, 250)).join("\n"),
+      recallArchive?.context?.slice(0, 1000),
+      worldLifeContext.slice(-1200),
+    ].filter(Boolean).join("\n")
     : "";
   const prompt = `
 Ты пишешь обязательный самостоятельный ход только от лица персонажа ${character.name}.
@@ -3637,6 +3646,8 @@ ${rejectedText}` : ""}
           { role: "system", content: sceneInstructionContext },
           ...(followUpContinuityContext ? [{ role: "system", content: followUpContinuityContext }] : []),
           ...(routineContext ? [{ role: "system", content: routineContext }] : []),
+          ...(storyRecallEvidence ? [{role:"system",content:
+            "ПРОВЕРЯЕМЫЕ ИСТОЧНИКИ ПАМЯТИ ТОЛЬКО ЭТОГО ПЕРСОНАЖА. Если вопрос о прошлом, ответь по относящимся к нему источникам; не додумывай детали и не принимай их за текущие действия.\n" + storyRecallEvidence}] : []),
           {
             role: "user",
             content: attempt === 0 || !lastRejectedAnswer
@@ -3661,6 +3672,7 @@ ${rejectedText}` : ""}
           latestUserInstruction,
           {
             directEvidence: transcript,
+            archivedEvidence: storyRecallEvidence,
             contextHints: [
               "СНИМОК ТЕКУЩЕЙ СЦЕНЫ: " + (sceneState || "Нет сохранённого снимка."),
               "СОБЫТИЯ ЗА КАДРОМ: " + (worldLifeContext || "Нет подтверждённых событий."),
