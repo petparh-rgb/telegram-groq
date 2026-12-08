@@ -1,5 +1,4 @@
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
-import { IDLE_CITY_SCENE_MS, idleCitySceneDeparture } from "./city-idle-scene.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -1712,6 +1711,7 @@ worldLife = createWorldLifeSystem({
     };
   },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
+    if(await readCityFocus(SHARED_PLAYER_TELEGRAM_ID))return;
     if (!cityGroupFrames) return;
     const now = new Date();
     const time = new Date(cityNow);
@@ -1727,7 +1727,7 @@ worldLife = createWorldLifeSystem({
     const ids = process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
       ? [...ALLOWED_USERS] : [Number(chatId)];
     for (const id of ids) {
-      if (wizards.has(id) || storyQueues.has(id) || await phone.isCallActive(id)) return false;
+      if (wizards.has(id) || storyQueues.has(id)) return false;
     }
     return pollingReady;
   },
@@ -8322,62 +8322,24 @@ async function loadCityMiniState(chatId, from = null, to = null) {
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
 }
-const citySceneViews = new Map();
-let idleCitySceneTimer;
-let idleCitySceneSince = 0;
-let idleCitySceneRunning = false;
-
-function markCitySceneViewed(chatId, storyId) {
-  citySceneViews.set(chatId, { storyId, at: Date.now() });
-}
-
-async function idleCitySceneTick() {
-  // Active scenes are explicitly ended by the player, not by real-time idle.
-  return;
-  if (!pollingReady || idleCitySceneRunning || Date.now() - idleCitySceneSince < IDLE_CITY_SCENE_MS) return;
-  idleCitySceneRunning = true;
-  try {
-    for (const chatId of ALLOWED_USERS) {
-      await withChatLock(chatId, async () => {
-        if (!pollingReady || storyQueues.has(chatId)) return;
-        const state = await getStoredActiveStoryState(chatId);
-        const id = state?.active_story_id;
-        if (!id) return;
-        const storyId = String(id);
-        const viewedAt = () => {
-          const view = citySceneViews.get(chatId);
-          return view?.storyId === storyId ? view.at : 0;
-        };
-        if (Date.now() - Math.max(Date.parse(state.updated_at), viewedAt()) < IDLE_CITY_SCENE_MS) return;
-        if (await miniStoryBlockReason(chatId) || await messagePersistence.getPendingMiniTurn(storyId)) return;
-        const worldId = await getWorldIdForChat(chatId);
-        if (!worldId) return;
-        const [story, view, row, latest, roster] = await Promise.all([
-          loadStoryForChat(chatId, storyId),
-          cityNavigation.view(chatId),
-          readCityClockState(worldId),
-          db("messages", { story_id: "eq." + storyId, select: "created_at", order: "created_at.desc,id.desc", limit: "1" }),
-          loadScheduledCityResidents(worldId),
-        ]);
-        if (!story || String(story.world_id) !== String(worldId) || cityClockPending(row?.world_state) || !Array.isArray(latest)) return;
-        const lastActivity = Math.max(Date.parse(state.updated_at), Date.parse(latest[0]?.created_at || state.updated_at));
-        const activeIds = new Set(story.characters.map(character => String(character.id)));
-        if (!idleCitySceneDeparture({
-          story, current: view.location, participants: roster.filter(character => activeIds.has(String(character.id))),
-          clock: row?.world_state?.city_clock, lastActivity, lastViewed: viewedAt(), now: Date.now(),
-        })) return;
-
-        await archiveFinishedStory(story);
-        if (!pollingReady || Date.now() - viewedAt() < IDLE_CITY_SCENE_MS) return;
-        await clearStoredActiveStory(chatId);
-        activeStories.delete(chatId);
-      });
+// Reconcile a persisted pause after a crash or expired call. No idle scene
+// is ever closed automatically. The normal start/finish hooks are immediate.
+let cityFocusTimer=null,cityFocusRepairRunning=false;
+async function cityFocusRepairTick(){
+  if(!pollingReady||cityFocusRepairRunning)return;
+  cityFocusRepairRunning=true;
+  try{
+    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
+    for(const id of ids){
+      const worldId=await getWorldIdForChat(id);
+      if(!worldId||storyQueues.has(id))continue;
+      const row=await readCityClockState(worldId);
+      const clock=readCityClock(row?.world_state?.city_clock);
+      if(!clock||Boolean(clock.paused)===await readCityFocus(id))continue;
+      await withChatLock(id,()=>syncCityFocus(id));
     }
-  } catch (error) {
-    logSafeError("Could not close idle city scene", error);
-  } finally {
-    idleCitySceneRunning = false;
-  }
+  }catch(error){logSafeError("City focus reconciliation failed",error);}
+  finally{cityFocusRepairRunning=false;}
 }
 
 // Only the primary authorized account receives background invitations. The
@@ -9034,7 +8996,6 @@ const cityMiniHandler = createCityMiniHandler({
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
   loadStoryTranscript:loadMiniStoryTranscript,
-  markStoryViewed:markCitySceneViewed,
   participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
   loadStories: async chatId => {
@@ -9096,7 +9057,7 @@ const stopApplication = () => {
   worldLife.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-  if (idleCitySceneTimer) clearInterval(idleCitySceneTimer);
+  if (cityFocusTimer) clearInterval(cityFocusTimer);
   healthServer.close();
   bot.stop();
 };
@@ -9147,9 +9108,8 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
           .finally(() => {
             if (!pollingReady) return;
             worldLife.start();
-            idleCitySceneSince = Date.now();
-            idleCitySceneTimer = setInterval(() => { void idleCitySceneTick(); }, 60_000);
-            idleCitySceneTimer.unref();
+            cityFocusTimer=setInterval(()=>{void cityFocusRepairTick();},30_000);
+            cityFocusTimer.unref();
             if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
               cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000);
               cityInvitationTimer.unref();
@@ -9167,7 +9127,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     pollingReady = false;
     worldLife.stop();
     if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-    if (idleCitySceneTimer) clearInterval(idleCitySceneTimer);
+    if (cityFocusTimer) clearInterval(cityFocusTimer);
   }
 }).catch((error) => {
   pollingReady = false;
