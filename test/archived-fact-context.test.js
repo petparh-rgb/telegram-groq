@@ -343,3 +343,34 @@ test("canonical shared chat scope rejects foreign and missing archive ownership 
   assert.doesNotMatch(result.context, /PRIVATE|UNKNOWN_SCOPE/);
   assert.equal(result.directEvidence, "Own evidence");
 });
+
+test("archive source batches overlap with bounded concurrency and preserve evidence restrictions",async()=>{
+ const ids=Array.from({length:200},(_,i)=>"m"+i);
+ const records=Array.from({length:5},(_,i)=>({
+   id:"f"+i,story_id:"s",fact:"Fact "+i,known_by:["c"],
+   source_message_ids:ids.slice(i*40,(i+1)*40)
+ }));
+ let active=0,peak=0,calls=0;
+ const load=createArchivedFactContextLoader({
+  db:async(table,params)=>{
+   if(table==="story_fact_archive")return records;
+   if(table==="messages"){
+    active++;peak=Math.max(peak,active);calls++;
+    const requested=params.id.slice(4,-1).split(",");
+    try{
+     await new Promise(resolve=>setImmediate(resolve));
+     return [...requested.map(id=>({id,story_id:"s",role:"assistant",character_id:"c",content:"Evidence "+id})),
+       {id:"unexpected",story_id:"s",role:"assistant",character_id:"c",content:"UNREQUESTED"}];
+    }finally{active--;}
+   }
+   return [];
+  },
+  formatStoryTranscript:rows=>rows.map(r=>r.content).join("\n"),
+  rankRelevantArchivedFacts:rows=>rows
+ });
+ const result=await load("s","c","",{sourceLimit:5});
+ assert.equal(calls,4);assert.equal(peak,3);
+ assert.equal(result.context.split("\n").length,5);
+ assert.equal(result.directEvidence.split("\n").length,5);
+ assert.doesNotMatch(result.directEvidence,/UNREQUESTED/);
+});
