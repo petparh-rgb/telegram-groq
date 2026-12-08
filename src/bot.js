@@ -2720,9 +2720,12 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
   if(ledger!==null){
     return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
   }
-  const joins=await db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"});
-  if(!Array.isArray(joins))throw new Error("Character join context not confirmed");
-  if(joins.length&&joins[0].event_message_id==null)throw new Error("Missing character join boundary");
+  const joins=await readShared.forCharacter(String(character.id),JSON.stringify(["legacy-join",storyKey]),async()=>{
+    const rows=await db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"});
+    if(!Array.isArray(rows))throw new Error("Character join context not confirmed");
+    if(rows.length&&rows[0].event_message_id==null)throw new Error("Missing character join boundary");
+    return rows;
+  });
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
@@ -2747,7 +2750,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     }),
     archivedFactContext: async () => {
       const recall=await recallContextPromise;
-      return getArchivedFactContext(story.id, character.id, recall.query, {
+      const archiveOptions={
         characters: recall.story.characters,
         characterName: character.name,
         chatId,
@@ -2755,7 +2758,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
         includeBaselineMemories: true,
         sourceLimit: 20,
         limit: 16,
-      });
+      };
+      // Only reuse an identical, already filtered character result inside the
+      // current read-only generation scope. Include every context input.
+      const key=JSON.stringify(["archive-context",String(story.id),recall.query,archiveOptions]);
+      return readShared.forCharacter(String(character.id),key,()=>getArchivedFactContext(story.id,character.id,recall.query,archiveOptions));
     },
   }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
   const [personalContext,replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([
