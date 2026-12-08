@@ -56,6 +56,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-visual-close{justify-self:end}
 #city-visual-large{display:block;width:100%;height:100%;object-fit:contain}
 #operator-dialog{width:min(96%,650px);max-height:92dvh;background:#100b19;color:#f4f1fc;border:1px solid #554563;border-radius:16px;padding:14px;overflow:auto}#operator-dialog::backdrop{background:#000b}.operator-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.operator-metrics,.operator-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.operator-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-tabs button[aria-pressed=true]{border-color:#65d9ad;color:#65d9ad}.operator-metric{background:#20192c;border-radius:10px;padding:9px}.operator-metric strong{display:block;color:#65d9ad;font-size:23px}.operator-search{width:100%;margin:8px 0;padding:10px;border:1px solid #554563;background:#15101d;color:inherit;border-radius:8px}.operator-entry{border-top:1px solid #443751;padding:10px 0;overflow-wrap:anywhere}.operator-entry small{display:block}.operator-entry p{margin:3px 0}
+.commerce-panel{padding:14px;border:1px solid #634a83;border-radius:16px;background:#1a1428;margin:12px 0}.commerce-panel h2,.commerce-panel h3{margin:0 0 6px}.commerce-panel p{margin:4px 0}.commerce-balance{font-size:clamp(23px,7vw,34px);font-weight:750;color:#c4edb9;font-variant-numeric:tabular-nums}.commerce-row{padding:8px 0;border-top:1px solid #423350;overflow-wrap:anywhere}.commerce-row small{display:block}.commerce-actions,.commerce-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}.commerce-controls>*{min-width:0}.commerce-actions span{min-width:16px;text-align:center}.commerce-panel button{min-height:44px;font-size:12px}.commerce-panel button[aria-pressed="true"]{border-color:#bf97ff;background:#4b326c}.commerce-field{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0;font-size:12px}.commerce-field input,.commerce-field select{min-width:0;max-width:100%;background:#281d38;color:#fff;border:1px solid #6d5589;border-radius:8px;padding:8px;min-height:44px}.commerce-field input{width:125px}.commerce-confirm{padding:8px;margin:6px 0;border:1px solid #cfa979;border-radius:9px;background:#30253c}.commerce-confirm strong{display:block;margin-bottom:5px}.commerce-confirm button{margin-right:5px}#commerce-status:empty{display:none}#commerce-refresh{margin-top:8px}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -87,13 +88,13 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 <div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
 <div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><p id="profile-outfit-status" class="muted" role="status" hidden></p><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
 <div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><div id="story-transcript-messages" class="story-transcript-messages"></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
-<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
+<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main>
@@ -109,16 +110,20 @@ export const cityMiniScript = `
   const outdoorCoords = {
     home:[56,40], residential:[56,109], park:[56,182], waterfront:[56,267],
     center:[180,182], office:[180,40], cafe:[180,109], restaurant:[180,267],
-    mall:[304,182], gym:[304,267], reception:[238,322], gymlounge:[310,322],nightclub:[304,109]
+    mall:[304,182], gym:[304,267], reception:[238,322], gymlounge:[310,322],nightclub:[304,109],
+    cityhall:[41,322],bank:[106,322],stripclub:[171,322]
   };
   const indoorCoords={center:[180,30],nightclub:[180,82],clubfoyer:[180,134],clubcloakroom:[56,134],clubdance:[56,200],clubbar:[56,267],clublounge:[180,200],clubvip:[180,267],clubhall:[304,134],clubrestroom:[304,200],clubstallone:[245,315],clubstalltwo:[294,315],clubstallthree:[343,315]};
-  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
+  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
   const symbols = {
     home:"M-13 0 L0 -13 13 0 M-10 -2 V13 H10 V-2 M-3 13 V5 H3 V13",
     residential:"M-14 12 V-7 H-2 V12 M2 12 V-12 H14 V12 M-10 -3 H-6 M-10 2 H-6 M6 -7 H10 M6 -2 H10 M6 3 H10",
     park:"M-12 8 L-5 -9 2 8 Z M-5 8 V14 M1 5 L8 -11 15 5 Z M8 5 V14",
     waterfront:"M-14 -7 Q-10 -11 -6 -7 T2 -7 T10 -7 T18 -7 M-14 0 Q-10 -4 -6 0 T2 0 T10 0 T18 0 M-14 7 Q-10 3 -6 7 T2 7 T10 7 T18 7",
     center:"M-15 12 V-3 H-5 V12 M-5 12 V-13 H6 V12 M6 12 V-7 H15 V12 M-1 -8 H2 M-1 -3 H2 M-1 2 H2",
+    cityhall:"M-15 -4 L0 -14 15 -4 Z M-12 12 H12 M-9 -2 V10 M0 -2 V10 M9 -2 V10",
+    bank:"M-14 -7 H14 V11 H-14 Z M-14 -2 H14 M-9 5 H-3 M6 5 H10",
+    stripclub:"M0 -14 L4 -4 15 -3 7 4 9 14 0 8 -9 14 -7 4 -15 -3 -4 -4 Z",
     office:"M-11 13 V-13 H11 V13 M-6 -8 H-3 M3 -8 H6 M-6 -2 H-3 M3 -2 H6 M-6 4 H-3 M3 4 H6 M-3 13 V9 H3 V13",
     cafe:"M-11 -7 H7 V4 Q7 11 -2 11 Q-11 11 -11 4 Z M7 -5 H11 Q17 -5 14 2 Q12 6 7 5 M-14 14 H13 M-5 -11 L-3 -15 M2 -11 L4 -15",
     restaurant:"M-13 -13 V-3 Q-13 1 -9 1 V14 M-9 -13 V1 M-5 -13 V-3 Q-5 1 -9 1 M3 14 V-3 Q3 -13 10 -13 V14",
@@ -720,6 +725,7 @@ export const cityMiniScript = `
       ? "Рядом по отметкам: " + status.nearby.join(", ") : "Нет подтверждённых отметок о том, кто рядом";
   }
   function render() {
+    byId("city-bank-open").hidden=!(data?.commerceAvailable===true&&data.currentId==="bank");
     renderClock();renderCityVisual();renderSofiaStatus();
     const map=byId("map");map.replaceChildren();
     const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
@@ -751,7 +757,7 @@ export const cityMiniScript = `
     for(const edge of edges){const {reachable,...line}=edge;map.append(svg("line",{...line,class:reachable&&!data.paused?"route":"lane"}));}
     for(const loc of data.locations){
       if(!coords[loc.id])continue;
-      const [x,y]=coords[loc.id],compact=["reception","gymlounge"].includes(loc.id)||loc.id.startsWith("clubstall");
+      const [x,y]=coords[loc.id],compact=["reception","gymlounge","cityhall","bank","stripclub"].includes(loc.id)||loc.id.startsWith("clubstall");
       const width=loc.id.startsWith("clubstall")?30:compact?62:88,height=compact?44:52;
       const isCurrent=loc.id===data.currentId||(overviewMap&&loc.id===parent)||(overviewMap&&data.currentId.startsWith("club")&&loc.id==="nightclub"),reachable=current?.links.includes(loc.id)&&!data.paused;
       const group=svg("g",{tabindex:"0",role:"button","aria-label":loc.name+(isCurrent?", здесь Макс":""),"aria-pressed":String(loc.id===selected),class:"node"+(isCurrent?" current":"")+(loc.id===selected?" selected":"")+(reachable?" reachable":"")});
@@ -1072,6 +1078,7 @@ export const cityMiniScript = `
     byId("phone-recent-section").hidden=focused;
     byId("phone-intro").hidden=focused;byId("call-header").hidden=!focused;
     byId("phone-return").hidden=focused;
+    renderCommerce();
     byId("phone-hero").className="phone-hero"+(focused?" call-focused":"");
     const dock=byId("call-dock");dock.replaceChildren();dock.hidden=!focused;
     if(active){
@@ -1184,6 +1191,302 @@ export const cityMiniScript = `
       byId("phone-status").textContent="Результат не подтверждён. Обнови телефон перед повтором.";
     }
   }
+  // The commerce screen is lazily loaded and does not participate in phone or story polling.
+  let commerceState=null,commerceBusy=false,commerceNeedsRefresh=false,commerceOpen=false,commerceRequest=null;
+  let commerceView="bank",commerceShop="",commerceOperation=null;
+  const commerceCart=new Map();
+  const commerceFamilyLimit=1000000;
+  const commerceList=value=>Array.isArray(value)?value:[];
+  const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
+  const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
+  const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
+  const commerceLock=()=>commerceBusy||commerceNeedsRefresh||phoneBusy||phoneNeedsRefresh||
+    Boolean(phoneData?.live.some(x=>x.status==="active"||x.status==="ringing"))||Boolean(commerceState?.blocked||phoneData?.blocked)||
+    Boolean(data?.storyActive||data?.callActive||data?.carOccupied||data?.cityTime?.pending);
+  const commerceStores={online_market:"Онлайн-маркет",online_intimate:"Личные товары 18+",online_auto:"Автосалон",online_property:"Недвижимость"};
+  const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
+  const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
+    packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",offered:"Ожидает ответа",accepted:"Принят"};
+  const commerceFailures={stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  function commerceButton(label,action,disabled=false,cls="secondary"){
+    const node=element("button",label,cls);
+    node.disabled=Boolean(disabled);
+    node.addEventListener("click",action);
+    return node;
+  }
+  function commerceNumber(value,max,label){
+    const node=element("input");
+    node.type="number";node.inputMode="numeric";node.min="0";node.max=String(max);node.step="1";
+    node.value=String(value);node.setAttribute("aria-label",label);return node;
+  }
+  function commerceOptions(items,label){
+    const node=element("select");node.setAttribute("aria-label",label);
+    for(const [id,name] of items){
+      const option=element("option",name);option.value=id;node.append(option);
+    }
+    node.value=items[0]?.[0]||"";
+    return node;
+  }
+  function commerceField(label,control){
+    const row=element("label",label,"commerce-field");row.append(control);return row;
+  }
+  function commerceRow(title,detail){
+    const row=element("div","","commerce-row");
+    row.append(element("strong",title));
+    if(detail)row.append(element("small",detail,"muted"));
+    return row;
+  }
+  function syncCommerceVisibility(){
+    const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
+    byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
+    byId("commerce-body").hidden=!commerceOpen;
+    byId("commerce-toggle").setAttribute("aria-expanded",String(commerceOpen));
+    byId("commerce-toggle").textContent=commerceOpen?"Свернуть":"Открыть";
+    const note=byId("commerce-block");
+    note.hidden=!commerceOpen||!commerceLock();
+    note.textContent=commerceNeedsRefresh?"Сначала обнови кошелёк.":commerceBusy?"Проверяем операцию…":"Операции временно недоступны.";
+  }
+  function restoreCommerceInputs(){
+    commerceOperation=null;
+    commerceCart.clear();
+    commerceShop="";
+  }
+  async function loadCommerce({force=false,notice=""}={}){
+    if(!app?.initData)return false;
+    if(commerceRequest&&!force)return commerceRequest;
+    if(commerceBusy&&!force)return false;
+    if(commerceState&&!commerceBusy){commerceNeedsRefresh=true;renderCommerce();}
+    const pending=(async()=>{
+      try{
+        const response=await fetch("/city-commerce",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+        if(response.status===404){commerceState=null;commerceOpen=false;restoreCommerceInputs();return false;}
+        if(!response.ok)throw Error(String(response.status));
+        const result=await response.json();
+        if(!result?.ok||!result.state?.wallet||!Number.isSafeInteger(result.state.revision))throw Error("invalid state");
+        if(commerceState&&commerceState.revision!==result.state.revision)restoreCommerceInputs();
+        commerceState=result.state;commerceNeedsRefresh=false;
+        if(notice)byId("commerce-status").textContent=notice;
+        return true;
+      }catch{
+        commerceNeedsRefresh=true;
+        if(commerceState)byId("commerce-status").textContent=notice||"Не удалось обновить кошелёк. Проверь соединение.";
+        return false;
+      }finally{
+        renderCommerce();
+      }
+    })();
+    commerceRequest=pending;
+    try{return await pending;}finally{if(commerceRequest===pending)commerceRequest=null;}
+  }
+  function quoteCommerce(action,payload,question){
+    if(!commerceState||commerceLock()||commerceOperation)return;
+    commerceOperation={action,payload,question,revision:commerceState.revision};
+    byId("commerce-status").textContent="";
+    renderCommerce();
+  }
+  async function commitCommerce(){
+    const op=commerceOperation;
+    if(!op||commerceLock()||activeTab!=="phone-tab"||!app?.initData)return;
+    if(op.revision!==commerceState.revision){commerceOperation=null;await loadCommerce();return;}
+    commerceOperation=null;commerceBusy=true;renderCommerce();
+    byId("commerce-status").textContent="Сохраняем игровую операцию…";
+    let notice="",unknown=false;
+    try{
+      const response=await fetch("/city-commerce-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},
+        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw Error(String(response.status));
+      const result=await response.json();
+      if(result?.ok===true){
+        notice="Операция сохранена.";commerceCart.clear();
+      }else if(result?.ok===false){
+        notice=commerceFailures[result.reason]||"Операция отклонена. Проверь условия.";
+        unknown=result.reason==="write_not_confirmed";
+      }else throw Error("invalid result");
+    }catch{unknown=true;}
+    if(unknown){commerceNeedsRefresh=true;notice="Результат не подтверждён. Проверь журнал перед новой операцией.";restoreCommerceInputs();}
+    // Always reconcile with the server; never automatically resend a POST.
+    await loadCommerce({force:true,notice});
+    commerceBusy=false;renderCommerce();
+  }
+  function renderCommerce(){
+    syncCommerceVisibility();
+    if(!commerceState||!commerceOpen)return;
+    const panel=byId("commerce-content"),nav=byId("commerce-nav"),check=byId("commerce-confirm");
+    panel.replaceChildren();
+    nav.replaceChildren();
+    check.replaceChildren();
+    check.hidden=!commerceOperation;
+    const lock=commerceLock(),disabled=lock||Boolean(commerceOperation),s=commerceState;
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["requests","Желания"],["items","Вещи"],["family","Семья"]]){
+      const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
+      b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
+    }
+    if(commerceOperation){
+      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,lock,"primary"),
+        commerceButton("Отмена",()=>{commerceOperation=null;renderCommerce();}));
+    }
+    if(commerceView==="bank"){
+      panel.append(commerceRow("Кошелёк Макса",null),element("p",commerceCredit(s.wallet.balance),"commerce-balance"));
+      if(!s.wallet.imbaEnabled)panel.append(commerceButton("Включить игровой режим «Имба»",()=>quoteCommerce("imba",{},"Однократно добавить 100 000 000 ₵ на игровой счёт Макса?"),disabled));
+      const contacts=commerceList(s.contacts);
+      if(contacts.length){
+        const recipient=commerceOptions(contacts.map(c=>[c.id,c.name]),"Получатель перевода"),amount=commerceNumber(0,Number.MAX_SAFE_INTEGER,"Сумма перевода");
+        const row=element("div","","commerce-controls");
+        recipient.disabled=amount.disabled=disabled;
+        row.append(commerceField("Получатель",recipient),commerceField("Сумма, ₵",amount),commerceButton("Проверить перевод",()=>{
+          const sum=Number(amount.value);
+          if(!Number.isSafeInteger(sum)||sum<1||sum>s.wallet.balance||!contacts.some(c=>c.id===recipient.value)){
+            byId("commerce-status").textContent="Укажи получателя и целую сумму в пределах баланса.";return;
+          }
+          quoteCommerce("transfer",{recipientId:recipient.value,amount:sum},"Перевести "+commerceCredit(sum)+"? Получатель: "+commerceContact(recipient.value)+".");
+        },disabled));panel.append(row);
+      }
+      panel.append(element("h3","Последние операции"));
+      const journal=commerceList(s.wallet.journal).slice(-12).reverse();
+      for(const row of journal){
+        const plus=["capital","income","transfer_in"].includes(row.kind);
+        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси"};
+        const who=row.counterpartyId||row.beneficiaryId;
+        panel.append(commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount)));
+      }
+      if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
+    }else if(commerceView==="shop"){
+      const catalog=commerceList(s.catalog),online=commerceList(s.onlineStores).filter(id=>Object.hasOwn(commerceStores,id));
+      const location=s.locationId;
+      const storeIds=[...new Set([...((location&&catalog.some(p=>commerceList(p.locations).includes(location)))?[location]:[]),...online])];
+      if(!storeIds.includes(commerceShop)){commerceShop=storeIds[0]||"";commerceCart.clear();}
+      if(!commerceShop){panel.append(element("p","Магазины пока недоступны.","muted"));return;}
+      const shop=commerceOptions(storeIds.map(id=>[id,commerceStoreLabel(id)]),"Магазин");shop.value=commerceShop;
+      shop.disabled=disabled;
+      shop.addEventListener("change",()=>{commerceShop=shop.value;commerceCart.clear();renderCommerce();});
+      panel.append(commerceField("Магазин",shop));
+      const goods=catalog.filter(p=>p.id!=="delivery"&&commerceList(p.locations).includes(commerceShop)&&Number.isSafeInteger(p.price)&&p.price>0);
+      const assetStore=["online_auto","online_property"].includes(commerceShop);
+      const isService=sku=>["property_service","car_service"].includes(sku);
+      for(const product of goods){
+        const qty=commerceCart.get(product.id)||0;
+        const row=commerceRow(product.name,commerceCredit(product.price)+" / шт.");
+        const controls=element("div","","commerce-actions");
+        controls.append(commerceButton("−",()=>{if(qty>1)commerceCart.set(product.id,qty-1);else commerceCart.delete(product.id);renderCommerce();},disabled||qty===0),
+          element("span",String(qty)),commerceButton("+",()=>{
+            if(assetStore)commerceCart.clear();
+            commerceCart.set(product.id,qty+1);renderCommerce();
+          },disabled||qty===(assetStore?1:5)||(!assetStore&&!qty&&commerceCart.size>=12)));
+        row.append(controls);panel.append(row);
+      }
+      if(!goods.length){panel.append(element("p","В этом магазине пока нет товаров.","muted"));return;}
+      const lines=[...commerceCart].filter(([sku])=>goods.some(p=>p.id===sku)).map(([sku,quantity])=>({sku,quantity}));
+      const ships=["online_market","online_intimate"].includes(commerceShop);
+      const fee=ships?commerceStock("delivery")?.price:0;
+      const validFee=Number.isSafeInteger(fee)&&fee>=0;
+      const total=validFee?lines.reduce((sum,line)=>sum+commerceStock(line.sku).price*line.quantity,fee):0;
+      let eligible=[],assetSelect=null;
+      if(lines.some(x=>isService(x.sku))){
+        const wanted=lines[0].sku==="car_service"?"car":"property";
+        eligible=commerceList(s.inventory?.assets).filter(a=>a.kind===wanted);
+        assetSelect=commerceOptions(eligible.map(a=>[a.id,a.name||commerceStock(a.sku)?.name||"Имущество"]),"Имущество для обслуживания");
+        assetSelect.disabled=disabled;panel.append(commerceField("Имущество",assetSelect));
+      }
+      if(lines.length)panel.append(commerceRow(validFee?"К оплате: "+commerceCredit(total):"Цена доставки не получена.",ships&&validFee?"В том числе доставка: "+commerceCredit(fee):null));
+      panel.append(commerceButton("Проверить покупку",()=>{
+        const payload={storeId:commerceShop,lines};
+        if(assetSelect){
+          if(!eligible.some(a=>a.id===assetSelect.value))return;
+          payload.assetId=assetSelect.value;
+        }
+        quoteCommerce("buy",payload,"Оплатить покупку за "+commerceCredit(total)+"? Сумму проверит городской сервер.");
+      },disabled||!lines.length||!validFee||total>s.wallet.balance||(assetSelect&&!eligible.length)));
+    }else if(commerceView==="requests"){
+      panel.append(element("h3","Просьбы об оплате"));
+      const requests=commerceList(s.requests).filter(x=>x.payerId===s.playerId).slice(-12).reverse();
+      for(const request of requests){
+        const state=request.display_status||request.status;
+        const row=commerceRow(commerceContact(request.requesterId),commerceStatuses[state]||"Статус уточняется");
+        for(const line of commerceList(request.lines))row.append(element("small",(commerceStock(line.sku)?.name||"Товар")+" × "+line.quantity));
+        row.append(element("strong",commerceCredit(request.total)));
+        if(state==="pending"){
+          const buttons=element("div","","commerce-actions");
+          buttons.append(commerceButton("Оплатить",()=>quoteCommerce("pay_request",{requestId:request.id,decision:"pay"},
+            "Оплатить запрос на "+commerceCredit(request.total)+" со счёта Макса?"),disabled||request.total>s.wallet.balance),
+            commerceButton("Пообещать",()=>quoteCommerce("promise",{requestId:request.id},"Оставить обещание оплатить позже? Деньги сейчас не спишутся."),disabled),
+            commerceButton("Отклонить",()=>quoteCommerce("pay_request",{requestId:request.id,decision:"decline"},"Отклонить этот запрос?"),disabled));
+          row.append(buttons);
+        }
+        panel.append(row);
+      }
+      if(!requests.length)panel.append(element("p","София пока не присылала просьб об оплате.","muted"));
+    }else if(commerceView==="items"){
+      const inventory=s.inventory||{};
+      panel.append(element("h3","Заказы"));
+      const orders=commerceList(inventory.orders).slice(-10).reverse();
+      for(const order of orders){
+        const row=commerceRow("Заказ",commerceStatuses[order.delivery_status]||"Статус уточняется");
+        if(order.delivery_status==="ready")row.append(commerceButton("Получить",()=>quoteCommerce("item",{kind:"receive",orderId:order.id},"Получить этот игровой заказ?"),disabled));
+        panel.append(row);
+      }
+      if(!orders.length)panel.append(element("p","Заказов пока нет.","muted"));
+      panel.append(element("h3","Вещи Макса"));
+      const items=commerceList(inventory.items).slice(-20).reverse(),contacts=commerceList(s.contacts);
+      for(const item of items){
+        const product=commerceStock(item.sku),remaining=item.remaining??item.quantity??1;
+        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining);
+        const giftable=item.placement==="carried"&&remaining===item.quantity&&!commerceList(product?.locations).some(x=>["online_intimate","stripclub"].includes(x))
+          &&!commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending");
+        if(contacts.length&&giftable){
+          const who=commerceOptions(contacts.map(c=>[c.id,c.name]),"Получатель подарка");who.disabled=disabled;
+          row.append(commerceField("Подарок для",who),commerceButton("Предложить подарок",()=>quoteCommerce("item",{kind:"offer_gift",itemId:item.id,recipientId:who.value},"Предложить подарок? Получатель: "+commerceContact(who.value)+"."),disabled));
+        }
+        panel.append(row);
+      }
+      if(!items.length)panel.append(element("p","Вещей пока нет.","muted"));
+      panel.append(element("h3","Подарки"));
+      const gifts=commerceList(inventory.gifts).slice(-10).reverse();
+      for(const gift of gifts){
+        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется");
+        if(gift.toId===s.playerId&&["pending","offered"].includes(gift.status)){
+          row.append(commerceButton("Принять",()=>quoteCommerce("item",{kind:"accept_gift",giftId:gift.id},"Принять подарок?"),disabled),
+            commerceButton("Отказаться",()=>quoteCommerce("item",{kind:"decline_gift",giftId:gift.id},"Отказаться от подарка?"),disabled));
+        }
+        panel.append(row);
+      }
+      if(!gifts.length)panel.append(element("p","Подарков пока нет.","muted"));
+    }else{
+      const family=s.family;
+      panel.append(element("h3","Семейная карта Софии"),element("p","Это отдельное разрешение на игровые списания. Оно не включается автоматически.","muted"));
+      if(!commerceList(s.contacts).some(x=>["софия","sofia"].includes(String(x.name).trim().toLocaleLowerCase("ru-RU")))){
+        panel.append(element("p","Семейная карта пока недоступна.","muted"));return;
+      }
+      const daily=commerceNumber(family?.dailyLimit??0,commerceFamilyLimit,"Дневной лимит"),monthly=commerceNumber(family?.monthlyAllowance??0,commerceFamilyLimit,"Ежемесячное содержание");
+      daily.disabled=monthly.disabled=disabled;
+      panel.append(commerceRow(family?.enabled?"Карта включена":"Карта выключена",family?.enabled?"Осталось сегодня: "+commerceCredit(family.remainingToday):null),
+        commerceField("Дневной лимит, ₵",daily),commerceField("Ежемесячное содержание, ₵",monthly));
+      panel.append(commerceButton(family?.enabled?"Изменить лимиты":"Включить семейную карту",()=>{
+        const dailyLimit=Number(daily.value),monthlyAllowance=Number(monthly.value);
+        if(!Number.isSafeInteger(dailyLimit)||dailyLimit<0||dailyLimit>commerceFamilyLimit||!Number.isSafeInteger(monthlyAllowance)||monthlyAllowance<0||monthlyAllowance>commerceFamilyLimit){
+          byId("commerce-status").textContent="Введи целые суммы от 0 до "+commerceCredit(commerceFamilyLimit)+".";return;
+        }
+        quoteCommerce("family_card",{enabled:true,dailyLimit,monthlyAllowance,expectedBankRevision:family?.revision??0},
+          "Разрешить игровые покупки Софии до "+commerceCredit(dailyLimit)+" в день и содержание "+commerceCredit(monthlyAllowance)+" в месяц?");
+      },disabled));
+      if(family?.enabled)panel.append(commerceButton("Отключить разрешение",()=>quoteCommerce("family_card",{enabled:false,dailyLimit:0,monthlyAllowance:0,expectedBankRevision:family.revision},"Остановить автоматические игровые списания для Софии?"),disabled));
+    }
+  }
+  byId("city-bank-open").addEventListener("click",async()=>{
+    if(data?.currentId!=="bank"||data.commerceAvailable!==true)return;
+    const pendingPhone=selectTab("phone-tab");
+    if(await loadCommerce()&&activeTab==="phone-tab"){
+      commerceView="bank";commerceOpen=true;commerceOperation=null;renderCommerce();
+    }
+    await pendingPhone;
+  });
+  byId("commerce-toggle").addEventListener("click",()=>{
+    if(!commerceState)return;
+    commerceOpen=!commerceOpen;
+    commerceOperation=null;renderCommerce();
+  });
+  byId("commerce-refresh").addEventListener("click",()=>{
+    if(!commerceBusy){commerceOperation=null;return loadCommerce();}
+  });
   let storyData=[],storyBusy=false,storyNeedsRefresh=true,storyVersion=0,storyComposer=false,storyAdultDefault=false;
   const storySelected=new Set();
   let transcriptId=null,transcriptVersion=0,transcriptData=null,transcriptSending=false,pendingSceneTravel=null;
@@ -1564,6 +1867,7 @@ export const cityMiniScript = `
     const previous=activeTab;
     activeTab=id;
     if(id!=="characters-tab")clearCharacterOutfit();
+    if(id!=="phone-tab")commerceOperation=null;
     if(id!=="map-tab")clearCityVisual();renderCityVisual();
     syncPhoneScreen();
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
@@ -1572,7 +1876,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")return loadPhone();if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab"){void loadCommerce();return loadPhone();}if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));

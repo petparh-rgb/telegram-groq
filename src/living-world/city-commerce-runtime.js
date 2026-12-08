@@ -1,0 +1,56 @@
+import {applyCommercePhoneAction,readCommercePhone} from "./commerce-phone.js";
+
+const plain = v => v && typeof v === "object" && !Array.isArray(v);
+
+/** Same authenticated actor on both paths; only a write takes the world/chat leases. */
+export function createCityCommerceRuntime({
+  db, enabled, authorized, ready, resolveWorld, loadRoster, readLocation, readClock,
+  isBusy, withMutationLease, onCommitted = () => {}, conditionsEnabled = () => false, now = Date.now,
+}) {
+  const available = chatId => enabled() && authorized(chatId) && ready();
+  async function scope(chatId, worldId) {
+    const rows = await db("bot_world_states", {
+      world_id:"eq." + worldId,select:"world_id,world_state,updated_at",limit:"1",
+    });
+    const row = rows?.[0];
+    if (!Array.isArray(rows) || rows.length !== 1 || String(row?.world_id) !== worldId ||
+      !plain(row.world_state) || !Number.isFinite(Date.parse(row.updated_at))) return null;
+    const realMs = now();
+    const [characters, confirmedLocationId] = await Promise.all([
+      loadRoster(worldId),readLocation(chatId,worldId),
+    ]);
+    const cityMs = readClock(row.world_state,realMs);
+    if (!Number.isSafeInteger(cityMs) || !Array.isArray(characters)) return null;
+    return {row,world:row.world_state,worldId,characters,realMs,cityMs,confirmedLocationId,conditionsEnabled:conditionsEnabled()};
+  }
+  return async function run(chatId, action = null) {
+    if (!available(chatId)) return null;
+    const worldId = String(await resolveWorld(chatId) || "");
+    if (!worldId) return null;
+    if (action === null) {
+      const current = await scope(chatId,worldId);
+      const state = current && readCommercePhone(current);
+      return state ? {ok:true,state} : null;
+    }
+    return withMutationLease(chatId,worldId,async () => {
+      if (!available(chatId) || String(await resolveWorld(chatId) || "") !== worldId) return null;
+      const current = await scope(chatId,worldId);
+      if (!current) return null;
+      if (await isBusy(chatId,worldId,current.world)) return {ok:false,reason:"world_busy"};
+      const result = applyCommercePhoneAction({...current,request:action});
+      if (!result.ok) return {ok:false,reason:result.reason};
+      const updatedAt=new Date(Math.max(current.realMs,Date.parse(current.row.updated_at)+1)).toISOString();
+      const saved=await db("bot_world_states",{
+        world_id:"eq."+worldId,updated_at:"eq."+current.row.updated_at,
+      },"PATCH",{world_state:result.world,updated_at:updatedAt});
+      const committed=saved?.[0];
+      if (!Array.isArray(saved)||saved.length!==1||String(committed?.world_id)!==worldId||
+          committed.world_state?.living_world_phone_revision!==result.revision||
+          committed.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id) {
+        return {ok:false,reason:"write_not_confirmed"};
+      }
+      onCommitted(worldId);
+      return {ok:true,revision:result.revision};
+    });
+  };
+}

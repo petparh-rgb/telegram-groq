@@ -6,7 +6,7 @@ export const CITY_LOCATIONS = Object.freeze(attachCityZones([
   { id: "home", name: "Дом", private:true, links: ["residential"] },
   { id: "residential", name: "Жилой район", links: ["home", "park", "center"] },
   { id: "park", name: "Городской парк", links: ["residential", "waterfront"] },
-  { id: "center", name: "Центр города", links: ["residential", "cafe", "office", "mall", "restaurant", "waterfront", "nightclub"] },
+  { id: "center", name: "Центр города", links: ["residential", "cafe", "office", "mall", "restaurant", "waterfront", "nightclub", "cityhall", "bank", "stripclub"] },
   { id: "cafe", name: "Кафе", links: ["center"] },
   { id: "office", name: "Деловой квартал", links: ["center"] },
   { id: "mall", name: "Торговый центр", links: ["center", "gym"] },
@@ -15,6 +15,9 @@ export const CITY_LOCATIONS = Object.freeze(attachCityZones([
   { id: "gymlounge", name: "Зона отдыха фитнес-клуба", links: ["gym"] },
   { id: "restaurant", name: "Ресторан", links: ["center"] },
   { id: "waterfront", name: "Набережная", links: ["park", "center"] },
+  { id: "cityhall", name: "Мэрия", links: ["center"], description: "Городская приёмная и информационная стойка. Здесь можно встретиться и обсудить дела города." },
+  { id: "bank", name: "Банк", links: ["center"], description: "Отделение игрового банка: счета и операции с городской валютой. Не настоящий банк." },
+  { id: "stripclub", name: "Стрип-клуб 18+", links: ["center"], adultOnly: true, description: "Отдельное вечернее заведение для взрослых, не ночной клуб. Вход с 22:00 до 06:00 по времени города; выход доступен всегда." },
   ...NIGHT_CLUB_LAYOUT.map(room=>({...room,description:room.id==="nightclub"?"Открыто с 22:00 до 06:00 по времени города. Выход доступен всегда.":undefined})),
 ]).map(location => Object.freeze({ ...location, links: Object.freeze(location.links) })));
 
@@ -41,12 +44,20 @@ export function cityView(state, now = new Date()) {
   };
 }
 
+// The adults-only venue has its own identity and does not inherit the
+// nightclub's interior, guest effects, or private rooms.
+export function isStripClubOpen(cityNow) {
+  const hour = cityNow instanceof Date ? cityNow.getUTCHours() : NaN;
+  return Number.isFinite(hour) && (hour >= 22 || hour < 6);
+}
+
 export function validateCityMove(currentId, destinationId, now = new Date()) {
   const current = getCityLocation(currentId);
   const destination = getCityLocation(destinationId);
   if (!current || !destination || !current.links.includes(destination.id)) {
     return null;
   }
+  if(destination.id === "stripclub" && !isStripClubOpen(now))return null;
   if(isClubRoom(destination.id)&&!canEnterClubRoom(current.id,destination.id,now))return null;
   return destination;
 }

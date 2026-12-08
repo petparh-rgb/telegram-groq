@@ -89,6 +89,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
@@ -8466,7 +8467,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
@@ -9172,6 +9173,27 @@ const operatorHandler=createOperatorReadHandler({
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
+const runMiniCommercePhone = createCityCommerceRuntime({
+  db,
+  enabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
+  authorized:chatId=>ALLOWED_USERS.has(Number(chatId)),
+  ready:()=>pollingReady,
+  resolveWorld:getWorldIdForChat,
+  loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
+  readLocation:async (chatId,worldId) => {
+    const view=await cityNavigation.viewSnapshot(chatId,async()=>null,()=>new Date());
+    return view.worldId===worldId ? view.view.location.id : null;
+  },
+  readClock:(world,now)=>cityTimeAt(readCityClock(world.city_clock),now).getTime(),
+  isBusy:async (chatId,worldId,world) => {
+    if(cityClockPending(world) || await cityCar.isOccupied(worldId) || await readCityFocus(chatId))return true;
+    return Boolean(await miniStoryBlockReason(chatId));
+  },
+  withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>
+    sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+worldId,task))),
+  onCommitted:worldId=>worldLife.invalidateWorldContext(worldId),
+  conditionsEnabled:()=>process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
+});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   allowedUsers: ALLOWED_USERS,
@@ -9181,6 +9203,7 @@ const cityMiniHandler = createCityMiniHandler({
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
+  commercePhone:runMiniCommercePhone,
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,

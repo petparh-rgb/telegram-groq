@@ -47,7 +47,7 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(result.headers.get("cache-control"),"no-store");
     const state=await result.json();
     assert.equal(state.currentId,"home");
-    assert.equal(state.locations.length,82);
+    assert.equal(state.locations.length,85);
     assert.deepEqual(state.visitors,[]); // private home must not expose visitors
     assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
     assert.equal(reads,1);
@@ -576,4 +576,25 @@ test("joining a live encounter requires Telegram identity and passes only the en
     server.closeAllConnections?.();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test("signed commerce endpoints reject foreign users and untrusted payload fields",async()=>{
+  let calls=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,commercePhone:async(id,action)=>{
+    assert.equal(id,123);calls++;
+    return action ? {ok:true,revision:1} : {ok:true,state:{currency:"city_credits",revision:0}};
+  }});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+  const post=body=>fetch(url+"/city-commerce-action",{method:"POST",headers,body:JSON.stringify(body)});
+  try{
+    assert.equal((await fetch(url+"/city-commerce")).status,401);
+    assert.equal((await fetch(url+"/city-commerce",{headers:{"X-Telegram-Init-Data":signed(456)}})).status,401);
+    assert.equal((await post({action:"transfer",revision:0,payload:{recipientId:"s",amount:2,actorId:"s"}})).status,400);
+    assert.equal((await (await fetch(url+"/city-commerce",{headers})).json()).state.currency,"city_credits");
+    assert.deepEqual(await (await post({action:"transfer",revision:0,payload:{recipientId:"s",amount:2}})).json(),{ok:true,revision:1});
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections();server.close();}
 });

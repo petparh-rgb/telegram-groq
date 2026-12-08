@@ -23,7 +23,7 @@ export function projectResidentNeeds(snapshot,cityMs){
   return Object.fromEntries(Object.entries(needsRates).map(([name,rate])=>[name,bounded(bounded(snapshot?.[name])+rate*hours)]));
 }
 
-export function findDecisionRoute(from,to,cityMs){
+export function findDecisionRoute(from,to,cityMs,{entryAllowed=()=>true}={}){
   if(!publicPlace(from)||!publicPlace(to)||!time(cityMs))return [];
   const queue=[[from]],seen=new Set([from]);
   while(queue.length){
@@ -32,7 +32,7 @@ export function findDecisionRoute(from,to,cityMs){
     const departure=cityMs+(path.length-1)*STEP_MS,arrival=departure+STEP_MS;
     if(!time(arrival))continue;
     for(const id of [...getCityLocation(last).links].sort()){
-      if(seen.has(id)||!publicPlace(id)||
+      if(seen.has(id)||!publicPlace(id)||!entryAllowed(id,departure)||!entryAllowed(id,arrival)||
         !validateCityMove(last,id,new Date(departure))||
         !validateCityMove(last,id,new Date(arrival)))continue;
       seen.add(id);queue.push([...path,id]);

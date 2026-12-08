@@ -37,6 +37,9 @@ import {mergeResidentPrivatePosition, privateEncounterCheckpointUpdates} from ".
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
+import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
+import {financeRoster} from "./living-world/finance-player.js";
+import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
 import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
 const SIMULATION_INTERVAL_MS = 5 * 60_000;
@@ -644,6 +647,8 @@ export function createWorldLifeSystem({
           });
       const [recentEventRows,worldCharacters] = await Promise.all([readRecentEventRows(),readWorldCharacters()]);
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
+      const economyEnabled=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
+
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
         .filter(id => isLiveResidentInTransit(storedPreviousState, id)));
       const occupiedIds = [...new Set([
@@ -829,6 +834,7 @@ export function createWorldLifeSystem({
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
               `ПОТРЕБНОСТИ ЖИТЕЛЕЙ (условные игровые значения 0–100, не факт выполненного действия): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),describeDailyNeeds(storedPreviousState.living_world_resident_needs?.[String(c.id)],cityNow,{occupied:occupiedSet.has(String(c.id))})]).filter(([,v])=>v)))}`,
               "Учитывай энергию, потребность в отдыхе, досуге и общении при выборе необязательных занятий. Не отменяй рабочие обязанности или активные сцены. Если обычный индивидуальный отдых или досуг реально произошёл в интервале и записан отдельным событием events с единственным участником, можешь вернуть resident_need_activities: [{actor_id,need (rest или recreation),event_description (дословное описание этого события)}]. Не добавляй фиктивные события ради снижения потребностей. Пустой список допустим.",
+              ...(economyEnabled ? economyPlanningContext({world:storedPreviousState,worldId:String(worldId),characters:worldCharacters,cityMs:cityNow,realMs:now,occupiedIds}) : []),
               `ПРЕДЫДУЩЕЕ СОСТОЯНИЕ МИРА: ${JSON.stringify(previousState)}`,
               `ПОСЛЕДНИЕ СОБЫТИЯ, ИЗВЕСТНЫЕ ВСЕМ ПЕРСОНАЖАМ СИМУЛЯЦИИ: ${JSON.stringify(recentEvents)}`,
             ].join("\n\n"),
@@ -1219,6 +1225,15 @@ export function createWorldLifeSystem({
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
+        // A city checkpoint is the only background authority for money.
+        // Apply only proposals tied to this run's saved, actor-scoped events.
+        Object.assign(nextState,advanceCityEconomyWorld({
+          enabled:economyEnabled,world:latestState,worldId:String(worldId),characters:worldCharacters,
+          cityMs:cityNow,realMs:now,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),
+          occupiedIds,proposals:parsed,savedRows:savedEventRows,runKey,
+          eventCityAt:at=>cityWindow.clock?eventCityTime(cityWindow,at).getTime():at,
+          conditionsEnabled:process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
+        }));
         nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
@@ -1515,9 +1530,23 @@ export function createWorldLifeSystem({
       const clock = readCityClock(cached.state.city_clock);
       const routineContext = character && clock && !cityClockPending(cached.state)
         ? formatRoutineReplyContext(character, cityTimeAt(clock, Date.now())) : "";
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext) return "";
+      let financialContext="";
+      if(process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"&&cached.state.living_world_financial_memory&&character&&typeof loadWorldCharacters==="function"){
+        try{
+          if(!cached.financeRoster)cached.financeRoster=Promise.resolve()
+            .then(()=>loadWorldCharacters(key,{operatorRead:true}))
+            .then(roster=>financeRoster(roster,key,cached.state.living_world_finance_player_id))
+            .catch(()=>null);
+          const finance=await cached.financeRoster,realMs=Date.now();
+          if(finance)financialContext=buildFinancialRelationshipContext({
+            world:cached.state,worldId:key,character,characters:finance.characters,realMs,cityMs:cityTimeAt(clock,realMs).getTime(),
+          });
+        }catch{/* Finance must not prevent ordinary character replies. */}
+      }
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        financialContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),
         clock ? "Даты записей событий ниже — реальные серверные отметки. Время города и распорядок указаны отдельно." : "",
         characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",
