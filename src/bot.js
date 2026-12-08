@@ -41,7 +41,7 @@ import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
 import {initializeNewParticipation} from "./story-participation-bootstrap.js";
 import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
-import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown } from "./provider-retry.js";
+import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
 import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
@@ -544,6 +544,7 @@ const groq = {
           const providerStartedAt = Date.now();
           try {
             console.log("Switching to SenseNova...");
+            const tokenBudgets = getSenseNovaTokenBudgets(params.max_tokens);
 
             const response = await fetch(
             "https://token.sensenova.ai/v1/chat/completions",
@@ -560,7 +561,7 @@ const groq = {
                   temperature: params.temperature ?? 0.7,
                   // SenseNova counts reasoning tokens against max_tokens. Give it
                   // enough room for both internal reasoning and the visible answer.
-                  max_tokens: Math.min(8192, Math.max(4096, Number(params.max_tokens) || 4096)),
+                  max_tokens: tokenBudgets.initial,
                 }),
               }
             );
@@ -594,6 +595,11 @@ const groq = {
             // models can exhaust the token budget before producing any text.
             // Retry once with a larger budget instead of treating this as empty.
             if (choice?.finish_reason === "length") {
+              if (tokenBudgets.retry === null) {
+                const error = new Error("SenseNova response truncated at maximum token budget");
+                error.code = "SENSENOVA_TRUNCATED_RESPONSE";
+                throw error;
+              }
               console.warn("SenseNova response was truncated; retrying with a larger token budget");
               const retryResponse = await fetch(
                 "https://token.sensenova.ai/v1/chat/completions",
@@ -608,7 +614,7 @@ const groq = {
                     model: SENSENOVA_MODEL,
                     messages: params.messages,
                     temperature: params.temperature ?? 0.7,
-                    max_tokens: Math.min(8192, Math.max(6144, Math.ceil((Number(params.max_tokens) || 4096) * 1.25))),
+                    max_tokens: tokenBudgets.retry,
                   }),
                 }
               );

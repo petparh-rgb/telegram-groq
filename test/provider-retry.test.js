@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRetryAfterMs, providerRetryDelayMs, createQuotaCooldown, extendProviderCooldown } from "../src/provider-retry.js";
+import { parseRetryAfterMs, providerRetryDelayMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "../src/provider-retry.js";
 
 test("compound reset durations", () => {
   assert.equal(parseRetryAfterMs({"x-ratelimit-reset-tokens":"1h2m3.5s"}), 3723500);
@@ -76,4 +76,13 @@ test("provider pauses cannot be shortened by concurrent or late failures",()=>{
  assert.equal(extendProviderCooldown(until,NaN,now),until);
  assert.equal(extendProviderCooldown(until,-1,now),until);
  assert.equal(extendProviderCooldown(until,5000,until+1000),until+6000);
+});
+
+test("SenseNova truncation retries strictly increase the budget without exceeding the cap",()=>{
+ assert.deepEqual(getSenseNovaTokenBudgets(undefined),{initial:4096,retry:6144});
+ assert.deepEqual(getSenseNovaTokenBudgets(2048),{initial:4096,retry:6144});
+ assert.deepEqual(getSenseNovaTokenBudgets(7000),{initial:7000,retry:8192});
+ assert.deepEqual(getSenseNovaTokenBudgets(8191),{initial:8191,retry:8192});
+ assert.deepEqual(getSenseNovaTokenBudgets(8192),{initial:8192,retry:null});
+ assert.deepEqual(getSenseNovaTokenBudgets(10000),{initial:8192,retry:null});
 });
