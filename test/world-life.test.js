@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
+import { createCityClock } from "../src/city-clock.js";
+import { advanceLivePublicMovement } from "../src/living-world/live-executor.js";
 
 const characters = [
   { id: "sofia", name: "София" },
@@ -1156,4 +1158,115 @@ test("provider calls stay outside the commit lease", async () => {
   assert.doesNotMatch(detached.slice(commit),/groq\.chat\.completions\.create\(/);
   assert.match(detached.slice(commit),/return withChatLock\(chatId,async\(\)=>\{/);
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
+});
+
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false } = {}) {
+  const minute = 60_000;
+  const noon = Date.parse("2026-12-07T12:00:00Z");
+  let time = noon;
+  t.mock.method(Date, "now", () => time);
+  t.mock.method(Math, "random", () => 0.5);
+  const old = noon - (due ? 31 : 29) * minute;
+  const initialCheckpoint = new Date(old).toISOString();
+  const residents = [{ id: "alina", name: "Алина", age: 26 }];
+  const story = { id: "story", world_id: "world", characters: residents };
+  const events = [];
+  let requests = 0;
+  let row = {
+    world_id: "world", last_simulated_at: initialCheckpoint,
+    world_state: {
+      city_clock: { ...createCityClock(noon), ...(paused ? { paused: true } : {}) },
+      city_clock_checkpoint_ms: noon - (due ? 124 : 116) * minute,
+      ...(retry ? { simulation_retry_after: new Date(noon + 10 * minute).toISOString() } : {}),
+      per_character: { alina: { public_location_id: "cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" } },
+    },
+  };
+  const logErrors = [];
+  const system = createWorldLifeSystem({
+    db: async (table, params, method = "GET", body) => {
+      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: null }];
+      if (table === "stories") return [{ id: story.id }];
+      if (table === "bot_world_states") {
+        if (method === "PATCH") row = { ...row, ...structuredClone(body) };
+        return [structuredClone(row)];
+      }
+      if (table === "bot_world_events") {
+        if (method === "POST") { events.push(...body); return body; }
+        return structuredClone(events);
+      }
+      return [];
+    },
+    withChatLock: async (_key, task) => task(),
+    loadStoryForChat: async () => story,
+    loadWorldCharacters: async () => residents,
+    canExecutePublicMovement: async () => true,
+    groq: { chat: { completions: { create: async () => {
+      requests++;
+      return { choices: [{ message: { content: JSON.stringify({
+        events: [{ description: "Алина выбрала книгу для чтения.", participant_ids: ["alina"], known_by: ["alina"], importance: 2 }],
+        per_character: {},
+      }) } }] };
+    } } } },
+    logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
+  });
+  return { system, initialCheckpoint, noon, residents, events, logErrors,
+    readRow: () => row, requestCount: () => requests, advance: minutes => { time += minutes * minute; } };
+}
+
+test("a due idle-world generation is not displaced by a ready routine departure", async t => {
+  const f = publicWorldSchedulerFixture(t);
+  const before = f.readRow();
+  assert.equal(advanceLivePublicMovement({
+    worldId: "world", world: before.world_state, roster: f.residents,
+    realMs: f.noon, cityMs: f.noon, lastSimulatedAt: before.last_simulated_at,
+  }).departures, 1, "the fixture must offer movement that would otherwise win the tick");
+  await f.system.tick();
+  assert.deepEqual(f.logErrors, []);
+  assert.equal(f.requestCount(), 1);
+  assert.notEqual(f.readRow().last_simulated_at, f.initialCheckpoint);
+  assert.equal(f.events.length, 1);
+  assert.equal(f.events[0].event_type, "offscreen");
+  assert.equal(f.readRow().world_state.per_character.alina.private_notes, "keep");
+});
+
+test("a due idle-world generation waits for arrival, then persists without another departure", async t => {
+  const f = publicWorldSchedulerFixture(t, { due: false });
+  await f.system.tick(); // Depart with four virtual minutes left before generation is due.
+  assert.equal(f.requestCount(), 0);
+  assert.equal(f.readRow().world_state.living_world_execution.departures, 1);
+  f.advance(1);
+  await f.system.tick(); // Four city minutes elapsed: due, but not yet arrived.
+  assert.equal(f.requestCount(), 0);
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+  f.advance(1);
+  await f.system.tick();
+  assert.equal(f.readRow().world_state.living_world_execution.arrivals, 1);
+  assert.equal(f.readRow().world_state.per_character.alina.public_location_id, "center");
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+  f.advance(5);
+  await f.system.tick();
+  assert.deepEqual(f.logErrors, []);
+  assert.equal(f.requestCount(), 1);
+  assert.equal(f.readRow().world_state.living_world_execution.departures, 1);
+  assert.equal(f.readRow().world_state.living_world_execution.cancellations, 0);
+  assert.equal(f.readRow().world_state.per_character.alina.public_location_id, "center");
+  assert.notEqual(f.readRow().last_simulated_at, f.initialCheckpoint);
+});
+
+test("provider retry backoff leaves routine movement running in an idle world", async t => {
+  const f = publicWorldSchedulerFixture(t, { retry: true });
+  await f.system.tick();
+  assert.deepEqual(f.logErrors, []);
+  assert.equal(f.requestCount(), 0);
+  assert.equal(f.readRow().world_state.living_world_execution.departures, 1);
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+});
+
+test("a paused world remains frozen even when an idle generation would be due", async t => {
+  const f = publicWorldSchedulerFixture(t, { paused: true });
+  await f.system.tick();
+  assert.deepEqual(f.logErrors, []);
+  assert.equal(f.requestCount(), 0);
+  assert.equal(f.readRow().world_state.living_world_execution, undefined);
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
 });
