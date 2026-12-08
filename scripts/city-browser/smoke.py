@@ -12,7 +12,11 @@ def exercise(p, engine, fixture):
     runner = getattr(p, engine)
     opts = {"executable_path": os.environ["CITY_CHROMIUM_BINARY"]} if engine == "chromium" and os.getenv("CITY_CHROMIUM_BINARY") else {}
     browser = runner.launch(**opts)
-    context = browser.new_context(**p.devices["iPhone 13"])
+    device = dict(p.devices["iPhone 13"])
+    if custom_viewport := os.getenv("CITY_TEST_VIEWPORT"):
+        width, height = (int(value) for value in custom_viewport.split("x"))
+        device["viewport"] = {"width": width, "height": height}
+    context = browser.new_context(**device)
     page = context.new_page()
     page.set_default_timeout(9_000)
     issues = []
@@ -92,13 +96,18 @@ def exercise(p, engine, fixture):
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_have_count(0)
     expect(cast.locator("svg")).to_have_count(1)
     expect(cast.locator("img, image, rect")).to_have_count(0)
-    assert cast.locator("svg").bounding_box()["height"] > 60
+    figure = cast.locator("svg")
+    feet = lambda box: box["y"] + box["height"] * 178 / 188
+    original = figure.bounding_box()
+    assert original["height"] > 60
+    assert abs(feet(original) / viewport["height"] - .67) < .02, (original, viewport)
 
     state("second")
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_have_count(0)
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
     expect(background).to_have_attribute("src", src)
+    assert abs(feet(figure.bounding_box()) - feet(original)) <= 2
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 200):
         cast.get_by_role("button", name="Поговорить: Анна").tap()
     expect(window).to_be_hidden()

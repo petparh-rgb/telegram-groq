@@ -108,17 +108,30 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-location-open{align-self:flex-start;margin-top:8px}
 #city-location-controls{flex-wrap:wrap;margin:8px 0}
 .city-location-screen{gap:7px}
-.city-cast-layer{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow:auto;width:min(100%,760px);margin:0 auto;padding:4px 2px;scrollbar-width:thin}
+.city-location-top,.city-location-lower{position:relative;z-index:2;pointer-events:none}
+.city-location-top button,.city-location-lower #city-full-location-actions{pointer-events:auto}
+.city-location-identity{margin-top:9px;max-width:min(100%,555px);text-shadow:0 1px 5px #090511}
+.city-location-identity #city-full-location-title{margin:0 0 3px}
+.city-location-identity #city-full-location-kicker{margin:0 0 3px}
+.city-location-identity #city-full-location-note{margin:0}
+#city-full-location-actions{max-height:24vh;max-height:24dvh}
+#city-location-window{--city-floor:68%;--city-cast-h:min(24vh,175px);--city-cast-h:min(24dvh,175px);--city-cast-w:min(94%,760px);--city-cast-x:50%}
+.city-cast-layer{position:absolute;z-index:1;top:calc(var(--city-floor) - .948 * var(--city-cast-h));left:var(--city-cast-x);transform:translateX(-50%);display:flex;align-items:flex-start;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow-x:auto;overflow-y:hidden;width:var(--city-cast-w);padding:0 3px 4px;scrollbar-width:thin}
 .city-cast-layer:empty{pointer-events:none}
-.city-cast-sprite{flex:0 0 auto;min-width:52px;min-height:44px;max-width:122px;display:grid;justify-items:center;gap:3px;padding:3px 1px;border:0;border-radius:10px;background:none;color:#fff;box-shadow:none}
-.city-cast-sprite svg{display:block;width:clamp(54px,18vw,112px);height:min(25vh,188px);height:min(25dvh,188px);overflow:visible;filter:drop-shadow(0 3px 8px #170e27d9)}
-.city-cast-sprite .city-cast-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#100b1de8;color:#fff;border:1px solid #736086;border-radius:14px;padding:3px 8px;font-size:12px}
+.city-cast-sprite{flex:0 0 auto;min-width:52px;min-height:44px;max-width:122px;display:grid;justify-items:center;gap:1px;padding:0 1px;border:0;border-radius:10px;background:none;color:#fff;box-shadow:none}
+.city-cast-sprite svg{display:block;width:calc(.51 * var(--city-cast-h));height:var(--city-cast-h);overflow:visible;filter:drop-shadow(0 3px 6px #170e2799)}
+.city-cast-sprite .city-cast-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#100b1de8;color:#fff;border:1px solid #736086;border-radius:14px;padding:2px 8px;font-size:12px}
 .city-cast-sprite:focus-visible .city-cast-name,.city-cast-sprite:hover .city-cast-name{border-color:#f5ddff}
 .city-cast-sprite:disabled{opacity:.68}
 #city-full-location-actions .mini-portrait{display:none}
-@keyframes city-cast-arrives{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.city-location-placeholder:after{content:"";position:absolute;inset:64% 0 0;background:linear-gradient(180deg,#100b1b06,#100b1b 92%);border-top:1px solid #c9abef19}
+@keyframes city-cast-arrives{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){.city-cast-sprite{animation:city-cast-arrives .22s ease-out both}}
-@media(max-height:520px){.city-cast-sprite svg{height:min(21dvh,100px)}}
+@media(orientation:landscape) and (max-height:520px){
+  #city-location-window{--city-cast-w:49%;--city-cast-x:26%;--city-cast-h:min(31dvh,118px)}
+  .city-location-lower{align-self:flex-end;margin-left:auto;margin-right:0;width:49%;max-height:100%;overflow:auto}
+  #city-full-location-actions{max-height:35dvh}
+}
 </style></head>
 <body><main>
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -165,9 +178,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
   <img id="city-location-background" alt="" decoding="async" hidden>
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
-    <div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
+    <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p></div>
+    </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
-    <div class="city-location-lower"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><div id="city-full-location-actions"></div></div>
+    <div class="city-location-lower"><div id="city-full-location-actions"></div></div>
   </div>
 </dialog>
 <dialog id="city-map-window" class="city-view-window" aria-labelledby="city-map-title"><div class="city-map-contents">
@@ -250,6 +265,7 @@ export const cityMiniScript = `
     locationWindow.style?.setProperty("--place-hue",String(color));
     byId("city-location-symbol-path").setAttribute("d",symbols[loc.id]||symbols[loc.parent]||symbols.center);
     const art=venueArt.get(loc.id);
+    locationWindow.style?.setProperty("--city-floor",String(art?.floorPercent??68)+"%");
     if(art){locationBackground.src=art.src;locationBackground.hidden=false;return;}
     try{
       const response=await fetch("/city-location-backdrop",{headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":loc.id},cache:"no-store"});
@@ -278,7 +294,8 @@ export const cityMiniScript = `
     button.type="button";
     const figure=svg("svg",{viewBox:"0 0 94 188","aria-hidden":"true"});
     figure.append(
-      svg("ellipse",{cx:47,cy:178,rx:23,ry:4,fill:"#09050f",opacity:".65"}),
+      svg("ellipse",{cx:47,cy:179,rx:31,ry:5,fill:"#100b1b",opacity:".32"}),
+      svg("ellipse",{cx:47,cy:178,rx:23,ry:3,fill:"#09050f",opacity:".62"}),
       svg("path",{d:shape.outline,fill:"#24182e",stroke:color,"stroke-width":"2.2","stroke-linejoin":"round"}),
       svg("path",{d:shape.detail,fill:"none",stroke:color,"stroke-width":"1.55","stroke-linecap":"round","stroke-linejoin":"round",opacity:".72"}),
     );
