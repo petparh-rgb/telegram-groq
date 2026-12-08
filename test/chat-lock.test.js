@@ -199,3 +199,44 @@ test("timing callback failures never break a successful lock task or release", a
   assert.equal(await lock("chat", async () => 42), 42);
   assert.equal(await lock("chat", async () => 43, { tryOnly: true }), 43);
 });
+
+test("same-process contention avoids redundant RPCs and still acquires a new token after release",async()=>{
+ const base=makeSharedDatabase();
+ const acquisitions=[];
+ const lock=createChatLock({db:async(...args)=>{
+  if(args[0]==="rpc/acquire_bot_chat_lock")acquisitions.push(args[3].p_lock_token);
+  return base(...args);
+ }});
+ let release,entered;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const ready=new Promise(resolve=>{entered=resolve;});
+ const first=lock("chat",async()=>{entered();await gate;});
+ await ready;
+ let ran=false;
+ const next=lock("chat",async()=>{ran=true;return "next";});
+ try{
+  assert.equal(await lock("chat",async()=>assert.fail("busy background ran"),{tryOnly:true}),undefined);
+  await delay(20);
+  assert.equal(ran,false);
+  assert.equal(acquisitions.length,1);
+ }finally{release();await first;}
+ assert.equal(await next,"next");
+ assert.equal(acquisitions.length,2);
+ assert.notEqual(acquisitions[0],acquisitions[1]);
+});
+
+test("local release failure does not grant ownership without a successful RPC",async()=>{
+ const base=makeSharedDatabase();
+ let failRelease=true,attempts=0;
+ const lock=createChatLock({
+  db:async(...args)=>{
+   if(args[0]==="rpc/acquire_bot_chat_lock")attempts++;
+   if(args[0]==="rpc/release_bot_chat_lock"&&failRelease){failRelease=false;throw Error("transport");}
+   return base(...args);
+  },leaseSeconds:0.15,heartbeatMs:50,acquireTimeoutMs:500,retryDelayMs:5
+ });
+ await lock("chat",async()=>{});
+ assert.equal(await lock("chat",async()=>assert.fail("unreleased token"),{tryOnly:true}),undefined);
+ assert.ok(attempts>=2);
+ assert.equal(await lock("chat",async()=>42),42);
+});

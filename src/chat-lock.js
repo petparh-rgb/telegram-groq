@@ -32,6 +32,9 @@ export function createChatLock({
     throw new RangeError("Chat lock acquisition timeout must exceed its lease");
   }
 
+  // This is only a local contention hint. Every new owner still acquires
+  // its distributed token, and replicas remain independent.
+  const localOwners = new Map();
   const reportTiming = (timing) => {
     try { if (typeof onTiming === "function") onTiming(timing); } catch { /* telemetry must not affect ownership */ }
   };
@@ -49,6 +52,17 @@ export function createChatLock({
     let heartbeatTimer;
 
     while (!acquired && Date.now() < deadline) {
+      const local = localOwners.get(key);
+      if (local?.valid()) {
+        if (tryOnly) {
+          reportTiming({ tryOnly: true, acquired: false, waitMs: Math.round(performance.now() - waitingSince), holdMs: 0 });
+          return;
+        }
+        // Wake immediately after local release, or periodically recheck
+        // lease health and the original acquisition deadline.
+        await local.wait(Math.min(1000, Math.max(0, deadline - Date.now())));
+        continue;
+      }
       const result = await db("rpc/acquire_bot_chat_lock", {}, "POST", {
         p_chat_id: key,
         p_lock_token: token,
@@ -69,6 +83,23 @@ export function createChatLock({
     }
     lastSuccessfulHeartbeatAt = Date.now();
     const acquiredAt = performance.now();
+    const localWaiters = new Set();
+    const localOwner = {
+      valid: () => !lockLost && Date.now() - lastSuccessfulHeartbeatAt < leaseSeconds * 1000,
+      wait(ms) {
+        return new Promise(resolve => {
+          let timer;
+          const wake = () => {
+            clearTimeout(timer);
+            localWaiters.delete(wake);
+            resolve();
+          };
+          localWaiters.add(wake);
+          timer = setTimeout(wake, ms);
+        });
+      }
+    };
+    localOwners.set(key, localOwner);
 
     async function renewLease() {
       try {
@@ -121,6 +152,8 @@ export function createChatLock({
         // The lease expires automatically if release fails.
         console.warn("Distributed chat lock release failed");
       }
+      if (localOwners.get(key) === localOwner) localOwners.delete(key);
+      for (const wake of localWaiters) wake();
       reportTiming({ tryOnly, acquired: true, waitMs: Math.round(acquiredAt - waitingSince), holdMs: Math.round(performance.now() - acquiredAt) });
     }
   };
