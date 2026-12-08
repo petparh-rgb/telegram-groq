@@ -20,8 +20,9 @@ const getVisitors=()=>{
   return phase==="first"
     ? [{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам"},
        {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию"}]
-    : phase==="second"
-      ? [{characterId:anna,name:"Анна",locationId:location,presenceSource:"observed",activity:"На месте"}]
+    : ["second","together","reject_meet"].includes(phase)
+      ? [{characterId:anna,name:"Анна",locationId:location,presenceSource:"observed",activity:"На месте"},
+         ...(["together","reject_meet"].includes(phase)?[{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам"}]:[])]
       : [];
 };
 const nav=createCityNavigation({
@@ -41,17 +42,17 @@ const handler=createCityMiniHandler({
   },
   visualService:{backdrop:async(chatId,id)=>chatId===user&&id===location&&id==="center"?{bytes:loanIllustration,contentType:"image/webp"}:null},
   meetState:async(_id,loc,character)=>{
-    if(loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false};
+    if(phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
   loadStories:async()=>opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[],
-  loadStoryTranscript:async()=>({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[]}),
+  loadStoryTranscript:async()=>({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
 });
 const server=createHealthServer(()=>({ready:true}),(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","first","second","reject","club_closed"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","first","second","together","reject_meet","reject","club_closed"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
     }
     response.writeHead(200,{"content-type":"application/json"});

@@ -1,6 +1,7 @@
 """Browser smoke test using only a synthetic loopback fixture; no production credentials."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,30 @@ def exercise(p, engine, fixture):
         device["viewport"] = {"width": width, "height": height}
     context = browser.new_context(**device)
     page = context.new_page()
+    reduced = os.getenv("CITY_REDUCED_MOTION") == "1"
+    if reduced:
+        page.emulate_media(reduced_motion="reduce")
+    page.add_init_script("""(() => {
+      const animate = Element.prototype.animate;
+      const approaches = [];
+      document.addEventListener("load", event => {
+        const image = event.target;
+        if (image.id === "city-location-background" && image.naturalWidth > 0) {
+          image.setAttribute("data-test-decoded", image.getAttribute("src"));
+        }
+      }, true);
+      Element.prototype.animate = function(frames, options) {
+        if (this.getAttribute("data-approaching") === "true") {
+          approaches.push({name:this.getAttribute("aria-label"),
+            actors:[...document.querySelectorAll('#city-cast-layer button')].map(button => ({
+              title:button.getAttribute('aria-label'), moving:button.getAttribute('data-approaching') === 'true',
+            })), final:frames.at(-1).transform});
+          document.documentElement.setAttribute("data-test-approaches", JSON.stringify(approaches));
+        }
+        return animate.call(this, frames, options);
+      };
+    })()""")
+
     page.set_default_timeout(9_000)
     issues = []
     page.on("pageerror", lambda e: issues.append(str(e)))
@@ -72,7 +97,7 @@ def exercise(p, engine, fixture):
     page.locator("#city-map-close").tap()
     page.locator("#city-location-open").tap()
     expect(page.locator("#city-full-location-title")).to_have_text("Центр города")
-    page.wait_for_function("document.querySelector('#city-location-background').naturalWidth > 0")
+    expect(page.locator("#city-location-background")).to_have_attribute("data-test-decoded", re.compile("^blob:"))
     assert page.locator("#city-location-background").get_attribute("src").startswith("blob:")
     page.locator("#city-location-map").tap()
     page.locator("#city-map-destinations").get_by_role("button", name="Банк", exact=True).tap()
@@ -88,7 +113,7 @@ def exercise(p, engine, fixture):
     assert abs(bounds["width"] - viewport["width"]) <= 2 and abs(bounds["height"] - viewport["height"]) <= 2, (bounds, viewport)
 
     background = page.locator("#city-location-background")
-    page.wait_for_function("document.querySelector('#city-location-background').naturalWidth > 0")
+    expect(background).to_have_attribute("data-test-decoded", re.compile("/city-venue-art/bank-"))
     src = background.get_attribute("src")
     assert "/city-venue-art/bank-" in src
     cast = page.locator("#city-cast-layer")
@@ -108,11 +133,29 @@ def exercise(p, engine, fixture):
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
     expect(background).to_have_attribute("src", src)
     assert abs(feet(figure.bounding_box()) - feet(original)) <= 2
+    state("reject_meet")
+    page.locator("#city-location-refresh").tap()
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
+    with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 409):
+        cast.get_by_role("button", name="Поговорить: Анна").tap()
+    expect(page.locator("#city-location-meet-note")).to_have_text("Встреча не подтвердилась.")
+    assert json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]") == []
+    expect(window).to_be_visible()
+    state("together")
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 200):
         cast.get_by_role("button", name="Поговорить: Анна").tap()
     expect(window).to_be_hidden()
     expect(page.locator("#stories-panel")).to_be_visible()
     assert state()["meetCount"] == 1
+    expect(page.locator("#story-nearby-speaker")).to_contain_text("Анна")
+    motions = json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]")
+    if reduced:
+        assert motions == []
+    else:
+        assert len(motions) == 1 and motions[0]["name"] == "Поговорить: Анна", motions
+        assert {actor["title"]: actor["moving"] for actor in motions[0]["actors"]} == {"Поговорить: Анна": True, "Поговорить: София": False}, motions
+        assert "scale(1.26)" in motions[0]["final"]
+
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile navigation, denied move, full-screen background, confirmed silhouettes and tap passed")
