@@ -107,3 +107,12 @@ test("theme-only examples do not erase other examples’ known structure",async(
   assert.match(await getLearningPrompt(async()=>[{world_id:"world",learning:library}],{
     worldId:"world",character,surface:"story",adultMode:true}),/ОРИЕНТИР ПО СТРУКТУРЕ СЦЕНЫ/);
 });
+
+test("context catches direct narration without topic words or named acts, but not unrelated or clinical anatomy",()=>{
+  assert.deepEqual(analyzeLearningContent("Он придвинулся к анусу партнёра и начал входить. Наутро они поговорили."),
+    {topic:"sexual",stages:["intimacy","aftermath"]});
+  assert.equal(analyzeLearningContent("Врач вставил датчик в анус пациента во время осмотра.").topic,"other");
+  assert.equal(analyzeLearningContent("Он не стал медленно входить в анус партнёра.").topic,"other");
+  assert.equal(analyzeLearningContent("Он вошёл в дом. На листе был рисунок с подписью «анус».").topic,"other");
+  assert.equal(analyzeLearningContent("Он вошёл в комнату и поприветствовал остальных гостей.").topic,"other");
+});

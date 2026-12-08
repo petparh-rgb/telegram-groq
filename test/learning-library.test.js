@@ -174,3 +174,37 @@ test("Telegram can analyze a full TXT longer than the old limit without echoing 
   await t.click(t.buttons()[0].callback_data);
   assert.equal(t.library().entries[0].content.topic,"sexual");
 });
+
+test("manual adult topic edits the preview, requires separate confirmation, and does not invent stages",async()=>{
+  const t=telegram();
+  await t.send({text:"/sofia_learning"});
+  await t.click("learn:add:sofia");
+  await t.send({text:general});
+  const oldSave=t.buttons()[0].callback_data;
+  const manual=t.buttons().find(b=>b.text==="Отметить 18+").callback_data;
+  await t.click(manual,43);
+  assert.match(t.calls.at(-1).text,/не распознаны/);
+  await t.click(manual);
+  assert.match(t.calls.at(-1).text,/сексуальная тематика \(18\+\), отмечена вручную\. Этапы не добавлены/);
+  const undo=t.buttons().find(b=>b.text==="Вернуть автоанализ").callback_data;
+  await t.click(undo);
+  assert.match(t.calls.at(-1).text,/не распознаны/);
+  await t.click(t.buttons().find(b=>b.text==="Отметить 18+").callback_data);
+  const save=t.buttons()[0].callback_data;
+  await t.click(oldSave);
+  assert.equal(t.library().entries.length,0);
+  await t.click(save);
+  assert.deepEqual(t.library().entries[0].content,{topic:"sexual",stages:[]});
+});
+
+test("adding context after a manual tag can replace it with a real automated analysis",async()=>{
+  const t=telegram();
+  await t.click("learn:add:sofia");
+  await t.send({text:general});
+  await t.click(t.buttons().find(b=>b.text==="Отметить 18+").callback_data);
+  await t.send({text:"В продолжении герои занялись сексом, а наутро обсудили, как они себя чувствуют."});
+  assert.match(t.calls.at(-1).text,/переход к интимной сцене/);
+  assert.doesNotMatch(t.calls.at(-1).text,/отмечена вручную/);
+  await t.click(t.buttons()[0].callback_data);
+  assert.deepEqual(t.library().entries[0].content.stages,["intimacy","aftermath"]);
+});

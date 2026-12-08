@@ -14,6 +14,10 @@ const INTIMATE = word("секс(?:а|е|ом|у)?|сексуальн[а-яё]+\\
 const INTIMATE_TRANSITION = word("занял(?:ись|ась|ся)\\s+(?:сексом|любовью)|вступи[а-яё]+\\s+в\\s+(?:интимную|сексуальную)\\s+связь|переш[а-яё]+\\s+к\\s+(?:сексу|интимной\\s+близости)|(?:был[аи]?|произош[а-яё]+|начал[а-яё]+)\\s+(?:секс|интимная\\s+близость)|секс\\s+(?:начал[а-яё]+|был[аи]?)");
 // Direct action verbs catch explicit narration that never names the scene.
 const INTIMATE_ACTION = word("мастурбирова(?:л[аи]?|ть)|мастурбиру(?:ет|ют|я)|эякулирова(?:л[аи]?|ть)|эякулиру(?:ет|ют|я)|достиг(?:ла|ли)?\\s+оргазма");
+// Anatomy alone (or an ordinary verb on its own) does not identify a scene.
+const ANATOMY = word("анус(?:а|е|ом|у)?|вагин[аыоуе]|влагалищ[аеу]|пенис(?:а|е|ом|у)?");
+const CONTACT = word("вош[её]л|вошл[аи]|вход(?:ил[аи]?|ить|ит|ят)|встав(?:ил[аи]?|ля(?:л[аи]?|ть|ет|ют))|проник(?:л[аи]|а(?:л[аи]?|ть|ет|ют)|нуть)?");
+const CLINICAL = /анализ[а-яё]*|врач[а-яё]*|доктор[а-яё]*|медсестр[а-яё]*|медицин[а-яё]*|осмотр[а-яё]*|катетер[а-яё]*|эндоскоп[а-яё]*|термометр[а-яё]*|датчик[а-яё]*/iu;
 const LEADUP = word("флирт(?:а|ом|у|е)?|флиртова[а-яё]+|заигрыва[а-яё]+|заигрыван[а-яё]+|поцелу[а-яё]+|поцелова[а-яё]+|влечени[а-яё]+|искр[а-яё]+\\s+между\\s+ними|романтическ[а-яё]+\\s+(?:свидани[а-яё]+|встреч[а-яё]+)");
 const INVITATION = word("давай|предлагаю|предложи[а-яё]*|сделал[аи]?\\s+первый\\s+шаг|взял[аи]?\\s+инициативу");
 const CHECK = word("ты\\s+хочешь|ты\\s+не\\s+против|если\\s+тебе\\s+удобно|тебе\\s+комфортно|спросил[аи]?\\s+(?:разрешения|согласия)|обсудил[аи]?\\s+границы|можно\\s+отказаться|попросил[аи]?\\s+остановиться|не\\s+торопись");
@@ -33,9 +37,21 @@ function isNarrativeSignal(text, at, cue) {
     && !/^\s+не\s+(?:было|будет|произош[её]л)/iu.test(suffix);
 }
 
+function contextualIntimacy(text) {
+  return positions(text, CONTACT).filter(({at, word: cue}) => {
+    if (!isNarrativeSignal(text, at, cue)) return false;
+    const before = text.slice(Math.max(0, at - 55), at).split(/[.!?;…\n]/u).at(-1);
+    const after = text.slice(at + cue.length, at + cue.length + 55).split(/[.!?;…\n]/u)[0];
+    const clause = before + cue + after;
+    if (CLINICAL.test(clause)
+      || /(?:^|[^\p{L}])не\s+(?:(?:стал[аи]?|мог(?:л[аи])?|начал[аи]?|собирал(?:ся|ась|ись))\s+)?(?:[\p{L}]+\s+){0,2}$/iu.test(before)) return false;
+    return positions(clause, ANATOMY).length > 0;
+  });
+}
+
 export function analyzeLearningContent(text) {
   const intimate = positions(text, INTIMATE).filter(x => isNarrativeSignal(text, x.at, x.word));
-  const actions = positions(text, INTIMATE_ACTION).filter(x => isNarrativeSignal(text, x.at, x.word));
+  const actions = [...positions(text, INTIMATE_ACTION).filter(x => isNarrativeSignal(text, x.at, x.word)), ...contextualIntimacy(text)];
   const romance = positions(text, LEADUP);
   const sexual = intimate.length > 0 || actions.length > 0;
   if (!sexual && !romance.length) return { topic: "other", stages: [] };
