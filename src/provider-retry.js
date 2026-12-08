@@ -92,3 +92,11 @@ export function extendProviderCooldown(previousUntil,delayMs,now=Date.now()) {
   if (!Number.isFinite(now)||!Number.isFinite(delayMs)||delayMs<0) return previousUntil;
   return Math.max(Number.isFinite(previousUntil)?previousUntil:0,now+delayMs);
 }
+
+/** A truncation retry is useful only when the token budget can increase. */
+export function getSenseNovaTokenBudgets(requested) {
+  const tokens = Number(requested) || 4096;
+  const initial = Math.min(8192, Math.max(4096, tokens));
+  const next = Math.min(8192, Math.max(6144, Math.ceil(tokens * 1.25)));
+  return { initial, retry: next > initial ? next : null };
+}
