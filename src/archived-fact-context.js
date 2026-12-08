@@ -79,16 +79,24 @@ export function createArchivedFactContextLoader({
     const sourceMessageIds = [...new Set(relevantFacts.flatMap(sourceIdsFor))];
     if (!sourceMessageIds.length) return { context: "", directEvidence: "" };
     const sourceMessages = [];
+    const sourceChunks = [];
     for (let offset = 0; offset < sourceMessageIds.length; offset += 50) {
-      const ids = sourceMessageIds.slice(offset, offset + 50);
-      const rows = await db("messages", {
-        id: `in.(${ids.join(",")})`,
-        select: "id,story_id,role,character_id,content,created_at",
-        order: "created_at.asc,id.asc",
-        limit: String(ids.length),
-      });
-      if (!Array.isArray(rows)) throw new Error("Invalid archive source page");
-      sourceMessages.push(...rows.filter(row => ids.includes(String(row.id))));
+      sourceChunks.push(sourceMessageIds.slice(offset, offset + 50));
+    }
+    // Bound concurrency and keep chunk ordering identical to sequential reads.
+    for (let offset = 0; offset < sourceChunks.length; offset += 3) {
+      const pages = await Promise.all(sourceChunks.slice(offset, offset + 3).map(async ids => {
+        const rows = await db("messages", {
+          id: `in.(${ids.join(",")})`,
+          select: "id,story_id,role,character_id,content,created_at",
+          order: "created_at.asc,id.asc",
+          limit: String(ids.length),
+        });
+        if (!Array.isArray(rows)) throw new Error("Invalid archive source page");
+        const requested = new Set(ids);
+        return rows.filter(row => requested.has(String(row.id)));
+      }));
+      for (const page of pages) sourceMessages.push(...page);
     }
 
     // A cited reply must belong to both the requested character AND the
