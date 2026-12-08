@@ -44,6 +44,7 @@ import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
+import { buildCityFastPlan, createCityStageLimits, createCityStageRecorder, createCityDeferredArchive, CITY_PLANNER_BUDGET, CITY_VERIFIER_BUDGET } from "./city-generation-speed.js";
 import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
 
@@ -435,8 +436,15 @@ const groq = {
       create: async (params) => {
         const chainStartedAt=Date.now();
         const chainMonotonicStart=performance.now();
-        const deadline = params.providerTimeoutMs === undefined ? createProviderDeadline() :
+        const baseDeadline = params.providerTimeoutMs === undefined ? createProviderDeadline() :
           createProviderDeadline({ timeoutMs: params.providerTimeoutMs });
+        const attemptCap = params.providerAttemptTimeoutMs;
+        const skipSenseNovaLengthRetry = params.skipSenseNovaLengthRetry === true;
+        const deadline = attemptCap === undefined ? baseDeadline : {
+          ...baseDeadline,
+          limit: ms => baseDeadline.limit(Math.min(ms, attemptCap)),
+          signal: ms => baseDeadline.signal(Math.min(ms, attemptCap)),
+        };
         const deadlineSkipped = new Set();
         const canAttempt = (name, configured) => {
           if (!configured) return false;
@@ -451,6 +459,8 @@ const groq = {
         params = { ...params };
         delete params.skipAiHorde;
         delete params.providerTimeoutMs;
+        delete params.providerAttemptTimeoutMs;
+        delete params.skipSenseNovaLengthRetry;
         const contextLimit = getProviderContextLimit(params.model);
         const systemContextLimit = getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
@@ -610,7 +620,7 @@ const groq = {
             // models can exhaust the token budget before producing any text.
             // Retry once with a larger budget instead of treating this as empty.
             if (choice?.finish_reason === "length") {
-              if (tokenBudgets.retry === null) {
+              if (skipSenseNovaLengthRetry || tokenBudgets.retry === null) {
                 const error = new Error("SenseNova response truncated at maximum token budget");
                 error.code = "SENSENOVA_TRUNCATED_RESPONSE";
                 throw error;
@@ -680,7 +690,7 @@ const groq = {
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, parseRetryAfterMs(error?.headers));
               error.retryAfterMs = sensenovaCooldownUntil - Date.now();
-            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
+            } else if (attemptCap === undefined && !deadline.expired() && isTransientProviderFailure(error)) {
               sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
@@ -718,7 +728,7 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               yandexCooldownUntil = extendProviderCooldown(yandexCooldownUntil, cooldownMs);
               error.retryAfterMs = cooldownMs;
-            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
+            } else if (attemptCap === undefined && !deadline.expired() && isTransientProviderFailure(error)) {
               yandexCooldownUntil = extendProviderCooldown(yandexCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
@@ -786,7 +796,7 @@ const groq = {
             if (Number(error?.status) === 429) {
               zaiCooldownUntil = extendProviderCooldown(zaiCooldownUntil, parseRetryAfterMs(error?.headers));
               error.retryAfterMs = zaiCooldownUntil - Date.now();
-            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
+            } else if (attemptCap === undefined && !deadline.expired() && isTransientProviderFailure(error)) {
               zaiCooldownUntil = extendProviderCooldown(zaiCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
@@ -865,7 +875,7 @@ const groq = {
               const quotaExhausted = /daily|allocation|neurons|quota/.test(detail);
               cloudflareCooldownUntil = extendProviderCooldown(cloudflareCooldownUntil, (quotaExhausted ? 6 * 60 * 60_000 : 120_000));
               error.retryAfterMs = cloudflareCooldownUntil - Date.now();
-            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
+            } else if (attemptCap === undefined && !deadline.expired() && isTransientProviderFailure(error)) {
               cloudflareCooldownUntil = extendProviderCooldown(cloudflareCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
@@ -898,7 +908,7 @@ const groq = {
               const cooldownMs = parseRetryAfterMs(error?.headers);
               gigachatCooldownUntil = extendProviderCooldown(gigachatCooldownUntil, cooldownMs);
               error.retryAfterMs = cooldownMs;
-            } else if (!deadline.expired() && isTransientProviderFailure(error)) {
+            } else if (attemptCap === undefined && !deadline.expired() && isTransientProviderFailure(error)) {
               gigachatCooldownUntil = extendProviderCooldown(gigachatCooldownUntil, 90_000);
               error.retryAfterMs = 90_000;
             }
@@ -2095,21 +2105,11 @@ async function getMessages(storyId, limit = 20) {
 
   return rows.reverse();
 }
-const factArchiveJobs = new Map();
-
-async function archiveStoryFacts(story, { flushAll = false, replay = false } = {}) {
+async function archiveStoryFacts(story, { flushAll = false, replay = false, maxMessageId = null } = {}) {
   const storyId = String(story?.id || "");
   if (!storyId) return 0;
   const stateTable = replay ? "story_fact_archive_replay_state" : "story_fact_archive_state";
-
-  const existingJob = factArchiveJobs.get(storyId);
-  if (existingJob) {
-    const processed = await existingJob;
-    if (!flushAll) return processed;
-    return archiveStoryFacts(story, { flushAll: true, replay });
-  }
-
-  const job = (async () => {
+  return sharedWorldChatLock("story-fact-archive:" + storyId, async () => {
     try {
       const stateRows = await db(stateTable, {
         story_id: `eq.${storyId}`,
@@ -2124,6 +2124,10 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
         limit: "200",
       };
       Object.assign(messageParams, buildFactArchiveCursorFilter(cursor));
+      if (maxMessageId !== null) {
+        if (!/^\d{1,19}$/.test(maxMessageId)) throw new Error("Invalid deferred archive cursor");
+        messageParams.id = "lte." + maxMessageId;
+      }
       const loadedMessages = await db("messages", messageParams);
       // Preserve database cursor order, including microseconds and numeric message IDs.
       const pending = loadedMessages
@@ -2233,14 +2237,7 @@ async function archiveStoryFacts(story, { flushAll = false, replay = false } = {
       if (flushAll) throw error;
       return 0;
     }
-  })();
-
-  factArchiveJobs.set(storyId, job);
-  try {
-    return await job;
-  } finally {
-    if (factArchiveJobs.get(storyId) === job) factArchiveJobs.delete(storyId);
-  }
+  });
 }
 async function getStorySummary(storyId) {
   const rows = await db("story_summaries", {
@@ -2522,7 +2519,7 @@ function validAge(value) {
 
 
 
-async function createGroupPlan(story, userText, storySummary, sceneState = "", chatId = null) {
+async function createGroupPlan(story, userText, storySummary, sceneState = "", chatId = null, providerLimits = null) {
 const history = await getMessages(story.id, 18);
   // This plan is shared with every character. Include only public roster facts;
   // private character memories, secrets, relationship settings, and persona rules
@@ -2541,6 +2538,7 @@ const history = await getMessages(story.id, 18);
 
   const result = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
+    ...(providerLimits ? providerLimits() : {}),
     // AI Horde is capped at 1024 output tokens in the shared provider router;
     // that is not enough for a complete multi-character JSON scene.
     skipAiHorde: true,
@@ -4228,7 +4226,7 @@ async function generateGroupSceneContributions(
   return contributions.map(({ character_id, text }) => ({ character_id, text }));
 }
 
-async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId) {
+async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId, providerLimits = null) {
   const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
   const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
@@ -4311,6 +4309,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
   const requestVerification = async (messages, maxTokens) => {
     const completion = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
+      ...(providerLimits ? providerLimits() : {}),
       skipAiHorde: true,
       messages,
       temperature: 0,
@@ -4405,6 +4404,10 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     return;
   }
 
+  const cityTiming = ctx.miniStory
+    ? createCityStageRecorder({log: row => console.info("City scene phase timing " + JSON.stringify(row))})
+    : null;
+  const measureCity = (stage, work) => cityTiming ? cityTiming.step(stage,work) : work();
   const defaultGenerationMode = normalizeStoryGenerationMode(
     story.generation_mode || await getStoryGenerationMode(story.id)
   );
@@ -4468,7 +4471,16 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   let groupPlan = "";
   if (!freeChat) {
     try {
-      groupPlan = await createGroupPlan(story, generationText, storySummary, sceneState, ctx.chat.id);
+      const fastPlan = ctx.miniStory ? buildCityFastPlan({
+        characters:story.characters, text, resolution:mentionResolution, arrivals:story._arrivedCharacterIds || [],
+      }) : null;
+      if (fastPlan) {
+        groupPlan = fastPlan;
+        cityTiming.event("plan_fast", {count:story.characters.length});
+      } else {
+        const limits = ctx.miniStory ? createCityStageLimits(CITY_PLANNER_BUDGET) : null;
+        groupPlan = await measureCity("plan",()=>createGroupPlan(story, generationText, storySummary, sceneState, ctx.chat.id, limits));
+      }
     } catch (error) {
       logSafeError("Story responder planning failed; using deterministic fallback", error);
     }
@@ -4633,7 +4645,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   } else if (generationMode === "group") {
     let groupSceneStage = "generation";
     try {
-      const generatedContributions = await generateGroupSceneContributions(
+      const generatedContributions = await measureCity("contributions",()=>generateGroupSceneContributions(
         story,
         respondingCharacters,
         generationText,
@@ -4643,21 +4655,23 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         sceneState,
         ctx.chat.id,
         groupPlan
-      );
+      ));
       groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
         ...item,
         text: cleanReply(item.text),
       }));
       groupSceneStage = "verification";
-      const verifiedContributions = await verifyGroupSceneContributions(
+      const limits = ctx.miniStory ? createCityStageLimits(CITY_VERIFIER_BUDGET) : null;
+      const verifiedContributions = await measureCity("verification",()=>verifyGroupSceneContributions(
         cleanedContributions,
         story,
         playerName,
         generationText,
         sceneState,
-        ctx.chat.id
-      );
+        ctx.chat.id,
+        limits
+      ));
       groupSceneStage = "persistence";
       const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
@@ -4722,6 +4736,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         await ctx.reply("Общая сцена сохранена в истории, но Telegram не подтвердил её доставку. Повторная генерация не запускается.");
       }
       if (!groupDeliveryIncomplete) {
+        cityTiming?.event("delivered",{mode:generationMode,count:groupItems.length});
         trackTelemetry("group_scene_turn", { outcome: "success", stage: "complete", participant_count: groupItems.length });
       }
       console.log("Group scene delivered", {
@@ -5035,7 +5050,10 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
 
     try {
       lastStoryReplyMessage = await deliverCharacterReply(item);
-      if (savedReply?.id) await messagePersistence.markDelivered(savedReply.id);
+      if (savedReply?.id) {
+        await messagePersistence.markDelivered(savedReply.id);
+        if(firstRound.length===1)cityTiming?.event("first_reply_saved",{mode:generationMode});
+      }
       console.log("Character reply delivered", {
         storyId: String(story.id),
         characterId: String(character.id),
@@ -5108,7 +5126,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   }
 
   if (ctx.miniStory && firstRound.length) ctx.onMiniRepliesSaved?.();
-  await completeStoryPostTurn(story, persistedUserMessage, text, firstRound, sceneState, playerName);
+  await measureCity("post_turn",()=>completeStoryPostTurn(story, persistedUserMessage, text, firstRound, sceneState, playerName));
   await maybeProposeStoryInvite(ctx, story, firstRound).catch((error) => {
     logSafeError("Character story invitation proposal failed", error);
   });
@@ -5160,7 +5178,18 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   const hasSofiaReflection = story.adult_mode && firstRound.some(({ character, answer }) =>
     String(character.name || "").trim().toLocaleLowerCase("ru-RU") === "софия" &&
     /я\s+(?:(?:теперь|только сейчас)\s+)?поняла\s*,?\s*что/iu.test(answer));
-  await archiveStoryFacts(story, { flushAll: hasSofiaReflection === true })
+  const archiveOptions={flushAll:hasSofiaReflection===true};
+  if (ctx.miniStory && ctx.deferStoryArchive) {
+    const maxMessageId = await readStoryCursor(db,String(story.id)).catch(error => {
+      logSafeError("Could not freeze deferred archive cursor",error);
+      return null;
+    });
+    if (/^\d{1,19}$/.test(maxMessageId || "")) {
+      ctx.deferStoryArchive(story,{...archiveOptions,maxMessageId});
+      return true;
+    }
+  }
+  await archiveStoryFacts(story,archiveOptions)
     .catch(error => logSafeError("Could not index a Sofia reflection", error));
   return true;
 }
@@ -8850,10 +8879,16 @@ async function miniStoryBlockReason(chatId){
   return null;
 }
 const processingMiniStories = new Map();
+const deferredCityArchive = createCityDeferredArchive({
+  run:archiveStoryFacts,
+  canStart:()=>pollingReady && !processingMiniStories.size,
+  onError:error=>logSafeError("Deferred City story archive failed",error),
+});
 
 async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
   const observation=turnMonitor.begin(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),"mini_app");
   let early = false;
+  let archiveTask = null;
   let publish;
   const visible = new Promise(resolve => { publish = resolve; });
   const job = withChatLock(chatId,()=>{observation.start();return runMiniStoryTurn({id,lastId,message,db,resumeId,loadPending:()=>messagePersistence.getPendingMiniTurn(id),
@@ -8868,6 +8903,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
     process:async(story,text,pendingTurn)=>{
       const notices=[];
       const ctx={miniStory:true,miniResumeTurn:pendingTurn,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
+        deferStoryArchive:(story,options)=>{archiveTask={story,options};},
         onMiniTurnAccepted: () => {
           early = true;
           processingMiniStories.set(chatId, { id, finalizing: false });
@@ -8900,6 +8936,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null){
     return { ok: false };
   }).finally(() => {
     observation.finish();
+    if (archiveTask) deferredCityArchive.enqueue(archiveTask.story,archiveTask.options);
   });
   return Promise.race([job, visible]);
 }
