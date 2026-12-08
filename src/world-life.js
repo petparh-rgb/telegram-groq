@@ -17,7 +17,7 @@ import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublic
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
-import { advanceLivePublicMovement, isLiveResidentInTransit } from "./living-world/live-executor.js";
+import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
@@ -67,6 +67,14 @@ function isAdultCharacter(character) {
 export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
   const lastAt = Date.parse(lastSimulatedAt || "");
   return !Number.isFinite(lastAt) || Number(now) - lastAt >= MIN_SIMULATION_GAP_MS;
+}
+
+function worldGenerationReady(state, row, window, realMs) {
+  const due = window.clock
+    ? window.elapsedHours >= 2 || cityClockPending(state)
+    : isWorldSimulationDue(row.last_simulated_at || row.created_at, realMs);
+  const retryAt = Date.parse(state.simulation_retry_after || "");
+  return due && !(Number.isFinite(retryAt) && realMs < retryAt);
 }
 
 export function getWorldSimulationRetryDelayMs(failureCount) {
@@ -484,9 +492,7 @@ export function createWorldLifeSystem({
       if (stateBeforeSimulation.pending_incoming_call) {
         return { worldId, story, intent: stateBeforeSimulation.pending_incoming_call };
       }
-      // Same existing chat lease and world-state lease; no second scheduler.
-      // A committed movement tick consumes this cycle, so the legacy simulator
-      // cannot overwrite that action during the same tick.
+      // Use the existing chat lease and world-state lease; no second scheduler.
       // Managed active scenes release only explicitly departed residents.
       // No new scheduler, origins, private routes or observations of the scene.
       if(hasActiveStory&&process.env.LIVING_WORLD_DEPARTED_MOVEMENT_ENABLED==="true"&&process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"&&typeof loadWorldCharacters==="function"){
@@ -506,9 +512,12 @@ export function createWorldLifeSystem({
           const row=latest?.[0];
           if(!Array.isArray(latest)||latest.length!==1||String(row?.world_id)!==String(worldId)||row.last_simulated_at!==stateRow.last_simulated_at||!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const realMs=Date.now(),state=row.world_state||{},window=citySimulationWindow(state,Date.parse(row.last_simulated_at),realMs);
-          const due=window.clock?window.elapsedHours>=2||cityClockPending(state):isWorldSimulationDue(row.last_simulated_at,realMs);
-          const retry=Date.parse(state.simulation_retry_after||"");
-          const dispatched=state.living_world_execution?.lastDispatchCheckpoint===new Date(Date.parse(row.last_simulated_at)).toISOString();
+          const generationReady=worldGenerationReady(state,row,window,realMs);
+          // Once generation is due, drain existing journeys without opening new
+          // ones. With no journeys the generation owns this tick: routine
+          // changes and presence observations cannot indefinitely take its slot.
+          // A manual clock jump must be processed before routes can move again.
+          if(generationReady&&(cityClockPending(state)||!readLiveExecutionSummary(state)?.inTransit))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:state,roster,realMs,cityMs:window.cityEnd,
             enabled:process.env.LIVING_WORLD_RESIDENT_ORIGINS_ENABLED==="true"});
@@ -521,9 +530,11 @@ export function createWorldLifeSystem({
             return true;
           }
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!due||!dispatched||(Number.isFinite(retry)&&realMs<retry)});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
-          if(!result.changed&&!presence.changed&&!anchors.changed)return false;
+          // Do not replace the legacy checkpoint that an unfinished journey
+          // still needs. The next movement tick will finish or cancel it.
+          if(!result.changed&&!presence.changed&&!anchors.changed)return generationReady;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:presence.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
@@ -538,11 +549,9 @@ export function createWorldLifeSystem({
         if(moved)return;
       }
       const cityWindow=citySimulationWindow(stateBeforeSimulation,lastAt,now);
-      if(cityWindow.clock ? cityWindow.elapsedHours<2 && !cityClockPending(stateBeforeSimulation) : !isWorldSimulationDue(stateRow.last_simulated_at || stateRow.created_at,now)) return;
+      if(!worldGenerationReady(stateBeforeSimulation,stateRow,cityWindow,now)) return;
       const cityNow=cityWindow.cityEnd;
       const cityLast=cityWindow.cityStart;
-      const retryAfter = Date.parse(stateBeforeSimulation.simulation_retry_after || "");
-      if (Number.isFinite(retryAfter) && now < retryAfter) return;
       const recordSimulationFailure = async (error) => {
         try {
           await withChatLock("world-state:" + String(worldId), async () => {
