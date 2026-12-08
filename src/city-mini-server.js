@@ -297,7 +297,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt,
               ...(typeof state.witnessedEncounter.invitation==="string"?{invitation:state.witnessedEncounter.invitation.slice(0,180)}:{})} : {}) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
-        cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true,frozen:state.cityTime.frozen===true}:null,
+        cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true,...(state.cityTime.frozen===true?{frozen:true}:{})}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))
           ? new Date(state.lastSimulatedAt).toISOString()
           : null,
