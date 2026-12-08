@@ -26,3 +26,22 @@ test("rejects foreign winners and malformed time and never throws on invalid err
  m.record({winner:"PRIVATE",startedAt:0});m.record({winner:"groq",startedAt:2000});m.record({errors:null,startedAt:0});
  assert.equal(m.snapshot().total,0);
 });
+
+test("provider timings use monotonic duration inputs and report only sanitized fields",()=>{
+ const emitted=[];
+ const m=createProviderRuntimeMonitor({now:()=>10000,onRecorded:value=>{emitted.push(structuredClone(value));value.failures[0].category="changed";}});
+ m.record({winner:"sensenova",startedAt:9000,durationMs:1250.4,winnerDurationMs:650.8,errors:{groq:{status:429,message:"PRIVATE",providerDurationMs:123.9,retryAfterMs:2000}}});
+ assert.equal(emitted.length,1);
+ assert.equal(emitted[0].durationMs,1250);
+ assert.equal(emitted[0].winnerDurationMs,651);
+ assert.equal(emitted[0].failures[0].durationMs,124);
+ assert.ok(!JSON.stringify(emitted).includes("PRIVATE"));
+ assert.equal(m.snapshot().items[0].failures[0].category,"rate_limited");
+});
+test("observer errors and invalid winner durations do not affect the monitor",()=>{
+ const m=createProviderRuntimeMonitor({now:()=>10000,onRecorded:()=>{throw Error("observer");}});
+ m.record({winner:"groq",startedAt:9500,durationMs:NaN,winnerDurationMs:-1});
+ m.record({startedAt:9000,durationMs:900,winnerDurationMs:500});
+ const s=m.snapshot();assert.equal(s.total,2);assert.equal(s.items[1].durationMs,500);
+ assert.equal(s.items[1].winnerDurationMs,null);assert.equal(s.items[0].winnerDurationMs,null);
+});

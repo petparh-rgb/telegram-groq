@@ -61,6 +61,7 @@ import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
 import httpsModule from "node:https";
+import { performance } from "node:perf_hooks";
 import { requestAiHorde } from "./ai-horde.js";
 import { generateCityOutfit, getSofiaPortraitForMode } from "./image-generator.js";
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
@@ -285,10 +286,13 @@ async function requestYandex(params, deadline) {
   return data;
 }
 
+// Reuse TLS connections with bounded socket pools; certificate validation is unchanged.
+const providerHttpsAgent = new httpsModule.Agent({keepAlive:true,maxSockets:8,maxFreeSockets:2});
 function requestHttpsJson(url, { headers = {}, body, timeoutMs = 30_000, ca } = {}) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
     const request = httpsModule.request(target, {
+      agent: providerHttpsAgent,
       method: "POST",
       headers: { Accept: "application/json", ...headers },
       ...(ca ? { ca } : {}),
@@ -415,13 +419,14 @@ function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_
   return limited;
 }
 
-const providerRuntimeMonitor=createProviderRuntimeMonitor();
+const providerRuntimeMonitor=createProviderRuntimeMonitor({onRecorded:timing=>console.info("Provider chain timing "+JSON.stringify(timing))});
 const turnMonitor=createTurnMonitor({onFinished:timing=>console.info("User turn timing",timing)});
 const groq = {
   chat: {
     completions: {
       create: async (params) => {
         const chainStartedAt=Date.now();
+        const chainMonotonicStart=performance.now();
         const deadline = params.providerTimeoutMs === undefined ? createProviderDeadline() :
           createProviderDeadline({ timeoutMs: params.providerTimeoutMs });
         const deadlineSkipped = new Set();
@@ -448,7 +453,7 @@ const groq = {
         let sensenovaError = null;
         let yandexError = null;
         let gigachatError = null;
-        const observeChain=winner=>providerRuntimeMonitor.record({winner,startedAt:chainStartedAt,errors:{groq:groqError,ai_horde:aiHordeError,sensenova:sensenovaError,yandex:yandexError,zai:zaiError,cloudflare:cloudflareError,gigachat:gigachatError}});
+        const observeChain=(winner,winnerDurationMs=null)=>providerRuntimeMonitor.record({winner,startedAt:chainStartedAt,durationMs:performance.now()-chainMonotonicStart,winnerDurationMs,errors:{groq:groqError,ai_horde:aiHordeError,sensenova:sensenovaError,yandex:yandexError,zai:zaiError,cloudflare:cloudflareError,gigachat:gigachatError}});
         // Primary provider: Groq
         const groqCooldownMs = groqQuotaCooldown.remaining(params.model);
         if (groqClient && groqCooldownMs > 0) {
@@ -458,7 +463,7 @@ const groq = {
             retryAfterMs: groqError.retryAfterMs,
           });
         } else if (canAttempt("groq", groqClient)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Trying Groq AI...");
             const timeout = deadline.limit(45_000);
@@ -472,10 +477,10 @@ const groq = {
             }
             console.log("Groq AI response received");
             trackTelemetry("ai_provider_success", { provider: "groq" });
-            observeChain("groq");
+            observeChain("groq",performance.now()-providerStartedAt);
             return result;
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             groqError = error;
             if (Number(error?.status) === 429 || Number(error?.status) === 413) {
               const cooldownMs = groqQuotaCooldown.record(error, params.model);
@@ -498,7 +503,7 @@ const groq = {
           aiHordeError.retryAfterMs = aiHordeCooldownUntil - Date.now();
           console.log("AI Horde skipped during cooldown", { retryAfterMs: aiHordeError.retryAfterMs });
         } else if (canAttempt("ai_horde", AI_HORDE_CHAT_ENABLED)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Trying AI Horde open-model pool...");
             const result = await requestAiHorde({
@@ -516,10 +521,10 @@ const groq = {
               workerId: result.x_horde?.worker_id,
             });
             trackTelemetry("ai_provider_success", { provider: "ai_horde" });
-            observeChain("ai_horde");
+            observeChain("ai_horde",performance.now()-providerStartedAt);
             return result;
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             aiHordeError = error;
             if ([429, 503].includes(Number(error?.status))) {
               aiHordeCooldownUntil = extendProviderCooldown(aiHordeCooldownUntil, 90_000);
@@ -543,7 +548,7 @@ const groq = {
             retryAfterMs: sensenovaError.retryAfterMs,
           });
         } else if (canAttempt("sensenova", SENSENOVA_API_KEY)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Switching to SenseNova...");
             const tokenBudgets = getSenseNovaTokenBudgets(params.max_tokens);
@@ -658,11 +663,11 @@ const groq = {
             } else {
               console.log("SenseNova response received");
               trackTelemetry("ai_provider_success", { provider: "sensenova" });
-            observeChain("sensenova");
+            observeChain("sensenova",performance.now()-providerStartedAt);
               return data;
             }
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             sensenovaError = error;
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, parseRetryAfterMs(error?.headers));
@@ -683,7 +688,7 @@ const groq = {
             retryAfterMs: yandexError.retryAfterMs,
           });
         } else if (canAttempt("yandex", YANDEX_API_KEY && YANDEX_FOLDER_ID)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Switching to Yandex AI Studio...");
             const result = await requestYandex(params, deadline);
@@ -695,11 +700,11 @@ const groq = {
             } else {
               console.log("Yandex AI Studio response received");
               trackTelemetry("ai_provider_success", { provider: "yandex" });
-            observeChain("yandex");
+            observeChain("yandex",performance.now()-providerStartedAt);
               return result;
             }
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             yandexError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
@@ -719,7 +724,7 @@ const groq = {
           zaiError.retryAfterMs = zaiCooldownUntil - Date.now();
           console.log("Z.AI skipped during overload cooldown", { retryAfterMs: zaiError.retryAfterMs });
         } else if (canAttempt("zai", ZAI_API_KEY)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Switching to Z.AI...");
 
@@ -765,10 +770,10 @@ const groq = {
 
             console.log("Z.AI response received");
             trackTelemetry("ai_provider_success", { provider: "zai" });
-            observeChain("zai");
+            observeChain("zai",performance.now()-providerStartedAt);
             return data;
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             zaiError = error;
             if (Number(error?.status) === 429) {
               zaiCooldownUntil = extendProviderCooldown(zaiCooldownUntil, parseRetryAfterMs(error?.headers));
@@ -786,7 +791,7 @@ const groq = {
           cloudflareError.retryAfterMs = cloudflareCooldownUntil - Date.now();
           console.log("Cloudflare skipped during quota cooldown", { retryAfterMs: cloudflareError.retryAfterMs });
         } else if (canAttempt("cloudflare", CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Switching to Cloudflare AI...");
 
@@ -834,7 +839,7 @@ const groq = {
               emptyError.code = "CLOUDFLARE_EMPTY_RESPONSE";
               throw emptyError;
             }
-            observeChain("cloudflare");
+            observeChain("cloudflare",performance.now()-providerStartedAt);
             return {
               id: data.result?.id,
               model: data.result?.model || CLOUDFLARE_MODEL,
@@ -845,7 +850,7 @@ const groq = {
               ...(data.result?.usage ? { usage: data.result.usage } : {}),
             };
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             cloudflareError = error;
             const detail = safeErrorMessage(error).toLowerCase();
             if (Number(error?.status) === 429) {
@@ -868,7 +873,7 @@ const groq = {
             retryAfterMs: gigachatError.retryAfterMs,
           });
         } else if (canAttempt("gigachat", GIGACHAT_AUTH_KEY)) {
-          const providerStartedAt = Date.now();
+          const providerStartedAt = performance.now();
           try {
             console.log("Switching to GigaChat...");
             const result = await requestGigaChat(params, deadline);
@@ -876,10 +881,10 @@ const groq = {
             // Do not clear a cooldown recorded by a concurrent request.
             console.log("GigaChat response received");
             trackTelemetry("ai_provider_success", { provider: "gigachat" });
-            observeChain("gigachat");
+            observeChain("gigachat",performance.now()-providerStartedAt);
             return result;
           } catch (error) {
-            error.providerDurationMs = Date.now() - providerStartedAt;
+            error.providerDurationMs = performance.now() - providerStartedAt;
             gigachatError = error;
             if (Number(error?.status) === 429) {
               const cooldownMs = parseRetryAfterMs(error?.headers);
