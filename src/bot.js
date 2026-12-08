@@ -414,7 +414,7 @@ function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_
 }
 
 const providerRuntimeMonitor=createProviderRuntimeMonitor();
-const turnMonitor=createTurnMonitor();
+const turnMonitor=createTurnMonitor({onFinished:timing=>console.info("User turn timing",timing)});
 const groq = {
   chat: {
     completions: {

@@ -1145,3 +1145,15 @@ test("unchanged background snapshot commits after reacquiring the chat lease", a
   assert.equal(checkpoints,1);
   assert.notEqual(row.last_simulated_at,initial);
 });
+
+test("provider calls stay outside the commit lease", async () => {
+  const {readFileSync}=await import("node:fs");
+  const source=readFileSync(new URL("../src/world-life.js",import.meta.url),"utf8");
+  const detached=source.slice(source.indexOf("return async function generateAndCommit()"),source.indexOf("// Invoke the continuation only after"));
+  const commit=detached.indexOf("// All provider calls and read-only preparation have finished.");
+  assert.ok(commit>0);
+  assert.ok((detached.slice(0,commit).match(/groq\.chat\.completions\.create\(/g)||[]).length>=1);
+  assert.doesNotMatch(detached.slice(commit),/groq\.chat\.completions\.create\(/);
+  assert.match(detached.slice(commit),/return withChatLock\(chatId,async\(\)=>\{/);
+  assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
+});
