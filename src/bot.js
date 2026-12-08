@@ -14,7 +14,7 @@ import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
-import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
+import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -1422,6 +1422,8 @@ const withTelegramPollingLock = createChatLock({
 let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
+  beforeCallActivation:chatId=>syncCityFocus(chatId,true),
+  onCallStateChanged:chatId=>syncCityFocus(chatId),
   resolveChatScope: (chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   bot,
   db,
@@ -1713,7 +1715,7 @@ worldLife = createWorldLifeSystem({
     if (!cityGroupFrames) return;
     const now = new Date();
     const time = new Date(cityNow);
-    if (cityClockPending(world)) return;
+    if (cityClockPending(world)||readCityClock(world?.city_clock)?.paused) return;
     const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId), now,
       (person, observed) => visualPresenceEligible(person, observed, time));
     await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(time), clockRevision: readCityClock(world?.city_clock)?.revision ?? null });
@@ -1721,7 +1723,7 @@ worldLife = createWorldLifeSystem({
   loadWorldCharacters: loadScheduledCityResidents,
   phone,
   canSimulate: async (chatId) => {
-    if (!pollingReady || memoryBackfillJobs.has("owner")) return false;
+    if (!pollingReady || memoryBackfillJobs.has("owner") || await readCityFocus(chatId)) return false;
     const ids = process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
       ? [...ALLOWED_USERS] : [Number(chatId)];
     for (const id of ids) {
@@ -2299,18 +2301,56 @@ async function getStoredActiveStoryId(chatId) {
   return state?.active_story_id || null;
 }
 
+// The existing chat lease serializes story and call lifecycle operations.
+// CAS rather than a nested world lease: some scene callers already hold it.
+async function readCityFocus(chatId){
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+  for(const id of ids){
+    if(await getStoredActiveStoryId(id))return true;
+    const calls=await db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"});
+    if(!Array.isArray(calls)||calls.length>=100)throw new Error("Unconfirmed city focus");
+    if(calls.some(call=>!isMiniPhoneCallExpired(call,"active")))return true;
+  }
+  return false;
+}
+async function syncCityFocus(chatId,transition=false){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)throw new Error("City focus world unavailable");
+  const paused=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
+  for(let retry=0;retry<3;retry++){
+    const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at,last_simulated_at",limit:"1"});
+    if(!Array.isArray(rows)||rows.length!==1||!rows[0].updated_at)throw new Error("City focus state unavailable");
+    const row=rows[0],world=row.world_state||{},now=Math.max(Date.now(),Date.parse(row.updated_at)+1);
+    const existing=readCityClock(world.city_clock);
+    if(!existing&&world.city_clock!=null)throw new Error("Invalid city clock");
+    const clock=existing??createCityClock(now);
+    if(existing&&Boolean(clock.paused)===paused)return;
+    const next=setCityClockPaused(clock,now,paused);
+    if(!next)throw new Error("Invalid city focus transition");
+    const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
+      world_state:{...world,city_clock:next,...(!existing?{city_clock_checkpoint_ms:Math.min(now,Date.parse(row.last_simulated_at)||now),city_clock_processed_revision:0}:{})},updated_at:new Date(now).toISOString()
+    });
+    if(Array.isArray(saved)&&saved.length===1&&Boolean(saved[0]?.world_state?.city_clock?.paused)===paused){
+      worldLife?.invalidateWorldContext(worldId);return;
+    }
+  }
+  throw new Error("City focus write not confirmed");
+}
 async function setStoredActiveStory(chatId, storyId) {
   if (await cityCarOccupied(chatId)) throw new Error("Cannot activate a story while the car is occupied");
-  await db("rpc/set_bot_active_story", {}, "POST", {
-    p_chat_id: String(chatId),
-    p_story_id: String(storyId),
-  });
+  await syncCityFocus(chatId,true);
+  try{
+    await db("rpc/set_bot_active_story", {}, "POST", {
+      p_chat_id: String(chatId),p_story_id: String(storyId),
+    });
+  }finally{await syncCityFocus(chatId); }
 }
 
 async function clearStoredActiveStory(chatId) {
   await db("rpc/clear_bot_active_story", {}, "POST", {
     p_chat_id: String(chatId),
   });
+  await syncCityFocus(chatId);
 }
 
 async function loadStoryForChat(chatId, storyId) {
@@ -8277,7 +8317,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
@@ -8292,6 +8332,8 @@ function markCitySceneViewed(chatId, storyId) {
 }
 
 async function idleCitySceneTick() {
+  // Active scenes are explicitly ended by the player, not by real-time idle.
+  return;
   if (!pollingReady || idleCitySceneRunning || Date.now() - idleCitySceneSince < IDLE_CITY_SCENE_MS) return;
   idleCitySceneRunning = true;
   try {
@@ -9100,6 +9142,8 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
         console.log("Telegram long polling ready");
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
+          .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
+          .catch(error=>logSafeError("City focus restore failed",error))
           .finally(() => {
             if (!pollingReady) return;
             worldLife.start();
