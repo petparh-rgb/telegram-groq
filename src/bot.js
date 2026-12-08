@@ -1,3 +1,4 @@
+import { newStoryAdultFields, ownerAdultDefault, parseAdultModeArgument, writeActiveAdultMode } from "./story-adult-mode.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
@@ -1112,6 +1113,9 @@ async function runMiniClockSkip(chatId,hours,revision){
 function isPrivateCityUser(ctx) {
   return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
 }
+const newOwnerStoryAdultDefault = chatId => ownerAdultDefault(
+  process.env.STORY_ADULT_DEFAULT_ENABLED, ALLOWED_USERS.has(Number(chatId))
+);
 function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
@@ -1235,6 +1239,35 @@ function readStoryLearning(character, story) {
   return getLearningPrompt(db, { worldId: story.world_id, character, surface: "story", adultMode: story.adult_mode === true });
 }
 
+bot.command("adult", async ctx => {
+  if (!isPrivateCityUser(ctx)) return;
+  const enabled = parseAdultModeArgument(ctx.match);
+  if (enabled === null) return ctx.reply("Для открытой истории: /adult или /adult off.");
+  try {
+    await waitForStoryQueue(ctx.chat.id);
+    const result = await withChatLock(ctx.chat.id, async () => {
+      if (await phone.isCallActive(ctx.chat.id)) return { status: "call" };
+      const update = await writeActiveAdultMode({
+        chatId: ctx.chat.id, enabled,
+        getActiveId: () => getStoredActiveStoryId(ctx.chat.id),
+        loadStory: id => loadStoryForChat(ctx.chat.id, id),
+        patch: (story, update) => db("stories", {
+          id: "eq." + String(story.id), chat_id: "eq." + String(ctx.chat.id), world_id: "eq." + String(story.world_id),
+        }, "PATCH", update, "return=representation"),
+      });
+      if (update.status === "changed") activeStories.set(ctx.chat.id, update.story);
+      return update;
+    });
+    if (result?.status === "call") return ctx.reply("Сначала заверши звонок. Затем переключи режим открытой истории.");
+    if (!result?.story) return ctx.reply("Нет активной истории. Открой нужную через /stories, затем введи /adult.");
+    await ctx.reply(enabled ? "18+ включён для открытой истории со следующей реплики."
+      : "Для открытой истории включён обычный режим со следующей реплики.");
+  } catch (error) {
+    logSafeError("Could not save active story adult mode", error);
+    await ctx.reply("Не удалось изменить режим открытой истории. Попробуй /adult ещё раз.");
+  }
+});
+
 if (learningLibraryEnabled) registerLearningMenu(bot, {
   canAccess: isPrivateCityUser, read: withLearningLibrary, token: process.env.TELEGRAM_BOT_TOKEN,
 });
@@ -1357,7 +1390,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         }
         const story = await insert("stories", {
           title: meeting.title, scene: meeting.scene,
-          adult_mode: false, profanity_level: null, adult_scene_style: null,
+          ...newStoryAdultFields(newOwnerStoryAdultDefault(chatId)),
           chat_id: String(chatId), world_id: worldId,
         });
         if (!story?.id) throw new Error("City story insert was not confirmed");
@@ -5423,9 +5456,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     const story = await insert("stories", {
       title: extraction.title,
       scene: openingPrompt,
-      adult_mode: false,
-      profanity_level: null,
-      adult_scene_style: null,
+      ...newStoryAdultFields(newOwnerStoryAdultDefault(ctx.chat.id)),
       chat_id: String(ctx.chat.id),
       world_id: worldId,
     });
@@ -5770,12 +5801,14 @@ async function waitForStoryQueue(chatId) {
   }
 }
 
-async function showStoryGenerationModeSelection(ctx, wizard) {
+async function showStoryGenerationModeSelection(ctx, wizard, { ownerDefault = false } = {}) {
   const keyboard = new InlineKeyboard()
     .text("👤 Раздельная генерация", "story_create_generation_individual")
     .row()
     .text("👥 Общая сцена", "story_create_generation_group");
+  if (ownerDefault) keyboard.row().text("Обычный режим", "adult_no").text("Настроить 18+", "adult_yes");
   await ctx.reply(
+    (ownerDefault ? "Для новой истории выбран режим 18+. Можно переключиться на обычный режим.\n\n" : "") +
     "Как генерировать историю?\\n\\n" +
     "Раздельная генерация — каждый персонаж отвечает отдельной репликой.\\n" +
     "Общая сцена — один запрос создаёт общий эпизод и реплики всех участников.\\n\\n" +
@@ -5808,9 +5841,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   const story = await insert("stories", {
   title: wizard.data.title,
   scene: wizard.data.scene,
-  adult_mode: adultMode,
-  profanity_level: adultMode ? (profanityLevel || "moderate") : null,
-  adult_scene_style: adultMode ? (wizard.data.adultSceneStyle || "auto") : null,
+  ...newStoryAdultFields(false, adultMode, { profanity: profanityLevel, style: wizard.data.adultSceneStyle }),
   chat_id: String(ctx.chat.id),
   world_id: worldId,
 });
@@ -7240,9 +7271,7 @@ async function openFreeChat(ctx) {
       const created = await insert("stories", {
         title: "Свободный чат с Софией",
         scene: FREE_CHAT_SCENE,
-        adult_mode: false,
-        profanity_level: null,
-        adult_scene_style: null,
+        ...newStoryAdultFields(newOwnerStoryAdultDefault(ctx.chat.id)),
         chat_id: String(ctx.chat.id),
         world_id: worldId,
       });
@@ -8229,6 +8258,11 @@ if (wizard?.type === "attraction") {
       wizard.data.scene = text;
       wizard.index++;
 
+      if (isPrivateCityUser(ctx) && newOwnerStoryAdultDefault(ctx.chat.id)) {
+        wizard.data.adultMode = true;
+        return showStoryGenerationModeSelection(ctx, wizard, { ownerDefault: true });
+      }
+
       const keyboard = new InlineKeyboard()
         .text("Включить 18+", "adult_yes")
         .text("Обычный режим", "adult_no");
@@ -8580,8 +8614,8 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
 function participationUiEnabled(){
   return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
 }
-async function createMiniStory(chatId, worldId, payload, characters, { adultMode = false, mode = "individual" } = {}) {
-  const story=await insert("stories",{title:payload.title,scene:payload.scene,adult_mode:adultMode,profanity_level:null,adult_scene_style:null,
+async function createMiniStory(chatId, worldId, payload, characters, { adultMode, mode = "individual" } = {}) {
+  const story=await insert("stories",{title:payload.title,scene:payload.scene,...newStoryAdultFields(newOwnerStoryAdultDefault(chatId), adultMode),
     chat_id:String(chatId),world_id:worldId});
   if(!story?.id)throw new Error("Story insert not confirmed");
   const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));
@@ -9222,7 +9256,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     await bot.start({
       onStart: () => {
         pollingReady = true;
-        console.log("Telegram long polling ready");
+        console.log("Telegram long polling ready", { newOwnerStoryAdultDefault: process.env.STORY_ADULT_DEFAULT_ENABLED === "true" });
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
           .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
