@@ -31,9 +31,11 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
       const normalized = normalizeMemory(memory);
       if (!memory || !normalized || seen.has(normalized)) return null;
       seen.add(normalized);
-      const tokens = tokenize(memory);
       let overlap = 0;
-      for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+      if (queryTokens.size) {
+        const tokens = tokenize(memory);
+        for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+      }
       const importance = Math.max(1, Math.min(5, Number(item?.importance) || 1));
       const createdAt = Date.parse(item?.created_at || "");
       return {
@@ -50,10 +52,11 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
   const relevant = queryTokens.size
     ? candidates.filter((item) => item.relevance > 0)
     : candidates;
-  const fallback = candidates
-    .filter((item) => !relevant.includes(item))
-    .sort((a, b) => b.score - a.score || b._recency - a._recency);
-  const selected = [...relevant, ...fallback.slice(0, queryTokens.size ? 3 : 0)];
+  // Partition directly instead of scanning the relevant array for each row.
+  const fallback = queryTokens.size ? candidates
+    .filter((item) => item.relevance === 0)
+    .sort((a, b) => b.score - a.score || b._recency - a._recency) : [];
+  const selected = [...relevant, ...fallback.slice(0, 3)];
 
   return selected
     .sort((a, b) => b.score - a.score || b._recency - a._recency || a._index - b._index)
