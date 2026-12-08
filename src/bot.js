@@ -2734,7 +2734,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const replyContextPromise=loadCharacterReplyContext({
     history: async () => (await personalContextPromise).history,
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: async () => getLongTermMemories(character.id, (await recallContextPromise).query),
+    longTermMemories: async () => {
+      const {query}=await recallContextPromise;
+      return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query));
+    },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
     outgoingRelations: () => db("character_relationships", {
