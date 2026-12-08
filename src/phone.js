@@ -272,6 +272,8 @@ export function createPhoneSystem({
   withChatLock,
   resolveChatScope,
   onCallCompleted,
+  beforeCallActivation,
+  onCallStateChanged,
   canUsePhone = async () => true,
 }) {
   // All in-memory call state must use the same canonical world key as Supabase
@@ -284,10 +286,11 @@ export function createPhoneSystem({
 
   async function enqueueCall(chatId, task) {
     const previous = callQueues.get(chatId) || Promise.resolve();
+    const run=async()=>{try{return await task();}finally{if(typeof onCallStateChanged==="function")await onCallStateChanged(chatId);}};
     const current = previous.catch(() => {}).then(() =>
       typeof withChatLock === "function"
-        ? withChatLock(chatId, task)
-        : task()
+        ? withChatLock(chatId, run)
+        : run()
     );
     callQueues.set(chatId, current);
     try {
@@ -626,6 +629,7 @@ const characters = uniqueCharacters;
       console.warn("Phone character memory context unavailable");
     }
 
+    if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
       caller_id: null,
@@ -794,6 +798,7 @@ const characters = uniqueCharacters;
       return;
     }
 
+    if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
     await ctx.answerCallbackQuery({ text: "Звонок принят." });
 
     await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
@@ -1378,6 +1383,7 @@ const characters = uniqueCharacters;
       return;
     }
 
+    if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
     const result = await callHoldManager.resumeCall({ chatId: ctx.chat.id, callId });
     if (!result.ok) {
       const messages = {
