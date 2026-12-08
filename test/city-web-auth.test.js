@@ -1,0 +1,176 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { Readable } from "node:stream";
+import { createCityMiniHandler } from "../src/city-mini-server.js";
+import {
+  createCityWebAuth, readCityWebProof, CITY_WEB_COOKIE, CITY_WEB_PAIR_TTL_MS, CITY_WEB_SESSION_TTL_SECONDS,
+} from "../src/city-web-auth.js";
+
+const token = "synthetic-token";
+const origin = "https://city.example.test";
+const allowedUsers = new Set([123, 456]);
+const createAuth = options => createCityWebAuth({ enabled: true, origin, botToken: token, allowedUsers, ...options });
+const value = cookie => cookie.split(";")[0];
+const proofOf = link => new URL(link.path, origin).hash.slice("#pair=".length);
+
+function signedTelegram(user = 123) {
+  const values = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), query_id: "city-web-test",
+    user: JSON.stringify({ id: user }) });
+  const key = createHmac("sha256", "WebAppData").update(token).digest();
+  values.set("hash", createHmac("sha256", key).update([...values].map(([key, val]) => key + "=" + val).join("\n")).digest("hex"));
+  return values.toString();
+}
+
+function responseBody(request, response, handle) {
+  if (!handle(request, response, new URL(request.url, origin).pathname)) {
+    response.writeHead(404);
+    response.end();
+  }
+}
+
+async function serve(handler, exercise) {
+  const server = createServer((request, response) => responseBody(request, response, handler)).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try { await exercise("http://127.0.0.1:" + server.address().port); }
+  finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+}
+
+test("feature requires a clean configured HTTPS origin", () => {
+  for (const invalid of [undefined, "", "http://city.test", "https://u@city.test", "https://city.test/path", "https://city.test?x"]) {
+    assert.equal(createAuth({ origin: invalid }), null);
+  }
+  assert.equal(createAuth({ enabled: false }), null);
+  assert.ok(createAuth({ origin: origin + "/" }));
+});
+
+test("pair links are random, bounded, scoped, one-shot and short-lived", () => {
+  let now = 0;
+  const auth = createAuth({ now: () => now, pairLimit: 2 });
+  assert.equal(auth.issue(789), null);
+  const a = auth.issue(123);
+  const b = auth.issue(456);
+  assert.notEqual(a.path, b.path);
+  assert.match(a.path, /^\/city-web#pair=[A-Za-z0-9_-]{43}$/);
+  assert.equal(a.expiresIn, 300);
+  assert.equal(auth.issue(123), null);
+  const cookie = auth.exchange(proofOf(a));
+  assert.equal(auth.exchange(proofOf(a)), null);
+  assert.equal(auth.identify(value(cookie)), 123);
+  now = CITY_WEB_PAIR_TTL_MS;
+  assert.equal(auth.exchange(proofOf(b)), null);
+  assert.ok(auth.issue(456));
+});
+
+test("web sessions reject tampering, duplicate cookies, expired or revoked subjects and other origin audiences", () => {
+  let now = 10_000_000;
+  const grants = new Set([123]);
+  const auth = createAuth({ now: () => now, allowedUsers: grants });
+  const cookie = value(auth.exchange(proofOf(auth.issue(123))));
+  assert.equal(auth.identify("other=x; " + cookie), 123);
+  assert.equal(auth.identify(cookie + "; " + cookie), null);
+  assert.equal(auth.identify(cookie.replace("123.", "456.")), null);
+  const dot = cookie.lastIndexOf(".") + 1;
+  assert.equal(auth.identify(cookie.slice(0, dot) + (cookie[dot] === "A" ? "B" : "A") + cookie.slice(dot + 1)), null);
+  assert.equal(createAuth({ origin: "https://other.example.test", now: () => now, allowedUsers: grants }).identify(cookie), null);
+  grants.delete(123);
+  assert.equal(auth.identify(cookie), null);
+  grants.add(123);
+  now += CITY_WEB_SESSION_TTL_SECONDS * 1000;
+  assert.equal(auth.identify(cookie), null);
+});
+
+test("proof JSON enforces its header, key and size limits", async () => {
+  const proof = "x".repeat(43);
+  const req = (chunks, headers = { "content-type": "application/json" }) => Object.assign(Readable.from(chunks.map(x => Buffer.from(x))), { headers });
+  assert.deepEqual(await readCityWebProof(req([JSON.stringify({ proof })])), { status: 200, proof });
+  assert.deepEqual(await readCityWebProof(req([JSON.stringify({ proof, a: 1 })])), { status: 400 });
+  assert.deepEqual(await readCityWebProof(req(["{}"], {})), { status: 415 });
+  assert.deepEqual(await readCityWebProof(req([" ", "x".repeat(290)])), { status: 413 });
+});
+
+test("web routes leave the existing Telegram City intact and use only the authorized cookie identity", async () => {
+  const visits = [];
+  let moves = 0;
+  let ready = true;
+  const fixture = id => ({ view: { location: { id: "center", links: ["cafe"] } }, visitors: [], cityNow: new Date(), tag: id });
+  const handler = createCityMiniHandler({
+    botToken: token, allowedUsers, webAccessEnabled: true, webOrigin: origin, isReady: () => ready,
+    loadState: async id => { visits.push(id); return fixture(id); },
+    moveState: async id => { moves++; const state = fixture(id); state.view.moved = true; return state; },
+    operatorAccess: id => id === 123,
+  });
+  const telegram = { "X-Telegram-Init-Data": signedTelegram() };
+  const same = { Origin: origin, "Sec-Fetch-Site": "same-origin" };
+  await serve(handler, async url => {
+    const req = (path, method, headers = {}, body) => fetch(url + path, { method, headers, body });
+    const mini = await req("/city-app", "GET");
+    assert.match(await mini.text(), /telegram\.org\/js/);
+    const web = await req("/city-web", "GET");
+    assert.doesNotMatch(await web.text(), /<script src="https:\/\/telegram\.org/);
+    assert.equal(web.headers.get("cache-control"), "no-store");
+    assert.equal(web.headers.get("x-frame-options"), "DENY");
+    assert.equal((await req("/city-web-session", "GET")).status, 401);
+    assert.equal((await req("/city-web-pair-link", "POST")).status, 401);
+    assert.equal((await req("/city-web-pair-link", "GET", telegram)).status, 405);
+    assert.equal((await req("/city-web-pair-link", "POST", { "X-Telegram-Init-Data": signedTelegram(789) })).status, 401);
+    assert.equal((await req("/city-web-pair-link", "POST", { ...telegram, Origin: "https://unrelated.test" })).status, 403);
+    const branch = await req("/city-api", "GET", telegram);
+    const projected = await branch.json();
+    assert.equal(projected.webAvailable, true);
+    assert.equal(projected.operatorAccess, true);
+    const link = await (await req("/city-web-pair-link", "POST", telegram)).json();
+    const exchangeBody = JSON.stringify({ proof: proofOf(link) });
+    assert.equal((await req("/city-web-exchange", "POST", { "Content-Type": "application/json" }, exchangeBody)).status, 403);
+    assert.equal((await req("/city-web-exchange", "POST", { ...same, "Content-Type": "text/plain" }, exchangeBody)).status, 415);
+    assert.equal((await req("/city-web-exchange", "POST", { ...same, "Content-Type": "application/json" }, "x".repeat(300))).status, 413);
+    const readExchange = () => req("/city-web-exchange", "POST", { ...same, "Content-Type": "application/json" }, exchangeBody);
+    const exchange = await readExchange();
+    assert.equal(exchange.status, 200);
+    const cookie = exchange.headers.get("set-cookie");
+    assert.match(cookie, new RegExp("^" + CITY_WEB_COOKIE + "="));
+    assert.match(cookie, /; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+    assert.equal((await readExchange()).status, 401);
+    const browser = { Cookie: value(cookie), ...same };
+    assert.deepEqual(await (await req("/city-web-session", "GET", browser)).json(), { ok: true });
+    const city = await (await req("/city-api", "GET", browser)).json();
+    assert.equal(city.currentId, "center");
+    assert.equal(Object.hasOwn(city,"webAvailable"), false);
+    assert.equal(Object.hasOwn(city,"operatorAccess"), false);
+    assert.deepEqual(visits,[123,123]);
+    assert.equal((await req("/city-api", "GET", { ...browser, "X-Telegram-Init-Data": "bad" })).status, 401);
+    assert.equal((await req("/city-api", "GET", { ...browser, "X-Telegram-Init-Data": "" })).status, 401);
+    assert.equal((await req("/city-web-pair-link", "POST", browser)).status, 401);
+    const route = { "X-City-From": "center", "X-City-To": "cafe" };
+    assert.equal((await req("/city-move", "POST", { Cookie: value(cookie), ...route })).status, 403);
+    assert.equal((await req("/city-move", "POST", { ...browser, ...route, Origin: "https://unrelated.test" })).status, 403);
+    assert.equal((await req("/city-move", "POST", { ...browser, ...route, "Sec-Fetch-Site":"same-site" })).status, 403);
+    assert.equal(moves, 0);
+    assert.equal((await req("/city-move", "POST", { ...browser, ...route })).status, 200);
+    assert.equal((await req("/city-move", "POST", { ...telegram, ...route })).status, 200);
+    assert.equal(moves, 2);
+    assert.equal((await req("/city-web-logout", "POST", { Cookie:value(cookie) })).status, 403);
+    const logout = await req("/city-web-logout", "POST", browser);
+    assert.equal(logout.status, 200);
+    assert.match(logout.headers.get("set-cookie"), /; Max-Age=0; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+    ready = false;
+    assert.equal((await req("/city-api", "GET", browser)).status, 503);
+  });
+});
+
+test("web auth remains unavailable when disabled or missing an origin", async () => {
+  for (const options of [{webAccessEnabled:false,webOrigin:origin},{webAccessEnabled:true}]) {
+    const handler = createCityMiniHandler({ ...options, botToken:token,allowedUsers,
+      loadState:async()=>({view:{location:{id:"center",links:[]}},visitors:[]}) });
+    await serve(handler, async url => {
+      assert.equal((await fetch(url+"/city-web")).status,404);
+      assert.equal((await fetch(url+"/city-web-session")).status,404);
+      assert.equal((await fetch(url+"/city-api",{headers:{ Cookie:CITY_WEB_COOKIE+"=test" }})).status,401);
+      const response=await fetch(url+"/city-api",{headers:{"X-Telegram-Init-Data":signedTelegram()}});
+      assert.equal(response.status,200);
+      assert.equal(Object.hasOwn(await response.json(),"webAvailable"),false);
+    });
+  }
+});

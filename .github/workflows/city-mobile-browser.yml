@@ -34,3 +34,5 @@ jobs:
         run: python scripts/city-browser/smoke.py ${{ matrix.browser }}
         env:
           CITY_TEST_VIEWPORT: "844x390"
+      - name: Standalone private browser login
+        run: python scripts/city-browser/web-smoke.py ${{ matrix.browser }}

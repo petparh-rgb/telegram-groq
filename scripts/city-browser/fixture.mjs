@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
+import { createServer as createHttpsServer } from "node:https";
 import { createCityNavigation, cityView } from "../../src/city-navigation.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
@@ -33,7 +34,7 @@ const nav=createCityNavigation({
   },
 });
 const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna}]});
-const handler=createCityMiniHandler({
+const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
   moveState:async(chatId,from,to,{stepOnly})=>{
     if(!stepOnly)throw new Error("The browser didn't request a real adjacent step");
@@ -47,8 +48,9 @@ const handler=createCityMiniHandler({
   },
   loadStories:async()=>opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[],
   loadStoryTranscript:async()=>({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
-});
-const server=createHealthServer(()=>({ready:true}),(request,response,path)=>{
+};
+let handler;
+const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
@@ -59,9 +61,18 @@ const server=createHealthServer(()=>({ready:true}),(request,response,path)=>{
     response.end(JSON.stringify({location,moves,meetCount}));return true;
   }
   return handler(request,response,path);
-});
+};
+const webFixture=process.env.CITY_WEB_FIXTURE==="1";
+const server=webFixture?createHttpsServer({
+  key:readFileSync(process.env.CITY_FIXTURE_KEY),cert:readFileSync(process.env.CITY_FIXTURE_CERT),
+},(request,response)=>{
+  const path=String(request.url||"").split("?",1)[0];
+  if(!handle(request,response,path)){response.writeHead(404);response.end();}
+}):createHealthServer(()=>({ready:true}),handle);
 server.listen(0,"127.0.0.1");await once(server,"listening");
+const url=(webFixture?"https":"http")+"://127.0.0.1:"+server.address().port;
+handler=createCityMiniHandler({...miniOptions,webAccessEnabled:webFixture,webOrigin:webFixture?url:null});
 const signed=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),query_id:"city-test",user:JSON.stringify({id:user})});
 const mac=createHmac("sha256","WebAppData").update(token).digest();
 signed.set("hash",createHmac("sha256",mac).update([...signed].map(([key,value])=>key+"="+value).join("\n")).digest("hex"));
-console.log(JSON.stringify({url:"http://127.0.0.1:"+server.address().port,signed:signed.toString(),token}));
+console.log(JSON.stringify({url,signed:signed.toString(),token}));

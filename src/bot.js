@@ -9206,6 +9206,8 @@ const runMiniCommercePhone = createCityCommerceRuntime({
 });
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
+  webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
+  webOrigin: process.env.CITY_WEB_ORIGIN || cityMiniAppUrl()?.replace(/\/city-app$/, "") || "",
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,

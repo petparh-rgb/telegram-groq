@@ -36,7 +36,9 @@ def exercise(p, engine, fixture):
           approaches.push({name:this.getAttribute("aria-label"),
             actors:[...document.querySelectorAll('#city-cast-layer button')].map(button => ({
               title:button.getAttribute('aria-label'), moving:button.getAttribute('data-approaching') === 'true',
-            })), final:frames.at(-1).transform});
+            })), final:frames.at(-1).transform,
+            stepAnimations:[...this.querySelectorAll('.city-cast-step-left,.city-cast-step-right')].map(leg => getComputedStyle(leg).animationName),
+          });
           document.documentElement.setAttribute("data-test-approaches", JSON.stringify(approaches));
         }
         return animate.call(this, frames, options);
@@ -52,7 +54,7 @@ def exercise(p, engine, fixture):
     def route(req):
         if req.request.url == "https://telegram.org/js/telegram-web-app.js":
             req.fulfill(content_type="text/javascript", body=telegram)
-        elif req.request.url.startswith(origin + "/"):
+        elif req.request.url.startswith((origin + "/", "blob:", "data:")):
             req.continue_()
         else:
             req.abort()
@@ -107,6 +109,7 @@ def exercise(p, engine, fixture):
     window = page.locator("#city-location-window")
     expect(window).to_be_visible()
     expect(page.locator("#city-full-location-title")).to_have_text("Банк")
+
     assert state()["moves"] == ["center", "bank"]
     bounds = window.bounding_box()
     viewport = page.viewport_size
@@ -120,6 +123,7 @@ def exercise(p, engine, fixture):
     expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_have_count(0)
     expect(cast.locator("svg")).to_have_count(1)
+    expect(cast.locator(".city-cast-step-left,.city-cast-step-right")).to_have_count(2)
     expect(cast.locator("img, image, rect")).to_have_count(0)
     figure = cast.locator("svg")
     feet = lambda box: box["y"] + box["height"] * 178 / 188
@@ -155,6 +159,7 @@ def exercise(p, engine, fixture):
         assert len(motions) == 1 and motions[0]["name"] == "Поговорить: Анна", motions
         assert {actor["title"]: actor["moving"] for actor in motions[0]["actors"]} == {"Поговорить: Анна": True, "Поговорить: София": False}, motions
         assert "scale(1.26)" in motions[0]["final"]
+        assert motions[0]["stepAnimations"] == ["city-cast-step-left","city-cast-step-right"], motions
 
     assert not issues, issues
     browser.close()
