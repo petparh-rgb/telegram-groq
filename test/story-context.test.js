@@ -384,3 +384,19 @@ test("provider compaction retains both sides of the latest follow-up", () => {
   assert.match(system.content, /Место встречи — кафе/);
   assert.equal(user.content, "В котором часу?");
 });
+
+test("tight request compaction preserves a direct archived source before general memory hints", () => {
+  const block = (name, value) => "[[KEEP:" + name + "]]" + value + "[[/KEEP]]";
+  const [system, user] = limitProviderMessages([
+    {role:"system",content:[
+      block("CORE_RULES", "Говори от себя."),
+      block("LONG_TERM_MEMORY", "L".repeat(1500)),
+      block("ARCHIVED_FACTS", "F".repeat(1500)),
+      block("ARCHIVED_EVIDENCE", "Я вернула книгу у фонтана."),
+    ].join("\n")},
+    {role:"user",content:"Что было в прошлой истории?"},
+  ], 1200);
+  assert.match(system.content,/вернула книгу у фонтана/);
+  assert.match(system.content,/Говори от себя/);
+  assert.match(user.content,/прошлой истории/);
+});

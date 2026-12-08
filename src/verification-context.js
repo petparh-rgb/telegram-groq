@@ -18,9 +18,21 @@ export function getProviderSystemContextLimit(model) {
 
 export function formatCharacterVerificationEvidence({
   directEvidence = "",
+  archivedEvidence = "",
+  phoneEvidence = "",
   contextHints = "",
 } = {}) {
-  const direct = String(directEvidence || "").trim().slice(-MAX_DIRECT_VERIFICATION_EVIDENCE_CHARS);
+  const past = String(archivedEvidence || "").trim();
+  const calls = String(phoneEvidence || "").trim();
+  const current = String(directEvidence || "").trim();
+  // Reserve past sources before clipping the much longer current transcript.
+  // Keep the highest ranked archive excerpt at the start; keep newest turns at the end.
+  const sections = [];
+  if (past) sections.push("ПРОШЛЫЕ ИСТОРИИ:\n" + past.slice(0, 1_450));
+  if (calls) sections.push("ПРЕДЫДУЩИЕ ЗВОНКИ:\n" + calls.slice(-450));
+  const remaining = MAX_DIRECT_VERIFICATION_EVIDENCE_CHARS - sections.join("\n\n").length - (sections.length ? 2 : 0);
+  if (current && remaining > 0) sections.push(current.slice(-remaining));
+  const direct = sections.join("\n\n");
   const hints = String(contextHints || "").trim().slice(-MAX_CONTEXT_VERIFICATION_HINTS_CHARS);
 
   return [

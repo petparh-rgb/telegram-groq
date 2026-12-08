@@ -180,6 +180,10 @@ export function createArchivedFactContextLoader({
     const directEvidence = visibleSourceMessages.length
       ? formatStoryTranscript(visibleSourceMessages, roster, "Макс").slice(-6000)
       : "";
-    return { context, directEvidence };
+    const rankedEvidence = [...retainedSourceIds].slice(0, 5).map(id => {
+      const row = ownSources.get(id);
+      return formatStoryTranscript([{...row, content:String(row.content || "").slice(0,360)}], roster, "Макс");
+    }).filter(Boolean).join("\n").slice(0, 1_500);
+    return { context, directEvidence, rankedEvidence };
   };
 }

@@ -59,3 +59,16 @@ test("Qwen compaction preserves a larger share of system instructions", () => {
   assert.ok(limited.reduce((sum, message) => sum + message.content.length, 0) <= GENERATION_PROVIDER_CONTEXT_CHARS);
   assert.equal(limited.at(-1).role, "user");
 });
+
+test("the turn verifier retains archived and phone evidence alongside a long current scene", () => {
+  const output = formatCharacterVerificationEvidence({
+    archivedEvidence: "HISTORICAL_PROMISE\n" + "A".repeat(2200),
+    directEvidence: "EARLIEST_CURRENT\n" + "C".repeat(5500) + "\nLATEST_CURRENT",
+    phoneEvidence: "P".repeat(600) + "PHONE_FOLLOWUP",
+  });
+  assert.match(output, /HISTORICAL_PROMISE/);
+  assert.match(output, /LATEST_CURRENT/);
+  assert.match(output, /PHONE_FOLLOWUP/);
+  assert.doesNotMatch(output, /EARLIEST_CURRENT/);
+  assert.ok(output.length <= MAX_DIRECT_VERIFICATION_EVIDENCE_CHARS + 200);
+});
