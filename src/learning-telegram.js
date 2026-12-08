@@ -70,8 +70,11 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     if (!personalOnly) keyboard.text("Для всех", "learn:add:all");
     keyboard.row().text("Примеры", "learn:list:" + (personalOnly ? "s" : "a") + ":0");
     if (personalOnly) keyboard.row().text("Общая библиотека", "learn:menu");
-    const count = library.entries.filter(e => !personalOnly || (sofiaId && e.recipient === sofiaId)).length;
-    await ctx.reply((personalOnly ? "📚 Обучение Софии" : LEARNING_LABEL) + "\nСохранено примеров: " + count
+    const visible = library.entries.filter(e => !personalOnly || (sofiaId && e.recipient === sofiaId));
+    const activeCount = visible.filter(e => e.enabled).length;
+    await ctx.reply((personalOnly ? "📚 Обучение Софии" : LEARNING_LABEL) + "\nСохранено примеров: " + visible.length
+      + " · включено: " + activeCount
+      + "\nПодходящие включённые примеры учитываются вместе. Личные примеры имеют приоритет над общими."
       + "\nПришли пример после выбора получателя. До «Сохранить» можно присылать его частями. В библиотеке останутся только признаки темы, развития и стиля, не исходный текст.", { reply_markup: keyboard });
   };
 

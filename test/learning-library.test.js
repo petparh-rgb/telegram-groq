@@ -84,6 +84,8 @@ test("Telegram commands support pasted text, TXT preview and separate scopes; co
   await t.click(old,43); assert.equal(t.library().entries.length,0);
   await t.click(old);
   assert.equal(t.library().entries[0].recipient,"sofia");
+  await t.send({text:"/sofia_learning"});
+  assert.match(t.calls.at(-1).text,/Сохранено примеров: 1 · включено: 1/);
   await t.send({text:"/learning"});
   assert.deepEqual(t.buttons().slice(0,2).map(b=>b.text),["Для Софии","Для всех"]);
   await t.click("learn:add:all");

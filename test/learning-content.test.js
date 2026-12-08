@@ -71,3 +71,39 @@ test("reupload replaces an incorrect negative result without a duplicate or disa
   assert.equal(refreshed.library.entries[0].content.topic,"sexual");
   assert.equal(appendLearningExample(refreshed.library,result,"sofia").duplicate,true);
 });
+
+test("the library accumulates older confirmed examples and chooses a representative existing sequence", async () => {
+  const character={id:"sofia",name:"София",age:28};
+  const source = analyzeLearningExample(example);
+  let library=readLearningLibrary(null,"world");
+  const add=(i,agreed) => {
+    const report={...source,digest:i.toString(16).padStart(64,"0"),
+      cues:{...source.cues,rhythm:agreed?"short":"flowing"},
+      content:{topic:"sexual",stages:agreed?["leadup","intimacy","aftermath"]:["check","intimacy"]}};
+    library=appendLearningExample(library,report,character.id).library;
+  };
+  for(let i=1;i<=6;i++)add(i,true);
+  for(let i=7;i<=10;i++)add(i,false);
+  const generate = (surface="story",adultMode=true) => getLearningPrompt(async()=>[{world_id:"world",learning:library}],{
+    worldId:"world",character,surface,adultMode});
+  const prompt = await generate();
+  assert.match(prompt,/короткие, ясные фразы/);
+  assert.match(prompt,/флирт или нарастание напряжения → переход к интимной сцене → реакция или разговор после близости/);
+  assert.doesNotMatch(prompt,/уточнение желания или границ → переход/);
+  assert.match(await generate("phone"),/короткие, ясные фразы/);
+  assert.doesNotMatch(await generate("phone",false),/ОРИЕНТИР ПО СТРУКТУРЕ/);
+  for(const entry of library.entries.slice(0,3))library=updateLearningEntry(library,entry.id,"off");
+  assert.match(await generate(),/более плавный, развёрнутый ритм/);
+  assert.match(await generate(),/уточнение желания или границ → переход к интимной сцене/);
+});
+
+test("theme-only examples do not erase other examples’ known structure",async()=>{
+  const character={id:"sofia",name:"София",age:28};
+  const first=analyzeLearningExample(example);
+  const short=analyzeLearningExample("Второй пример для стиля, в котором упоминаются только секс и разврат.");
+  let library=appendLearningExample(readLearningLibrary(null,"world"),first,null).library;
+  library=appendLearningExample(library,short,null).library;
+  assert.deepEqual(short.content.stages,[]);
+  assert.match(await getLearningPrompt(async()=>[{world_id:"world",learning:library}],{
+    worldId:"world",character,surface:"story",adultMode:true}),/ОРИЕНТИР ПО СТРУКТУРЕ СЦЕНЫ/);
+});
