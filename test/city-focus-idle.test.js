@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {focusIdleExpired,CITY_FOCUS_IDLE_MS} from "../src/city-focus-idle.js";
+import {focusIdleExpired,CITY_FOCUS_IDLE_MS,readFocusAcrossAccounts} from "../src/city-focus-idle.js";
 import {createCityClock,setCityClockPaused,cityTimeAt,cityFocusRequired} from "../src/city-clock.js";
 const t=Date.parse("2026-12-07T08:00:00Z"),M=60000;
 test("real-time idle closes only at ten minutes, independent of city clock",()=>{
@@ -23,4 +23,21 @@ test("uncertain timestamps fail closed and the city remains paused if another in
  assert.equal(cityFocusRequired({activeCall:true,activeStory:false}),true);
  assert.equal(cityFocusRequired({activeCall:false,activeStory:true}),true);
  assert.equal(cityFocusRequired({activeCall:false,activeStory:false}),false);
+});
+
+test("focus checks independent accounts concurrently and skip calls for active stories",async()=>{
+ let active=0,peak=0;const queried=[];
+ const result=await readFocusAcrossAccounts([1,2,3,4],{
+  readActiveStory:async id=>{active++;peak=Math.max(peak,active);try{await new Promise(r=>setImmediate(r));return id===2;}finally{active--;}},
+  readCalls:async id=>{queried.push(id);return [];},isLiveCall:()=>false
+ });
+ assert.equal(result,true);assert.equal(peak,3);assert.deepEqual(queried.sort(),[1,3]);
+});
+test("focus requires every account to be confirmed idle before returning false",async()=>{
+ const check=(readCalls)=>readFocusAcrossAccounts([1,2],{readActiveStory:async()=>null,readCalls,isLiveCall:c=>c.live});
+ assert.equal(await check(async()=>[]),false);
+ assert.equal(await check(async id=>id===2?[{live:true}]:[]),true);
+ await assert.rejects(check(async id=>id===1?null:[]),/Unconfirmed city focus/);
+ await assert.rejects(check(async()=>Array(100).fill({live:false})),/Unconfirmed city focus/);
+ assert.equal(await check(async id=>id===1?null:[{live:true}]),true);
 });
