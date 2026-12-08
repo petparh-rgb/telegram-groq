@@ -1,3 +1,4 @@
+import {MAX_LITERARY_BYTES,analyzeLiteraryText,readLiteraryLibrary,addLiteraryReport,summarizeLiteraryLibrary} from "./literary-style-library.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
@@ -1178,6 +1179,95 @@ async function showCity(ctx, destination = null, map = false) {
     await ctx.reply("Город временно недоступен. Попробуй /city ещё раз.");
   }
 }
+// Private literary statistics library; never used as instructions or story memory.
+const literaryUploads=new Map();
+async function literaryScope(chatId){
+  const worldId=String(await getWorldIdForChat(chatId)||"");
+  if(!worldId)throw Error("World unavailable");
+  const matches=(await loadScheduledCityResidents(worldId)).filter(c=>String(c.name||"").trim().toLocaleLowerCase("ru-RU")==="софия");
+  if(matches.length!==1||!isAdult(matches[0]))throw Error("Recipient unavailable");
+  return {worldId,characterId:String(matches[0].id)};
+}
+async function literaryRead(chatId,task){
+  return withChatLock(chatId,async()=>{
+    if(await readCityFocus(chatId)||storyQueues.has(chatId)||wizards.has(chatId))throw Error("Finish active interaction");
+    const scope=await literaryScope(chatId);
+    return withChatLock("world-state:"+scope.worldId,async()=>{
+      const rows=await db("bot_world_states",{world_id:"eq."+scope.worldId,select:"world_state,updated_at",limit:"1"});
+      if(!Array.isArray(rows)||rows.length!==1||!Number.isFinite(Date.parse(rows[0].updated_at)))throw Error("World state unavailable");
+      const row=rows[0],world=row.world_state||{};
+      const library=readLiteraryLibrary(world.literary_style_v1,scope.worldId,scope.characterId);
+      const save=async next=>{
+        const checked=readLiteraryLibrary(next,scope.worldId,scope.characterId);
+        const saved=await db("bot_world_states",{world_id:"eq."+scope.worldId,updated_at:"eq."+row.updated_at},"PATCH",{
+          world_state:{...world,literary_style_v1:checked},updated_at:new Date(Math.max(Date.now(),Date.parse(row.updated_at)+1)).toISOString()
+        });
+        if(!Array.isArray(saved)||saved.length!==1||JSON.stringify(readLiteraryLibrary(saved[0]?.world_state?.literary_style_v1,scope.worldId,scope.characterId))!==JSON.stringify(checked))throw Error("Save not confirmed");
+      };
+      return task({scope,library,save});
+    });
+  });
+}
+bot.on("message:text",async(ctx,next)=>{
+  const text=String(ctx.message?.text||"").trim();
+  const command=text.split(/\s+/,1)[0].split("@",1)[0];
+  if(command==="/cancel"){literaryUploads.delete(ctx.chat?.id);return next();}
+  if(command!=="/literary_library"&&text!=="📚 Литературный стиль")return next();
+  if(!isPrivateCityUser(ctx))return;
+  try{
+    await literaryRead(ctx.chat.id,async({library})=>{
+      await ctx.reply("📚 Литературный стиль Софии\n"+summarizeLiteraryLibrary(library)+"\n\nАнализируем общие литературные характеристики обычных рассказов. Сохраняются только числовые показатели, без исходного текста. Это не обучение генерации откровенных сцен.",{
+        reply_markup:new InlineKeyboard().text("Добавить TXT","literary_add").row().text("Очистить библиотеку","literary_clear_confirm")
+      });
+    });
+  }catch{await ctx.reply("Библиотека недоступна. Заверши активную сцену или звонок и проверь наличие Софии в городе.");}
+});
+bot.callbackQuery("literary_add",async ctx=>{
+  if(!isPrivateCityUser(ctx))return;
+  try{
+    await literaryRead(ctx.chat.id,async({scope})=>{
+      literaryUploads.set(ctx.chat.id,{...scope,until:Date.now()+5*60000});
+      await ctx.reply("Пришли обычный литературный рассказ файлом TXT в UTF-8, до 1 МБ. Для отмены — /cancel.");
+    });
+  }catch{await ctx.reply("Заверши активное общение и попробуй снова.");}
+});
+bot.callbackQuery("literary_clear_confirm",async ctx=>{
+  if(!isPrivateCityUser(ctx))return;
+  await ctx.reply("Удалить все сохранённые показатели литературного стиля?",{reply_markup:new InlineKeyboard().text("Да, удалить","literary_clear")});
+});
+bot.callbackQuery("literary_clear",async ctx=>{
+  if(!isPrivateCityUser(ctx))return;
+  try{
+    await literaryRead(ctx.chat.id,async({library,save})=>save({...library,reports:[]}));
+    literaryUploads.delete(ctx.chat.id);await ctx.reply("Библиотека очищена.");
+  }catch{await ctx.reply("Очистка не подтверждена.");}
+});
+bot.on("message:document",async(ctx,next)=>{
+  const pending=literaryUploads.get(ctx.chat?.id);
+  if(!pending)return next();
+  if(!isPrivateCityUser(ctx))return;
+  literaryUploads.delete(ctx.chat.id);
+  if(Date.now()>pending.until)return ctx.reply("Срок загрузки истёк. Открой /literary_library.");
+  const doc=ctx.message.document;
+  try{
+    if(!/\.txt$/i.test(doc.file_name||"")||!Number.isSafeInteger(doc.file_size)||doc.file_size<1||doc.file_size>MAX_LITERARY_BYTES)throw Error("Invalid file");
+    const file=await bot.api.getFile(doc.file_id);
+    if(!/^[a-zA-Z0-9_/-]+\.[a-zA-Z0-9]+$/.test(file.file_path||""))throw Error("Invalid download");
+    const response=await fetch("https://api.telegram.org/file/bot"+process.env.TELEGRAM_BOT_TOKEN+"/"+file.file_path,{signal:AbortSignal.timeout(12000),redirect:"error"});
+    if(!response.ok||!response.body||Number(response.headers.get("content-length")||0)>MAX_LITERARY_BYTES)throw Error("Download unavailable");
+    const reader=response.body.getReader(),chunks=[];let total=0;
+    try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>MAX_LITERARY_BYTES)throw Error("File too large");chunks.push(value);}}
+    finally{await reader.cancel().catch(()=>{});}
+    const report=analyzeLiteraryText(Buffer.concat(chunks));
+    await literaryRead(ctx.chat.id,async({scope,library,save})=>{
+      if(scope.worldId!==pending.worldId||scope.characterId!==pending.characterId)throw Error("Recipient changed");
+      const result=addLiteraryReport(library,scope.worldId,scope.characterId,report);
+      if(!result.duplicate)await save(result.library);
+      await ctx.reply((result.duplicate?"Этот рассказ уже учтён.":"Показатели рассказа сохранены.")+"\n"+summarizeLiteraryLibrary(result.library));
+    });
+  }catch{await ctx.reply("Не удалось обработать TXT. Проверь размер, кодировку UTF-8 и повтори загрузку через /literary_library.");}
+});
+
 bot.on("message:text", async (ctx, next) => {
   const text = String(ctx.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@", 1)[0];
@@ -6265,7 +6355,7 @@ function cityMiniAppUrl() {
 async function showMainMenu(ctx) {
   // Reply-keyboard Web Apps receive no signed initData. Launch through an
   // inline Web App button instead; keep the persistent keyboard as text.
-  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").resized().persistent();
+  const keyboard = new Keyboard().text("🏙 Город").text("/hangup").row().text("📚 Литературный стиль").resized().persistent();
   const miniAppUrl = cityMiniAppUrl();
   await ctx.reply("Добро пожаловать в Memory AI!", { reply_markup: keyboard });
   if (miniAppUrl && ctx.chat?.type === "private") {
