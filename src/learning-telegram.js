@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { InlineKeyboard } from "grammy";
-import { analyzeLearningExample, appendLearningExample, describeLearningCues, LEARNING_LIMIT_BYTES, updateLearningEntry } from "./learning-library.js";
+import { analyzeLearningExample, appendLearningExample, describeLearningCues, LEARNING_LIMIT_BYTES, LearningLibraryFullError, updateLearningEntry } from "./learning-library.js";
 
 import { describeLearningContent } from "./learning-content.js";
 
@@ -35,6 +35,12 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
   // Draft state is per Telegram chat and contains only bounded, numeric/enum
   // observations. It never contains an example body or a private transcript.
   const drafts = new Map(), pendingRemoval = new Map(), downloading = new Set();
+  const warnedAboutExtraInput = new WeakSet();
+  const extraInput = (ctx, draft) => {
+    if (warnedAboutExtraInput.has(draft)) return;
+    warnedAboutExtraInput.add(draft);
+    return ctx.reply("Предпросмотр уже готов. Следующие сообщения не входят в этот пример. Если рассказ разбился на части, нажми «Отмена» и пришли весь рассказ одним .txt-файлом.");
+  };
   const unavailable = ctx => ctx.reply("Раздел недоступен. Закончи активную сцену или звонок и попробуй снова.");
   const queue = (map, id, value) => map.set(id, { ...value, until: Date.now() + PENDING_MS });
   const pending = (map, id) => {
@@ -77,7 +83,8 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
       return ctx.reply("Отменено. Открой /learning, чтобы начать заново.");
     }
     if (command.startsWith("/")) { drafts.delete(id); return next(); }
-    if (!current || current.example) return next();
+    if (!current) return next();
+    if (current.example) return extraInput(ctx, current);
     try { await read(id, () => undefined); }
     catch { drafts.delete(id); return next(); }
     return preview(ctx, current, text);
@@ -87,7 +94,7 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     if (pending(drafts, ctx.chat.id) !== draft) return;
     let example;
     try { example = analyzeLearningExample(input); }
-    catch { return ctx.reply("Нужен связный пример от 8 слов, до 16 КБ. Попробуй ещё раз или нажми /cancel."); }
+    catch { return ctx.reply("Нужен связный пример от 8 слов, до 128 КБ. Попробуй ещё раз или нажми /cancel."); }
     const next = { ...draft, example, stamp: nonce() };
     queue(drafts, ctx.chat.id, next);
     const keyboard = new InlineKeyboard().text("Сохранить", "learn:save:" + next.stamp).text("Отмена", "learn:discard:" + next.stamp);
@@ -97,10 +104,11 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
   bot.on("message:document", async (ctx, next) => {
     if (!canAccess(ctx)) return next();
     const id = ctx.chat.id, current = pending(drafts, id);
-    if (!current || current.example) return next();
+    if (!current) return next();
+    if (current.example) return extraInput(ctx, current);
     const doc = ctx.message.document;
     if (!/\.txt$/i.test(doc.file_name || "") || !Number.isSafeInteger(doc.file_size)
-      || doc.file_size < 1 || doc.file_size > LEARNING_LIMIT_BYTES) return ctx.reply("Подойдёт файл .txt в UTF-8, до 16 КБ.");
+      || doc.file_size < 1 || doc.file_size > LEARNING_LIMIT_BYTES) return ctx.reply("Подойдёт файл .txt в UTF-8, до 128 КБ.");
     if (downloading.has(id)) return ctx.reply("Файл ещё обрабатывается.");
     downloading.add(id);
     try { return await preview(ctx, current, await download(doc)); }
@@ -115,9 +123,8 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
   bot.callbackQuery(/^learn:add:(sofia|all)$/, ctx => authorized(ctx, async () => {
     const { library, sofiaId } = await read(ctx.chat.id, x => x);
     if (ctx.match[1] === "sofia" && !sofiaId) return ctx.reply("Не удалось однозначно определить Софию в этом городе.");
-    if (library.entries.length >= 30 && library.entries.every(e=>e.content)) return ctx.reply("Библиотека заполнена. Удали ненужный пример перед добавлением.");
     queue(drafts, ctx.chat.id, { worldId: library.worldId, recipient: ctx.match[1] === "sofia" ? sofiaId : null });
-    await ctx.reply("Вставь пример сообщением или пришли .txt в UTF-8 до 16 КБ. Сначала покажу признаки для подтверждения. Отмена: /cancel.");
+    await ctx.reply("Вставь короткий пример одним сообщением. Длинный рассказ пришли одним .txt-файлом в UTF-8 до 128 КБ. Сначала покажу признаки для подтверждения. Отмена: /cancel.");
   })());
   bot.callbackQuery(/^learn:(save|discard):([a-f0-9]{16})$/, ctx => authorized(ctx, async () => {
     const id = ctx.chat.id;
@@ -127,12 +134,18 @@ export function registerLearningMenu(bot, { canAccess, read, token, download = d
     const result = await read(id, async ({ library, sofiaId, save }) => {
       if (pending(drafts,id) !== draft || library.worldId !== draft.worldId
         || (draft.recipient !== null && sofiaId !== draft.recipient)) return null;
-      const result = appendLearningExample(library, draft.example, draft.recipient);
+      let result;
+      try { result = appendLearningExample(library, draft.example, draft.recipient); }
+      catch (error) {
+        if (error instanceof LearningLibraryFullError) return { full: true };
+        throw error;
+      }
       if (!result.duplicate) await save(result.library);
       return result;
     });
     if (drafts.get(id) === draft) drafts.delete(id);
     await ctx.reply(!result ? "Получатель изменился. Открой /learning заново."
+      : result.full ? "Библиотека заполнена. Удали ненужный пример перед добавлением."
       : result.duplicate ? "Такой пример для этого получателя уже есть."
       : (result.upgraded ? "Анализ сохранённого примера обновлён: " : "Пример сохранён: ") + scopeName(draft.recipient) + ".");
   })());

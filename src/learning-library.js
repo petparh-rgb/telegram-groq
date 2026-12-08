@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { analyzeLearningContent, learningContentHint, readLearningContent } from "./learning-content.js";
 
-export const LEARNING_LIMIT_BYTES = 16 * 1024;
+export const LEARNING_LIMIT_BYTES = 128 * 1024;
 const MAX_EXAMPLES = 30;
+export class LearningLibraryFullError extends Error {}
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const ENTRY_ID = /^[a-f0-9]{16}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -89,15 +90,20 @@ export function appendLearningExample(library, example, recipient) {
     recipient, enabled: true, content: example.content });
   const previous = normalized.entries.find(e => e.digest === entry.digest && e.recipient === recipient);
   if (previous) {
-    // Re-importing a pre-analysis example upgrades it in place after confirmation.
+    // Re-importing an example can improve its analysis after confirmation.
     // Preserve its ID, enabled/disabled setting and creation order.
-    if (!previous.content && entry.content) {
+    if (entry.content && (!previous.content
+      || (previous.content.topic !== "sexual" && entry.content.topic === "sexual")
+      || (previous.content.topic === "other" && entry.content.topic === "romance")
+      || (previous.content.topic === entry.content.topic
+        && entry.content.stages.length > previous.content.stages.length
+        && previous.content.stages.every(stage => entry.content.stages.includes(stage))))) {
       previous.content = entry.content;
       return { library: normalized, duplicate: false, upgraded: true };
     }
     return { library: normalized, duplicate: true };
   }
-  if (normalized.entries.length >= MAX_EXAMPLES) throw new Error("Learning library is full");
+  if (normalized.entries.length >= MAX_EXAMPLES) throw new LearningLibraryFullError("Learning library is full");
   normalized.entries.push(entry);
   return { library: normalized, duplicate: false };
 }

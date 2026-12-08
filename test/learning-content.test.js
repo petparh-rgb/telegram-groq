@@ -49,3 +49,25 @@ test("adult structure hints are restricted to adult mode, same scope, and enable
   stored=updateLearningEntry(stored,stored.entries.at(-1).id,"off");
   assert.doesNotMatch(await prompt(),/СТРУКТУРЕ СЦЕНЫ/);
 });
+
+test("direct actions reveal the theme even without general labels and preserve sequence", () => {
+  assert.deepEqual(analyzeLearningContent("Герой начал мастурбировать. Она поцеловала его уже позже. Наутро они поговорили."),
+    { topic:"sexual", stages:["intimacy","aftermath"] });
+  assert.equal(analyzeLearningContent("Он не стал мастурбировать и вернулся к работе.").topic,"other");
+  assert.equal(analyzeLearningContent("В справочнике написали о слове «мастурбировать».").topic,"other");
+  assert.equal(analyzeLearningContent("Она поцеловала его возле дома.").topic,"romance");
+});
+
+test("reupload replaces an incorrect negative result without a duplicate or disabling changes", () => {
+  const result=analyzeLearningExample("После разговора герой начал мастурбировать. Наутро они спокойно поговорили об увиденном.");
+  let library=appendLearningExample(readLearningLibrary(null,"world"),{...result,content:{topic:"other",stages:[]}},"sofia").library;
+  const original=library.entries[0].id;
+  library=updateLearningEntry(library,original,"off");
+  const refreshed=appendLearningExample(library,result,"sofia");
+  assert.equal(refreshed.upgraded,true);
+  assert.equal(refreshed.library.entries.length,1);
+  assert.equal(refreshed.library.entries[0].id,original);
+  assert.equal(refreshed.library.entries[0].enabled,false);
+  assert.equal(refreshed.library.entries[0].content.topic,"sexual");
+  assert.equal(appendLearningExample(refreshed.library,result,"sofia").duplicate,true);
+});
