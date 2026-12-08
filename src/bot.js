@@ -1,5 +1,4 @@
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
-import { IDLE_CITY_SCENE_MS, idleCitySceneDeparture } from "./city-idle-scene.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -14,7 +13,8 @@ import { createCityCar } from "./city-car.js";
 import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
-import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending } from "./city-clock.js";
+import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
+import {focusIdleExpired} from "./city-focus-idle.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -111,6 +111,7 @@ const getArchivedFactContext = createArchivedFactContextLoader({
   normalizeChatId: chatId => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
 });
 import { loadCharacterReplyContext } from "./character-reply-context.js";
+import { createTurnReadScope } from "./turn-read-scope.js";
 import { stripForeignSpeakerLabels } from "./reply-isolation.js";
 import { findDeliveryDuplicate, hasForeignSpeakerHeading } from "./reply-delivery-guard.js";
 import { createSignedAdultPortraitUrl, getAdultPortraitStorageReference, migrateLegacyAdultPortraits } from "./adult-portrait-storage.js";
@@ -1422,6 +1423,8 @@ const withTelegramPollingLock = createChatLock({
 let worldLife = null;
 const phone = createPhoneSystem({
   withChatLock,
+  beforeCallActivation:chatId=>syncCityFocus(chatId,true),
+  onCallStateChanged:chatId=>syncCityFocus(chatId),
   resolveChatScope: (chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   bot,
   db,
@@ -1710,10 +1713,11 @@ worldLife = createWorldLifeSystem({
     };
   },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
+    if(readCityClock((await readCityClockState(worldId))?.world_state?.city_clock)?.paused)return;
     if (!cityGroupFrames) return;
     const now = new Date();
     const time = new Date(cityNow);
-    if (cityClockPending(world)) return;
+    if (cityClockPending(world)||readCityClock(world?.city_clock)?.paused) return;
     const groups = cityGroupRoster(world, await loadGroupFrameResidents(worldId), now,
       (person, observed) => visualPresenceEligible(person, observed, time));
     await cityGroupFrames.prewarm({ worldId, groups, light: cityFrameLight(time), clockRevision: readCityClock(world?.city_clock)?.revision ?? null });
@@ -1721,11 +1725,11 @@ worldLife = createWorldLifeSystem({
   loadWorldCharacters: loadScheduledCityResidents,
   phone,
   canSimulate: async (chatId) => {
-    if (!pollingReady || memoryBackfillJobs.has("owner")) return false;
+    if (!pollingReady || memoryBackfillJobs.has("owner") || await readCityFocus(chatId)) return false;
     const ids = process.env.SHARED_WORLD_SCOPE_ENABLED === "true"
       ? [...ALLOWED_USERS] : [Number(chatId)];
     for (const id of ids) {
-      if (wizards.has(id) || storyQueues.has(id) || await phone.isCallActive(id)) return false;
+      if (wizards.has(id) || storyQueues.has(id)) return false;
     }
     return pollingReady;
   },
@@ -1875,15 +1879,13 @@ async function getChatRelationshipSettings(chatId) {
     throw new Error("Cannot load relationship settings without a chat ID");
   }
   try {
-    const rows = await db("chat_relationship_settings", {
-      chat_id: `eq.${String(chatId)}`,
-      select: "relationship_mode,custom_rules",
-      limit: "1",
-    });
+    const [rows, worldId] = await Promise.all([
+      db("chat_relationship_settings", {chat_id: `eq.${String(chatId)}`,select: "relationship_mode,custom_rules",limit: "1"}),
+      getWorldIdForChat(chatId),
+    ]);
     // Defaults apply only when no settings row exists. A database/network error
     // must never silently replace the user's saved choices with defaults.
     const settings = rows[0] || fallback;
-    const worldId = await getWorldIdForChat(chatId);
     const worldRows = await db("bot_world_states", {
       world_id: `eq.${worldId}`,
       select: "world_state",
@@ -2299,18 +2301,62 @@ async function getStoredActiveStoryId(chatId) {
   return state?.active_story_id || null;
 }
 
+// The existing chat lease serializes story and call lifecycle operations.
+// CAS rather than a nested world lease: some scene callers already hold it.
+async function readCityFocus(chatId){
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+  for(const id of ids){
+    if(await getStoredActiveStoryId(id))return true;
+    const calls=await db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"});
+    if(!Array.isArray(calls)||calls.length>=100)throw new Error("Unconfirmed city focus");
+    if(calls.some(call=>!isMiniPhoneCallExpired(call,"active")))return true;
+  }
+  return false;
+}
+async function syncCityFocus(chatId,transition=false){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)throw new Error("City focus world unavailable");
+  const paused=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
+  for(let retry=0;retry<3;retry++){
+    const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at,last_simulated_at",limit:"1"});
+    if(!Array.isArray(rows)||rows.length>1)throw new Error("City focus state unavailable");
+    if(!rows.length){
+      const now=Date.now(),clock=setCityClockPaused(createCityClock(now),now,paused);
+      try{await db("bot_world_states",{},"POST",{world_id:String(worldId),world_state:{city_clock:clock,city_clock_checkpoint_ms:now,city_clock_processed_revision:0},last_simulated_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()});}catch(error){if(retry===2)throw error;}
+      continue;
+    }
+    if(!Number.isFinite(Date.parse(rows[0].updated_at)))throw new Error("City focus timestamp unavailable");
+    const row=rows[0],world=row.world_state||{},now=Math.max(Date.now(),Date.parse(row.updated_at)+1);
+    const existing=readCityClock(world.city_clock);
+    if(!existing&&world.city_clock!=null)throw new Error("Invalid city clock");
+    const clock=existing??createCityClock(now);
+    if(existing&&Boolean(clock.paused)===paused)return;
+    const next=setCityClockPaused(clock,now,paused);
+    if(!next)throw new Error("Invalid city focus transition");
+    const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
+      world_state:{...world,city_clock:next,...(!existing?{city_clock_checkpoint_ms:Math.min(now,Date.parse(row.last_simulated_at)||now),city_clock_processed_revision:0}:{})},updated_at:new Date(now).toISOString()
+    });
+    if(Array.isArray(saved)&&saved.length===1&&Boolean(saved[0]?.world_state?.city_clock?.paused)===paused){
+      worldLife?.invalidateWorldContext(worldId);return;
+    }
+  }
+  throw new Error("City focus write not confirmed");
+}
 async function setStoredActiveStory(chatId, storyId) {
   if (await cityCarOccupied(chatId)) throw new Error("Cannot activate a story while the car is occupied");
-  await db("rpc/set_bot_active_story", {}, "POST", {
-    p_chat_id: String(chatId),
-    p_story_id: String(storyId),
-  });
+  await syncCityFocus(chatId,true);
+  try{
+    await db("rpc/set_bot_active_story", {}, "POST", {
+      p_chat_id: String(chatId),p_story_id: String(storyId),
+    });
+  }finally{await syncCityFocus(chatId); }
 }
 
 async function clearStoredActiveStory(chatId) {
   await db("rpc/clear_bot_active_story", {}, "POST", {
     p_chat_id: String(chatId),
   });
+  await syncCityFocus(chatId);
 }
 
 async function loadStoryForChat(chatId, storyId) {
@@ -2660,20 +2706,19 @@ async function readOptionalParticipationLedger(storyId,characters){
   return readParticipationForStory(db,storyId,characters.map(c=>String(c.id)),{enabled:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"});
 }
 async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
-  const ledger=await readOptionalParticipationLedger(story.id,story.characters||[]);
+  const [ledger,history]=await Promise.all([
+    readOptionalParticipationLedger(story.id,story.characters||[]),
+    getMessages(story.id,limit),
+  ]);
   if(ledger!==null){
-    const history=await getMessages(story.id,limit);
     return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
   }
-  const [history,joins]=await Promise.all([
-    getMessages(story.id,limit),
-    db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"})
-  ]);
+  const joins=await db("story_invitations",{story_id:"eq."+String(story.id),character_id:"eq."+String(character.id),status:"eq.accepted",select:"event_message_id",limit:"1"});
   if(!Array.isArray(joins))throw new Error("Character join context not confirmed");
   if(joins.length&&joins[0].event_message_id==null)throw new Error("Missing character join boundary");
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
-async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null) {
+async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
   const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan);
   ({story,sceneState,storySummary,groupPlan}=personalContext);
   const historyPromise=Promise.resolve(personalContext.history);
@@ -2682,7 +2727,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
     return String(latest?.content || groupPlan || "");
   };
-  const replyContext = await loadCharacterReplyContext({
+  const [replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([loadCharacterReplyContext({
     history: () => historyPromise,
     memories: () => getMemories(story.id, character.id),
     longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
@@ -2702,7 +2747,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       sourceLimit: 20,
       limit: 16,
     }),
-  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error)),
+    telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
+    readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
+    readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
+  ]);
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
     outgoingRelations, archivedFactContext,
@@ -2731,18 +2780,8 @@ const longTermMemoryText = longTermMemories
     return "- " + (date ? `[${date}] ` : "") + "[Личный опыт из прошлых историй] " + String(m.memory || "").trim();
   })
   .join("\n") || "Личных воспоминаний из прошлых историй пока нет.";
-const maxRelations = telegramUserId
-  ? await db("character_user_relationships", {
-      character_id: `eq.${character.id}`,
-      telegram_user_id: `eq.${telegramUserId}`,
-      select: "*",
-      limit: "1"
-    })
-  : [];
-
 const maxRelation = maxRelations[0];
 
-const relationshipSettings = await getChatRelationshipSettings(chatId);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
@@ -2760,11 +2799,6 @@ const maxRelationshipText = defaultSofiaRelationship
 История отношений: ${maxRelation.history || "пока отсутствует"}.`
     : `Отношения с ${playerName} пока не определены.`;
 
-    const libraryCharacters = await db("characters", {
-  select: "id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",
-    order: "created_at.desc",
-    limit: "100",
-  });
   const allCharacters = Array.from(
     new Map(
       [...story.characters, ...libraryCharacters]
@@ -4014,6 +4048,7 @@ async function generateGroupSceneContributions(
   // Each selected character is generated separately with their own memory,
   // call history, and relationship context; only public prior dialogue is shared.
   const contributions = [];
+  const readShared=createTurnReadScope();
   for (const character of characters) {
     const priorContributions = contributions.map((item) => ({
       character: item.character,
@@ -4039,7 +4074,8 @@ async function generateGroupSceneContributions(
         getSharedPlayerTelegramId(),
         sceneState,
         false,
-        chatId
+        chatId,
+        readShared
       );
       answer = String(answer || "").trim();
       if (!answer || answer.toUpperCase() === "NONE") {
@@ -4297,14 +4333,15 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       return true;
     }
   }
-  const mentionLibrary = await db("characters", { select: "id,name", order: "created_at.desc", limit: "100" });
+  const [mentionLibrary,summaryData,userProfile,sceneState]=await Promise.all([
+    db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}),
+    getStorySummary(story.id),getUserProfile(ctx.from.id),getSceneContinuityState(story.id),
+  ]);
   const mentionResolution = resolveCharacterMentions(text, [...story.characters, ...mentionLibrary]);
   const mentionContext = formatCharacterMentionContext(mentionResolution);
   const generationText = mentionContext ? text + "\n\n" + mentionContext : text;
-  const summaryData = await getStorySummary(story.id);
   const storySummary = summaryData.summary;
   story.summary = storySummary || "";
-  const userProfile = await getUserProfile(ctx.from.id);
   // Both authorized Telegram accounts control the same player in the shared world.
   // Never derive the in-story player identity from the sender's account profile.
   const playerName = "Макс";
@@ -4313,7 +4350,6 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     .map(([key, value]) => `${key}: ${value}`)
     .join("\n") || "Профиль пользователя пока не заполнен.";
   // Load the durable scene snapshot separately from the shorter recent transcript.
-  const sceneState = await getSceneContinuityState(story.id);
   const freeChat = isFreeChatStory(story);
   let groupPlan = "";
   if (!freeChat) {
@@ -4710,6 +4746,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         generationBatchSize,
         firstCharacterIndex: characterIndex,
       });
+      const readShared=createTurnReadScope();
       initialGenerationBatch = await mapInBatches(batchCharacters, generationBatchSize, async (batchCharacter) => {
         let batchRawAnswer = "";
         let batchContentFiltered = false;
@@ -4726,7 +4763,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
               getSharedPlayerTelegramId(),
               sceneState,
               attempt > 0,
-              ctx.chat.id
+              ctx.chat.id,
+              readShared
             );
           } catch (error) {
             if (error?.code === "CONTENT_FILTERED") {
@@ -8277,65 +8315,50 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
 }
-const citySceneViews = new Map();
-let idleCitySceneTimer;
-let idleCitySceneSince = 0;
-let idleCitySceneRunning = false;
-
-function markCitySceneViewed(chatId, storyId) {
-  citySceneViews.set(chatId, { storyId, at: Date.now() });
+// Real-time inactivity closes only the active view, not the saved history.
+// Recheck persisted activity under the chat lease; generation is never cut off.
+let cityFocusTimer=null,cityFocusRepairRunning=false;
+function focusInteractionBusy(chatId){
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
+  return ids.some(id=>storyQueues.has(id)||processingMiniStories.has(id)||phone.isCallBusy(id));
 }
-
-async function idleCitySceneTick() {
-  if (!pollingReady || idleCitySceneRunning || Date.now() - idleCitySceneSince < IDLE_CITY_SCENE_MS) return;
-  idleCitySceneRunning = true;
-  try {
-    for (const chatId of ALLOWED_USERS) {
-      await withChatLock(chatId, async () => {
-        if (!pollingReady || storyQueues.has(chatId)) return;
-        const state = await getStoredActiveStoryState(chatId);
-        const id = state?.active_story_id;
-        if (!id) return;
-        const storyId = String(id);
-        const viewedAt = () => {
-          const view = citySceneViews.get(chatId);
-          return view?.storyId === storyId ? view.at : 0;
-        };
-        if (Date.now() - Math.max(Date.parse(state.updated_at), viewedAt()) < IDLE_CITY_SCENE_MS) return;
-        if (await miniStoryBlockReason(chatId) || await messagePersistence.getPendingMiniTurn(storyId)) return;
-        const worldId = await getWorldIdForChat(chatId);
-        if (!worldId) return;
-        const [story, view, row, latest, roster] = await Promise.all([
-          loadStoryForChat(chatId, storyId),
-          cityNavigation.view(chatId),
-          readCityClockState(worldId),
-          db("messages", { story_id: "eq." + storyId, select: "created_at", order: "created_at.desc,id.desc", limit: "1" }),
-          loadScheduledCityResidents(worldId),
-        ]);
-        if (!story || String(story.world_id) !== String(worldId) || cityClockPending(row?.world_state) || !Array.isArray(latest)) return;
-        const lastActivity = Math.max(Date.parse(state.updated_at), Date.parse(latest[0]?.created_at || state.updated_at));
-        const activeIds = new Set(story.characters.map(character => String(character.id)));
-        if (!idleCitySceneDeparture({
-          story, current: view.location, participants: roster.filter(character => activeIds.has(String(character.id))),
-          clock: row?.world_state?.city_clock, lastActivity, lastViewed: viewedAt(), now: Date.now(),
-        })) return;
-
-        await archiveFinishedStory(story);
-        if (!pollingReady || Date.now() - viewedAt() < IDLE_CITY_SCENE_MS) return;
-        await clearStoredActiveStory(chatId);
-        activeStories.delete(chatId);
+async function cityFocusRepairTick(){
+  if(!pollingReady||cityFocusRepairRunning)return;
+  cityFocusRepairRunning=true;
+  try{
+    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
+    for(const id of ids){
+      if(focusInteractionBusy(id))continue;
+      const worldId=await getWorldIdForChat(id);
+      if(!worldId)continue;
+      const row=await readCityClockState(worldId);
+      const clock=readCityClock(row?.world_state?.city_clock);
+      if(!clock?.paused&&!await readCityFocus(id))continue;
+      await withChatLock(id,async()=>{
+        if(!pollingReady||focusInteractionBusy(id))return;
+        const now=Date.now();
+        const active=await getStoredActiveStoryState(id);
+        const storyId=active?.active_story_id;
+        if(storyId){
+          const latest=await db("messages",{story_id:"eq."+String(storyId),role:"in.(user,assistant)",select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
+          if(Array.isArray(latest)&&focusIdleExpired({now,activity:[active.updated_at,latest[0]?.created_at],busy:focusInteractionBusy(id)})){
+            // Messages and pending recovery records remain in storage.
+            // Avoid an additional LLM archive pass on automatic close.
+            await clearStoredActiveStory(id);
+            activeStories.delete(id);
+          }
+        }
+        if(!focusInteractionBusy(id))await phone.closeIdleCallUnderLock(id,Date.now());
+        await syncCityFocus(id);
       });
     }
-  } catch (error) {
-    logSafeError("Could not close idle city scene", error);
-  } finally {
-    idleCitySceneRunning = false;
-  }
+  }catch(error){logSafeError("City focus inactivity reconciliation failed",error);}
+  finally{cityFocusRepairRunning=false;}
 }
 
 // Only the primary authorized account receives background invitations. The
@@ -8992,7 +9015,6 @@ const cityMiniHandler = createCityMiniHandler({
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
   loadStoryTranscript:loadMiniStoryTranscript,
-  markStoryViewed:markCitySceneViewed,
   participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
   loadStories: async chatId => {
@@ -9054,7 +9076,7 @@ const stopApplication = () => {
   worldLife.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-  if (idleCitySceneTimer) clearInterval(idleCitySceneTimer);
+  if (cityFocusTimer) clearInterval(cityFocusTimer);
   healthServer.close();
   bot.stop();
 };
@@ -9100,12 +9122,13 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
         console.log("Telegram long polling ready");
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
+          .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
+          .catch(error=>logSafeError("City focus restore failed",error))
           .finally(() => {
             if (!pollingReady) return;
             worldLife.start();
-            idleCitySceneSince = Date.now();
-            idleCitySceneTimer = setInterval(() => { void idleCitySceneTick(); }, 60_000);
-            idleCitySceneTimer.unref();
+            cityFocusTimer=setInterval(()=>{void cityFocusRepairTick();},30_000);
+            cityFocusTimer.unref();
             if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
               cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000);
               cityInvitationTimer.unref();
@@ -9123,7 +9146,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     pollingReady = false;
     worldLife.stop();
     if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-    if (idleCitySceneTimer) clearInterval(idleCitySceneTimer);
+    if (cityFocusTimer) clearInterval(cityFocusTimer);
   }
 }).catch((error) => {
   pollingReady = false;

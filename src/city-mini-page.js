@@ -636,13 +636,13 @@ export const cityMiniScript = `
 
     const clock=data?.cityTime;byId("city-clock-panel").hidden=!clock;
     if(!clock)return;
-    byId("city-clock-label").textContent=data.clock+" · ×"+clock.rate;
-    for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.pending||clockNeedsRefresh;
+    byId("city-clock-label").textContent=data.clock+(clock.frozen?" · Время остановлено":" · ×"+clock.rate);
+    for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.frozen||clock.pending||clockNeedsRefresh;
     if(clock.pending)byId("clock-skip-status").textContent="Город обрабатывает прошедшее время.";
     else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
   }
   async function skipClock(hours){
-    if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.pending||!app?.initData)return;
+    if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.frozen||data.cityTime.pending||!app?.initData)return;
     busy=true;clearCityVisual();renderCityVisual();renderClock();byId("refresh").disabled=true;
     try{
       const response=await fetch("/city-clock-skip",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
