@@ -1711,7 +1711,7 @@ worldLife = createWorldLifeSystem({
     };
   },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
-    if(await readCityFocus(SHARED_PLAYER_TELEGRAM_ID))return;
+    if(readCityClock((await readCityClockState(worldId))?.world_state?.city_clock)?.paused)return;
     if (!cityGroupFrames) return;
     const now = new Date();
     const time = new Date(cityNow);
@@ -2319,7 +2319,13 @@ async function syncCityFocus(chatId,transition=false){
   const paused=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
   for(let retry=0;retry<3;retry++){
     const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at,last_simulated_at",limit:"1"});
-    if(!Array.isArray(rows)||rows.length!==1||!rows[0].updated_at)throw new Error("City focus state unavailable");
+    if(!Array.isArray(rows)||rows.length>1)throw new Error("City focus state unavailable");
+    if(!rows.length){
+      const now=Date.now(),clock=setCityClockPaused(createCityClock(now),now,paused);
+      try{await db("bot_world_states",{},"POST",{world_id:String(worldId),world_state:{city_clock:clock,city_clock_checkpoint_ms:now,city_clock_processed_revision:0},last_simulated_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()});}catch(error){if(retry===2)throw error;}
+      continue;
+    }
+    if(!Number.isFinite(Date.parse(rows[0].updated_at)))throw new Error("City focus timestamp unavailable");
     const row=rows[0],world=row.world_state||{},now=Math.max(Date.now(),Date.parse(row.updated_at)+1);
     const existing=readCityClock(world.city_clock);
     if(!existing&&world.city_clock!=null)throw new Error("Invalid city clock");
