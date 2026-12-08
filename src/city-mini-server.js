@@ -22,7 +22,7 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAction, loadStoryTranscript, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true }) {
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -201,7 +201,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         if (story.active) markStoryViewed?.(userId, id);
-        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
+        json(200,{id,title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),adultMode:story.adultMode===true,...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),
@@ -216,9 +216,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let bytes=0;const chunks=[];
         for await(const chunk of request){bytes+=chunk.length;if(bytes>16000){json(413,{error:"too_large"});return;}chunks.push(chunk);}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId,expectedIds,encounterId,observedAt,acceptInvitation}=body||{};
+        const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId,expectedIds,encounterId,observedAt,acceptInvitation,adultMode}=body||{};
         let payload;
         if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="set_adult_mode"&&typeof id==="string"&&meetingId.test(id)&&typeof adultMode==="boolean")payload={id,adultMode};
         if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId,...(acceptInvitation===true?{acceptInvitation:true}:{})};
         if(action==="advance_observation"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId)&&
           typeof observedAt==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(observedAt))payload={encounterId,observedAt};
@@ -232,7 +233,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           Array.isArray(confirmedIds)&&confirmedIds.length>=1&&confirmedIds.length<=10&&new Set(confirmedIds).size===confirmedIds.length&&confirmedIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={id,from,to,lastId,confirmedIds};
         if(action==="invite"&&typeof id==="string"&&meetingId.test(id)&&typeof characterId==="string"&&meetingId.test(characterId))payload={id,characterId};
         if(["accept_invite","decline_invite"].includes(action)&&typeof id==="string"&&meetingId.test(id)&&typeof token==="string"&&/^[a-f0-9]{16}$/.test(token))payload={id,token};
-        if(action==="create"&&typeof title==="string"&&title.trim()&&title.length<=120&&typeof scene==="string"&&scene.trim()&&scene.length<=2000&&Array.isArray(characterIds)&&characterIds.length>=1&&characterIds.length<=10&&new Set(characterIds).size===characterIds.length&&characterIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={title:title.trim(),scene:scene.trim(),characterIds};
+        if(action==="create"&&(adultMode===undefined||typeof adultMode==="boolean")&&typeof title==="string"&&title.trim()&&title.length<=120&&typeof scene==="string"&&scene.trim()&&scene.length<=2000&&Array.isArray(characterIds)&&characterIds.length>=1&&characterIds.length<=10&&new Set(characterIds).size===characterIds.length&&characterIds.every(v=>typeof v==="string"&&meetingId.test(v)))payload={title:title.trim(),scene:scene.trim(),characterIds,...(typeof adultMode==="boolean"?{adultMode}:{})};
         if(!payload){json(400,{error:"invalid_story_action"});return;}
         const result=await storyAction(userId,action,payload);
         json(result.ok?200:409,{ok:Boolean(result.ok),...(result.ok&&meetingId.test(String(result.storyId||""))?{storyId:result.storyId}:{}),message:String(result.message||"").slice(0,400)});
@@ -242,7 +243,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(typeof loadStories!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>loadStories(userId)).then(rows=>{
         if(!Array.isArray(rows))throw new Error("Invalid stories");
-        json(200,{stories:rows.slice(0,30).map(row=>({...(meetingId.test(String(row.id||""))?{id:row.id}:{}),title:String(row.title||"История").slice(0,200),createdAt:row.createdAt,active:Boolean(row.active)}))});
+        json(200,{adultDefault:storyAdultDefault(userId)===true,stories:rows.slice(0,30).map(row=>({...(meetingId.test(String(row.id||""))?{id:row.id}:{}),title:String(row.title||"История").slice(0,200),createdAt:row.createdAt,active:Boolean(row.active)}))});
       }).catch(()=>json(503,{error:"unavailable"}));
       return true;
     }

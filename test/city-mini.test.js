@@ -248,7 +248,7 @@ test("phone dialogue requires signed identity, bounded JSON and exact call targe
 test("story management requires signed user, validates creation and rejects stale story IDs",async()=>{
   const id="12345678-1234-1234-1234-123456789abc";
   let calls=[],participationEnabled=false;
-  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),participationEnabled:()=>participationEnabled,
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),participationEnabled:()=>participationEnabled,storyAdultDefault:()=>true,
     loadStories:async()=>[{id,title:"Тест",active:true,secret:"hidden"}],
     storyAction:async(userId,action,payload)=>{assert.equal(userId,123);calls.push({action,payload});return {ok:action!=="finish",message:"Тест"};}
   });
@@ -262,7 +262,7 @@ test("story management requires signed user, validates creation and rejects stal
     assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[]})).status,400);
     assert.equal(calls.length,0);
     const list=await (await fetch(url+"/city-stories",{headers})).json();
-    assert.equal(list.stories[0].id,id);assert.equal(list.stories[0].secret,undefined);
+    assert.equal(list.adultDefault,true);assert.equal(list.stories[0].id,id);assert.equal(list.stories[0].secret,undefined);
     assert.equal((await post({action:"resume",id})).status,200);
     assert.equal((await post({action:"finish",id})).status,409);
     assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id],adult_mode:true})).status,200);
@@ -306,6 +306,12 @@ test("story management requires signed user, validates creation and rejects stal
     assert.deepEqual(calls[9],{action:"return_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id]}});
 
 
+    assert.equal((await post({action:"set_adult_mode",id,adultMode:true},{"Content-Type":"application/json"})).status,401);
+    assert.equal((await post({action:"set_adult_mode",id,adultMode:"true"})).status,400);
+    assert.equal((await post({action:"set_adult_mode",id,adultMode:true})).status,200);
+    assert.deepEqual(calls.at(-1),{action:"set_adult_mode",payload:{id,adultMode:true}});
+    assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id],adultMode:false})).status,200);
+    assert.deepEqual(calls.at(-1),{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id],adultMode:false}});
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 

@@ -1,3 +1,4 @@
+import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
@@ -1323,7 +1324,9 @@ async function readCityInitiative(worldId, locationId, visitors, now, snapshot =
     return null;
   }
 }
-async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null) {
+const miniStoryAdultDefault = chatId => ownerAdultDefault(process.env.MINI_APP_ADULT_DEFAULT_ENABLED, ALLOWED_USERS.has(Number(chatId)));
+
+async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null, { miniApp = false } = {}) {
     await waitForStoryQueue(chatId);
     return withChatLock(chatId, async () => {
       const worldId = await getWorldIdForChat(chatId);
@@ -1357,7 +1360,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         }
         const story = await insert("stories", {
           title: meeting.title, scene: meeting.scene,
-          adult_mode: false, profanity_level: null, adult_scene_style: null,
+          ...newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId)),
           chat_id: String(chatId), world_id: worldId,
         });
         if (!story?.id) throw new Error("City story insert was not confirmed");
@@ -8580,8 +8583,8 @@ async function runMiniPhoneMessage(chatId,callId,message,lastId){
 function participationUiEnabled(){
   return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
 }
-async function createMiniStory(chatId, worldId, payload, characters, { adultMode = false, mode = "individual" } = {}) {
-  const story=await insert("stories",{title:payload.title,scene:payload.scene,adult_mode:adultMode,profanity_level:null,adult_scene_style:null,
+async function createMiniStory(chatId, worldId, payload, characters, { adultMode = payload.adultMode, mode = "individual" } = {}) {
+  const story=await insert("stories",{title:payload.title,scene:payload.scene,...newStoryAdultFields(miniStoryAdultDefault(chatId), adultMode),
     chat_id:String(chatId),world_id:worldId});
   if(!story?.id)throw new Error("Story insert not confirmed");
   const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));
@@ -8670,6 +8673,21 @@ async function runMiniStoryAction(chatId, action, payload) {
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing story world scope");
     const activeId=await getStoredActiveStoryId(chatId);
+    if(action==="set_adult_mode"){
+      if(String(activeId||"")!==payload.id||!ALLOWED_USERS.has(Number(chatId)))return {ok:false,message:"Активная история изменилась."};
+      if(await messagePersistence.getPendingMiniTurn(activeId))return {ok:false,message:"Сначала восстанови незавершённый ход."};
+      const mode=await writeActiveAdultMode({chatId,enabled:payload.adultMode,getActiveId:()=>activeId,
+        loadStory:async id=>{
+          const story=await loadStoryForChat(chatId,id);
+          return story&&String(story.world_id)===String(worldId)?story:null;
+        },
+        patch:(story,update)=>db("stories",{id:"eq."+String(story.id),chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId)},
+          "PATCH",update,"return=representation"),
+      });
+      if(!mode.story)return {ok:false,message:"Активная история недоступна."};
+      activeStories.set(chatId,mode.story);
+      return {ok:true,storyId:mode.story.id,message:payload.adultMode?"Режим 18+ включён.":"Включён обычный режим."};
+    }
     if(activeId&&["invite","accept_invite","decline_invite"].includes(action)&&await messagePersistence.getPendingMiniTurn(activeId))return {ok:false,message:"Сначала восстанови незавершённый ход."};
     if(action==="join_nearby"){
       const reject={ok:false,message:"Персонаж больше не доступен здесь или сцена изменилась. Обнови карту и переписку."};
@@ -8938,7 +8956,7 @@ async function loadMiniStoryTranscript(chatId,id){
         }
       }
     }
-    return {id,title:story.title,scene:story.scene,active,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    return {id,title:story.title,scene:story.scene,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   };
@@ -9117,6 +9135,7 @@ const cityMiniHandler = createCityMiniHandler({
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,
   storyAction:runMiniStoryAction,
+  storyAdultDefault:miniStoryAdultDefault,
   loadStoryTranscript:loadMiniStoryTranscript,
   participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
@@ -9132,7 +9151,7 @@ const cityMiniHandler = createCityMiniHandler({
   },
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
-    const result = await openCityMeeting(chatId, locationId, characterId, offerId);
+    const result = await openCityMeeting(chatId, locationId, characterId, offerId, { miniApp: true });
     return result; // Mini App opens the confirmed story in its own transcript.
   },
   loadJournal: readCityJournal,
@@ -9222,7 +9241,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     await bot.start({
       onStart: () => {
         pollingReady = true;
-        console.log("Telegram long polling ready");
+        console.log("Telegram long polling ready", { miniAppAdultDefault: process.env.MINI_APP_ADULT_DEFAULT_ENABLED === "true" });
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
           .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
