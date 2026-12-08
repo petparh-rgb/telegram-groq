@@ -48,3 +48,51 @@ test("catalog query scoped to approved assets in current exact zone",async()=>{
 test("neutral projection identifies alternate lighting and permits a longer display interval",async()=>{const s=createCityVisualService({db:async()=>[row],loadState:async()=>({...state,light:"day"}),storage:{readScene:async()=>null},now:()=>Date.parse("2026-12-06T22:03:00Z")});const p=await s.project(123);assert.equal(p.assetId,id);assert.equal(p.lightingFallback,true);assert.equal(p.ttlMs,120000);});
 
 test("home catalog loads neutral assets only",async()=>{const hs={...state,view:{...state.view,location:{id:"homehall"}}};const h={...row,location_id:"homehall"};assert.equal((await loadApprovedSceneAssets(async()=>[h],hs)).length,1);assert.deepEqual(await loadApprovedSceneAssets(async()=>[{...h,kind:"scene",character_ids:[id],action:"talking",continuity_key:"a"}],hs),[]);});
+
+test("location backdrop remains unchanged despite character activity or changes of game time",async()=>{
+ const anyId="20000000-0000-0000-0000-000000000002";
+ const any={...row,id:anyId,object_key:"scenes/"+anyId+".png",light:"any"};
+ const fakeScene={...row,id:"20000000-0000-0000-0000-000000000003",kind:"scene",character_ids:[id],action:"talking",continuity_key:"confirmed"};
+ let snapshot=state,reads=0,groupCalls=0,moveDuringRead=false;
+ const service=createCityVisualService({
+  db:async(_table,query)=>{assert.equal(query.kind,"eq.environment");return [row,any,fakeScene];},
+  loadState:async()=>{throw new Error("Backdrop must use the lightweight reader");},
+  loadBackdropState:async()=>snapshot,
+  groupFrames:{current(){groupCalls++;}},
+  storage:{readScene:async asset=>{reads++;assert.equal(asset.id,anyId);
+    if(moveDuringRead)snapshot={...state,view:{location:{id:"center"},positionUpdatedAt:"next"}};
+    return {bytes:Buffer.from([1,2]),contentType:"image/png"};
+  }},
+ });
+ assert.equal(await service.backdrop(123,"cafe"),null);
+ assert.equal(reads,0);
+ assert.deepEqual((await service.backdrop(123,"clubbar")).bytes,Buffer.from([1,2]));
+ snapshot={...state,characters:[{characterId:id}],paused:true,light:"day",cityTime:{revision:7,pending:true}};
+ assert.deepEqual((await service.backdrop(123,"clubbar")).bytes,Buffer.from([1,2]));
+ assert.equal(groupCalls,0);
+ moveDuringRead=true;
+ assert.equal(await service.backdrop(123,"clubbar"),null);
+ assert.equal(reads,3);
+});
+
+test("backdrop HTTP route requires a signed identity and serves only scoped image bytes",async()=>{
+ let reads=0;
+ const service={backdrop:async(user,loc)=>{assert.equal(user,123);reads++;
+  return loc==="clubbar"?{bytes:Buffer.from([1,2]),contentType:"image/png",objectKey:"secret"}:null;
+ }};
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:new Set([123]),visualService:service});
+ const server=createHealthServer(()=>({ready:true}),handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-location-backdrop";
+ try{
+  assert.equal((await fetch(url,{headers:{"X-City-Location":"clubbar"}})).status,401);
+  assert.equal((await fetch(url,{headers:{"X-Telegram-Init-Data":signed(456),"X-City-Location":"clubbar"}})).status,401);
+  const get=loc=>fetch(url,{headers:{"X-Telegram-Init-Data":signed(),"X-City-Location":loc}});
+  assert.equal((await get("../secret")).status,404);
+  assert.equal(reads,0);
+  assert.equal((await get("cafe")).status,404);
+  const found=await get("clubbar");
+  assert.equal(found.status,200);assert.equal(found.headers.get("cache-control"),"no-store");
+  assert.deepEqual(Buffer.from(await found.arrayBuffer()),Buffer.from([1,2]));
+  assert.equal(reads,2);
+ }finally{server.closeAllConnections?.();await new Promise(r=>server.close(r));}
+});

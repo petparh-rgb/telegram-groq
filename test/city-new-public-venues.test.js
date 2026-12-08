@@ -48,3 +48,24 @@ test("database migration adds exactly the new destinations without replacing the
   assert.match(sql, /CHECK \(\(%s\) OR location_id IN \(%L, %L, %L\)\)/);
   assert.match(sql, /current_rule, 'cityhall', 'bank', 'stripclub'/);
 });
+
+test("a confirmed map step checks the adjacent link and old position, without skipping the home entrance",async()=>{
+ let location="cafe",writes=0;
+ const nav=createCityNavigation({
+  resolveWorldId:async()=>"world",cityNow:async()=>time("12"),runExclusive:async(_,action)=>action(),
+  db:async(_table,_query,method,value)=>{
+   if(method==="POST"){location=value.location_id;writes++;}
+   return [{world_id:"world",location_id:location}];
+  },
+ });
+ const step=(from,to)=>nav.move(123,to,{directFrom:from,stepOnly:true});
+ assert.equal((await step("cafe","home")).moved,false);
+ assert.equal((await step("park","center")).moved,false);
+ assert.equal(writes,0);
+ for(const [from,to] of [["cafe","center"],["center","residential"],["residential","home"],["home","homehall"],["homehall","home"],["home","homekitchen"]]){
+  const result=await step(from,to);
+  assert.equal(result.moved,true);
+  assert.equal(result.location.id,to);
+ }
+ assert.equal(writes,6);
+});

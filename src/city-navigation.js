@@ -119,14 +119,15 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
     return { worldId, view: cityView(position, snapshotTime(snapshot)), snapshot };
   }
 
-  async function move(chatId, destinationId, { directFrom = null } = {}) {
+  async function move(chatId, destinationId, { directFrom = null, stepOnly = false } = {}) {
     const worldId = await scope(chatId);
     return runExclusive(worldId, async () => {
       const current = await getState(worldId);
       const time=await cityNow(worldId);
       const destination = directFrom === null
         ? validateCityMove(current.location_id, destinationId, time)
-        : current.location_id === directFrom ? resolveDirectCityMove(directFrom, destinationId, time) : null;
+        : current.location_id !== directFrom ? null
+          : stepOnly ? validateCityMove(directFrom,destinationId,time) : resolveDirectCityMove(directFrom,destinationId,time);
       if (!destination || !(await canMove(worldId))) return { moved: false, ...cityView(current,time) };
       const rows = await db("bot_city_positions", { on_conflict: "world_id" }, "POST", {
         world_id: worldId, location_id: destination.id, updated_at: now().toISOString(),

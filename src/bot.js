@@ -8375,7 +8375,7 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
   })).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 
-async function loadCityMiniState(chatId, from = null, to = null) {
+async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false}={}) {
     // Read-only map refreshes share a freshly authorized clock snapshot.
     // Movement requests retain their original fresh reads and lock checks.
     const mapSnapshot = !to ? await cityNavigation.viewSnapshot(chatId, readCityClockState,
@@ -8390,7 +8390,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const current = mapSnapshot ? mapSnapshot.view : await cityNavigation.view(chatId);
       const view = to && !paused && current.location.id === from &&
           !cityClockPending((await readCityClockState(worldId))?.world_state)
-        ? await cityNavigation.move(chatId, to, { directFrom: from })
+        ? await cityNavigation.move(chatId, to, { directFrom: from, stepOnly })
         : current;
       const roster = await loadScheduledCityResidents(worldId);
       // Optional display-only data: failure must not block city navigation.
@@ -9112,7 +9112,17 @@ const cityGroupFrames=cityGroupApiKey ? createCityGroupFrames({
   readPortrait:url=>readPublicCityPortrait(url,SUPABASE_URL),
   generate:(prompt,references)=>generateCityGroupFrame({apiKey:cityGroupApiKey,prompt,references}),
 }) : null;
-const visualService=createCityVisualService({db,loadState:loadCityVisualState,storage:cityArtStorage,groupFrames:cityGroupFrames});
+async function loadCityBackdropState(chatId){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  const rows=await db("bot_city_positions",{world_id:"eq."+String(worldId),
+    select:"world_id,location_id,updated_at",limit:"1"});
+  if(!Array.isArray(rows)||rows.length>1||rows.some(row=>String(row.world_id)!==String(worldId)))return null;
+  const position=rows[0];
+  return {povWorldId:String(worldId),view:{location:CITY_LOCATIONS.find(loc=>loc.id===(position?.location_id||"home")),
+    positionUpdatedAt:position?.updated_at}};
+}
+const visualService=createCityVisualService({db,loadState:loadCityVisualState,loadBackdropState:loadCityBackdropState,storage:cityArtStorage,groupFrames:cityGroupFrames});
 const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENERATION_ENABLED !== "false"
   ? createCityCharacterOutfits({
     portraitOrigin: SUPABASE_URL,
@@ -9219,7 +9229,7 @@ const cityMiniHandler = createCityMiniHandler({
     db, chatId, worldId:await getWorldIdForChat(chatId),
     readActiveId:()=>getStoredActiveStoryId(chatId),
   }),
-  moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
+  moveState: (chatId, from, to, options) => loadCityMiniState(chatId, from, to, options),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId, { miniApp: true });
     return result; // Mini App opens the confirmed story in its own transcript.

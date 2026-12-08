@@ -61,7 +61,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method === "HEAD" ? undefined : venueArt);
       return true;
     }
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-character-outfit","/city-commerce","/city-commerce-action"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-commerce","/city-commerce-action"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -118,6 +118,17 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(illustration==="environment"?120000:15000,Math.floor(result.ttlMs))):0;
         const usable=Boolean(locationId&&ttlMs&&illustration);
         json(200,{status,assetId:usable?assetId:null,illustration:usable?illustration:null,locationId,clockRevision,ttlMs:usable?ttlMs:0,...(usable&&illustration==="environment"&&result.lightingFallback===true?{lightingFallback:true}:{})});
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
+    if(path==="/city-location-backdrop"){
+      const id=request.headers["x-city-location"];
+      if(typeof id!=="string"||!CITY_LOCATIONS.some(loc=>loc.id===id&&permitsNeutralArt(loc))){json(404,{error:"unavailable"});return true;}
+      if(typeof visualService?.backdrop!=="function"){json(404,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>visualService.backdrop(userId,id)).then(result=>{
+        if(!result||!Buffer.isBuffer(result.bytes)||result.bytes.length>8*1024*1024||
+          !["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});
+        response.end(result.bytes);
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-scene-image"){
@@ -328,11 +339,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const moving = path === "/city-move";
     const from = request.headers["x-city-from"];
     const to = request.headers["x-city-to"];
-    if (moving && (!CITY_LOCATIONS.some(x=>x.id===from) || !CITY_LOCATIONS.some(x=>x.id===to) || from===to)) {
+    const step = request.headers["x-city-step"];
+    if (moving && (!CITY_LOCATIONS.some(x=>x.id===from) || !CITY_LOCATIONS.some(x=>x.id===to) || from===to || (step!==undefined&&step!=="1"))) {
       json(400,{error:"invalid_route"});return true;
     }
     if (moving && typeof moveState !== "function") {json(503,{error:"unavailable"});return true;}
-    void Promise.resolve().then(()=>moving?moveState(userId,from,to):loadState(userId)).then(state=>{
+    void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
       const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
