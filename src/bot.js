@@ -53,7 +53,7 @@ import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToSto
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
 import { withRelationshipLock } from "./relationship-lock.js";
-import { getSharedWorldChatId, normalizeSharedWorldRequest } from "./world-scope.js";
+import { getSharedWorldChatId, normalizeSharedWorldRequest, distinctChatStorageKeys } from "./world-scope.js";
 import { resolveWorldIdForChat, resolveAllowedWorldAccounts } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
 import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
@@ -2322,7 +2322,7 @@ async function getStoredActiveStoryId(chatId) {
 // CAS rather than a nested world lease: some scene callers already hold it.
 async function readCityFocus(chatId){
   const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
-  return readFocusAcrossAccounts(ids,{
+  return readFocusAcrossAccounts(distinctChatStorageKeys(ids,getSharedWorldScopeOptions()),{
     readActiveStory:getStoredActiveStoryId,
     readCalls:id=>db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"}),
     isLiveCall:call=>!isMiniPhoneCallExpired(call,"active")
