@@ -26,3 +26,11 @@ export async function readFocusAcrossAccounts(ids,{readActiveStory,readCalls,isL
  }
  return false;
 }
+
+// Local busy state is sufficient to decline a background task, never to
+// authorize it. Check the authoritative focus and then local state again.
+export async function canRunIdleTask({locallyBusy,readFocus}){
+ if(locallyBusy())return false;
+ if(await readFocus()!==false)return false;
+ return !locallyBusy();
+}
