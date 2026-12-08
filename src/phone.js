@@ -1,3 +1,4 @@
+import {focusIdleExpired} from "./city-focus-idle.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
 import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -1492,6 +1493,32 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => showHeldCallsNow(ctx));
   }
 
+  // Caller owns the existing distributed chat lock. Do not enqueue here:
+  // nested acquisition would deadlock. A live or queued reply always wins.
+  function isCallBusy(chatId){return callQueues.has(chatId);}
+  async function closeIdleCallUnderLock(chatId,now=Date.now()){
+    if(isCallBusy(chatId))return false;
+    const rows=await db("calls",{chat_id:"eq."+String(chatId),status:"eq.active",select:"id,story_id,caller_id,receiver_id,call_type,started_at,last_resumed_at,context",limit:"2"});
+    if(!Array.isArray(rows)||rows.length!==1)return false;
+    const row=rows[0];
+    const latest=await db("call_messages",{call_id:"eq."+row.id,select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
+    if(!Array.isArray(latest)||!focusIdleExpired({now,activity:[row.last_resumed_at||row.started_at,latest[0]?.created_at],busy:isCallBusy(chatId)}))return false;
+    const saved=await db("calls",{id:"eq."+row.id,chat_id:"eq."+String(chatId),status:"eq.active"},"PATCH",{status:"completed",ended_at:new Date(now).toISOString()});
+    if(!Array.isArray(saved)||saved.length!==1||saved[0]?.status!=="completed")return false;
+    const cached=activeCalls.get(chatId);
+    if(cached?.id===row.id)activeCalls.delete(chatId);
+    // Keep every original message. Reuse the usual completion callback,
+    // without generating a greeting, summary or new dialogue.
+    try{
+      if(typeof onCallCompleted==="function"){
+        const character=cached?.id===row.id?cached.character:await getCharacter(row.call_type==="incoming"?row.caller_id:row.receiver_id);
+        const story=cached?.id===row.id?cached.story:row.story_id&&getStory?await getStory(row.story_id,chatId):null;
+        const transcript=await db("call_messages",{call_id:"eq."+row.id,select:"speaker_type,character_id,content,created_at",order:"created_at.desc,id.desc",limit:"100"});
+        await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at},transcript:transcript.reverse(),status:"completed"});
+      }
+    }catch{console.warn("Idle call closed; completion event synchronization failed");}
+    return true;
+  }
   async function isCallActive(chatId) {
     if (activeCalls.has(chatId)) return true;
     const restored = await restoreCall(chatId, "active");
@@ -1630,6 +1657,8 @@ const characters = uniqueCharacters;
     getActiveCallStoryId,
     updateActiveCallStory,
     isCallActive,
+    isCallBusy,
+    closeIdleCallUnderLock,
     sendPhoneMenu,
     showHeldCalls,
     holdCall,
