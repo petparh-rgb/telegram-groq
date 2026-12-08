@@ -492,13 +492,14 @@ export function createPhoneSystem({
   }
 
   async function sendPhoneMenu(ctx) {
- const story = await getActiveStory(ctx.chat.id);
-
-const libraryCharacters = await db("characters", {
-  select: "id,name,age",
-  order: "created_at.desc",
-  limit: "50",
-});
+ const [story, libraryCharacters] = await Promise.all([
+   getActiveStory(ctx.chat.id),
+   db("characters", {
+     select: "id,name,age",
+     order: "created_at.desc",
+     limit: "50",
+   }),
+ ]);
 
 const allCharacters = [
   ...(story?.characters || []),
