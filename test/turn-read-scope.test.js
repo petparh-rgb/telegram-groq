@@ -22,3 +22,25 @@ test("a failed shared load fails closed and is retried rather than cached",async
  assert.equal(calls,1);assert.ok(results.every(x=>x.status==="rejected"));
  assert.deepEqual(await read("settings",loader),{enabled:true});assert.equal(calls,2);
 });
+
+import {projectParticipationContext} from "../src/story-participation-intervals.js";
+test("one database snapshot retains different participation boundaries for every character",async()=>{
+ const read=createTurnReadScope(),story={id:"story",scene:"Initial scene",summary:"Initial memory"};
+ let historyLoads=0,ledgerLoads=0;
+ const historyLoader=async()=>{historyLoads++;return [{id:"1",content:"Before joining"},{id:"2",content:"Joined"},{id:"3",content:"Later"}];};
+ const ledgerLoader=async()=>{ledgerLoads++;return new Map([
+ ["original",[{source:"initial",joinedMessageId:null,leftMessageId:null}]],
+ ["invited",[{source:"invited",joinedMessageId:"2",leftMessageId:null}]]
+ ]);};
+ const project=async id=>{
+  const [history,ledger]=await Promise.all([read("history:story:30",historyLoader),read("participation:story",ledgerLoader)]);
+  return projectParticipationContext({story,history,intervalRows:ledger.get(id),storySummary:story.summary});
+ };
+ const [a,b]=await Promise.all([project("original"),project("invited")]);
+ assert.equal(historyLoads,1);assert.equal(ledgerLoads,1);
+ assert.deepEqual(a.history.map(m=>m.id),["1","2","3"]);
+ assert.deepEqual(b.history.map(m=>m.id),["2","3"]);
+ assert.equal(b.storySummary,"");
+ a.history[1].content="changed";assert.equal(b.history[0].content,"Joined");
+ const next=await project("invited");assert.equal(next.history[0].content,"Joined");
+});

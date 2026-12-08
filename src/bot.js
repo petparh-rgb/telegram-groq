@@ -2705,10 +2705,11 @@ async function bootstrapCreatedStoryParticipation(chatId,story,characters){
 async function readOptionalParticipationLedger(storyId,characters){
   return readParticipationForStory(db,storyId,characters.map(c=>String(c.id)),{enabled:process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"});
 }
-async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan=""){
+async function loadJoinedCharacterContext(story,character,limit,sceneState="",storySummary="",groupPlan="",readShared=createTurnReadScope()){
+  const storyKey=String(story.id),rosterKey=JSON.stringify((story.characters||[]).map(c=>String(c.id)));
   const [ledger,history]=await Promise.all([
-    readOptionalParticipationLedger(story.id,story.characters||[]),
-    getMessages(story.id,limit),
+    readShared("participation:"+storyKey+":"+rosterKey,()=>readOptionalParticipationLedger(story.id,story.characters||[])),
+    readShared("history:"+storyKey+":"+String(limit),()=>getMessages(story.id,limit)),
   ]);
   if(ledger!==null){
     return projectParticipationContext({story,history,intervalRows:ledger.get(String(character.id)),sceneState,storySummary,groupPlan});
@@ -2719,39 +2720,42 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
-  const personalContext=await loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan);
-  ({story,sceneState,storySummary,groupPlan}=personalContext);
-  const historyPromise=Promise.resolve(personalContext.history);
-  const recallQuery = async () => {
-    const history = await historyPromise;
-    const latest = history.filter(message => message.role === "user").sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
-    return String(latest?.content || groupPlan || "");
-  };
-  const [replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([loadCharacterReplyContext({
-    history: () => historyPromise,
+  const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
+  const recallContextPromise=personalContextPromise.then(context=>{
+    const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
+    return {query:String(latest?.content||context.groupPlan||""),story:context.story};
+  });
+  const replyContextPromise=loadCharacterReplyContext({
+    history: async () => (await personalContextPromise).history,
     memories: () => getMemories(story.id, character.id),
-    longTermMemories: async () => getLongTermMemories(character.id, await recallQuery()),
+    longTermMemories: async () => getLongTermMemories(character.id, (await recallContextPromise).query),
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, await recallQuery(), character),
+    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
     outgoingRelations: () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
     }),
-    archivedFactContext: async () => getArchivedFactContext(story.id, character.id, await recallQuery(), {
-      characters: story.characters,
-      characterName: character.name,
-      chatId,
-      includeChatHistory: true,
-      includeBaselineMemories: true,
-      sourceLimit: 20,
-      limit: 16,
-    }),
-  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error)),
+    archivedFactContext: async () => {
+      const recall=await recallContextPromise;
+      return getArchivedFactContext(story.id, character.id, recall.query, {
+        characters: recall.story.characters,
+        characterName: character.name,
+        chatId,
+        includeChatHistory: true,
+        includeBaselineMemories: true,
+        sourceLimit: 20,
+        limit: 16,
+      });
+    },
+  }, (source, error) => logSafeError(`Optional character context unavailable: ${source}`, error));
+  const [personalContext,replyContext,maxRelations,relationshipSettings,libraryCharacters] = await Promise.all([
+    personalContextPromise,replyContextPromise,
     telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
     readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
     readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
   ]);
+  ({story,sceneState,storySummary,groupPlan}=personalContext);
   const {
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
     outgoingRelations, archivedFactContext,
@@ -3437,14 +3441,14 @@ const sofiaLearningPrompt = "Когда уже состоявшийся добр
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
-  const [personalContext, worldLifeContext] = await Promise.all([
+  const [personalContext, worldLifeContext, relationshipSettings] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState),
     worldLife.getCharacterContext(story.world_id, character.id, "", character),
+    getChatRelationshipSettings(chatId),
   ]);
   const routineContext = worldLifeContext.split("\n").find(line => line.startsWith("Текущее время города: "));
   ({story,sceneState}=personalContext);
   const history=personalContext.history;
-  const relationshipSettings = await getChatRelationshipSettings(chatId);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
