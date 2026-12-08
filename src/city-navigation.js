@@ -96,6 +96,18 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
     return cityView(await getState(worldId), await cityNow(worldId));
   }
 
+  // Display-only snapshot: resolve the authorized world once, and use one
+  // clock snapshot for both route labels and the rest of the map projection.
+  // Moves must continue to resolve and validate fresh state under their lock.
+  async function viewSnapshot(chatId, loadSnapshot, snapshotTime) {
+    if (typeof loadSnapshot !== "function" || typeof snapshotTime !== "function") {
+      throw new TypeError("City view snapshot requires readers");
+    }
+    const worldId = await scope(chatId);
+    const [position, snapshot] = await Promise.all([getState(worldId), loadSnapshot(worldId)]);
+    return { worldId, view: cityView(position, snapshotTime(snapshot)), snapshot };
+  }
+
   async function move(chatId, destinationId, { directFrom = null } = {}) {
     const worldId = await scope(chatId);
     return runExclusive(worldId, async () => {
@@ -116,5 +128,5 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
     });
   }
 
-  return { view, move };
+  return { view, viewSnapshot, move };
 }
