@@ -479,6 +479,7 @@ export function createWorldLifeSystem({
       const stateBeforeSimulation = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
+      if(readCityClock(stateBeforeSimulation.city_clock)?.paused)return;
       if (stateBeforeSimulation.pending_incoming_call) {
         return { worldId, story, intent: stateBeforeSimulation.pending_incoming_call };
       }
@@ -1109,6 +1110,7 @@ export function createWorldLifeSystem({
         for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
+        if(readCityClock(latestState.city_clock)?.paused)return;
         for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
