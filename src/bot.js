@@ -8258,14 +8258,18 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
 }
 
 async function loadCityMiniState(chatId, from = null, to = null) {
-    const worldId = await getWorldIdForChat(chatId);
+    // Read-only map refreshes share a freshly authorized clock snapshot.
+    // Movement requests retain their original fresh reads and lock checks.
+    const mapSnapshot = !to ? await cityNavigation.viewSnapshot(chatId, readCityClockState,
+      row => cityTimeAt(row?.world_state?.city_clock, Date.now())) : null;
+    const worldId = mapSnapshot ? mapSnapshot.worldId : await getWorldIdForChat(chatId);
     if (!worldId) throw new Error("Missing world scope");
     const read = async () => {
       const storyState = await readCityStoryState({ db, chatId, worldId });
       const callActive = await phone.isCallActive(chatId);
       const carOccupied = await cityCar.isOccupied(worldId);
       const paused = storyState.active || storyState.uncertain || callActive || wizards.has(chatId) || carOccupied;
-      const current = await cityNavigation.view(chatId);
+      const current = mapSnapshot ? mapSnapshot.view : await cityNavigation.view(chatId);
       const view = to && !paused && current.location.id === from &&
           !cityClockPending((await readCityClockState(worldId))?.world_state)
         ? await cityNavigation.move(chatId, to, { directFrom: from })
@@ -8274,7 +8278,8 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       // Optional display-only data: failure must not block city navigation.
       const [relationResult,stateResult]=await Promise.allSettled([
         db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
-        db("bot_world_states",{world_id:"eq."+worldId,select:"world_state,last_simulated_at",limit:"1"}),
+        mapSnapshot ? Promise.resolve(mapSnapshot.snapshot ? [mapSnapshot.snapshot] : []) :
+          db("bot_world_states",{world_id:"eq."+worldId,select:"world_state,last_simulated_at",limit:"1"}),
       ]);
       const relations=relationResult.status==="fulfilled"&&Array.isArray(relationResult.value)?relationResult.value:[];
       const byCharacter=new Map(relations.map(row=>[String(row.character_id),row]));
