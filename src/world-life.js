@@ -1216,7 +1216,7 @@ export function createWorldLifeSystem({
       return nextState.pending_incoming_call
         ? { worldId, story, intent: nextState.pending_incoming_call }
         : null;
-    });
+    }, { tryOnly: true });
 
     // The phone subsystem acquires the chat lock itself.
     if (!pendingContact || !phone?.initiateIncomingCall) return;

@@ -168,3 +168,34 @@ test("fails the task when the database confirms that the lock lease was lost", a
 
   await assert.rejects(() => lock("lost-chat", async () => delay(35)), /lease was lost/);
 });
+
+test("background try-only lock skips a busy chat without waiting or stealing ownership", async () => {
+  const db = makeSharedDatabase();
+  const timings = [];
+  const lock = createChatLock({ db, onTiming: timing => timings.push(timing) });
+  const other = createChatLock({ db });
+  let release, entered;
+  const gate = new Promise(resolve => { release = resolve; });
+  const ready = new Promise(resolve => { entered = resolve; });
+  const foreground = other("chat", async () => { entered(); await gate; });
+  await ready;
+  let ran = false;
+  try {
+    assert.equal(await lock("chat", async () => { ran = true; }, { tryOnly: true }), undefined);
+    assert.equal(ran, false);
+    assert.equal(timings[0].acquired, false);
+    assert.equal(timings[0].holdMs, 0);
+  } finally { release(); await foreground; }
+  assert.equal(await lock("chat", async () => "done", { tryOnly: true }), "done");
+  assert.equal(timings[1].acquired, true);
+  assert.ok(timings[1].waitMs >= 0);
+  assert.ok(timings[1].holdMs >= 0);
+  assert.equal("chatId" in timings[1], false);
+});
+
+test("timing callback failures never break a successful lock task or release", async () => {
+  const db = makeSharedDatabase();
+  const lock = createChatLock({ db, onTiming: () => { throw new Error("telemetry"); } });
+  assert.equal(await lock("chat", async () => 42), 42);
+  assert.equal(await lock("chat", async () => 43, { tryOnly: true }), 43);
+});

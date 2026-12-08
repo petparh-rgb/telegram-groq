@@ -1404,10 +1404,16 @@ const wizards = new Map();
 // Pending invitations are now persisted by the transactional story invitation RPC.
 const pendingMemoryBackfill = new Map();
 const memoryBackfillJobs = new Map();
-const sharedWorldChatLock = createChatLock({ db });
-const withChatLock = (chatId, task) => sharedWorldChatLock(
+const sharedWorldChatLock = createChatLock({ db, onTiming: timing => {
+  // No chat IDs or message content. Log contention and long-lived acquisitions.
+  if (!timing.acquired || timing.waitMs >= 500 || timing.holdMs >= 5000) {
+    console.info("Shared chat lock timing", timing);
+  }
+} });
+const withChatLock = (chatId, task, options) => sharedWorldChatLock(
   getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
-  task
+  task,
+  options
 );
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
