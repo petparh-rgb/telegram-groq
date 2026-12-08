@@ -31,8 +31,8 @@ async function simulate({active=false}={}){
     getRelationshipSettingsContext:async()=>"",
     groq:{chat:{completions:{create:async()=>{
       requests++;
-      // Simulate an edit after the model receives the previous state.
-      row={...row,world_state:{...row.world_state,character_desire:{
+      // The first request races with an edit; the next tick sees the fresh snapshot.
+      if(requests===1)row={...row,world_state:{...row.world_state,character_desire:{
         ...row.world_state.character_desire,dmitry:{value:70,manual:true}
       }}};
       return {choices:[{message:{content:JSON.stringify({
@@ -45,6 +45,11 @@ async function simulate({active=false}={}){
   });
   await system.tick();
   assert.equal(requests,1);
+  assert.equal(checkpoints,0,"a concurrent edit invalidates the first snapshot");
+  assert.equal(row.last_simulated_at,oldTimestamp);
+  assert.equal(row.world_state.character_desire.dmitry.value,70);
+  await system.tick();
+  assert.equal(requests,2);
   assert.deepEqual(errors,[]);
   assert.equal(checkpoints,1);
   assert.notEqual(row.last_simulated_at,oldTimestamp);
