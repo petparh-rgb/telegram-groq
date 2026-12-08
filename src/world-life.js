@@ -450,15 +450,11 @@ export function createWorldLifeSystem({
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
       const worldId = getWorldIdFromStory(story);
-      const relationshipSettingsContext = typeof getRelationshipSettingsContext === "function"
-        ? await getRelationshipSettingsContext(chatId)
-        : "";
-
-      let rows = await db("bot_world_states", {
-        world_id: `eq.${worldId}`,
-        select: "*",
-        limit: "1",
-      });
+      const [relationshipSettingsContext, initialRows] = await Promise.all([
+        typeof getRelationshipSettingsContext === "function" ? getRelationshipSettingsContext(chatId) : "",
+        db("bot_world_states", {world_id: `eq.${worldId}`,select:"*",limit:"1"}),
+      ]);
+      let rows = initialRows;
       if (!rows.length) {
         try {
           await db("bot_world_states", {}, "POST", {
@@ -628,14 +624,13 @@ export function createWorldLifeSystem({
         order: "occurred_at.desc",
         limit: "40",
       });
-      const recentEventRows = await readRecentEventRows();
       const readWorldCharacters = () => typeof loadWorldCharacters === "function"
         ? loadWorldCharacters(worldId)
         : db("characters", {
             select: "id,name,age,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules",
             limit: "100",
           });
-      const worldCharacters = await readWorldCharacters();
+      const [recentEventRows,worldCharacters] = await Promise.all([readRecentEventRows(),readWorldCharacters()]);
       const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
         .filter(id => isLiveResidentInTransit(storedPreviousState, id)));

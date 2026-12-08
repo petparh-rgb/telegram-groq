@@ -14,7 +14,7 @@ import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntr
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
-import {focusIdleExpired} from "./city-focus-idle.js";
+import {focusIdleExpired,readFocusAcrossAccounts} from "./city-focus-idle.js";
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -2322,13 +2322,11 @@ async function getStoredActiveStoryId(chatId) {
 // CAS rather than a nested world lease: some scene callers already hold it.
 async function readCityFocus(chatId){
   const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
-  for(const id of ids){
-    if(await getStoredActiveStoryId(id))return true;
-    const calls=await db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"});
-    if(!Array.isArray(calls)||calls.length>=100)throw new Error("Unconfirmed city focus");
-    if(calls.some(call=>!isMiniPhoneCallExpired(call,"active")))return true;
-  }
-  return false;
+  return readFocusAcrossAccounts(ids,{
+    readActiveStory:getStoredActiveStoryId,
+    readCalls:id=>db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"}),
+    isLiveCall:call=>!isMiniPhoneCallExpired(call,"active")
+  });
 }
 async function syncCityFocus(chatId,transition=false){
   const worldId=await getWorldIdForChat(chatId);
