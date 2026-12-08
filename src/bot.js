@@ -30,7 +30,7 @@ import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from ".
 import { createCityJournal } from "./city-journal.js";
 import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readPublicCheckpointSummary } from "./living-world/live-checkpoints.js";
-import { readCityStoryState, filterCityVisitorsForStory } from "./city-story-state.js";
+import { readCityStoryState, filterCityVisitorsForStory, readCityStoryList } from "./city-story-state.js";
 import {eligibleSceneTravelStory,sceneTravelNeighbors} from "./city-scene-travel.js";
 import {nearbySceneJoinCandidates} from "./city-scene-local-join.js";
 import {chooseLocalSceneOffer} from "./city-scene-initiative.js";
@@ -9143,16 +9143,10 @@ const cityMiniHandler = createCityMiniHandler({
   loadStoryTranscript:loadMiniStoryTranscript,
   participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
-  loadStories: async chatId => {
-    const worldId = await getWorldIdForChat(chatId);
-    if (!worldId) throw new Error("Missing world scope");
-    return withChatLock(chatId, async () => {
-      const activeId = await getStoredActiveStoryId(chatId);
-      const rows = await db("stories",{chat_id:"eq."+String(chatId),world_id:"eq."+String(worldId),
-        select:"id,title,created_at",order:"created_at.desc",limit:"30"});
-      return rows.map(row=>({id:String(row.id),title:row.title,createdAt:row.created_at,active:String(row.id)===String(activeId)}));
-    });
-  },
+  loadStories: async chatId => readCityStoryList({
+    db, chatId, worldId:await getWorldIdForChat(chatId),
+    readActiveId:()=>getStoredActiveStoryId(chatId),
+  }),
   moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId, { miniApp: true });
