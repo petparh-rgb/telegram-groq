@@ -91,6 +91,7 @@ import { getNextStorySummaryBatch } from "./story-summary.js";
 import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
 import {createProviderRuntimeMonitor} from "./provider-runtime-monitor.js";
 import {createTurnMonitor} from "./turn-monitor.js";
+import {observeDatabaseRequest} from "./database-timing.js";
 import { isStartCommandText, isMemoryBackfillCommandText } from "./telegram-commands.js";
 import { getSofiaDraft, setSofiaDraftField, importSofiaDraft, exportSofiaDraft, getSofiaDraftFields } from "./sofia-draft.js";
 import { runLegacyMemoryBackfill } from "./memory-backfill.js";
@@ -1847,6 +1848,10 @@ async function getUserProfile(_userId) {
 }
 
 async function db(table, params = {}, method = "GET", body = null, prefer = "return=representation") {
+  return observeDatabaseRequest(table, method, () => executeDatabaseRequest(table, params, method, body, prefer), timing => console.info("Database request timing", timing));
+}
+
+async function executeDatabaseRequest(table, params, method, body, prefer) {
   if (!["GET", "HEAD"].includes(method.toUpperCase()) && table !== "rpc/release_bot_chat_lock") {
     assertChatLockActive();
   }
