@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getSharedWorldChatId, normalizeSharedWorldRequest } from "../src/world-scope.js";
+import { getSharedWorldChatId, normalizeSharedWorldRequest, distinctChatStorageKeys } from "../src/world-scope.js";
+import {readFocusAcrossAccounts} from "../src/city-focus-idle.js";
 
 const allowedUserIds = new Set([965384840, 8881644748]);
 const options = { sharedWorldId: 965384840, allowedUserIds };
@@ -55,4 +56,18 @@ test("portrait upload wizards remain isolated per Telegram chat", () => {
   );
   assert.equal(result.params.chat_id, "eq.8881644748");
   assert.equal(result.body.chat_id, "8881644748");
+});
+
+test("focus reads shared storage once but leaves independent chats distinct",async()=>{
+ const ids=[...allowedUserIds];
+ const keys=distinctChatStorageKeys(ids,options);
+ assert.deepEqual(keys,[String(options.sharedWorldId)]);
+ assert.deepEqual(distinctChatStorageKeys([...ids,123456789],options),[String(options.sharedWorldId),"123456789"]);
+ assert.deepEqual(distinctChatStorageKeys(ids,{allowedUserIds:new Set()}),ids.map(String));
+ let stories=0,calls=0;
+ const read=()=>readFocusAcrossAccounts(keys,{readActiveStory:async()=>{stories++;return null;},readCalls:async()=>{calls++;return [];},isLiveCall:()=>false});
+ assert.equal(await read(),false);
+ assert.equal(stories,1);assert.equal(calls,1);
+ assert.equal(await read(),false);
+ assert.equal(stories,2);assert.equal(calls,2);
 });
