@@ -704,3 +704,28 @@ test("player invitations accept only world-authenticated requests and scoped pay
   assert.deepEqual(calls,[{userId:123,action:{action:"accept",id}}]);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("City social reads and reactions require the private signed identity and explicit edition",async()=>{
+ const calls=[],id="0123456789abcdef0123456789abcdef";
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,citySocial:async(user,mature,action)=>{
+  calls.push({user,mature,action});
+  return action?{liked:action.liked}:{posts:[],authors:[],mature};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const root="http://127.0.0.1:"+server.address().port;
+ const h={"X-Telegram-Init-Data":signed(),"X-City-Social-Mode":"public","Content-Type":"application/json"};
+ const post=(body,headers=h)=>fetch(root+"/city-social-like",{method:"POST",headers,body:JSON.stringify(body)});
+ try{
+  assert.equal((await fetch(root+"/city-social",{headers:{"X-City-Social-Mode":"mature"}})).status,401);
+  assert.equal((await fetch(root+"/city-social",{headers:{"X-Telegram-Init-Data":signed()}})).status,400);
+  assert.equal((await post({id,liked:true,worldId:"another"})).status,400);
+  assert.equal((await post({id,liked:true},{...h,"X-Telegram-Init-Data":signed(555)})).status,401);
+  assert.deepEqual(await (await fetch(root+"/city-social",{headers:h})).json(),{ok:true,feed:{posts:[],authors:[],mature:false}});
+  assert.equal((await fetch(root+"/city-social",{headers:{...h,"X-City-Social-Mode":"mature"}})).status,200);
+  assert.deepEqual(await (await post({id,liked:true})).json(),{ok:true,liked:true});
+  assert.deepEqual(calls,[
+   {user:123,mature:false,action:null},{user:123,mature:true,action:null},{user:123,mature:false,action:{id,liked:true}},
+  ]);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

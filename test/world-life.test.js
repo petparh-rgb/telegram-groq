@@ -1121,7 +1121,7 @@ test("slow background provider does not hold the chat lease; changed snapshot pr
 test("unchanged background snapshot commits after reacquiring the chat lease", async () => {
   const story={id:"story",world_id:"world",characters:[{id:"resident",name:"Анна",age:30}]};
   const initial=new Date(Date.now()-3*3600000).toISOString();
-  let row={world_id:"world",last_simulated_at:initial,world_state:{learning_library_v1:{version:1,worldId:"world",entries:[]}}};
+  let row={world_id:"world",last_simulated_at:initial,world_state:{learning_library_v1:{version:1,worldId:"world",entries:[]},city_social_likes:{version:1,ids:["0123456789abcdef0123456789abcdef"]}}};
   let chatHeld=false,checkpoints=0,providerSawLease=null;
   const system=createWorldLifeSystem({
     db:async(table,params,method="GET",body)=>{
@@ -1148,6 +1148,7 @@ test("unchanged background snapshot commits after reacquiring the chat lease", a
   assert.equal(providerSawLease,false);
   assert.equal(checkpoints,1);
   assert.deepEqual(row.world_state.learning_library_v1,{version:1,worldId:"world",entries:[]});
+  assert.deepEqual(row.world_state.city_social_likes,{version:1,ids:["0123456789abcdef0123456789abcdef"]});
   assert.notEqual(row.last_simulated_at,initial);
 });
 

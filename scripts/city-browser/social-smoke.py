@@ -1,0 +1,74 @@
+"""Social feed on an iPhone viewport, using a local signed synthetic world."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(p, engine, fixture):
+    runner = getattr(p, engine)
+    binary = os.getenv("CITY_CHROMIUM_BINARY") if engine == "chromium" else None
+    browser = runner.launch(**({"executable_path": binary} if binary else {}))
+    page = browser.new_page(**p.devices["iPhone 13"])
+    page.set_default_timeout(8_000)
+    origin = fixture["url"]
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    telegram = "window.Telegram={WebApp:{initData:"+json.dumps(fixture["signed"])+",ready(){},expand(){}}};"
+
+    def route(req):
+        if req.request.url == "https://telegram.org/js/telegram-web-app.js":
+            req.fulfill(content_type="text/javascript", body=telegram)
+        elif req.request.url.startswith((origin+"/", "blob:", "data:")):
+            req.continue_()
+        else:
+            req.abort()
+
+    page.route("**/*", route)
+    page.goto(origin+"/city-app", wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Жилой район")
+    page.get_by_role("button", name="Лента", exact=True).tap()
+    dialog = page.get_by_role("dialog", name="Городская лента")
+    expect(dialog).to_be_visible()
+    posts = dialog.locator(".city-social-post")
+    anna = posts.filter(has_text="Кофе и передышка")
+    expect(anna).to_contain_text("Анна")
+    expect(posts.filter(has_text="18+ · Ночная редакция")).to_have_count(0)
+    assert dialog.bounding_box()["width"] <= page.viewport_size["width"] - 16
+    anna.get_by_role("button", name="♡ Нравится").tap()
+    expect(anna.get_by_role("button", name="♥ Нравится")).to_have_attribute("aria-pressed", "true")
+    dialog.get_by_role("button", name="Обновить ленту", exact=True).tap()
+    expect(anna.get_by_role("button", name="♥ Нравится")).to_be_visible()
+    dialog.get_by_role("button", name="Посты Софии", exact=True).tap()
+    expect(anna).to_have_count(0)
+    expect(posts.first).to_contain_text("София")
+    expect(posts.first.get_by_alt_text("Образ Софии")).to_be_visible()
+    dialog.get_by_role("button", name="Показать 18+", exact=True).tap()
+    expect(posts.first).to_contain_text("18+ · Ночная редакция")
+    expect(anna).to_have_count(0)
+    expect(dialog.get_by_role("button", name="Скрыть 18+", exact=True)).to_be_visible()
+    dialog.get_by_role("button", name="Закрыть ленту").tap()
+    expect(dialog).to_be_hidden()
+    page.get_by_role("button", name="Лента", exact=True).tap()
+    expect(anna).to_be_visible()
+    expect(posts.filter(has_text="18+ · Ночная редакция")).to_have_count(0)
+    assert not issues, issues
+    browser.close()
+    print(f"{engine}: mobile public feed, resident filter, persisted like, private mature edition and reopen passed")
+
+
+if __name__ == "__main__":
+    path = Path(__file__).with_name("fixture.mjs")
+    proc = subprocess.Popen(["node", str(path)], stdout=subprocess.PIPE, text=True,
+                            env={**os.environ,"CITY_SOCIAL_FIXTURE":"1"})
+    try:
+        table = json.loads(proc.stdout.readline())
+        with sync_playwright() as pw:
+            for browser_name in sys.argv[1:] or ["chromium"]:
+                exercise(pw, browser_name, table)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

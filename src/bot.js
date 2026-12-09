@@ -1,3 +1,4 @@
+import {changeCitySocialLike,readCitySocial} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
@@ -8599,6 +8600,34 @@ async function cityInvitationTick() {
   }catch(error){logSafeError("Background city invitation failed",error);}
   finally{cityInvitationRunning=false;}
 }
+async function runMiniCitySocial(chatId,mature,action){
+  if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  const run=async()=>{
+    const roster=await loadScheduledCityResidents(worldId);
+    for(let attempt=0;attempt<(action?3:1);attempt++){
+      const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
+      const row=rows?.[0],previousAt=Date.parse(row?.updated_at);
+      if(!row||!Number.isFinite(previousAt))return null;
+      const world=row.world_state||{},realMs=Date.now();
+      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature};
+      if(!action)return readCitySocial(params);
+      const change=changeCitySocialLike(params,action);
+      if(!change||!change.changed)return change;
+      // City focus can also pause/unpause via a compare-and-swap outside this lease.
+      const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
+        world_state:{...world,city_social_likes:change.value},updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+      });
+      if(Array.isArray(saved)&&!saved.length)continue;
+      const checked=saved?.[0]?.world_state?.city_social_likes;
+      if(checked?.version!==1||!Array.isArray(checked.ids)||checked.ids.includes(action.id)!==change.liked)throw new Error("City social like not confirmed");
+      return change;
+    }
+    return null;
+  };
+  return action?withChatLock("world-state:"+String(worldId),run):run();
+}
 async function runMiniCityPlayerInvitation(chatId,action){
   if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return {ok:false,message:"Приглашения недоступны."};
   const worldId=await getWorldIdForChat(chatId);
@@ -9312,6 +9341,7 @@ const cityMiniHandler = createCityMiniHandler({
   carAction: runMiniCityCar,
   commercePhone:runMiniCommercePhone,
   playerInvitationAction:runMiniCityPlayerInvitation,
+  citySocial:runMiniCitySocial,
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,
