@@ -145,6 +145,13 @@ def exercise(driver, engine, fixture):
         stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
     before_src=stage.locator("#city-story-stage-bg").get_attribute("src")
     assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"bedroom"}).ok
+    reopen_bedroom("bedroom_trio")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem-vlad")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София, Артём и Влад разговаривают в спальне")
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+
     with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-location")=="homebedroom" and r.status==200):
         web.locator("#story-transcript-refresh").tap()
     expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
@@ -190,6 +197,13 @@ def exercise(driver, engine, fixture):
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София на кровати и Артём в кресле в спальне")
     if os.getenv("CITY_PAIR_VISUAL_SCREENSHOT"):
         stage.screenshot(path=os.environ["CITY_PAIR_VISUAL_SCREENSHOT"])
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+
+    reopen_bedroom("bedroom_trio")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem-vlad")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София, Артём и Влад разговаривают в спальне")
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
 

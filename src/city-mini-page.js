@@ -2,7 +2,7 @@ import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks } from "./city-sofia-wardrobe.js";
-import { seatedSofiaBedroom, sofiaArtemBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
+import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
 
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -176,9 +176,9 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-nearby-speaker strong,.story-nearby-speaker small{display:block}
 .story-stage{position:relative;isolation:isolate;overflow:hidden;margin:12px 0;border-radius:14px;border:1px solid #6c4e7a;background:#221a2b;height:clamp(235px,39dvh,405px)}
 .story-stage-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
-.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]){height:auto;min-height:0;aspect-ratio:4 / 3;max-height:min(68dvh,560px);background:#15101a}
-.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]) .story-stage-bg{object-fit:contain}
-.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]):after{display:none}
+.story-stage[data-framing]{height:auto;min-height:0;aspect-ratio:4 / 3;max-height:min(68dvh,560px);background:#15101a}
+.story-stage[data-framing] .story-stage-bg{object-fit:contain}
+.story-stage[data-framing]:after{display:none}
 .story-stage-depth{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 .story-stage-depth[hidden]{display:none}
 .story-stage-depth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
@@ -357,7 +357,8 @@ export const cityMiniWebHtml = cityMiniHtml
 
 export const cityMiniScript = `
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
-  const sofiaId=${JSON.stringify(citySofiaId)}, seatedBedroom=${JSON.stringify(seatedSofiaBedroom)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
+  const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
+  const trioBedroom=${JSON.stringify(sofiaArtemVladBedroom)};
   const bedroomCasts=${JSON.stringify(bedroomStoryCompositions)};
   const sofiaWardrobeLooks=new Set(${JSON.stringify(citySofiaWardrobe.map(([id])=>"wardrobe-"+id))});
   const signaturePoses=${JSON.stringify(citySofiaPoseLooks)};
@@ -2740,7 +2741,7 @@ export const cityMiniScript = `
     if(!place?.id||!place.name||!people.length||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
     const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-signature-black";
     const wantsComposition=story.active===true&&place.id==="homebedroom"
-      ?[seatedBedroom,pairBedroom].find(key=>bedroomCasts[key].length===people.length&&
+      ?Object.keys(bedroomCasts).find(key=>bedroomCasts[key].length===people.length&&
         bedroomCasts[key].every(id=>people.some(person=>person.characterId===id))):null;
     const key=JSON.stringify([story.id,place.id,look,wantsComposition,people.map(p=>[p.characterId,p.name,p.hasCutout])]);
     if(storyStageKey===key)return;
@@ -2817,7 +2818,7 @@ export const cityMiniScript = `
       const src=frame?.src;
       if(backgroundReady&&frame.composition){
         cast.replaceChildren();
-        bg.alt=frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
+        bg.alt=frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
         stage.dataset.framing=frame.composition;
         byId("city-story-stage-place").textContent=place.name;
         stage.hidden=false;showNearbySpeaker(null);
