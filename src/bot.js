@@ -9257,11 +9257,11 @@ async function loadMiniCityCharacterCutout(chatId,characterId,look){
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
   return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset??readCityResidentCutout(db,String(worldId),characterId);
 }
-async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId){
+async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,requestedComposition){
   if(!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
-  return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
+  return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,requestedComposition,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,

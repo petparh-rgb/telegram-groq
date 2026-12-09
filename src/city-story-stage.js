@@ -1,5 +1,12 @@
 import {CITY_LOCATIONS,getCityLocation} from "./city-navigation.js";
 import {permitsNeutralArt} from "./city-scene-selector.js";
+import {citySofiaId} from "./city-sofia-wardrobe.js";
+import {readCityStoryComposition,seatedSofiaBedroom} from "./city-story-compositions.js";
+
+async function readVerifiedRoom(db,worldId){
+  const rows=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
+  return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===String(worldId)?rows[0].location_id:null;
+}
 
 export function resolveCityStoryStage(story) {
   if(typeof story?.scene!=="string")return null;
@@ -29,27 +36,45 @@ export async function readCityStoryLocation({db,worldId,chatId,story,active=fals
   const opening=resolveCityStoryStage(story);
   if(!active||story.title!=="Разговор дома — София"||opening?.parent!=="home")return opening;
   try {
-    const rows=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
-    if(!Array.isArray(rows)||rows.length!==1||String(rows[0].world_id)!==String(worldId))return null;
-    const id=rows[0].location_id;
+    const id=await readVerifiedRoom(db,worldId);
     if(id==="home")return opening;
     const room=getCityLocation(id);
     return room?.parent==="home"&&permitsNeutralArt(room)?room:null;
   }catch{return null;}
 }
 
-export async function readCityStoryStage({db,worldId,chatId,storyId,readBackdrop,readActiveId,expectedLocationId}){
+export async function readCityStoryStage({db,worldId,chatId,storyId,readBackdrop,readActiveId,expectedLocationId,requestedComposition}){
   if(!worldId||!chatId||!storyId||typeof readBackdrop!=="function")return null;
   const scope=async()=>{
     const stories=await db("stories",{id:"eq."+storyId,world_id:"eq."+worldId,chat_id:"eq."+chatId,select:"id,world_id,chat_id,title,scene",limit:"1"});
     const story=stories?.length===1?stories[0]:null;
     if(story?.id!==storyId||String(story.world_id)!==String(worldId)||String(story.chat_id)!==String(chatId))return null;
     const active=typeof readActiveId==="function"&&String(await readActiveId()||"")===storyId;
-    return readCityStoryLocation({db,worldId,chatId,story,active});
+    const location=await readCityStoryLocation({db,worldId,chatId,story,active});
+    return {location,active};
   };
-  const location=await scope();
+  const first=await scope(),location=first?.location;
   if(!location||(expectedLocationId!==undefined&&expectedLocationId!==location.id))return null;
+
+  // A fixed image of Sofia is appropriate only with Sofia alone, in the actual
+  // bedroom, in this active story. Neither client headers nor story text
+  // authorize the private picture. A room or cast change during I/O revokes it.
+  const mayCompose=async state=>{
+    if(!state?.active||state.location?.id!=="homebedroom")return false;
+    try{
+      const [room,links]=await Promise.all([
+        readVerifiedRoom(db,worldId),
+        db("story_characters",{story_id:"eq."+storyId,select:"story_id,character_id",limit:"2"})
+      ]);
+      return room==="homebedroom"&&Array.isArray(links)&&links.length===1&&
+        links[0].story_id===storyId&&links[0].character_id===citySofiaId;
+    }catch{return false;}
+  };
+  if(requestedComposition===seatedSofiaBedroom&&await mayCompose(first)){
+    const composed=await readCityStoryComposition(db,String(worldId));
+    if(composed&&await mayCompose(await scope()))return composed;
+  }
   const file=await readBackdrop(String(worldId),location.id);
-  if(!file||(await scope())?.id!==location.id)return null;
+  if(!file||(await scope())?.location?.id!==location.id)return null;
   return file;
 }

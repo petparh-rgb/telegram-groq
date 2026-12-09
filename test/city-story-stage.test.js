@@ -100,3 +100,86 @@ test("the scene image is private, with a setting marker for a story with any kno
     assert.equal(reads,1);
   }finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
 });
+
+test("Sofia's seated bedroom art is scoped to the opted-in, active, verified room and sole exact participant",async()=>{
+  const composition="homebedroom-sofia-seated";
+  const bedroom={...raw,title:"Вечер дома",scene:"Локация: Спальня."};
+  let active=id,story=bedroom,position="homebedroom",members,stored,afterComposite,reads=0;
+  const sofi={story_id:id,character_id:citySofiaId};
+  const asset={world_id:worldId,composition_key:composition,data_base64:file.bytes.toString("base64")};
+  const db=async(table,params)=>{
+    if(table==="stories"){
+      assert.equal(params.id,"eq."+id);assert.equal(params.world_id,"eq."+worldId);assert.equal(params.chat_id,"eq."+user);
+      return [story];
+    }
+    if(table==="bot_city_positions"){
+      assert.equal(params.world_id,"eq."+worldId);return [{world_id:worldId,location_id:position}];
+    }
+    if(table==="story_characters"){
+      assert.deepEqual(params,{story_id:"eq."+id,select:"story_id,character_id",limit:"2"});return members;
+    }
+    if(table==="city_story_compositions"){
+      assert.equal(params.world_id,"eq."+worldId);assert.equal(params.composition_key,"eq."+composition);
+      reads++;afterComposite?.();
+      if(stored instanceof Error)throw stored;
+      return stored;
+    }
+    assert.fail("Unexpected table "+table);
+  };
+  const lookup=(optIn=composition,expected="homebedroom")=>readCityStoryStage({db,worldId,chatId:String(user),storyId:id,
+    expectedLocationId:expected,requestedComposition:optIn,readActiveId:()=>active,readBackdrop:async()=>file});
+  members=[sofi];stored=[asset];
+  assert.deepEqual(await lookup(),{...file,composition});
+  assert.deepEqual(await lookup(""),file);
+  assert.equal(await lookup(composition,"homehall"),null);
+  active="other";assert.deepEqual(await lookup(),file);active=id;
+  position="homehall";assert.deepEqual(await lookup(),file);position="homebedroom";
+  for(const rows of [[],[sofi,sofi],[{...sofi,character_id:"someone-else"}],[{...sofi,story_id:"other"}]]){
+    members=rows;assert.deepEqual(await lookup(),file);
+  }
+  members=[sofi];
+  story={...bedroom,world_id:"other"};assert.equal(await lookup(),null);
+  story={...bedroom,chat_id:"other"};assert.equal(await lookup(),null);
+  story=bedroom;
+  assert.equal(reads,1);
+  for(const rows of [[],new Error("table unavailable"),[asset,asset],[{...asset,world_id:"other"}],
+    [{...asset,composition_key:"other"}],[{...asset,data_base64:"A".repeat(650004)}],[{...asset,data_base64:"A".repeat(32)}]]){
+    stored=rows;assert.deepEqual(await lookup(),file);
+  }
+  stored=[asset];afterComposite=()=>{members=[];};
+  assert.deepEqual(await lookup(),file);
+  members=[sofi];afterComposite=()=>{active="other";};
+  assert.deepEqual(await lookup(),file);
+  active=id;afterComposite=()=>{story={...bedroom,world_id:"other"};};
+  assert.equal(await lookup(),null);
+});
+
+test("the private route sends the composition marker only on valid bedroom opt-in",async()=>{
+  const composition="homebedroom-sofia-seated";
+  let reads=0;
+  const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadStoryBackdrop:async(u,s,room,requested)=>{
+    reads++;assert.equal(u,user);assert.equal(s,id);
+    return requested?{...file,composition}:file;
+  }});
+  const s=createHealthServer(()=>({ready:true}),h);
+  s.listen(0,"127.0.0.1");await once(s,"listening");
+  const url="http://127.0.0.1:"+s.address().port+"/city-story-backdrop";
+  const request=(room,requested,authorized=true)=>fetch(url,{headers:{
+    "X-Story-Id":id,"X-Story-Location":room,...(authorized?{"X-Telegram-Init-Data":signed()}:{}),
+    ...(requested?{"X-Story-Composition":requested}:{})
+  }});
+  try{
+    assert.equal((await request("homebedroom",composition,false)).status,401);
+    assert.equal(reads,0);
+    const composed=await request("homebedroom",composition);
+    assert.equal(composed.status,200);
+    assert.equal(composed.headers.get("X-City-Story-Composition"),composition);
+    assert.equal(composed.headers.get("cache-control"),"no-store");
+    assert.deepEqual(Buffer.from(await composed.arrayBuffer()),file.bytes);
+    for(const [room,key] of [["homebedroom",null],["homebedroom","other"],["homehall",composition]]){
+      const res=await request(room,key);
+      assert.equal(res.status,200);
+      assert.equal(res.headers.get("X-City-Story-Composition"),null);
+    }
+  }finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
+});
