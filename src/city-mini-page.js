@@ -439,31 +439,43 @@ export const cityMiniScript = `
     const id=person?.characterId||person?.id;
     return typeof id==="string"&&(person?.hasCutout===true||data?.characters?.some(c=>c.characterId===id&&c.hasCutout===true))?id:null;
   }
-  function pictureForCityCharacter(person,frame,change){
+  function sofiaCutoutLook(id,location){
+    if(id!=="a68131a1-65b5-4fcc-a948-6ac7bc136c70"||!location)return null;
+    const district=location.parent||location.id;
+    if(district==="home")return "home";
+    if(["gym","reception","gymlounge"].includes(district))return "gym";
+    if(["cafe","restaurant"].includes(district))return "cafe";
+    return null;
+  }
+  function pictureForCityCharacter(person,frame,change,location,turned=false){
     const id=cityCutoutId(person);
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function")return;
-    if(!loadedCharacterCutouts.has(id)){
-      if(loadedCharacterCutouts.size>=100)return;
+    const style=sofiaCutoutLook(id,location);
+    const look=style&&turned?style+"-turn":style;
+    const key=look?id+":"+look:id;
+    if(!loadedCharacterCutouts.has(key)){
+      if(loadedCharacterCutouts.size>=106)return;
       const request=(async()=>{
         try{
-          const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id},cache:"no-store"});
+          const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id,...(look?{"X-City-Outfit-Look":look}:{})},cache:"no-store"});
           if(!response.ok)return null;
           const blob=await response.blob();
           if(!["image/webp","image/png"].includes(blob.type)||!blob.size||blob.size>512*1024)return null;
           return URL.createObjectURL(blob);
         }catch{return null;}
       })();
-      loadedCharacterCutouts.set(id,request);
-      void request.then(url=>{if(!url&&loadedCharacterCutouts.get(id)===request)loadedCharacterCutouts.delete(id);});
+      loadedCharacterCutouts.set(key,request);
+      void request.then(url=>{if(!url&&loadedCharacterCutouts.get(key)===request)loadedCharacterCutouts.delete(key);});
     }
-    void loadedCharacterCutouts.get(id).then(url=>{
+    void loadedCharacterCutouts.get(key).then(url=>{
       if(!url||!hasCityIdentity())return;
       const img=element("img",null,"city-cutout"+(frame==="head"?" city-cutout-head":""));
       img.alt="";img.decoding="async";img.src=url;
       change(img);
     });
   }
-  let castLocation=null,castPoll=null;
+  let castLocation=null,castPoll=null,castPosePoll=null;
+  const reducedCastMotion=()=>window.matchMedia?.("(prefers-reduced-motion: reduce)").matches===true;
   let approachMotion=null,nearbyConversation=null;
   let castClipSequence=0;
   function locationMeetNote(text){
@@ -517,7 +529,7 @@ export const cityMiniScript = `
   function confirmedCast(){
     return (data?.visitors||[]).filter(v=>v.present===true&&typeof v.characterId==="string"&&v.characterId&&typeof v.name==="string"&&v.name);
   }
-  function makeLocationSprite(person){
+  function makeLocationSprite(person,location){
     const {shape,color}=spriteStyle(person.characterId);
     const button=element("button",null,"city-cast-sprite");
     button.type="button";
@@ -553,16 +565,37 @@ export const cityMiniScript = `
     const name=element("span",person.name,"city-cast-name");
     const id=person.characterId;
     button.append(figure,name);
+    let primary=null,alternate=null;
+    const activeSprite=()=>locationWindow.open&&castLocation===location.id&&castNodes.get(id)?.button===button;
+    const changePose=turn=>{
+      if(!primary||!alternate)return;
+      primary.hidden=turn;alternate.hidden=!turn;
+      button.dataset.pose=turn?"turned":"front";
+    };
     pictureForCityCharacter(person,"full",img=>{
-      if(!locationWindow.open||!confirmedCast().some(v=>v.characterId===id))return;
-      img.addEventListener("error",()=>button.replaceChildren(figure,name));
+      if(!activeSprite())return;
+      primary=img;button.dataset.pose="front";
+      img.addEventListener("error",()=>{
+        primary=null;alternate=null;
+        button.replaceChildren(figure,name);
+      },{once:true});
       button.replaceChildren(img,name);
-    });
+      if(!sofiaCutoutLook(id,location)||reducedCastMotion())return;
+      pictureForCityCharacter(person,"full",other=>{
+        const ready=()=>{
+          if(!activeSprite()||primary!==img||!other.naturalWidth)return;
+          alternate=other;other.hidden=true;
+          button.insertBefore(other,name);
+        };
+        if(other.complete)ready();
+        else other.addEventListener("load",ready,{once:true});
+      },location,true);
+    },location);
     button.addEventListener("click",()=>{
       if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
       void meet(id);
     });
-    return {button,name};
+    return {button,name,flip:()=>changePose(button.dataset.pose!=="turned"),faceForward:()=>changePose(false)};
   }
   function renderLocationCast(current){
     const list=confirmedCast();
@@ -573,7 +606,7 @@ export const cityMiniScript = `
     for(const person of list){
       if(seen.has(person.characterId))continue;
       seen.add(person.characterId);
-      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person);
+      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person,current);
       castNodes.set(person.characterId,sprite);
       sprite.button.disabled=busy||data.paused||Boolean(data.cityTime?.pending);
       const label="Поговорить: "+person.name;
@@ -590,8 +623,17 @@ export const cityMiniScript = `
       castPoll=window.setInterval(()=>{
         if(locationWindow.open&&!document.hidden&&!data?.paused&&!busy&&autoTimer===null)void load();
       },30000);
+      castPosePoll=window.setInterval(()=>{
+        if(!locationWindow.open||document.hidden||mapWindow.open)return;
+        if(reducedCastMotion()||busy||data?.paused||castLayer.hasAttribute("data-approach")){
+          for(const node of castNodes.values())node.faceForward();
+          return;
+        }
+        for(const node of castNodes.values())node.flip();
+      },10000);
     }else if(!on&&castPoll!==null){
-      window.clearInterval(castPoll);castPoll=null;
+      window.clearInterval(castPoll);window.clearInterval(castPosePoll);
+      castPoll=null;castPosePoll=null;
     }
   }
   function renderLocationWindow(current){

@@ -9228,8 +9228,8 @@ async function createMiniCityResident(chatId, data) {
     });
   });
 }
-async function loadMiniCityCharacterCutout(chatId,characterId){
-  const asset=cityCharacterCutout(characterId);
+async function loadMiniCityCharacterCutout(chatId,characterId,look){
+  const asset=cityCharacterCutout(characterId,look);
   if(!asset||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
