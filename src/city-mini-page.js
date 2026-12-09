@@ -95,6 +95,14 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-gym-controls{display:flex;flex-wrap:wrap;gap:6px;max-width:580px}
 #city-gym-controls button,#city-gym-close{background:#262438e8;border:1px solid #5b627d;color:#fff;min-height:44px;padding:8px 11px;font-size:13px;border-radius:12px}
 #city-gym-controls button[aria-pressed=true]{background:#69ddca;color:#101724;border-color:#94f0df}
+#city-gym-map{background:#262438e8;border:1px solid #5b627d;color:#fff;min-height:44px;padding:8px 11px;font-size:13px;border-radius:12px}
+.city-gym-topline{display:flex;justify-content:space-between;align-items:center;gap:6px;max-width:680px}
+.city-gym-people{display:flex;align-items:center;gap:6px;margin:6px 0;max-width:560px;pointer-events:auto}
+.city-gym-people select{min-width:0;max-width:min(100%,290px);min-height:40px;padding:5px 8px;border:1px solid #627686;border-radius:9px;color:#fff;background:#1f2332;font:inherit;font-size:16px}
+#city-gym-talk{min-width:44px;min-height:40px;padding:6px 10px;background:#74e9d8;color:#142222}
+#city-gym-status-text{max-width:46ch}
+@media (max-height:460px){.city-gym-stage{height:100%}.city-gym-bottom .city-gym-help{display:none}.city-gym-people{margin:2px 0}.city-gym-bottom{background:linear-gradient(transparent,#0b1019ed 50%)}}
+
 #city-gym-status{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#b9f4ee;padding:24px;text-align:center}
 @media (max-height:460px){.city-gym-top{padding-bottom:17px}.city-gym-eyebrow{margin-top:4px}.city-gym-title{font-size:20px;margin-top:3px}.city-gym-bottom{padding-top:8px}}
 #city-location-background{z-index:-3;object-fit:cover;object-position:center}
@@ -249,20 +257,21 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть зал в 3D</button><p id="city-gym-note" hidden role="status"></p></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
   </div>
 </dialog>
 <dialog id="city-gym-dialog" aria-labelledby="city-gym-title">
-  <canvas id="city-gym-canvas" class="city-gym-stage" aria-label="Объёмный зал, София и управляемая камера" tabindex="0"></canvas>
-  <div class="city-gym-top"><button id="city-gym-close" type="button" autofocus>‹ К залу</button><p class="city-gym-eyebrow">MEMORY CITY / ПРОБНАЯ СЦЕНА</p><h2 id="city-gym-title" class="city-gym-title">Тренажёрный зал</h2><p class="city-gym-help">София в 3D · отдельно от событий «Города»</p></div>
-  <p id="city-gym-status" role="status">Загружается 3D-зал…</p>
+  <canvas id="city-gym-canvas" class="city-gym-stage" aria-label="Объёмная локация, персонажи и управляемая камера" tabindex="0"></canvas>
+  <div class="city-gym-top"><div class="city-gym-topline"><button id="city-gym-close" type="button" autofocus>‹ В 2D</button><button id="city-gym-map" type="button">Карта и помещения</button></div><p class="city-gym-eyebrow">MEMORY CITY / ПРОСТРАНСТВО 3D</p><h2 id="city-gym-title" class="city-gym-title">Локация</h2><p id="city-gym-status-text" class="city-gym-help" role="status"></p></div>
+  <p id="city-gym-status" role="status">Загружается 3D…</p>
   <div class="city-gym-bottom"><p class="city-gym-help">Проведи пальцем, чтобы повернуть. Сведи два пальца, чтобы отдалить.</p>
+    <div class="city-gym-people"><label for="city-gym-resident" class="city-gym-help">Смотреть:</label><select id="city-gym-resident" aria-label="Посмотреть персонажа"><option value="">Кто здесь</option></select><button id="city-gym-talk" type="button" hidden>Подойти</button></div>
     <div id="city-gym-controls" aria-label="Управление камерой">
       <button type="button" data-gym-action="left" aria-label="Камера влево">←</button><button type="button" data-gym-action="right" aria-label="Камера вправо">→</button>
-      <button type="button" data-gym-action="orbit" aria-label="Обойти Софию" aria-pressed="false">Обойти</button>
+      <button type="button" data-gym-action="orbit" aria-label="Обойти камерой" aria-pressed="false">Обойти</button>
       <button type="button" data-gym-action="closer" aria-label="Приблизить">Ближе</button><button type="button" data-gym-action="reset">Сброс</button>
     </div>
   </div>
@@ -429,42 +438,101 @@ export const cityMiniScript = `
   const locationWindow=byId("city-location-window");
   const mapWindow=byId("city-map-window");
   const gymDialog=byId("city-gym-dialog"),gymButton=byId("city-gym-open"),gymStatus=byId("city-gym-status"),gymNote=byId("city-gym-note");
-  let gymSession=null,gymSequence=0;
+  const gymResident=byId("city-gym-resident"),gymTalk=byId("city-gym-talk");
+  const player3D={id:"player:max",name:"Макс",player:true};
+  let gymSession=null,gymSequence=0,gymPlace=null,gymPreferred=false,gymGalleryId="",gymRosterSignature="";
+  function cityRoster3D(){
+    const items=new Map([[player3D.id,player3D]]);
+    for(const person of data?.characters||[]){
+      if(typeof person.characterId==="string"&&typeof person.name==="string"&&person.name.trim()&&!["макс","max"].includes(person.name.trim().toLowerCase())){
+        items.set(person.characterId,{id:person.characterId,name:person.name,age:person.profile?.age});
+      }
+    }
+    return items;
+  }
+  function cityLive3D(registry=cityRoster3D()){
+    const people=new Map([[player3D.id,player3D]]);
+    for(const p of confirmedCast()){
+      if(p.characterId&&typeof p.name==="string"&&!["макс","max"].includes(p.name.trim().toLowerCase())){
+        people.set(p.characterId,registry.get(p.characterId)??{id:p.characterId,name:p.name});
+      }
+    }
+    return [...people.values()];
+  }
+  function updateGymPeople(){
+    if(!gymDialog.open)return;
+    const registry=cityRoster3D(),nearby=cityLive3D(registry);
+    for(const p of nearby)registry.set(p.id,p);
+    const signature=JSON.stringify([...registry.values()].map(({id,name})=>[id,name]));
+    if(signature!==gymRosterSignature){
+      gymRosterSignature=signature;
+      if(gymGalleryId&&!registry.has(gymGalleryId))gymGalleryId="";
+      gymResident.replaceChildren();
+      const base=document.createElement("option");base.value="";base.textContent="Кто здесь";gymResident.append(base);
+      for(const person of registry.values()){
+        const opt=document.createElement("option");opt.value=person.id;opt.textContent=person.name;gymResident.append(opt);
+      }
+      gymResident.value=gymGalleryId;
+    }
+    const selected=registry.get(gymGalleryId);
+    const allowedMeet=!busy&&!data?.paused&&!data?.cityTime?.pending&&selected&&selected.id!==player3D.id&&nearby.some(p=>p.id===selected.id);
+    gymTalk.hidden=!allowedMeet;
+    const here=nearby.slice(1);
+    byId("city-gym-status-text").textContent=selected?"Просмотр модели · "+selected.name:
+      here.length?"Рядом: "+here.slice(0,4).map(p=>p.name).join(", ")+(here.length>4?" и ещё "+(here.length-4):""):
+      "Макс здесь. Других подтверждённых персонажей рядом нет.";
+    if(selected){
+      if(gymSession&&byId("city-gym-canvas").dataset.galleryId!==selected.id){
+        gymSession.setGallery(selected);byId("city-gym-canvas").dataset.galleryId=selected.id;
+      }
+    }else{
+      gymSession?.setLive(nearby);
+      delete byId("city-gym-canvas").dataset.galleryId;
+    }
+  }
   function resetGym(){
     gymSequence++;
-    gymSession?.destroy();gymSession=null;
+    gymSession?.destroy();gymSession=null;gymPlace=null;gymGalleryId="";gymRosterSignature="";
     const canvas=byId("city-gym-canvas");
     canvas?.replaceWith(canvas.cloneNode(false));
     gymButton.disabled=false;
   }
-  function closeGym(){
+  function closeGym(keepPreference=false){
+    if(keepPreference!==true)gymPreferred=false;
     if(gymDialog.open)gymDialog.close();
     resetGym();
   }
   async function openGym(){
-    if(!locationWindow.open||data?.currentId!=="gym"||data?.gym3DAvailable!==true||gymDialog.open||!hasCityIdentity())return;
-    gymNote.hidden=true;gymStatus.hidden=false;gymButton.disabled=true;
-    gymDialog.showModal();
+    const location=data?.locations.find(l=>l.id===data.currentId);
+    if(!locationWindow.open||!location||data?.gym3DAvailable!==true||gymDialog.open||!hasCityIdentity())return;
+    gymNote.hidden=true;gymStatus.hidden=false;gymButton.disabled=true;gymPlace=location.id;gymPreferred=true;
+    byId("city-gym-title").textContent=location.name;
+    gymDialog.showModal();updateGymPeople();
     const sequence=++gymSequence;
-    const live=()=>sequence===gymSequence&&gymDialog.open&&locationWindow.open&&data?.currentId==="gym"&&hasCityIdentity();
+    const live=()=>sequence===gymSequence&&gymDialog.open&&locationWindow.open&&data?.currentId===location.id&&hasCityIdentity();
     const fail=()=>{
       if(!live())return;
       closeGym();
-      gymNote.textContent="Не удалось открыть 3D. Обычный зал по-прежнему доступен.";
+      gymNote.textContent="Не удалось открыть 3D. Обычная локация по-прежнему доступна.";
       gymNote.hidden=false;
     };
     try{
-      const mod=await import("/city-gym-3d/view.js");
+      const mod=await import("/city-gym-3d/scene.js");
       if(!live())return;
-      gymSession=mod.mountCityGym3D({canvas:byId("city-gym-canvas"),controls:byId("city-gym-controls"),onError:fail});
-      gymStatus.hidden=true;
+      gymSession=mod.mountCityGym3D({canvas:byId("city-gym-canvas"),controls:byId("city-gym-controls"),location,residents:cityLive3D(),onError:fail});
+      gymStatus.hidden=true;updateGymPeople();
     }catch{fail();}
   }
   gymButton.addEventListener("click",()=>void openGym());
-  byId("city-gym-close").addEventListener("click",closeGym);
+  byId("city-gym-close").addEventListener("click",()=>closeGym());
+  byId("city-gym-map").addEventListener("click",()=>{closeGym(true);openMapWindow(true);});
+  gymResident.addEventListener("change",()=>{gymGalleryId=gymResident.value;updateGymPeople();});
+  gymTalk.addEventListener("click",()=>{
+    if(gymTalk.hidden||!confirmedCast().some(p=>p.characterId===gymGalleryId))return;
+    const person=gymGalleryId;closeGym();void meet(person);
+  });
   gymDialog.addEventListener("cancel",e=>{e.preventDefault();closeGym();});
   gymDialog.addEventListener("close",()=>{if(!gymDialog.open&&gymSession)resetGym();});
-
   const locationBackground=byId("city-location-background");
   const locationActions=byId("city-location-actions");
   let locationShownId=null,locationAssetUrl=null,locationVersion=0,observationsOpen=false;
@@ -709,8 +777,9 @@ export const cityMiniScript = `
     open.disabled=!current||busy||data.carOccupied;
     detail.hidden=!current||selected!==current.id||data.carOccupied;
     observations.hidden=detail.hidden||venueArt.has(current?.id);
-    gymButton.hidden=current?.id!=="gym"||data.gym3DAvailable!==true;
+    gymButton.hidden=!current||data.gym3DAvailable!==true;
     if(gymButton.hidden&&gymDialog.open)closeGym();
+    if(gymDialog.open&&gymPlace!==current?.id){closeGym(true);queueMicrotask(()=>void openGym());}
     if(!locationWindow.open)return;
     if(!current||data.carOccupied||activeTab!=="map-tab"){closeLocationWindow();return;}
     byId("city-full-location-title").textContent=current.name;
@@ -719,6 +788,7 @@ export const cityMiniScript = `
     byId("city-location-refresh").disabled=busy;
     void renderLocationBackground(current);
     renderLocationCast(current);
+    if(gymDialog.open)updateGymPeople();
   }
   function openLocationWindow(){
     if(!data||data.carOccupied||locationWindow.open||!data.locations.some(l=>l.id===data.currentId))return;
@@ -729,10 +799,11 @@ export const cityMiniScript = `
     byId("city-full-location-actions").append(locationActions);
     locationWindow.showModal();watchLocationCast(true);
     render();
+    if(gymPreferred)void openGym();
   }
   function restoreLocationActions(){
     if(locationWindow.open)return;
-    if(gymDialog.open)closeGym();
+    if(gymDialog.open)closeGym(true);
     gymNote.hidden=true;
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
     approachMotion?.cancel();approachMotion=null;
@@ -744,7 +815,7 @@ export const cityMiniScript = `
     if(locationShownId!==null)restoreLocationActions();
   }
   locationWindow.addEventListener("close",restoreLocationActions);
-  byId("city-location-close").addEventListener("click",closeLocationWindow);
+  byId("city-location-close").addEventListener("click",()=>{gymPreferred=false;closeLocationWindow();});
   byId("city-location-open").addEventListener("click",openLocationWindow);
   byId("city-location-panel-open").addEventListener("click",openLocationWindow);
   byId("city-location-refresh").addEventListener("click",load);

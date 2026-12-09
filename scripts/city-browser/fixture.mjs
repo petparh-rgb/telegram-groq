@@ -14,12 +14,16 @@ const anna="22345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
-let location=process.env.CITY_GYM_FIXTURE==="1"?"gym":"residential",phase="initial",opened=false,meetCount=0;
+let location=process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
 const moves=[];
 const now=()=>new Date(phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
 const getVisitors=()=>{
+  if(process.env.CITY_GYM_FIXTURE==="1")return ["gym","restaurant"].includes(location) ? [
+    {characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Тренируется"},
+    {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию"},
+  ]:[];
   if(location!=="bank"||opened)return [];
   return phase==="first"
     ? [{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам"},

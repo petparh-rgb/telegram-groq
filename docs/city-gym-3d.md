@@ -1,7 +1,11 @@
-# 3D gym preview
+# Memory City — 3D mode
 
-In the existing fullscreen gym, select **Открыть зал в 3D**. The first release is intentionally a stylized, non-photoreal preview: volumetric furniture, window skyline, and the original procedural Sofia model with idle movement. Touch drag, two-finger pinch and accessible camera buttons orbit real geometry. The sample appearance is separate from the world's visits and does not create encounters, move Max, talk to a model provider, or change story state. Closing the preview disposes the renderer. Reduced-motion mode uses discrete rotations on request, and WebGL2 failure leaves the normal 2D view open.
+The existing full-screen location has **Открыть в 3D**. The map and room list use the original adjacent movement API; after an authorized move, the chosen display mode reopens at the confirmed destination. Going back to 2D requires no movement.
 
-The five renderer modules are lazy-loaded from exact, same-origin paths. The locked Three.js runtime is MIT-licensed; room and character are originally authored geometry without external textures, third-party accounts or CDN usage. See [Three.js WebGLRenderer docs](https://threejs.org/docs/pages/WebGLRenderer) for the WebGL2 requirement.
+The physical scene covers the full registered location catalog. Gym geometry was retained; independent procedural factories supply the outdoor districts, living and work areas, and leisure venues, including all their rooms. In-place 3D uses only confirmed co-location, with Max and up to five visitors visible together. The picker can preview any resident's individual model without claiming that the person is at that location. Choosing **Подойти** uses the existing confirmed meeting flow, not a local story shortcut.
+
+Named active residents have differentiated, stylized models; any new resident also receives a deterministic 3D design. These are models, not photoreal likenesses. Nightlife uses solid neutral room geometry and does not display any private scene records in assets.
+
+The renderer and all authored modules are lazy-loaded from exact, same-origin paths. Only generic scene geometry and original procedural model rules are served by the asset paths. No CDN, external runtime generation, new database state, or private photographs. When closed, nodes and renderer resources are disposed, and the WebGL context is released. Reduced-motion mode skips idle and auto-rotation; missing WebGL2 returns to the ordinary view.
 
 Run `pnpm test` and `python scripts/city-browser/gym-smoke.py chromium` after installing Playwright's browser.
