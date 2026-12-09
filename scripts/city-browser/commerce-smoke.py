@@ -1,0 +1,68 @@
+"""Verify the signed mobile storefront using a synthetic City, no real spending."""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(p, engine, fixture):
+    runner = getattr(p, engine)
+    binary = os.getenv("CITY_CHROMIUM_BINARY") if engine == "chromium" else None
+    browser = runner.launch(**({"executable_path": binary} if binary else {}))
+    page = browser.new_page(**p.devices["iPhone 13"])
+    page.set_default_timeout(8_000)
+    origin = fixture["url"]
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    telegram = "window.Telegram={WebApp:{initData:"+json.dumps(fixture["signed"])+",ready(){},expand(){}}};"
+
+    def route(req):
+        if req.request.url == "https://telegram.org/js/telegram-web-app.js":
+            req.fulfill(content_type="text/javascript", body=telegram)
+        elif req.request.url.startswith((origin+"/", "blob:", "data:")):
+            req.continue_()
+        else:
+            req.abort()
+
+    page.route("**/*", route)
+    page.goto(origin+"/city-app", wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Ресторан")
+    page.locator("#phone-tab").tap()
+    page.locator("#commerce-toggle").tap()
+    expect(page.locator(".commerce-balance")).to_have_text(re.compile(r"5\s?000"))
+    page.get_by_role("button", name="Магазины", exact=True).tap()
+    expect(page.get_by_role("heading", name="Услуги и меню")).to_be_visible()
+    dinner = page.locator(".commerce-row").filter(has_text="Ужин на двоих")
+    dinner.get_by_role("button", name="+", exact=True).tap()
+    page.get_by_role("button", name="Проверить покупку", exact=True).tap()
+    expect(page.locator("#commerce-confirm")).to_contain_text("Оплатить покупку")
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
+        page.get_by_role("button", name="Подтвердить", exact=True).tap()
+    assert response.value.ok
+    expect(page.locator("#commerce-status")).to_contain_text("Операция сохранена")
+    page.locator("#commerce-nav").get_by_role("button", name="Банк", exact=True).tap()
+    expect(page.locator(".commerce-balance")).to_have_text(re.compile(r"3\s?250"))
+    expect(page.locator("#commerce-content")).to_contain_text("Ужин на двоих × 1")
+    page.get_by_role("button", name="Вещи", exact=True).tap()
+    expect(page.locator("#commerce-content")).not_to_contain_text("Ужин на двоих")
+    assert not issues, issues
+    browser.close()
+    print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")
+
+
+if __name__ == "__main__":
+    path = Path(__file__).with_name("fixture.mjs")
+    proc = subprocess.Popen(["node", str(path)], stdout=subprocess.PIPE, text=True,
+                            env={**os.environ,"CITY_COMMERCE_FIXTURE":"1"})
+    try:
+        table = json.loads(proc.stdout.readline())
+        with sync_playwright() as pw:
+            for browser_name in sys.argv[1:] or ["chromium"]:
+                exercise(pw, browser_name, table)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

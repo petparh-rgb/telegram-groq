@@ -45,3 +45,7 @@ jobs:
         run: python scripts/city-browser/web-smoke.py ${{ matrix.browser }}
       - name: 3D gym and 2D fallback
         run: python scripts/city-browser/gym-smoke.py ${{ matrix.browser }}
+      - name: City catalogue and invitations
+        run: |
+          python scripts/city-browser/commerce-smoke.py ${{ matrix.browser }}
+          python scripts/city-browser/invitation-smoke.py --browser ${{ matrix.browser }}

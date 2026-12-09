@@ -131,6 +131,13 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   const sofias = [...actors].filter(([, person]) => nameKey(person) === "софия");
   if (sofias.length !== 1) return history;
   const [sofiaId] = sofias[0];
+  const lastFinished = history.at(-1);
+  if (lastFinished?.completedInRoom === true && lastFinished.sofiaId === sofiaId &&
+      [sofiaId, ...lastFinished.participants.map(person => person.id)].some(id => Object.hasOwn(updates, id) &&
+        privateEncounterZone(updates[id]?.private_zone_id) !== lastFinished.zoneId)) {
+    const {completedInRoom, ...record} = lastFinished;
+    history = [...history.slice(0, -1), record];
+  }
   const active = history.at(-1)?.endedAt === null ? history.at(-1) : null;
   const participantLeft = active?.participants.some(person => Object.hasOwn(updates, person.id) &&
     privateEncounterZone(updates[person.id]?.private_zone_id) !== active.zoneId);
@@ -164,6 +171,7 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
       ...active,
       ...(inMaxPresence && intimate ? { inMaxPresence: true } : {}),
       lastSeenAt: cityAt,
+      ...(finished ? { endedAt: cityAt, completedInRoom: true } : {}),
       details: updatedDetails,
       ...rememberSceneLesson(active, lesson),
       intimate: active.intimate === true || intimate,
@@ -173,8 +181,16 @@ export function advanceSofiaPrivateEncounters(previous, characters, updates, { r
   }
   const closed = active ? [...history.slice(0, -1), closeEncounter(active, scene, cityAt)] : history;
   if (!zone || !others.length) return closed;
-  if (inMaxPresence && !observation) return closed;
-  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], ...rememberSceneLesson(null, lesson), intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: null }];
+  const finished = intimate && scene.intimacy === "finished";
+  const last = closed.at(-1);
+  // A finished meeting remains one episode when the same people are still
+  // together afterward. A new explicit ongoing scene can start a new one.
+  const continuous = !active && last?.endedAt && last.completedInRoom === true &&
+    last.sofiaId === sofiaId && last.zoneId === zone && last.participants.length === others.length &&
+    others.every(({id}, i) => last.participants[i].id === id);
+  if (continuous && (!observation || last.details?.includes(summary))) return closed;
+  if (inMaxPresence && !observation && !finished) return closed;
+  return [...closed, { zoneId: zone, ...(inMaxPresence ? { inMaxPresence } : {}), sofiaId, participants: others, details: summary ? [summary] : [], ...rememberSceneLesson(null, lesson), intimate, observation, recordedAt, startedAt: cityAt, lastSeenAt: cityAt, endedAt: finished ? cityAt : null, ...(finished ? {completedInRoom: true} : {}) }];
 }
 
 export function projectSofiaEncounterWitness(history, locationId, now = Date.now(), homeWitnessEnabled = false) {
@@ -263,7 +279,8 @@ export function getSofiaPrivateEncounterMemories(history, characterId) {
     [event.sofiaId, ...event.participants.map(person => person.id)].includes(String(characterId)))
     .map(event => ({
       description: "Личное воспоминание о встрече Софии в приватной зоне «" + zoneName(event.zoneId) +
-        "». По правилам мира это была измена. Другие участники: " + event.participants.map(person => person.name).join(", ") +
+        "»." + (event.intimate === true ? " По правилам мира это была измена." : "") +
+        " Другие участники: " + event.participants.map(person => person.name).join(", ") +
         ". Игровое время начала: " + event.startedAt + (event.endedAt ? ". Встреча закончилась." : ". Последняя отметка: встреча ещё продолжалась.") +
         (event.inMaxPresence === true ? " Макс был в комнате в один из моментов встречи." : "") +
         (event.details?.length ? " Сохранённые подробности сцены: " + event.details.join(" ") : ""),

@@ -453,13 +453,30 @@ export function createWorldLifeSystem({
   canExecutePublicMovement = async () => false,
   loadDepartedMovementIds = async () => null,
   logger = console,
+  waitForBackgroundLeaseRetry = () => new Promise(resolve => setTimeout(resolve, 3000)),
 }) {
   let timer = null;
   let running = false;
   const contextCache = new Map();
 
+  // A brief collision with another job on the five-minute cadence must not
+  // repeatedly starve the same world. Do not join the interactive lock queue.
+  async function tryBackgroundChatLock(chatId, task) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let entered = false;
+      const result = await withChatLock(chatId, async () => {
+        entered = true;
+        return task();
+      }, { tryOnly: true });
+      // A callback can legitimately return undefined (paused, not due, etc.).
+      if (entered) return result;
+      if (attempt < 2) await waitForBackgroundLeaseRetry();
+    }
+    logger.log("Background world tick postponed: chat lease busy");
+  }
+
   async function simulateStory(chatId, storyId, hasActiveStory = false) {
-    const prepared = await withChatLock(chatId, async () => {
+    const prepared = await tryBackgroundChatLock(chatId, async () => {
       if (!(await canSimulate(chatId))) return;
       const story = await loadStoryForChat(chatId, storyId);
       if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
@@ -783,7 +800,7 @@ export function createWorldLifeSystem({
               "Если по ходу симуляции начинается новая приватная встреча Софии, выбирай место под ситуацию. Помимо туалетов доступны отдельная комната кафе, закрытый зал ресторана, отдельная гостиная ТЦ и другие подходящие приватные комнаты. Если несколько мест одинаково подходят, предпочитай здание, которое не использовалось в последних встречах. Не прерывай текущую встречу ради смены места и не нарушай расписание или доступность зоны.",
               "Для новой встречи дома или в других подходящих приватных местах естественны разные составы: одна взрослая женщина, один взрослый мужчина, несколько женщин, несколько мужчин или смешанная компания. Обычно это от одного до трёх других участников одновременно, если у каждого есть причина прийти. Учитывай установленные предпочтения каждого, не выводи их из пола и не считай согласие одного согласием остальных. Для группы выбирай просторную комнату, не кабинку туалета. Указывай каждого реального участника; совпадение расписания, наблюдение или случайный визит не делают персонажа участником. Не добавляй людей ради числа и не создавай встречу только ради разнообразия.",
               encounterVariety.length ? "Последние завершённые приватные встречи, только зоны и число других участников для разнообразия: " + JSON.stringify(encounterVariety) : "",
-              "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (конкретные подробности этого отрезка встречи, без домыслов о Максе и без указаний модели), intimacy (ongoing, если добровольная близость взрослых происходит сейчас, finished, если завершилась, либо none), consent (true, только если все участники явно согласны). В summary описывай только действия, реально состоявшиеся в симуляции. Если intimacy=ongoing, описывай действия, которые можно увидеть в комнате прямо сейчас, глазами вошедшего наблюдателя, не придумывая действия или реакции Макса. Совпадение зоны само по себе не подтверждает близость. Не добавляй это в общие события или отношения автоматически.",
+              "Если София и другие взрослые действительно в одной приватной зоне, можешь добавить sofia_private_scene: zone_id, participant_ids (только София и все остальные участники), summary (конкретные подробности этого отрезка встречи, без домыслов о Максе и без указаний модели), intimacy (ongoing, если добровольная близость взрослых происходит сейчас, finished, если завершилась, либо none), consent (true, только если все участники явно согласны). В summary описывай только события, действительно состоявшиеся в текущем интервале, кратко и без графических подробностей. Если встреча завершилась, пока участники ещё в комнате, тоже верни finished; это не наблюдение текущей близости. Для новой встречи начинай с конкретного добровольного общения, не считай флирт или совместный визит изменой. Если intimacy=ongoing, описывай действия, которые можно увидеть в комнате прямо сейчас, глазами вошедшего наблюдателя, не придумывая действия или реакции Макса. Совпадение зоны само по себе не подтверждает близость. Не добавляй это в общие события или отношения автоматически.",
               activeEncounterActors.length > 1 && activeEncounterActors.every(id => simulationCharacterIds.has(id))
                 ? "Открытая приватная встреча из предыдущего интервала: " +
                   JSON.stringify({ zone_id: activeEncounter.zoneId, participant_ids: activeEncounterActors }) +
@@ -820,7 +837,7 @@ export function createWorldLifeSystem({
               ...(sofiaLearning ? [sofiaLearning] : []),
               ...(sofiaOpening ? [
                 `ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ (не факт и не обязательство): ${JSON.stringify(sofiaOpening)}`,
-                "Если это уместно по хронологии и правилам персонажей, дай Софии самой написать этому взрослому или предложить свидание без участия Макса. Если они ещё не встречались, начни с личного приглашения в private_messages. Не записывай его в публичный журнал и не считай согласием, тайной встречей или изменой. Другой персонаж может отказаться; лишь отдельный подтверждённый эпизод считается произошедшим. Не раскрывай эту возможность как факт, не приписывай Максу действий и не обходи правила приватных зон.",
+                "Если это уместно по хронологии и правилам персонажей, дай Софии самой написать этому взрослому или предложить свидание без участия Макса. Если это только предложение, запиши личное приглашение в private_messages. Для свидания в кафе или ресторане можно вместо личной переписки предложить публичное приглашение, если этот механизм доступен. Для уже состоявшейся добровольной встречи за кадром опиши конкретное событие, известное только её участникам. Не откладывай на следующий цикл то, что уже состоялось в текущем интервале. Не раскрывай личное приглашение в публичном журнале и не считай само приглашение согласием, встречей или изменой. Другой персонаж может отказаться; лишь отдельный подтверждённый эпизод считается произошедшим. Не раскрывай эту возможность как факт, не приписывай Максу действий и не обходи правила приватных зон.",
               ] : []),
               `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА (ID, не факт присутствия): ${JSON.stringify(priorityResidentIds)}`,
               `ЗАНЯТЫЕ ЧАСЫ ПО РАСПИСАНИЮ (интервалы UTC, until не включительно): ${JSON.stringify(publicRoutines)}`,
@@ -940,11 +957,11 @@ export function createWorldLifeSystem({
       const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
       if (!simulation) {
         const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
-        return withChatLock(chatId,async()=>{
+        return tryBackgroundChatLock(chatId,async()=>{
           if(!(await snapshotStillCurrent()))return;
           await recordSimulationFailure(error);
           throw error;
-        },{tryOnly:true});
+        });
       }
       if(!(await canSimulate(chatId)))return;
 
@@ -1025,7 +1042,7 @@ export function createWorldLifeSystem({
       }
       // All provider calls and read-only preparation have finished. Acquire
       // only for validation and persistence, never for network generation.
-      return withChatLock(chatId,async()=>{
+      return tryBackgroundChatLock(chatId,async()=>{
       if(!(await snapshotStillCurrent())){
         logger.log("Background generation discarded: snapshot changed");
         return;
@@ -1209,7 +1226,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(readCityClock(latestState.city_clock)?.paused)return;
@@ -1317,9 +1334,9 @@ export function createWorldLifeSystem({
       return nextState.pending_incoming_call
         ? { worldId, story, intent: nextState.pending_incoming_call }
         : null;
-      },{tryOnly:true});
+      });
       };
-    }, { tryOnly: true });
+    });
 
     // Invoke the continuation only after the preparation lease has been released.
     const pendingContact=typeof prepared==="function"?await prepared():prepared;

@@ -25,6 +25,7 @@ test("records a single scene while the full adult group remains and isolates mem
   assert.equal(history[0].lastSeenAt, checkpoint(2));
   assert.equal(history[0].details.length, 1);
   assert.match(getSofiaPrivateEncounterMemories(history, "s")[0].description, /остаться наедине/);
+  assert.doesNotMatch(getSofiaPrivateEncounterMemories(history, "s")[0].description, /измен/);
   assert.equal(getSofiaPrivateEncounterMemories(history, "r").length, 1);
   assert.equal(getSofiaPrivateEncounterMemories(history, "m").length, 0);
   assert.equal(getSofiaPrivateEncounterMemories(history, "u").length, 0);
@@ -368,7 +369,7 @@ test("Sofia can offer Max an invitation only once and with agreement from the fu
   assert.ok(read(stillOngoing, Date.parse(checkpoint(32))));
   assert.equal(read(stillOngoing, Date.parse(checkpoint(32))).invitation, undefined);
   const finished = advance(refreshed, attendees, 3, { ...scene, intimacy: "finished" });
-  assert.equal(read(advance(finished, attendees, 4, scene), Date.parse(checkpoint(4))).invitation, undefined);
+  assert.equal(read(advance(finished, attendees, 4, scene), Date.parse(checkpoint(4))), null);
 });
 
 test("the saved room must match the private encounter report after morning routing", async () => {
@@ -398,4 +399,21 @@ test("a confirmed departure closes the encounter even when one participant was o
   const next = advance(history, { s: privateRoom, r: elsewhere }, 2);
   assert.equal(next.length, 1);
   assert.equal(next[0].endedAt, checkpoint(2));
+});
+
+test("an exact adult meeting ending in its first checkpoint is recalled as completed, not visible now", () => {
+  const attendees = { s: privateRoom, r: privateRoom };
+  const scene = { zone_id:"clubstallone", participant_ids:["s","r"], consent:true,
+    intimacy:"finished", summary:"Они обсудили, хотят ли увидеться снова, и попрощались." };
+  const finished = advance([], attendees, 1, scene);
+  assert.equal(finished[0].endedAt, checkpoint(1));
+  assert.equal(projectSofiaEncounterWitness(finished, "clubstallone", Date.parse(checkpoint(1))), null);
+  assert.equal(getSofiaPrivateEncounterMemories(finished, "s")[0].canInitiateDisclosure, true);
+  assert.equal(getSofiaPrivateEncounterMemories(finished, "m").length, 0);
+  assert.deepEqual(advance(finished, attendees, 2, scene),finished);
+  assert.deepEqual(advance(finished, attendees, 2),finished);
+  const left = advance(finished, {s:elsewhere,r:elsewhere}, 3);
+  assert.equal(advance(left, attendees, 4, {...scene,summary:"София и Роман снова встретились вечером."}).length,2);
+  assert.notEqual(advance([], attendees, 1, {...scene, participant_ids:["s","r","v"]})[0].intimate,true);
+  assert.notEqual(advance([], attendees, 1, {...scene, consent:false})[0].intimate,true);
 });

@@ -679,3 +679,28 @@ test("location layer receives a confirmed-arrival marker only for a visitor obse
   assert.ok(closed.visitors.every(v=>v.characterId===undefined&&v.present===undefined));
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("player invitations accept only world-authenticated requests and scoped payloads",async()=>{
+ const id="12345678-1234-1234-1234-123456789abc";
+ const calls=[];
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,playerInvitationAction:async(userId,action)=>{
+  calls.push({userId,action});
+  return {ok:false,message:"Приглашение уже закрыто.",privateField:"hidden"};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-player-invitation";
+ const headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+ const post=(body,withHeaders=headers)=>fetch(url,{method:"POST",headers:withHeaders,body:JSON.stringify(body)});
+ try{
+  assert.equal((await fetch(url)).status,405);
+  assert.equal((await post({action:"accept",id},{"Content-Type":"application/json"})).status,401);
+  assert.equal((await post({action:"accept",id},{...headers,"X-Telegram-Init-Data":signed(555)})).status,401);
+  assert.equal((await post({action:"accept",id,status:"met"})).status,400);
+  assert.equal((await post({action:"invite",characterId:id,locationId:"home"})).status,400);
+  const result=await post({action:"accept",id});
+  assert.equal(result.status,409);
+  assert.deepEqual(await result.json(),{ok:false,message:"Приглашение уже закрыто."});
+  assert.deepEqual(calls,[{userId:123,action:{action:"accept",id}}]);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

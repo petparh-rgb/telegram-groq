@@ -7,7 +7,7 @@ import {validItemUsage,validItemOperations,validWardrobe,remainingQuantity,itemP
 import {confirmedSharedHome} from "../shared-home-presence.js";
 import {readAssetRegistry,importAssetReceipt,projectAssets} from "./property-assets.js";
 const H=3600000,MAX=600,MAX_GIFTS=300;
-const goods=new Set(["groceries","shopping","gift","clothing","shoes","flowers","cosmetics","household","electronics","book","market_goods","intimate_hygiene","condoms","personal_lubricant","underwear"]);
+const goods=new Set(Object.values(CITY_CATALOG).filter(item=>item.kind==="goods").map(item=>item.id));
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
