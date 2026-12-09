@@ -197,7 +197,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-stage[data-composition="home-sofia"] .story-stage-person img{position:relative;z-index:1;filter:brightness(.91) saturate(.89) sepia(.15)}
 .story-stage[data-composition="home-sofia"] .story-stage-person:before{bottom:-2px;left:50%;width:clamp(28px,29%,55px);height:7px;transform:translateX(-50%);background:radial-gradient(ellipse,#1b0e08dc 0%,#2c170ca0 38%,transparent 77%);filter:blur(.9px);z-index:0}
 .story-stage[data-composition="home-sofia"] .story-stage-person:after{content:"";position:absolute;bottom:-6px;left:50%;width:clamp(42px,48%,76px);height:17px;border-radius:50%;transform:translateX(-32%) rotate(9deg);background:radial-gradient(ellipse,#28170b78 0%,#2d1a0e30 55%,transparent 76%);filter:blur(2px);pointer-events:none;z-index:-1}
-@media(max-width:520px){.story-stage[data-composition="home-sofia"] .story-stage-cast{left:23%;right:3%}}
+@media(max-width:520px){
+.story-stage[data-composition="home-sofia"] .story-stage-cast{left:23%;right:3%}
+.story-stage[data-composition="home-sofia"] .story-stage-label{gap:4px;font-size:10px;max-width:51%}
+.story-stage[data-composition="home-sofia"] .story-stage-label span{padding:3px 6px}
+}
 .story-stage-cast[data-count="1"] .story-stage-name{display:none}
 .story-stage-cast[data-count="3"] .story-stage-person{flex-basis:32%}
 .story-stage-person:before{content:"";position:absolute;bottom:15px;width:50%;height:5px;border-radius:50%;background:#130b19b0;filter:blur(3px);z-index:-1}
