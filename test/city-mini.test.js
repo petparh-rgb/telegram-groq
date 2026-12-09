@@ -606,7 +606,7 @@ test("versioned venue art serves only bundled WebP backgrounds without loading a
   server.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port;
   try {
-    assert.deepEqual(Object.keys(cityVenueArt),["cityhall","bank","stripclub"]);
+    assert.deepEqual(Object.keys(cityVenueArt),["gym","gymshower","homebathroom","cityhall","bank","stripclub"]);
     for(const {src} of Object.values(cityVenueArt)){
       const res=await fetch(url+src);
       assert.equal(res.status,200);
