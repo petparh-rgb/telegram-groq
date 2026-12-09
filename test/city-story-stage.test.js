@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
 import {resolveCityStoryStage,readCityStoryLocation,readCityStoryStage} from "../src/city-story-stage.js";
-import {sofiaArtemBedroom,cityArtemId} from "../src/city-story-compositions.js";
+import {sofiaArtemBedroom,sofiaArtemVladBedroom,cityArtemId,cityVladId} from "../src/city-story-compositions.js";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -196,14 +196,14 @@ test("Sofia and Artem get their own bedroom photo only for the exact pair, even 
     if(table==="bot_city_positions")return [{world_id:worldId,location_id:"homebedroom"}];
     if(table==="story_characters"){
       assert.equal(params.story_id,"eq."+id);
-      assert.equal(params.limit,requestedKey===sofiaArtemBedroom?"3":"2");
+      assert.equal(params.limit,requestedKey===sofiaArtemVladBedroom?"4":requestedKey===sofiaArtemBedroom?"3":"2");
       return members.map(character_id=>({story_id:id,character_id})).slice(0,Number(params.limit));
     }
     assert.equal(table,"city_story_compositions");
-    assert.equal(params.composition_key,"eq."+sofiaArtemBedroom);
+    assert.equal(params.composition_key,"eq."+requestedKey);
     assert.equal(params.world_id,"eq."+worldId);
     afterImage?.();
-    return [{world_id:worldId,composition_key:sofiaArtemBedroom,data_base64:file.bytes.toString("base64")}];
+    return [{world_id:worldId,composition_key:requestedKey,data_base64:file.bytes.toString("base64")}];
   };
   const lookup=(key=sofiaArtemBedroom)=>{
     requestedKey=key;
@@ -221,4 +221,13 @@ test("Sofia and Artem get their own bedroom photo only for the exact pair, even 
   assert.deepEqual(await lookup(),file);
   members=[citySofiaId,cityArtemId];afterImage=()=>{active="other";};
   assert.deepEqual(await lookup(),file);
+  active=id;afterImage=null;
+  members=[cityVladId,citySofiaId,cityArtemId];
+  assert.deepEqual(await lookup(sofiaArtemVladBedroom),{...file,composition:sofiaArtemVladBedroom});
+  assert.deepEqual(await lookup(sofiaArtemBedroom),file);
+  members=[citySofiaId,cityArtemId,"another"];
+  assert.deepEqual(await lookup(sofiaArtemVladBedroom),file);
+  members=[cityVladId,citySofiaId,cityArtemId];
+  afterImage=()=>{members.push("fourth");};
+  assert.deepEqual(await lookup(sofiaArtemVladBedroom),file);
 });

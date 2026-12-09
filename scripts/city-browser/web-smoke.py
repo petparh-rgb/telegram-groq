@@ -193,6 +193,13 @@ def exercise(driver, engine, fixture):
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
 
+    reopen_bedroom("bedroom_trio")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem-vlad")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София, Артём и Влад разговаривают в спальне")
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+
     with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and
                              r.request.headers.get("x-story-location")=="homebedroom" and
                              not r.request.headers.get("x-story-composition") and r.status==200):
