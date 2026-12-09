@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
 import { createCityClock } from "../src/city-clock.js";
+import { limitProviderMessages } from "../src/story-context.js";
 import { advanceLivePublicMovement } from "../src/living-world/live-executor.js";
 
 const characters = [
@@ -1162,7 +1163,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, leaseMisses = [] } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [] } = {}) {
   const minute = 60_000;
   const noon = Date.parse("2026-12-07T12:00:00Z");
   let time = noon;
@@ -1172,9 +1173,13 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
   if (romance || learning) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
+  if (crowded) for (let i=0;i<64;i++) residents.push({
+    id:"resident-"+i,name:"Житель "+i,age:30,citySchedule:{},
+    personality:"Описание характера. ".repeat(120)
+  });
   const story = { id: "story", world_id: "world", characters: residents };
   const events = [];
-  let requests = 0, prompt = "";
+  let requests = 0, prompt = "", providerPrompt = "";
   let row = {
     world_id: "world", last_simulated_at: initialCheckpoint,
     world_state: {
@@ -1222,6 +1227,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     groq: { chat: { completions: { create: async ({messages}) => {
       requests++;
       prompt = messages.map(message => message.content).join("\n");
+      providerPrompt = limitProviderMessages(messages,12500,{systemBudgetChars:9500}).map(message=>message.content).join("\n");
       return { choices: [{ message: { content: JSON.stringify({
         events: [{ description: "Алина выбрала книгу для чтения.", participant_ids: ["alina"], known_by: ["alina"], importance: 2 }],
         per_character: {},
@@ -1230,7 +1236,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
   });
   return { system, initialCheckpoint, noon, residents, events, logErrors,
-    readRow: () => row, prompt: () => prompt, requestCount: () => requests, retryCount: () => retryCount, advance: minutes => { time += minutes * minute; } };
+    readRow: () => row, prompt: () => prompt, providerPrompt: () => providerPrompt, requestCount: () => requests, retryCount: () => retryCount, advance: minutes => { time += minutes * minute; } };
 }
 
 test("a due idle-world generation is not displaced by a ready routine departure", async t => {
@@ -1333,4 +1339,16 @@ test("persistent contention still leaves the City cycle non-blocking", async t =
   assert.equal(f.requestCount(), 0);
   assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
   assert.deepEqual(f.logErrors, []);
+});
+
+
+test("Sofia's initiative, private scene form and latest time survive real provider clipping with a crowded City", async t => {
+  const f = publicWorldSchedulerFixture(t,{romance:true,learning:true,crowded:true});
+  await f.system.tick();
+  assert.ok(f.prompt().length>12500);
+  assert.match(f.providerPrompt(),/частная встреча не публична: передай её как sofia_private_scene/i);
+  assert.match(f.providerPrompt(),/ЗА КАДРОМ:.*2026-12-07T12:00:00/);
+  assert.match(f.providerPrompt(),/ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ[^\n]*"initiator_id":"sofia","other_id":"alina"/);
+  assert.match(f.providerPrompt(),/Другой персонаж может отказаться/);
+  assert.doesNotMatch(f.providerPrompt(),/Приватная запись|старого маяка/);
 });
