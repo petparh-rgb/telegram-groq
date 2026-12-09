@@ -80,6 +80,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-location-window{overflow:hidden;isolation:isolate}
 #city-location-background,.city-location-shade,.city-location-placeholder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #city-location-background{z-index:-3;object-fit:cover;object-position:center}
+#city-location-background[src^="/city-venue-art/gymshower-"],#city-location-background[src^="/city-venue-art/homebathroom-"]{object-position:93% center}
 .city-location-placeholder{z-index:-4;background:radial-gradient(ellipse at 48% 46%,hsl(var(--place-hue,257) 30% 31%),transparent 65%),linear-gradient(155deg,#150d21,#0c101b)}
 #city-location-symbol{position:absolute;width:min(56vw,350px);height:min(56vw,350px);left:50%;top:45%;transform:translate(-50%,-50%);opacity:.28;fill:none;stroke:#e2d6ff;stroke-width:.7;stroke-linecap:round;stroke-linejoin:round}
 .city-location-shade{z-index:-2;background:linear-gradient(180deg,#0b0615db 0%,transparent 34%,transparent 45%,#080510e8 100%)}
