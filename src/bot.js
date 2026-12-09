@@ -91,6 +91,7 @@ import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
+import {readCityStoryStage} from "./city-story-stage.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -9241,6 +9242,12 @@ async function loadMiniCityCharacterCutout(chatId,characterId,look){
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
   return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset;
 }
+async function loadMiniCityStoryBackdrop(chatId,storyId){
+  if(!ALLOWED_USERS.has(Number(chatId)))return null;
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,readBackdrop:visualService.storyBackdrop});
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
@@ -9265,6 +9272,7 @@ const cityMiniHandler = createCityMiniHandler({
   storyAction:runMiniStoryAction,
   storyAdultDefault:miniStoryAdultDefault,
   loadStoryTranscript:loadMiniStoryTranscript,
+  loadStoryBackdrop:loadMiniCityStoryBackdrop,
   participationEnabled:participationUiEnabled,
   storyMessage:runMiniStoryMessage,
   loadStories: async chatId => readCityStoryList({

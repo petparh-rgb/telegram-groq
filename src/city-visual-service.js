@@ -45,6 +45,18 @@ export function createCityVisualService({db,loadState,loadBackdropState=loadStat
     return asset?{asset,position:state.view.positionUpdatedAt}:null;
   }
   return {
+    storyBackdrop:async(worldId,locationId)=>{
+      const location=getCityLocation(locationId);
+      if(!permitsNeutralArt(location))return null;
+      const selection=async()=>fixedBackdrop(await loadApprovedSceneAssets(db,{povWorldId:worldId,view:{location}},{backdropOnly:true}));
+      const asset=await selection();
+      if(!asset)return null;
+      const file=await storage.readScene(asset);
+      if(!file)return null;
+      const latest=await selection();
+      if(latest?.id!==asset.id||latest.sha256!==asset.sha256||latest.objectKey!==asset.objectKey)return null;
+      return {bytes:file.bytes,contentType:file.contentType};
+    },
     backdrop:async(userId,locationId)=>{
       const first=await getBackdropScope(userId,locationId);
       if(!first)return null;
