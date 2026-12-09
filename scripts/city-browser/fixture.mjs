@@ -9,10 +9,11 @@ import { createHealthServer } from "../../src/health-server.js";
 
 const token=randomBytes(24).toString("hex");
 const user=123;
-const sofia="12345678-1234-1234-1234-123456789abc";
+const sofia="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const anna="22345678-1234-1234-1234-123456789abc";
 const art="52345678-1234-1234-1234-123456789abc";
 const extra="62345678-1234-1234-1234-123456789abc";
+const homeStory="82345678-1234-1234-1234-123456789abc";
 const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
@@ -44,10 +45,16 @@ const nav=createCityNavigation({
   },
 });
 const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
+const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
+  ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
+  :{bytes:loanIllustration,contentType:"image/webp"};
+const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
+  ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_SOFIA),contentType:"image/webp"}
+  :cityCharacterCutout(sofia);
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
   hasCharacterCutout:id=>webFixture&&[sofia,anna,art].includes(id),
-  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&[sofia,anna,art].includes(id)?(cityCharacterCutout("a68131a1-65b5-4fcc-a948-6ac7bc136c70")??{
+  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&[sofia,anna,art].includes(id)?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{
@@ -68,13 +75,17 @@ const miniOptions={
     if(phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
-  loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>id===groupStory&&webFixture?{
+  loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
+  loadStoryTranscript:async(_,id)=>id===homeStory&&webFixture?{
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",active:true,lastId:"1",messages:[],
+    participants:[{characterId:sofia,name:"София"}],
+  }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
-  loadStoryBackdrop:async(u,id)=>webFixture&&u===user&&id===groupStory?{bytes:loanIllustration,contentType:"image/webp"}:null,
+  storyMessage:async()=>({ok:true,message:"Реплика принята."}),
+  loadStoryBackdrop:async(u,id)=>webFixture&&u===user?(id===homeStory?hallFixture:id===groupStory?{bytes:loanIllustration,contentType:"image/webp"}:null):null,
 };
 let handler;
 const handle=(request,response,path)=>{

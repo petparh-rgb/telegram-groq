@@ -93,7 +93,7 @@ def exercise(driver, engine, fixture):
     expect(card.locator("img")).to_have_count(0)
 
     web.locator("#stories-tab").tap()
-    web.get_by_role("button", name="Переписка", exact=True).tap()
+    web.locator("#story-list .entry").filter(has_text="Вечер без Софии").get_by_role("button",name="Переписка").tap()
     stage=web.locator("#city-story-stage")
     expect(stage).to_be_visible()
     expect(stage.locator("#city-story-stage-place")).to_have_text("Ресторан")
@@ -105,6 +105,48 @@ def exercise(driver, engine, fixture):
     assert stage.locator("#city-story-stage-cast").evaluate("(el) => el.scrollWidth > el.clientWidth")
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
+
+    web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
+    expect(stage).to_have_attribute("data-composition","home-sofia")
+    expect(stage).to_have_attribute("data-depth","hall")
+    expect(stage.locator(".hall-far")).to_have_attribute("src",re.compile("^blob:"))
+    expect(stage.locator(".hall-near")).to_have_attribute("src",re.compile("^blob:"))
+    stage.evaluate("""el => {
+      const r=el.getBoundingClientRect();
+      el.dispatchEvent(new PointerEvent("pointermove",{pointerType:"mouse",clientX:r.right-8}));
+    }""")
+    depth=stage.evaluate("""el=>[...el.querySelectorAll(".hall-far,.hall-near")].map(x=>getComputedStyle(x).getPropertyValue(x.className==="hall-far"?"--hall-far":"--hall-near"))""")
+    assert float(depth[0].removesuffix("px"))<float(depth[1].removesuffix("px")),depth
+    stage.dispatch_event("pointerleave")
+    stage.evaluate("""el => {
+      el.dispatchEvent(new PointerEvent("pointerdown",{pointerId:6,pointerType:"touch",clientX:80}));
+      el.dispatchEvent(new PointerEvent("pointermove",{pointerId:6,pointerType:"touch",clientX:25}));
+    }""")
+    assert float(stage.evaluate("el=>el.style.getPropertyValue('--hall-near')").removesuffix("px"))<0
+    stage.dispatch_event("pointercancel")
+    expect(stage.locator("#city-story-stage-place")).to_have_text("Прихожая")
+    expect(stage.locator(".story-stage-person img.city-cutout")).to_be_visible()
+    layout=stage.evaluate("""el => {
+      const box=el.getBoundingClientRect(), a=el.querySelector(".story-stage-person");
+      const sprite=a.getBoundingClientRect(), img=a.querySelector("img");
+      return {x:(sprite.x+sprite.width/2-box.x)/box.width,
+              height:sprite.height/box.height, footing:(sprite.bottom-box.top)/box.height,
+              label:getComputedStyle(el.querySelector(".story-stage-label")).top, light:getComputedStyle(img).filter,
+              grounded:getComputedStyle(a,"::before").backgroundImage, softShadow:getComputedStyle(a,"::after").backgroundImage};
+    }""")
+    assert .55 < layout["x"] < .66 and .81 < layout["height"] < .88 and .90 < layout["footing"] < .94, layout
+    assert layout["label"]=="8px",layout
+    assert "sepia" in layout["light"] and "radial-gradient" in layout["grounded"] and "radial-gradient" in layout["softShadow"],layout
+    expect(web.locator("#story-draft")).to_be_visible()
+    web.locator("#story-draft").fill("Привет, София!")
+    with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200):
+        web.locator("#story-send").tap()
+    if os.getenv("CITY_HALL_VISUAL_SCREENSHOT"):
+        stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+    assert stage.get_attribute("data-composition") is None
+    assert stage.get_attribute("data-depth") is None
 
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
