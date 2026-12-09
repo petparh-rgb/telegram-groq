@@ -4,6 +4,7 @@ on:
     paths:
       - "src/city-*.js"
       - "data/city-venues/**"
+      - "data/city-character-cutouts/**"
       - "scripts/city-browser/**"
       - ".github/workflows/city-mobile-browser.yml"
   workflow_dispatch:

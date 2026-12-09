@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer as createHttpsServer } from "node:https";
 import { createCityNavigation, cityView } from "../../src/city-navigation.js";
+import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
 
@@ -39,9 +40,9 @@ const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:n
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
   hasCharacterCutout:id=>webFixture&&id===sofia,
-  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&id===sofia?{
+  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&id===sofia?(cityCharacterCutout("a68131a1-65b5-4fcc-a948-6ac7bc136c70")??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
-  }:null,
+  }):null,
   createResident:async(chatId,payload)=>{
     if(chatId!==user)return {error:"unavailable"};
     if(resident)return {error:"duplicate_name"};

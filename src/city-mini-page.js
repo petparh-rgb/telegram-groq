@@ -177,9 +177,9 @@ ${cityNightTheme}
 #city-resident-open{margin:4px 0 7px;min-height:44px}
 .city-silhouette-frame img.city-cutout{width:93%;height:93%;max-width:100%;object-fit:contain;display:block}
 .city-silhouette-frame img.city-cutout-head{height:100%;width:100%;object-fit:cover;object-position:50% 12%}
-.city-cast-sprite img.city-cutout{display:block;width:calc(.51 * var(--city-cast-h));height:var(--city-cast-h);object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 4px #130a2899)}
+.city-cast-sprite img.city-cutout{display:block;width:calc(.51 * var(--city-cast-h));height:var(--city-cast-h);padding-bottom:calc(.052 * var(--city-cast-h));object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 4px #130a2899)}
 .city-cast-sprite:has(img.city-cutout){position:relative}
-.city-cast-sprite:has(img.city-cutout):before{content:"";position:absolute;top:93%;bottom:auto;left:25%;width:50%;height:5px;border-radius:50%;background:#130b26a6;pointer-events:none;filter:blur(2px)}
+.city-cast-sprite:has(img.city-cutout):before{content:"";position:absolute;top:calc(.948 * var(--city-cast-h) - 2px);bottom:auto;left:25%;width:50%;height:5px;border-radius:50%;background:#130b26a6;pointer-events:none;filter:blur(2px)}
 @media(prefers-reduced-motion:no-preference){.city-cast-sprite[data-approaching="true"] img.city-cutout{animation:city-photo-sway .38s ease-in-out}}
 @keyframes city-photo-sway{0%,100%{transform:none}30%{transform:rotate(-1.6deg)}67%{transform:rotate(1.5deg)}}
 </style></head>
