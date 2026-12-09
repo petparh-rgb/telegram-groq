@@ -1,4 +1,5 @@
 import { cityVenueArt } from "./city-venue-art.js";
+import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 
 export const cityMiniHtml = `<!doctype html>
@@ -160,12 +161,14 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
   .city-cast-sprite[data-approaching="true"] .city-cast-step-left{animation:city-cast-step-left .38s ease-in-out}
   .city-cast-sprite[data-approaching="true"] .city-cast-step-right{animation:city-cast-step-right .38s ease-in-out}
 }
+${cityNightTheme}
 </style></head>
 <body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в «Город»</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <p id="city-simulation-status" class="muted" role="status" hidden></p>
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
+<div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Memory City / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled>Открыть локацию на весь экран</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
 <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">🚘 Машина</button>
 <section id="city-car-panel" hidden aria-label="Машина Макса">
   <p id="city-car-state" role="status"></p>
@@ -188,8 +191,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 </section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
-<div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div><button id="city-location-open" type="button" class="secondary" disabled>Открыть локацию на весь экран</button></div>
-<div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
+
+<div id="places-section" class="atlas-block"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><span class="atlas-section-index" id="city-places-count"></span></div><div class="catalog" id="place-cards"></div></div>
 
 <section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><figure id="venue-interior" class="venue-interior" hidden><img id="venue-interior-image" alt="" width="960" height="540" decoding="async" loading="lazy"><figcaption id="venue-interior-label"></figcaption></figure><div id="venue-visit" class="venue-visit" hidden><span id="venue-entry-status" class="venue-tag" role="status"></span><button id="venue-travel" type="button" hidden>Войти</button></div><div class="actions" id="city-location-controls"><button id="city-location-panel-open" type="button" hidden>На весь экран</button><button id="city-observations-toggle" type="button" class="secondary" aria-pressed="false" hidden>Кадры событий</button></div><div id="city-location-actions-home"><div id="city-location-actions"><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><h3 id="venue-people-title" hidden>С кем поговорить</h3><div id="visitors"></div></div></div><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Кадры событий</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
@@ -214,10 +217,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
   </div>
 </dialog>
 <dialog id="city-map-window" class="city-view-window" aria-labelledby="city-map-title"><div class="city-map-contents">
-  <div class="city-window-header"><div><p class="city-location-kicker">MEMORY CITY / НАВИГАЦИЯ</p><h2 id="city-map-title">Карта города</h2></div><button id="city-map-close" type="button" autofocus>Закрыть карту</button></div>
-<div id="map-shell"><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-  <div id="city-map-destinations" aria-label="Доступные помещения и улицы"></div>
+  <div class="city-window-header"><div><p class="city-location-kicker">MEMORY CITY / НОЧНОЙ АТЛАС</p><h2 id="city-map-title">Карта города</h2></div><button id="city-map-close" type="button" autofocus>Закрыть карту</button></div>
+<p class="atlas-map-position"><strong>Макс сейчас:</strong> <span id="city-map-current"></span></p>
+<div id="map-shell"><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span><span><i></i>Маршрут</span></div></div></div>
   <div id="city-map-route"><strong id="city-map-destination"></strong><p id="city-map-route-text" class="muted" role="status"></p><button id="city-map-step" type="button" hidden>Перейти</button></div>
+  <div id="city-map-destinations" aria-label="Доступные помещения и улицы"></div>
 </div></dialog>
 <dialog id="city-visual-viewer" aria-label="Просмотр кадра"><button type="button" id="city-visual-close" autofocus>Закрыть</button><img id="city-visual-large" alt=""></dialog>
 <dialog id="operator-dialog" aria-label="Управление миром"><div class="operator-top"><div><small>MEMORY AI / ADMIN</small><h2>Living World</h2></div><button id="operator-close" class="secondary">Закрыть</button></div><p class="muted">Только диагностика. Приватные события не отображаются.</p><button id="operator-refresh" class="secondary">Обновить данные</button><p id="operator-status" role="status" class="muted"></p><div id="operator-metrics" class="operator-metrics"></div><nav id="operator-tabs" class="operator-tabs" aria-label="Разделы диагностики"></nav><input id="operator-search" class="operator-search" type="search" aria-label="Поиск по записям" placeholder="Поиск по имени, коду, месту"><div id="operator-rows"></div><button id="operator-more" class="secondary" hidden>Показать ещё</button></dialog>
@@ -586,6 +590,7 @@ export const cityMiniScript = `
   function renderMapNavigation(current){
     if(!mapWindow.open)return;
     byId("city-map-title").textContent=overviewMap?"Карта города":"Схема поблизости";
+    byId("city-map-current").textContent=current?.name||"Место уточняется";
     const route=routeTo(mapTarget),next=route[1],place=id=>data.locations.find(l=>l.id===id);
     const target=place(mapTarget),propose=Boolean(next&&canProposeSceneTravel(next));
     byId("city-map-destination").textContent=target?.name||"Макс · "+(current?.name||"Город");
@@ -991,15 +996,35 @@ export const cityMiniScript = `
   function homePresenceLabel(person){
     return person.sharedHomePresence==="confirmed"?"Дома по последней отметке":"Дома по расписанию до 10:00";
   }
+  const heroArt=byId("city-hero-image");
+  let shownHeroArt=null;
+  heroArt.addEventListener("error",()=>{heroArt.hidden=true;});
+  function renderAtlasHero(current){
+    const hero=byId("hero-position");
+    hero.textContent=current?.name||"Местоположение уточняется";
+    const context=byId("city-hero-context");
+    const count=current?.links.length??0;
+    context.textContent=data.paused?"Город на паузе · карту можно открыть":
+      data.cityTime?.pending?"Подтверждаем игровое время…":
+      current?"Доступных переходов рядом: "+count:"";
+    byId("show-map").disabled=!current;
+    const art=venueArt.get(current?.id)?.src??null;
+    if(art!==shownHeroArt){
+      shownHeroArt=art;
+      heroArt.hidden=!art;
+      if(art)heroArt.setAttribute("src",art);else heroArt.removeAttribute("src");
+    }
+  }
   function renderCatalog(current){
     const people=(data.characters||[]).map(person=>person.sharedHomePresence
       ? {...person,locationId:"home",parentLocationId:null,activity:homePresenceLabel(person)}
       : person),locs=data.locations;
-    byId("hero-position").textContent="Макс · "+(current?.name||"Город")+" · "+(data.paused?"Пауза":"Свободное перемещение");
+    renderAtlasHero(current);
     const placePanel=byId("place-cards");placePanel.replaceChildren();
     byId("places-title").textContent=cityFilter==="places"?"Все локации":"Ближайшие локации";
     const around=current?.id==="homehall"?locs.find(l=>l.id==="home")?.links||[]:current?.links||[];
     const ids=cityFilter==="places"?locs.filter(l=>!l.parent&&!l.id.startsWith("club")).map(l=>l.id):[...new Set([data.currentId,...around])];
+    byId("city-places-count").textContent=ids.length?String(ids.length).padStart(2,"0"):"";
     for(const id of ids){
       const loc=locs.find(l=>l.id===id);if(!loc)continue;
       const button=element("button","","place"+(id===selected?" active":""));button.disabled=busy;
@@ -1290,13 +1315,21 @@ export const cityMiniScript = `
     const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
     const mapHeight=local?Math.max(350,175+Math.floor((subareas.length-1)/3)*86):350;
     map.setAttribute("viewBox","0 0 360 "+mapHeight);
-    map.append(svg("rect",{width:360,height:mapHeight,fill:indoors?"#251d37":local?"#233439":"#1d3638"}));
+    const scheme=indoors?"#172439":local?"#132a34":"#112b36";
+    const defs=svg("defs"),grid=svg("pattern",{id:"atlas-square-grid",width:18,height:18,patternUnits:"userSpaceOnUse"});
+    grid.append(svg("path",{d:"M18 0H0V18",fill:"none",stroke:"#b2ddd9","stroke-width":.55,opacity:.18}));
+    defs.append(grid);map.append(defs);
+    map.append(svg("rect",{width:360,height:mapHeight,fill:scheme}),svg("rect",{width:360,height:mapHeight,fill:"url(#atlas-square-grid)","aria-hidden":"true","pointer-events":"none"}));
     if(!indoors&&!local){
-    map.append(svg("path",{d:"M0 217 Q18 234 12 278 Q9 315 0 350 H22 Q38 306 31 272 Q27 240 0 201Z",fill:"#27566a"}));
+    map.append(svg("path",{d:"M0 217 Q18 234 12 278 Q9 315 0 350 H22 Q38 306 31 272 Q27 240 0 201Z",fill:"#245971"}));
     for(const [x,y,w,h] of [[91,15,51,53],[222,12,105,67],[94,82,48,62],[222,87,104,55],[94,208,46,40],[222,210,47,37],[91,291,114,42]]){
-      map.append(svg("rect",{x,y,width:w,height:h,rx:9,fill:"#254245",stroke:"#365155","stroke-width":.6}));
-      for(let dx=6;dx<w-9;dx+=15)map.append(svg("rect",{x:x+dx,y:y+8,width:9,height:Math.max(8,h-16),rx:2,fill:"#365354",opacity:.65}));
+      map.append(svg("rect",{x,y,width:w,height:h,rx:9,fill:"#193b49",stroke:"#385967","stroke-width":.6}));
+      for(let dx=6;dx<w-9;dx+=15)map.append(svg("rect",{x:x+dx,y:y+8,width:9,height:Math.max(8,h-16),rx:2,fill:"#3a6370",opacity:.50}));
     }
+    }
+    if(!indoors&&!local){
+      const north=svg("text",{x:339,y:14,"text-anchor":"middle",opacity:.7,"aria-hidden":"true"});
+      north.textContent="С ↑";map.append(north);
     }
     const current=data.locations.find(item=>item.id===data.currentId);
     renderCatalog(current);renderMapNavigation(current);renderLocationWindow(current);

@@ -85,6 +85,10 @@ def exercise(p, engine, fixture):
     # Selection is visual only, even when the point is two steps away.
     page.locator('#map [role="button"][aria-label^="Банк"]').tap()
     expect(page.locator("#city-map-route-text")).to_contain_text("Жилой район → Центр города → Банк")
+    if page.viewport_size["height"] >= 560:
+        step = page.locator("#city-map-step").bounding_box()
+        assert step and step["y"] + step["height"] <= page.viewport_size["height"] + 2, step
+
     assert state()["moves"] == []
     state("reject")
     with move_result(409):
