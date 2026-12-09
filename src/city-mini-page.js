@@ -2,7 +2,7 @@ import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks } from "./city-sofia-wardrobe.js";
-import { seatedSofiaBedroom } from "./city-story-compositions.js";
+import { seatedSofiaBedroom, sofiaArtemBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
 
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -176,9 +176,9 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-nearby-speaker strong,.story-nearby-speaker small{display:block}
 .story-stage{position:relative;isolation:isolate;overflow:hidden;margin:12px 0;border-radius:14px;border:1px solid #6c4e7a;background:#221a2b;height:clamp(235px,39dvh,405px)}
 .story-stage-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
-.story-stage[data-framing="homebedroom-sofia-seated"]{height:auto;min-height:0;aspect-ratio:4 / 3;max-height:min(68dvh,560px);background:#15101a}
-.story-stage[data-framing="homebedroom-sofia-seated"] .story-stage-bg{object-fit:contain}
-.story-stage[data-framing="homebedroom-sofia-seated"]:after{display:none}
+.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]){height:auto;min-height:0;aspect-ratio:4 / 3;max-height:min(68dvh,560px);background:#15101a}
+.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]) .story-stage-bg{object-fit:contain}
+.story-stage:is([data-framing="homebedroom-sofia-seated"],[data-framing="homebedroom-sofia-artem"]):after{display:none}
 .story-stage-depth{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 .story-stage-depth[hidden]{display:none}
 .story-stage-depth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
@@ -357,7 +357,8 @@ export const cityMiniWebHtml = cityMiniHtml
 
 export const cityMiniScript = `
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
-  const sofiaId=${JSON.stringify(citySofiaId)}, seatedBedroom=${JSON.stringify(seatedSofiaBedroom)};
+  const sofiaId=${JSON.stringify(citySofiaId)}, seatedBedroom=${JSON.stringify(seatedSofiaBedroom)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
+  const bedroomCasts=${JSON.stringify(bedroomStoryCompositions)};
   const sofiaWardrobeLooks=new Set(${JSON.stringify(citySofiaWardrobe.map(([id])=>"wardrobe-"+id))});
   const signaturePoses=${JSON.stringify(citySofiaPoseLooks)};
   const spriteShapes = ${JSON.stringify(cityPersonSilhouettes)};
@@ -2738,7 +2739,9 @@ export const cityMiniScript = `
     const people=[...new Map((story?.participants||[]).filter(p=>p.characterId).map(p=>[p.characterId,p])).values()];
     if(!place?.id||!place.name||!people.length||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
     const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-signature-black";
-    const wantsComposition=story.active===true&&place.id==="homebedroom"&&people.length===1&&people[0].characterId===sofiaId;
+    const wantsComposition=story.active===true&&place.id==="homebedroom"
+      ?[seatedBedroom,pairBedroom].find(key=>bedroomCasts[key].length===people.length&&
+        bedroomCasts[key].every(id=>people.some(person=>person.characterId===id))):null;
     const key=JSON.stringify([story.id,place.id,look,wantsComposition,people.map(p=>[p.characterId,p.name,p.hasCutout])]);
     if(storyStageKey===key)return;
     clearStoryStage();
@@ -2766,10 +2769,10 @@ export const cityMiniScript = `
     const fetchBackdrop=async(wantsComposition)=>{
       try{
         const response=await cityFetch("/city-story-backdrop",{headers:{...cityAuthHeaders(),
-          "X-Story-Id":story.id,"X-Story-Location":place.id,...(wantsComposition?{"X-Story-Composition":seatedBedroom}:{})},cache:"no-store"});
+          "X-Story-Id":story.id,"X-Story-Location":place.id,...(wantsComposition?{"X-Story-Composition":wantsComposition}:{})},cache:"no-store"});
         if(response.ok&&live()){
           const composition=response.headers.get("X-City-Story-Composition");
-          if(composition&&(!wantsComposition||composition!==seatedBedroom))return null;
+          if(composition&&(!wantsComposition||composition!==wantsComposition))return null;
           const blob=await response.blob();
           if(!live())return null;
           if(["image/jpeg","image/png","image/webp"].includes(blob.type)&&blob.size>0&&blob.size<=8*1024*1024){
@@ -2812,10 +2815,10 @@ export const cityMiniScript = `
       }
       if(!live())return;
       const src=frame?.src;
-      if(backgroundReady&&frame.composition===seatedBedroom){
+      if(backgroundReady&&frame.composition){
         cast.replaceChildren();
-        bg.alt="София в домашней одежде сидит на кровати";
-        stage.dataset.framing=seatedBedroom;
+        bg.alt=frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
+        stage.dataset.framing=frame.composition;
         byId("city-story-stage-place").textContent=place.name;
         stage.hidden=false;showNearbySpeaker(null);
         return;
