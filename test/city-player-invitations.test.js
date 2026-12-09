@@ -88,3 +88,11 @@ test("client can't override price, dates, roles, meeting or another resident's s
  assert.equal(invite({world:malformed}).ok,false);
  assert.deepEqual(projectCityPlayerInvitations(malformed,roster,now),[]);
 });
+
+
+test("a close but tense relationship can start with a quiet public invitation",()=>{
+ const close=[{character_id:sofia,trust:99,affection:99,tension:98}];
+ assert.equal(proposeCityPlayerInvitation({...args,relations:close}).item.locationId,"cafe");
+ assert.equal(invite({relations:close}).item.status,"accepted");
+ assert.equal(proposeCityPlayerInvitation({...args,relations:[{character_id:sofia,trust:55,affection:20,tension:98}]}),null);
+});

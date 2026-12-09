@@ -35,6 +35,9 @@ const nightWindow=(start,end)=>{
  return end<=midnight+(hour>=22?30:6)*H;
 };
 const bounded=(n,fallback)=>n!=null&&n!==""&&Number.isFinite(Number(n))?Math.min(100,Math.max(0,Number(n))):fallback;
+// Tension is not rejection by itself when the bond is strong. Offer a low-key
+// conversation, not an automatic reconciliation or any action for Max.
+const strongBond=(trust,affection)=>trust>=75&&affection>=75;
 function compatible(row,resident,all,{roster,world,cityMs,routine}){
  if(parkOnly(resident)?row.locationId!=="park"||!nightWindow(row.startsAt,row.endsAt):!isFree(resident,row.startsAt,row.endsAt,routine))return false;
  if(all.some(r=>r.id!==row.id&&r.status==="accepted"&&overlap(row,r)))return false; // Max cannot be in two places
@@ -77,7 +80,8 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
   if(items.some(r=>r.characterId===parsed.characterId&&((r.status==="pending"&&r.startsAt>cityMs)||(r.status==="accepted"&&r.endsAt>cityMs))))return fail("С этим персонажем уже есть приглашение или встреча.");
   if(items.some(r=>r.direction==="from_max"&&r.characterId===parsed.characterId&&cityMs-r.createdAt<20*M))return fail("Персонаж уже ответил недавно. Попробуй позже.");
   const relation=relations.find(r=>String(r.character_id)===parsed.characterId);
-  const hostile=bounded(relation?.trust,50)<15||bounded(relation?.tension,0)>=85;
+  const trust=bounded(relation?.trust,50),affection=bounded(relation?.affection,0);
+  const hostile=trust<15||bounded(relation?.tension,0)>=85&&!strongBond(trust,affection);
   const base={id:newId(),characterId:parsed.characterId,locationId:parsed.locationId,direction:"from_max",createdAt:cityMs,status:"accepted"};
   const row=!hostile&&firstSlot(base,resident,items,ctx);
   if(row)return commit(items,row,"Приглашение принято. Встреча появится в списке; деньги не списаны.");
@@ -111,12 +115,12 @@ export function proposeCityPlayerInvitation({world,roster=[],relations=[],cityMs
   const initiative=normalizeResidentInitiative(c.initiative);
   const latest=Math.max(0,...items.filter(x=>x.characterId===id&&x.direction==="to_max").map(x=>x.createdAt));
   return {c,id,trust,affection,tension,initiative,latest,score:trust+affection+6*initiative-tension};
- }).filter(x=>x.trust>=35&&x.tension<70&&x.initiative>=4&&(!x.latest||cityMs-x.latest>=24*H)&&
+ }).filter(x=>x.trust>=35&&(x.tension<70||strongBond(x.trust,x.affection))&&x.initiative>=4&&(!x.latest||cityMs-x.latest>=24*H)&&
   !items.some(r=>r.characterId===x.id&&r.status==="accepted"&&r.endsAt>cityMs));
  candidates.sort((a,b)=>a.latest-b.latest||b.score-a.score||a.id.localeCompare(b.id));
  for(const candidate of candidates){
-  const {c,id,trust,affection}=candidate;
-  const locationId=parkOnly(c)?"park":trust+affection>=95?"restaurant":"cafe";
+  const {c,id,trust,affection,tension}=candidate;
+  const locationId=parkOnly(c)?"park":tension<70&&trust+affection>=95?"restaurant":"cafe";
   // More time for the owner to see and respond to an NPC invitation.
   const row=firstSlot({id:newId(),characterId:id,direction:"to_max",locationId,createdAt:cityMs,status:"pending"},c,items, {world,roster,cityMs:cityMs+135*M,routine});
   if(row&&rowValid(row)){
