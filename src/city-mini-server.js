@@ -9,7 +9,7 @@ import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityVenueAsset } from "./city-venue-art.js";
-import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
+import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -365,7 +365,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       const id=request.headers["x-story-id"];
       if(typeof id!=="string"||!meetingId.test(id)){json(400,{error:"invalid_story_id"});return true;}
       if(typeof loadStoryBackdrop!=="function"){json(404,{error:"unavailable"});return true;}
-      void Promise.resolve().then(()=>loadStoryBackdrop(userId,id)).then(result=>{
+      const expectedLocation=request.headers["x-story-location"];
+      if(expectedLocation!==undefined&&(typeof expectedLocation!=="string"||!permitsNeutralArt(getCityLocation(expectedLocation)))){
+        json(400,{error:"invalid_story_location"});return true;
+      }
+      void Promise.resolve().then(()=>loadStoryBackdrop(userId,id,expectedLocation)).then(result=>{
         if(!result||!Buffer.isBuffer(result.bytes)||!result.bytes.length||result.bytes.length>8*1024*1024||!["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
         response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});response.end(result.bytes);
       }).catch(()=>{if(!response.headersSent&&!response.destroyed)json(503,{error:"unavailable"});});
@@ -383,7 +387,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         if (story.active) markStoryViewed?.(userId, id);
-        const stage=typeof loadStoryBackdrop==="function"&&story.participants?.some(p=>meetingId.test(String(p.characterId||"")))?resolveCityStoryStage(story):null;
+        const resolvedStage=Object.hasOwn(story,"stageLocationId")?getCityLocation(story.stageLocationId):resolveCityStoryStage(story);
+        const stage=typeof loadStoryBackdrop==="function"&&permitsNeutralArt(resolvedStage)&&story.participants?.some(p=>meetingId.test(String(p.characterId||"")))?resolvedStage:null;
         json(200,{id,...(stage?{stage:{id:stage.id,name:stage.name,parent:stage.parent||null}}:{}),title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),adultMode:story.adultMode===true,...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId,p.portraitUrl)})),

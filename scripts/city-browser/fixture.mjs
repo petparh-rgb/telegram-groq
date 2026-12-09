@@ -48,6 +48,7 @@ const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:n
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
+const bedroomFixture={bytes:readFileSync(new URL("../../data/city-venues/homebathroom.webp",import.meta.url)),contentType:"image/webp"};
 const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_SOFIA),contentType:"image/webp"}
   :cityCharacterCutout(sofia);
@@ -77,7 +78,7 @@ const miniOptions={
   },
   loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
   loadStoryTranscript:async(_,id)=>id===homeStory&&webFixture?{
-    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",active:true,lastId:"1",messages:[],
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",stageLocationId:phase==="bedroom"?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
     participants:[{characterId:sofia,name:"София"}],
   }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
@@ -85,14 +86,16 @@ const miniOptions={
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
   storyMessage:async()=>({ok:true,message:"Реплика принята."}),
-  loadStoryBackdrop:async(u,id)=>webFixture&&u===user?(id===homeStory?hallFixture:id===groupStory?{bytes:loanIllustration,contentType:"image/webp"}:null):null,
+  loadStoryBackdrop:async(u,id,room)=>webFixture&&u===user?
+    (id===homeStory?(phase==="bedroom"?(room==="homebedroom"?bedroomFixture:null):(room==="homehall"?hallFixture:null)):
+      id===groupStory&&room==="restaurant"?{bytes:loanIllustration,contentType:"image/webp"}:null):null,
 };
 let handler;
 const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","first","second","together","reject_meet","reject","club_closed"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","first","second","together","reject_meet","reject","club_closed","bedroom"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
     }
     response.writeHead(200,{"content-type":"application/json"});

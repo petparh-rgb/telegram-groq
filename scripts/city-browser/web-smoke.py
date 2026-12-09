@@ -143,6 +143,14 @@ def exercise(driver, engine, fixture):
         web.locator("#story-send").tap()
     if os.getenv("CITY_HALL_VISUAL_SCREENSHOT"):
         stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
+    before_src=stage.locator("#city-story-stage-bg").get_attribute("src")
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"bedroom"}).ok
+    with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-location")=="homebedroom" and r.status==200):
+        web.locator("#story-transcript-refresh").tap()
+    expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("src",re.compile("^blob:"))
+    assert stage.locator("#city-story-stage-bg").get_attribute("src")!=before_src
+    assert stage.get_attribute("data-composition") is None and stage.get_attribute("data-depth") is None
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
     assert stage.get_attribute("data-composition") is None

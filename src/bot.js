@@ -91,7 +91,7 @@ import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
-import {readCityStoryStage} from "./city-story-stage.js";
+import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
 import {readCityResidentCutout} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
@@ -8967,6 +8967,8 @@ async function loadMiniStoryTranscript(chatId,id){
     const names=new Map(historical.map(c=>[String(c.id),c.name]));
     const activeId=await getStoredActiveStoryId(chatId);
     const active=String(activeId)===id;
+    const stageLocation=await readCityStoryLocation({db,worldId:String(worldId),
+      chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),story,active});
     const blockReason = !active ? null : processing
       ? (finalizing ? "Ответы сохранены. Обновляется состояние сцены." : "Ход сохранён. Готовим ответы.")
       : await miniStoryBlockReason(chatId);
@@ -9014,7 +9016,7 @@ async function loadMiniStoryTranscript(chatId,id){
         }
       }
     }
-    return {id,title:story.title,scene:story.scene,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
   };
@@ -9243,11 +9245,11 @@ async function loadMiniCityCharacterCutout(chatId,characterId,look){
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
   return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset??readCityResidentCutout(db,String(worldId),characterId);
 }
-async function loadMiniCityStoryBackdrop(chatId,storyId){
+async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId){
   if(!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
-  return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,readBackdrop:visualService.storyBackdrop});
+  return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
