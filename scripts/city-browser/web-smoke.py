@@ -108,6 +108,22 @@ def exercise(driver, engine, fixture):
 
     web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
     expect(stage).to_have_attribute("data-composition","home-sofia")
+    expect(stage).to_have_attribute("data-depth","hall")
+    expect(stage.locator(".hall-far")).to_have_attribute("src",re.compile("^blob:"))
+    expect(stage.locator(".hall-near")).to_have_attribute("src",re.compile("^blob:"))
+    stage.evaluate("""el => {
+      const r=el.getBoundingClientRect();
+      el.dispatchEvent(new PointerEvent("pointermove",{pointerType:"mouse",clientX:r.right-8}));
+    }""")
+    depth=stage.evaluate("""el=>[...el.querySelectorAll(".hall-far,.hall-near")].map(x=>getComputedStyle(x).getPropertyValue(x.className==="hall-far"?"--hall-far":"--hall-near"))""")
+    assert float(depth[0].removesuffix("px"))<float(depth[1].removesuffix("px")),depth
+    stage.dispatch_event("pointerleave")
+    stage.evaluate("""el => {
+      el.dispatchEvent(new PointerEvent("pointerdown",{pointerId:6,pointerType:"touch",clientX:80}));
+      el.dispatchEvent(new PointerEvent("pointermove",{pointerId:6,pointerType:"touch",clientX:25}));
+    }""")
+    assert float(stage.evaluate("el=>el.style.getPropertyValue('--hall-near')").removesuffix("px"))<0
+    stage.dispatch_event("pointercancel")
     expect(stage.locator("#city-story-stage-place")).to_have_text("Прихожая")
     expect(stage.locator(".story-stage-person img.city-cutout")).to_be_visible()
     layout=stage.evaluate("""el => {
@@ -128,6 +144,7 @@ def exercise(driver, engine, fixture):
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
     assert stage.get_attribute("data-composition") is None
+    assert stage.get_attribute("data-depth") is None
 
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
