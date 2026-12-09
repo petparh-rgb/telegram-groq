@@ -242,6 +242,25 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 ${cityNightTheme}
 .city-resident-dialog{width:min(calc(100% - 24px),520px);max-height:calc(100% - 32px);max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #47707f;background:#101f2a;color:#ecf8fa;border-radius:18px;padding:17px}
 .city-resident-dialog::backdrop{background:#07101ccb}
+#city-social-dialog{width:min(calc(100% - 24px),520px);max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;border:1px solid #6f4a62;border-radius:20px;padding:14px;background:#1a1120;color:#fff4fb}
+#city-social-dialog::backdrop{background:#080b13dc}
+.city-social-head,.city-social-bar,.city-social-byline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.city-social-head,.city-social-byline{justify-content:space-between}
+.city-social-head h2,.city-social-feature h3{margin:0}
+.city-social-head p{margin:4px 0}
+.city-social-feature{margin:12px 0;padding:16px;border:1px solid #92536e;border-radius:16px;background:linear-gradient(120deg,#5b273f,#211a35)}
+.city-social-feature p{margin:6px 0 12px;color:#ffe1ed}
+.city-social-avatar{float:right;width:60px;height:60px;border-radius:50%;overflow:hidden;margin:0 0 8px 8px;background:#281833}
+.city-social-avatar>*{width:100%;height:100%;object-fit:cover}
+.city-social-post{padding:12px;margin:9px 0;border-radius:14px;border:1px solid #51374d;background:#251830;overflow-wrap:anywhere}
+.city-social-post h3{margin:8px 0 6px}
+.city-social-post p{margin:0 0 12px}
+.city-social-post time{color:#dbc5df;font-size:.8rem}
+.city-social-look{height:min(42dvh,310px);margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
+.city-social-look img{max-width:100%;height:100%;width:auto;object-fit:contain}
+.city-social-locked{color:#ffb8d5}
+#city-social-dialog button[aria-pressed=true]:not([disabled]){border-color:#f092b4;background:#582e4b;color:#fff2f8}
+
 .city-resident-form{display:grid;gap:10px}
 .city-resident-form label{display:grid;gap:4px;color:#d6e8ed;font-size:12px}
 .city-resident-form input,.city-resident-form textarea,.city-resident-form select{min-width:0;width:100%;border:1px solid #3c606e;border-radius:9px;padding:8px;color:#fff;background:#142b36;font:inherit;font-size:16px}
@@ -288,7 +307,7 @@ ${cityNightTheme}
   <p id="sofia-city-nearby"></p>
 </section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
-<nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
+<nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button><button id="open-city-social" aria-haspopup="dialog">Лента</button></nav>
 
 <div id="places-section" class="atlas-block"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><span class="atlas-section-index" id="city-places-count"></span></div><div class="catalog" id="place-cards"></div></div>
 
@@ -302,6 +321,15 @@ ${cityNightTheme}
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main>
+<dialog id="city-social-dialog" aria-labelledby="city-social-title">
+  <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p class="muted">Посты от жителей игрового города</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
+  <div id="city-social-feature" class="city-social-feature" hidden>
+    <div id="city-social-avatar" class="city-social-avatar" aria-hidden="true"></div><p class="city-social-locked">✦ Звезда ленты</p><h3 id="city-social-creator">София</h3><p>Стиль, настроение и город после заката.</p>
+    <div class="city-social-bar"><button id="city-social-profile" class="secondary" aria-pressed="false">Посты Софии</button><button id="city-social-mature" class="secondary" aria-pressed="false">Показать 18+</button></div>
+  </div>
+  <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
+  <p id="city-social-notice" class="muted" role="status"></p><div id="city-social-posts"></div>
+</dialog>
 <dialog id="city-location-window" class="city-view-window" aria-labelledby="city-full-location-title">
   <div class="city-location-placeholder"><svg id="city-location-symbol" viewBox="-20 -20 40 40" aria-hidden="true"><path id="city-location-symbol-path"></path></svg></div>
   <img id="city-location-background" alt="" decoding="async" hidden>
@@ -3092,6 +3120,104 @@ export const cityMiniScript = `
     const title=String(byId("mini-story-title").value||"").trim(),scene=String(byId("mini-story-scene").value||"").trim();
     if(!title||!scene||!storySelected.size){byId("story-status").textContent="Укажи название, обстановку и участников.";return;}
     performStory("create",{title,scene,adultMode:byId("mini-story-adult").checked===true,characterIds:[...storySelected]});
+  });
+  const socialWindow=byId("city-social-dialog"),socialNotice=byId("city-social-notice");
+  let socialFeed=null,socialAuthor="",socialMature=false,socialBusy=false,socialGeneration=0;
+  function paintCitySocial(){
+    const posts=byId("city-social-posts"),feed=socialFeed;
+    posts.replaceChildren();
+    byId("city-social-feature").hidden=!feed?.creatorId&& !socialMature;
+    const creator=feed?.authors.find(a=>a.id===feed.creatorId);
+    byId("city-social-creator").textContent=creator?.name||"София";
+    const avatar=byId("city-social-avatar");
+    const person=creator&&data?.characters?.find(c=>c.characterId===creator.id);
+    if(person&&avatar.dataset.id!==creator.id){avatar.dataset.id=creator.id;placeCityCharacterArt(avatar,person);}
+    if(!creator&&!socialMature){avatar.replaceChildren();delete avatar.dataset.id;}
+    byId("city-social-all").setAttribute("aria-pressed",String(!socialAuthor&&!socialMature));
+    byId("city-social-profile").setAttribute("aria-pressed",String(Boolean(creator&&socialAuthor===creator.id&&!socialMature)));
+    byId("city-social-mature").textContent=socialMature?"Скрыть 18+":"Показать 18+";
+    byId("city-social-mature").setAttribute("aria-pressed",String(socialMature));
+    byId("city-social-refresh").disabled=socialBusy;
+    if(!feed)return;
+    const authors=new Map(feed.authors.map(author=>[author.id,author]));
+    const visible=feed.posts.filter(p=>p.mature===socialMature&&(!socialAuthor||p.characterId===socialAuthor));
+    for(const p of visible){
+      const author=authors.get(p.characterId);
+      if(!author)continue;
+      const article=element("article","","city-social-post"),line=element("div","","city-social-byline");
+      const name=element("button",author.name,"secondary");
+      name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
+      const time=element("time",new Date(p.at).toISOString().slice(5,16).replace("T"," · ")+" · игровое время");
+      line.append(name,time);
+      const like=element("button",p.liked?"♥ Нравится":"♡ Нравится","secondary");
+      like.disabled=socialBusy;like.setAttribute("aria-pressed",String(p.liked));
+      like.addEventListener("click",()=>toggleCitySocialLike(p));
+      article.append(line);
+      if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
+      article.append(element("h3",p.title));
+      if(author.id===feed.creatorId&&typeof p.look==="string"&&p.look.startsWith("wardrobe-")){
+        const person=data?.characters?.find(c=>c.characterId===author.id);
+        if(person&&cityCutoutId(person)){
+          const picture=element("figure","","city-social-look");picture.hidden=true;article.append(picture);
+          pictureForCityCharacter(person,"full",img=>{
+            if(!picture.isConnected||!socialWindow.open||socialMature!==p.mature)return;
+            img.alt="Образ Софии";picture.replaceChildren(img);picture.hidden=false;
+            img.addEventListener("error",()=>{picture.hidden=true;});
+          },null,false,p.look);
+        }
+      }
+      article.append(element("p",p.text),like);posts.append(article);
+    }
+    if(!visible.length)posts.append(element("p","В этом разделе пока нет публикаций.","muted"));
+  }
+  async function loadCitySocial(){
+    if(!socialWindow.open||!hasCityIdentity())return;
+    const rev=++socialGeneration,mode=socialMature?"mature":"public";
+    socialBusy=true;socialFeed=null;socialNotice.textContent="Загружаем публикации…";paintCitySocial();
+    try{
+      const response=await cityFetch("/city-social",{headers:{...cityAuthHeaders(),"X-City-Social-Mode":mode},cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const {feed}=await response.json();
+      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(!feed||!Array.isArray(feed.posts)||!Array.isArray(feed.authors)||feed.mature!==socialMature)throw Error("invalid feed");
+      socialFeed=feed;socialNotice.textContent=socialMature?"Закрытый раздел. Личные встречи сюда не публикуются.":"";
+    }catch{if(rev===socialGeneration)socialNotice.textContent="Не удалось загрузить ленту. Попробуй обновить.";}
+    finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
+  }
+  async function toggleCitySocialLike(post){
+    if(socialBusy||!socialWindow.open||!hasCityIdentity())return;
+    const rev=socialGeneration;
+    socialBusy=true;paintCitySocial();
+    try{
+      const response=await cityFetch("/city-social-like",{method:"POST",headers:{...cityAuthHeaders(),"X-City-Social-Mode":socialMature?"mature":"public","Content-Type":"application/json"},
+        body:JSON.stringify({id:post.id,liked:!post.liked}),cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const result=await response.json();
+      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(result.ok!==true||typeof result.liked!=="boolean")throw Error("invalid reaction");
+      post.liked=result.liked;
+    }catch{if(rev===socialGeneration)socialNotice.textContent="Реакция не подтверждена. Обнови ленту.";}
+    finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
+  }
+  byId("open-city-social").addEventListener("click",()=>{
+    if(!hasCityIdentity()||socialWindow.open)return;
+    socialWindow.showModal();loadCitySocial();
+  });
+  byId("close-city-social").addEventListener("click",()=>socialWindow.close());
+  socialWindow.addEventListener("close",()=>{socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNotice.textContent="";paintCitySocial();});
+  byId("city-social-refresh").addEventListener("click",loadCitySocial);
+  byId("city-social-profile").addEventListener("click",()=>{
+    if(!socialFeed?.creatorId)return;
+    if(socialMature){socialAuthor=socialFeed.creatorId;socialMature=false;loadCitySocial();}
+    else{socialAuthor=socialFeed.creatorId;paintCitySocial();}
+  });
+  byId("city-social-all").addEventListener("click",()=>{
+    socialAuthor="";
+    if(socialMature){socialMature=false;loadCitySocial();}
+    else paintCitySocial();
+  });
+  byId("city-social-mature").addEventListener("click",()=>{
+    socialAuthor="";socialMature=!socialMature;loadCitySocial();
   });
   function selectTab(id,refreshMap=true){
     const previous=activeTab;

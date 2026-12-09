@@ -6,6 +6,7 @@ import { createCityNavigation, cityView } from "../../src/city-navigation.js";
 import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
+import { changeCitySocialLike,readCitySocial } from "../../src/city-social.js";
 import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
 import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
 
@@ -59,8 +60,23 @@ const isBedroom=()=>["bedroom","bedroom_composed","bedroom_corrupt","bedroom_pai
 const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_SOFIA),contentType:"image/webp"}
   :cityCharacterCutout(sofia);
+const socialFixture=process.env.CITY_SOCIAL_FIXTURE==="1";
+const socialAt=Date.parse("2026-12-09T23:15:00Z");
+let socialWorld={living_world_execution:{journal:[
+  {type:"arrive",id:"lw-2",worldId:world,actorId:anna,locationId:"cafe",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
+  {type:"arrive",id:"lw-3",worldId:world,actorId:anna,locationId:"homebedroom",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
+]}};
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  ...(socialFixture?{citySocial:async(id,mature,action)=>{
+    if(id!==user)return null;
+    const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
+      cityMs:socialAt,realMs:socialAt,mature};
+    if(!action)return readCitySocial(params);
+    const change=changeCitySocialLike(params,action);
+    if(change?.changed)socialWorld={...socialWorld,city_social_likes:change.value};
+    return change;
+  }}:{}),
   ...(commerceFixture ? {loadPhone:async()=>({contacts:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
     const time=now().getTime();
@@ -70,8 +86,8 @@ const miniOptions={
     if(result.ok)commerceWorld=result.world;
     return result;
   }} : {}),
-  hasCharacterCutout:id=>webFixture&&[sofia,anna,art].includes(id),
-  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&[sofia,anna,art].includes(id)?(sofiaFixture??{
+  hasCharacterCutout:id=>(webFixture||socialFixture)&&[sofia,anna,art].includes(id),
+  loadCharacterCutout:async(chatId,id)=>(webFixture||socialFixture)&&chatId===user&&[sofia,anna,art].includes(id)?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{
