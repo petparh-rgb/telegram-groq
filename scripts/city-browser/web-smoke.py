@@ -130,10 +130,12 @@ def exercise(driver, engine, fixture):
       const box=el.getBoundingClientRect(), a=el.querySelector(".story-stage-person");
       const sprite=a.getBoundingClientRect(), img=a.querySelector("img");
       return {x:(sprite.x+sprite.width/2-box.x)/box.width,
-              height:sprite.height/box.height, light:getComputedStyle(img).filter,
+              height:sprite.height/box.height, footing:(sprite.bottom-box.top)/box.height,
+              label:getComputedStyle(el.querySelector(".story-stage-label")).top, light:getComputedStyle(img).filter,
               grounded:getComputedStyle(a,"::before").backgroundImage, softShadow:getComputedStyle(a,"::after").backgroundImage};
     }""")
-    assert .55 < layout["x"] < .66 and .68 < layout["height"] < .80, layout
+    assert .55 < layout["x"] < .66 and .81 < layout["height"] < .88 and .90 < layout["footing"] < .94, layout
+    assert layout["label"]=="8px",layout
     assert "sepia" in layout["light"] and "radial-gradient" in layout["grounded"] and "radial-gradient" in layout["softShadow"],layout
     expect(web.locator("#story-draft")).to_be_visible()
     web.locator("#story-draft").fill("Привет, София!")
