@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {residentSocialCopy,sofiaSocialCopy} from "./city-social-copy.js";
+import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
 
 const H=3600000, DAY=24*H, DELAY=15*60000, MAX_LIKES=160;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
@@ -24,7 +24,7 @@ function likesOf(world){
  return value?.version===1&&Array.isArray(value.ids)&&value.ids.length<=MAX_LIKES&&value.ids.every(id=>typeof id==="string"&&token.test(id))
   ? [...new Set(value.ids)] : [];
 }
-export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false}){
+export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,extraPublications=[]}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
  const authors=new Map();
@@ -41,16 +41,22 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false}
  const posts=[];
  const push=(id,characterId,at,title,text,isMature=false,scene=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(scene?{scene}:{})});
  if(sofia){
-  const day=Math.floor(cityMs/DAY);
+  const kind=mature===true?"mature":"public";
+  const publicationHour=(kind==="mature"?22:10)*H;
+  const day=Math.floor((cityMs-publicationHour)/DAY);
   for(let ago=0;ago<3;ago++){
    const d=day-ago;
    if(d<0)break;
-   for(const kind of mature===true?["mature"]:["public"]){
-    const t=d*DAY+(kind==="mature"?22:10)*H;
-    if(t>cityMs)continue;
-    const entries=sofiaSocialCopy[kind], [title,text,,scene]=entries[d%entries.length];
-    push(digest(worldId,sofia.id,kind,d),sofia.id,t,title,text,kind==="mature",scene);
-   }
+   const t=d*DAY+publicationHour;
+   const entries=sofiaSocialCopy[kind], [title,text,,scene]=entries[d%entries.length];
+   push(digest(worldId,sofia.id,kind,d),sofia.id,t,title,text,kind==="mature",scene);
+  }
+  const seenSpecials=new Set();
+  for(const entry of Array.isArray(extraPublications)?extraPublications.slice(0,4):[]){
+   const copy=extraSofiaSocialCopy(entry?.scene);
+   if(!copy||copy.mature!==(mature===true)||!stamp(entry.at)||entry.at>cityMs||seenSpecials.has(entry.scene))continue;
+   seenSpecials.add(entry.scene);
+   push(digest(worldId,sofia.id,"special",entry.scene),sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene);
   }
  }
  if(mature!==true){
@@ -84,7 +90,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false}
   creatorId:sofia?.id??null,mature:mature===true,
   authors:[...authors.values()].filter(a=>a.id===sofia?.id||posts.some(p=>p.characterId===a.id))
     .sort((a,b)=>Number(b.id===sofia?.id)-Number(a.id===sofia?.id)||a.name.localeCompare(b.name,"ru")),
-  posts:posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,28)
+  posts:posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,32)
  };
 }
 export function changeCitySocialLike(params,action){

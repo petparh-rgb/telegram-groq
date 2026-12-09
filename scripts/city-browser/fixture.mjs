@@ -71,7 +71,7 @@ const miniOptions={
   ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
-      cityMs:socialAt,realMs:socialAt,mature};
+      cityMs:socialAt,realMs:socialAt,mature,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
     if(!action)return readCitySocial(params);
     const change=changeCitySocialLike(params,action);
     if(change?.changed)socialWorld={...socialWorld,city_social_likes:change.value};
