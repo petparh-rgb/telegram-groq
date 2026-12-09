@@ -1,4 +1,4 @@
-import {readCitySocialArt} from "./city-social-art.js";
+import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
 import {changeCitySocialLike,readCitySocial} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
@@ -8606,13 +8606,16 @@ async function runMiniCitySocial(chatId,mature,action){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
   const run=async()=>{
-    const roster=await loadScheduledCityResidents(worldId);
+    const [roster,extraPublications]=await Promise.all([
+      loadScheduledCityResidents(worldId),
+      readCitySocialExtraPublications(db,String(worldId),mature),
+    ]);
     for(let attempt=0;attempt<(action?3:1);attempt++){
       const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
       const row=rows?.[0],previousAt=Date.parse(row?.updated_at);
       if(!row||!Number.isFinite(previousAt))return null;
       const world=row.world_state||{},realMs=Date.now();
-      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature};
+      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,extraPublications};
       if(!action)return readCitySocial(params);
       const change=changeCitySocialLike(params,action);
       if(!change||!change.changed)return change;

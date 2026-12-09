@@ -1,10 +1,23 @@
+import {extraSofiaSocialCopy,extraSofiaSocialKeys} from "./city-social-copy.js";
 import {inspectCityImage} from "./city-image-storage.js";
 
 const scenes=Object.freeze({
  "cafe-window":false, "restaurant-evening":false, "home-window":false,
  "home-vanity":true, "night-window":true, "restaurant-night":true,
 });
-export const isCitySocialScene=(key,mature)=>typeof key==="string"&&Object.hasOwn(scenes,key)&&scenes[key]===(mature===true);
+export const isCitySocialScene=(key,mature)=>typeof key==="string"&&
+ (Object.hasOwn(scenes,key)?scenes[key]:extraSofiaSocialCopy(key)?.mature)===(mature===true);
+
+export async function readCitySocialExtraPublications(db,worldId,mature){
+ if(typeof worldId!=="string"||!worldId)return [];
+ const keys=extraSofiaSocialKeys.filter(key=>isCitySocialScene(key,mature));
+ const rows=await db("city_social_art",{world_id:"eq."+worldId,scene_key:"in.("+keys.join(",")+")",
+   published_at_city:"not.is.null",select:"world_id,scene_key,published_at_city",limit:String(keys.length+1)});
+ if(!Array.isArray(rows)||rows.length>keys.length)return [];
+ return rows.filter(r=>r.world_id===worldId&&keys.includes(r.scene_key)&&typeof r.published_at_city==="string")
+  .map(r=>({scene:r.scene_key,at:Date.parse(r.published_at_city)}))
+  .filter(r=>Number.isSafeInteger(r.at)&&r.at>=0);
+}
 
 export async function readCitySocialArt(db,worldId,scene,mature){
  if(typeof worldId!=="string"||!worldId||!isCitySocialScene(scene,mature))return null;

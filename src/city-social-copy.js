@@ -84,3 +84,13 @@ export const sofiaSocialCopy=Object.freeze({
   ["Свет у столика","Не смотрела в камеру, потому что человек напротив меня смешил. Этот кадр мне и нравится.","wardrobe-velvet-black","restaurant-night"]
  ],
 });
+
+// These are separately dated publications, not replacements in the daily cycle.
+const extras=Object.freeze({
+ "bookshop":Object.freeze({mature:false,title:"Между страницами",text:"В букинистическом открыла первую попавшуюся книгу, а из неё выпала открытка. Теперь я хочу знать, кто её там оставил."}),
+ "park-bench":Object.freeze({mature:false,title:"Лавочка подвела",text:"В парке сухой оказалась ровно половина лавочки. Угадайте, на какую я сначала села."}),
+ "late-piano":Object.freeze({mature:true,title:"Одна нота",text:"Увидела пианино и не удержалась. Нажала одну клавишу и сразу оглянулась, будто меня сейчас попросят сыграть что-нибудь ещё."}),
+ "back-home":Object.freeze({mature:true,title:"Одна туфля долой",text:"Дома первым делом сняла одну туфлю. На вторую сил пока нет: стою с пальто в руке и смотрю на вешалку."}),
+});
+export const extraSofiaSocialCopy=key=>typeof key==="string"&&Object.hasOwn(extras,key)?extras[key]:null;
+export const extraSofiaSocialKeys=Object.freeze(Object.keys(extras));

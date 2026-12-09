@@ -37,6 +37,8 @@ def exercise(p, engine, fixture):
     posts = dialog.locator(".city-social-post")
     anna = posts.filter(has_text="Кофе и передышка")
     expect(anna).to_contain_text("Анна")
+    expect(posts.filter(has_text="Между страницами")).to_be_visible()
+    expect(posts.filter(has_text="Одна нота")).to_have_count(0)
     expect(posts.filter(has_text="18+ · Ночная редакция")).to_have_count(0)
     assert dialog.bounding_box()["width"] <= page.viewport_size["width"] - 16
     anna.get_by_role("button", name="♡ Нравится").tap()
@@ -49,6 +51,8 @@ def exercise(p, engine, fixture):
     expect(posts.first.get_by_alt_text(re.compile("София в сюжете поста:"))).to_be_visible()
     dialog.get_by_role("button", name="Показать 18+", exact=True).tap()
     expect(posts.first).to_contain_text("18+ · Ночная редакция")
+    expect(posts.filter(has_text="Одна нота").get_by_alt_text(re.compile("София в сюжете поста:"))).to_be_visible()
+    expect(posts.filter(has_text="Между страницами")).to_have_count(0)
     expect(anna).to_have_count(0)
     expect(dialog.get_by_role("button", name="Скрыть 18+", exact=True)).to_be_visible()
     dialog.get_by_role("button", name="Закрыть ленту").tap()

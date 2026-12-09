@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isCitySocialScene,readCitySocialArt} from "../src/city-social-art.js";
+import {isCitySocialScene,readCitySocialArt,readCitySocialExtraPublications} from "../src/city-social-art.js";
 import {readFileSync} from "node:fs";
 import {changeCitySocialLike,parseCitySocialLike,readCitySocial} from "../src/city-social.js";
 
@@ -86,4 +86,34 @@ test("social scene art accepts an exact edition, registry key and world only",as
  assert.equal(reads,0);
  assert.deepEqual((await readCitySocialArt(db,worldId,"home-vanity",true)).bytes,b);
  assert.equal(await readCitySocialArt(async()=>[{...row,world_id:"elsewhere"}],worldId,"home-vanity",true),null);
+});
+
+
+test("four separately published scenes extend both editions without replacing the daily posts or likes",()=>{
+ const extraPublications=[{scene:"bookshop",at:cityMs-180000},{scene:"park-bench",at:cityMs-120000},
+  {scene:"late-piano",at:cityMs-60000},{scene:"back-home",at:cityMs}];
+ const normal=get().posts.filter(p=>p.characterId===sofia);
+ const newPublic=get({extraPublications}).posts.filter(p=>p.characterId===sofia);
+ const newNight=get({extraPublications,mature:true}).posts.filter(p=>p.characterId===sofia);
+ assert.equal(newPublic.length,5);assert.equal(newNight.length,5);
+ for(const p of normal)assert.deepEqual(newPublic.find(o=>o.id===p.id),p);
+ assert.deepEqual(newPublic.filter(p=>["bookshop","park-bench"].includes(p.scene)).map(p=>p.scene),["park-bench","bookshop"]);
+ assert.deepEqual(newNight.filter(p=>["late-piano","back-home"].includes(p.scene)).map(p=>p.scene),["back-home","late-piano"]);
+ assert.ok(get({extraPublications,cityMs:cityMs-240000}).posts.every(p=>!["bookshop","park-bench"].includes(p.scene)));
+ const [newPost]=newPublic;
+ const later=get({extraPublications,cityMs:cityMs+24*3600000});
+ assert.equal(later.posts.find(p=>p.scene===newPost.scene).id,newPost.id);
+ const liked=changeCitySocialLike({world,worldId,roster,cityMs,realMs,extraPublications},{id:newPost.id,liked:true});
+ assert.deepEqual(liked.value,{version:1,ids:[newPost.id]});
+});
+
+test("supplemental release registry carries timestamps, not image payloads or another world's rows",async()=>{
+ const good={world_id:worldId,scene_key:"bookshop",published_at_city:new Date(cityMs).toISOString()};
+ const rows=await readCitySocialExtraPublications(async(table,query)=>{
+  assert.equal(table,"city_social_art");
+  assert.equal(query.select,"world_id,scene_key,published_at_city");
+  assert.equal(query.scene_key,"in.(bookshop,park-bench)");
+  return [good,{...good,scene_key:"park-bench",world_id:"elsewhere"}];
+ },worldId,false);
+ assert.deepEqual(rows,[{scene:"bookshop",at:cityMs}]);
 });
