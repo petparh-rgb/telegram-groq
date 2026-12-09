@@ -92,6 +92,7 @@ import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
 import {readCityStoryStage} from "./city-story-stage.js";
+import {readCityResidentCutout} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -9234,13 +9235,13 @@ async function loadMiniCityCharacterCutout(chatId,characterId,look){
   const wardrobe=isCitySofiaWardrobeLook(look);
   if(wardrobe&&characterId!==citySofiaId)return null;
   const asset=wardrobe?null:cityCharacterCutout(characterId,look);
-  if((!asset&&!wardrobe)||!ALLOWED_USERS.has(Number(chatId)))return null;
+  if((!asset&&!wardrobe&&look)||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
   const rows=await db("city_world_residents",{world_id:"eq."+worldId,
     character_id:"eq."+characterId,select:"world_id,character_id",limit:"1"});
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
-  return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset;
+  return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset??readCityResidentCutout(db,String(worldId),characterId);
 }
 async function loadMiniCityStoryBackdrop(chatId,storyId){
   if(!ALLOWED_USERS.has(Number(chatId)))return null;
@@ -9257,6 +9258,7 @@ const cityMiniHandler = createCityMiniHandler({
   loadState: loadCityMiniState,
   createResident:process.env.CITY_RESIDENT_CREATION_ENABLED==="true"?createMiniCityResident:undefined,
   hasCharacterCutout:hasCityCharacterCutout,
+  residentPortraitCutouts:true,
   loadCharacterCutout:loadMiniCityCharacterCutout,
   operatorAccess:userId=>operatorEnabled&&operatorAdmins.has(userId),
   desireAction:runMiniDesireEdit,

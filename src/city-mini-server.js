@@ -39,11 +39,11 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
   const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers });
-  const cutoutFlag=id=>{
+  const cutoutFlag=(id,portrait)=>{
     if(typeof loadCharacterCutout!=="function"||typeof id!=="string"||!meetingId.test(id))return {};
-    try{return hasCharacterCutout?.(id)===true?{hasCutout:true}:{};}
+    try{return hasCharacterCutout?.(id)===true||(residentPortraitCutouts&&safePortrait(portrait))?{hasCutout:true}:{};}
     catch{return {};}
   };
   let imageOrigin = "";
@@ -308,7 +308,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const projectCall=row=>({id:row.id,characterId:row.characterId,name:String(row.name||"Персонаж").slice(0,80),
           status:row.status,direction:row.direction,startedAt:row.startedAt,endedAt:row.endedAt||null,...cutoutFlag(row.characterId)});
         json(200,{blocked:Boolean(state.blocked),
-          contacts:state.contacts.slice(0,100).filter(c=>meetingId.test(String(c.id||""))).map(c=>({id:c.id,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...cutoutFlag(c.id)})),
+          contacts:state.contacts.slice(0,100).filter(c=>meetingId.test(String(c.id||""))).map(c=>({id:c.id,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...cutoutFlag(c.id,c.portraitUrl)})),
           live:state.live.slice(0,50).filter(c=>meetingId.test(String(c.id||""))&&["active","ringing","held"].includes(c.status)).map(projectCall),
           recent:state.recent.slice(0,30).filter(c=>meetingId.test(String(c.id||""))).map(projectCall),
           dialogue:state.dialogue&&meetingId.test(String(state.dialogue.callId||""))?{
@@ -383,10 +383,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       void Promise.resolve().then(()=>loadStoryTranscript(userId,id)).then(story=>{
         if(!story||story.id!==id){json(404,{error:"not_found"});return;}
         if (story.active) markStoryViewed?.(userId, id);
-        const stage=typeof loadStoryBackdrop==="function"&&story.participants?.some(p=>p.characterId===citySofiaId)?resolveCityStoryStage(story):null;
+        const stage=typeof loadStoryBackdrop==="function"&&story.participants?.some(p=>meetingId.test(String(p.characterId||"")))?resolveCityStoryStage(story):null;
         json(200,{id,...(stage?{stage:{id:stage.id,name:stage.name,parent:stage.parent||null}}:{}),title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),adultMode:story.adultMode===true,...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
-          participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId)})),
+          participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId,p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
           messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant","event"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
@@ -508,7 +508,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneTravelStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneTravelDestinations)&&state.cityNow instanceof Date
           ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
-          characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...cutoutFlag(c.characterId),
+          characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...cutoutFlag(c.characterId,c.portraitUrl),
           sharedHomePresence: isSharedHomeLocation(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
             ? c.sharedHomePresence : null,
           locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
