@@ -176,9 +176,16 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-stage{position:relative;isolation:isolate;overflow:hidden;margin:12px 0;border-radius:14px;border:1px solid #6c4e7a;background:#221a2b;height:clamp(235px,39dvh,405px)}
 .story-stage-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
 .story-stage:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#100914a8 0%,transparent 34%);pointer-events:none;z-index:1}
-.story-stage-cast{position:absolute;left:50%;bottom:12%;width:46%;height:82%;transform:translateX(-50%);z-index:2;display:grid;place-items:end center}
-.story-stage-cast:before{content:"";position:absolute;bottom:0;width:48%;height:5px;border-radius:50%;background:#130b19b0;filter:blur(3px);z-index:-1}
-.story-stage-cast img{width:100%;height:100%;min-height:0;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 4px #130a2899)}
+.story-stage-cast{position:absolute;inset:6% 3% 12%;z-index:2;display:flex;align-items:end;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:thin}
+.story-stage-cast:not(.story-stage-overflow){justify-content:center;overflow:hidden}
+.story-stage-person{position:relative;isolation:isolate;flex:0 0 42%;min-width:0;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:end;scroll-snap-align:center}
+.story-stage-cast[data-count="1"] .story-stage-person{flex-basis:52%;height:100%;grid-template-rows:minmax(0,1fr)}
+.story-stage-cast[data-count="1"] .story-stage-name{display:none}
+.story-stage-cast[data-count="3"] .story-stage-person{flex-basis:32%}
+.story-stage-person:before{content:"";position:absolute;bottom:15px;width:50%;height:5px;border-radius:50%;background:#130b19b0;filter:blur(3px);z-index:-1}
+.story-stage-cast[data-count="1"] .story-stage-person:before{bottom:0}
+.story-stage-person img,.story-stage-person svg{width:100%;height:100%;min-height:0;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 4px #130a2899)}
+.story-stage-name{font-size:11px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 5px;color:#fff4ea;text-shadow:0 1px 4px #100914;background:#1a1025ce;border-radius:8px}
 .story-stage-label{position:absolute;z-index:3;left:9px;bottom:8px;display:flex;gap:6px;max-width:95%;align-items:center;font-size:11px;color:#fff4ea}
 .story-transcript:has(#city-story-stage:not([hidden])) .story-roster-featured{display:none}
 .story-stage-label span{padding:4px 8px;border-radius:20px;background:#1a1025ce;border:1px solid #765386;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2670,10 +2677,10 @@ export const cityMiniScript = `
   }
   function showStoryStage(story){
     const place=story?.stage;
-    const sofia=story?.participants?.find(person=>person.characterId===sofiaId&&cityCutoutId(person));
-    if(!place?.id||!place.name||!sofia||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
+    const people=[...new Map((story?.participants||[]).filter(p=>p.characterId).map(p=>[p.characterId,p])).values()];
+    if(!place?.id||!place.name||!people.length||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
     const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-signature-black";
-    const key=JSON.stringify([story.id,place.id,look]);
+    const key=JSON.stringify([story.id,place.id,look,people.map(p=>[p.characterId,p.name,p.hasCutout])]);
     if(storyStageKey===key)return;
     clearStoryStage();
     storyStageKey=key;
@@ -2682,10 +2689,18 @@ export const cityMiniScript = `
     const stage=byId("city-story-stage"),bg=byId("city-story-stage-bg"),cast=byId("city-story-stage-cast");
     const fail=()=>{if(live())clearStoryStage();};
     const decode=img=>typeof img.decode==="function"?img.decode():Promise.resolve();
-    const foreground=new Promise(resolve=>{
-      const fallback=()=>pictureForCityCharacter(sofia,"full",resolve,null,false,null,()=>resolve(null));
-      pictureForCityCharacter(sofia,"full",resolve,place,false,look,fallback);
+    cast.dataset.count=String(people.length);
+    cast.classList.toggle("story-stage-overflow",people.length>3);
+    const slots=people.map(person=>{
+      const slot=element("div","","story-stage-person");
+      slot.dataset.characterId=person.characterId;
+      slot.setAttribute("role","img");slot.setAttribute("aria-label",person.name+" в полный рост");
+      const fallbackFigure=cityCharacterFigure(person,"full");
+      slot.append(fallbackFigure,element("span",person.name,"story-stage-name"));
+      return {person,slot,fallbackFigure};
     });
+    cast.replaceChildren(...slots.map(entry=>entry.slot));
+    cast.scrollLeft=0;
     const backdrop=(async()=>{
       try{
         const response=await cityFetch("/city-story-backdrop",{headers:{...cityAuthHeaders(),"X-Story-Id":story.id},cache:"no-store"});
@@ -2700,15 +2715,23 @@ export const cityMiniScript = `
       }catch{}
       return venueArt.get(place.id)?.src||null;
     })();
-    void Promise.all([foreground,backdrop]).then(async([img,src])=>{
+    void backdrop.then(async src=>{
       if(!live())return;
-      if(!img||!src){fail();return;}
-      img.alt="София в полный рост";
-      bg.src=src;cast.replaceChildren(img);
-      try{await Promise.all([decode(img),decode(bg)]);}catch{fail();return;}
+      if(src){
+        bg.src=src;
+        try{await decode(bg);}catch{if(live())bg.removeAttribute("src");}
+      }
       if(!live())return;
       byId("city-story-stage-place").textContent=place.name;
       stage.hidden=false;showNearbySpeaker(null);
+      for(const {person,slot,fallbackFigure} of slots){
+        const install=img=>void decode(img).then(()=>{
+          if(live()&&fallbackFigure.parentNode===slot)fallbackFigure.replaceWith(img);
+        }).catch(()=>{});
+        const isSofia=person.characterId===sofiaId;
+        const fallback=isSofia?()=>pictureForCityCharacter(person,"full",install,null,false,null):null;
+        pictureForCityCharacter(person,"full",install,place,false,isSofia?look:null,fallback);
+      }
     }).catch(fail);
   }
 

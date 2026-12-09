@@ -1,6 +1,5 @@
 import {CITY_LOCATIONS,getCityLocation} from "./city-navigation.js";
 import {permitsNeutralArt} from "./city-scene-selector.js";
-import {citySofiaId} from "./city-sofia-wardrobe.js";
 
 export function resolveCityStoryStage(story) {
   if(typeof story?.scene!=="string")return null;
@@ -24,13 +23,9 @@ export function resolveCityStoryStage(story) {
 export async function readCityStoryStage({db,worldId,chatId,storyId,readBackdrop}){
   if(!worldId||!chatId||!storyId||typeof readBackdrop!=="function")return null;
   const scope=async()=>{
-    const [stories,members]=await Promise.all([
-      db("stories",{id:"eq."+storyId,world_id:"eq."+worldId,chat_id:"eq."+chatId,select:"id,world_id,chat_id,title,scene",limit:"1"}),
-      db("story_characters",{story_id:"eq."+storyId,character_id:"eq."+citySofiaId,select:"story_id,character_id",limit:"1"}),
-    ]);
+    const stories=await db("stories",{id:"eq."+storyId,world_id:"eq."+worldId,chat_id:"eq."+chatId,select:"id,world_id,chat_id,title,scene",limit:"1"});
     const story=stories?.length===1?stories[0]:null;
-    const sofia=members?.length===1?members[0]:null;
-    if(story?.id!==storyId||String(story.world_id)!==String(worldId)||String(story.chat_id)!==String(chatId)||sofia?.story_id!==storyId||sofia.character_id!==citySofiaId)return null;
+    if(story?.id!==storyId||String(story.world_id)!==String(worldId)||String(story.chat_id)!==String(chatId))return null;
     return resolveCityStoryStage(story);
   };
   const location=await scope();

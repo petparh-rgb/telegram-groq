@@ -25,30 +25,27 @@ test("scene setting matches the actual home story and does not infer a place fro
   assert.equal(resolveCityStoryStage({scene:"Локация: Домино. В рассказе есть слово Ресторан."}),null);
   assert.equal(resolveCityStoryStage({scene:"Мы обсуждаем, пойдём ли домой."}),null);
 });
-test("story backdrop is verified against the world, chat, roster and unchanged story after image I/O",async()=>{
-  let found=raw,member={story_id:id,character_id:citySofiaId},reads=0,afterRead;
+test("story backdrop is verified against the world, chat and unchanged story after image I/O",async()=>{
+  let found=raw,reads=0,afterRead;
   const db=async(table,params)=>{
-    if(table==="stories"){
-      assert.equal(params.id,"eq."+id);assert.equal(params.world_id,"eq."+worldId);assert.equal(params.chat_id,"eq."+user);
-      return found?[found]:[];
-    }
-    assert.equal(params.character_id,"eq."+citySofiaId);
-    return member?[member]:[];
+    assert.equal(table,"stories");
+    assert.equal(params.id,"eq."+id);assert.equal(params.world_id,"eq."+worldId);assert.equal(params.chat_id,"eq."+user);
+    return found?[found]:[];
   };
   const fetchStage=()=>readCityStoryStage({db,worldId,chatId:String(user),storyId:id,readBackdrop:async(world,place)=>{
     reads++;assert.equal(world,worldId);assert.equal(place,"homehall");afterRead?.();return file;
   }});
   assert.deepEqual(await fetchStage(),file);
   found={...raw,world_id:"elsewhere"};assert.equal(await fetchStage(),null);
-  found=raw;member=null;assert.equal(await fetchStage(),null);
-  member={story_id:id,character_id:citySofiaId};afterRead=()=>{found={...raw,scene:"Локация: Ресторан."};};
+  found={...raw,chat_id:"987"};assert.equal(await fetchStage(),null);
+  found=raw;afterRead=()=>{found={...raw,scene:"Локация: Ресторан."};};
   assert.equal(await fetchStage(),null);assert.equal(reads,2);
 });
-test("the scene image is private, with a setting marker only for a story that includes Sofia",async()=>{
-  let reads=0,participants=[{characterId:citySofiaId,name:"София"}];
+test("the scene image is private, with a setting marker for a story with any known participant",async()=>{
+  let reads=0,scene=raw.scene,participants=[{characterId:citySofiaId,name:"София"}];
   const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadStoryBackdrop:async(u,s)=>{
     assert.equal(u,user);assert.equal(s,id);reads++;return file;
-  },loadStoryTranscript:async()=>({...raw,participants,messages:[],active:true})});
+  },loadStoryTranscript:async()=>({...raw,scene,participants,messages:[],active:true})});
   const s=createHealthServer(()=>({ready:true}),h);
   s.listen(0,"127.0.0.1");await once(s,"listening");
   const url="http://127.0.0.1:"+s.address().port;
@@ -62,6 +59,12 @@ test("the scene image is private, with a setting marker only for a story that in
     assert.deepEqual(Buffer.from(await backdrop.arrayBuffer()),file.bytes);
     const get=async()=>await (await fetch(url+"/city-story-transcript",{headers:auth})).json();
     assert.equal((await get()).stage.id,"homehall");
+    participants=[{characterId:"0129819b-5b1b-4509-bca6-8b4fc08f99ca",name:"Артём"}];
+    scene="Локация: Ресторан. Встреча.";
+    assert.equal((await get()).stage.id,"restaurant");
+    scene="Мы ещё не решили, куда пойти.";
+    assert.equal((await get()).stage,undefined);
+    scene="Локация: Ресторан.";
     participants=[];assert.equal((await get()).stage,undefined);
     assert.equal(reads,1);
   }finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}

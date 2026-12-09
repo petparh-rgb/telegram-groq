@@ -11,6 +11,9 @@ const token=randomBytes(24).toString("hex");
 const user=123;
 const sofia="12345678-1234-1234-1234-123456789abc";
 const anna="22345678-1234-1234-1234-123456789abc";
+const art="52345678-1234-1234-1234-123456789abc";
+const extra="62345678-1234-1234-1234-123456789abc";
+const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
@@ -43,8 +46,8 @@ const nav=createCityNavigation({
 const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
-  hasCharacterCutout:id=>webFixture&&id===sofia,
-  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&id===sofia?(cityCharacterCutout("a68131a1-65b5-4fcc-a948-6ac7bc136c70")??{
+  hasCharacterCutout:id=>webFixture&&[sofia,anna,art].includes(id),
+  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&[sofia,anna,art].includes(id)?(cityCharacterCutout("a68131a1-65b5-4fcc-a948-6ac7bc136c70")??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{
@@ -65,8 +68,13 @@ const miniOptions={
     if(phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
-  loadStories:async()=>opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[],
-  loadStoryTranscript:async()=>({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
+  loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
+  loadStoryTranscript:async(_,id)=>id===groupStory&&webFixture?{
+    id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
+    participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
+      {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
+  }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
+  loadStoryBackdrop:async(u,id)=>webFixture&&u===user&&id===groupStory?{bytes:loanIllustration,contentType:"image/webp"}:null,
 };
 let handler;
 const handle=(request,response,path)=>{
