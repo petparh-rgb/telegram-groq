@@ -17,6 +17,9 @@ const activities = {
   cafe: "spending time independently in casual clothes",
   restaurant: "spending time independently in smart casual clothes",
   nightclub: "spending time independently in evening clothes",
+  cityhall: "waiting or speaking at a municipal reception desk in everyday clothes",
+  bank: "waiting at an information counter in a bank lobby in everyday clothes",
+  stripclub: "standing in a neutral evening venue lobby, in fully clothed smart evening outfits",
   park: "taking a walk in outdoor clothes",
   waterfront: "taking a walk in outdoor clothes",
 };

@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {enableMaxImba,readPlayerWallet} from "../src/living-world/city-economy.js";
+import {applyPlayerCommerceCart,applyCommerceAction,readOwnerCommerce} from "../src/living-world/city-inventory.js";
+const t=Date.parse("2026-12-07T12:00:00Z"),H=3600000,worldId="w",characters=[{id:"p",name:"Макс",age:30},{id:"s",name:"София",age:27}];
+const base={worldId,characters,playerId:"p",cityMs:t,realMs:t};
+test("JSONB key ordering cannot invalidate a paid cart or freeze a wallet",()=>{
+ const cap=enableMaxImba({...base,sequence:1});
+ const paid=applyPlayerCommerceCart({...base,previous:cap.state,sequence:2,cityMs:t+1,realMs:t+1,lines:[{sku:"clothing",quantity:1}],storeId:"online_market"});
+ assert.equal(paid.ok,true);
+ const restored=JSON.parse(JSON.stringify(paid.state));
+ for(const a of restored.accounts)for(const r of a.journal)if(r.lines)r.lines=r.lines.map(x=>({quantity:x.quantity,unitPrice:x.unitPrice,sku:x.sku}));
+ assert.equal(readPlayerWallet({...base,previous:restored,realMs:t+1}).balance,100003050);
+ const next=applyPlayerCommerceCart({...base,previous:restored,commerce:paid.commerce,sequence:3,cityMs:t+2,realMs:t+2,lines:[{sku:"book",quantity:1}],storeId:"online_market"});
+ assert.equal(next.ok,true);
+});
+test("one saved event cannot authorize delivery and item use, even on later ticks",()=>{
+ const cap=enableMaxImba({...base,sequence:1});
+ const paid=applyPlayerCommerceCart({...base,previous:cap.state,sequence:2,cityMs:t+1,realMs:t+1,lines:[{sku:"clothing",quantity:1}],storeId:"online_market"});
+ assert.equal(paid.ok,true);
+ const at=t+7*H,source="worldlife:w:run:event:1",args={worldId,characters,actorId:"p",cityMs:at,realMs:at,evidenceKey:source};
+ const received=applyCommerceAction({...args,previous:paid.commerce,action:{kind:"receive",order_id:paid.commerce.orders[0].id}});
+ assert.equal(received.ok,true);
+ const id=received.state.items[0].id;
+ const attempt=applyCommerceAction({...args,previous:received.state,cityMs:at+1,realMs:at+1,action:{kind:"wear",item_id:id}});
+ assert.equal(attempt.ok,false);
+ const worn=applyCommerceAction({...args,previous:received.state,cityMs:at+1,realMs:at+1,evidenceKey:"worldlife:w:run:event:2",action:{kind:"wear",item_id:id}});
+ assert.equal(worn.ok,true);
+ assert.equal(readOwnerCommerce({...args,previous:worn.state,cityMs:at+1,realMs:at+1}).visibleOutfit.length,1);
+});

@@ -1,8 +1,10 @@
 import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
-import { cityMiniHtml, cityMiniScript } from "./city-mini-page.js";
-import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation } from "./city-navigation.js";
+import { createCityWebAuth, readCityWebProof } from "./city-web-auth.js";
+import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.js";
+import { cityVenueAsset } from "./city-venue-art.js";
+import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -10,6 +12,7 @@ import { sanitizeWorldLocation, sanitizePublicMovement, isPublicMovementLocation
 import { validStoryCursor } from "./city-story-dialogue.js";
 import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
 import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
+import { parseCommercePhoneAction } from "./living-world/commerce-phone.js";
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const participationCursor=id=>typeof id==="string"&&/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n;
@@ -22,7 +25,8 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, webAccessEnabled = false, webOrigin }) {
+  const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers });
   let imageOrigin = "";
   try {
     const origin = new URL(portraitOrigin);
@@ -41,19 +45,116 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     "referrer-policy": "no-referrer",
     "content-security-policy": "default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:"+(imageOrigin?" "+imageOrigin:"")+"; base-uri 'none'; form-action 'none'",
   };
+  const webRoutes = new Map([
+    ["/city-web","GET"],["/city-web-pair-link","POST"],["/city-web-exchange","POST"],
+    ["/city-web-session","GET"],["/city-web-logout","POST"],
+  ]);
+  const webHeaders = {...headers,
+    "content-security-policy":headers["content-security-policy"].replace(" https://telegram.org","")+"; frame-ancestors 'none'",
+    "x-frame-options":"DENY",
+    "x-robots-tag":"noindex, nofollow",
+  };
   return function handle(request, response, path) {
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-character-outfit"].includes(path)) return false;
+    if(webRoutes.has(path)){
+      if(!webAuth)return false;
+      const sendWeb=(status,body,more={})=>{
+        response.writeHead(status,{...webHeaders,"content-type":"application/json; charset=utf-8",...more});
+        response.end(JSON.stringify(body));
+      };
+      if(request.method!==webRoutes.get(path)){sendWeb(405,{error:"method_not_allowed"},{allow:webRoutes.get(path)});return true;}
+      if(path==="/city-web"){
+        response.writeHead(200,{...webHeaders,"content-type":"text/html; charset=utf-8"});
+        response.end(cityMiniWebHtml);
+        return true;
+      }
+      if(path==="/city-web-pair-link"){
+        const id=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
+        if(id===null){sendWeb(401,{error:"unauthorized"});return true;}
+        if(!webAuth.browserRequest(request)){sendWeb(403,{error:"invalid_origin"});return true;}
+        if(!isReady()){sendWeb(503,{error:"not_ready"});return true;}
+        const link=webAuth.issue(id);
+        if(link)sendWeb(200,link);
+        else sendWeb(429,{error:"too_many_pending_links"});
+        return true;
+      }
+      if(!webAuth.browserRequest(request)||
+        (request.method==="POST"&&!webAuth.sameOrigin(request))){
+        sendWeb(403,{error:"invalid_origin"});return true;
+      }
+      if(path==="/city-web-exchange"){
+        if(!isReady()){sendWeb(503,{error:"not_ready"});return true;}
+        void readCityWebProof(request).then(({status,proof})=>{
+          if(status!==200){sendWeb(status,{error:"invalid_request"},status===413?{connection:"close"}:{});return;}
+          const cookie=webAuth.exchange(proof);
+          if(!cookie){sendWeb(401,{error:"invalid_pairing"});return;}
+          sendWeb(200,{ok:true},{"set-cookie":cookie});
+        }).catch(()=>{if(!response.headersSent&&!response.destroyed)sendWeb(400,{error:"invalid_request"});});
+        return true;
+      }
+      if(path==="/city-web-logout"){
+        sendWeb(200,{ok:true},{"set-cookie":webAuth.clear});return true;
+      }
+      if(webAuth.identify(request.headers.cookie)===null){sendWeb(401,{error:"unauthorized"});return true;}
+      sendWeb(200,{ok:true});
+      return true;
+    }
+    // These content-addressed, bundled backgrounds contain no world or character data.
+    const venueArt = cityVenueAsset(path);
+    if (venueArt) {
+      if (!["GET", "HEAD"].includes(request.method)) {
+        response.writeHead(405, { ...headers, allow: "GET, HEAD" });
+        response.end();
+        return true;
+      }
+      response.writeHead(200, {
+        ...headers,
+        "cache-control": "public, max-age=31536000, immutable",
+        "content-type": "image/webp",
+        "content-length": venueArt.length,
+      });
+      response.end(request.method === "HEAD" ? undefined : venueArt);
+      return true;
+    }
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-commerce","/city-commerce-action"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
     };
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
-    if(request.method!==(["/city-move","/city-meet","/city-phone-action","/city-phone-message","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
+    if(request.method!==(["/city-move","/city-meet","/city-phone-action","/city-phone-message","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action","/city-commerce-action"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
     if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
     if(path==="/city-app.js"){send(200,"application/javascript",cityMiniScript);return true;}
-    const userId=verifyCityInitData(request.headers["x-telegram-init-data"],botToken,allowedUsers);
+    const initData=request.headers["x-telegram-init-data"];
+    const telegramIdentity=initData!==undefined;
+    const userId=telegramIdentity ? verifyCityInitData(initData,botToken,allowedUsers) : webAuth?.identify(request.headers.cookie)??null;
     if(userId===null){json(401,{error:"unauthorized"});return true;}
+    if(!telegramIdentity&&(!webAuth.browserRequest(request)||(request.method==="POST"&&!webAuth.sameOrigin(request)))){
+      json(403,{error:"invalid_origin"});return true;
+    }
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-commerce"||path==="/city-commerce-action"){
+      if(typeof commercePhone!=="function"){json(404,{error:"unavailable"});return true;}
+      void (async()=>{
+        let action=null;
+        if(path==="/city-commerce-action"){
+          if(!/^application\/json(?:\s*;|$)/i.test(String(request.headers["content-type"]||""))){json(415,{error:"invalid_content_type"});return;}
+          let size=0;const chunks=[];
+          for await(const chunk of request){
+            size+=chunk.length;
+            if(size>8192){json(413,{error:"too_large"});return;}
+            chunks.push(chunk);
+          }
+          let body;
+          try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
+          action=parseCommercePhoneAction(body);
+          if(!action){json(400,{error:"invalid_action"});return;}
+        }
+        const result=await commercePhone(userId,action);
+        if(!result){json(404,{error:"unavailable"});return;}
+        json(result.ok?200:409,result);
+      })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});
+      return true;
+    }
     if(path==="/city-character-outfit"){
       const characterId=request.headers["x-city-character"];
       if(typeof characterId!=="string"||!meetingId.test(characterId)){json(400,{error:"invalid_character"});return true;}
@@ -76,6 +177,17 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const ttlMs=Number.isFinite(result?.ttlMs)?Math.max(0,Math.min(illustration==="environment"?120000:15000,Math.floor(result.ttlMs))):0;
         const usable=Boolean(locationId&&ttlMs&&illustration);
         json(200,{status,assetId:usable?assetId:null,illustration:usable?illustration:null,locationId,clockRevision,ttlMs:usable?ttlMs:0,...(usable&&illustration==="environment"&&result.lightingFallback===true?{lightingFallback:true}:{})});
+      }).catch(()=>json(503,{error:"unavailable"}));return true;
+    }
+    if(path==="/city-location-backdrop"){
+      const id=request.headers["x-city-location"];
+      if(typeof id!=="string"||!CITY_LOCATIONS.some(loc=>loc.id===id&&permitsNeutralArt(loc))){json(404,{error:"unavailable"});return true;}
+      if(typeof visualService?.backdrop!=="function"){json(404,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>visualService.backdrop(userId,id)).then(result=>{
+        if(!result||!Buffer.isBuffer(result.bytes)||result.bytes.length>8*1024*1024||
+          !["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});
+        response.end(result.bytes);
       }).catch(()=>json(503,{error:"unavailable"}));return true;
     }
     if(path==="/city-scene-image"){
@@ -286,11 +398,13 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const moving = path === "/city-move";
     const from = request.headers["x-city-from"];
     const to = request.headers["x-city-to"];
-    if (moving && (!CITY_LOCATIONS.some(x=>x.id===from) || !CITY_LOCATIONS.some(x=>x.id===to) || from===to)) {
+    const step = request.headers["x-city-step"];
+    if (moving && (!CITY_LOCATIONS.some(x=>x.id===from) || !CITY_LOCATIONS.some(x=>x.id===to) || from===to || (step!==undefined&&step!=="1"))) {
       json(400,{error:"invalid_route"});return true;
     }
     if (moving && typeof moveState !== "function") {json(503,{error:"unavailable"});return true;}
-    void Promise.resolve().then(()=>moving?moveState(userId,from,to):loadState(userId)).then(state=>{
+    void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
+      const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
         ...(state.witnessedEncounter?.locationId === state.view.location.id && typeof state.witnessedEncounter.text === "string"
@@ -314,8 +428,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           },
         } : {}),
         cityOutfitsEnabled: Boolean(cityOutfits),
-        ...(operatorAccess(userId)===true?{operatorAccess:true}:{}),
+        ...(telegramIdentity&&operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
+        commerceAvailable:state.commerceAvailable===true,
+        ...(path==="/city-api"&&telegramIdentity&&webAuth?{webAvailable:true}:{}),
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneTravelStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneTravelDestinations)&&state.cityNow instanceof Date
           ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
@@ -336,7 +452,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         livingWorldPlan:state.livingWorldPlan?{sourceCheckpointAt:state.livingWorldPlan.sourceCheckpointAt,residents:state.livingWorldPlan.residents,observed:state.livingWorldPlan.observed,planned:state.livingWorldPlan.planned,atDestination:state.livingWorldPlan.atDestination}:null,
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,state.cityNow instanceof Date?state.cityNow:new Date())),description,private:isPrivate===true})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,cityNow)),description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:{})})),
         initiative:!state.paused && !state.view.location.private && typeof meetState==="function" &&
           state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
@@ -356,8 +472,11 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ["schedule","rest","personal"].includes(state.sceneDepartureOffer.reason)&&meetingId.test(String(state.sceneDepartureOffer.characterId||""))&&
           (state.characters||[]).some(c=>c.characterId===state.sceneDepartureOffer.characterId)
           ?{sceneDepartureOffer:{characterId:state.sceneDepartureOffer.characterId,storyId:state.sceneDepartureOffer.storyId,reason:state.sceneDepartureOffer.reason,offerId:String(state.sceneDepartureOffer.offerId)}}:{}),
-        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId})=>({
-          name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {characterId} : {}),
+        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId,locationId,presenceSource})=>({
+          name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {
+            characterId,
+            ...(["observed","local_confirmed"].includes(presenceSource)&&locationId===state.view.location.id?{present:true}:{}),
+          } : {}),
         })),
       });
     }).catch(()=>json(503,{error:"unavailable"}));

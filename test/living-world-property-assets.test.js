@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {enableMaxImba,readPlayerWallet,quoteCityCart} from "../src/living-world/city-economy.js";
+import {applyPlayerCommerceCart,readOwnerCommerce} from "../src/living-world/city-inventory.js";
+import {readAssetRegistry,planOwnedCarRoute,recordConfirmedCarTrip} from "../src/living-world/property-assets.js";
+const DAY=86400000,t=Date.parse("2026-12-07T12:00:00Z");
+const worldId="w",characters=[{id:"p",name:"Макс",age:30},{id:"s",name:"София",age:27}];
+const base={worldId,characters,playerId:"p",cityMs:t,realMs:t};
+const funded=()=>enableMaxImba({...base,sequence:1}).state;
+const buyCar=()=>applyPlayerCommerceCart({...base,previous:funded(),sequence:2,cityMs:t+1,realMs:t+1,lines:[{sku:"car_compact",quantity:1}],storeId:"online_auto"});
+test("registered assets are paid once, not delivered as parcels",()=>{
+ const r=buyCar();assert.equal(r.ok,true);
+ const owner=readOwnerCommerce({previous:r.commerce,worldId,actorId:"p",cityMs:t+1,realMs:t+1});
+ assert.equal(owner.assets.length,1);assert.equal(owner.assets[0].parkedAt,"resparking");assert.equal(owner.items.length,0);assert.equal(owner.orders.length,0);
+ assert.equal(readPlayerWallet({...base,previous:r.state,realMs:t+1}).balance,99980000);
+ assert.equal(readOwnerCommerce({previous:r.commerce,worldId,actorId:"s",cityMs:t+1,realMs:t+1}).assets.length,0);
+ assert.equal(quoteCityCart({lines:[{sku:"car_compact",quantity:2}],storeId:"online_auto",cityMs:t}),null);
+ const home=applyPlayerCommerceCart({...base,previous:r.state,commerce:r.commerce,sequence:3,cityMs:t+2,realMs:t+2,lines:[{sku:"apartment",quantity:1}],storeId:"online_property"});
+ assert.equal(home.ok,true);assert.equal(home.commerce.assets.length,2);
+});
+test("maintenance is linked to owned asset and can only be paid when due",()=>{
+ const r=buyCar(),assetId=r.commerce.assets[0].id;
+ const args={...base,previous:r.state,commerce:r.commerce,sequence:3,lines:[{sku:"car_service",quantity:1}],storeId:"online_auto",assetId};
+ const early=applyPlayerCommerceCart({...args,cityMs:t+2,realMs:t+2});
+ assert.equal(early.ok,false);assert.deepEqual(early.state,r.state);
+ const at=t+1+30*DAY;
+ const paid=applyPlayerCommerceCart({...args,cityMs:at,realMs:at});
+ assert.equal(paid.ok,true);assert.equal(paid.commerce.assets[0].nextServiceAt,at+30*DAY);
+ assert.equal(paid.commerce.assetPayments.length,1);assert.ok(readAssetRegistry(paid.commerce,worldId,at,at));
+ assert.equal(applyPlayerCommerceCart({...args,assetId:"a".repeat(32),cityMs:at,realMs:at}).ok,false);
+});
+test("car route requires ownership, actual parking origin and confirmed arrival",()=>{
+ const r=buyCar(),a=r.commerce.assets[0],at=t+1000;
+ const plan=planOwnedCarRoute(r.commerce,{actorId:"p",assetId:a.id,fromId:"resparking",toId:"center",cityMs:at});
+ assert.ok(plan);assert.equal(plan.route[0],"resparking");
+ assert.equal(planOwnedCarRoute(r.commerce,{actorId:"s",assetId:a.id,fromId:"resparking",toId:"center",cityMs:at}),null);
+ assert.equal(planOwnedCarRoute(r.commerce,{actorId:"p",assetId:a.id,fromId:"center",toId:"mall",cityMs:at}),null);
+ const args={actorId:"p",...plan,arriveCityAt:plan.earliestArrivalAt,realAt:plan.earliestArrivalAt,source:"worldlife:w:car-trip:1"};
+ assert.equal(recordConfirmedCarTrip(r.commerce,{...args,arriveCityAt:at+1}).ok,false);
+ const driven=recordConfirmedCarTrip(r.commerce,args);
+ assert.equal(driven.ok,true);assert.equal(driven.state.assets[0].parkedAt,"center");
+ assert.equal(recordConfirmedCarTrip(driven.state,args).ok,false);
+ assert.ok(readAssetRegistry(driven.state,worldId,args.arriveCityAt,args.realAt));
+});

@@ -1,3 +1,6 @@
+import { cityVenueArt } from "./city-venue-art.js";
+import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
+
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Memory AI — Город</title>
@@ -56,8 +59,109 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-visual-close{justify-self:end}
 #city-visual-large{display:block;width:100%;height:100%;object-fit:contain}
 #operator-dialog{width:min(96%,650px);max-height:92dvh;background:#100b19;color:#f4f1fc;border:1px solid #554563;border-radius:16px;padding:14px;overflow:auto}#operator-dialog::backdrop{background:#000b}.operator-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.operator-metrics,.operator-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}.operator-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.operator-tabs button[aria-pressed=true]{border-color:#65d9ad;color:#65d9ad}.operator-metric{background:#20192c;border-radius:10px;padding:9px}.operator-metric strong{display:block;color:#65d9ad;font-size:23px}.operator-search{width:100%;margin:8px 0;padding:10px;border:1px solid #554563;background:#15101d;color:inherit;border-radius:8px}.operator-entry{border-top:1px solid #443751;padding:10px 0;overflow-wrap:anywhere}.operator-entry small{display:block}.operator-entry p{margin:3px 0}
+.commerce-panel{padding:14px;border:1px solid #634a83;border-radius:16px;background:#1a1428;margin:12px 0}.commerce-panel h2,.commerce-panel h3{margin:0 0 6px}.commerce-panel p{margin:4px 0}.commerce-balance{font-size:clamp(23px,7vw,34px);font-weight:750;color:#c4edb9;font-variant-numeric:tabular-nums}.commerce-row{padding:8px 0;border-top:1px solid #423350;overflow-wrap:anywhere}.commerce-row small{display:block}.commerce-actions,.commerce-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}.commerce-controls>*{min-width:0}.commerce-actions span{min-width:16px;text-align:center}.commerce-panel button{min-height:44px;font-size:12px}.commerce-panel button[aria-pressed="true"]{border-color:#bf97ff;background:#4b326c}.commerce-field{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:5px 0;font-size:12px}.commerce-field input,.commerce-field select{min-width:0;max-width:100%;background:#281d38;color:#fff;border:1px solid #6d5589;border-radius:8px;padding:8px;min-height:44px}.commerce-field input{width:125px}.commerce-confirm{padding:8px;margin:6px 0;border:1px solid #cfa979;border-radius:9px;background:#30253c}.commerce-confirm strong{display:block;margin-bottom:5px}.commerce-confirm button{margin-right:5px}#commerce-status:empty{display:none}#commerce-refresh{margin-top:8px}
+.venue-interior{margin:12px 0 15px;position:relative;overflow:hidden;border:1px solid var(--venue-edge,#726680);border-radius:14px;isolation:isolate;background:#191620;aspect-ratio:16/9}
+.venue-interior[hidden]{display:none}
+.venue-interior img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.venue-interior figcaption{position:absolute;inset:auto 0 0;padding:24px 12px 10px;background:linear-gradient(transparent,rgba(13,11,21,.93));font-size:12px;font-weight:650;color:#fff;letter-spacing:.025em}
+.venue-interior.cityhall,.art.cityhall{--venue-edge:#9bc6d8}.venue-interior.bank,.art.bank{--venue-edge:#88d2af}.venue-interior.stripclub,.art.stripclub{--venue-edge:#eb80b6}
+.art.cityhall,.art.bank,.art.stripclub{color:var(--venue-edge);background:linear-gradient(150deg,#2c2d44,#1b1828)}
+.art.cityhall svg,.art.bank svg,.art.stripclub svg{color:inherit;stroke:currentColor}
+.venue-visit{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;margin:0 0 12px}
+.venue-visit[hidden],.venue-visit [hidden],#venue-people-title[hidden]{display:none}
+.venue-tag{display:inline-flex;align-items:center;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:650;background:#183c34;color:#b5eddb}
+.venue-tag[data-state="closed"]{background:#462b3d;color:#ffd9e9}
+.venue-tag[data-state="preview"]{background:#302846;color:#e5d7ff}
+.venue-visit button{min-height:44px}
+#venue-people-title{margin:16px 0 3px;padding-top:12px;border-top:1px solid #443651;font-size:15px}
+.city-view-window{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;color:var(--text);background:#100b1b;overscroll-behavior:contain}
+.city-view-window::backdrop{background:#100b1b}
+#city-location-window{overflow:hidden;isolation:isolate}
+#city-location-background,.city-location-shade,.city-location-placeholder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#city-location-background{z-index:-3;object-fit:cover;object-position:center}
+.city-location-placeholder{z-index:-4;background:radial-gradient(ellipse at 48% 46%,hsl(var(--place-hue,257) 30% 31%),transparent 65%),linear-gradient(155deg,#150d21,#0c101b)}
+#city-location-symbol{position:absolute;width:min(56vw,350px);height:min(56vw,350px);left:50%;top:45%;transform:translate(-50%,-50%);opacity:.28;fill:none;stroke:#e2d6ff;stroke-width:.7;stroke-linecap:round;stroke-linejoin:round}
+.city-location-shade{z-index:-2;background:linear-gradient(180deg,#0b0615db 0%,transparent 34%,transparent 45%,#080510e8 100%)}
+.city-location-screen{height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.city-window-tools,.city-window-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.city-window-tools{justify-content:flex-end}
+.city-window-tools button,.city-window-header button{background:#181023f0;border-color:#857394;color:#fff}
+.city-location-lower{width:min(100%,720px);margin:0 auto}
+.city-location-kicker{color:#e2c8fc;font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+#city-full-location-title{font:650 clamp(25px,6vw,43px)/1.08 Georgia,serif;text-shadow:0 2px 6px #000;margin:0 0 7px}
+#city-full-location-note{font-size:12px;color:#d9cce9}
+#city-full-location-actions{max-height:39vh;max-height:39dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #6b547e;border-radius:15px;background:#120d20ed;padding:0 11px 6px}
+#city-full-location-actions .person button{min-height:44px}
+#city-full-location-actions #city-bank-open{margin:8px 0}
+#city-map-window{padding:max(14px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));overflow-y:auto;background:radial-gradient(circle at 60% 20%,#2c2141,#100b1a 72%)}
+.city-map-contents{width:min(100%,680px);margin:0 auto}
+#city-map-window #map{max-height:min(51vh,480px)}
+#city-map-window .city-window-header{margin-bottom:10px}
+#city-map-window #map-shell .map-shell{margin-top:8px}
+#city-map-destinations{display:flex;flex-wrap:wrap;gap:6px;max-height:124px;overflow:auto;margin-top:8px}
+#city-map-destinations button{font-size:12px;padding:7px 10px;background:#241a34;border-color:#5c4b71}
+#city-map-destinations button[aria-pressed="true"]{border-color:#e1c0ff;background:#4b286d}
+#city-map-route{margin-top:10px;padding:11px;border:1px solid #574365;border-radius:13px;background:#1a1428}
+#city-map-route-text{overflow-wrap:anywhere}
+#city-map-step{margin-top:6px;width:100%}
+#map .planned-route{stroke:#f9d991;stroke-width:3;stroke-linecap:round}
+#city-location-open{align-self:flex-start;margin-top:8px}
+#city-location-controls{flex-wrap:wrap;margin:8px 0}
+.city-location-screen{gap:7px}
+.city-location-top,.city-location-lower{position:relative;z-index:2;pointer-events:none}
+.city-location-top button,.city-location-lower #city-full-location-actions{pointer-events:auto}
+.city-location-identity{margin-top:9px;max-width:min(100%,555px);text-shadow:0 1px 5px #090511}
+.city-location-identity #city-full-location-title{margin:0 0 3px}
+.city-location-identity #city-full-location-kicker{margin:0 0 3px}
+.city-location-identity #city-full-location-note{margin:0}
+#city-full-location-actions{max-height:24vh;max-height:24dvh}
+#city-location-window{--city-floor:68%;--city-cast-h:min(24vh,175px);--city-cast-h:min(24dvh,175px);--city-cast-w:min(94%,760px);--city-cast-x:50%}
+.city-cast-layer{position:absolute;z-index:1;top:calc(var(--city-floor) - .948 * var(--city-cast-h));left:var(--city-cast-x);transform:translateX(-50%);display:flex;align-items:flex-start;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow-x:auto;overflow-y:hidden;width:var(--city-cast-w);padding:0 3px 4px;scrollbar-width:thin}
+.city-cast-layer:empty{pointer-events:none}
+.city-cast-sprite{flex:0 0 auto;min-width:52px;min-height:44px;max-width:122px;display:grid;justify-items:center;gap:1px;padding:0 1px;border:0;border-radius:10px;background:none;color:#fff;box-shadow:none}
+.city-cast-sprite svg{display:block;width:calc(.51 * var(--city-cast-h));height:var(--city-cast-h);overflow:visible;filter:drop-shadow(0 3px 6px #170e2799)}
+.city-cast-sprite .city-cast-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#100b1de8;color:#fff;border:1px solid #736086;border-radius:14px;padding:2px 8px;font-size:12px}
+.city-cast-sprite:focus-visible .city-cast-name,.city-cast-sprite:hover .city-cast-name{border-color:#f5ddff}
+.city-cast-sprite:disabled{opacity:.68}
+#city-full-location-actions .mini-portrait{display:none}
+.city-location-placeholder:after{content:"";position:absolute;inset:64% 0 0;background:linear-gradient(180deg,#100b1b06,#100b1b 92%);border-top:1px solid #c9abef19}
+@keyframes city-cast-arrives{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.city-cast-sprite{animation:city-cast-arrives .22s ease-out both}}
+@media(orientation:landscape) and (max-height:520px){
+  #city-location-window{--city-cast-w:49%;--city-cast-x:26%;--city-cast-h:min(31dvh,118px)}
+  .city-location-lower{align-self:flex-end;margin-left:auto;margin-right:0;width:49%;max-height:100%;overflow:auto}
+  #city-full-location-actions{max-height:35dvh}
+}
+.city-cast-layer[data-approach="true"]{overflow:visible}
+.city-cast-sprite[data-approaching="true"]{position:relative;z-index:2;opacity:1;transform-origin:50% 70%}
+#city-location-meet-note{max-width:max-content;border:1px solid #6b547e;border-radius:11px;background:#120d20ed;color:#fff;padding:6px 9px;margin:0 0 6px}
+.story-nearby-speaker{display:flex;align-items:center;gap:10px;border:1px solid #604b76;border-radius:12px;padding:8px 11px;background:#241833;margin:8px 0}
+.story-nearby-speaker svg{width:37px;height:40px;flex-shrink:0}
+.story-nearby-speaker strong,.story-nearby-speaker small{display:block}
+.city-web-gate{max-width:480px;margin:12vh auto 0;padding:24px;border:1px solid #6b547e;border-radius:20px;background:#1a1428;box-shadow:0 12px 50px #110b1b80}
+.city-web-gate h1{margin:8px 0 12px;font-size:30px}
+.city-web-gate p{color:#d8cde7}
+.city-web-gate button{margin-top:12px}
+#city-web-pair-settings{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#city-web-pair-open{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;margin:6px 0;color:#fff;background:#5a3281;border:1px solid #996fbc;border-radius:11px;text-decoration:none}
+#city-web-logout{margin-top:10px}
+.city-cast-step-left,.city-cast-step-right{transform-box:fill-box;transform-origin:50% 4%}
+@keyframes city-cast-step-left{
+  0%,100%{transform:none}
+  27%{transform:translate(1px,-5px) rotate(5deg)}
+  68%{transform:translate(-1px,1px) rotate(-2deg)}
+}
+@keyframes city-cast-step-right{
+  0%,100%{transform:none}
+  27%{transform:translate(1px,1px) rotate(-2deg)}
+  68%{transform:translate(-1px,-5px) rotate(5deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .city-cast-sprite[data-approaching="true"] .city-cast-step-left{animation:city-cast-step-left .38s ease-in-out}
+  .city-cast-sprite[data-approaching="true"] .city-cast-step-right{animation:city-cast-step-right .38s ease-in-out}
+}
 </style></head>
-<body><main>
+<body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в «Город»</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <p id="city-simulation-status" class="muted" role="status" hidden></p>
@@ -84,41 +188,157 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 </section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button></nav>
-<div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div></div>
+<div class="hero"><h2>Memory City</h2><p>Город живёт своей жизнью. Персонажи встречаются и могут сами написать Максу.</p><div class="position" id="hero-position">Местоположение уточняется</div><button id="city-location-open" type="button" class="secondary" disabled>Открыть локацию на весь экран</button></div>
 <div id="places-section"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><button class="link" id="show-map">На карте ›</button></div><div class="catalog" id="place-cards"></div></div>
-<div id="map-shell" hidden><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
-<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Глазами Макса</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div><div id="visitors"></div></section>
+
+<section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><figure id="venue-interior" class="venue-interior" hidden><img id="venue-interior-image" alt="" width="960" height="540" decoding="async" loading="lazy"><figcaption id="venue-interior-label"></figcaption></figure><div id="venue-visit" class="venue-visit" hidden><span id="venue-entry-status" class="venue-tag" role="status"></span><button id="venue-travel" type="button" hidden>Войти</button></div><div class="actions" id="city-location-controls"><button id="city-location-panel-open" type="button" hidden>На весь экран</button><button id="city-observations-toggle" type="button" class="secondary" aria-pressed="false" hidden>Кадры событий</button></div><div id="city-location-actions-home"><div id="city-location-actions"><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><h3 id="venue-people-title" hidden>С кем поговорить</h3><div id="visitors"></div></div></div><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Кадры событий</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><p id="profile-outfit-status" class="muted" role="status" hidden></p><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div></div></section></div></div>
-<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><div id="story-transcript-messages" class="story-transcript-messages"></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
+<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-controls"><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3><div id="story-nearby-speaker" class="story-nearby-speaker" hidden></div><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><div id="story-transcript-messages" class="story-transcript-messages"></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
-<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
-<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p></section></div>
+<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
+<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main>
+<dialog id="city-location-window" class="city-view-window" aria-labelledby="city-full-location-title">
+  <div class="city-location-placeholder"><svg id="city-location-symbol" viewBox="-20 -20 40 40" aria-hidden="true"><path id="city-location-symbol-path"></path></svg></div>
+  <img id="city-location-background" alt="" decoding="async" hidden>
+  <div class="city-location-shade"></div>
+  <div class="city-location-screen">
+    <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p></div>
+    </div>
+    <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
+    <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
+  </div>
+</dialog>
+<dialog id="city-map-window" class="city-view-window" aria-labelledby="city-map-title"><div class="city-map-contents">
+  <div class="city-window-header"><div><p class="city-location-kicker">MEMORY CITY / НАВИГАЦИЯ</p><h2 id="city-map-title">Карта города</h2></div><button id="city-map-close" type="button" autofocus>Закрыть карту</button></div>
+<div id="map-shell"><button class="secondary" id="map-scale">Общая карта города</button><div class="map-shell"><svg id="map" viewBox="0 0 360 350" role="group" aria-label="Интерактивная карта города"></svg><div class="legend"><span><i></i>Макс</span><span><i></i>Выбрано</span><span><i></i>Доступный путь</span></div></div></div>
+  <div id="city-map-destinations" aria-label="Доступные помещения и улицы"></div>
+  <div id="city-map-route"><strong id="city-map-destination"></strong><p id="city-map-route-text" class="muted" role="status"></p><button id="city-map-step" type="button" hidden>Перейти</button></div>
+</div></dialog>
 <dialog id="city-visual-viewer" aria-label="Просмотр кадра"><button type="button" id="city-visual-close" autofocus>Закрыть</button><img id="city-visual-large" alt=""></dialog>
 <dialog id="operator-dialog" aria-label="Управление миром"><div class="operator-top"><div><small>MEMORY AI / ADMIN</small><h2>Living World</h2></div><button id="operator-close" class="secondary">Закрыть</button></div><p class="muted">Только диагностика. Приватные события не отображаются.</p><button id="operator-refresh" class="secondary">Обновить данные</button><p id="operator-status" role="status" class="muted"></p><div id="operator-metrics" class="operator-metrics"></div><nav id="operator-tabs" class="operator-tabs" aria-label="Разделы диагностики"></nav><input id="operator-search" class="operator-search" type="search" aria-label="Поиск по записям" placeholder="Поиск по имени, коду, месту"><div id="operator-rows"></div><button id="operator-more" class="secondary" hidden>Показать ещё</button></dialog>
 </body></html>`;
 
+export const cityMiniWebHtml = cityMiniHtml
+  .replace('<script src="https://telegram.org/js/telegram-web-app.js"></script>','')
+  .replace('<main id="city-shell">','<main id="city-shell" hidden>')
+  .replace('class="city-web-gate" hidden','class="city-web-gate"')
+  .replace('<title>Memory AI — Город</title>','<meta name="apple-mobile-web-app-capable" content="yes"><title>Memory City</title>');
+
 export const cityMiniScript = `
+  const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
+  const spriteShapes = ${JSON.stringify(cityPersonSilhouettes)};
+  const spriteColors = ${JSON.stringify(cityPersonColors)};
 (() => {
   "use strict";
+  const webSurface=window.location?.pathname==="/city-web";
   const app = window.Telegram?.WebApp;
+  let webAuthenticated=false,webAuthenticating=false,webPairPending=false,webLoggingOut=false;
+  const hasCityIdentity=()=>webSurface?webAuthenticated:Boolean(app?.initData);
+  const cityAuthHeaders=()=>webSurface?{}:{"X-Telegram-Init-Data":app?.initData||""};
   const byId = id => document.getElementById(id);
+  async function cityFetch(path,options){
+    const response=await fetch(path,options);
+    if(webSurface&&webAuthenticated&&response.status===401){
+      webAuthenticated=false;
+      byId("city-shell").hidden=true;
+      closeLocationWindow();
+      if(mapWindow.open){mapResume=false;mapWindow.close();}
+      window.location.replace("/city-web");
+    }
+    return response;
+  }
+  async function openStandaloneCity(){
+    if(!webSurface||webAuthenticating||webAuthenticated)return;
+    const hint=byId("city-web-gate-status"),retry=byId("city-web-recheck");
+    webAuthenticating=true;
+    hint.textContent="Проверяем вход…";retry.hidden=true;
+    try{
+      const fragment=String(window.location.hash||"");
+      const proof=/^#pair=([A-Za-z0-9_-]{32,100})$/.exec(fragment)?.[1];
+      if(fragment)window.history.replaceState(null,"","/city-web");
+      if(proof){
+        const exchanged=await fetch("/city-web-exchange",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({proof}),credentials:"same-origin",cache:"no-store"});
+        if(exchanged.status>=500)throw Error(String(exchanged.status));
+      }
+      const session=await fetch("/city-web-session",{credentials:"same-origin",cache:"no-store"});
+      if(!session.ok){
+        if(session.status!==401&&session.status!==403)throw Error(String(session.status));
+        hint.textContent=proof?"Ссылка уже использована или истекла. Возьми новую в Telegram.":"Для этого устройства пока нет входа.";
+        return;
+      }
+      webAuthenticated=true;
+      byId("city-web-gate").hidden=true;byId("city-shell").hidden=false;
+      void load();
+    }catch{hint.textContent="Не удалось проверить вход. Попробуй ещё раз.";}
+    finally{webAuthenticating=false;retry.hidden=webAuthenticated;}
+  }
+  const isCityPairPath=path=>typeof path==="string"&&path.startsWith("/city-web#pair=")&&
+    /^[A-Za-z0-9_-]{32,100}$/.test(path.slice("/city-web#pair=".length));
+  async function requestWebPair(){
+    if(webSurface||!hasCityIdentity()||data?.webAvailable!==true||webPairPending)return;
+    webPairPending=true;
+    const button=byId("city-web-pair-request"),hint=byId("city-web-pair-status"),link=byId("city-web-pair-open");
+    button.disabled=true;link.hidden=true;link.removeAttribute("href");
+    hint.textContent="Готовим одноразовую ссылку…";
+    try{
+      const response=await cityFetch("/city-web-pair-link",{method:"POST",headers:cityAuthHeaders(),cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const {path}=await response.json();
+      if(!isCityPairPath(path))throw Error("Invalid link");
+      link.setAttribute("href",path);link.hidden=false;
+      hint.textContent="Ссылка действует 5 минут и только один раз. Не пересылай её.";
+    }catch{hint.textContent="Не удалось получить ссылку. Попробуй ещё раз.";}
+    finally{webPairPending=false;button.disabled=false;}
+  }
+  byId("city-web-recheck").addEventListener("click",openStandaloneCity);
+  if(webSurface)window.addEventListener("hashchange",()=>{
+    if(webAuthenticated){if(window.location.hash)window.history.replaceState(null,"","/city-web");}
+    else void openStandaloneCity();
+  });
+  byId("city-web-pair-request").addEventListener("click",requestWebPair);
+  byId("city-web-pair-open").addEventListener("click",event=>{
+    if(webSurface||typeof app?.openLink!=="function")return;
+    const path=byId("city-web-pair-open").getAttribute("href");
+    if(isCityPairPath(path)){
+      try{app.openLink(window.location.origin+path);event.preventDefault();}catch{ /* The link still works as a normal anchor. */ }
+    }
+  });
+  byId("city-web-logout").addEventListener("click",async()=>{
+    if(!webSurface||!webAuthenticated||webLoggingOut)return;
+    webLoggingOut=true;
+    const button=byId("city-web-logout");
+    button.disabled=true;byId("city-web-logout-status").textContent="";
+    try{
+      const result=await fetch("/city-web-logout",{method:"POST",credentials:"same-origin",cache:"no-store"});
+      if(!result.ok&&result.status!==401)throw Error(String(result.status));
+      webAuthenticated=false;byId("city-shell").hidden=true;window.location.replace("/city-web");
+    }catch{byId("city-web-logout-status").textContent="Не удалось выйти. Попробуй ещё раз.";}
+    finally{webLoggingOut=false;button.disabled=false;}
+  });
+
   const outdoorCoords = {
     home:[56,40], residential:[56,109], park:[56,182], waterfront:[56,267],
     center:[180,182], office:[180,40], cafe:[180,109], restaurant:[180,267],
-    mall:[304,182], gym:[304,267], reception:[238,322], gymlounge:[310,322],nightclub:[304,109]
+    mall:[304,182], gym:[304,267], reception:[238,322], gymlounge:[310,322],nightclub:[304,109],
+    cityhall:[41,322],bank:[106,322],stripclub:[171,322]
   };
   const indoorCoords={center:[180,30],nightclub:[180,82],clubfoyer:[180,134],clubcloakroom:[56,134],clubdance:[56,200],clubbar:[56,267],clublounge:[180,200],clubvip:[180,267],clubhall:[304,134],clubrestroom:[304,200],clubstallone:[245,315],clubstalltwo:[294,315],clubstallthree:[343,315]};
-  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
+  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
   const symbols = {
     home:"M-13 0 L0 -13 13 0 M-10 -2 V13 H10 V-2 M-3 13 V5 H3 V13",
     residential:"M-14 12 V-7 H-2 V12 M2 12 V-12 H14 V12 M-10 -3 H-6 M-10 2 H-6 M6 -7 H10 M6 -2 H10 M6 3 H10",
     park:"M-12 8 L-5 -9 2 8 Z M-5 8 V14 M1 5 L8 -11 15 5 Z M8 5 V14",
     waterfront:"M-14 -7 Q-10 -11 -6 -7 T2 -7 T10 -7 T18 -7 M-14 0 Q-10 -4 -6 0 T2 0 T10 0 T18 0 M-14 7 Q-10 3 -6 7 T2 7 T10 7 T18 7",
     center:"M-15 12 V-3 H-5 V12 M-5 12 V-13 H6 V12 M6 12 V-7 H15 V12 M-1 -8 H2 M-1 -3 H2 M-1 2 H2",
+    cityhall:"M-15 -4 L0 -14 15 -4 Z M-12 12 H12 M-9 -2 V10 M0 -2 V10 M9 -2 V10",
+    bank:"M-14 -7 H14 V11 H-14 Z M-14 -2 H14 M-9 5 H-3 M6 5 H10",
+    stripclub:"M0 -14 L4 -4 15 -3 7 4 9 14 0 8 -9 14 -7 4 -15 -3 -4 -4 Z",
     office:"M-11 13 V-13 H11 V13 M-6 -8 H-3 M3 -8 H6 M-6 -2 H-3 M3 -2 H6 M-6 4 H-3 M3 4 H6 M-3 13 V9 H3 V13",
     cafe:"M-11 -7 H7 V4 Q7 11 -2 11 Q-11 11 -11 4 Z M7 -5 H11 Q17 -5 14 2 Q12 6 7 5 M-14 14 H13 M-5 -11 L-3 -15 M2 -11 L4 -15",
     restaurant:"M-13 -13 V-3 Q-13 1 -9 1 V14 M-9 -13 V1 M-5 -13 V-3 Q-5 1 -9 1 M3 14 V-3 Q3 -13 10 -13 V14",
@@ -139,6 +359,281 @@ export const cityMiniScript = `
   function element(tag,text,cls){
     const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;
   }
+  const locationWindow=byId("city-location-window");
+  const mapWindow=byId("city-map-window");
+  const locationBackground=byId("city-location-background");
+  const locationActions=byId("city-location-actions");
+  let locationShownId=null,locationAssetUrl=null,locationVersion=0,observationsOpen=false;
+  let mapTarget=null,mapResume=false,mapStepBusy=false,mapStepIssue="";
+  const mapStepButton=byId("city-map-step");
+  function dropLocationAsset(){
+    locationVersion++;
+    if(locationAssetUrl!==null){URL.revokeObjectURL(locationAssetUrl);locationAssetUrl=null;}
+    locationBackground.removeAttribute("src");locationBackground.hidden=true;
+    locationShownId=null;
+  }
+  locationBackground.addEventListener("error",()=>{
+    if(locationWindow.open)locationBackground.hidden=true;
+  });
+  async function renderLocationBackground(loc){
+    if(locationShownId===loc.id)return;
+    dropLocationAsset();
+    locationShownId=loc.id;
+    const version=locationVersion;
+    const color=[...loc.id].reduce((value,c)=>(value*31+c.charCodeAt(0))%360,0);
+    locationWindow.style?.setProperty("--place-hue",String(color));
+    byId("city-location-symbol-path").setAttribute("d",symbols[loc.id]||symbols[loc.parent]||symbols.center);
+    const art=venueArt.get(loc.id);
+    locationWindow.style?.setProperty("--city-floor",String(art?.floorPercent??68)+"%");
+    if(art){locationBackground.src=art.src;locationBackground.hidden=false;return;}
+    try{
+      const response=await cityFetch("/city-location-backdrop",{headers:{...cityAuthHeaders(),"X-City-Location":loc.id},cache:"no-store"});
+      const stillHere=()=>version===locationVersion&&locationWindow.open&&data?.currentId===loc.id;
+      if(!response.ok||!stillHere())return;
+      const blob=await response.blob();
+      if(!stillHere()||!["image/png","image/jpeg","image/webp"].includes(blob.type)||!blob.size||blob.size>8*1024*1024)return;
+      locationAssetUrl=URL.createObjectURL(blob);
+      locationBackground.src=locationAssetUrl;locationBackground.hidden=false;
+    }catch{ /* The current location is still playable without a catalog image. */ }
+  }
+  const castLayer=byId("city-cast-layer");
+  const castNodes=new Map();
+  let castLocation=null,castPoll=null;
+  let approachMotion=null,nearbyConversation=null;
+  let castClipSequence=0;
+  function locationMeetNote(text){
+    const status=byId("city-location-meet-note");
+    status.hidden=!text;
+    status.textContent=text;
+  }
+  async function bringSpeakerCloser(characterId,locationId){
+    if(!locationWindow.open||castLocation!==locationId)return;
+    const sprite=castNodes.get(characterId)?.button;
+    if(!sprite)return;
+    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches||typeof sprite.animate!=="function")return;
+    sprite.setAttribute("data-approaching","true");
+    castLayer.setAttribute("data-approach","true");
+    let timer;
+    try{
+      const motion=sprite.animate([
+        {transform:"translateY(0) scale(1)",offset:0},
+        {transform:"translateY(6px) scale(1.13)",offset:.52},
+        {transform:"translateY(14px) scale(1.26)",offset:1},
+      ],{duration:380,easing:"ease-out",fill:"forwards"});
+      approachMotion=motion;
+      await Promise.race([motion.finished.catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,480);})]);
+    }catch{ /* Opening the confirmed conversation must not depend on animation support. */ }
+    finally{if(timer!==undefined)clearTimeout(timer);}
+  }
+  function showNearbySpeaker(story){
+    const panel=byId("story-nearby-speaker"),near=nearbyConversation;
+    if(!near||!story?.active||story.id!==near.storyId||!story.participants.some(person=>person.characterId===near.characterId)){
+      panel.hidden=true;panel.replaceChildren();return;
+    }
+    const {shape,color}=spriteStyle(near.characterId);
+    const figure=svg("svg",{viewBox:"20 1 54 57","aria-hidden":"true"});
+    figure.append(svg("path",{d:shape.outline,fill:"#1b1225",stroke:color,"stroke-width":"2.2","stroke-linejoin":"round"}));
+    const label=element("div");
+    label.append(element("strong",near.name),element("small","Собеседник этой встречи"));
+    panel.replaceChildren(figure,label);panel.hidden=false;
+  }
+
+  function spriteStyle(id){
+    let hash=2166136261;
+    for(const ch of id)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;
+    return {shape:spriteShapes[hash%spriteShapes.length],color:spriteColors[(hash>>>8)%spriteColors.length]};
+  }
+  function confirmedCast(){
+    return (data?.visitors||[]).filter(v=>v.present===true&&typeof v.characterId==="string"&&v.characterId&&typeof v.name==="string"&&v.name);
+  }
+  function makeLocationSprite(person){
+    const {shape,color}=spriteStyle(person.characterId);
+    const button=element("button",null,"city-cast-sprite");
+    button.type="button";
+    const figure=svg("svg",{viewBox:"0 0 94 188","aria-hidden":"true"});
+    figure.append(
+      svg("ellipse",{cx:47,cy:179,rx:31,ry:5,fill:"#100b1b",opacity:".32"}),
+      svg("ellipse",{cx:47,cy:178,rx:23,ry:3,fill:"#09050f",opacity:".62"}),
+    );
+    // Reuse the same authored silhouette in three clipped pieces, so that
+    // individual legs can step locally without video or a generation request.
+    const defs=svg("defs");
+    const clipPrefix="city-person-part-"+(++castClipSequence)+"-";
+    const knee=shape.stepAt??128;
+    const slices=[
+      {x:0,y:knee-1,width:47,height:190-knee,cls:"city-cast-step-left"},
+      {x:47,y:knee-1,width:47,height:190-knee,cls:"city-cast-step-right"},
+      {x:0,y:0,width:94,height:knee+1,cls:"city-cast-torso"},
+    ];
+    figure.append(defs);
+    for(const [index,slice] of slices.entries()){
+      const clipId=clipPrefix+index,clip=svg("clipPath",{id:clipId});
+      // Shape geometry uses an internal path rather than a rectangular image.
+      clip.append(svg("path",{d:"M"+slice.x+" "+slice.y+" h"+slice.width+" v"+slice.height+" h-"+slice.width+" Z"}));
+      defs.append(clip);
+      const moving=svg("g",{class:slice.cls});
+      const paint=svg("g",{"clip-path":"url(#"+clipId+")"});
+      paint.append(
+        svg("path",{d:shape.outline,fill:"#24182e",stroke:color,"stroke-width":"2.2","stroke-linejoin":"round"}),
+        svg("path",{d:shape.detail,fill:"none",stroke:color,"stroke-width":"1.55","stroke-linecap":"round","stroke-linejoin":"round",opacity:".72"}),
+      );
+      moving.append(paint);figure.append(moving);
+    }
+    const name=element("span",person.name,"city-cast-name");
+    const id=person.characterId;
+    button.append(figure,name);
+    button.addEventListener("click",()=>{
+      if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
+      void meet(id);
+    });
+    return {button,name};
+  }
+  function renderLocationCast(current){
+    const list=confirmedCast();
+    if(castLocation!==current.id){
+      castLayer.replaceChildren();castNodes.clear();castLocation=current.id;
+    }
+    const seen=new Set(),nodes=[];
+    for(const person of list){
+      if(seen.has(person.characterId))continue;
+      seen.add(person.characterId);
+      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person);
+      castNodes.set(person.characterId,sprite);
+      sprite.button.disabled=busy||data.paused||Boolean(data.cityTime?.pending);
+      const label="Поговорить: "+person.name;
+      if(sprite.name.textContent!==person.name)sprite.name.textContent=person.name;
+      if(sprite.button.getAttribute("aria-label")!==label)sprite.button.setAttribute("aria-label",label);
+      nodes.push(sprite.button);
+    }
+    for(const id of castNodes.keys())if(!seen.has(id))castNodes.delete(id);
+    const currentNodes=Array.from(castLayer.children);
+    if(nodes.length!==currentNodes.length||nodes.some((node,i)=>node!==currentNodes[i]))castLayer.replaceChildren(...nodes);
+  }
+  function watchLocationCast(on){
+    if(on&&castPoll===null&&typeof window.setInterval==="function"){
+      castPoll=window.setInterval(()=>{
+        if(locationWindow.open&&!document.hidden&&!data?.paused&&!busy&&autoTimer===null)void load();
+      },30000);
+    }else if(!on&&castPoll!==null){
+      window.clearInterval(castPoll);castPoll=null;
+    }
+  }
+  function renderLocationWindow(current){
+    const open=byId("city-location-open"),detail=byId("city-location-panel-open"),observations=byId("city-observations-toggle");
+    open.disabled=!current||busy||data.carOccupied;
+    detail.hidden=!current||selected!==current.id||data.carOccupied;
+    observations.hidden=detail.hidden||venueArt.has(current?.id);
+    if(!locationWindow.open)return;
+    if(!current||data.carOccupied||activeTab!=="map-tab"){closeLocationWindow();return;}
+    byId("city-full-location-title").textContent=current.name;
+    byId("city-full-location-kicker").textContent="Макс здесь"+(data.paused?" · город на паузе":"");
+    byId("city-full-location-note").textContent=current.description||"Местоположение Макса в городе";
+    byId("city-location-refresh").disabled=busy;
+    void renderLocationBackground(current);
+    renderLocationCast(current);
+  }
+  function openLocationWindow(){
+    if(!data||data.carOccupied||locationWindow.open||!data.locations.some(l=>l.id===data.currentId))return;
+    if(mapWindow.open){mapResume=false;mapWindow.close();}
+    selected=data.currentId;cityFilter="all";observationsOpen=false;clearCityVisual();
+    locationMeetNote("");
+    byId("city-observations-toggle").setAttribute("aria-pressed","false");
+    byId("city-full-location-actions").append(locationActions);
+    locationWindow.showModal();watchLocationCast(true);
+    render();
+  }
+  function restoreLocationActions(){
+    if(locationWindow.open)return;
+    byId("city-location-actions-home").append(locationActions);dropLocationAsset();
+    approachMotion?.cancel();approachMotion=null;
+    locationMeetNote("");castLayer.removeAttribute("data-approach");
+    watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
+  }
+  function closeLocationWindow(){
+    if(locationWindow.open)locationWindow.close();
+    if(locationShownId!==null)restoreLocationActions();
+  }
+  locationWindow.addEventListener("close",restoreLocationActions);
+  byId("city-location-close").addEventListener("click",closeLocationWindow);
+  byId("city-location-open").addEventListener("click",openLocationWindow);
+  byId("city-location-panel-open").addEventListener("click",openLocationWindow);
+  byId("city-location-refresh").addEventListener("click",load);
+  byId("city-observations-toggle").addEventListener("click",()=>{
+    observationsOpen=!observationsOpen;
+    byId("city-observations-toggle").setAttribute("aria-pressed",String(observationsOpen));
+    if(observationsOpen)void refreshCityVisual();else{clearCityVisual();renderCityVisual();}
+  });
+  function routeTo(target){
+    if(!target||target===data?.currentId)return [];
+    const places=new Map(data.locations.map(loc=>[loc.id,loc]));
+    const paths=[[data.currentId]],visited=new Set([data.currentId]);
+    for(const path of paths){
+      for(const next of places.get(path.at(-1))?.links||[]){
+        if(visited.has(next)||!places.has(next))continue;
+        if(next===target)return [...path,next];
+        visited.add(next);paths.push([...path,next]);
+      }
+    }
+    return [];
+  }
+  function openMapWindow(fromLocation=false,target=null){
+    if(!data||mapWindow.open)return;
+    mapResume=fromLocation;
+    if(locationWindow.open)closeLocationWindow();
+    mapTarget=target;mapStepIssue="";overviewMap=Boolean(target);
+    mapWindow.showModal();render();
+  }
+  function renderMapNavigation(current){
+    if(!mapWindow.open)return;
+    byId("city-map-title").textContent=overviewMap?"Карта города":"Схема поблизости";
+    const route=routeTo(mapTarget),next=route[1],place=id=>data.locations.find(l=>l.id===id);
+    const target=place(mapTarget),propose=Boolean(next&&canProposeSceneTravel(next));
+    byId("city-map-destination").textContent=target?.name||"Макс · "+(current?.name||"Город");
+    const routeLabel=route.map(id=>place(id)?.name||id).join(" → ");
+    const routeText=!target?"Выберите точку на карте или соседнее помещение.":
+      target.id===data.currentId?"Макс уже здесь.":routeLabel||(target.entryOpen===false?"Вход с 22:00 до 06:00.":"Сейчас нет доступного маршрута.");
+    byId("city-map-route-text").textContent=mapStepBusy?"Подтверждаем переход…":(mapStepIssue?mapStepIssue+" ":"")+routeText;
+    mapStepButton.hidden=!next;
+    mapStepButton.disabled=!next||busy||mapStepBusy||observationBusy||data.carOccupied||Boolean(data.cityTime?.pending)||(data.paused&&!propose);
+    mapStepButton.textContent=propose?"Предложить переход":"Перейти: "+(place(next)?.name||"");
+    const list=byId("city-map-destinations");list.replaceChildren();
+    for(const id of current?.links||[]){
+      const loc=place(id);if(!loc)continue;
+      const button=element("button",loc.name);
+      button.setAttribute("aria-pressed",String(id===mapTarget));button.disabled=busy||mapStepBusy;
+      button.addEventListener("click",()=>chooseMapTarget(id,true));list.append(button);
+    }
+  }
+  function chooseMapTarget(id,exact=false){
+    if(busy||mapStepBusy)return;
+    const outsideHome=!data.currentId.startsWith("home");
+    const destination=!exact&&outsideHome&&id==="home"&&data.locations.some(l=>l.id==="homehall")?"homehall":id;
+    mapTarget=destination;mapStepIssue="";render();
+  }
+  mapStepButton.addEventListener("click",async()=>{
+    if(mapStepButton.hidden||mapStepButton.disabled||!mapWindow.open)return;
+    const target=mapTarget,next=routeTo(target)[1];
+    if(!next)return;
+    if(canProposeSceneTravel(next)){
+      selected=next;mapResume=false;mapWindow.close();await move(next);return;
+    }
+    const from=data.currentId;
+    mapStepBusy=true;mapStepIssue="";render();
+    try{
+      const arrived=await move(next);
+      if(!arrived&&mapWindow.open)mapStepIssue="Переход не подтверждён.";
+      if(arrived&&data.currentId!==from&&mapWindow.open&&data.currentId===target){
+        mapResume=false;mapWindow.close();openLocationWindow();
+      }
+    }finally{mapStepBusy=false;if(data)render();}
+  });
+  mapWindow.addEventListener("close",()=>{
+    if(mapWindow.open)return;
+    const resume=mapResume;mapResume=false;mapTarget=null;mapStepIssue="";
+    if(resume&&activeTab==="map-tab")openLocationWindow();
+  });
+  byId("city-location-map").addEventListener("click",()=>openMapWindow(true));
+  byId("city-map-close").addEventListener("click",()=>mapWindow.close());
   const visualViewer=byId("city-visual-viewer");
   const largeVisual=byId("city-visual-large");
   byId("city-visual-close").addEventListener("click",()=>visualViewer.close());
@@ -153,8 +648,67 @@ export const cityMiniScript = `
     byId("city-visual-image").replaceChildren();
     byId("city-visual-caption").textContent="Нет актуального подтверждённого кадра.";
   }
+  let displayedVenueId = null;
+  let failedVenueId = null;
+  const venueImage=byId("venue-interior-image");
+  const venueFigure=byId("venue-interior");
+  venueImage.addEventListener("error",()=>{
+    if(!displayedVenueId||venueImage.getAttribute("src")!==venueArt.get(displayedVenueId)?.src)return;
+    failedVenueId=displayedVenueId;
+    venueFigure.hidden=true;
+  });
+  function renderVenueInterior(id){
+    const art=venueArt.get(id);
+    if(!art){
+      venueFigure.hidden=true;
+      if(displayedVenueId!==null)venueImage.removeAttribute("src");
+      displayedVenueId=null;
+      return;
+    }
+    if(displayedVenueId!==id){
+      displayedVenueId=id;
+      failedVenueId=null;
+      venueFigure.className="venue-interior "+id;
+      venueImage.alt=art.alt;
+      byId("venue-interior-label").textContent=art.label;
+      venueImage.setAttribute("src",art.src);
+    }
+    venueFigure.hidden=failedVenueId===id;
+  }
+  const venueTravel=byId("venue-travel");
+  venueTravel.addEventListener("click",async()=>{
+    if(!data||busy||venueTravel.hidden||venueTravel.disabled||!venueArt.has(selected))return;
+    const destination=selected===data.currentId?"center":selected;
+    venueTravel.disabled=true;
+    try{await move(destination);}finally{
+      renderVenueVisit(data?.locations.find(l=>l.id===selected),data?.locations.find(l=>l.id===data.currentId));
+    }
+  });
+  function renderVenueVisit(loc,current){
+    const visible=venueArt.has(loc?.id),here=visible&&loc.id===data.currentId;
+    byId("venue-visit").hidden=!visible;
+    byId("venue-people-title").hidden=!here;
+    byId("city-bank-open").hidden=!(here&&loc.id==="bank"&&data.commerceAvailable===true);
+    if(!visible){venueTravel.hidden=true;return;}
+    const closed=loc.entryOpen===false;
+    const reachable=current?.links.includes(here?"center":loc.id);
+    const propose=!here&&canProposeSceneTravel(loc.id);
+    const visitStatus=byId("venue-entry-status");
+    const mark=(state,label)=>{
+      visitStatus.setAttribute("data-state",state);
+      if(visitStatus.textContent!==label)visitStatus.textContent=label;
+    };
+    if(here)mark("present","Макс здесь");
+    else if(closed)mark("closed","Закрыто · вход с 22:00 до 06:00");
+    else if(data.carOccupied)mark("preview","Сначала выйдите из машины");
+    else if(!reachable)mark("preview","Вход из центра города");
+    else mark("preview","Предпросмотр");
+    venueTravel.hidden=!reachable||(!here&&closed);
+    venueTravel.disabled=busy||observationBusy||data.carOccupied||Boolean(data.cityTime?.pending)||(data.paused&&!propose);
+    venueTravel.textContent=here?"Выйти в центр":propose?"Предложить переход":"Войти";
+  }
   function visualEligible(){
-    return Boolean(data&&app?.initData&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree","parkrestroom","waterrestroom"].includes(data.currentId)));
+    return Boolean(observationsOpen&&!locationWindow.open&&!mapWindow.open&&data&&hasCityIdentity()&&!venueArt.has(data.currentId)&&!busy&&!data.paused&&!data.cityTime?.pending&&(!carState||carState.status==="parked")&&activeTab==="map-tab"&&selected===data.currentId&&(!data.locations.find(l=>l.id===data.currentId)?.private||["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony","gymchanging","gymshower","gymrestroom","restroom","caferestroom","mallrestroom","officemeeting","officerestroom","clubstallone","clubstalltwo","clubstallthree","parkrestroom","waterrestroom"].includes(data.currentId)));
   }
   function renderCityVisual(){
     const visible=visualEligible();
@@ -167,16 +721,16 @@ export const cityMiniScript = `
     if(!visualEligible())return;
     const version=visualVersion,snapshot=data,location=data.currentId,revision=data.cityTime?.revision??null;
     const started=Date.now(),valid=()=>version===visualVersion&&data===snapshot&&visualEligible();
-    const headers={"X-Telegram-Init-Data":app.initData};
+    const headers={...cityAuthHeaders()};
     try{
-      const response=await fetch("/city-visual",{headers,cache:"no-store"});
+      const response=await cityFetch("/city-visual",{headers,cache:"no-store"});
       if(!valid())return;
       if(!response.ok){byId("city-visual-caption").textContent="Не удалось загрузить каталог изображений. Нажмите обновить.";return;}
       const frame=await response.json();
       if(!valid())return;
       if(!frame.assetId){byId("city-visual-caption").textContent="Для этой локации пока нет доступной иллюстрации.";return;}
       if(frame.locationId!==location||frame.clockRevision!==revision||!["exact","environment","group"].includes(frame.illustration)||!Number.isFinite(frame.ttlMs)||frame.ttlMs<=0)return;
-      const media=await fetch("/city-scene-image",{headers:{...headers,"X-City-Asset-Id":frame.assetId},cache:"no-store"});
+      const media=await cityFetch("/city-scene-image",{headers:{...headers,"X-City-Asset-Id":frame.assetId},cache:"no-store"});
       if(!valid())return;
       if(!media.ok){byId("city-visual-caption").textContent="Не удалось получить изображение. Нажмите обновить.";return;}
       const blob=await media.blob();
@@ -204,10 +758,14 @@ export const cityMiniScript = `
   byId("city-visual-refresh").addEventListener("click",refreshCityVisual);
   async function selectLocation(id){
     if(busy||observationBusy||!data?.locations.some(l=>l.id===id))return;
+    if(mapWindow.open){chooseMapTarget(id);return;}
     const destination=id==="home"&&data.locations.some(l=>l.id==="homehall")?"homehall":id;
     selected=destination;cityFilter="all";selectTab("map-tab",false);render();
     byId("location-panel").scrollIntoView?.({behavior:"smooth",block:"nearest"});
-    if(destination!==data.currentId)await move(destination);
+    if(destination!==data.currentId&&!venueArt.has(destination)){
+      if(data.locations.find(l=>l.id===data.currentId)?.links.includes(destination))await move(destination);
+      else if(!data.paused)openMapWindow(false,destination);
+    }
   }
   function portraitThumbnail(person){
     const photo=element("div","","mini-portrait");
@@ -291,11 +849,11 @@ export const cityMiniScript = `
   byId("close-rel-map").addEventListener("click",()=>{relationshipMapOpen=false;renderCharacterProfile();});
   let desireSaving=false;
   async function saveDesire(person,mode,value){
-    if(desireSaving||busy||data.paused||!app?.initData)return;
+    if(desireSaving||busy||data.paused||!hasCityIdentity())return;
     const current=person.profile?.desire||{value:null,manual:false};
     desireSaving=true;renderCharacterProfile();byId("desire-status").textContent="Сохранение…";
     try{
-      const response=await fetch("/city-desire",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({id:person.characterId,mode,value,expectedValue:current.value,expectedManual:current.manual}),cache:"no-store"});
+      const response=await cityFetch("/city-desire",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id:person.characterId,mode,value,expectedValue:current.value,expectedManual:current.manual}),cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
       const result=await response.json();if(!result.ok)throw new Error("invalid response");
       person.profile={...person.profile,desire:result.desire};
@@ -330,7 +888,7 @@ export const cityMiniScript = `
   }
   function loadCharacterOutfit(person){
     const locationId=person?.observedLocation?.locationId;
-    const eligible=data?.cityOutfitsEnabled&&app?.initData&&!data.paused&&!data.cityTime?.pending&&
+    const eligible=data?.cityOutfitsEnabled&&hasCityIdentity()&&!data.paused&&!data.cityTime?.pending&&
       activeTab==="characters-tab"&&locationId===data.currentId&&Boolean(person?.portraitUrl);
     const key=eligible?JSON.stringify([person.characterId,locationId,person.portraitUrl]):null;
     if(key===outfitKey)return;
@@ -343,8 +901,8 @@ export const cityMiniScript = `
     status.hidden=false;status.textContent="Готовится образ для этой локации…";
     const poll=async attempt=>{
       try{
-        const response=await fetch("/city-character-outfit",{signal:request.signal,cache:"no-store",
-          headers:{"X-Telegram-Init-Data":app.initData,"X-City-Character":person.characterId}});
+        const response=await cityFetch("/city-character-outfit",{signal:request.signal,cache:"no-store",
+          headers:{...cityAuthHeaders(),"X-City-Character":person.characterId}});
         if(request.signal.aborted)return;
         if(response.status===202&&attempt<14){
           outfitTimer=window.setTimeout(()=>void poll(attempt+1),10000);
@@ -449,7 +1007,7 @@ export const cityMiniScript = `
       if(!["gym","restaurant","waterfront"].includes(id)){
         const icon=svg("svg",{viewBox:"-20 -20 40 40","aria-hidden":"true"});icon.append(svg("path",{d:symbols[id]||symbols.center}));art.append(icon);
       }
-      const body=element("div","","card-body");body.append(element("strong",loc.name),element("small",id===data.currentId?"Вы здесь":data.paused&&!canProposeSceneTravel(id)?"Карта на паузе":"Нажмите, чтобы открыть"));
+      const body=element("div","","card-body");body.append(element("strong",loc.name),element("small",id===data.currentId?"Вы здесь":loc.entryOpen===false?"Закрыто до 22:00":venueArt.has(id)?"Посмотреть интерьер":data.paused&&!canProposeSceneTravel(id)?"Карта на паузе":"Нажмите, чтобы открыть"));
       const occupants=loc.private?[]:people.filter(p=>p.locationId===id||p.parentLocationId===id);
       body.append(element("small",loc.private?"Приватная зона":occupants.length?"Позиции: "+occupants.map(p=>p.name+(p.presenceSource==="observed"?" (отметка)":" (прогноз)")).join(", "):"Нет доступных позиций"));
       const observed=people.filter(p=>p.observedLocation?.locationId===id);
@@ -594,12 +1152,12 @@ export const cityMiniScript = `
     byId("operator-more").hidden=rows.length<=operatorLimit;
   }
   async function loadOperator(){
-    if(!operatorDialog.open||!data?.operatorAccess||!app?.initData)return;
+    if(webSurface||!operatorDialog.open||!data?.operatorAccess||!hasCityIdentity())return;
     const version=++operatorVersion;
     operatorData=null;renderOperator();byId("operator-refresh").disabled=true;
     byId("operator-status").textContent="Загрузка диагностического снимка…";
     try{
-      const response=await fetch("/city-world-control",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      const response=await fetch("/city-world-control",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
       const snapshot=await response.json();
       if(version!==operatorVersion||!operatorDialog.open)return;
@@ -642,10 +1200,10 @@ export const cityMiniScript = `
     else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
   }
   async function skipClock(hours){
-    if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.frozen||data.cityTime.pending||!app?.initData)return;
+    if(busy||desireSaving||clockNeedsRefresh||!data?.cityTime||data.paused||data.cityTime.frozen||data.cityTime.pending||!hasCityIdentity())return;
     busy=true;clearCityVisual();renderCityVisual();renderClock();byId("refresh").disabled=true;
     try{
-      const response=await fetch("/city-clock-skip",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
+      const response=await cityFetch("/city-clock-skip",{method:"POST",headers:{...cityAuthHeaders(),"X-City-Skip-Hours":String(hours),"X-City-Clock-Revision":String(data.cityTime.revision)},cache:"no-store"});
       byId("clock-skip-status").textContent=response.ok?"Перемотка принята.":"Перемотка не подтверждена. Проверь время города.";
     }catch{byId("clock-skip-status").textContent="Результат не подтверждён. Проверь время перед повтором.";}finally{
       busy=false;byId("refresh").disabled=false;
@@ -720,6 +1278,7 @@ export const cityMiniScript = `
       ? "Рядом по отметкам: " + status.nearby.join(", ") : "Нет подтверждённых отметок о том, кто рядом";
   }
   function render() {
+    byId("city-web-pair-settings").hidden=webSurface||data?.webAvailable!==true;
     renderClock();renderCityVisual();renderSofiaStatus();
     const map=byId("map");map.replaceChildren();
     const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
@@ -727,9 +1286,11 @@ export const cityMiniScript = `
     const parent=currentArea?.parent||data.currentId;
     const subareas=data.locations.filter(l=>l.parent===parent);
     const local=!overviewMap&&!indoors&&subareas.length>0;
-    byId("map-scale").textContent=overviewMap?"Карта текущей локации":"Общая карта города";
+    byId("map-scale").textContent=overviewMap?"Показать помещения":"Показать весь город";
     const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
-    map.append(svg("rect",{width:360,height:350,fill:indoors?"#251d37":local?"#233439":"#1d3638"}));
+    const mapHeight=local?Math.max(350,175+Math.floor((subareas.length-1)/3)*86):350;
+    map.setAttribute("viewBox","0 0 360 "+mapHeight);
+    map.append(svg("rect",{width:360,height:mapHeight,fill:indoors?"#251d37":local?"#233439":"#1d3638"}));
     if(!indoors&&!local){
     map.append(svg("path",{d:"M0 217 Q18 234 12 278 Q9 315 0 350 H22 Q38 306 31 272 Q27 240 0 201Z",fill:"#27566a"}));
     for(const [x,y,w,h] of [[91,15,51,53],[222,12,105,67],[94,82,48,62],[222,87,104,55],[94,208,46,40],[222,210,47,37],[91,291,114,42]]){
@@ -738,23 +1299,26 @@ export const cityMiniScript = `
     }
     }
     const current=data.locations.find(item=>item.id===data.currentId);
-    renderCatalog(current);
+    renderCatalog(current);renderMapNavigation(current);renderLocationWindow(current);
+    const planned=routeTo(mapWindow.open?mapTarget:null);
+    const highlights=new Set(planned.slice(1).map((id,i)=>[planned[i],id].sort().join("|")));
     const seen=new Set(),edges=[];
     for(const loc of data.locations)for(const target of loc.links){
       const key=[loc.id,target].sort().join("|");
       if(seen.has(key)||!coords[loc.id]||!coords[target])continue;
       seen.add(key);
       const [x1,y1]=coords[loc.id],[x2,y2]=coords[target];
-      edges.push({x1,y1,x2,y2,reachable:loc.id===data.currentId||target===data.currentId});
+      edges.push({x1,y1,x2,y2,planned:highlights.has(key),reachable:loc.id===data.currentId||target===data.currentId});
     }
-    for(const edge of edges){const {reachable,...line}=edge;map.append(svg("line",{...line,class:"road"}));}
-    for(const edge of edges){const {reachable,...line}=edge;map.append(svg("line",{...line,class:reachable&&!data.paused?"route":"lane"}));}
+    for(const {reachable,planned,...line} of edges)map.append(svg("line",{...line,class:"road"}));
+    for(const {reachable,planned,...line} of edges)map.append(svg("line",{...line,class:planned?"planned-route":reachable&&!data.paused?"route":"lane"}));
     for(const loc of data.locations){
       if(!coords[loc.id])continue;
-      const [x,y]=coords[loc.id],compact=["reception","gymlounge"].includes(loc.id)||loc.id.startsWith("clubstall");
+      const [x,y]=coords[loc.id],compact=["reception","gymlounge","cityhall","bank","stripclub"].includes(loc.id)||loc.id.startsWith("clubstall");
       const width=loc.id.startsWith("clubstall")?30:compact?62:88,height=compact?44:52;
       const isCurrent=loc.id===data.currentId||(overviewMap&&loc.id===parent)||(overviewMap&&data.currentId.startsWith("club")&&loc.id==="nightclub"),reachable=current?.links.includes(loc.id)&&!data.paused;
-      const group=svg("g",{tabindex:"0",role:"button","aria-label":loc.name+(isCurrent?", здесь Макс":""),"aria-pressed":String(loc.id===selected),class:"node"+(isCurrent?" current":"")+(loc.id===selected?" selected":"")+(reachable?" reachable":"")});
+      const chosen=loc.id===(mapWindow.open?mapTarget:selected);
+      const group=svg("g",{tabindex:"0",role:"button","aria-label":loc.name+(isCurrent?", здесь Макс":""),"aria-pressed":String(chosen),class:"node"+(isCurrent?" current":"")+(chosen?" selected":"")+(reachable?" reachable":"")});
       group.append(svg("rect",{class:"tile",x:x-width/2,y:y-height/2,width,height,rx:9}));
       group.append(svg("path",{class:"building",d:symbols[loc.id]||symbols.center,transform:"translate("+x+" "+(y-(compact?7:8))+") scale("+(compact?.65:.82)+")"}));
       const t=svg("text",{x,y:y+(compact?15:19),"text-anchor":"middle"});t.textContent=labels[loc.id]||loc.name.slice(0,15);group.append(t);
@@ -774,6 +1338,8 @@ export const cityMiniScript = `
       map.append(group);
     }
     const loc=data.locations.find(item=>item.id===selected);
+    renderVenueInterior(loc?.id);
+    renderVenueVisit(loc,current);
     byId("position").textContent="Макс · "+(current?.name||"Город");
     byId("location").textContent=loc?.name||"Город";
     byId("description").textContent=loc?.description|| (loc?.id===data.currentId?"Текущая локация.":"Выбранная локация.");
@@ -855,7 +1421,7 @@ export const cityMiniScript = `
           button.addEventListener("click",()=>joinNearbyScene(id));
         }
       }
-      if(!resident&&!data.sceneJoinCandidates?.length)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?"Доступные встречи: позиции и прогнозы":"Сейчас нет доступных встреч","muted");
+      if(!resident&&!data.sceneJoinCandidates?.length)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?(venueArt.has(loc.id)?"Доступны для разговора":"Доступные встречи: позиции и прогнозы"):"Сейчас нет доступных встреч","muted");
       for(const visitor of data.visitors){
         const row=add(panel,"div","","person");
         const profile=(data.characters||[]).find(person=>person.characterId===visitor.characterId)||{name:visitor.name};
@@ -882,11 +1448,11 @@ export const cityMiniScript = `
     }
   }
   async function load(){
-    if(!app?.initData){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
+    if(!hasCityIdentity()){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
     if(busy||desireSaving)return;
     busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;
     try{
-      const response=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      const response=await cityFetch("/city-api",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
       const next = await response.json();
       const checkpointAdvanced = Boolean(data && next.lastSimulatedAt && next.lastSimulatedAt !== data.lastSimulatedAt);
@@ -914,40 +1480,56 @@ export const cityMiniScript = `
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
   async function move(to){
-    if(busy||!data||!app?.initData)return;
+    if(busy||!data||!hasCityIdentity())return;
     if(canProposeSceneTravel(to))return proposeSceneTravel();
     if(data.paused||data.cityTime?.pending)return;
     const from=data.currentId;
     busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;
+    let confirmed=false;
     try{
-      const response=await fetch("/city-move",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-From":from,"X-City-To":to},cache:"no-store"});
+      const response=await cityFetch("/city-move",{method:"POST",headers:{...cityAuthHeaders(),"X-City-From":from,"X-City-To":to,"X-City-Step":"1"},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
-      data=await response.json();selected=data.currentId;
+      data=await response.json();selected=data.currentId;confirmed=Boolean(data.moved&&data.currentId===to);
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
+    return confirmed;
   }
   async function meet(characterId,offerId=null){
-    if(busy||!data||!app?.initData||data.paused||selected!==data.currentId)return;
+    if(busy||!data||!hasCityIdentity()||data.paused||selected!==data.currentId)return;
     const homeMeeting=!data.cityTime?.pending&&(data.characters||[]).some(c=>c.characterId===characterId&&c.sharedHomePresence);
     if(!homeMeeting&&!data.visitors.some(v=>v.characterId===characterId))return;
+    const meetingLocation=data.currentId;
+    const nearby=locationWindow.open?confirmedCast().find(v=>v.characterId===characterId):null;
+    if(locationWindow.open)locationMeetNote("Подтверждаем встречу…");
     busy=true;byId("refresh").disabled=true;render();
     try{
-      const response=await fetch("/city-meet",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-City-Location":data.currentId,"X-City-Character":characterId,...(offerId?{"X-City-Offer":offerId}:{})},cache:"no-store"});
+      const response=await cityFetch("/city-meet",{method:"POST",headers:{...cityAuthHeaders(),"X-City-Location":data.currentId,"X-City-Character":characterId,...(offerId?{"X-City-Offer":offerId}:{})},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
       const result=await response.json();
       byId("status").textContent=result.message||"Встреча недоступна.";
       if(result.opened){
+        if(nearby&&result.storyId){
+          nearbyConversation={storyId:result.storyId,characterId,name:nearby.name};
+          if(locationWindow.open){
+            locationMeetNote(nearby.name+" подходит ближе");
+            await bringSpeakerCloser(characterId,meetingLocation);
+          }
+        }else nearbyConversation=null;
         data.paused=true;data.visitors=[];data.initiative=null;
         data.storyActive=true;
         await selectTab("stories-tab");
         if(result.storyId)await openStoryTranscript(result.storyId);
         else byId("story-status").textContent="Встреча открыта. Выбери активную историю.";
       }else{
-        const refreshed=await fetch("/city-api",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+        if(locationWindow.open)locationMeetNote("Встреча не подтвердилась.");
+        const refreshed=await cityFetch("/city-api",{headers:{...cityAuthHeaders()},cache:"no-store"});
         if(refreshed.ok){data=await refreshed.json();selected=data.currentId;}
       }
-    }catch(error){byId("status").textContent="Не удалось подтвердить встречу. Проверь активную историю во вкладке «Истории» перед повтором.";}
+    }catch(error){
+      byId("status").textContent="Не удалось подтвердить встречу. Проверь активную историю во вкладке «Истории» перед повтором.";
+      if(locationWindow.open)locationMeetNote("Не удалось подтвердить встречу.");
+    }
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
   let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="";
@@ -1008,14 +1590,14 @@ export const cityMiniScript = `
     calendarPerson=String(byId("calendar-person").value||"");renderCalendar();
   });
   async function loadList(kind){
-    if(!app?.initData)return;
+    if(!hasCityIdentity())return;
     const version=++listVersion;
     const panel=byId("city-list");panel.textContent="Загрузка…";
     byId("calendar-filters").hidden=kind!=="calendar";
     byId("calendar-person").disabled=true;
     calendarReady=false;
     try{
-      const response=await fetch(kind==="calendar"?"/city-calendar":"/city-journal",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      const response=await cityFetch(kind==="calendar"?"/city-calendar":"/city-journal",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw new Error(String(response.status));
       const result=await response.json();
       if(version!==listVersion)return;
@@ -1071,7 +1653,8 @@ export const cityMiniScript = `
     byId("phone-contacts-section").hidden=focused;
     byId("phone-recent-section").hidden=focused;
     byId("phone-intro").hidden=focused;byId("call-header").hidden=!focused;
-    byId("phone-return").hidden=focused;
+    byId("phone-return").hidden=focused||webSurface;
+    renderCommerce();
     byId("phone-hero").className="phone-hero"+(focused?" call-focused":"");
     const dock=byId("call-dock");dock.replaceChildren();dock.hidden=!focused;
     if(active){
@@ -1138,10 +1721,10 @@ export const cityMiniScript = `
   async function sendDialogue(){
     const d=phoneData?.dialogue,draft=byId("dialogue-draft");
     const message=String(draft.value||"").trim();
-    if(!app?.initData||!d||d.handoff||phoneBusy||phoneNeedsRefresh||phoneData.blocked||!message||message.length>2000)return;
+    if(!hasCityIdentity()||!d||d.handoff||phoneBusy||phoneNeedsRefresh||phoneData.blocked||!message||message.length>2000)return;
     phoneBusy=true;renderPhone();byId("phone-status").textContent="Персонаж отвечает…";
     try{
-      const response=await fetch("/city-phone-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({callId:d.callId,message,lastId:d.lastId}),cache:"no-store"});
+      const response=await cityFetch("/city-phone-message",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({callId:d.callId,message,lastId:d.lastId}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       if(result.ok)draft.value="";
@@ -1159,11 +1742,11 @@ export const cityMiniScript = `
   });
   byId("dialogue-send").addEventListener("click",sendDialogue);
   async function loadPhone(){
-    if(!app?.initData||phoneBusy)return;
+    if(!hasCityIdentity()||phoneBusy)return;
     const version=++phoneVersion;
     phoneNeedsRefresh=true;renderPhone();byId("phone-status").textContent="Обновление…";
     try{
-      const response=await fetch("/city-phone",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      const response=await cityFetch("/city-phone",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();if(version!==phoneVersion)return;
       phoneData=result;phoneNeedsRefresh=false;renderPhone();
@@ -1171,10 +1754,10 @@ export const cityMiniScript = `
     }catch{if(version===phoneVersion)byId("phone-status").textContent="Не удалось обновить телефон. Нажми обновление.";}
   }
   async function performPhone(action,id){
-    if(phoneBusy||phoneNeedsRefresh||!phoneData||phoneData.blocked||!app?.initData)return;
+    if(phoneBusy||phoneNeedsRefresh||!phoneData||phoneData.blocked||!hasCityIdentity())return;
     phoneBusy=true;renderPhone();byId("phone-status").textContent="Выполняется действие…";
     try{
-      const response=await fetch("/city-phone-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"X-Phone-Action":action,"X-Phone-Id":id},cache:"no-store"});
+      const response=await cityFetch("/city-phone-action",{method:"POST",headers:{...cityAuthHeaders(),"X-Phone-Action":action,"X-Phone-Id":id},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();phoneBusy=false;
       await loadPhone();
@@ -1184,6 +1767,302 @@ export const cityMiniScript = `
       byId("phone-status").textContent="Результат не подтверждён. Обнови телефон перед повтором.";
     }
   }
+  // The commerce screen is lazily loaded and does not participate in phone or story polling.
+  let commerceState=null,commerceBusy=false,commerceNeedsRefresh=false,commerceOpen=false,commerceRequest=null;
+  let commerceView="bank",commerceShop="",commerceOperation=null;
+  const commerceCart=new Map();
+  const commerceFamilyLimit=1000000;
+  const commerceList=value=>Array.isArray(value)?value:[];
+  const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
+  const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
+  const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
+  const commerceLock=()=>commerceBusy||commerceNeedsRefresh||phoneBusy||phoneNeedsRefresh||
+    Boolean(phoneData?.live.some(x=>x.status==="active"||x.status==="ringing"))||Boolean(commerceState?.blocked||phoneData?.blocked)||
+    Boolean(data?.storyActive||data?.callActive||data?.carOccupied||data?.cityTime?.pending);
+  const commerceStores={online_market:"Онлайн-маркет",online_intimate:"Личные товары 18+",online_auto:"Автосалон",online_property:"Недвижимость"};
+  const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
+  const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
+    packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",offered:"Ожидает ответа",accepted:"Принят"};
+  const commerceFailures={stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  function commerceButton(label,action,disabled=false,cls="secondary"){
+    const node=element("button",label,cls);
+    node.disabled=Boolean(disabled);
+    node.addEventListener("click",action);
+    return node;
+  }
+  function commerceNumber(value,max,label){
+    const node=element("input");
+    node.type="number";node.inputMode="numeric";node.min="0";node.max=String(max);node.step="1";
+    node.value=String(value);node.setAttribute("aria-label",label);return node;
+  }
+  function commerceOptions(items,label){
+    const node=element("select");node.setAttribute("aria-label",label);
+    for(const [id,name] of items){
+      const option=element("option",name);option.value=id;node.append(option);
+    }
+    node.value=items[0]?.[0]||"";
+    return node;
+  }
+  function commerceField(label,control){
+    const row=element("label",label,"commerce-field");row.append(control);return row;
+  }
+  function commerceRow(title,detail){
+    const row=element("div","","commerce-row");
+    row.append(element("strong",title));
+    if(detail)row.append(element("small",detail,"muted"));
+    return row;
+  }
+  function syncCommerceVisibility(){
+    const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
+    byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
+    byId("commerce-body").hidden=!commerceOpen;
+    byId("commerce-toggle").setAttribute("aria-expanded",String(commerceOpen));
+    byId("commerce-toggle").textContent=commerceOpen?"Свернуть":"Открыть";
+    const note=byId("commerce-block");
+    note.hidden=!commerceOpen||!commerceLock();
+    note.textContent=commerceNeedsRefresh?"Сначала обнови кошелёк.":commerceBusy?"Проверяем операцию…":"Операции временно недоступны.";
+  }
+  function restoreCommerceInputs(){
+    commerceOperation=null;
+    commerceCart.clear();
+    commerceShop="";
+  }
+  async function loadCommerce({force=false,notice=""}={}){
+    if(!hasCityIdentity())return false;
+    if(commerceRequest&&!force)return commerceRequest;
+    if(commerceBusy&&!force)return false;
+    if(commerceState&&!commerceBusy){commerceNeedsRefresh=true;renderCommerce();}
+    const pending=(async()=>{
+      try{
+        const response=await cityFetch("/city-commerce",{headers:{...cityAuthHeaders()},cache:"no-store"});
+        if(response.status===404){commerceState=null;commerceOpen=false;restoreCommerceInputs();return false;}
+        if(!response.ok)throw Error(String(response.status));
+        const result=await response.json();
+        if(!result?.ok||!result.state?.wallet||!Number.isSafeInteger(result.state.revision))throw Error("invalid state");
+        if(commerceState&&commerceState.revision!==result.state.revision)restoreCommerceInputs();
+        commerceState=result.state;commerceNeedsRefresh=false;
+        if(notice)byId("commerce-status").textContent=notice;
+        return true;
+      }catch{
+        commerceNeedsRefresh=true;
+        if(commerceState)byId("commerce-status").textContent=notice||"Не удалось обновить кошелёк. Проверь соединение.";
+        return false;
+      }finally{
+        renderCommerce();
+      }
+    })();
+    commerceRequest=pending;
+    try{return await pending;}finally{if(commerceRequest===pending)commerceRequest=null;}
+  }
+  function quoteCommerce(action,payload,question){
+    if(!commerceState||commerceLock()||commerceOperation)return;
+    commerceOperation={action,payload,question,revision:commerceState.revision};
+    byId("commerce-status").textContent="";
+    renderCommerce();
+  }
+  async function commitCommerce(){
+    const op=commerceOperation;
+    if(!op||commerceLock()||activeTab!=="phone-tab"||!hasCityIdentity())return;
+    if(op.revision!==commerceState.revision){commerceOperation=null;await loadCommerce();return;}
+    commerceOperation=null;commerceBusy=true;renderCommerce();
+    byId("commerce-status").textContent="Сохраняем игровую операцию…";
+    let notice="",unknown=false;
+    try{
+      const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
+        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw Error(String(response.status));
+      const result=await response.json();
+      if(result?.ok===true){
+        notice="Операция сохранена.";commerceCart.clear();
+      }else if(result?.ok===false){
+        notice=commerceFailures[result.reason]||"Операция отклонена. Проверь условия.";
+        unknown=result.reason==="write_not_confirmed";
+      }else throw Error("invalid result");
+    }catch{unknown=true;}
+    if(unknown){commerceNeedsRefresh=true;notice="Результат не подтверждён. Проверь журнал перед новой операцией.";restoreCommerceInputs();}
+    // Always reconcile with the server; never automatically resend a POST.
+    await loadCommerce({force:true,notice});
+    commerceBusy=false;renderCommerce();
+  }
+  function renderCommerce(){
+    syncCommerceVisibility();
+    if(!commerceState||!commerceOpen)return;
+    const panel=byId("commerce-content"),nav=byId("commerce-nav"),check=byId("commerce-confirm");
+    panel.replaceChildren();
+    nav.replaceChildren();
+    check.replaceChildren();
+    check.hidden=!commerceOperation;
+    const lock=commerceLock(),disabled=lock||Boolean(commerceOperation),s=commerceState;
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["requests","Желания"],["items","Вещи"],["family","Семья"]]){
+      const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
+      b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
+    }
+    if(commerceOperation){
+      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,lock,"primary"),
+        commerceButton("Отмена",()=>{commerceOperation=null;renderCommerce();}));
+    }
+    if(commerceView==="bank"){
+      panel.append(commerceRow("Кошелёк Макса",null),element("p",commerceCredit(s.wallet.balance),"commerce-balance"));
+      if(!s.wallet.imbaEnabled)panel.append(commerceButton("Включить игровой режим «Имба»",()=>quoteCommerce("imba",{},"Однократно добавить 100 000 000 ₵ на игровой счёт Макса?"),disabled));
+      const contacts=commerceList(s.contacts);
+      if(contacts.length){
+        const recipient=commerceOptions(contacts.map(c=>[c.id,c.name]),"Получатель перевода"),amount=commerceNumber(0,Number.MAX_SAFE_INTEGER,"Сумма перевода");
+        const row=element("div","","commerce-controls");
+        recipient.disabled=amount.disabled=disabled;
+        row.append(commerceField("Получатель",recipient),commerceField("Сумма, ₵",amount),commerceButton("Проверить перевод",()=>{
+          const sum=Number(amount.value);
+          if(!Number.isSafeInteger(sum)||sum<1||sum>s.wallet.balance||!contacts.some(c=>c.id===recipient.value)){
+            byId("commerce-status").textContent="Укажи получателя и целую сумму в пределах баланса.";return;
+          }
+          quoteCommerce("transfer",{recipientId:recipient.value,amount:sum},"Перевести "+commerceCredit(sum)+"? Получатель: "+commerceContact(recipient.value)+".");
+        },disabled));panel.append(row);
+      }
+      panel.append(element("h3","Последние операции"));
+      const journal=commerceList(s.wallet.journal).slice(-12).reverse();
+      for(const row of journal){
+        const plus=["capital","income","transfer_in"].includes(row.kind);
+        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси"};
+        const who=row.counterpartyId||row.beneficiaryId;
+        panel.append(commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount)));
+      }
+      if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
+    }else if(commerceView==="shop"){
+      const catalog=commerceList(s.catalog),online=commerceList(s.onlineStores).filter(id=>Object.hasOwn(commerceStores,id));
+      const location=s.locationId;
+      const storeIds=[...new Set([...((location&&catalog.some(p=>commerceList(p.locations).includes(location)))?[location]:[]),...online])];
+      if(!storeIds.includes(commerceShop)){commerceShop=storeIds[0]||"";commerceCart.clear();}
+      if(!commerceShop){panel.append(element("p","Магазины пока недоступны.","muted"));return;}
+      const shop=commerceOptions(storeIds.map(id=>[id,commerceStoreLabel(id)]),"Магазин");shop.value=commerceShop;
+      shop.disabled=disabled;
+      shop.addEventListener("change",()=>{commerceShop=shop.value;commerceCart.clear();renderCommerce();});
+      panel.append(commerceField("Магазин",shop));
+      const goods=catalog.filter(p=>p.id!=="delivery"&&commerceList(p.locations).includes(commerceShop)&&Number.isSafeInteger(p.price)&&p.price>0);
+      const assetStore=["online_auto","online_property"].includes(commerceShop);
+      const isService=sku=>["property_service","car_service"].includes(sku);
+      for(const product of goods){
+        const qty=commerceCart.get(product.id)||0;
+        const row=commerceRow(product.name,commerceCredit(product.price)+" / шт.");
+        const controls=element("div","","commerce-actions");
+        controls.append(commerceButton("−",()=>{if(qty>1)commerceCart.set(product.id,qty-1);else commerceCart.delete(product.id);renderCommerce();},disabled||qty===0),
+          element("span",String(qty)),commerceButton("+",()=>{
+            if(assetStore)commerceCart.clear();
+            commerceCart.set(product.id,qty+1);renderCommerce();
+          },disabled||qty===(assetStore?1:5)||(!assetStore&&!qty&&commerceCart.size>=12)));
+        row.append(controls);panel.append(row);
+      }
+      if(!goods.length){panel.append(element("p","В этом магазине пока нет товаров.","muted"));return;}
+      const lines=[...commerceCart].filter(([sku])=>goods.some(p=>p.id===sku)).map(([sku,quantity])=>({sku,quantity}));
+      const ships=["online_market","online_intimate"].includes(commerceShop);
+      const fee=ships?commerceStock("delivery")?.price:0;
+      const validFee=Number.isSafeInteger(fee)&&fee>=0;
+      const total=validFee?lines.reduce((sum,line)=>sum+commerceStock(line.sku).price*line.quantity,fee):0;
+      let eligible=[],assetSelect=null;
+      if(lines.some(x=>isService(x.sku))){
+        const wanted=lines[0].sku==="car_service"?"car":"property";
+        eligible=commerceList(s.inventory?.assets).filter(a=>a.kind===wanted);
+        assetSelect=commerceOptions(eligible.map(a=>[a.id,a.name||commerceStock(a.sku)?.name||"Имущество"]),"Имущество для обслуживания");
+        assetSelect.disabled=disabled;panel.append(commerceField("Имущество",assetSelect));
+      }
+      if(lines.length)panel.append(commerceRow(validFee?"К оплате: "+commerceCredit(total):"Цена доставки не получена.",ships&&validFee?"В том числе доставка: "+commerceCredit(fee):null));
+      panel.append(commerceButton("Проверить покупку",()=>{
+        const payload={storeId:commerceShop,lines};
+        if(assetSelect){
+          if(!eligible.some(a=>a.id===assetSelect.value))return;
+          payload.assetId=assetSelect.value;
+        }
+        quoteCommerce("buy",payload,"Оплатить покупку за "+commerceCredit(total)+"? Сумму проверит городской сервер.");
+      },disabled||!lines.length||!validFee||total>s.wallet.balance||(assetSelect&&!eligible.length)));
+    }else if(commerceView==="requests"){
+      panel.append(element("h3","Просьбы об оплате"));
+      const requests=commerceList(s.requests).filter(x=>x.payerId===s.playerId).slice(-12).reverse();
+      for(const request of requests){
+        const state=request.display_status||request.status;
+        const row=commerceRow(commerceContact(request.requesterId),commerceStatuses[state]||"Статус уточняется");
+        for(const line of commerceList(request.lines))row.append(element("small",(commerceStock(line.sku)?.name||"Товар")+" × "+line.quantity));
+        row.append(element("strong",commerceCredit(request.total)));
+        if(state==="pending"){
+          const buttons=element("div","","commerce-actions");
+          buttons.append(commerceButton("Оплатить",()=>quoteCommerce("pay_request",{requestId:request.id,decision:"pay"},
+            "Оплатить запрос на "+commerceCredit(request.total)+" со счёта Макса?"),disabled||request.total>s.wallet.balance),
+            commerceButton("Пообещать",()=>quoteCommerce("promise",{requestId:request.id},"Оставить обещание оплатить позже? Деньги сейчас не спишутся."),disabled),
+            commerceButton("Отклонить",()=>quoteCommerce("pay_request",{requestId:request.id,decision:"decline"},"Отклонить этот запрос?"),disabled));
+          row.append(buttons);
+        }
+        panel.append(row);
+      }
+      if(!requests.length)panel.append(element("p","София пока не присылала просьб об оплате.","muted"));
+    }else if(commerceView==="items"){
+      const inventory=s.inventory||{};
+      panel.append(element("h3","Заказы"));
+      const orders=commerceList(inventory.orders).slice(-10).reverse();
+      for(const order of orders){
+        const row=commerceRow("Заказ",commerceStatuses[order.delivery_status]||"Статус уточняется");
+        if(order.delivery_status==="ready")row.append(commerceButton("Получить",()=>quoteCommerce("item",{kind:"receive",orderId:order.id},"Получить этот игровой заказ?"),disabled));
+        panel.append(row);
+      }
+      if(!orders.length)panel.append(element("p","Заказов пока нет.","muted"));
+      panel.append(element("h3","Вещи Макса"));
+      const items=commerceList(inventory.items).slice(-20).reverse(),contacts=commerceList(s.contacts);
+      for(const item of items){
+        const product=commerceStock(item.sku),remaining=item.remaining??item.quantity??1;
+        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining);
+        const giftable=item.placement==="carried"&&remaining===item.quantity&&!commerceList(product?.locations).some(x=>["online_intimate","stripclub"].includes(x))
+          &&!commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending");
+        if(contacts.length&&giftable){
+          const who=commerceOptions(contacts.map(c=>[c.id,c.name]),"Получатель подарка");who.disabled=disabled;
+          row.append(commerceField("Подарок для",who),commerceButton("Предложить подарок",()=>quoteCommerce("item",{kind:"offer_gift",itemId:item.id,recipientId:who.value},"Предложить подарок? Получатель: "+commerceContact(who.value)+"."),disabled));
+        }
+        panel.append(row);
+      }
+      if(!items.length)panel.append(element("p","Вещей пока нет.","muted"));
+      panel.append(element("h3","Подарки"));
+      const gifts=commerceList(inventory.gifts).slice(-10).reverse();
+      for(const gift of gifts){
+        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется");
+        if(gift.toId===s.playerId&&["pending","offered"].includes(gift.status)){
+          row.append(commerceButton("Принять",()=>quoteCommerce("item",{kind:"accept_gift",giftId:gift.id},"Принять подарок?"),disabled),
+            commerceButton("Отказаться",()=>quoteCommerce("item",{kind:"decline_gift",giftId:gift.id},"Отказаться от подарка?"),disabled));
+        }
+        panel.append(row);
+      }
+      if(!gifts.length)panel.append(element("p","Подарков пока нет.","muted"));
+    }else{
+      const family=s.family;
+      panel.append(element("h3","Семейная карта Софии"),element("p","Это отдельное разрешение на игровые списания. Оно не включается автоматически.","muted"));
+      if(!commerceList(s.contacts).some(x=>["софия","sofia"].includes(String(x.name).trim().toLocaleLowerCase("ru-RU")))){
+        panel.append(element("p","Семейная карта пока недоступна.","muted"));return;
+      }
+      const daily=commerceNumber(family?.dailyLimit??0,commerceFamilyLimit,"Дневной лимит"),monthly=commerceNumber(family?.monthlyAllowance??0,commerceFamilyLimit,"Ежемесячное содержание");
+      daily.disabled=monthly.disabled=disabled;
+      panel.append(commerceRow(family?.enabled?"Карта включена":"Карта выключена",family?.enabled?"Осталось сегодня: "+commerceCredit(family.remainingToday):null),
+        commerceField("Дневной лимит, ₵",daily),commerceField("Ежемесячное содержание, ₵",monthly));
+      panel.append(commerceButton(family?.enabled?"Изменить лимиты":"Включить семейную карту",()=>{
+        const dailyLimit=Number(daily.value),monthlyAllowance=Number(monthly.value);
+        if(!Number.isSafeInteger(dailyLimit)||dailyLimit<0||dailyLimit>commerceFamilyLimit||!Number.isSafeInteger(monthlyAllowance)||monthlyAllowance<0||monthlyAllowance>commerceFamilyLimit){
+          byId("commerce-status").textContent="Введи целые суммы от 0 до "+commerceCredit(commerceFamilyLimit)+".";return;
+        }
+        quoteCommerce("family_card",{enabled:true,dailyLimit,monthlyAllowance,expectedBankRevision:family?.revision??0},
+          "Разрешить игровые покупки Софии до "+commerceCredit(dailyLimit)+" в день и содержание "+commerceCredit(monthlyAllowance)+" в месяц?");
+      },disabled));
+      if(family?.enabled)panel.append(commerceButton("Отключить разрешение",()=>quoteCommerce("family_card",{enabled:false,dailyLimit:0,monthlyAllowance:0,expectedBankRevision:family.revision},"Остановить автоматические игровые списания для Софии?"),disabled));
+    }
+  }
+  byId("city-bank-open").addEventListener("click",async()=>{
+    if(data?.currentId!=="bank"||data.commerceAvailable!==true)return;
+    const pendingPhone=selectTab("phone-tab");
+    if(await loadCommerce()&&activeTab==="phone-tab"){
+      commerceView="bank";commerceOpen=true;commerceOperation=null;renderCommerce();
+    }
+    await pendingPhone;
+  });
+  byId("commerce-toggle").addEventListener("click",()=>{
+    if(!commerceState)return;
+    commerceOpen=!commerceOpen;
+    commerceOperation=null;renderCommerce();
+  });
+  byId("commerce-refresh").addEventListener("click",()=>{
+    if(!commerceBusy){commerceOperation=null;return loadCommerce();}
+  });
   let storyData=[],storyBusy=false,storyNeedsRefresh=true,storyVersion=0,storyComposer=false,storyAdultDefault=false;
   const storySelected=new Set();
   let transcriptId=null,transcriptVersion=0,transcriptData=null,transcriptSending=false,pendingSceneTravel=null;
@@ -1285,7 +2164,7 @@ export const cityMiniScript = `
     storyBusy=true;renderStoryDraft();
     byId("story-transcript-note").textContent="Обновление участников…";
     try{
-      const response=await fetch("/city-story-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({action,id,...payload}),cache:"no-store"});
+      const response=await cityFetch("/city-story-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({action,id,...payload}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();storyBusy=false;
       byId("story-invite-people").hidden=true;
@@ -1303,7 +2182,7 @@ export const cityMiniScript = `
     storyBusy=true;renderStoryDraft();
     byId("story-transcript-note").textContent="Фиксация перехода…";
     try{
-      const response=await fetch("/city-story-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({action:"confirm_travel",id:p.id,from:p.from,to:p.to,lastId:p.lastId,confirmedIds:p.ids}),cache:"no-store"});
+      const response=await cityFetch("/city-story-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({action:"confirm_travel",id:p.id,from:p.from,to:p.to,lastId:p.lastId,confirmedIds:p.ids}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();storyBusy=false;
       await openStoryTranscript(p.id);
@@ -1312,7 +2191,7 @@ export const cityMiniScript = `
   });
   async function sendStoryDraft(){
     const d=transcriptData,draft=byId("story-draft"),message=String(draft.value||"").trim();
-    if(!d?.active||d.blocked||storyBusy||transcriptSending||(!d.pendingTurnId&&(!message||message.length>2000))||!app?.initData)return;
+    if(!d?.active||d.blocked||storyBusy||transcriptSending||(!d.pendingTurnId&&(!message||message.length>2000))||!hasCityIdentity())return;
     const id=d.id;
     const proposal=pendingSceneTravel?.id===id&&!pendingSceneTravel.sent&&!d.pendingTurnId&&message===pendingSceneTravel.message?pendingSceneTravel:null;
     pendingSceneTravel=null;
@@ -1321,7 +2200,7 @@ export const cityMiniScript = `
     const showWait=()=>{if(transcriptSending&&transcriptId===id){const seconds=Math.max(0,Math.floor((Date.now()-started)/1000));byId("story-transcript-note").textContent="Обрабатывается ход · "+seconds+" с"+(seconds>=60?" · ответ занимает больше времени, повторно не отправляй":"");}};
     showWait();const waitTimer=window.setInterval(showWait,1000);
     try{
-      const response=await fetch("/city-story-message",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify(d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message}),cache:"no-store"});
+      const response=await cityFetch("/city-story-message",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
@@ -1351,8 +2230,8 @@ export const cityMiniScript = `
   }
   window.setInterval(() => {
     if (document.hidden || activeTab !== "stories-tab" || !transcriptId || !transcriptData?.active ||
-        byId("story-transcript").hidden || !app?.initData) return;
-    void fetch("/city-story-transcript", { headers: { "X-Telegram-Init-Data": app.initData,
+        byId("story-transcript").hidden || !hasCityIdentity()) return;
+    void cityFetch("/city-story-transcript", { headers: { ...cityAuthHeaders(),
       "X-Story-Id": transcriptId, "X-Story-Presence": "1" }, cache: "no-store" }).catch(() => {});
   }, 60_000);
   let messagePaneStoryId=null,messagePaneKeys=[];
@@ -1404,11 +2283,12 @@ export const cityMiniScript = `
   }
 
   async function openStoryTranscript(id, quiet=false){
-    if(!app?.initData||storyBusy)return;
+    if(!hasCityIdentity()||storyBusy)return;
     const version=++transcriptVersion;
     if(!quiet&&(transcriptId!==id||messagePaneStoryId!==id)){
       if(transcriptId!==id)byId("story-draft").value="";
       transcriptId=id;transcriptData=null;renderStoryDraft();
+      showNearbySpeaker(null);
       byId("story-transcript").hidden=false;byId("story-list").hidden=true;
       byId("story-transcript-title").textContent="История";
       byId("story-transcript-note").textContent="Загрузка переписки…";
@@ -1418,13 +2298,14 @@ export const cityMiniScript = `
       messagePaneStoryId=null;messagePaneKeys=[];
     }
     try{
-      const response=await fetch("/city-story-transcript",{headers:{"X-Telegram-Init-Data":app.initData,"X-Story-Id":id},cache:"no-store"});
+      const response=await cityFetch("/city-story-transcript",{headers:{...cityAuthHeaders(),"X-Story-Id":id},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const story=await response.json();if(version!==transcriptVersion||transcriptId!==id||story.id!==id)return;
       byId("story-transcript-title").textContent=story.title;
       byId("story-transcript-scene").textContent=story.scene?"Начальная обстановка: "+story.scene:"";
       const roster=byId("story-transcript-roster");roster.replaceChildren();
       for(const person of story.participants){const row=element("div","","story-roster-person");row.append(portraitThumbnail(person),element("span",person.name));roster.append(row);}
+      showNearbySpeaker(story);
       renderTranscriptMessages(story);
       transcriptData=story;
       if(pendingSceneTravel?.id===id&&pendingSceneTravel.waiting&&!story.processing&&!story.finalizing){
@@ -1444,12 +2325,12 @@ export const cityMiniScript = `
   byId("story-transcript-finish").addEventListener("click",()=>{if(transcriptData?.active)performStory("finish",{id:transcriptData.id});});
   byId("story-adult-mode").addEventListener("click",async()=>{
     const story=transcriptData;
-    if(!story?.active||byId("story-adult-mode").disabled||!app?.initData)return;
+    if(!story?.active||byId("story-adult-mode").disabled||!hasCityIdentity())return;
     const id=story.id;
     storyBusy=true;renderStoryDraft();renderStories();
     try{
-      const response=await fetch("/city-story-action",{method:"POST",
-        headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},
+      const response=await cityFetch("/city-story-action",{method:"POST",
+        headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({action:"set_adult_mode",id,adultMode:!story.adultMode}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
@@ -1498,11 +2379,11 @@ export const cityMiniScript = `
     }
   }
   async function loadStories(){
-    if(!app?.initData||storyBusy)return;
+    if(!hasCityIdentity()||storyBusy)return;
     const version=++storyVersion;storyNeedsRefresh=true;renderStories();
     byId("story-status").textContent="Загрузка…";
     try{
-      const response=await fetch("/city-stories",{headers:{"X-Telegram-Init-Data":app.initData},cache:"no-store"});
+      const response=await cityFetch("/city-stories",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();if(version!==storyVersion)return;
       storyData=result.stories;storyAdultDefault=result.adultDefault===true;storyNeedsRefresh=false;renderStories();
@@ -1510,11 +2391,11 @@ export const cityMiniScript = `
     }catch{if(version===storyVersion)byId("story-status").textContent="Не удалось загрузить истории. Обнови список.";}
   }
   async function performStory(action,payload){
-    if(storyBusy||storyNeedsRefresh||!app?.initData)return;
+    if(storyBusy||storyNeedsRefresh||!hasCityIdentity())return;
     if(action==="finish"&&typeof window.confirm==="function"&&!window.confirm("Завершить историю и сохранить память персонажей?"))return;
     closeStoryTranscript();storyBusy=true;renderStories();byId("story-status").textContent=action==="finish"?"Сохранение памяти…":"Выполняется действие…";
     try{
-      const response=await fetch("/city-story-action",{method:"POST",headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},body:JSON.stringify({action,...payload}),cache:"no-store"});
+      const response=await cityFetch("/city-story-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({action,...payload}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();storyBusy=false;
       if(result.ok){storyComposer=false;storySelected.clear();byId("mini-story-title").value="";byId("mini-story-scene").value="";}
@@ -1527,13 +2408,13 @@ export const cityMiniScript = `
   byId("advance-encounter-observation").addEventListener("click",async()=>{
     const button=byId("advance-encounter-observation");
     const witness=data?.witnessedEncounter;
-    if(button.hidden||button.disabled||!witness?.encounterId||!app?.initData)return;
+    if(button.hidden||button.disabled||!witness?.encounterId||!hasCityIdentity())return;
     observationBusy=true;render();
     const status=byId("encounter-observation-status");
     status.textContent="Обновляем сцену…";
     try{
-      const response=await fetch("/city-story-action",{method:"POST",
-        headers:{"X-Telegram-Init-Data":app.initData,"Content-Type":"application/json"},
+      const response=await cityFetch("/city-story-action",{method:"POST",
+        headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({action:"advance_observation",encounterId:witness.encounterId,observedAt:witness.observedAt}),
         cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
@@ -1564,7 +2445,12 @@ export const cityMiniScript = `
     const previous=activeTab;
     activeTab=id;
     if(id!=="characters-tab")clearCharacterOutfit();
-    if(id!=="map-tab")clearCityVisual();renderCityVisual();
+    if(id!=="phone-tab")commerceOperation=null;
+    if(id!=="map-tab"){
+      if(mapWindow.open){mapResume=false;mapWindow.close();}
+      closeLocationWindow();observationsOpen=false;byId("city-observations-toggle").setAttribute("aria-pressed","false");clearCityVisual();
+    }
+    renderCityVisual();
     syncPhoneScreen();
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id)));
@@ -1572,13 +2458,13 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab")return loadPhone();if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab"){void loadCommerce();return loadPhone();}if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
   for(const [key,value] of [["all-filter","all"],["places-filter","places"],["people-filter","people"],["meetings-filter","meetings"]])byId(key).addEventListener("click",()=>{if(!data||busy)return;cityFilter=value;if(value==="meetings")selected=data.currentId;render();});
   byId("map-scale").addEventListener("click",()=>{overviewMap=!overviewMap;if(data)render();});
-  byId("show-map").addEventListener("click",()=>{const panel=byId("map-shell");panel.hidden=!panel.hidden;byId("show-map").textContent=panel.hidden?"На карте ›":"Скрыть карту";});
+  byId("show-map").addEventListener("click",()=>openMapWindow());
   byId("show-people").addEventListener("click",()=>selectTab("characters-tab"));
   byId("refresh").addEventListener("click",()=>["journal","calendar"].includes(activeTab)?loadList(activeTab):activeTab==="stories-tab"?loadStories():activeTab==="phone-tab"?loadPhone():load());
   for(const key of ["close","open-stories","open-settings","phone-return"])byId(key).addEventListener("click",()=>app?.close());
@@ -1650,17 +2536,17 @@ export const cityMiniScript = `
   }
 
   async function loadCar(action = null) {
-    if (carBusy || !app?.initData) return;
+    if (carBusy || !hasCityIdentity()) return;
     carBusy = true;
     renderCar();
     try {
-      const headers = { "X-Telegram-Init-Data": app.initData };
+      const headers = { ...cityAuthHeaders() };
       if (action) {
         headers["X-City-Car-Action"] = action;
         headers["X-City-Car-Revision"] = String(carState.revision);
         if (action === "drive") headers["X-City-Car-Destination"] = carDestination.value;
       }
-      const response = await fetch(action ? "/city-car-action" : "/city-car", { method: action ? "POST" : "GET", headers, cache: "no-store" });
+      const response = await cityFetch(action ? "/city-car-action" : "/city-car", { method: action ? "POST" : "GET", headers, cache: "no-store" });
       if (!response.ok && response.status !== 409) throw new Error("Car state unavailable");
       const result = await response.json();
       const changed = carState?.status !== result.car.status;
@@ -1707,6 +2593,12 @@ export const cityMiniScript = `
     byId("city-car-" + action).addEventListener("click", () => { if (carState) void loadCar(action); });
   }
 
-  app?.ready();app?.expand();load();
+  if(webSurface){
+    for(const id of ["close","open-stories","open-settings","phone-return"])byId(id).hidden=true;
+    byId("city-web-logout").hidden=false;
+    void openStandaloneCity();
+  }else{
+    app?.ready();app?.expand();load();
+  }
 })();
 `;

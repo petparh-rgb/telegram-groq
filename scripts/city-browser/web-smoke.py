@@ -1,0 +1,98 @@
+"""Verifies private Safari-style entry against a TLS loopback fixture."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(driver, engine, fixture):
+    runner = getattr(driver, engine)
+    env_binary = os.getenv("CITY_CHROMIUM_BINARY")
+    opts = {"executable_path": env_binary} if engine == "chromium" and env_binary else {}
+    browser = runner.launch(**opts)
+    origin = fixture["url"]
+    telegram = "window.Telegram={WebApp:{initData:" + json.dumps(fixture["signed"]) + ",ready(){},expand(){}}};"
+    errors = []
+
+    def make_page():
+        context = browser.new_context(**driver.devices["iPhone 13"], ignore_https_errors=True)
+        page = context.new_page()
+        page.set_default_timeout(9_000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        def route(r):
+            if r.request.url == "https://telegram.org/js/telegram-web-app.js":
+                r.fulfill(content_type="text/javascript", body=telegram)
+            elif r.request.url.startswith((origin + "/", "blob:", "data:")):
+                r.continue_()
+            else:
+                r.abort()
+        page.route("**/*",route)
+        return context,page
+
+    tc,tg = make_page()
+    wc,web = make_page()
+    web_headers=[]
+    web.on("request",lambda request: web_headers.append(request.headers) if request.url.startswith(origin+"/city-api") else None)
+    web.goto(origin + "/city-web",wait_until="domcontentloaded")
+    expect(web.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
+    expect(web.locator("#city-shell")).to_be_hidden()
+    assert web_headers == []
+    tg.goto(origin + "/city-app",wait_until="domcontentloaded")
+    expect(tg.locator("#hero-position")).to_contain_text("Жилой район")
+    tg.locator("#settings-tab").tap()
+    expect(tg.locator("#city-web-pair-settings")).to_be_visible()
+    tg.locator("#city-web-pair-request").tap()
+    pair = tg.locator("#city-web-pair-open")
+    expect(pair).to_have_attribute("href",re.compile(r"^/city-web#pair=[A-Za-z0-9_-]+$"))
+    path=pair.get_attribute("href")
+    web.goto(origin+path,wait_until="domcontentloaded")
+    expect(web.locator("#hero-position")).to_contain_text("Жилой район")
+    expect(web.locator("#city-web-gate")).to_be_hidden()
+    assert web.url == origin + "/city-web"
+    assert web_headers and all("x-telegram-init-data" not in h for h in web_headers)
+    cookies=wc.cookies()
+    assert len(cookies)==1 and cookies[0]["name"].startswith("__Host-"),cookies
+    assert cookies[0]["httpOnly"] and cookies[0]["secure"] and cookies[0]["sameSite"]=="Strict",cookies
+    web.locator("#show-map").tap()
+    web.locator("#city-map-destinations").get_by_role("button",name="Центр города",exact=True).tap()
+    with web.expect_response(lambda r:r.url.endswith("/city-move") and r.status==200):
+        web.locator("#city-map-step").tap()
+    expect(web.locator("#city-full-location-title")).to_have_text("Центр города")
+    tg.locator("#map-tab").tap()
+    expect(tg.locator("#hero-position")).to_contain_text("Центр города")
+    rc,replayed=make_page()
+    replayed.goto(origin+path,wait_until="domcontentloaded")
+    expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
+    expect(replayed.locator("#city-shell")).to_be_hidden()
+    assert not rc.cookies()
+    web.locator("#city-location-close").tap()
+    web.locator("#settings-tab").tap()
+    web.locator("#city-web-logout").tap()
+    expect(web.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
+    assert wc.request.get(origin+"/city-api").status==401
+    assert not errors,errors
+    browser.close()
+    print(f"{engine}: standalone entry, signed pairing, same city as Telegram, one-time proof and logout passed")
+
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        key=Path(temp)/"loopback.pem"
+        cert=Path(temp)/"loopback.crt"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                        "-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1",
+                        "-keyout",str(key),"-out",str(cert)],check=True,capture_output=True)
+        fixture_env={**os.environ,"CITY_WEB_FIXTURE":"1","CITY_FIXTURE_KEY":str(key),"CITY_FIXTURE_CERT":str(cert)}
+        proc=subprocess.Popen(["node",str(Path(__file__).with_name("fixture.mjs"))],stdout=subprocess.PIPE,text=True,env=fixture_env)
+        try:
+            fixture=json.loads(proc.stdout.readline())
+            with sync_playwright() as driver:
+                exercise(driver,sys.argv[1] if len(sys.argv)>1 else "chromium",fixture)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)

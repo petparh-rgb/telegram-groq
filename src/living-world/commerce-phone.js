@@ -1,0 +1,123 @@
+// Unified, authenticated game-phone domain adapter. Pure reducers; caller
+// owns world locks, compare-and-set persistence and trusted city position.
+import {financeRoster} from "./finance-player.js";
+import {enableMaxImba,readPlayerWallet,applyPlayerTransfer,quoteCityCart} from "./city-economy.js";
+import {applyPlayerCommerceCart,applyCommerceAction,readOwnerCommerce} from "./city-inventory.js";
+import {readFamilyRequests,resolveFamilyRequest} from "./family-requests.js";
+import {readFamilyBank,configureFamilyBank} from "./family-bank.js";
+import {promiseFamilyPayment,advanceFinancialMemory} from "./financial-psychology.js";
+import {readTransportInbox,applyTransportAction,transportPositions} from "./shared-transport.js";
+import {transportRoute} from "./transport-route.js";
+import {readResidenceView,applyResidenceAction} from "./private-residences.js";
+import {CITY_CATALOG,ONLINE_STORES} from "./city-catalog.js";
+const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
+const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
+const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
+const integer=v=>Number.isSafeInteger(v)&&v>=0;
+const fields=Object.freeze({
+ imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], promise:["requestId"],
+ family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
+ item:["kind","itemId","orderId","giftId","recipientId","quantity"],
+ ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
+ residence:["kind","propertyId","guestId","grantId"]
+});
+const noExtra=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
+export function parseCommercePhoneAction(body){
+ if(!noExtra(body,["action","revision","payload"])||!Object.hasOwn(fields,body.action)||!integer(body.revision)||!noExtra(body.payload,fields[body.action]))return null;
+ const p=body.payload;
+ switch(body.action){
+ case "imba":break;
+ case "transfer":if(!key(p.recipientId)||!integer(p.amount)||p.amount<1)return null;break;
+ case "buy":if(!key(p.storeId)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>12||!p.lines.every(x=>noExtra(x,["sku","quantity"])&&key(x.sku)&&Number.isInteger(x.quantity)&&x.quantity>=1&&x.quantity<=5)||p.assetId!==undefined&&!hex(p.assetId))return null;break;
+ case "pay_request":if(!hex(p.requestId)||!["pay","decline"].includes(p.decision))return null;break;
+ case "promise":if(!hex(p.requestId))return null;break;
+ case "family_card":if(typeof p.enabled!=="boolean"||![p.dailyLimit,p.monthlyAllowance,p.expectedBankRevision].every(integer))return null;break;
+ case "item":
+  if(!["receive","offer_gift","accept_gift","decline_gift","wear","remove","consume"].includes(p.kind))return null;
+  if(p.kind==="receive"?!hex(p.orderId):["accept_gift","decline_gift"].includes(p.kind)?!hex(p.giftId):!hex(p.itemId))return null;
+  if(p.kind==="offer_gift"&&!key(p.recipientId)||p.kind==="consume"&&(!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>5))return null;
+  break;
+ case "ride":
+  if(!["offer_car","book_taxi","accept","decline","cancel"].includes(p.kind))return null;
+  if(["offer_car","book_taxi"].includes(p.kind)&&(!key(p.fromId)||!key(p.toId)))return null;
+  if(p.kind==="offer_car"&&(!hex(p.assetId)||!key(p.passengerId))||p.kind==="book_taxi"&&!integer(p.maxFare)||["accept","decline","cancel"].includes(p.kind)&&!hex(p.rideId))return null;
+  break;
+ case "residence":
+  if(!["invite","offer_key","accept","decline","revoke"].includes(p.kind))return null;
+  if(["invite","offer_key"].includes(p.kind)?!hex(p.propertyId)||!key(p.guestId):!hex(p.grantId))return null;
+  break;
+ }
+ return structuredClone(body);
+}
+function scope({world,worldId,characters,cityMs,realMs}){
+ if(!world||typeof world!=="object"||Array.isArray(world)||!key(worldId)||!time(cityMs)||!time(realMs))return null;
+ const roster=financeRoster(characters,worldId,world.living_world_finance_player_id);
+ const revision=world.living_world_phone_revision??0;
+ if(!roster||!integer(revision)||revision>=Number.MAX_SAFE_INTEGER)return null;
+ return {...roster,revision,worldId,cityMs,realMs};
+}
+export function readCommercePhone({world,worldId,characters,cityMs,realMs,confirmedLocationId,conditionsEnabled=false}={}){
+ const s=scope({world,worldId,characters,cityMs,realMs});
+ if(!s)return null;
+ const common={...s,actorId:s.playerId};
+ const wallet=readPlayerWallet({...s,previous:world.living_world_city_economy});
+ const inventory=readOwnerCommerce({...common,previous:world.living_world_city_inventory});
+ const residence=readResidenceView({...common,previous:world.living_world_private_residences,commerce:world.living_world_city_inventory});
+ if(!wallet||!inventory||!residence)return null;
+ return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
+  family:readFamilyBank({...common,previous:world.living_world_family_bank}),
+  requests:readFamilyRequests({...common,previous:world.living_world_family_requests}),
+  rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),
+  contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80)})),
+  catalog:Object.values(CITY_CATALOG).map(c=>({id:c.id,name:c.name,price:c.price,locations:c.locations})),onlineStores:ONLINE_STORES,
+  taxiQuotes:confirmedLocationId?["residential","center","park","waterfront","cafe","restaurant","mall","office","resparking","centerparking","mallparking"].map(toId=>({toId,quote:transportRoute({worldId,fromId:confirmedLocationId,toId,cityMs,conditionsEnabled})})).filter(x=>x.quote):[]
+ };
+}
+export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs,confirmedLocationId,request,conditionsEnabled=false,unavailableIds=[]}={}){
+ const fail=reason=>({ok:false,reason,world});
+ const s=scope({world,worldId,characters,cityMs,realMs}),a=parseCommercePhoneAction(request);
+ if(!s||!a||!Array.isArray(unavailableIds))return fail("invalid_request");
+ if(a.revision!==s.revision)return fail("stale_revision");
+ const p=a.payload,actorId=s.playerId,source="worldlife:"+worldId+":phone:"+(s.revision+1);
+ const economy=world.living_world_city_economy,commerce=world.living_world_city_inventory,requests=world.living_world_family_requests;
+ const wallet=readPlayerWallet({...s,previous:economy});
+ if(!wallet)return fail("invalid_ledger");
+ const common={...s,actorId,sequence:wallet.nextSequence,conditionsEnabled,source},next={...world};
+ let r;
+ switch(a.action){
+ case "imba":r=enableMaxImba({...common,previous:economy});if(r.ok)next.living_world_city_economy=r.state;break;
+ case "transfer":r=applyPlayerTransfer({...common,previous:economy,recipientId:p.recipientId,amount:p.amount});if(r.ok)next.living_world_city_economy=r.state;break;
+ case "buy":
+  if(!quoteCityCart({lines:p.lines,storeId:p.storeId,cityMs}))return fail("invalid_cart");
+  r=applyPlayerCommerceCart({...common,previous:economy,commerce,storeId:p.storeId,lines:p.lines,assetId:p.assetId,confirmedLocationId});
+  if(r.ok){next.living_world_city_economy=r.state;next.living_world_city_inventory=r.commerce;}break;
+ case "pay_request":
+  r=resolveFamilyRequest({...common,requests,previous:economy,commerce,world,requestId:p.requestId,decision:p.decision});
+  if(r.ok){next.living_world_city_economy=r.state;next.living_world_city_inventory=r.commerce;next.living_world_family_requests=r.requests;}break;
+ case "promise":r=promiseFamilyPayment({...common,previous:world.living_world_financial_promises,requests,requestId:p.requestId});if(r.ok)next.living_world_financial_promises=r.state;break;
+ case "family_card":
+  r=configureFamilyBank({...common,previous:world.living_world_family_bank,expectedRevision:p.expectedBankRevision,enabled:p.enabled,dailyLimit:p.dailyLimit,monthlyAllowance:p.monthlyAllowance});
+  if(r.ok)next.living_world_family_bank=r.state;break;
+ case "item":
+  if(p.recipientId&&unavailableIds.includes(p.recipientId))return fail("participant_unavailable");
+  r=applyCommerceAction({...common,previous:commerce,operationSource:source,action:{kind:p.kind,item_id:p.itemId,order_id:p.orderId,gift_id:p.giftId,recipient_id:p.recipientId,quantity:p.quantity}});
+  if(r.ok)next.living_world_city_inventory=r.state;break;
+ case "ride":{
+  if(p.passengerId&&unavailableIds.includes(p.passengerId))return fail("participant_unavailable");
+  const positions=transportPositions(world,s.characters,realMs);
+  // Only the server-resolved player navigation location may establish origin.
+  if(confirmedLocationId)positions[actorId]={locationId:confirmedLocationId,realAt:realMs};
+  r=applyTransportAction({...common,previous:world.living_world_shared_transport,commerce,positions,action:{kind:p.kind,asset_id:p.assetId,passenger_id:p.passengerId,from_id:p.fromId,to_id:p.toId,max_fare:p.maxFare,ride_id:p.rideId}});
+  if(r.ok)next.living_world_shared_transport=r.state;break;
+ }
+ case "residence":
+  if(p.guestId&&unavailableIds.includes(p.guestId))return fail("participant_unavailable");
+  r=applyResidenceAction({...common,previous:world.living_world_private_residences,commerce,action:{kind:p.kind,property_id:p.propertyId,guest_id:p.guestId,grant_id:p.grantId}});
+  if(r.ok){next.living_world_private_residences=r.state;next.living_world_city_inventory=r.commerce;}break;
+ }
+ if(!r?.ok)return fail(r?.reason??"action_unavailable");
+ next.living_world_finance_player_id=s.playerId;
+ next.living_world_phone_revision=s.revision+1;
+ next.living_world_financial_memory=advanceFinancialMemory({...common,previous:world.living_world_financial_memory,economy:next.living_world_city_economy,commerce:next.living_world_city_inventory,requests:next.living_world_family_requests,promises:next.living_world_financial_promises});
+ return {ok:true,world:next,revision:next.living_world_phone_revision};
+}

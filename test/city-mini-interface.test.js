@@ -9,6 +9,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.textContent="";this.hidden=false;this.disabled=false;}
     setAttribute(k,v){this.attrs[k]=String(v);}
+    getAttribute(k){return this.attrs[k]??null;}
     removeAttribute(k){delete this.attrs[k];delete this[k];}
     showModal(){this.open=true;}
     close(){this.open=false;this.events.close?.();}
@@ -30,11 +31,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     return {top,bottom:top+rowHeight};
   };
   let car = { status: "parked", revision: 0, parkingId: "home", canSeat: true, routes: [] };
+  let venueVisitor=null,otherVenueVisitor=null,clubOpen=true;
+  let rejectMove=false;
   let currentId="home",operatorAccess=false,sceneTravelEnabled=false,sceneJoinEnabled=false;
-  let cityTime = null, lastSimulatedAt = null, clockPoll = null;
+  let cityTime = null, lastSimulatedAt = null, clockPoll = null, castPoll = null;
   const requests=[];
   const characterId="12345678-1234-1234-1234-123456789abc";
-  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId],sceneJoinOffer:invited?null:{characterId:otherId,offerId:"100"}}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS,visitors:meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
+  const state=()=>({operatorAccess,currentId,clock:"12:00",paused:sceneTravelEnabled,storyActive:sceneTravelEnabled&&storyActive,...(sceneTravelEnabled?{sceneTravelStoryId:characterId,sceneTravelCommitEnabled:true,sceneTravelDestinations:["center"]}:{}),...(sceneJoinEnabled?{sceneJoinStoryId:characterId,sceneJoinCandidates:invited?[]:[otherId],sceneJoinOffer:invited?null:{characterId:otherId,offerId:"100"}}:{}),moved:true,cityTime,lastSimulatedAt,locations:CITY_LOCATIONS.map(l=>l.id==="stripclub"?{...l,entryOpen:clubOpen}:l.id==="center"&&!clubOpen?{...l,links:l.links.filter(it=>it!=="stripclub")}:l),visitors:venueVisitor?[venueVisitor,otherVenueVisitor].filter(Boolean):meetingReady?[{name:"София",activity:"Прогулка",characterId}]:[],initiative:null,characters:[{characterId,name:"София",locationId:"residential",observedLocation:{locationId:"cafe",observedAt:"2026-12-05T12:15:00Z"},observedMovement:{fromId:"park",toId:"cafe",fromAt:"2026-12-05T10:15:00Z",toAt:"2026-12-05T12:15:00Z",possibleRoute:["park","residential","center","cafe"]},activity:"Прогулка",portraitUrl:"https://example.test/portrait.webp",profile:{age:29,profession:"Врач",personality:"Спокойная",mood:"Хорошее",trust:0,affection:65,tension:null}},...((meetingReady||sceneJoinEnabled)?[{characterId:otherId,name:"Анна",locationId:sceneJoinEnabled?currentId:"cafe",activity:"Прогулка"}]:[])]});
   let storyMode=false,storyActive=true,closed=0,meetingReady=false,invited=false,declined=false;
   const otherId="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
   const storyMessages=[{role:"user",name:"Макс",text:"Привет"},{role:"assistant",name:"София",text:"Привет"}];
@@ -43,6 +46,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const fetch=async(path,options)=>{
     requests.push(path);
     if(path==="/city-world-control")return {ok:true,status:200,json:async()=>({status:"snapshot",serverMs:Date.now(),cityMs:Date.now(),summary:{residents:1,observed:1,inTransit:0,unknown:0},residents:[{actorId:characterId,name:"София",status:"observed",locationId:"cafe"}],planning:{items:[]},movement:{items:[]},modules:[],telemetry:{status:"unavailable"}})};
+    if(path==="/city-location-backdrop"){assert.equal(options.headers["X-City-Location"],currentId);return {ok:true,blob:async()=>({type:"image/webp",size:18})};}
     if(path==="/city-visual")return {ok:true,json:async()=>({assetId:characterId,locationId:currentId,clockRevision:cityTime?.revision??null,illustration:"environment",ttlMs:120000})};
     if(path==="/city-scene-image")return {ok:true,blob:async()=>({type:"image/png",size:12})};
     if (path === "/city-car" || path === "/city-car-action") {
@@ -63,7 +67,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
       cityTime={rate:4,revision:1,pending:true};
       return {ok:true,status:200};
     }
-    if(path==="/city-move")currentId=options.headers["X-City-To"];
+    if(path==="/city-move"){
+      assert.equal(options.headers["X-City-Step"],"1");
+      assert.equal(options.headers["X-City-From"],currentId);
+      assert.ok(CITY_LOCATIONS.find(loc=>loc.id===currentId).links.includes(options.headers["X-City-To"]));
+      if(rejectMove)return {ok:false,status:409,json:async()=>({...state(),moved:false})};
+      currentId=options.headers["X-City-To"];
+    }
     if(path==="/city-meet"){assert.equal(options.headers["X-City-Character"],characterId);storyActive=true;return {ok:true,status:200,json:async()=>({opened:true,storyId:characterId,message:"Встреча открыта"})};}
     if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,adultMode:storyMode,lastId:sceneTravelEnabled?String(storyMessages.length):storyMessages.length===2?"m2":"m4",blocked:processing||finalizing,processing,finalizing,blockReason:finalizing?"Ответы сохранены. Обновляется состояние сцены.":processing?"Ход сохранён. Готовим ответы.":"",participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
     if(path==="/city-story-message"){const body=JSON.parse(options.body);if(sceneTravelEnabled){assert.equal(body.id,characterId);assert.equal(body.lastId,"2");assert.match(body.message,/Предлагаю вместе перейти/);storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Давай пойдём."});return {ok:true,status:200,json:async()=>({ok:true,message:"Ответ сохранён."})};}assert.deepEqual(body,{id:characterId,lastId:"m2",message:"Как дела?"});storyMessages.push({role:"user",name:"Макс",text:body.message});processing=true;return {ok:true,status:202,json:async()=>({ok:true,processing:true,message:"Ход сохранён."})};}
@@ -77,13 +87,15 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let processing = false, finalizing = false, finishPoll;
   const window={
     Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}},
-    setInterval(fn,delay){if(delay===15000)clockPoll=fn;return delay;},
-    clearInterval(id){if(id===15000)clockPoll=null;},
+    setInterval(fn,delay){if(delay===15000)clockPoll=fn;if(delay===30000)castPoll=fn;return delay;},
+    clearInterval(id){if(id===15000)clockPoll=null;if(id===30000)castPoll=null;},
   };
   vm.runInNewContext(cityMiniScript,{window,document,fetch,setTimeout:(fn,delay)=>{if(delay===4000)finishPoll=fn;return 1;},clearTimeout(){},
     URL:{createObjectURL:()=>"blob:city-scene",revokeObjectURL(){}}});
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   await flush();
+  assert.ok(!requests.includes("/city-visual"));
+  elements.get("city-observations-toggle").events.click();await flush();
   const viewer=elements.get("city-visual-viewer"),large=elements.get("city-visual-large");
   const openScene=elements.get("city-visual-image").children[0];
   const imageReads=requests.filter(path=>path==="/city-scene-image").length;
@@ -105,7 +117,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Спальня"));
   assert.equal(elements.get("place-cards").children.length,8);
   elements.get("map-scale").events.click();
-  assert.equal(nodes().length,13);
+  assert.equal(nodes().length,16);
   assert.ok(nodes().some(el=>el.attrs["aria-label"]==="Ночной клуб"));
   assert.equal(elements.get("character-cards").children.length,1);
   assert.equal(elements.get("nearby-cards").children.length,1);
@@ -117,25 +129,82 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("open-operator").hidden,true);
   assert.ok(!requests.includes("/city-world-control"));
   elements.get("show-map").events.click();
-  assert.equal(elements.get("map-shell").hidden,true); // DOM test shim does not parse initial hidden attributes
-  elements.get("show-map").events.click();
-  assert.equal(elements.get("map-shell").hidden,false);
+  assert.equal(elements.get("city-map-window").open,true);
+  elements.get("city-map-close").events.click();
+  assert.equal(elements.get("city-map-window").open,false);
   assert.match(elements.get("position").textContent,/Дом/);
   assert.equal(elements.has("move"),false);
-  const distant=nodes().find(el=>el.attrs["aria-label"]==="Кафе");
-  await distant.events.click();
-  assert.equal(currentId,"cafe");
-  const home=nodes().find(el=>el.attrs["aria-label"].startsWith("Дом"));
-  await home.events.click();
-  assert.equal(currentId,"homehall");
+  const mapWindow=elements.get("city-map-window"),locationWindow=elements.get("city-location-window"),routeStep=elements.get("city-map-step");
+  const mapName=title=>nodes().find(el=>el.attrs["aria-label"].startsWith(title));
+  const mapOpen=()=>elements.get("show-map").events.click();
+  const scale=()=>elements.get("map-scale").events.click();
+  const follow=async(expected)=>{
+    assert.equal(routeStep.hidden,false);assert.equal(routeStep.disabled,false);
+    await routeStep.events.click();await flush();
+    assert.equal(currentId,expected);
+  };
+  mapOpen();scale();
+  const beforeRoute=requests.length;
+  await mapName("Кафе").events.click();
+  assert.equal(currentId,"home");assert.equal(requests.length,beforeRoute);
+  assert.match(elements.get("city-map-route-text").textContent,/Дом.*Жилой район.*Центр.*Кафе/);
+  assert.ok(map.children.some(el=>el.attrs.class==="planned-route"));
+  rejectMove=true;
+  await routeStep.events.click();await flush();
+  assert.equal(currentId,"home");assert.equal(mapWindow.open,true);
+  assert.notEqual(locationWindow.open,true);
+  rejectMove=false;
+  await follow("residential");assert.equal(mapWindow.open,true);
+  await follow("center");assert.equal(mapWindow.open,true);
+  await follow("cafe");assert.equal(mapWindow.open,false);
+  assert.equal(locationWindow.open,true);
+  assert.equal(elements.get("city-full-location-title").textContent,"Кафе");
+  assert.ok(elements.get("city-full-location-actions").children.includes(elements.get("city-location-actions")));
+  const fullImage=elements.get("city-location-background");
+  assert.equal(fullImage.src,"blob:city-scene");
+  const backdropReads=requests.filter(path=>path==="/city-location-backdrop").length;
+  const cast=elements.get("city-cast-layer");
+  assert.equal(cast.children.length,0);
+  assert.equal(typeof castPoll,"function");
+  venueVisitor={name:"София",activity:"По делам",characterId,present:true};
+  otherVenueVisitor={name:"Анна",activity:"По расписанию",characterId:otherId};
+  castPoll();await flush();
+  assert.equal(fullImage.src,"blob:city-scene");
+  assert.equal(requests.filter(path=>path==="/city-location-backdrop").length,backdropReads);
+  assert.ok(elements.get("visitors").children.some(row=>row.children.flatMap(n=>n.children).some(n=>n.textContent==="София")));
+  assert.equal(cast.children.length,1);
+  const sofiaSprite=cast.children[0];
+  assert.equal(sofiaSprite.attrs["aria-label"],"Поговорить: София");
+  assert.equal(sofiaSprite.children[0].tag,"svg");
+  assert.ok(sofiaSprite.children[0].children.every(n=>n.tag!=="image"&&n.tag!=="rect"));
+  elements.get("city-location-refresh").events.click();await flush();
+  assert.equal(cast.children[0],sofiaSprite);
+  venueVisitor={name:"Анна",activity:"На месте",characterId:otherId,present:true};
+  otherVenueVisitor=null;
+  castPoll();await flush();
+  assert.equal(cast.children.length,1);
+  assert.equal(cast.children[0].attrs["aria-label"],"Поговорить: Анна");
+  assert.equal(fullImage.src,"blob:city-scene");
+  const readsBeforeStaleSprite=requests.length;
+  sofiaSprite.events.click();await flush();
+  assert.equal(requests.length,readsBeforeStaleSprite);
+  venueVisitor=null;
+  elements.get("city-location-map").events.click();
+  assert.equal(locationWindow.open,false);assert.equal(mapWindow.open,true);
+  assert.equal(cast.children.length,0);assert.equal(castPoll,null);
+  scale();await mapName("Дом").events.click();
+  await follow("center");await follow("residential");await follow("home");await follow("homehall");
   assert.match(elements.get("position").textContent,/Прихожая/);
+  assert.equal(locationWindow.open,true);
+  elements.get("city-location-close").events.click();
   const kitchen=elements.get("place-cards").children.find(card=>card.children[1]?.children[0]?.textContent==="Кухня");
-  await kitchen.events.click();
-  assert.equal(currentId,"homekitchen");
-  const neighbor=nodes().find(el=>el.attrs["aria-label"].startsWith("Жилой район"));
+  await kitchen.events.click();await follow("home");await follow("homekitchen");
+  elements.get("city-location-close").events.click();
+  mapOpen();scale();
+  const neighbor=mapName("Жилой район");
   assert.match(neighbor.attrs["aria-label"],/София/);
-  await neighbor.events.click();
-  assert.equal(currentId,"residential");
+  await neighbor.events.click();await follow("home");await follow("residential");
+  elements.get("city-location-close").events.click();
   assert.match(elements.get("position").textContent,/Жилой район/);
   sceneTravelEnabled=true;
   await elements.get("refresh").events.click();await flush();
@@ -436,5 +505,94 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("operator-close").events.click();
   assert.equal(elements.get("operator-dialog").open,false);
   assert.equal(elements.get("operator-rows").children.length,0);
+
+  // The actual Mini App keeps one interior while the selected venue's visitors change.
+  currentId="center";
+  car={status:"parked",revision:5,parkingId:"mallparking",canSeat:false,routes:[]};
+  meetingReady=false;
+  sceneTravelEnabled=false;
+  sceneJoinEnabled=false;
+  elements.get("map-tab").events.click();
+  elements.get("refresh").events.click();await flush();
+  const pick=async (label)=>{
+    const node=nodes().find(el=>el.attrs["aria-label"].startsWith(label));
+    assert.ok(node,label);
+    node.events.click();await flush();
+  };
+  const interior=elements.get("venue-interior");
+  const background=elements.get("venue-interior-image");
+  const readVisuals=()=>requests.filter(path=>path==="/city-visual").length;
+  venueVisitor={name:"София",activity:"По делам",characterId};
+  const enter=elements.get("venue-travel");
+  const mark=elements.get("venue-entry-status");
+  const go=async()=>{assert.equal(enter.hidden,false);assert.equal(enter.disabled,false);await enter.events.click();await flush();};
+  const moveCount=()=>requests.filter(path=>path==="/city-move").length;
+  const visualsBeforeVisit=readVisuals(),movesBefore=moveCount();
+  await pick("Банк");
+  assert.equal(currentId,"center");
+  assert.equal(moveCount(),movesBefore);
+  assert.equal(mark.textContent,"Предпросмотр");
+  assert.equal(elements.get("venue-people-title").hidden,true);
+  await go();
+  assert.equal(currentId,"bank");
+  assert.equal(mark.textContent,"Макс здесь");
+  assert.equal(elements.get("venue-people-title").hidden,false);
+  assert.equal(interior.hidden,false);
+  const bankArt=background.attrs.src;
+  assert.match(bankArt,/^\/city-venue-art\/bank-[a-f0-9]{20}\.webp$/);
+  const visitors=elements.get("visitors");
+  const contains=(el,name)=>el.textContent===name||el.children.some(child=>contains(child,name));
+  assert.ok(contains(visitors,"София"));
+  venueVisitor={name:"Анна",activity:"По делам",characterId:otherId};
+  cityTime={rate:4,revision:2,pending:false};
+  elements.get("refresh").events.click();await flush();
+  assert.ok(contains(visitors,"Анна"));
+  assert.ok(!contains(visitors,"София"));
+  assert.equal(background.attrs.src,bankArt);
+  assert.equal(readVisuals(),visualsBeforeVisit);
+  venueVisitor=null;
+  assert.equal(enter.textContent,"Выйти в центр");
+  await go();
+  assert.equal(currentId,"center");
+  assert.equal(interior.hidden,true);
+  assert.equal(background.attrs.src,undefined);
+  await pick("Мэрия");
+  assert.match(background.attrs.src,/\/cityhall-/);
+  await go();
+  assert.equal(currentId,"cityhall");
+  await go();
+  clubOpen=false;
+  elements.get("refresh").events.click();await flush();
+  await pick("Стрип-клуб");
+  assert.match(background.attrs.src,/\/stripclub-/);
+  assert.match(mark.textContent,/Закрыто/);
+  assert.equal(enter.hidden,true);
+  const closedMoves=moveCount();
+  await enter.events.click();await flush();
+  assert.equal(moveCount(),closedMoves);
+  clubOpen=true;
+  elements.get("refresh").events.click();await flush();
+  assert.equal(mark.textContent,"Предпросмотр");
+  await go();
+  assert.equal(currentId,"stripclub");
+  clubOpen=false;
+  elements.get("refresh").events.click();await flush();
+  assert.equal(mark.textContent,"Макс здесь");
+  await go();
+  assert.equal(currentId,"center");
+  await pick("Банк");
+  assert.equal(background.attrs.src,bankArt);
+  venueVisitor={name:"София",activity:"На месте",characterId,present:true};
+  await go();
+  elements.get("city-location-open").events.click();await flush();
+  assert.equal(locationWindow.open,true);
+  assert.equal(fullImage.src,bankArt);
+  assert.equal(cast.children.length,1);
+  const beforeTalk=requests.length;
+  cast.children[0].events.click();await flush();
+  assert.ok(requests.slice(beforeTalk).includes("/city-meet"));
+  assert.equal(locationWindow.open,false);
+  assert.equal(castPoll,null);
+  assert.equal(cast.children.length,0);
 
 });

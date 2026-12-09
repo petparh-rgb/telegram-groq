@@ -89,6 +89,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
@@ -8374,7 +8375,7 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
   })).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 
-async function loadCityMiniState(chatId, from = null, to = null) {
+async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false}={}) {
     // Read-only map refreshes share a freshly authorized clock snapshot.
     // Movement requests retain their original fresh reads and lock checks.
     const mapSnapshot = !to ? await cityNavigation.viewSnapshot(chatId, readCityClockState,
@@ -8389,7 +8390,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const current = mapSnapshot ? mapSnapshot.view : await cityNavigation.view(chatId);
       const view = to && !paused && current.location.id === from &&
           !cityClockPending((await readCityClockState(worldId))?.world_state)
-        ? await cityNavigation.move(chatId, to, { directFrom: from })
+        ? await cityNavigation.move(chatId, to, { directFrom: from, stepOnly })
         : current;
       const roster = await loadScheduledCityResidents(worldId);
       // Optional display-only data: failure must not block city navigation.
@@ -8466,7 +8467,7 @@ async function loadCityMiniState(chatId, from = null, to = null) {
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
@@ -9111,7 +9112,17 @@ const cityGroupFrames=cityGroupApiKey ? createCityGroupFrames({
   readPortrait:url=>readPublicCityPortrait(url,SUPABASE_URL),
   generate:(prompt,references)=>generateCityGroupFrame({apiKey:cityGroupApiKey,prompt,references}),
 }) : null;
-const visualService=createCityVisualService({db,loadState:loadCityVisualState,storage:cityArtStorage,groupFrames:cityGroupFrames});
+async function loadCityBackdropState(chatId){
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  const rows=await db("bot_city_positions",{world_id:"eq."+String(worldId),
+    select:"world_id,location_id,updated_at",limit:"1"});
+  if(!Array.isArray(rows)||rows.length>1||rows.some(row=>String(row.world_id)!==String(worldId)))return null;
+  const position=rows[0];
+  return {povWorldId:String(worldId),view:{location:CITY_LOCATIONS.find(loc=>loc.id===(position?.location_id||"home")),
+    positionUpdatedAt:position?.updated_at}};
+}
+const visualService=createCityVisualService({db,loadState:loadCityVisualState,loadBackdropState:loadCityBackdropState,storage:cityArtStorage,groupFrames:cityGroupFrames});
 const cityOutfits = process.env.AI_HORDE_API_KEY && process.env.CITY_OUTFIT_GENERATION_ENABLED !== "false"
   ? createCityCharacterOutfits({
     portraitOrigin: SUPABASE_URL,
@@ -9172,8 +9183,31 @@ const operatorHandler=createOperatorReadHandler({
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
+const runMiniCommercePhone = createCityCommerceRuntime({
+  db,
+  enabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
+  authorized:chatId=>ALLOWED_USERS.has(Number(chatId)),
+  ready:()=>pollingReady,
+  resolveWorld:getWorldIdForChat,
+  loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
+  readLocation:async (chatId,worldId) => {
+    const view=await cityNavigation.viewSnapshot(chatId,async()=>null,()=>new Date());
+    return view.worldId===worldId ? view.view.location.id : null;
+  },
+  readClock:(world,now)=>cityTimeAt(readCityClock(world.city_clock),now).getTime(),
+  isBusy:async (chatId,worldId,world) => {
+    if(cityClockPending(world) || await cityCar.isOccupied(worldId) || await readCityFocus(chatId))return true;
+    return Boolean(await miniStoryBlockReason(chatId));
+  },
+  withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>
+    sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+worldId,task))),
+  onCommitted:worldId=>worldLife.invalidateWorldContext(worldId),
+  conditionsEnabled:()=>process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
+});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
+  webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
+  webOrigin: process.env.CITY_WEB_ORIGIN || cityMiniAppUrl()?.replace(/\/city-app$/, "") || "",
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
@@ -9181,6 +9215,7 @@ const cityMiniHandler = createCityMiniHandler({
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
+  commercePhone:runMiniCommercePhone,
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,
@@ -9196,7 +9231,7 @@ const cityMiniHandler = createCityMiniHandler({
     db, chatId, worldId:await getWorldIdForChat(chatId),
     readActiveId:()=>getStoredActiveStoryId(chatId),
   }),
-  moveState: (chatId, from, to) => loadCityMiniState(chatId, from, to),
+  moveState: (chatId, from, to, options) => loadCityMiniState(chatId, from, to, options),
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId, { miniApp: true });
     return result; // Mini App opens the confirmed story in its own transcript.

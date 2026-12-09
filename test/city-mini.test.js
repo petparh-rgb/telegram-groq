@@ -47,7 +47,7 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(result.headers.get("cache-control"),"no-store");
     const state=await result.json();
     assert.equal(state.currentId,"home");
-    assert.equal(state.locations.length,82);
+    assert.equal(state.locations.length,85);
     assert.deepEqual(state.visitors,[]); // private home must not expose visitors
     assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
     assert.equal(reads,1);
@@ -510,7 +510,7 @@ test("private-room visitors are limited to confirmed residents in the player's a
  try{
   const read=async()=>await (await fetch(url,{headers})).json();
   const state=await read();
-  assert.deepEqual(state.visitors,[{name:"Анна",activity:"Находится здесь",characterId:id}]);
+  assert.deepEqual(state.visitors,[{name:"Анна",activity:"Находится здесь",characterId:id,present:true}]);
   assert.equal(state.characters[0].locationId,null);
   paused=true;assert.deepEqual((await read()).visitors,[]);
   paused=false;location="home";assert.deepEqual((await read()).visitors,[]);
@@ -576,4 +576,106 @@ test("joining a live encounter requires Telegram identity and passes only the en
     server.closeAllConnections?.();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test("signed commerce endpoints reject foreign users and untrusted payload fields",async()=>{
+  let calls=0;
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,commercePhone:async(id,action)=>{
+    assert.equal(id,123);calls++;
+    return action ? {ok:true,revision:1} : {ok:true,state:{currency:"city_credits",revision:0}};
+  }});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  const headers={"X-Telegram-Init-Data":signed(),"Content-Type":"application/json"};
+  const post=body=>fetch(url+"/city-commerce-action",{method:"POST",headers,body:JSON.stringify(body)});
+  try{
+    assert.equal((await fetch(url+"/city-commerce")).status,401);
+    assert.equal((await fetch(url+"/city-commerce",{headers:{"X-Telegram-Init-Data":signed(456)}})).status,401);
+    assert.equal((await post({action:"transfer",revision:0,payload:{recipientId:"s",amount:2,actorId:"s"}})).status,400);
+    assert.equal((await (await fetch(url+"/city-commerce",{headers})).json()).state.currency,"city_credits");
+    assert.deepEqual(await (await post({action:"transfer",revision:0,payload:{recipientId:"s",amount:2}})).json(),{ok:true,revision:1});
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections();server.close();}
+});
+
+test("versioned venue art serves only bundled WebP backgrounds without loading a world",async()=>{
+  const {cityVenueArt}=await import("../src/city-venue-art.js");
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,isReady:()=>false});
+  const server=createHealthServer(()=>({ready:false}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port;
+  try {
+    assert.deepEqual(Object.keys(cityVenueArt),["cityhall","bank","stripclub"]);
+    for(const {src} of Object.values(cityVenueArt)){
+      const res=await fetch(url+src);
+      assert.equal(res.status,200);
+      assert.equal(res.headers.get("content-type"),"image/webp");
+      assert.match(res.headers.get("cache-control"),/public.*immutable/);
+      const bytes=Buffer.from(await res.arrayBuffer());
+      assert.equal(bytes.toString("ascii",8,12),"WEBP");
+      assert.ok(bytes.length>10000&&bytes.length<100000);
+      const head=await fetch(url+src,{method:"HEAD"});
+      assert.equal(head.status,200);
+      assert.equal(head.headers.get("content-length"),String(bytes.length));
+      assert.equal((await head.arrayBuffer()).byteLength,0);
+    }
+    assert.equal((await fetch(url+"/city-venue-art/bank.webp")).status,404);
+    assert.equal((await fetch(url+cityVenueArt.bank.src,{method:"POST"})).status,405);
+    assert.equal((await fetch(url+"/city-api")).status,401);
+  } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("club preview and entry route use the same city clock; exit remains available after closing",async()=>{
+  let location="center";
+  let cityNow=new Date("2026-12-09T21:59:00Z");
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({
+    view:cityView({location_id:location},cityNow),paused:false,visitors:[],cityNow,
+  })});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-api";
+  const get=async()=>{
+    const result=await fetch(url,{headers:{"X-Telegram-Init-Data":signed()}});
+    assert.equal(result.status,200);
+    return (await result.json()).locations;
+  };
+  try{
+    for(const [clock,open] of [["21:59",false],["22:00",true],["05:59",true],["06:00",false]]){
+      cityNow=new Date("2026-12-09T"+clock+":00Z");
+      const places=await get();
+      assert.equal(places.find(l=>l.id==="stripclub").entryOpen,open);
+      assert.equal(places.find(l=>l.id==="center").links.includes("stripclub"),open);
+      assert.equal(places.find(l=>l.id==="cityhall").entryOpen,undefined);
+    }
+    location="stripclub";
+    const club=(await get()).find(l=>l.id==="stripclub");
+    assert.equal(club.entryOpen,false);
+    assert.deepEqual(club.links,["center"]);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});
+
+test("location layer receives a confirmed-arrival marker only for a visitor observed here",async()=>{
+ const resident="12345678-1234-1234-1234-123456789abc";
+ const scheduled="22345678-1234-1234-1234-123456789abc";
+ const elsewhere="32345678-1234-1234-1234-123456789abc";
+ let paused=false;
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,meetState:async()=>({opened:false}),loadState:async()=>({
+  view:cityView({location_id:"cafe"}),paused,visitors:[
+   {characterId:resident,locationId:"cafe",presenceSource:"observed",name:"София",activity:"На месте"},
+   {characterId:scheduled,locationId:"cafe",presenceSource:"schedule",name:"Анна",activity:"Планы"},
+   {characterId:elsewhere,locationId:"restaurant",presenceSource:"observed",name:"Марк",activity:"На месте"},
+  ],
+ })});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/city-api";
+ const read=async()=>await (await fetch(url,{headers:{"X-Telegram-Init-Data":signed()}})).json();
+ try{
+  const open=await read();
+  assert.deepEqual(open.visitors.filter(v=>v.present).map(v=>v.characterId),[resident]);
+  paused=true;
+  const closed=await read();
+  assert.ok(closed.visitors.every(v=>v.characterId===undefined&&v.present===undefined));
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });

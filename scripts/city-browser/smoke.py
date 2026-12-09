@@ -1,0 +1,179 @@
+"""Browser smoke test using only a synthetic loopback fixture; no production credentials."""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(p, engine, fixture):
+    runner = getattr(p, engine)
+    opts = {"executable_path": os.environ["CITY_CHROMIUM_BINARY"]} if engine == "chromium" and os.getenv("CITY_CHROMIUM_BINARY") else {}
+    browser = runner.launch(**opts)
+    device = dict(p.devices["iPhone 13"])
+    if custom_viewport := os.getenv("CITY_TEST_VIEWPORT"):
+        width, height = (int(value) for value in custom_viewport.split("x"))
+        device["viewport"] = {"width": width, "height": height}
+    context = browser.new_context(**device)
+    page = context.new_page()
+    reduced = os.getenv("CITY_REDUCED_MOTION") == "1"
+    if reduced:
+        page.emulate_media(reduced_motion="reduce")
+    page.add_init_script("""(() => {
+      const animate = Element.prototype.animate;
+      const approaches = [];
+      document.addEventListener("load", event => {
+        const image = event.target;
+        if (image.id === "city-location-background" && image.naturalWidth > 0) {
+          image.setAttribute("data-test-decoded", image.getAttribute("src"));
+        }
+      }, true);
+      Element.prototype.animate = function(frames, options) {
+        if (this.getAttribute("data-approaching") === "true") {
+          approaches.push({name:this.getAttribute("aria-label"),
+            actors:[...document.querySelectorAll('#city-cast-layer button')].map(button => ({
+              title:button.getAttribute('aria-label'), moving:button.getAttribute('data-approaching') === 'true',
+            })), final:frames.at(-1).transform,
+            stepAnimations:[...this.querySelectorAll('.city-cast-step-left,.city-cast-step-right')].map(leg => getComputedStyle(leg).animationName),
+          });
+          document.documentElement.setAttribute("data-test-approaches", JSON.stringify(approaches));
+        }
+        return animate.call(this, frames, options);
+      };
+    })()""")
+
+    page.set_default_timeout(9_000)
+    issues = []
+    page.on("pageerror", lambda e: issues.append(str(e)))
+    origin = fixture["url"]
+    telegram = "window.Telegram={WebApp:{initData:" + json.dumps(fixture["signed"]) + ",ready(){},expand(){}}};"
+
+    def route(req):
+        if req.request.url == "https://telegram.org/js/telegram-web-app.js":
+            req.fulfill(content_type="text/javascript", body=telegram)
+        elif req.request.url.startswith((origin + "/", "blob:", "data:")):
+            req.continue_()
+        else:
+            req.abort()
+
+    page.route("**/*", route)
+    def state(phase=None):
+        headers = {"x-fixture-token": fixture["token"]}
+        if phase:
+            headers["x-fixture-phase"] = phase
+            response = context.request.post(origin + "/fixture-state", headers=headers)
+        else:
+            response = context.request.get(origin + "/fixture-state", headers=headers)
+        assert response.ok
+        return response.json()
+
+    def move_result(status):
+        return page.expect_response(lambda r: r.url.endswith("/city-move") and r.status == status)
+
+    state("club_closed")
+    page.goto(origin + "/city-app", wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Жилой район")
+    page.locator("#show-map").tap()
+    expect(page.locator("#city-map-window")).to_be_visible()
+    page.locator("#map-scale").tap()
+    page.locator('#map [role="button"][aria-label^="Стрип-клуб"]').tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Вход с 22:00 до 06:00")
+    expect(page.locator("#city-map-step")).to_be_hidden()
+    # Selection is visual only, even when the point is two steps away.
+    page.locator('#map [role="button"][aria-label^="Банк"]').tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Жилой район → Центр города → Банк")
+    assert state()["moves"] == []
+    state("reject")
+    with move_result(409):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-route-text")).to_contain_text("Переход не подтверждён")
+    assert state()["location"] == "residential"
+    state("first")
+    with move_result(200):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-step")).to_have_text("Перейти: Банк")
+    assert state()["moves"] == ["center"]
+    page.locator("#city-map-close").tap()
+    page.locator("#city-location-open").tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Центр города")
+    expect(page.locator("#city-location-background")).to_have_attribute("data-test-decoded", re.compile("^blob:"))
+    assert page.locator("#city-location-background").get_attribute("src").startswith("blob:")
+    page.locator("#city-location-map").tap()
+    page.locator("#city-map-destinations").get_by_role("button", name="Банк", exact=True).tap()
+    with move_result(200):
+        page.locator("#city-map-step").tap()
+    expect(page.locator("#city-map-window")).to_be_hidden()
+    window = page.locator("#city-location-window")
+    expect(window).to_be_visible()
+    expect(page.locator("#city-full-location-title")).to_have_text("Банк")
+
+    assert state()["moves"] == ["center", "bank"]
+    bounds = window.bounding_box()
+    viewport = page.viewport_size
+    assert abs(bounds["width"] - viewport["width"]) <= 2 and abs(bounds["height"] - viewport["height"]) <= 2, (bounds, viewport)
+
+    background = page.locator("#city-location-background")
+    expect(background).to_have_attribute("data-test-decoded", re.compile("/city-venue-art/bank-"))
+    src = background.get_attribute("src")
+    assert "/city-venue-art/bank-" in src
+    cast = page.locator("#city-cast-layer")
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
+    expect(cast.get_by_role("button", name="Поговорить: Анна")).to_have_count(0)
+    expect(cast.locator("svg")).to_have_count(1)
+    expect(cast.locator(".city-cast-step-left,.city-cast-step-right")).to_have_count(2)
+    expect(cast.locator("img, image, rect")).to_have_count(0)
+    figure = cast.locator("svg")
+    feet = lambda box: box["y"] + box["height"] * 178 / 188
+    original = figure.bounding_box()
+    assert original["height"] > 60
+    assert abs(feet(original) / viewport["height"] - .67) < .02, (original, viewport)
+
+    state("second")
+    page.locator("#city-location-refresh").tap()
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_have_count(0)
+    expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
+    expect(background).to_have_attribute("src", src)
+    assert abs(feet(figure.bounding_box()) - feet(original)) <= 2
+    state("reject_meet")
+    page.locator("#city-location-refresh").tap()
+    expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
+    with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 409):
+        cast.get_by_role("button", name="Поговорить: Анна").tap()
+    expect(page.locator("#city-location-meet-note")).to_have_text("Встреча не подтвердилась.")
+    assert json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]") == []
+    expect(window).to_be_visible()
+    state("together")
+    with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 200):
+        cast.get_by_role("button", name="Поговорить: Анна").tap()
+    expect(window).to_be_hidden()
+    expect(page.locator("#stories-panel")).to_be_visible()
+    assert state()["meetCount"] == 1
+    expect(page.locator("#story-nearby-speaker")).to_contain_text("Анна")
+    motions = json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]")
+    if reduced:
+        assert motions == []
+    else:
+        assert len(motions) == 1 and motions[0]["name"] == "Поговорить: Анна", motions
+        assert {actor["title"]: actor["moving"] for actor in motions[0]["actors"]} == {"Поговорить: Анна": True, "Поговорить: София": False}, motions
+        assert "scale(1.26)" in motions[0]["final"]
+        assert motions[0]["stepAnimations"] == ["city-cast-step-left","city-cast-step-right"], motions
+
+    assert not issues, issues
+    browser.close()
+    print(f"{engine}: mobile navigation, denied move, full-screen background, confirmed silhouettes and tap passed")
+
+
+if __name__ == "__main__":
+    fixture_script = Path(__file__).with_name("fixture.mjs")
+    proc = subprocess.Popen(["node", str(fixture_script)], stdout=subprocess.PIPE, text=True)
+    try:
+        table = json.loads(proc.stdout.readline())
+        with sync_playwright() as pw:
+            for browser_name in sys.argv[1:] or ["chromium"]:
+                exercise(pw, browser_name, table)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
