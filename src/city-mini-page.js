@@ -439,24 +439,34 @@ export const cityMiniScript = `
     const id=person?.characterId||person?.id;
     return typeof id==="string"&&(person?.hasCutout===true||data?.characters?.some(c=>c.characterId===id&&c.hasCutout===true))?id:null;
   }
-  function pictureForCityCharacter(person,frame,change){
+  function sofiaCutoutLook(id,location){
+    if(id!=="a68131a1-65b5-4fcc-a948-6ac7bc136c70"||!location)return null;
+    const district=location.parent||location.id;
+    if(district==="home")return "home";
+    if(["gym","reception","gymlounge"].includes(district))return "gym";
+    if(["cafe","restaurant"].includes(district))return "cafe";
+    return null;
+  }
+  function pictureForCityCharacter(person,frame,change,location){
     const id=cityCutoutId(person);
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function")return;
-    if(!loadedCharacterCutouts.has(id)){
-      if(loadedCharacterCutouts.size>=100)return;
+    const look=sofiaCutoutLook(id,location);
+    const key=look?id+":"+look:id;
+    if(!loadedCharacterCutouts.has(key)){
+      if(loadedCharacterCutouts.size>=103)return;
       const request=(async()=>{
         try{
-          const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id},cache:"no-store"});
+          const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id,...(look?{"X-City-Outfit-Look":look}:{})},cache:"no-store"});
           if(!response.ok)return null;
           const blob=await response.blob();
           if(!["image/webp","image/png"].includes(blob.type)||!blob.size||blob.size>512*1024)return null;
           return URL.createObjectURL(blob);
         }catch{return null;}
       })();
-      loadedCharacterCutouts.set(id,request);
-      void request.then(url=>{if(!url&&loadedCharacterCutouts.get(id)===request)loadedCharacterCutouts.delete(id);});
+      loadedCharacterCutouts.set(key,request);
+      void request.then(url=>{if(!url&&loadedCharacterCutouts.get(key)===request)loadedCharacterCutouts.delete(key);});
     }
-    void loadedCharacterCutouts.get(id).then(url=>{
+    void loadedCharacterCutouts.get(key).then(url=>{
       if(!url||!hasCityIdentity())return;
       const img=element("img",null,"city-cutout"+(frame==="head"?" city-cutout-head":""));
       img.alt="";img.decoding="async";img.src=url;
@@ -517,7 +527,7 @@ export const cityMiniScript = `
   function confirmedCast(){
     return (data?.visitors||[]).filter(v=>v.present===true&&typeof v.characterId==="string"&&v.characterId&&typeof v.name==="string"&&v.name);
   }
-  function makeLocationSprite(person){
+  function makeLocationSprite(person,location){
     const {shape,color}=spriteStyle(person.characterId);
     const button=element("button",null,"city-cast-sprite");
     button.type="button";
@@ -554,10 +564,10 @@ export const cityMiniScript = `
     const id=person.characterId;
     button.append(figure,name);
     pictureForCityCharacter(person,"full",img=>{
-      if(!locationWindow.open||!confirmedCast().some(v=>v.characterId===id))return;
+      if(!locationWindow.open||castLocation!==location.id||castNodes.get(id)?.button!==button)return;
       img.addEventListener("error",()=>button.replaceChildren(figure,name));
       button.replaceChildren(img,name);
-    });
+    },location);
     button.addEventListener("click",()=>{
       if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
       void meet(id);
@@ -573,7 +583,7 @@ export const cityMiniScript = `
     for(const person of list){
       if(seen.has(person.characterId))continue;
       seen.add(person.characterId);
-      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person);
+      const sprite=castNodes.get(person.characterId)||makeLocationSprite(person,current);
       castNodes.set(person.characterId,sprite);
       sprite.button.disabled=busy||data.paused||Boolean(data.cityTime?.pending);
       const label="Поговорить: "+person.name;
