@@ -30,5 +30,7 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-world-residents-fixture.sql
       - run: psql -v ON_ERROR_STOP=1 -f sql/city_world_residents.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-world-residents.test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/city-create-resident.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-create-resident.test.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-car.test.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-new-public-venues.test.sql

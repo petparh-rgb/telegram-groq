@@ -89,6 +89,7 @@ import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-vali
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
+import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -9204,6 +9205,39 @@ const runMiniCommercePhone = createCityCommerceRuntime({
   onCommitted:worldId=>worldLife.invalidateWorldContext(worldId),
   conditionsEnabled:()=>process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
 });
+async function createMiniCityResident(chatId, data) {
+  const who=Number(chatId);
+  if(!pollingReady||!ALLOWED_USERS.has(who))return {error:"unavailable"};
+  return withChatLock(who,async()=>{
+    const worldId=await getWorldIdForChat(who);
+    if(!worldId)return {error:"unavailable"};
+    if(await miniStoryBlockReason(who)||await readCityFocus(who))return {error:"busy"};
+    return sharedWorldChatLock("city:"+worldId,async()=>{
+      const rows=await db("bot_worlds",{id:"eq."+worldId,select:"id,owner_chat_id",limit:"1"});
+      const owner=Number(rows?.[0]?.owner_chat_id);
+      if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==worldId||!Number.isSafeInteger(owner)||!ALLOWED_USERS.has(owner)){
+        return {error:"unavailable"};
+      }
+      const result=await db("rpc/create_city_resident",{},"POST",{
+        p_world_id:worldId,p_owner_telegram_id:owner,p_actor_telegram_id:who,
+        p_name:data.name,p_age:data.age,p_profession:data.profession,p_personality:data.personality,
+        p_appearance:data.appearance,p_location_id:data.locationId,p_start_hour:data.startHour,p_end_hour:data.endHour,
+      });
+      if(result?.characterId)worldLife.invalidateWorldContext(worldId);
+      return result;
+    });
+  });
+}
+async function loadMiniCityCharacterCutout(chatId,characterId){
+  const asset=cityCharacterCutout(characterId);
+  if(!asset||!ALLOWED_USERS.has(Number(chatId)))return null;
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  const rows=await db("city_world_residents",{world_id:"eq."+worldId,
+    character_id:"eq."+characterId,select:"world_id,character_id",limit:"1"});
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
+  return asset;
+}
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
@@ -9211,6 +9245,9 @@ const cityMiniHandler = createCityMiniHandler({
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,
   loadState: loadCityMiniState,
+  createResident:process.env.CITY_RESIDENT_CREATION_ENABLED==="true"?createMiniCityResident:undefined,
+  hasCharacterCutout:hasCityCharacterCutout,
+  loadCharacterCutout:loadMiniCityCharacterCutout,
   operatorAccess:userId=>operatorEnabled&&operatorAdmins.has(userId),
   desireAction:runMiniDesireEdit,
   clockAction:runMiniClockSkip,
