@@ -1,6 +1,7 @@
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
+import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks } from "./city-sofia-wardrobe.js";
 
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -78,6 +79,12 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .city-view-window{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;color:var(--text);background:#100b1b;overscroll-behavior:contain}
 .city-view-window::backdrop{background:#100b1b}
 #city-location-window{overflow:hidden;isolation:isolate}
+#city-sofia-wardrobe{width:max-content;max-width:100%;margin-top:8px;padding:5px 8px;background:#1a1025ea;border:1px solid #765386;border-radius:10px;color:#fff}
+#city-sofia-wardrobe label{display:block;color:#ecd3f3;font-size:12px}
+#city-sofia-wardrobe select{max-width:100%;min-height:44px;background:transparent;color:inherit;font:inherit;border:0;border-radius:6px}
+#city-sofia-wardrobe option{background:#24182e;color:#fff}
+#city-sofia-wardrobe-note:empty{display:none}
+
 #city-location-background,.city-location-shade,.city-location-placeholder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #city-gym-open{margin-top:8px;color:#0e2729;background:#74e9d8;border:1px solid #9af4df;box-shadow:0 6px 24px #151324b0}
 #city-gym-note{font-size:12px;max-width:31ch;color:#fff}
@@ -257,7 +264,7 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${citySofiaWardrobe.map(([id,label])=>'<option value="wardrobe-'+id+'">'+label+'</option>').join("")}</select><p id="city-sofia-wardrobe-note" role="status"></p></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
@@ -306,6 +313,9 @@ export const cityMiniWebHtml = cityMiniHtml
 
 export const cityMiniScript = `
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
+  const sofiaId=${JSON.stringify(citySofiaId)};
+  const sofiaWardrobeLooks=new Set(${JSON.stringify(citySofiaWardrobe.map(([id])=>"wardrobe-"+id))});
+  const signaturePoses=${JSON.stringify(citySofiaPoseLooks)};
   const spriteShapes = ${JSON.stringify(cityPersonSilhouettes)};
   const spriteColors = ${JSON.stringify(cityPersonColors)};
 (() => {
@@ -575,22 +585,36 @@ export const cityMiniScript = `
     const id=person?.characterId||person?.id;
     return typeof id==="string"&&(person?.hasCutout===true||data?.characters?.some(c=>c.characterId===id&&c.hasCutout===true))?id:null;
   }
-  function sofiaCutoutLook(id,location){
-    if(id!=="a68131a1-65b5-4fcc-a948-6ac7bc136c70"||!location)return null;
+  function legacySofiaLook(id,location){
+    if(id!==sofiaId||!location)return null;
     const district=location.parent||location.id;
     if(district==="home")return "home";
     if(["gym","reception","gymlounge"].includes(district))return "gym";
     if(["cafe","restaurant"].includes(district))return "cafe";
     return null;
   }
-  function pictureForCityCharacter(person,frame,change,location,turned=false){
+
+  let selectedSofiaLook="",sofiaSelectionVersion=0;
+  const sofiaWardrobePanel=byId("city-sofia-wardrobe"),sofiaSelect=byId("city-sofia-look"),sofiaNote=byId("city-sofia-wardrobe-note");
+  function sofiaCutoutLook(id,location){
+    if(id!==sofiaId||!location)return null;
+    if(selectedSofiaLook)return selectedSofiaLook;
+    const district=location.parent||location.id;
+    if(district==="home")return "wardrobe-signature-black";
+    if(district==="nightclub"||location.id.startsWith("club"))return "wardrobe-plum-club";
+    if(district==="restaurant")return "wardrobe-emerald-dinner";
+    if(district==="waterfront"||district==="beach")return "wardrobe-linen-wrap";
+    return legacySofiaLook(id,location);
+  }
+  function pictureForCityCharacter(person,frame,change,location,turned=false,override,unavailable){
+
     const id=cityCutoutId(person);
-    if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function")return;
+    if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function"){unavailable?.();return;}
     const style=sofiaCutoutLook(id,location);
-    const look=style&&turned?style+"-turn":style;
+    const look=override!==undefined?override:(style&&turned?style+"-turn":style);
     const key=look?id+":"+look:id;
     if(!loadedCharacterCutouts.has(key)){
-      if(loadedCharacterCutouts.size>=106)return;
+      if(loadedCharacterCutouts.size>=132){unavailable?.();return;}
       const request=(async()=>{
         try{
           const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id,...(look?{"X-City-Outfit-Look":look}:{})},cache:"no-store"});
@@ -604,7 +628,7 @@ export const cityMiniScript = `
       void request.then(url=>{if(!url&&loadedCharacterCutouts.get(key)===request)loadedCharacterCutouts.delete(key);});
     }
     void loadedCharacterCutouts.get(key).then(url=>{
-      if(!url||!hasCityIdentity())return;
+      if(!url||!hasCityIdentity()){unavailable?.();return;}
       const img=element("img",null,"city-cutout"+(frame==="head"?" city-cutout-head":""));
       img.alt="";img.decoding="async";img.src=url;
       change(img);
@@ -701,40 +725,58 @@ export const cityMiniScript = `
     const name=element("span",person.name,"city-cast-name");
     const id=person.characterId;
     button.append(figure,name);
-    let primary=null,alternate=null;
+    let primary=null,poses=[],poseIndex=0;
     const activeSprite=()=>locationWindow.open&&castLocation===location.id&&castNodes.get(id)?.button===button;
-    const changePose=turn=>{
-      if(!primary||!alternate)return;
-      primary.hidden=turn;alternate.hidden=!turn;
-      button.dataset.pose=turn?"turned":"front";
+    const showPose=index=>{
+      if(!primary||!poses.length)return;
+      poseIndex=index%(poses.length+1);
+      primary.hidden=poseIndex!==0;
+      poses.forEach((entry,i)=>{entry.img.hidden=poseIndex!==i+1;});
+      button.dataset.pose=poseIndex===0?"front":poses[poseIndex-1].look;
     };
-    pictureForCityCharacter(person,"full",img=>{
+    const install=(img,look)=>{
       if(!activeSprite())return;
       primary=img;button.dataset.pose="front";
       img.addEventListener("error",()=>{
-        primary=null;alternate=null;
-        button.replaceChildren(figure,name);
+        primary=null;poses=[];poseIndex=0;button.replaceChildren(figure,name);
       },{once:true});
       button.replaceChildren(img,name);
-      if(!sofiaCutoutLook(id,location)||reducedCastMotion())return;
-      pictureForCityCharacter(person,"full",other=>{
+      if(!look||reducedCastMotion())return;
+      const variants=look==="wardrobe-signature-black"?signaturePoses:
+        id===sofiaId&&!look.startsWith("wardrobe-")?[look+"-turn"]:[];
+      variants.forEach((pose,i)=>pictureForCityCharacter(person,"full",other=>{
         const ready=()=>{
           if(!activeSprite()||primary!==img||!other.naturalWidth)return;
-          alternate=other;other.hidden=true;
+          other.hidden=true;
+          poses.push({img:other,look:pose,order:i});
+          // Keep the intended turn/profile/look-back order as images finish asynchronously.
+          poses.sort((a,b)=>a.order-b.order);
+          showPose(0);
           button.insertBefore(other,name);
         };
         if(other.complete)ready();
         else other.addEventListener("load",ready,{once:true});
-      },location,true);
-    },location);
+      },location,false,pose));
+    };
+    const look=sofiaCutoutLook(id,location);
+    pictureForCityCharacter(person,"full",img=>install(img,look),location,false,look,()=>{
+      if(!activeSprite()||!look?.startsWith("wardrobe-"))return;
+      const fallback=legacySofiaLook(id,location);
+      pictureForCityCharacter(person,"full",img=>install(img,fallback),location,false,fallback);
+    });
     button.addEventListener("click",()=>{
       if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
       void meet(id);
     });
-    return {button,name,flip:()=>changePose(button.dataset.pose!=="turned"),faceForward:()=>changePose(false)};
+    return {button,name,flip:()=>showPose(poseIndex+1),faceForward:()=>showPose(0)};
   }
   function renderLocationCast(current){
     const list=confirmedCast();
+    const sofiaHere=list.some(person=>person.characterId===sofiaId&&cityCutoutId(person));
+    sofiaWardrobePanel.hidden=!sofiaHere;
+    if(!sofiaHere||castLocation!==current.id){
+      sofiaSelectionVersion++;sofiaSelect.value=selectedSofiaLook;sofiaNote.textContent="";
+    }
     if(castLocation!==current.id){
       castLayer.replaceChildren();castNodes.clear();castLocation=current.id;
     }
@@ -754,6 +796,30 @@ export const cityMiniScript = `
     const currentNodes=Array.from(castLayer.children);
     if(nodes.length!==currentNodes.length||nodes.some((node,i)=>node!==currentNodes[i]))castLayer.replaceChildren(...nodes);
   }
+  sofiaSelect.addEventListener("change",()=>{
+    if(!locationWindow.open||sofiaWardrobePanel.hidden)return;
+    const choice=sofiaSelect.value;
+    if(choice!==""&&!sofiaWardrobeLooks.has(choice))return;
+    const current=data?.locations.find(location=>location.id===castLocation);
+    const person=confirmedCast().find(person=>person.characterId===sofiaId);
+    if(!current||!person)return;
+    const version=++sofiaSelectionVersion;
+    const currentSelection=()=>version===sofiaSelectionVersion&&locationWindow.open&&castLocation===current.id&&confirmedCast().some(person=>person.characterId===sofiaId);
+    const applied=()=>{
+      if(!currentSelection())return;
+      selectedSofiaLook=choice;sofiaNote.textContent="";castNodes.delete(sofiaId);renderLocationCast(current);
+    };
+    const failed=()=>{
+      if(!currentSelection())return;
+      sofiaSelect.value=selectedSofiaLook;sofiaNote.textContent="Образ не загрузился. Предыдущий сохранён.";
+    };
+    if(!choice){applied();return;}
+    sofiaNote.textContent="Загружается…";
+    pictureForCityCharacter(person,"full",image=>{
+      if(typeof image.decode==="function")void image.decode().then(applied,failed);
+      else applied();
+    },current,false,choice,failed);
+  });
   function watchLocationCast(on){
     if(on&&castPoll===null&&typeof window.setInterval==="function"){
       castPoll=window.setInterval(()=>{
@@ -808,6 +874,7 @@ export const cityMiniScript = `
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
     approachMotion?.cancel();approachMotion=null;
     locationMeetNote("");castLayer.removeAttribute("data-approach");
+    sofiaSelectionVersion++;sofiaNote.textContent="";sofiaWardrobePanel.hidden=true;
     watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
   }
   function closeLocationWindow(){

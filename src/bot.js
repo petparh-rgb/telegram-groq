@@ -90,6 +90,7 @@ import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
+import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -9229,14 +9230,16 @@ async function createMiniCityResident(chatId, data) {
   });
 }
 async function loadMiniCityCharacterCutout(chatId,characterId,look){
-  const asset=cityCharacterCutout(characterId,look);
-  if(!asset||!ALLOWED_USERS.has(Number(chatId)))return null;
+  const wardrobe=isCitySofiaWardrobeLook(look);
+  if(wardrobe&&characterId!==citySofiaId)return null;
+  const asset=wardrobe?null:cityCharacterCutout(characterId,look);
+  if((!asset&&!wardrobe)||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
   const rows=await db("city_world_residents",{world_id:"eq."+worldId,
     character_id:"eq."+characterId,select:"world_id,character_id",limit:"1"});
   if(!Array.isArray(rows)||rows.length!==1||rows[0].world_id!==worldId||rows[0].character_id!==characterId)return null;
-  return asset;
+  return wardrobe?readCitySofiaWardrobe(db,String(worldId),look):asset;
 }
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
