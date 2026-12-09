@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer as createHttpsServer } from "node:https";
 import { createCityNavigation, cityView } from "../../src/city-navigation.js";
+import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
 
@@ -14,6 +15,8 @@ const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
 let location="residential",phase="initial",opened=false,meetCount=0;
+const newResidentId="42345678-1234-1234-1234-123456789abc";
+let resident=null;
 const moves=[];
 const now=()=>new Date(phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
 const getVisitors=()=>{
@@ -33,9 +36,21 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna}]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  hasCharacterCutout:id=>webFixture&&id===sofia,
+  loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&id===sofia?(cityCharacterCutout("a68131a1-65b5-4fcc-a948-6ac7bc136c70")??{
+    bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
+  }):null,
+  createResident:async(chatId,payload)=>{
+    if(chatId!==user)return {error:"unavailable"};
+    if(resident)return {error:"duplicate_name"};
+    resident={characterId:newResidentId,name:payload.name,
+      profile:{age:payload.age,profession:payload.profession,personality:payload.personality},
+      locationId:payload.locationId};
+    return {characterId:newResidentId,name:resident.name};
+  },
   moveState:async(chatId,from,to,{stepOnly})=>{
     if(!stepOnly)throw new Error("The browser didn't request a real adjacent step");
     const view=phase==="reject"?{...cityView({location_id:location},now()),moved:false}:await nav.move(chatId,to,{directFrom:from,stepOnly});

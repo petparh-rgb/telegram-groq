@@ -123,7 +123,10 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("nearby-cards").children.length,1);
   const operatorMarkup=cityMiniHtml.match(/<dialog id="operator-dialog"[\s\S]*?<\/dialog>/)?.[0];
   assert.ok(operatorMarkup);
-  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,"").replace(/<input id="mini-story-adult" type="checkbox">/,""),/<input|💎/);
+  const residentMarkup=cityMiniHtml.match(/<dialog id="city-resident-dialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(residentMarkup);
+  assert.match(residentMarkup,/<input id="city-resident-age" type="number" inputmode="numeric" min="18" max="120"/);
+  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,"").replace(residentMarkup,"").replace(/<input id="mini-story-adult" type="checkbox">/,""),/<input|💎/);
   assert.equal((operatorMarkup.match(/<input\b/g)||[]).length,1);
   assert.match(operatorMarkup,/<input id="operator-search"/);
   assert.equal(elements.get("open-operator").hidden,true);
@@ -303,7 +306,10 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const metrics=elements.get("profile-metrics").children;
   assert.equal(metrics[0].children[0].children[1].textContent,"0 / 100");
   assert.equal(metrics[2].children[0].children[1].textContent,"Нет данных");
-  assert.equal(elements.get("profile-photo").children[0].src,"https://example.test/portrait.webp");
+  const profileSilhouette=elements.get("profile-photo").children[0];
+  assert.equal(profileSilhouette.tag,"svg");
+  assert.equal(profileSilhouette.attrs.class,"city-character-vector");
+  assert.equal(profileSilhouette.src,undefined);
   assert.equal(requests.length,beforeProfile,"opening a profile must not start a call or move the player");
   elements.get("profile-back").events.click();
   assert.equal(elements.get("character-detail").hidden,true);
@@ -402,7 +408,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("call-header").hidden,false);
   assert.equal(elements.get("screen-header").hidden,true);
   assert.equal(elements.get("call-dock").hidden,false);
-  assert.equal(elements.get("call-avatar").children[0].children[0].src,"https://example.test/portrait.webp");
+  const callSilhouette=elements.get("call-avatar").children[0].children[0];
+  assert.equal(callSilhouette.tag,"svg");
+  assert.equal(callSilhouette.src,undefined);
   assert.match(elements.get("call-duration").textContent,/^01:0[5-9]$/);
   assert.equal(elements.get("phone-dialogue").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,true);
