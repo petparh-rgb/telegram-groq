@@ -48,3 +48,13 @@ test("reactions are idempotent and can only reference a visible, scoped post fro
  assert.deepEqual(changeCitySocialLike(next,{id,liked:false}).value,{version:1,ids:[]});
  assert.equal(changeCitySocialLike({...next,worldId:"wrong"},{id,liked:true}),null);
 });
+
+
+test("skipping game days keeps the recent real publication archive with original game dates",()=>{
+ const later=get({cityMs:cityMs+12*24*3600000});
+ const [entry]=later.posts.filter(x=>x.characterId===guest);
+ assert.equal(entry.title,"Из архива: Кофе и передышка");
+ assert.equal(entry.at,cityMs-7200000);
+ assert.equal(entry.id,get().posts.find(x=>x.characterId===guest).id);
+ assert.equal(get({cityMs:cityMs+12*24*3600000,realMs:realMs+8*24*3600000}).posts.filter(x=>x.characterId===guest).length,0);
+});

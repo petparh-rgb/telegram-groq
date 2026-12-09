@@ -79,7 +79,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false}
   const journal=world?.living_world_execution?.journal;
   const arrivals=(Array.isArray(journal)?journal.slice(-128):[]).filter(row=>{
    if(!row||row.type!=="arrive"||row.worldId!==worldId||typeof row.id!=="string"||!/^lw-\d+$/u.test(row.id)||
-       !authors.has(row.actorId)||!stamp(row.cityMs)||row.cityMs>cityMs||cityMs-row.cityMs>7*DAY)return false;
+       !authors.has(row.actorId)||!stamp(row.cityMs)||row.cityMs>cityMs)return false;
    const recorded=Date.parse(row.recordedAt||"");
    return Number.isFinite(recorded)&&recorded<=realMs-DELAY&&realMs-recorded<=7*DAY;
   }).sort((a,b)=>b.cityMs-a.cityMs);
@@ -93,7 +93,10 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false}
    known.add(row.id);recent.set(row.actorId,row.cityMs);
    const [title,text]=spotPost[topic];
    const author=authors.get(row.actorId);
-   push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,title,
+   // Moving game time forward does not erase the feed. Keep original
+   // dates and label older material instead of announcing a fresh arrival.
+   const displayTitle=cityMs-row.cityMs>7*DAY?"Из архива: "+title:title;
+   push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,displayTitle,
     author.creator&&topic==="cafe"?"Маленькая передышка в городе. Иногда для хорошего кадра хватает чашки кофе и света из окна.":text);
    if(known.size>=24)break;
   }
