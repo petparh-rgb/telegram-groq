@@ -1,3 +1,4 @@
+import {isCitySocialScene} from "./city-social-art.js";
 import {parseCitySocialLike} from "./city-social.js";
 import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
@@ -42,7 +43,7 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, citySocialArt, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
   const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers });
   const cutoutFlag=(id,portrait)=>{
     if(typeof loadCharacterCutout!=="function"||typeof id!=="string"||!meetingId.test(id))return {};
@@ -147,7 +148,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method === "HEAD" ? undefined : venueArt);
       return true;
     }
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-backdrop","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-character-cutout","/city-commerce","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social","/city-social-like"].includes(path)) return false;
+    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-backdrop","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-character-cutout","/city-commerce","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social","/city-social-like","/city-social-art"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
@@ -164,6 +165,16 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       json(403,{error:"invalid_origin"});return true;
     }
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-social-art"){
+      const mode=request.headers["x-city-social-mode"],scene=request.headers["x-city-social-scene"];
+      if(!["public","mature"].includes(mode)||!isCitySocialScene(scene,mode==="mature")){json(404,{error:"unavailable"});return true;}
+      void Promise.resolve().then(()=>citySocialArt?.(userId,scene,mode==="mature")).then(art=>{
+        if(!art||!Buffer.isBuffer(art.bytes)||art.contentType!=="image/webp"||!art.bytes.length||art.bytes.length>205000){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,"content-type":"image/webp","content-length":art.bytes.length});
+        response.end(art.bytes);
+      }).catch(()=>{if(!response.headersSent&&!response.destroyed)json(503,{error:"unavailable"});});
+      return true;
+    }
     if(path==="/city-social"||path==="/city-social-like"){
       if(typeof citySocial!=="function"){json(404,{error:"unavailable"});return true;}
       const mode=request.headers["x-city-social-mode"];

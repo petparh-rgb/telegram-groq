@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isCitySofiaWardrobeLook} from "../src/city-sofia-wardrobe.js";
+import {isCitySocialScene,readCitySocialArt} from "../src/city-social-art.js";
+import {readFileSync} from "node:fs";
 import {changeCitySocialLike,parseCitySocialLike,readCitySocial} from "../src/city-social.js";
 
 const sofia="12345678-1234-1234-1234-123456789abc", guest="22345678-1234-1234-1234-123456789abc", kid="32345678-1234-1234-1234-123456789abc";
@@ -33,7 +34,7 @@ test("mature edition is a separate explicit opt-in, for adult Sofia only",()=>{
  assert.equal(feed.authors.length,1);
  assert.ok(feed.posts.length>0&&feed.posts.every(x=>x.characterId===sofia&&x.mature===true));
  const publicIds=new Set(get().posts.map(p=>p.id));
- assert.ok(feed.posts.every(p=>!publicIds.has(p.id)&&isCitySofiaWardrobeLook(p.look)));
+ assert.ok(feed.posts.every(p=>!publicIds.has(p.id)&&isCitySocialScene(p.scene,true)&&!("look" in p)));
 });
 test("reactions are idempotent and can only reference a visible, scoped post from the selected edition",()=>{
  const params={world,worldId,roster,realMs,cityMs};
@@ -57,4 +58,32 @@ test("skipping game days keeps the recent real publication archive with original
  assert.equal(entry.at,cityMs-7200000);
  assert.equal(entry.id,get().posts.find(x=>x.characterId===guest).id);
  assert.equal(get({cityMs:cityMs+12*24*3600000,realMs:realMs+8*24*3600000}).posts.filter(x=>x.characterId===guest).length,0);
+});
+
+test("resident copy distinguishes people at the same place without borrowing journal prose",()=>{
+ const artem="42345678-1234-1234-1234-123456789abc";
+ const feed=get({roster:[...roster,{id:artem,name:"Артём",age:33}],world:{living_world_execution:{journal:[
+  event(11,guest,"gym"),
+  event(12,artem,"gym"),
+ ]}}});
+ const posts=feed.posts.filter(p=>[guest,artem].includes(p.characterId));
+ assert.equal(posts.length,2);
+ assert.notEqual(posts[0].text,posts[1].text);
+ assert.ok(posts.every(p=>!/(?:после тренировки|потренировался|потренировалась|тайные имена)/iu.test(p.text)));
+});
+
+
+test("social scene art accepts an exact edition, registry key and world only",async()=>{
+ const b=readFileSync(new URL("../data/city-venues/cityhall.webp",import.meta.url));
+ const row={world_id:worldId,scene_key:"home-vanity",data_base64:b.toString("base64")};
+ let reads=0;
+ const db=async(table,query)=>{
+  reads++;assert.equal(table,"city_social_art");assert.equal(query.world_id,"eq."+worldId);
+  return [row];
+ };
+ assert.equal(await readCitySocialArt(db,worldId,"home-vanity",false),null);
+ assert.equal(await readCitySocialArt(db,worldId,"../other",true),null);
+ assert.equal(reads,0);
+ assert.deepEqual((await readCitySocialArt(db,worldId,"home-vanity",true)).bytes,b);
+ assert.equal(await readCitySocialArt(async()=>[{...row,world_id:"elsewhere"}],worldId,"home-vanity",true),null);
 });
