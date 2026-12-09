@@ -256,8 +256,8 @@ ${cityNightTheme}
 .city-social-post h3{margin:8px 0 6px}
 .city-social-post p{margin:0 0 12px}
 .city-social-post time{color:#dbc5df;font-size:.8rem}
-.city-social-look{height:min(42dvh,310px);margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
-.city-social-look img{max-width:100%;height:100%;width:auto;object-fit:contain}
+.city-social-look{aspect-ratio:4/3;max-height:48dvh;margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
+.city-social-look img{width:100%;height:100%;object-fit:contain}
 .city-social-locked{color:#ffb8d5}
 #city-social-dialog button[aria-pressed=true]:not([disabled]){border-color:#f092b4;background:#582e4b;color:#fff2f8}
 
@@ -3123,6 +3123,7 @@ export const cityMiniScript = `
   });
   const socialWindow=byId("city-social-dialog"),socialNotice=byId("city-social-notice");
   let socialFeed=null,socialAuthor="",socialMature=false,socialBusy=false,socialGeneration=0;
+  const socialSceneCache=new Map();
   function paintCitySocial(){
     const posts=byId("city-social-posts"),feed=socialFeed;
     posts.replaceChildren();
@@ -3155,16 +3156,30 @@ export const cityMiniScript = `
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
-      if(author.id===feed.creatorId&&typeof p.look==="string"&&p.look.startsWith("wardrobe-")){
-        const person=data?.characters?.find(c=>c.characterId===author.id);
-        if(person&&cityCutoutId(person)){
-          const picture=element("figure","","city-social-look");picture.hidden=true;article.append(picture);
-          pictureForCityCharacter(person,"full",img=>{
-            if(!picture.isConnected||!socialWindow.open||socialMature!==p.mature)return;
-            img.alt="Образ Софии";picture.replaceChildren(img);picture.hidden=false;
-            img.addEventListener("error",()=>{picture.hidden=true;});
-          },null,false,p.look);
+      if(author.id===feed.creatorId&&typeof p.scene==="string"){
+        const picture=element("figure","","city-social-look");picture.hidden=true;article.append(picture);
+        const mode=p.mature?"mature":"public",rev=socialGeneration;
+        const key=mode+":"+p.scene;
+        if(!socialSceneCache.has(key)){
+          const pending=(async()=>{
+            try{
+              const response=await cityFetch("/city-social-art",{headers:{...cityAuthHeaders(),"X-City-Social-Mode":mode,"X-City-Social-Scene":p.scene},cache:"no-store"});
+              if(!response.ok)return null;
+              const blob=await response.blob();
+              return blob.type==="image/webp"&&blob.size>0&&blob.size<=205000?blob:null;
+            }catch{return null;}
+          })();
+          socialSceneCache.set(key,pending);
+          void pending.then(blob=>{if(!blob&&socialSceneCache.get(key)===pending)socialSceneCache.delete(key);});
         }
+        void socialSceneCache.get(key).then(blob=>{
+          if(!blob||rev!==socialGeneration||!picture.isConnected||!socialWindow.open||socialMature!==p.mature)return;
+          const img=element("img");img.alt="София в сюжете поста: "+p.title;img.decoding="async";
+          const url=URL.createObjectURL(blob);
+          img.addEventListener("load",()=>{URL.revokeObjectURL(url);if(picture.isConnected)picture.hidden=false;},{once:true});
+          img.addEventListener("error",()=>URL.revokeObjectURL(url),{once:true});
+          picture.append(img);img.src=url;
+        });
       }
       article.append(element("p",p.text),like);posts.append(article);
     }
@@ -3204,7 +3219,7 @@ export const cityMiniScript = `
     socialWindow.showModal();loadCitySocial();
   });
   byId("close-city-social").addEventListener("click",()=>socialWindow.close());
-  socialWindow.addEventListener("close",()=>{socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNotice.textContent="";paintCitySocial();});
+  socialWindow.addEventListener("close",()=>{socialSceneCache.clear();socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNotice.textContent="";paintCitySocial();});
   byId("city-social-refresh").addEventListener("click",loadCitySocial);
   byId("city-social-profile").addEventListener("click",()=>{
     if(!socialFeed?.creatorId)return;

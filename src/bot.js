@@ -1,3 +1,4 @@
+import {readCitySocialArt} from "./city-social-art.js";
 import {changeCitySocialLike,readCitySocial} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
@@ -9342,6 +9343,11 @@ const cityMiniHandler = createCityMiniHandler({
   commercePhone:runMiniCommercePhone,
   playerInvitationAction:runMiniCityPlayerInvitation,
   citySocial:runMiniCitySocial,
+  citySocialArt:async(chatId,scene,mature)=>{
+    if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
+    const worldId=await getWorldIdForChat(chatId);
+    return worldId?readCitySocialArt(db,String(worldId),scene,mature):null;
+  },
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,

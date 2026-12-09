@@ -729,3 +729,24 @@ test("City social reads and reactions require the private signed identity and ex
   ]);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test("scene images require identity plus the proper feed edition before any read",async()=>{
+ const reads=[];
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,citySocialArt:async(...args)=>{
+  reads.push(args);
+  return {bytes:Buffer.from("protected fixture"),contentType:"image/webp"};
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const root="http://127.0.0.1:"+server.address().port+"/city-social-art";
+ const h={"X-City-Social-Mode":"mature","X-City-Social-Scene":"night-window"};
+ try{
+  assert.equal((await fetch(root,{headers:h})).status,401);
+  const signedHeaders={...h,"X-Telegram-Init-Data":signed()};
+  assert.equal((await fetch(root,{headers:{...signedHeaders,"X-City-Social-Mode":"public"}})).status,404);
+  const ok=await fetch(root,{headers:signedHeaders});
+  assert.equal(ok.status,200);assert.equal(ok.headers.get("cache-control"),"no-store");
+  assert.deepEqual(reads,[[123,"night-window",true]]);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

@@ -1,6 +1,7 @@
 """Social feed on an iPhone viewport, using a local signed synthetic world."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -45,7 +46,7 @@ def exercise(p, engine, fixture):
     dialog.get_by_role("button", name="Посты Софии", exact=True).tap()
     expect(anna).to_have_count(0)
     expect(posts.first).to_contain_text("София")
-    expect(posts.first.get_by_alt_text("Образ Софии")).to_be_visible()
+    expect(posts.first.get_by_alt_text(re.compile("София в сюжете поста:"))).to_be_visible()
     dialog.get_by_role("button", name="Показать 18+", exact=True).tap()
     expect(posts.first).to_contain_text("18+ · Ночная редакция")
     expect(anna).to_have_count(0)

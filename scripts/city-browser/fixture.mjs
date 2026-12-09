@@ -68,7 +68,7 @@ let socialWorld={living_world_execution:{journal:[
 ]}};
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
-  ...(socialFixture?{citySocial:async(id,mature,action)=>{
+  ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
       cityMs:socialAt,realMs:socialAt,mature};
