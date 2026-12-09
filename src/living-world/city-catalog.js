@@ -40,13 +40,32 @@ const entries=[
  ["condoms","Презервативы",350,["online_intimate"]],
  ["personal_lubricant","Персональный лубрикант",500,["online_intimate"]],
  ["underwear","Нижнее бельё",1300,["online_intimate","mallshops"]],
+ ["espresso","Эспрессо",160,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
+ ["croissant","Круассан",210,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
+ ["brunch","Бранч",690,["cafe","cafehall","cafewindow","cafepatio"]],
+ ["pasta","Паста",720,["restaurant","resthall","restterrace"]],
+ ["dinner_for_two","Ужин на двоих",1750,["restaurant","resthall","restterrace"]],
+ ["cafe_table","Столик в кафе",320,["cafe","cafecounter","cafehall","cafewindow","cafepatio"]],
+ ["restaurant_table","Столик в ресторане",600,["restaurant","resthall","restterrace"]],
+ ["cinema_for_two","Два билета в кино",900,["mall","mallcinema"]],
+ ["bike_rental","Прокат велосипеда",480,["park","parksport","waterfront"]],
+ ["photo_session","Фотосессия на прогулке",850,["park","waterfront","centerstreet"]],
+ ["flowers_order","Авторский букет",1250,["mallshops","centerstreet","online_market"],"goods"],
+ ["chocolate_box","Коробка шоколада",480,["cafe","cafecounter","mall","mallshops","online_market"],"goods"],
+ ["fruit_basket","Корзина фруктов",560,["mall","mallshops","online_market"],"goods"],
+ ["notebook","Блокнот",350,["mall","mallshops","centerstreet","online_market"],"goods"],
+ ["bracelet","Браслет",1550,["mall","mallshops","online_market"],"goods"],
+ ["board_game","Настольная игра",1100,["mall","mallshops","online_market"],"goods"],
+ ["scented_candle","Ароматическая свеча",620,["mall","mallshops","online_market"],"goods"],
+ ["weekend_bag","Дорожная сумка",2300,["mall","mallshops","online_market"],"goods"],
  ["delivery","Доставка заказа",150,["online_market","online_intimate"]],
  ...Object.entries(ASSET_TYPES).map(([id,a])=>[id,a.name,a.price,[a.kind==="car"?"online_auto":"online_property"]]),
  ["car_service","Обслуживание автомобиля",ASSET_SERVICES.car_service,["online_auto"]],
  ["property_service","Содержание недвижимости",ASSET_SERVICES.property_service,["online_property"]]
 ];
 export const ONLINE_STORES=Object.freeze(["online_market","online_intimate","online_auto","online_property"]);
-export const CITY_CATALOG=Object.freeze(Object.fromEntries(entries.map(([id,name,price,locations])=>[id,Object.freeze({id,name,price,locations:Object.freeze(locations),adultOnly:(locations.includes("online_intimate")&&id!=="delivery")||locations.includes("stripclub")})])));
+const legacyGoods=new Set(["groceries","shopping","gift","clothing","shoes","flowers","cosmetics","household","electronics","book","market_goods","intimate_hygiene","condoms","personal_lubricant","underwear"]);
+export const CITY_CATALOG=Object.freeze(Object.fromEntries(entries.map(([id,name,price,locations,kind])=>[id,Object.freeze({id,name,price,kind:kind??(legacyGoods.has(id)?"goods":Object.hasOwn(ASSET_TYPES,id)?"asset":"service"),locations:Object.freeze(locations),adultOnly:(locations.includes("online_intimate")&&id!=="delivery")||locations.includes("stripclub")})])));
 export const CITY_PRICE_LIST=Object.freeze(Object.fromEntries(entries.map(([id,,price])=>[id,price])));
 export const CITY_VENUES=Object.freeze(Object.fromEntries(entries.map(([id,,,locations])=>[id,Object.freeze(locations)])));
 export function isOnlineStore(id){return ONLINE_STORES.includes(id);}

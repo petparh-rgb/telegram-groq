@@ -24,9 +24,10 @@ import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } 
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
-import { getCityVisitors, getCityZoneRoutine } from "./city-routines.js";
+import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
-import { chooseCityInitiative, chooseCityInvitation, cityInvitationDue } from "./city-initiative.js";
+import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
+import { chooseCityInitiative, cityInvitationDue } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readPublicCheckpointSummary } from "./living-world/live-checkpoints.js";
@@ -1138,13 +1139,16 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
     cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
-  const observed = projectWorldLocation(row, person.id, now, blocked);
+  if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
+  const lastObserved = projectWorldLocation(row, person.id, now, blocked);
+  const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
   const position = row?.world_state?.per_character?.[String(person.id)];
   return resolveCityPresence({
     characterId: person.id, name: person.name, initiative:person.initiative, routine: getCityZoneRoutine(person, cityNow),
     observation: observed, recentlyNonpublic: recentNonpublicPosition(position, now), blocked,
     getLocation: id => CITY_LOCATIONS.find(location => location.id === id),
-    locationAllowed: id => !(id === "nightclub" || id.startsWith("club")) || (cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6),
+    locationAllowed: id => residentPublicLocationAllowed(person, id, cityNow) &&
+      (!(id === "nightclub" || id.startsWith("club")) || isNightParkWindow(cityNow)),
   });
 }
 
@@ -1155,7 +1159,7 @@ function cityVisitorsWithPresence(roster, locationId, row, cityNow, now, storySt
   if(loc?.private){
     if(locationId==="home"||storyState.uncertain||cityClockPending(row?.world_state))return [];
     const occupied=new Set((storyState.occupiedIds||[]).map(String));
-    return roster.map(character=>localPrivateMeetingPresence({character,person:row?.world_state?.per_character?.[String(character.id)],locationId,now,
+    return roster.filter(character=>!isNightParkResident(character)).map(character=>localPrivateMeetingPresence({character,person:row?.world_state?.per_character?.[String(character.id)],locationId,now,
       blocked:(storyState.active&&(!occupied.size||occupied.has(String(character.id))))||isLiveResidentInTransit(row?.world_state,character.id)}))
       .filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
   }
@@ -1346,7 +1350,7 @@ async function readCityInitiative(worldId, locationId, visitors, now, snapshot =
 }
 const miniStoryAdultDefault = chatId => ownerAdultDefault(process.env.MINI_APP_ADULT_DEFAULT_ENABLED, ALLOWED_USERS.has(Number(chatId)));
 
-async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null, { miniApp = false } = {}) {
+async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null, { miniApp = false, invitationId = null } = {}) {
     await waitForStoryQueue(chatId);
     return withChatLock(chatId, async () => {
       const worldId = await getWorldIdForChat(chatId);
@@ -1374,12 +1378,17 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const homePresence = isSharedHomeLocation(view.location.id) && character &&
           !isLiveResidentInTransit(clockRow?.world_state, character.id)
           ? sharedHomePresence(clockRow, character, now) : null;
+        let invitation=null;
+        if(invitationId){
+          invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>r.id===invitationId&&r.status==="accepted"&&r.characterId===characterId&&r.locationId===view.location.id&&r.startsAt<=cityNow.getTime());
+          if(!invitation||visitor?.presenceSource!=="observed")return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
+        }
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
         const story = await insert("stories", {
-          title: meeting.title, scene: meeting.scene,
+          title: meeting.title, scene: invitation? "Локация: "+view.location.name+". Макс и "+invitation.name+" пришли на заранее согласованную встречу. Ни слова, ни действия Макса не предрешены. Чек не оплачен. Начни с естественного приветствия и учти их знакомство и память." : meeting.scene,
           ...newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId)),
           chat_id: String(chatId), world_id: worldId,
         });
@@ -1392,7 +1401,19 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         await setStoredActiveStory(chatId, story.id);
         await bootstrapCreatedStoryParticipation(chatId,story,[character]);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
-        return { opened: true, storyId:String(story.id), message: offerId !== null
+        if(invitation){
+          try{
+            await withChatLock("world-state:"+String(worldId),async()=>{
+              const latest=await readCityClockState(worldId),world=latest?.world_state;
+              const ledger=markCityPlayerMeetingMet({world,id:invitation.id,characterId,locationId:view.location.id,cityMs:cityNow.getTime()});
+              if(ledger){
+                const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:{...world,city_player_invitations:ledger},updated_at:new Date().toISOString()});
+                if(!saved?.[0]?.world_state?.city_player_invitations?.items?.some(r=>r.id===invitation.id&&r.status==="met"))throw new Error("Meeting record unconfirmed");
+              }
+            });
+          }catch(error){logSafeError("City meeting record failed",error);}
+        }
+        return { opened: true, storyId:String(story.id), message: invitation?"Встреча началась.":offerId !== null
           ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
           : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
@@ -8385,12 +8406,12 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
   if (!worldId) return [];
   const rows = await db("city_world_residents", {
     world_id: "eq." + worldId,
-    select: operatorRead ? "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age)" : "world_id,character_id,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
+    select: operatorRead ? "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age)" : "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
-  return rows.map(({characters, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => ({
-    ...characters, citySchedule: {schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity},
+  return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => ({
+    ...characters, citySchedule: {profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity},
   })).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 
@@ -8439,7 +8460,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         const presence = cityResidentPresence(person, profileWorld, cityNow, now, storyState);
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         const publicPositionUnavailable = unavailable || pending || isSofiaHomeMorning(person, cityNow) || presence?.presenceSource !== "observed";
-        return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,
+        return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:cityInvitationVenues(person),
           sharedHomePresence: showHomePresence && !unavailable && !isLiveResidentInTransit(profileWorld?.world_state,person.id) ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           observedLocation:projectWorldLocation(profileWorld,person.id,now,publicPositionUnavailable),
@@ -8486,7 +8507,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
@@ -8542,62 +8563,70 @@ async function cityInvitationTick() {
   cityInvitationRunning = true;
   const chatId = SHARED_PLAYER_TELEGRAM_ID;
   try {
-    await withChatLock(chatId, async () => {
-      if (!pollingReady || memoryBackfillJobs.has("owner") || storyQueues.has(chatId)) return;
+    const invitation=await withChatLock(chatId, async () => {
+      if (!pollingReady || memoryBackfillJobs.has("owner") || storyQueues.has(chatId)) return null;
       for (const id of ALLOWED_USERS) {
-        if (wizards.has(id) || await getStoredActiveStoryId(id) || await phone.isCallActive(id)) return;
+        if (wizards.has(id) || await getStoredActiveStoryId(id) || await phone.isCallActive(id)) return null;
       }
-      const worldId = await getWorldIdForChat(chatId);
-      if (!worldId || await cityCar.isOccupied(worldId)) return;
-      const invitation = await withChatLock("world-state:" + String(worldId), async () => {
-        const states = await db("bot_world_states", {
-          world_id: "eq." + worldId, select: "world_state,last_simulated_at", limit: "1",
-        });
-        if (!Array.isArray(states) || !states[0]) return null;
-        const row = states[0];
-        const state = row.world_state && typeof row.world_state === "object" ? row.world_state : {};
-        const now = new Date();
-        if (!cityInvitationDue(state,now)) return null;
-        const [view, roster, relations] = await Promise.all([
-          cityNavigation.view(chatId),
+      const worldId=await getWorldIdForChat(chatId);
+      if(!worldId||await cityCar.isOccupied(worldId))return null;
+      return withChatLock("world-state:"+String(worldId),async()=>{
+        const row=await readCityClockState(worldId),state=row?.world_state;
+        const now=new Date();
+        if(!state||cityClockPending(state)||readCityClock(state.city_clock)?.paused)return null;
+        const [roster,relations]=await Promise.all([
           loadScheduledCityResidents(worldId),
-          db("character_user_relationships", {
-            telegram_user_id: "eq." + getSharedPlayerTelegramId(),
-            select: "character_id,trust,affection,tension", limit: "100",
-          }),
+          db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
         ]);
-        if (!Array.isArray(roster) || !Array.isArray(relations)) return null;
-        if(cityClockPending(state))return null;
-        const cityNow=cityTimeAt(state.city_clock,now.getTime());
-        const visitors = roster.map(person=>cityResidentPresence(person,row,cityNow,now)).filter(Boolean);
-        const age = now.getTime()-Date.parse(row.last_simulated_at||"");
-        const moods = age>=0 && age<=4*3600000 ? state.per_character||{} : {};
-        const offer = chooseCityInvitation({worldId,currentLocationId:view.location.id,visitors,relations,moods,now,state});
-        if (!offer || !pollingReady) return null;
-        // Reserve the cooldown before sending: a restart or an ambiguous
-        // Telegram response must not cause duplicate notifications.
-        const saved = await db("bot_world_states",{world_id:"eq."+worldId},"PATCH",{
-          world_state:{...state,last_city_invitation_at:now.toISOString()},
-          updated_at:now.toISOString(),
+        if(!Array.isArray(roster)||!Array.isArray(relations)||!pollingReady)return null;
+        const cityMs=cityTimeAt(state.city_clock,now.getTime()).getTime();
+        const offer=proposeCityPlayerInvitation({world:state,roster,relations,cityMs});
+        if(!offer)return null;
+        const notify=cityInvitationDue(state,now);
+        const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{
+          world_state:{...state,...(notify?{last_city_invitation_at:now.toISOString()}:{}),city_player_invitations:offer.ledger},updated_at:now.toISOString(),
         });
-        if (!Array.isArray(saved) || !saved.length) throw new Error("City invitation cooldown not confirmed");
-        return offer;
-      });
-      if (!invitation || !pollingReady) return;
-      const location = CITY_LOCATIONS.find(x=>x.id===invitation.locationId);
-      if (!location) return;
-      const name = String(invitation.name||"").replace(/[\r\n]+/g," ").slice(0,80);
-      const keyboard = new InlineKeyboard().text("🏙 Открыть город","city_refresh");
-      await bot.api.sendMessage(chatId,
-        name + " хочет увидеться с Максом.\nМесто: " + location.name +
-        ".\nПо текущему расписанию персонаж может быть там. Открой город, чтобы проверить доступность встречи. Макс остаётся на своём месте.",
-        {reply_markup:keyboard});
-    });
-  } catch (error) {
-    logSafeError("Background city invitation failed",error);
-  } finally {
-    cityInvitationRunning = false;
+        if(!saved?.[0]?.world_state?.city_player_invitations?.items?.some(r=>r.id===offer.item.id))throw new Error("City invitation write not confirmed");
+        return {...offer,notify};
+      },{tryOnly:true});
+    },{tryOnly:true});
+    if(!invitation?.notify||!pollingReady)return;
+    const location=CITY_LOCATIONS.find(x=>x.id===invitation.item.locationId);
+    if(!location)return;
+    const keyboard=new InlineKeyboard().text("🏙 Открыть город","city_refresh");
+    await bot.api.sendMessage(chatId,invitation.name+" приглашает Макса: "+location.name+" · "+
+      new Date(invitation.item.startsAt).toISOString().slice(11,16)+" по времени города. Ответить можно во вкладке «Встречи».",{reply_markup:keyboard});
+  }catch(error){logSafeError("Background city invitation failed",error);}
+  finally{cityInvitationRunning=false;}
+}
+async function runMiniCityPlayerInvitation(chatId,action){
+  if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return {ok:false,message:"Приглашения недоступны."};
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return {ok:false,message:"Город недоступен."};
+  if(action.action==="join"){
+    const [row,roster]=await Promise.all([readCityClockState(worldId),loadScheduledCityResidents(worldId)]);
+    const cityMs=cityTimeAt(row?.world_state?.city_clock,Date.now()).getTime();
+    const item=projectCityPlayerInvitations(row?.world_state,roster,cityMs).find(r=>r.id===action.id&&r.status==="accepted"&&r.startsAt<=cityMs);
+    if(!item)return {ok:false,message:"Встреча ещё не началась или недоступна."};
+    const result=await openCityMeeting(chatId,item.locationId,item.characterId,null,{miniApp:true,invitationId:item.id});
+    return {ok:result.opened,message:result.message,storyId:result.storyId};
   }
+  return withChatLock(chatId,async()=>{
+    if(await miniStoryBlockReason(chatId)||await getStoredActiveStoryId(chatId))return {ok:false,message:"Сначала заверши историю или звонок."};
+    return withChatLock("world-state:"+String(worldId),async()=>{
+      const [row,roster,relations]=await Promise.all([
+        readCityClockState(worldId),loadScheduledCityResidents(worldId),
+        action.action==="invite"?db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}):[],
+      ]);
+      if(!row||cityClockPending(row.world_state)||!Array.isArray(roster)||!Array.isArray(relations))return {ok:false,message:"Обнови город и попробуй снова."};
+      const world=row.world_state||{},now=new Date();
+      const result=changeCityPlayerInvitation({action,world,roster,relations,cityMs:cityTimeAt(world.city_clock,now.getTime()).getTime()});
+      if(!result.ok)return result;
+      const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:{...world,city_player_invitations:result.ledger},updated_at:now.toISOString()});
+      if(!saved?.[0]?.world_state?.city_player_invitations?.items?.some(r=>r.id===result.item.id&&r.status===result.item.status))throw new Error("City invitation write not confirmed");
+      return {ok:true,message:result.message};
+    });
+  });
 }
 async function loadMiniPhone(chatId, recover = true) {
   const state = await withChatLock(chatId,async()=>{
@@ -9072,13 +9101,13 @@ function cityFrameLight(time) {
 }
 
 function visualPresenceEligible(person, observed, cityNow) {
-  return !isSofiaHomeMorning(person, cityNow) &&
+  return !isSofiaHomeMorning(person, cityNow) && residentPublicLocationAllowed(person, observed.locationId, cityNow) &&
     (!(observed.locationId === "nightclub" || observed.locationId.startsWith("club")) || cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6);
 }
 
 async function loadGroupFrameResidents(worldId) {
   const rows = await db("city_world_residents", {
-    world_id: "eq." + worldId, select: "world_id,character_id,characters(id,name,age,portrait_url)", limit: "101",
+    world_id: "eq." + worldId, select: "world_id,character_id,profile_key,characters(id,name,age,portrait_url)", limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(row => row.world_id !== worldId)) {
     throw new Error("Unconfirmed group frame roster");
@@ -9086,7 +9115,7 @@ async function loadGroupFrameResidents(worldId) {
   return rows.map(row => {
     const person = row.characters;
     const adult = /^\d+$/.test(String(person?.age)) && Number(person.age) >= 18 && Number(person.age) <= 120;
-    return { id: row.character_id, name: adult && person.id === row.character_id ? person.name : "", portrait_url: adult && person.id === row.character_id ? person.portrait_url : null };
+    return { id: row.character_id, citySchedule: { profile_key: row.profile_key }, name: adult && person.id === row.character_id ? person.name : "", portrait_url: adult && person.id === row.character_id ? person.portrait_url : null };
   });
 }
 
@@ -9282,6 +9311,7 @@ const cityMiniHandler = createCityMiniHandler({
   clockAction:runMiniClockSkip,
   carAction: runMiniCityCar,
   commercePhone:runMiniCommercePhone,
+  playerInvitationAction:runMiniCityPlayerInvitation,
   portraitOrigin: SUPABASE_URL,
   visualService,
   cityOutfits,
@@ -9401,7 +9431,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
             cityFocusTimer=setInterval(()=>{void cityFocusRepairTick();},30_000);
             cityFocusTimer.unref();
             if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
-              cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000);
+              cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000 + 35_000);
               cityInvitationTimer.unref();
             }
             void runCityDiagnostics({

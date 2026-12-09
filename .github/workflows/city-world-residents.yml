@@ -34,3 +34,6 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-create-resident.test.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-car.test.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-new-public-venues.test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/city-civic-and-park-residents.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/city-civic-and-park-residents.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-civic-and-park-residents.test.sql

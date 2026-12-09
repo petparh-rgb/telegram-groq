@@ -6,6 +6,7 @@ import { createCityNavigation, cityView } from "../../src/city-navigation.js";
 import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
+import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
 import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
 
 const token=randomBytes(24).toString("hex");
@@ -19,11 +20,13 @@ const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
-let location=process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
+const commerceFixture=process.env.CITY_COMMERCE_FIXTURE==="1";
+let commerceWorld={};
+let location=commerceFixture?"restaurant":process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
 const moves=[];
-const now=()=>new Date(phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
+const now=()=>new Date(commerceFixture||phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
 const getVisitors=()=>{
   if(process.env.CITY_GYM_FIXTURE==="1")return ["gym","restaurant"].includes(location) ? [
     {characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Тренируется"},
@@ -45,7 +48,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -58,6 +61,15 @@ const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
   :cityCharacterCutout(sofia);
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  ...(commerceFixture ? {loadPhone:async()=>({contacts:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
+    if(id!==user)return {ok:false,reason:"unavailable"};
+    const time=now().getTime();
+    const args={world:commerceWorld,worldId:world,characters:[],cityMs:time,realMs:time,confirmedLocationId:location};
+    if(!request)return {ok:true,state:readCommercePhone(args)};
+    const result=applyCommercePhoneAction({...args,request});
+    if(result.ok)commerceWorld=result.world;
+    return result;
+  }} : {}),
   hasCharacterCutout:id=>webFixture&&[sofia,anna,art].includes(id),
   loadCharacterCutout:async(chatId,id)=>webFixture&&chatId===user&&[sofia,anna,art].includes(id)?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",

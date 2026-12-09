@@ -4,8 +4,9 @@ import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
 import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
+import {cityPlayerMeetingAt} from "../city-player-invitations.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
-import {getCityRoutine,getCityZoneRoutine,personalOuting} from "../city-routines.js";
+import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
@@ -50,7 +51,15 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const meetingRoutine=(profile,at)=>{
   const date=new Date(at);
   const routine=routineFor(profile,date) || personalOuting(profile,date,true);
+  const appointment=cityPlayerMeetingAt(world,profile.id,at);
+  if(isNightParkResident(profile)){
+   if(routine?.locationId==="park"&&appointment?.locationId==="park"&&allowed("park"))return {
+    locationId:"park",activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true
+   };
+   return routine;
+  }
   if(routine?.locationId&&routine.activity!=="Свободное время")return routine;
+  if(appointment&&allowed(appointment.locationId))return {locationId:appointment.locationId,activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true};
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
   const adapted=applyNeedsRoutine(routine,{needs:world.living_world_resident_needs?.[profile.id],habits:people[profile.id]?.living_world_leisure_habits,cityMs:at});
@@ -125,7 +134,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      const origin=readPrivateExitOrigin(people[id],profile,realMs);
      const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
      // Keep the existing private-egress authority separate from social plans.
-     if(path.length>1&&!routine.meetingId&&!routine.needKind)candidates.push({id,observed:origin,privateExitPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+     if(path.length>1&&(!routine.meetingId||routine.playerAppointment)&&!routine.needKind)candidates.push({id,observed:origin,privateExitPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
     }
     continue;
    }

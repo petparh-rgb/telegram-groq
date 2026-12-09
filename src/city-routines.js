@@ -49,7 +49,19 @@ function isAdult(character) {
 
 // Registered weekly slots override the built-in forecast only while active.
 // They do not create an observation or claim a visit occurred.
-const registeredLocations = new Set(["nightclub","clubbar","reception","gymweights","cafecounter","restaurant","mallshops","residential","center"]);
+const registeredLocations = new Set(["nightclub","clubbar","reception","gymweights","cafecounter","restaurant","mallshops","residential","center","cityhall","bank","park"]);
+const nightParkKeys = new Set(["night-park-lika", "night-park-timur"]);
+export const isNightParkResident = person => nightParkKeys.has(person?.citySchedule?.profile_key);
+export function isNightParkWindow(now) {
+  const hour = now instanceof Date ? now.getUTCHours() : NaN;
+  return hour >= 22 || hour < 6;
+}
+export function residentPublicLocationAllowed(person, locationId, now) {
+  if (!isNightParkResident(person)) return true;
+  const place = getCityLocation(locationId);
+  return Boolean(place && !place.private && (place.id === "park" || place.parent === "park") && isNightParkWindow(now));
+}
+
 export function registeredRoutine(character, now) {
   const slot = character?.citySchedule;
   if (!slot || !Array.isArray(slot.schedule_days) || !slot.schedule_days.length ||
@@ -61,7 +73,7 @@ export function registeredRoutine(character, now) {
       !registeredLocations.has(slot.schedule_location) || typeof slot.schedule_activity !== "string" ||
       !slot.schedule_activity.trim() || slot.schedule_activity.length > 120) return null;
   const loc = getCityLocation(slot.schedule_location);
-  if (!loc || loc.private) return null;
+  if (!loc || loc.private || !residentPublicLocationAllowed(character, loc.id, now)) return null;
   if ((loc.id === "nightclub" || loc.id === "clubbar") && !isNightClubOpen(now)) return null;
   const day = now.getUTCDay(), hour = now.getUTCHours() + now.getUTCMinutes()/60;
   const start = slot.schedule_start, end = slot.schedule_end;
@@ -102,6 +114,7 @@ export function weightedLeisureChoice(choices,preferences,hash){
   return null;
 }
 export function personalOuting(character, now, includeUnscheduled = false){
+  if (isNightParkResident(character)) return null;
   const name=normalize(character?.name), choices=Object.hasOwn(residentLeisure,name)
     ? residentLeisure[name] : includeUnscheduled ? ["cafe","park","waterfront","mall","restaurant"] : null;
   if(!choices||!name||name==="макс"||!character?.id||!isAdult(character))return null;
@@ -124,6 +137,7 @@ export function getCityRoutine(character, now = new Date()) {
   }
   if(name==="роман"&&sofiaTrainingSlot(now))return {characterId:String(character.id),name:String(character.name),locationId:"gym",activity:"Работа в зале"};
   const registered = registeredRoutine(character, now);
+  if (isNightParkResident(character)) return registered;
   if (registered) return registered;
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
   if (!plan) return character.citySchedule ? personalOuting(character, now) : null;
@@ -175,6 +189,7 @@ export function getCityZoneRoutine(character,now=new Date()){
   const routine=getCityRoutine(character,now);
   if(!routine?.locationId)return routine;
   if(routine.scheduledZoneId)return {...routine,parentLocationId:routine.locationId,locationId:routine.scheduledZoneId};
+  if (isNightParkResident(character)) return routine; // Find them at the main park, not a random subarea.
   let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);
   if(routine.locationId==="nightclub"){
     candidates=["clubdance","clubbar","clublounge"];

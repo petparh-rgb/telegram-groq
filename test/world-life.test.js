@@ -1158,11 +1158,11 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(commit>0);
   assert.ok((detached.slice(0,commit).match(/groq\.chat\.completions\.create\(/g)||[]).length>=1);
   assert.doesNotMatch(detached.slice(commit),/groq\.chat\.completions\.create\(/);
-  assert.match(detached.slice(commit),/return withChatLock\(chatId,async\(\)=>\{/);
+  assert.match(detached.slice(commit),/return tryBackgroundChatLock\(chatId,async\(\)=>\{/);
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, leaseMisses = [] } = {}) {
   const minute = 60_000;
   const noon = Date.parse("2026-12-07T12:00:00Z");
   let time = noon;
@@ -1188,6 +1188,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     },
   };
   const logErrors = [];
+  let interactiveLeaseAttempts = 0, retryCount = 0;
   const system = createWorldLifeSystem({
     db: async (table, params, method = "GET", body) => {
       if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: null }];
@@ -1206,7 +1207,14 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       }
       return [];
     },
-    withChatLock: async (_key, task) => task(),
+    withChatLock: async (key, task, options) => {
+      if (key === "123") {
+        assert.equal(options?.tryOnly, true);
+        if (leaseMisses.includes(++interactiveLeaseAttempts)) return;
+      }
+      return task();
+    },
+    waitForBackgroundLeaseRetry: async () => { retryCount++; },
     loadStoryForChat: async () => story,
     loadWorldCharacters: async () => residents,
     canExecutePublicMovement: async () => true,
@@ -1222,7 +1230,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
   });
   return { system, initialCheckpoint, noon, residents, events, logErrors,
-    readRow: () => row, prompt: () => prompt, requestCount: () => requests, advance: minutes => { time += minutes * minute; } };
+    readRow: () => row, prompt: () => prompt, requestCount: () => requests, retryCount: () => retryCount, advance: minutes => { time += minutes * minute; } };
 }
 
 test("a due idle-world generation is not displaced by a ready routine departure", async t => {
@@ -1305,4 +1313,24 @@ test("the actual idle-world cycle includes fixed learning cues for Sofia without
   assert.doesNotMatch(f.prompt(),/старого маяка|ОРИЕНТИР ПО СТРУКТУРЕ/);
   assert.doesNotMatch(JSON.stringify(f.events),/маяка/);
   assert.equal(f.readRow().world_state.learning_library_v1.entries.length,1);
+});
+
+
+test("brief interactive lease collisions do not starve a complete City cycle", async t => {
+  const f = publicWorldSchedulerFixture(t, { leaseMisses: [1, 3] });
+  await f.system.tick();
+  assert.equal(f.retryCount(), 2);
+  assert.equal(f.requestCount(), 1);
+  assert.equal(f.events.length, 1);
+  assert.notEqual(f.readRow().last_simulated_at, f.initialCheckpoint);
+  assert.deepEqual(f.logErrors, []);
+});
+
+test("persistent contention still leaves the City cycle non-blocking", async t => {
+  const f = publicWorldSchedulerFixture(t, { leaseMisses: [1, 2, 3] });
+  await f.system.tick();
+  assert.equal(f.retryCount(), 2);
+  assert.equal(f.requestCount(), 0);
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+  assert.deepEqual(f.logErrors, []);
 });
