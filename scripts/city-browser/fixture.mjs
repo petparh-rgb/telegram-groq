@@ -14,7 +14,7 @@ const anna="22345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
-let location="residential",phase="initial",opened=false,meetCount=0;
+let location=process.env.CITY_GYM_FIXTURE==="1"?"gym":"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
 const moves=[];

@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "src/city-*.js"
+      - "src/city-gym-3d/**"
+      - "pnpm-lock.yaml"
       - "data/city-venues/**"
       - "data/city-character-cutouts/**"
       - "scripts/city-browser/**"
@@ -25,6 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8
+      - run: pnpm install --frozen-lockfile
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -37,3 +43,5 @@ jobs:
           CITY_TEST_VIEWPORT: "844x390"
       - name: Standalone private browser login
         run: python scripts/city-browser/web-smoke.py ${{ matrix.browser }}
+      - name: 3D gym and 2D fallback
+        run: python scripts/city-browser/gym-smoke.py ${{ matrix.browser }}
