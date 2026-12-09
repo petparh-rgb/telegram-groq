@@ -113,7 +113,7 @@ import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
-import { readPreviousStoryEvidence } from "./prior-story-recall.js";
+import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence } from "./prior-story-recall.js";
 
 function mergeStoryRecallEvidence(archive, previous) {
   return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 1_500);
@@ -2813,9 +2813,12 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
-  const recallContextPromise=personalContextPromise.then(context=>{
+  const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
+  const recallContextPromise=personalContextPromise.then(async context=>{
     const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
-    return {query:String(latest?.content||context.groupPlan||""),story:context.story};
+    const raw=String(latest?.content||"");
+    const focus=prepareStoryRecall(raw,asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[],character.id);
+    return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story};
   });
   const replyContextPromise=loadCharacterReplyContext({
     history: async () => (await personalContextPromise).history,
@@ -2825,8 +2828,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query));
     },
     previousStoryEvidence: async () => {
-      const {query}=await recallContextPromise;
-      return readPreviousStoryEvidence({db, story, character, query, formatTranscript:formatStoryTranscript});
+      const {raw,focusCharacters}=await recallContextPromise;
+      return focusCharacters.length?"":readPreviousStoryEvidence({db, story, character, query:raw, formatTranscript:formatStoryTranscript});
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
@@ -2843,6 +2846,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
         chatId,
         includeChatHistory: true,
         includeBaselineMemories: true,
+        focusCharacters:recall.focusCharacters,
+        worldId:story.world_id,
         sourceLimit: 20,
         limit: 16,
       };
@@ -2856,7 +2861,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     personalContextPromise,replyContextPromise,
     telegramUserId ? db("character_user_relationships",{character_id:`eq.${character.id}`,telegram_user_id:`eq.${telegramUserId}`,select:"*",limit:"1"}) : Promise.resolve([]),
     readShared("relationship-settings:"+String(chatId),()=>getChatRelationshipSettings(chatId)),
-    readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"})),
+    libraryCharactersPromise,
     readStoryLearning(character, story),
   ]);
   ({story,sceneState,storySummary,groupPlan}=personalContext);
@@ -2864,6 +2869,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     history, memories, longTermMemories, privatePhoneContext, worldLifeContext,
     outgoingRelations, archivedFactContext, previousStoryEvidence,
   } = replyContext;
+  const {focusCharacters}=await recallContextPromise;
+  const priorityRecall=focusedStoryEvidence(archivedFactContext,previousStoryEvidence,focusCharacters.length>0);
   const storyRecallEvidence = mergeStoryRecallEvidence(archivedFactContext, previousStoryEvidence);
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
@@ -3004,7 +3011,7 @@ ${story.adult_mode ? `
 ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
 [[KEEP:ARCHIVED_FACTS]]${archivedFactContext.context || "Пока нет подходящих архивных фактов."}[[/KEEP]]
 ПРЯМЫЕ ФРАГМЕНТЫ ИЗ ПРОШЛЫХ ИСТОРИЙ, ДОСТУПНЫЕ ТЕБЕ:
-[[KEEP:ARCHIVED_EVIDENCE]]${storyRecallEvidence || "Прямые фрагменты прошлых историй не найдены."}[[/KEEP]]
+${priorityRecall ? "[[KEEP:RECALL_EVIDENCE]]"+priorityRecall+"[[/KEEP]]" : "[[KEEP:ARCHIVED_EVIDENCE]]"+(storyRecallEvidence || "Прямые фрагменты прошлых историй не найдены.")+"[[/KEEP]]"}
 Если тебя прямо спрашивают о прошлом, ответь по подтверждённым фрагментам именно той истории. Назови одну-две уместные детали своими словами; не путай прошлое с происходящим сейчас. Если источника на нужную деталь нет, не додумывай её.
 
 [[KEEP:WORLD_LIFE]]${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}[[/KEEP]]
@@ -3572,15 +3579,19 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
+  const recallNames=asksForStoryRecall(latestUserInstruction)
+    ? await db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}).catch(()=>[]) : [];
+  const recall=prepareStoryRecall(latestUserInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
   const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
-    getArchivedFactContext(story.id, character.id, latestUserInstruction, {
-      chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,
+    getArchivedFactContext(story.id, character.id, recall.query, {
+      chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
-    readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
+    recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
-    story.adult_mode && isSofia ? getLongTermMemories(character.id, latestUserInstruction)
+    story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query)
       .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
   ]);
+  const priorityRecall=focusedStoryEvidence(recallArchive,previousEvidence,recall.focusCharacters.length>0);
   const storyRecallEvidence = mergeStoryRecallEvidence(recallArchive, previousEvidence);
   const learningMemory = story.adult_mode && isSofia
     ? [
@@ -3635,6 +3646,7 @@ ${rejectedText}` : ""}
       const result = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
         messages: [
+          ...(priorityRecall?[{role:"system",content:priorityRecall}]:[]),
           {
             role: "system",
             content: [
@@ -3649,7 +3661,7 @@ ${rejectedText}` : ""}
           { role: "system", content: sceneInstructionContext },
           ...(followUpContinuityContext ? [{ role: "system", content: followUpContinuityContext }] : []),
           ...(routineContext ? [{ role: "system", content: routineContext }] : []),
-          ...(storyRecallEvidence ? [{role:"system",content:
+          ...(!priorityRecall&&storyRecallEvidence ? [{role:"system",content:
             "ПРОВЕРЯЕМЫЕ ИСТОЧНИКИ ПАМЯТИ ТОЛЬКО ЭТОГО ПЕРСОНАЖА. Если вопрос о прошлом, ответь по относящимся к нему источникам; не додумывай детали и не принимай их за текущие действия.\n" + storyRecallEvidence}] : []),
           {
             role: "user",

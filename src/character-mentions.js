@@ -1,5 +1,11 @@
 const RUSSIAN_WORD = /[\p{L}\p{N}]+/gu;
 
+const approvedAliases = Object.freeze({
+  "дмитрий": ["Дима", "Димка"],
+  "роман": ["Рома", "Ромка"],
+  "сюзи": ["Сузи", "Сьюзи"],
+});
+
 function normalize(value) {
   return String(value || "")
     .toLocaleLowerCase("ru-RU")
@@ -44,10 +50,6 @@ export function resolveCharacterMentions(text, characters = []) {
       ...inflectedForms(firstName),
       ...inflectedForms(canonicalName),
     ]);
-    const approvedAliases = {
-      "дмитрий": ["Дима", "Димка"],
-      "сюзи": ["Сузи", "Сьюзи"],
-    };
     for (const alias of approvedAliases[normalize(canonicalName)] || []) {
       for (const form of inflectedForms(alias)) forms.add(form);
     }
@@ -119,10 +121,7 @@ export function formatCharacterIdentityRules(characters = [], playerName = "Ма
   const lines = [...unique.values()]
     .sort((a, b) => a.name.localeCompare(b.name, "ru"))
     .map((item) => {
-      const aliases = {
-        "дмитрий": ["Дима", "Димка"],
-        "сюзи": ["Сузи", "Сьюзи"],
-      }[normalize(item.name)] || [];
+      const aliases = approvedAliases[normalize(item.name)] || [];
       return `- «${item.name}» — единственное каноническое имя персонажа [ID: ${item.id}]. Допустимые обращения: ${[item.name, ...aliases].join(", ")}. В повествовании используй каноническое имя.`;
     });
   return [

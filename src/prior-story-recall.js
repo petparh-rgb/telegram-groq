@@ -1,9 +1,32 @@
+import {resolveCharacterMentions} from "./character-mentions.js";
 const storyMarker = /^\[story_id:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/iu;
 const normalize = value => String(value ?? "").trim();
 
 /** A direct question about the previous story, not a generic prompt to continue. */
 export function asksAboutPreviousStory(query) {
   return /(?:прошл|предыдущ|последн)[а-яё]{0,4}\s+(?:(?:наш|тво|мо)[а-яё]{0,4}\s+)?истори[а-яё]{0,4}(?![а-яё])/iu.test(normalize(query));
+}
+
+export function asksForStoryRecall(query) {
+  const text=normalize(query).slice(0,2000);
+  return asksAboutPreviousStory(text)||
+    /(?:^|[^\p{L}])(?:напомни(?:те)?|вспомни(?:те)?|помнишь|помните|напомнишь|вспоминаешь)(?=$|[^\p{L}])/iu.test(text);
+}
+
+export function prepareStoryRecall(query,characters=[],ownId=null) {
+  const text=normalize(query);
+  if(!asksForStoryRecall(text))return {query:text,focusCharacters:[]};
+  const {mentions,ambiguous}=resolveCharacterMentions(text.slice(0,2000),characters);
+  const own=String(ownId??"");
+  const focusCharacters=ambiguous.length?[]:mentions.filter(person=>person.id!==own).slice(0,3).map(({id,name})=>({id,name}));
+  return {query:[text,...focusCharacters.map(person=>person.name)].join(" "),focusCharacters};
+}
+
+export function focusedStoryEvidence(archive,previous,focused=false) {
+  const content=normalize(previous||(focused?[archive?.context?.slice(0,480),archive?.rankedEvidence].filter(Boolean).join("\n"):""));
+  if(!content)return "";
+  return "ПОДТВЕРЖДЁННАЯ ПАМЯТЬ ДЛЯ ТЕКУЩЕГО ВОПРОСА. Опирайся на уместные факты и собственные реплики. Не принимай прошлое за текущую сцену и не додумывай отсутствующие детали.\n"+
+    content.replace(/\[\[(?:KEEP:[A-Z_]+|\/KEEP)\]\]/gu,"").slice(0,1240);
 }
 
 /**
