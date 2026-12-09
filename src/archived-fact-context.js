@@ -1,4 +1,5 @@
 import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
+import { resolveCharacterMentions } from "./character-mentions.js";
 
 export function createArchivedFactContextLoader({
   db,
@@ -59,19 +60,42 @@ export function createArchivedFactContextLoader({
       Array.isArray(row.known_by) && row.known_by.map(String).includes(characterKey) &&
       Array.isArray(row.source_message_ids) && row.source_message_ids.length > 0
     );
-    let relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, query, limit);
+    const focus = (Array.isArray(options.focusCharacters) ? options.focusCharacters : [])
+      .filter(person => person?.id && person?.name).slice(0,3);
+    const focusIds=new Set(focus.map(person=>String(person.id)));
+    const candidates=focus.length?factRows.filter(row=>{
+      const mentioned=new Set(resolveCharacterMentions(row.fact,focus).mentions.map(person=>person.id));
+      for(const participant of Array.isArray(row.participant_ids)?row.participant_ids:[])mentioned.add(String(participant));
+      return [...focusIds].every(id=>mentioned.has(id));
+    }):factRows;
+    let relevantFacts = rankRelevantArchivedFacts(candidates, characterKey, query, limit);
+    if(focus.length&&!relevantFacts.length)relevantFacts=rankRelevantArchivedFacts(candidates,characterKey,"",Math.min(4,limit));
     // Keep a small autobiographical baseline when current wording does not
     // share literal tokens with older facts. Knowledge boundaries remain strict.
-    if (!relevantFacts.length && options.includeBaselineMemories) {
+    if (!focus.length && !relevantFacts.length && options.includeBaselineMemories) {
       relevantFacts = rankRelevantArchivedFacts(factRows, characterKey, "", Math.min(4, limit));
     }
-    if (String(options.characterName || "").trim().toLocaleLowerCase("ru-RU") === "софия") {
+    if (!focus.length && String(options.characterName || "").trim().toLocaleLowerCase("ru-RU") === "софия") {
       const lessons = factRows.filter(item => item.fact_key?.startsWith(SOFIA_LESSON_KEY_PREFIX) &&
         Array.isArray(item.known_by) && item.known_by.map(String).includes(characterKey)).slice(0, Math.min(4, limit));
       const lessonRows = new Set(lessons.map(item => item.id || item.fact_key));
       relevantFacts = [...lessons, ...relevantFacts.filter(item => !lessonRows.has(item.id || item.fact_key))].slice(0, limit);
     }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
+    let scopedTitles=null;
+    const worldId=String(options.worldId??"").trim();
+    if(focus.length&&worldId&&chatId){
+      const ids=[...new Set(relevantFacts.map(row=>String(row.story_id)))].filter(id=>/^[A-Za-z0-9_-]+$/.test(id));
+      if(!ids.length)return {context:"",directEvidence:""};
+      const titles=await db("stories",{id:"in.("+ids.join(",")+")",chat_id:"eq."+chatId,world_id:"eq."+worldId,
+        select:"id,title,chat_id,world_id",limit:String(ids.length)});
+      if(!Array.isArray(titles))return {context:"",directEvidence:""};
+      const allowed=new Set(ids);
+      scopedTitles=titles.filter(row=>allowed.has(String(row.id))&&String(row.chat_id)===chatId&&String(row.world_id)===worldId);
+      const provenStories=new Set(scopedTitles.map(row=>String(row.id)));
+      relevantFacts=relevantFacts.filter(row=>provenStories.has(String(row.story_id)));
+      if(!relevantFacts.length)return {context:"",directEvidence:""};
+    }
 
     // The output evidence budget must not cut off all sources for later facts.
     // Read bounded groups of source IDs, then apply the budget to proven facts.
@@ -151,8 +175,8 @@ export function createArchivedFactContextLoader({
     }
 
     const storyIds = [...new Set(relevantFacts.map((item) => String(item.story_id || "")).filter(Boolean))];
-    let storyTitles = [];
-    if (storyIds.length) {
+    let storyTitles = scopedTitles??[];
+    if (scopedTitles===null&&storyIds.length) {
       try {
         storyTitles = await db("stories", {
           id: `in.(${storyIds.join(",")})`,
