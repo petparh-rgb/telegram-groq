@@ -2755,7 +2755,7 @@ export const cityMiniScript = `
     cast.scrollLeft=0;
     const backdrop=(async()=>{
       try{
-        const response=await cityFetch("/city-story-backdrop",{headers:{...cityAuthHeaders(),"X-Story-Id":story.id},cache:"no-store"});
+        const response=await cityFetch("/city-story-backdrop",{headers:{...cityAuthHeaders(),"X-Story-Id":story.id,"X-Story-Location":place.id},cache:"no-store"});
         if(response.ok&&live()){
           const blob=await response.blob();
           if(!live())return null;

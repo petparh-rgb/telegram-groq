@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
-import {resolveCityStoryStage,readCityStoryStage} from "../src/city-story-stage.js";
+import {resolveCityStoryStage,readCityStoryLocation,readCityStoryStage} from "../src/city-story-stage.js";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -41,11 +41,38 @@ test("story backdrop is verified against the world, chat and unchanged story aft
   found=raw;afterRead=()=>{found={...raw,scene:"Локация: Ресторан."};};
   assert.equal(await fetchStage(),null);assert.equal(reads,2);
 });
+test("active home conversation takes its verified room instead of the initial hallway",async()=>{
+  let locationId="homebedroom",rowWorld=worldId,activeId=id,current=raw,reads=0,afterRead;
+  const db=async(table,query)=>{
+    assert.equal(query.world_id,"eq."+worldId);
+    if(table==="stories")return [current];
+    assert.equal(table,"bot_city_positions");
+    return [{world_id:rowWorld,location_id:locationId}];
+  };
+  const lookup=(active=true,story=raw)=>readCityStoryLocation({db,worldId,chatId:String(user),story,active});
+  const get=(expectedLocationId)=>readCityStoryStage({db,worldId,chatId:String(user),storyId:id,expectedLocationId,
+    readActiveId:async()=>activeId,readBackdrop:async(world,room)=>{
+      assert.equal(world,worldId);assert.equal(room,locationId);reads++;afterRead?.();return file;
+    }});
+  assert.equal((await lookup())?.id,"homebedroom");
+  assert.equal((await lookup(false))?.id,"homehall");
+  assert.equal((await lookup(true,{...raw,title:"Вечер дома",scene:"Локация: Гостиная."}))?.id,"homeliving");
+  assert.equal(await get("homehall"),null);
+  assert.equal(reads,0);
+  assert.deepEqual(await get("homebedroom"),file);
+  afterRead=()=>{locationId="homekitchen";};
+  assert.equal(await get("homebedroom"),null);
+  assert.equal(reads,2);
+  assert.equal((await lookup())?.id,"homekitchen");
+  locationId="center";assert.equal(await lookup(),null);
+  locationId="homebedroom";rowWorld="elsewhere";assert.equal(await lookup(),null);
+  rowWorld=worldId;activeId="another-story";assert.equal(await get("homebedroom"),null);
+});
 test("the scene image is private, with a setting marker for a story with any known participant",async()=>{
-  let reads=0,scene=raw.scene,participants=[{characterId:citySofiaId,name:"София"}];
-  const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadStoryBackdrop:async(u,s)=>{
-    assert.equal(u,user);assert.equal(s,id);reads++;return file;
-  },loadStoryTranscript:async()=>({...raw,scene,participants,messages:[],active:true})});
+  let reads=0,scene=raw.scene,stageRoom,participants=[{characterId:citySofiaId,name:"София"}];
+  const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadStoryBackdrop:async(u,s,room)=>{
+    assert.equal(u,user);assert.equal(s,id);assert.equal(room,"homebedroom");reads++;return file;
+  },loadStoryTranscript:async()=>({...raw,scene,...(stageRoom===undefined?{}:{stageLocationId:stageRoom}),participants,messages:[],active:true})});
   const s=createHealthServer(()=>({ready:true}),h);
   s.listen(0,"127.0.0.1");await once(s,"listening");
   const url="http://127.0.0.1:"+s.address().port;
@@ -53,12 +80,16 @@ test("the scene image is private, with a setting marker for a story with any kno
   try{
     assert.equal((await fetch(url+"/city-story-backdrop",{headers:{"X-Story-Id":id}})).status,401);
     assert.equal((await fetch(url+"/city-story-backdrop",{headers:{...auth,"X-Story-Id":"other"}})).status,400);
+    assert.equal((await fetch(url+"/city-story-backdrop",{headers:{...auth,"X-Story-Location":"invalid"}})).status,400);
     assert.equal(reads,0);
-    const backdrop=await fetch(url+"/city-story-backdrop",{headers:auth});
+    const backdrop=await fetch(url+"/city-story-backdrop",{headers:{...auth,"X-Story-Location":"homebedroom"}});
     assert.equal(backdrop.status,200);assert.equal(backdrop.headers.get("cache-control"),"no-store");
     assert.deepEqual(Buffer.from(await backdrop.arrayBuffer()),file.bytes);
     const get=async()=>await (await fetch(url+"/city-story-transcript",{headers:auth})).json();
     assert.equal((await get()).stage.id,"homehall");
+    stageRoom="homebedroom";assert.equal((await get()).stage.id,"homebedroom");
+    stageRoom=null;assert.equal((await get()).stage,undefined);
+    stageRoom=undefined;
     participants=[{characterId:"0129819b-5b1b-4509-bca6-8b4fc08f99ca",name:"Артём"}];
     scene="Локация: Ресторан. Встреча.";
     assert.equal((await get()).stage.id,"restaurant");
