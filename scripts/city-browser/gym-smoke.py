@@ -27,14 +27,14 @@ try:
         device["viewport"] = {"width": 390, "height": 664}
         context = browser.new_context(**device, reduced_motion="reduce")
 
-        def load(context):
+        def load(context, expected="Тренажёрный зал"):
             page = context.new_page()
             page.route("https://telegram.org/js/telegram-web-app.js",
                        lambda r:r.fulfill(content_type="application/javascript",body=telegram))
             fetched = []
             page.on("request", lambda r:fetched.append(r.url) if "/city-gym-3d/" in r.url else None)
             page.goto(url+"/city-app",wait_until="domcontentloaded")
-            expect(page.locator("#hero-position")).to_contain_text("Тренажёрный зал")
+            expect(page.locator("#hero-position")).to_contain_text(expected)
             page.locator("#city-location-open").click()
             expect(page.locator("#city-gym-open")).to_be_visible()
             assert fetched == [], "3D code was fetched before opening the demo"
@@ -51,20 +51,37 @@ try:
             expect(canvas).to_have_attribute("data-view-ready", "true", timeout=25000)
             before=canvas.get_attribute("data-camera-azimuth")
             assert before
-            assert 0 < int(canvas.get_attribute("data-draw-calls")) <= 170
-            assert 20000 < int(canvas.get_attribute("data-triangles")) < 125000
+            assert 0 < int(canvas.get_attribute("data-draw-calls")) <= 225
+            assert 20000 < int(canvas.get_attribute("data-triangles")) < 175000
             page.get_by_role("button", name="Камера вправо").click()
             expect(canvas).not_to_have_attribute("data-camera-azimuth",before)
             page.get_by_role("button", name="Сброс", exact=True).click()
             expect(canvas).to_have_attribute("data-camera-azimuth",before)
             if screenshot: page.screenshot(path=screenshot)
-            page.get_by_role("button", name="Обойти Софию").click()
+            page.get_by_role("button", name="Обойти камерой").click()
             expect(canvas).not_to_have_attribute("data-camera-azimuth",before)
+            expect(canvas).to_have_attribute("data-residents","2") # Max and observed Sofia; scheduled Anna is absent
+            page.locator("#city-gym-resident").select_option(label="Анна")
+            expect(canvas).to_have_attribute("data-gallery","true")
+            expect(canvas).to_have_attribute("data-residents","1")
+            expect(page.locator("#city-gym-talk")).to_be_hidden()
+            page.locator("#city-gym-resident").select_option(label="София")
+            expect(page.locator("#city-gym-talk")).to_be_visible()
+            page.locator("#city-gym-map").click()
+            expect(page.locator("#city-map-window")).to_be_visible()
+            page.locator("#city-map-destinations").get_by_role("button", name="Силовая зона",exact=True).click()
+            with page.expect_response(lambda r:r.url.endswith("/city-move") and r.status==200):
+                page.locator("#city-map-step").click()
+            expect(canvas).to_have_attribute("data-place","gymweights")
+            expect(canvas).to_have_attribute("data-view-ready","true",timeout=20000)
+            expect(page.locator("#city-gym-title")).to_have_text("Силовая зона")
+            expect(canvas).to_have_attribute("data-residents","1")
             page.locator("#city-gym-close").click()
             expect(page.locator("#city-gym-dialog")).to_be_hidden()
             expect(page.locator("#city-location-window")).to_be_visible()
             expect(canvas).not_to_have_attribute("data-view-ready","true")
-            assert len(set(fetched)) == 5, fetched
+            assert "/city-gym-3d/scene.js" in [r[len(url):] for r in fetched], fetched
+            assert len(set(fetched)) == 10, fetched
             assert not page_errors, page_errors
         else:
             ready = page.locator("#city-gym-canvas[data-view-ready=true]")
@@ -73,7 +90,7 @@ try:
             if ready.is_visible():
                 page.locator("#city-gym-close").click()
             else:
-                expect(page.locator("#city-gym-note")).to_contain_text("Обычный зал")
+                expect(page.locator("#city-gym-note")).to_contain_text("Обычная локация")
         page.close()
 
         # Independently force WebGL2 to be unavailable and check the unchanged 2D fallback.
@@ -83,9 +100,9 @@ try:
             return type === 'webgl2' ? null : native.call(this,type,...args);
           };
         })()""")
-        page,_=load(context)
+        page,_=load(context,"Силовая зона" if engine == "chromium" else "Тренажёрный зал")
         page.locator("#city-gym-open").click()
-        expect(page.locator("#city-gym-note")).to_contain_text("Обычный зал")
+        expect(page.locator("#city-gym-note")).to_contain_text("Обычная локация")
         expect(page.locator("#city-gym-dialog")).to_be_hidden()
         expect(page.locator("#city-location-window")).to_be_visible()
         browser.close()
