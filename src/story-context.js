@@ -200,6 +200,18 @@ export function isSilenceMetaComment(value) {
 }
 
 
+/** Only call this on an already participation-filtered summary. A generated
+ * summary is context, not independent proof of what someone did or agreed to. */
+export function formatFallbackStoryMemory(storySummary) {
+  const summary=typeof storySummary==="string"
+    ? storySummary.replace(/\[\[(?:KEEP:[A-Z_]+|\/KEEP)\]\]/gu,"").trim()
+    : "";
+  if(!summary)return "";
+  const clipped=summary.length<=900?summary:summary.slice(0,600)+" … "+summary.slice(-285);
+  return "СОХРАНЁННАЯ СВОДКА ТЕКУЩЕЙ ИСТОРИИ (не прямая цитата):\n"+clipped+
+    "\nПоследние доступные реплики важнее сводки. Не выдавай предложения за произошедшие события.";
+}
+
 export function limitProviderMessages(messages, maxChars = 18_000, options = {}) {
   if (!Array.isArray(messages)) return messages;
 
@@ -230,6 +242,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     const priorities = [
       "RECALL_EVIDENCE",
       "RECENT_DIALOGUE",
+      "STORY_SUMMARY",
       "SCENE_STATE",
       "PLAYER_AGENCY",
       "RELATIONSHIP_RULES",
@@ -241,7 +254,6 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "WORLD_LIFE",
       "CHARACTER_MEMORY",
       "PRIVATE_PHONE",
-      "STORY_SUMMARY",
       "USER_PROFILE",
       "RELATIONSHIP_METRICS",
       "RELATIONSHIPS",
@@ -260,7 +272,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       WORLD_LIFE: 900,
       CHARACTER_MEMORY: 700,
       PRIVATE_PHONE: 350,
-      STORY_SUMMARY: 500,
+      STORY_SUMMARY: 850,
       USER_PROFILE: 120,
       RELATIONSHIP_METRICS: 80,
       RELATIONSHIPS: 150,

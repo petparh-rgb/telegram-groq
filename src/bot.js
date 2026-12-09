@@ -58,7 +58,7 @@ import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest, distinctChatStorageKeys } from "./world-scope.js";
 import { resolveWorldIdForChat, resolveAllowedWorldAccounts } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
-import { formatStoryTranscript, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, formatFallbackStoryMemory, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
@@ -3551,7 +3551,7 @@ const sofiaLearningPrompt = "Когда уже состоявшийся добр
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
-    loadJoinedCharacterContext(story,character,16,sceneState),
+    loadJoinedCharacterContext(story,character,16,sceneState,story.summary || ""),
     worldLife.getCharacterContext(story.world_id, character.id, "", character),
     getChatRelationshipSettings(chatId),
     readStoryLearning(character, story),
@@ -3559,6 +3559,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const routineContext = worldLifeContext.split("\n").find(line => line.startsWith("Текущее время города: "));
   ({story,sceneState}=personalContext);
   const history=personalContext.history;
+  const fallbackStoryMemory=formatFallbackStoryMemory(personalContext.storySummary);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
   const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
@@ -3584,7 +3585,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const recall=prepareStoryRecall(latestUserInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
   const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
     getArchivedFactContext(story.id, character.id, recall.query, {
-      chatId, characterName: character.name, limit: 6, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
+      chatId, characterName: character.name, limit: 10, sourceLimit: 20, includeChatHistory: true, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
     recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
@@ -3647,6 +3648,7 @@ ${rejectedText}` : ""}
         model: "qwen/qwen3.8-27b",
         messages: [
           ...(priorityRecall?[{role:"system",content:priorityRecall}]:[]),
+          ...(fallbackStoryMemory?[{role:"system",content:fallbackStoryMemory}]:[]),
           {
             role: "system",
             content: [
@@ -3691,6 +3693,7 @@ ${rejectedText}` : ""}
             contextHints: [
               "СНИМОК ТЕКУЩЕЙ СЦЕНЫ: " + (sceneState || "Нет сохранённого снимка."),
               "СОБЫТИЯ ЗА КАДРОМ: " + (worldLifeContext || "Нет подтверждённых событий."),
+              fallbackStoryMemory,
             ].join("\n"),
             relationshipRules: relationshipSettingsContext,
           }
