@@ -79,6 +79,24 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .city-view-window::backdrop{background:#100b1b}
 #city-location-window{overflow:hidden;isolation:isolate}
 #city-location-background,.city-location-shade,.city-location-placeholder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#city-gym-open{margin-top:8px;color:#0e2729;background:#74e9d8;border:1px solid #9af4df;box-shadow:0 6px 24px #151324b0}
+#city-gym-note{font-size:12px;max-width:31ch;color:#fff}
+#city-gym-dialog{max-width:none;max-height:none;width:100vw;height:100dvh;margin:0;padding:0;border:0;background:#131828;color:#f8f2e9;overflow:hidden}
+#city-gym-dialog::backdrop{background:#121721}
+.city-gym-stage{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.city-gym-stage:active{cursor:grabbing}.city-gym-stage:focus-visible{outline:2px solid #88f3e1;outline-offset:-3px}
+.city-gym-top,.city-gym-bottom{position:absolute;z-index:1;left:0;right:0;padding-inline:max(14px,env(safe-area-inset-left));pointer-events:none}
+.city-gym-top button,.city-gym-bottom button{pointer-events:auto}
+.city-gym-top{top:0;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:36px;background:linear-gradient(#0b1019ed,transparent)}
+.city-gym-bottom{bottom:0;padding-top:22px;padding-bottom:max(13px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#0b1019f5 38%)}
+.city-gym-title{margin:8px 0 0;font:650 clamp(24px,6vw,36px)/1.07 Georgia,serif;text-shadow:0 2px 6px #000}
+.city-gym-eyebrow{font-size:10px;font-weight:800;color:#85e7db;letter-spacing:1.9px;margin:12px 0 0}
+.city-gym-help{margin:3px 0 8px;color:#e5e9f4;font-size:12px;text-shadow:0 1px 5px #000}
+#city-gym-controls{display:flex;flex-wrap:wrap;gap:6px;max-width:580px}
+#city-gym-controls button,#city-gym-close{background:#262438e8;border:1px solid #5b627d;color:#fff;min-height:44px;padding:8px 11px;font-size:13px;border-radius:12px}
+#city-gym-controls button[aria-pressed=true]{background:#69ddca;color:#101724;border-color:#94f0df}
+#city-gym-status{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:#b9f4ee;padding:24px;text-align:center}
+@media (max-height:460px){.city-gym-top{padding-bottom:17px}.city-gym-eyebrow{margin-top:4px}.city-gym-title{font-size:20px;margin-top:3px}.city-gym-bottom{padding-top:8px}}
 #city-location-background{z-index:-3;object-fit:cover;object-position:center}
 #city-location-background[src^="/city-venue-art/gymshower-"],#city-location-background[src^="/city-venue-art/homebathroom-"]{object-position:93% center}
 .city-location-placeholder{z-index:-4;background:radial-gradient(ellipse at 48% 46%,hsl(var(--place-hue,257) 30% 31%),transparent 65%),linear-gradient(155deg,#150d21,#0c101b)}
@@ -231,10 +249,22 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть зал в 3D</button><p id="city-gym-note" hidden role="status"></p></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
+  </div>
+</dialog>
+<dialog id="city-gym-dialog" aria-labelledby="city-gym-title">
+  <canvas id="city-gym-canvas" class="city-gym-stage" aria-label="Объёмный зал, София и управляемая камера" tabindex="0"></canvas>
+  <div class="city-gym-top"><button id="city-gym-close" type="button" autofocus>‹ К залу</button><p class="city-gym-eyebrow">MEMORY CITY / ПРОБНАЯ СЦЕНА</p><h2 id="city-gym-title" class="city-gym-title">Тренажёрный зал</h2><p class="city-gym-help">София в 3D · отдельно от событий «Города»</p></div>
+  <p id="city-gym-status" role="status">Загружается 3D-зал…</p>
+  <div class="city-gym-bottom"><p class="city-gym-help">Проведи пальцем, чтобы повернуть. Сведи два пальца, чтобы отдалить.</p>
+    <div id="city-gym-controls" aria-label="Управление камерой">
+      <button type="button" data-gym-action="left" aria-label="Камера влево">←</button><button type="button" data-gym-action="right" aria-label="Камера вправо">→</button>
+      <button type="button" data-gym-action="orbit" aria-label="Обойти Софию" aria-pressed="false">Обойти</button>
+      <button type="button" data-gym-action="closer" aria-label="Приблизить">Ближе</button><button type="button" data-gym-action="reset">Сброс</button>
+    </div>
   </div>
 </dialog>
 <dialog id="city-map-window" class="city-view-window" aria-labelledby="city-map-title"><div class="city-map-contents">
@@ -398,6 +428,43 @@ export const cityMiniScript = `
   }
   const locationWindow=byId("city-location-window");
   const mapWindow=byId("city-map-window");
+  const gymDialog=byId("city-gym-dialog"),gymButton=byId("city-gym-open"),gymStatus=byId("city-gym-status"),gymNote=byId("city-gym-note");
+  let gymSession=null,gymSequence=0;
+  function resetGym(){
+    gymSequence++;
+    gymSession?.destroy();gymSession=null;
+    const canvas=byId("city-gym-canvas");
+    canvas?.replaceWith(canvas.cloneNode(false));
+    gymButton.disabled=false;
+  }
+  function closeGym(){
+    if(gymDialog.open)gymDialog.close();
+    resetGym();
+  }
+  async function openGym(){
+    if(!locationWindow.open||data?.currentId!=="gym"||data?.gym3DAvailable!==true||gymDialog.open||!hasCityIdentity())return;
+    gymNote.hidden=true;gymStatus.hidden=false;gymButton.disabled=true;
+    gymDialog.showModal();
+    const sequence=++gymSequence;
+    const live=()=>sequence===gymSequence&&gymDialog.open&&locationWindow.open&&data?.currentId==="gym"&&hasCityIdentity();
+    const fail=()=>{
+      if(!live())return;
+      closeGym();
+      gymNote.textContent="Не удалось открыть 3D. Обычный зал по-прежнему доступен.";
+      gymNote.hidden=false;
+    };
+    try{
+      const mod=await import("/city-gym-3d/view.js");
+      if(!live())return;
+      gymSession=mod.mountCityGym3D({canvas:byId("city-gym-canvas"),controls:byId("city-gym-controls"),onError:fail});
+      gymStatus.hidden=true;
+    }catch{fail();}
+  }
+  gymButton.addEventListener("click",()=>void openGym());
+  byId("city-gym-close").addEventListener("click",closeGym);
+  gymDialog.addEventListener("cancel",e=>{e.preventDefault();closeGym();});
+  gymDialog.addEventListener("close",()=>{if(!gymDialog.open&&gymSession)resetGym();});
+
   const locationBackground=byId("city-location-background");
   const locationActions=byId("city-location-actions");
   let locationShownId=null,locationAssetUrl=null,locationVersion=0,observationsOpen=false;
@@ -642,6 +709,8 @@ export const cityMiniScript = `
     open.disabled=!current||busy||data.carOccupied;
     detail.hidden=!current||selected!==current.id||data.carOccupied;
     observations.hidden=detail.hidden||venueArt.has(current?.id);
+    gymButton.hidden=current?.id!=="gym"||data.gym3DAvailable!==true;
+    if(gymButton.hidden&&gymDialog.open)closeGym();
     if(!locationWindow.open)return;
     if(!current||data.carOccupied||activeTab!=="map-tab"){closeLocationWindow();return;}
     byId("city-full-location-title").textContent=current.name;
@@ -663,6 +732,8 @@ export const cityMiniScript = `
   }
   function restoreLocationActions(){
     if(locationWindow.open)return;
+    if(gymDialog.open)closeGym();
+    gymNote.hidden=true;
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
     approachMotion?.cancel();approachMotion=null;
     locationMeetNote("");castLayer.removeAttribute("data-approach");

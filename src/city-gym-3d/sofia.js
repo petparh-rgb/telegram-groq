@@ -1,0 +1,241 @@
+// An original stylized Sofia: fully modeled surfaces and baked local meshes.
+// Meter scale. Feet on y=0, eyes toward +Z. No external files or textures.
+export function createSofia(THREE) {
+  const { Group, Vector3, Mesh, MeshStandardMaterial, SphereGeometry, BufferGeometry,
+    Float32BufferAttribute, CatmullRomCurve3, TubeGeometry } = THREE;
+  const vec=(x=0,y=0,z=0)=>new Vector3(x,y,z);
+  const surface=(color,roughness=.58,metalness=0)=>new MeshStandardMaterial({color,roughness,metalness});
+  const m={
+    skin:surface(0xb88370,.65), lip:surface(0x9b4e56,.61), lipLower:surface(0xb96770,.48),
+    mouth:surface(0x5b3336), ear:surface(0xa36758), white:surface(0xe4d9d3),
+    iris:surface(0x4c382a), pupil:surface(0x201a1b,.38), glint:surface(0xf8efe4,.32),
+    lash:surface(0x352421), hair:surface(0x211718,.53), lock:surface(0x302021,.51),
+    sheen:surface(0x422928,.57), fabric:surface(0x242329,.89), seams:surface(0x383740,.9),
+    piping:surface(0xc3b7ac,.9), sole:surface(0xaaa3a0,.82),
+    outsole:surface(0x3f3a41,.89), shoe:surface(0x29272b,.78),
+    gold:surface(0xe4a764,.38,.55), topDark:surface(0x171820,.82),
+  };
+  const group=new Group();group.name="Sofia";
+  const trunk=new Group();group.add(trunk);
+  const head=new Group();head.position.y=1.492;trunk.add(head);
+  const limbs=[];
+  const sphere=new SphereGeometry(1,16,12);
+  function put(parent,geometry,mat) {
+    const mesh=new Mesh(geometry,mat);
+    mesh.castShadow=true;mesh.receiveShadow=false;parent.add(mesh);return mesh;
+  }
+  function ell(parent,mat,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){
+    const o=put(parent,sphere,mat);
+    o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,ry,rz);return o;
+  }
+  // Loft along a smooth path. Sizes are cross-section radii. By default X and Z
+  // widths are measured across and forward on the character, not the camera.
+  function loft(parent,mat,stations,radial=16,samples=0){
+    // stations: [x,y,z, halfWidth, halfDepth]
+    const path=new CatmullRomCurve3(stations.map(a=>vec(...a.slice(0,3))));
+    const profile=new CatmullRomCurve3(stations.map(a=>vec(a[3],a[4],0)));
+    const n=samples||Math.max(stations.length*3,8);
+    const pos=[],tri=[];
+    for(let i=0;i<=n;i++){
+      const u=i/n,c=path.getPoint(u),t=path.getTangent(u),pr=profile.getPoint(u);
+      const ref=Math.abs(t.x)<.94?vec(1,0,0):vec(0,0,1);
+      const tx=ref.clone().addScaledVector(t,-ref.dot(t)).normalize();
+      const tz=tx.clone().cross(t).normalize();
+      for(let j=0;j<radial;j++){
+        const a=j/radial*Math.PI*2;
+        const p=c.clone().addScaledVector(tx,Math.max(pr.x,.00015)*Math.cos(a))
+          .addScaledVector(tz,Math.max(pr.y,.00015)*Math.sin(a));
+        pos.push(p.x,p.y,p.z);
+      }
+    }
+    for(let i=0;i<n;i++)for(let j=0;j<radial;j++){
+      const a=i*radial+j,b=i*radial+(j+1)%radial,c=b+radial,d=a+radial;
+      tri.push(a,d,b,b,d,c);
+    }
+    // Caps face out even for a downward-running path.
+    for(let j=1;j<radial-1;j++){
+      tri.push(0,j,j+1,n*radial,n*radial+j+1,n*radial+j);
+    }
+    const g=new BufferGeometry();g.setAttribute("position",new Float32BufferAttribute(pos,3));
+    g.setIndex(tri);g.computeVertexNormals();return put(parent,g,mat);
+  }
+  const rings=(parent,mat,p,radial=28)=>loft(parent,mat,p.map(([y,w,d,z=0])=>[0,y,z,w,d]),radial);
+  const line=(parent,mat,list,r=.003,n=12)=>put(parent,new TubeGeometry(new CatmullRomCurve3(list.map(a=>vec(...a))),n,r,6,false),mat);
+  // A continuous skinned core rather than stacked primitive joints.
+  rings(trunk,m.skin,[
+    [1.024,.125,.070,-.005],[1.035,.13,.073,-.005],[1.095,.12,.068,0],[1.151,.127,.074,.008],
+    [1.223,.151,.093,.017],[1.297,.166,.096,.018],[1.355,.166,.08,.008],
+    [1.399,.172,.062,-.008],[1.427,.135,.055,-.01],[1.453,.066,.044,-.006],
+    [1.468,.042,.041,-.005],[1.516,.039,.037,-.004],[1.527,.036,.034,-.004],
+  ]);
+  rings(trunk,m.topDark,[
+    [1.195,.145,.093,.011],[1.208,.152,.096,.012],[1.245,.166,.109,.016],
+    [1.293,.174,.112,.016],[1.333,.173,.102,.008],[1.355,.169,.091,.007],
+  ]);
+  rings(trunk,m.seams,[
+    [1.194,.147,.095,.011],[1.207,.153,.098,.012],[1.212,.155,.098,.012],
+  ]);
+  // Shoulder straps travel over the shoulder and join at the back.
+  for(const s of [-1,1]){
+    line(trunk,m.topDark,[[s*.113,1.332,.083],[s*.128,1.375,.057],[s*.131,1.411,.014],
+      [s*.118,1.397,-.053],[s*.084,1.355,-.077],[s*.065,1.328,-.077]],.008,20);
+    line(trunk,m.seams,[[s*.114,1.203,.068],[s*.125,1.237,.082],[s*.122,1.264,.093]],.0016,7);
+  }
+  rings(trunk,m.fabric,[
+    [.843,.082,.057,-.027],[.866,.137,.085,-.027],[.909,.166,.101,-.027],
+    [.955,.163,.099,-.022],[.989,.147,.089,-.011],[1.02,.137,.080,-.006],
+  ]);
+  rings(trunk,m.seams,[[1.015,.141,.087,-.006],[1.034,.137,.085,-.004],[1.046,.134,.084,-.004]]);
+  for(const s of [-1,1]){
+    // Long tapered legs with separate calf and knee controls in the same smooth mesh.
+    loft(group,m.skin,[
+      [s*.082,.82,-.011,.075,.069],
+      [s*.087,.743,.001,.071,.068],[s*.085,.642,.012,.058,.056],
+      [s*.084,.554,.022,.045,.043],[s*.087,.503,.023,.04,.04],
+      [s*.088,.47,.008,.039,.037],[s*.092,.408,-.016,.047,.045],
+      [s*.095,.34,-.03,.043,.041],[s*.098,.245,-.027,.035,.035],
+      [s*.102,.148,-.013,.026,.027],[s*.102,.082,0,.026,.028],
+    ],20);
+    loft(group,m.fabric,[
+      [s*.078,.915,-.025,.074,.070],[s*.079,.886,-.026,.082,.077],
+      [s*.083,.847,-.017,.084,.08],[s*.087,.795,-.006,.082,.077],
+    ],20);
+    // White piping hugs the outer seam and traced hem.
+    line(group,m.piping,[[s*.153,.99,-.007],[s*.163,.919,-.02],[s*.173,.85,-.016],[s*.168,.80,-.006]],.0028,12);
+    const hem=[];
+    for(let j=0;j<=20;j++){
+      const a=(j===20?0:j)/20*Math.PI*2;
+      hem.push([s*.087+.081*Math.cos(a),.795+s*.004*Math.cos(a),-.006+.076*Math.sin(a)]);
+    }
+    line(group,m.piping,hem,.0033,28);
+    // Low-profile athletic shoe, contrast midsole and toe-safe ground clearance.
+    const shoeX=s*.102;
+    ell(group,m.outsole,shoeX,.012,.051,.041,.012,.088,0,s*.12,0);
+    ell(group,m.sole,shoeX,.026,.051,.042,.016,.089,0,s*.12,0);
+    ell(group,m.shoe,shoeX,.058,.053,.041,.037,.086,0,s*.12,0);
+    ell(group,m.fabric,shoeX,.077,.022,.034,.030,.052,0,s*.12,0);
+    for(let j=0;j<3;j++){
+      const z=.042+j*.013;
+      line(group,m.seams,[[shoeX-.023,.09-j*.005,z],[shoeX,.096-j*.005,z+.001],[shoeX+.023,.09-j*.005,z]],.0018,6);
+    }
+    // Arms anchored at the shoulders. Small joint rotations move the whole forearm.
+    const arm=new Group();arm.position.set(s*.153,1.395,-.003);trunk.add(arm);limbs.push(arm);
+    loft(arm,m.skin,[
+      [-s*.010,.021,0,.029,.035],[s*.024,-.006,.003,.045,.045],
+      [s*.049,-.059,.001,.037,.037],[s*.067,-.145,.001,.032,.033],
+      [s*.083,-.205,.008,.027,.028],[s*.092,-.238,.01,.025,.025],
+      [s*.10,-.27,.022,.029,.028],[s*.108,-.315,.035,.022,.022],
+      [s*.115,-.381,.056,.017,.018],
+    ],18);
+    ell(arm,m.skin,s*.116,-.413,.059,.021,.043,.016,-.11,0,s*.09);
+    // Bent fingertips are modeled in the palm plane, small enough not to dominate the face.
+    for(let j=0;j<4;j++){
+      const f=s*(.102+j*.0085);
+      ell(arm,m.skin,f,-.448-(j===1?.005:0),.059-j*.001,.006,.023-j*.0012,.007,-.16,0,s*.03);
+    }
+    ell(arm,m.skin,s*.097,-.418,.077,.008,.024,.009,-.47,0,-s*.24);
+    if(s===1){
+      loft(arm,m.gold,[[s*.114,-.375,.054,.018,.02],[s*.115,-.382,.056,.018,.02]],12,5);
+    }
+  }
+  // Facial landmarks are separate modeled volumes on a continuous jaw, cheek
+  // and forehead mesh. +Z is the front in all cameras.
+  rings(head,m.skin,[
+    [.003,.022,.028,.010],[.015,.038,.045,.007],[.032,.054,.056,.003],
+    [.063,.073,.068,-.002],[.098,.080,.073,-.006],[.129,.080,.075,-.01],
+    [.165,.076,.068,-.015],[.192,.065,.060,-.02],[.215,.039,.038,-.023],
+    [.228,.002,.003,-.024],
+  ],36);
+  // Small nose bridge and tip, lower lip, expression.
+  loft(head,m.skin,[[0,.087,.065,.014,.006],[0,.099,.080,.016,.013],[0,.111,.077,.010,.011],
+    [0,.133,.068,.011,.007],[0,.143,.062,.007,.004]],16);
+  ell(head,m.skin,0,.094,.080,.015,.010,.012);
+  for(const s of [-1,1]){
+    ell(head,m.skin,s*.074,.085,-.002,.013,.024,.011,0,0,-s*.15);
+    ell(head,m.ear,s*.082,.084,.003,.004,.014,.006);
+    ell(head,m.gold,s*.081,.064,.007,.0045,.006,.0038);
+    const hoop=[];
+    for(let j=0;j<=14;j++){
+      const a=j/14*Math.PI*2;
+      hoop.push([s*.080+.006*Math.cos(a),.052+.012*Math.sin(a),.008+.001*Math.cos(a)]);
+    }
+    line(head,m.gold,hoop,.0018,18);
+    ell(head,m.white,s*.034,.119,.0605,.017,.0078,.0068,0,s*.25,s*.04);
+    ell(head,m.iris,s*.0325,.1185,.0664,.006,.0068,.0022,0,s*.17,0);
+    ell(head,m.pupil,s*.0325,.1185,.0682,.0033,.0045,.0013);
+    ell(head,m.glint,s*.031,.1209,.0691,.0013,.0013,.0006);
+    line(head,m.lash,[[s*.017,.120,.066],[s*.028,.125,.067],[s*.044,.124,.063],[s*.052,.121,.057]],.00155,12);
+    line(head,m.hair,[[s*.018,.137,.064],[s*.032,.143,.065],[s*.044,.142,.06],[s*.053,.138,.054]],.00215,13);
+    ell(head,m.skin,s*.015,.091,.076,.007,.007,.007);
+  }
+  ell(head,m.lip,0,.069,.0685,.022,.005,.006);
+  ell(head,m.lipLower,0,.063,.071,.019,.005,.0058);
+  line(head,m.mouth,[[-.018,.068,.070],[-.008,.067,.075],[.002,.066,.075],[.013,.067,.073],[.02,.071,.069]],.0009,11);
+  // Swept brunette updo. Front parts softly trace the temple and have real depth.
+  ell(head,m.hair,0,.151,-.032,.084,.086,.061,.14,0,0);
+  ell(head,m.hair,-.005,.183,-.040,.085,.067,.072,.10,0,.15);
+  ell(head,m.hair,.010,.226,-.059,.046,.045,.047,.28,.1,-.28);
+  ell(head,m.lock,.029,.232,-.060,.037,.035,.039,.3,.1,-.3);
+  ell(head,m.lock,-.007,.221,-.077,.041,.036,.038,.1,.1,.1);
+  for(const s of [-1,1]){
+    const tilt=s===1?.011:-.008;
+    loft(head,m.lock,[
+      [-.014,.216,.027,.011,.008],[s*.017,.207+tilt,.050,.020,.013],
+      [s*.047,.188+tilt,.047,.020,.012],[s*.069,.166+tilt,.031,.015,.012],
+      [s*.078,.136+tilt,.017,.010,.009],[s*.079,.115+tilt,.023,.004,.005],
+      [s*.071,.099+tilt,.036,.0006,.0008],
+    ],10);
+    loft(head,m.hair,[
+      [s*.056,.180,-.007,.016,.017],[s*.073,.149,.014,.012,.012],
+      [s*.075,.115,.023,.009,.010],[s*.071,.095,.040,.006,.006],
+      [s*.065,.071,.050,.004,.003],[s*.069,.053,.043,.0005,.0006],
+    ],8);
+  }
+  line(head,m.sheen,[[-.049,.202,.036],[-.028,.226,.030],[.005,.233,.020],
+    [.034,.226,.011],[.055,.210,-.011]],.0016,16);
+  line(head,m.sheen,[[-.017,.242,-.051],[-.006,.262,-.060],[.02,.263,-.078],
+    [.041,.239,-.082],[.042,.216,-.069]],.0022,15);
+  line(trunk,m.gold,[[-.039,1.47,.024],[-.067,1.438,.044],[-.035,1.403,.064],
+    [0,1.389,.074],[.034,1.402,.064],[.066,1.437,.045],[.039,1.47,.025]],.0016,24);
+  ell(trunk,m.gold,0,1.381,.076,.005,.007,.0022);
+  // Bake each rig part by material to avoid dozens of small CPU draw submissions.
+  function bake(parent) {
+    const bins=new Map();
+    for(const o of [...parent.children]){
+      if(!o.isMesh)continue;
+      o.updateMatrix();
+      const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+      g.applyMatrix4(o.matrix);
+      const b=bins.get(o.material)||{p:[],n:[]};
+      b.p.push(g.attributes.position.array);b.n.push(g.attributes.normal.array);
+      bins.set(o.material,b);g.dispose();
+      parent.remove(o);
+      if(o.geometry!==sphere)o.geometry.dispose();
+    }
+    const join=chunks=>{
+      const len=chunks.reduce((n,a)=>n+a.length,0),out=new Float32Array(len);
+      let offset=0;for(const c of chunks){out.set(c,offset);offset+=c.length;}return out;
+    };
+    for(const [mat,b] of bins){
+      const g=new BufferGeometry();
+      g.setAttribute("position",new Float32BufferAttribute(join(b.p),3));
+      g.setAttribute("normal",new Float32BufferAttribute(join(b.n),3));
+      g.computeBoundingSphere();put(parent,g,mat);
+    }
+  }
+  bake(group);bake(trunk);bake(head);limbs.forEach(bake);sphere.dispose();
+  function update(timeSeconds=0) {
+    const t=Number.isFinite(timeSeconds)?timeSeconds:0;
+    trunk.rotation.y=Math.sin(t*.61)*.025;
+    trunk.rotation.z=Math.sin(t*.74)*.006;
+    head.rotation.y=Math.sin(t*.78+.4)*.060;
+    head.rotation.z=Math.sin(t*.58)*.026;
+    head.rotation.x=Math.sin(t*.92)*.012;
+    limbs[0].rotation.x=Math.sin(t*.84)*.02;
+    limbs[1].rotation.x=Math.sin(t*.84+1.6)*.02;
+    limbs[0].rotation.z=.023+Math.sin(t*.73)*.011;
+    limbs[1].rotation.z=-.023+Math.sin(t*.73+1.9)*.011;
+  }
+  update(0);
+  return {group,update,height:1.763};
+}

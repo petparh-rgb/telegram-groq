@@ -5,6 +5,7 @@ import { createCityWebAuth, readCityWebProof } from "./city-web-auth.js";
 import { readCityResidentCreate } from "./city-resident-create.js";
 import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.js";
 import { cityCutoutLooks } from "./city-character-cutouts.js";
+import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
@@ -113,6 +114,16 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(webAuth.identify(request.headers.cookie)===null){sendWeb(401,{error:"unauthorized"});return true;}
       sendWeb(200,{ok:true});
       return true;
+    }
+    // Static code and originally authored demo meshes; no world records, photos, or presence.
+    const gym=cityGymAsset(path);
+    if(gym){
+      if(!["GET","HEAD"].includes(request.method)){
+        response.writeHead(405,{...headers,allow:"GET, HEAD"});response.end();return true;
+      }
+      response.writeHead(200,{...headers,"content-type":"application/javascript; charset=utf-8",
+        "content-length":gym.length,"cache-control":"public, max-age=3600"});
+      response.end(request.method==="HEAD"?undefined:gym);return true;
     }
     // These content-addressed, bundled backgrounds contain no world or character data.
     const venueArt = cityVenueAsset(path);
@@ -475,6 +486,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           },
         } : {}),
         cityOutfitsEnabled: Boolean(cityOutfits),
+        gym3DAvailable:cityGym3DAvailable,
         ...(telegramIdentity&&operatorAccess(userId)===true?{operatorAccess:true}:{}),
         storyActive:Boolean(state.storyActive),callActive:Boolean(state.callActive),wizardActive:Boolean(state.wizardActive),
         commerceAvailable:state.commerceAvailable===true,
