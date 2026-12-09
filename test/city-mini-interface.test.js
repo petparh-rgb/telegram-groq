@@ -128,8 +128,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.match(operatorMarkup,/<input id="operator-search"/);
   assert.equal(elements.get("open-operator").hidden,true);
   assert.ok(!requests.includes("/city-world-control"));
+  assert.equal(elements.get("hero-position").textContent,"Дом");
+  assert.match(elements.get("city-hero-context").textContent,/Доступных переходов рядом/);
+  assert.equal(elements.get("show-map").disabled,false);
+  assert.match(cityMiniHtml, /--atlas-route:#ffda8b/);
   elements.get("show-map").events.click();
   assert.equal(elements.get("city-map-window").open,true);
+  assert.equal(elements.get("city-map-current").textContent,"Дом");
   elements.get("city-map-close").events.click();
   assert.equal(elements.get("city-map-window").open,false);
   assert.match(elements.get("position").textContent,/Дом/);
@@ -537,6 +542,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(currentId,"bank");
   assert.equal(mark.textContent,"Макс здесь");
   assert.equal(elements.get("venue-people-title").hidden,false);
+  assert.equal(elements.get("hero-position").textContent,"Банк");
+  assert.equal(elements.get("city-hero-image").hidden,false);
   assert.equal(interior.hidden,false);
   const bankArt=background.attrs.src;
   assert.match(bankArt,/^\/city-venue-art\/bank-[a-f0-9]{20}\.webp$/);
@@ -556,6 +563,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(currentId,"center");
   assert.equal(interior.hidden,true);
   assert.equal(background.attrs.src,undefined);
+  assert.equal(elements.get("city-hero-image").hidden,true);
   await pick("Мэрия");
   assert.match(background.attrs.src,/\/cityhall-/);
   await go();
