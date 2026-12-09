@@ -180,6 +180,13 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-stage-cast:not(.story-stage-overflow){justify-content:center;overflow:hidden}
 .story-stage-person{position:relative;isolation:isolate;flex:0 0 42%;min-width:0;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:end;scroll-snap-align:center}
 .story-stage-cast[data-count="1"] .story-stage-person{flex-basis:52%;height:100%;grid-template-rows:minmax(0,1fr)}
+/* The home hall image is a perspective plate, not a generic card.
+   Anchor Sofia on the visible runner, clear of the bench and wall lights. */
+.story-stage[data-composition="home-sofia"] .story-stage-cast{inset:14% 3% 12% 27%;overflow:visible}
+.story-stage[data-composition="home-sofia"] .story-stage-person img{position:relative;z-index:1;filter:brightness(.91) saturate(.89) sepia(.15)}
+.story-stage[data-composition="home-sofia"] .story-stage-person:before{bottom:-2px;left:50%;width:clamp(28px,29%,55px);height:7px;transform:translateX(-50%);background:radial-gradient(ellipse,#1b0e08dc 0%,#2c170ca0 38%,transparent 77%);filter:blur(.9px);z-index:0}
+.story-stage[data-composition="home-sofia"] .story-stage-person:after{content:"";position:absolute;bottom:-6px;left:50%;width:clamp(42px,48%,76px);height:17px;border-radius:50%;transform:translateX(-32%) rotate(9deg);background:radial-gradient(ellipse,#28170b78 0%,#2d1a0e30 55%,transparent 76%);filter:blur(2px);pointer-events:none;z-index:-1}
+@media(max-width:520px){.story-stage[data-composition="home-sofia"] .story-stage-cast{left:23%;right:3%}}
 .story-stage-cast[data-count="1"] .story-stage-name{display:none}
 .story-stage-cast[data-count="3"] .story-stage-person{flex-basis:32%}
 .story-stage-person:before{content:"";position:absolute;bottom:15px;width:50%;height:5px;border-radius:50%;background:#130b19b0;filter:blur(3px);z-index:-1}
@@ -2670,6 +2677,7 @@ export const cityMiniScript = `
   function clearStoryStage(){
     storyStageVersion++;storyStageKey=null;
     byId("city-story-stage").hidden=true;
+    byId("city-story-stage").removeAttribute("data-composition");
     byId("city-story-stage-bg").removeAttribute("src");
     byId("city-story-stage-cast").replaceChildren();
     if(storyStageUrl)URL.revokeObjectURL(storyStageUrl);
@@ -2717,16 +2725,21 @@ export const cityMiniScript = `
     })();
     void backdrop.then(async src=>{
       if(!live())return;
+      let backgroundReady=false;
       if(src){
         bg.src=src;
-        try{await decode(bg);}catch{if(live())bg.removeAttribute("src");}
+        try{await decode(bg);backgroundReady=true;}catch{if(live())bg.removeAttribute("src");}
       }
       if(!live())return;
       byId("city-story-stage-place").textContent=place.name;
       stage.hidden=false;showNearbySpeaker(null);
       for(const {person,slot,fallbackFigure} of slots){
         const install=img=>void decode(img).then(()=>{
-          if(live()&&fallbackFigure.parentNode===slot)fallbackFigure.replaceWith(img);
+          if(!live()||fallbackFigure.parentNode!==slot)return;
+          fallbackFigure.replaceWith(img);
+          if(backgroundReady&&place.id==="homehall"&&people.length===1&&person.characterId===sofiaId){
+            stage.dataset.composition="home-sofia";
+          }
         }).catch(()=>{});
         const isSofia=person.characterId===sofiaId;
         const fallback=isSofia?()=>pictureForCityCharacter(person,"full",install,null,false,null):null;

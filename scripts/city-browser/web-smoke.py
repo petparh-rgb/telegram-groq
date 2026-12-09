@@ -93,7 +93,7 @@ def exercise(driver, engine, fixture):
     expect(card.locator("img")).to_have_count(0)
 
     web.locator("#stories-tab").tap()
-    web.get_by_role("button", name="Переписка", exact=True).tap()
+    web.locator("#story-list .entry").filter(has_text="Вечер без Софии").get_by_role("button",name="Переписка").tap()
     stage=web.locator("#city-story-stage")
     expect(stage).to_be_visible()
     expect(stage.locator("#city-story-stage-place")).to_have_text("Ресторан")
@@ -105,6 +105,29 @@ def exercise(driver, engine, fixture):
     assert stage.locator("#city-story-stage-cast").evaluate("(el) => el.scrollWidth > el.clientWidth")
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
+
+    web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
+    expect(stage).to_have_attribute("data-composition","home-sofia")
+    expect(stage.locator("#city-story-stage-place")).to_have_text("Прихожая")
+    expect(stage.locator(".story-stage-person img.city-cutout")).to_be_visible()
+    layout=stage.evaluate("""el => {
+      const box=el.getBoundingClientRect(), a=el.querySelector(".story-stage-person");
+      const sprite=a.getBoundingClientRect(), img=a.querySelector("img");
+      return {x:(sprite.x+sprite.width/2-box.x)/box.width,
+              height:sprite.height/box.height, light:getComputedStyle(img).filter,
+              grounded:getComputedStyle(a,"::before").backgroundImage, softShadow:getComputedStyle(a,"::after").backgroundImage};
+    }""")
+    assert .55 < layout["x"] < .66 and .68 < layout["height"] < .80, layout
+    assert "sepia" in layout["light"] and "radial-gradient" in layout["grounded"] and "radial-gradient" in layout["softShadow"],layout
+    expect(web.locator("#story-draft")).to_be_visible()
+    web.locator("#story-draft").fill("Привет, София!")
+    with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200):
+        web.locator("#story-send").tap()
+    if os.getenv("CITY_HALL_VISUAL_SCREENSHOT"):
+        stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+    assert stage.get_attribute("data-composition") is None
 
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
