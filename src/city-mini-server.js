@@ -7,6 +7,7 @@ import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.
 import { cityCutoutLooks } from "./city-character-cutouts.js";
 import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
+import {seatedSofiaBedroom} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
@@ -369,9 +370,14 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(expectedLocation!==undefined&&(typeof expectedLocation!=="string"||!permitsNeutralArt(getCityLocation(expectedLocation)))){
         json(400,{error:"invalid_story_location"});return true;
       }
-      void Promise.resolve().then(()=>loadStoryBackdrop(userId,id,expectedLocation)).then(result=>{
+      const composition=request.headers["x-story-composition"]===seatedSofiaBedroom&&expectedLocation==="homebedroom"?seatedSofiaBedroom:undefined;
+      void Promise.resolve().then(()=>loadStoryBackdrop(userId,id,expectedLocation,composition)).then(result=>{
         if(!result||!Buffer.isBuffer(result.bytes)||!result.bytes.length||result.bytes.length>8*1024*1024||!["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
-        response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});response.end(result.bytes);
+        if(result.composition!==undefined&&(!composition||result.composition!==composition)){json(404,{error:"unavailable"});return;}
+        response.writeHead(200,{...headers,
+          ...(result.composition?{"X-City-Story-Composition":composition}:{}),
+          "content-type":result.contentType,"content-length":result.bytes.length});
+        response.end(result.bytes);
       }).catch(()=>{if(!response.headersSent&&!response.destroyed)json(503,{error:"unavailable"});});
       return true;
     }

@@ -156,6 +156,43 @@ def exercise(driver, engine, fixture):
     assert stage.get_attribute("data-composition") is None
     assert stage.get_attribute("data-depth") is None
 
+    def reopen_bedroom(phase):
+        assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":phase}).ok
+        web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
+        expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
+
+    reopen_bedroom("bedroom_composed")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София в домашней одежде сидит на кровати")
+    initial_view=web.viewport_size
+    for width,height in [(initial_view["width"],initial_view["height"]),(1200,780),(1200,410)]:
+        web.set_viewport_size({"width":width,"height":height})
+        framing=stage.evaluate("""el=>{
+          const img=el.querySelector("img"), css=getComputedStyle(el), imageStyle=getComputedStyle(img);
+          return {fit:imageStyle.objectFit,frameRatio:css.aspectRatio,height:el.offsetHeight,
+                  imageWidth:img.naturalWidth,imageHeight:img.naturalHeight};
+        }""")
+        assert framing["fit"]=="contain" and framing["frameRatio"]=="4 / 3",framing
+        assert framing["height"] <= min(height*.68,560)+1,framing
+        assert framing["imageWidth"]>0 and framing["imageHeight"]>0,framing
+    web.set_viewport_size(initial_view)
+    assert stage.get_attribute("data-depth") is None
+    if os.getenv("CITY_BEDROOM_VISUAL_SCREENSHOT"):
+        stage.screenshot(path=os.environ["CITY_BEDROOM_VISUAL_SCREENSHOT"])
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+    assert stage.get_attribute("data-framing") is None
+
+    with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and
+                             r.request.headers.get("x-story-location")=="homebedroom" and
+                             not r.request.headers.get("x-story-composition") and r.status==200):
+        reopen_bedroom("bedroom_corrupt")
+    expect(stage.locator(".story-stage-person")).to_have_count(1)
+    expect(stage.locator(".story-stage-person")).to_be_visible()
+    assert stage.get_attribute("data-framing") is None
+    assert stage.get_attribute("data-depth") is None
+
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
     expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
