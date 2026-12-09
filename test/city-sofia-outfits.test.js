@@ -5,12 +5,12 @@ import {cityVenueArt,cityVenueAsset} from "../src/city-venue-art.js";
 import {getCityLocation,validateCityMove} from "../src/city-navigation.js";
 const sofia="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const artem="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
-test("Sofia's three location outfits use distinct bundled transparent assets",()=>{
-  assert.deepEqual(cityCutoutLooks,["cafe","gym","home"]);
+test("Sofia's outfits and turned poses use distinct bundled transparent assets",()=>{
+  assert.deepEqual(cityCutoutLooks,["cafe","gym","home","cafe-turn","gym-turn","home-turn"]);
   const images=cityCutoutLooks.map(look=>cityCharacterCutout(sofia,look));
   for(const image of images)assert.equal(image.contentType,"image/webp");
-  assert.equal(new Set([cityCharacterCutout(sofia),...images]).size,4);
-  assert.equal(cityCharacterCutout(artem,"home"),cityCharacterCutout(artem));
+  assert.equal(new Set([cityCharacterCutout(sofia),...images]).size,7);
+  assert.equal(cityCharacterCutout(artem,"home-turn"),cityCharacterCutout(artem));
   assert.equal(cityCharacterCutout(sofia,"../../bank"),cityCharacterCutout(sofia));
 });
 test("gym and both distinct shower interiors are static and already walkable",()=>{

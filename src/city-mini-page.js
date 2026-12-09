@@ -447,13 +447,14 @@ export const cityMiniScript = `
     if(["cafe","restaurant"].includes(district))return "cafe";
     return null;
   }
-  function pictureForCityCharacter(person,frame,change,location){
+  function pictureForCityCharacter(person,frame,change,location,turned=false){
     const id=cityCutoutId(person);
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function")return;
-    const look=sofiaCutoutLook(id,location);
+    const style=sofiaCutoutLook(id,location);
+    const look=style&&turned?style+"-turn":style;
     const key=look?id+":"+look:id;
     if(!loadedCharacterCutouts.has(key)){
-      if(loadedCharacterCutouts.size>=103)return;
+      if(loadedCharacterCutouts.size>=106)return;
       const request=(async()=>{
         try{
           const response=await cityFetch("/city-character-cutout",{headers:{...cityAuthHeaders(),"X-City-Character":id,...(look?{"X-City-Outfit-Look":look}:{})},cache:"no-store"});
@@ -473,7 +474,8 @@ export const cityMiniScript = `
       change(img);
     });
   }
-  let castLocation=null,castPoll=null;
+  let castLocation=null,castPoll=null,castPosePoll=null;
+  const reducedCastMotion=()=>window.matchMedia?.("(prefers-reduced-motion: reduce)").matches===true;
   let approachMotion=null,nearbyConversation=null;
   let castClipSequence=0;
   function locationMeetNote(text){
@@ -563,16 +565,37 @@ export const cityMiniScript = `
     const name=element("span",person.name,"city-cast-name");
     const id=person.characterId;
     button.append(figure,name);
+    let primary=null,alternate=null;
+    const activeSprite=()=>locationWindow.open&&castLocation===location.id&&castNodes.get(id)?.button===button;
+    const changePose=turn=>{
+      if(!primary||!alternate)return;
+      primary.hidden=turn;alternate.hidden=!turn;
+      button.dataset.pose=turn?"turned":"front";
+    };
     pictureForCityCharacter(person,"full",img=>{
-      if(!locationWindow.open||castLocation!==location.id||castNodes.get(id)?.button!==button)return;
-      img.addEventListener("error",()=>button.replaceChildren(figure,name));
+      if(!activeSprite())return;
+      primary=img;button.dataset.pose="front";
+      img.addEventListener("error",()=>{
+        primary=null;alternate=null;
+        button.replaceChildren(figure,name);
+      },{once:true});
       button.replaceChildren(img,name);
+      if(!sofiaCutoutLook(id,location)||reducedCastMotion())return;
+      pictureForCityCharacter(person,"full",other=>{
+        const ready=()=>{
+          if(!activeSprite()||primary!==img||!other.naturalWidth)return;
+          alternate=other;other.hidden=true;
+          button.insertBefore(other,name);
+        };
+        if(other.complete)ready();
+        else other.addEventListener("load",ready,{once:true});
+      },location,true);
     },location);
     button.addEventListener("click",()=>{
       if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
       void meet(id);
     });
-    return {button,name};
+    return {button,name,flip:()=>changePose(button.dataset.pose!=="turned"),faceForward:()=>changePose(false)};
   }
   function renderLocationCast(current){
     const list=confirmedCast();
@@ -600,8 +623,17 @@ export const cityMiniScript = `
       castPoll=window.setInterval(()=>{
         if(locationWindow.open&&!document.hidden&&!data?.paused&&!busy&&autoTimer===null)void load();
       },30000);
+      castPosePoll=window.setInterval(()=>{
+        if(!locationWindow.open||document.hidden||mapWindow.open)return;
+        if(reducedCastMotion()||busy||data?.paused||castLayer.hasAttribute("data-approach")){
+          for(const node of castNodes.values())node.faceForward();
+          return;
+        }
+        for(const node of castNodes.values())node.flip();
+      },10000);
     }else if(!on&&castPoll!==null){
-      window.clearInterval(castPoll);castPoll=null;
+      window.clearInterval(castPoll);window.clearInterval(castPosePoll);
+      castPoll=null;castPosePoll=null;
     }
   }
   function renderLocationWindow(current){

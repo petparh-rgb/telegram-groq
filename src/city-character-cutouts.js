@@ -13,7 +13,7 @@ try{
 }catch{/* A build with no registered cutouts simply uses the vector fallback. */}
 const sofiaId="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const sofiaLooks=new Map();
-export const cityCutoutLooks=Object.freeze(["cafe","gym","home"]);
+export const cityCutoutLooks=Object.freeze(["cafe","gym","home","cafe-turn","gym-turn","home-turn"]);
 
 function readCutout(file){
   if(typeof file!=="string"||!/^[a-z0-9-]+\.(?:webp|png)$/.test(file))return null;
@@ -41,4 +41,8 @@ for(const look of cityCutoutLooks){
 }
 
 export const hasCityCharacterCutout=id=>assets.has(id);
-export const cityCharacterCutout=(id,look)=>(id===sofiaId?sofiaLooks.get(look):null)??assets.get(id)??null;
+export function cityCharacterCutout(id,look){
+  const variant=id===sofiaId?sofiaLooks.get(look):null;
+  if(id===sofiaId&&typeof look==="string"&&look.endsWith("-turn"))return variant??null;
+  return variant??assets.get(id)??null;
+}
