@@ -7,7 +7,7 @@ import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.
 import { cityCutoutLooks } from "./city-character-cutouts.js";
 import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
-import {seatedSofiaBedroom} from "./city-story-compositions.js";
+import {bedroomStoryCompositions} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
@@ -370,7 +370,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(expectedLocation!==undefined&&(typeof expectedLocation!=="string"||!permitsNeutralArt(getCityLocation(expectedLocation)))){
         json(400,{error:"invalid_story_location"});return true;
       }
-      const composition=request.headers["x-story-composition"]===seatedSofiaBedroom&&expectedLocation==="homebedroom"?seatedSofiaBedroom:undefined;
+      const candidate=request.headers["x-story-composition"];
+      const composition=expectedLocation==="homebedroom"&&typeof candidate==="string"&&Object.hasOwn(bedroomStoryCompositions,candidate)?candidate:undefined;
       void Promise.resolve().then(()=>loadStoryBackdrop(userId,id,expectedLocation,composition)).then(result=>{
         if(!result||!Buffer.isBuffer(result.bytes)||!result.bytes.length||result.bytes.length>8*1024*1024||!["image/png","image/jpeg","image/webp"].includes(result.contentType)){json(404,{error:"unavailable"});return;}
         if(result.composition!==undefined&&(!composition||result.composition!==composition)){json(404,{error:"unavailable"});return;}

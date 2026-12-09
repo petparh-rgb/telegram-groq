@@ -6,7 +6,7 @@ import { createCityNavigation, cityView } from "../../src/city-navigation.js";
 import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
-import { seatedSofiaBedroom } from "../../src/city-story-compositions.js";
+import { seatedSofiaBedroom, sofiaArtemBedroom, cityArtemId } from "../../src/city-story-compositions.js";
 
 const token=randomBytes(24).toString("hex");
 const user=123;
@@ -52,7 +52,7 @@ const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
 const bedroomFixture={bytes:readFileSync(new URL("../../data/city-venues/homebathroom.webp",import.meta.url)),contentType:"image/webp"};
 const composedBedroom={bytes:process.env.CITY_BEDROOM_VISUAL_COMPOSITION
   ?readFileSync(process.env.CITY_BEDROOM_VISUAL_COMPOSITION):loanIllustration,contentType:"image/webp",composition:seatedSofiaBedroom};
-const isBedroom=()=>["bedroom","bedroom_composed","bedroom_corrupt"].includes(phase);
+const isBedroom=()=>["bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair"].includes(phase);
 const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_SOFIA),contentType:"image/webp"}
   :cityCharacterCutout(sofia);
@@ -83,7 +83,7 @@ const miniOptions={
   loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
   loadStoryTranscript:async(_,id)=>id===homeStory&&webFixture?{
     id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",stageLocationId:isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
-    participants:[{characterId:sofia,name:"София"}],
+    participants:[{characterId:sofia,name:"София"},...(phase==="bedroom_pair"?[{characterId:cityArtemId,name:"Артём"}]:[])],
   }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
@@ -96,6 +96,8 @@ const miniOptions={
       if(!isBedroom())return room==="homehall"?hallFixture:null;
       if(room!=="homebedroom")return null;
       if(requested===seatedSofiaBedroom&&phase==="bedroom_composed")return composedBedroom;
+      if(requested===sofiaArtemBedroom&&phase==="bedroom_pair")return {...composedBedroom,composition:sofiaArtemBedroom,
+        bytes:process.env.CITY_PAIR_VISUAL_COMPOSITION?readFileSync(process.env.CITY_PAIR_VISUAL_COMPOSITION):composedBedroom.bytes};
       if(requested===seatedSofiaBedroom&&phase==="bedroom_corrupt")return {...composedBedroom,bytes:Buffer.from("invalid image")};
       return bedroomFixture;
     }
@@ -107,7 +109,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
     }
     response.writeHead(200,{"content-type":"application/json"});

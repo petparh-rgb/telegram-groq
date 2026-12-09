@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
 import {resolveCityStoryStage,readCityStoryLocation,readCityStoryStage} from "../src/city-story-stage.js";
+import {sofiaArtemBedroom,cityArtemId} from "../src/city-story-compositions.js";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -159,7 +160,7 @@ test("the private route sends the composition marker only on valid bedroom opt-i
   let reads=0;
   const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadStoryBackdrop:async(u,s,room,requested)=>{
     reads++;assert.equal(u,user);assert.equal(s,id);
-    return requested?{...file,composition}:file;
+    return requested?{...file,composition:requested}:file;
   }});
   const s=createHealthServer(()=>({ready:true}),h);
   s.listen(0,"127.0.0.1");await once(s,"listening");
@@ -176,10 +177,48 @@ test("the private route sends the composition marker only on valid bedroom opt-i
     assert.equal(composed.headers.get("X-City-Story-Composition"),composition);
     assert.equal(composed.headers.get("cache-control"),"no-store");
     assert.deepEqual(Buffer.from(await composed.arrayBuffer()),file.bytes);
+    const pair=await request("homebedroom",sofiaArtemBedroom);
+    assert.equal(pair.status,200);
+    assert.equal(pair.headers.get("X-City-Story-Composition"),sofiaArtemBedroom);
     for(const [room,key] of [["homebedroom",null],["homebedroom","other"],["homehall",composition]]){
       const res=await request(room,key);
       assert.equal(res.status,200);
       assert.equal(res.headers.get("X-City-Story-Composition"),null);
     }
   }finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
+});
+
+test("Sofia and Artem get their own bedroom photo only for the exact pair, even during overlapping requests",async()=>{
+  const story={...raw,scene:"Локация: Спальня."};
+  let members=[cityArtemId,citySofiaId], afterImage=null, active=id, requestedKey;
+  const db=async(table,params)=>{
+    if(table==="stories")return [story];
+    if(table==="bot_city_positions")return [{world_id:worldId,location_id:"homebedroom"}];
+    if(table==="story_characters"){
+      assert.equal(params.story_id,"eq."+id);
+      assert.equal(params.limit,requestedKey===sofiaArtemBedroom?"3":"2");
+      return members.map(character_id=>({story_id:id,character_id})).slice(0,Number(params.limit));
+    }
+    assert.equal(table,"city_story_compositions");
+    assert.equal(params.composition_key,"eq."+sofiaArtemBedroom);
+    assert.equal(params.world_id,"eq."+worldId);
+    afterImage?.();
+    return [{world_id:worldId,composition_key:sofiaArtemBedroom,data_base64:file.bytes.toString("base64")}];
+  };
+  const lookup=(key=sofiaArtemBedroom)=>{
+    requestedKey=key;
+    return readCityStoryStage({db,worldId,chatId:String(user),storyId:id,expectedLocationId:"homebedroom",
+      requestedComposition:key,readActiveId:async()=>active,readBackdrop:async()=>file});
+  };
+  assert.deepEqual(await lookup(),{...file,composition:sofiaArtemBedroom});
+  assert.deepEqual(await lookup("homebedroom-sofia-seated"),file);
+  for(const cast of [[citySofiaId],[cityArtemId,"another"],[citySofiaId,citySofiaId],[cityArtemId,citySofiaId,"third"]]){
+    members=cast;
+    assert.deepEqual(await lookup(),file);
+  }
+  members=[citySofiaId,cityArtemId];
+  afterImage=()=>{members.push("third");};
+  assert.deepEqual(await lookup(),file);
+  members=[citySofiaId,cityArtemId];afterImage=()=>{active="other";};
+  assert.deepEqual(await lookup(),file);
 });
