@@ -2659,9 +2659,10 @@ export const cityMiniScript = `
   const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
   const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
   const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
-  const commerceLock=()=>commerceBusy||commerceNeedsRefresh||phoneBusy||phoneNeedsRefresh||
+  const isOrderReceipt=(action,payload)=>action==="item"&&payload?.kind==="receive";
+  const commerceLock=(allowDuringStory=false)=>commerceBusy||commerceNeedsRefresh||phoneBusy||phoneNeedsRefresh||
     Boolean(phoneData?.live.some(x=>x.status==="active"||x.status==="ringing"))||Boolean(commerceState?.blocked||phoneData?.blocked)||
-    Boolean(data?.storyActive||data?.callActive||data?.carOccupied||data?.cityTime?.pending);
+    Boolean((!allowDuringStory&&data?.storyActive)||data?.callActive||data?.carOccupied||data?.cityTime?.pending);
   const commerceStores={online_market:"Онлайн-маркет",online_intimate:"Личные товары 18+",online_auto:"Автосалон",online_property:"Недвижимость"};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
@@ -2806,7 +2807,8 @@ export const cityMiniScript = `
     byId("commerce-toggle").textContent=commerceOpen?"Свернуть":"Открыть";
     const note=byId("commerce-block");
     note.hidden=!commerceOpen||!commerceLock();
-    note.textContent=commerceNeedsRefresh?"Сначала обнови кошелёк.":commerceBusy?"Проверяем операцию…":"Операции временно недоступны.";
+    note.textContent=commerceNeedsRefresh?"Сначала обнови кошелёк.":commerceBusy?"Проверяем операцию…":
+      !commerceLock(true)?"Во время истории можно забрать готовый заказ. Покупки и переводы пока недоступны.":"Операции временно недоступны.";
   }
   function restoreCommerceInputs(){
     commerceOperation=null;
@@ -2841,14 +2843,14 @@ export const cityMiniScript = `
     try{return await pending;}finally{if(commerceRequest===pending)commerceRequest=null;}
   }
   function quoteCommerce(action,payload,question){
-    if(!commerceState||commerceLock()||commerceOperation)return;
+    if(!commerceState||commerceLock(isOrderReceipt(action,payload))||commerceOperation)return;
     commerceOperation={action,payload,question,revision:commerceState.revision};
     byId("commerce-status").textContent="";
     renderCommerce();
   }
   async function commitCommerce(){
     const op=commerceOperation;
-    if(!op||commerceLock()||activeTab!=="phone-tab"||!hasCityIdentity())return;
+    if(!op||commerceLock(isOrderReceipt(op.action,op.payload))||activeTab!=="phone-tab"||!hasCityIdentity())return;
     if(op.revision!==commerceState.revision){commerceOperation=null;await loadCommerce();return;}
     commerceOperation=null;commerceBusy=true;renderCommerce();
     byId("commerce-status").textContent="Сохраняем игровую операцию…";
@@ -2859,7 +2861,8 @@ export const cityMiniScript = `
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       if(result?.ok===true){
-        notice="Операция сохранена.";commerceCart.clear();
+        notice=isOrderReceipt(op.action,op.payload)?"Заказ получен. Ищи его во «Вещах Макса».":"Операция сохранена.";
+        if(!isOrderReceipt(op.action,op.payload))commerceCart.clear();
       }else if(result?.ok===false){
         notice=commerceFailures[result.reason]||"Операция отклонена. Проверь условия.";
         unknown=result.reason==="write_not_confirmed";
@@ -2884,7 +2887,7 @@ export const cityMiniScript = `
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
     }
     if(commerceOperation){
-      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,lock,"primary"),
+      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,commerceLock(isOrderReceipt(commerceOperation.action,commerceOperation.payload)),"primary"),
         commerceButton("Отмена",()=>{commerceOperation=null;renderCommerce();}));
     }
     if(commerceView==="bank"){
@@ -2995,8 +2998,10 @@ export const cityMiniScript = `
       panel.append(element("h3","Заказы"));
       const orders=commerceList(inventory.orders).slice(-10).reverse();
       for(const order of orders){
-        const row=commerceRow("Заказ",commerceStatuses[order.delivery_status]||"Статус уточняется");
-        if(order.delivery_status==="ready")row.append(commerceButton("Получить",()=>quoteCommerce("item",{kind:"receive",orderId:order.id},"Получить этот игровой заказ?"),disabled));
+        const lines=commerceList(order.lines),firstSku=lines.length===1?lines[0].sku:null;
+        const name=firstSku?commerceStock(firstSku)?.name:null;
+        const row=commerceRow(name||"Заказ",commerceStatuses[order.delivery_status]||"Статус уточняется",firstSku);
+        if(order.delivery_status==="ready")row.append(commerceButton("Получить",()=>quoteCommerce("item",{kind:"receive",orderId:order.id},"Получить заказ? Дополнительной оплаты нет."),commerceLock(true)||Boolean(commerceOperation)));
         panel.append(row);
       }
       if(!orders.length)panel.append(element("p","Заказов пока нет.","muted"));
