@@ -26,7 +26,7 @@ import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } 
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
-import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, residentPublicLocationAllowed } from "./city-routines.js";
+import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
 import { chooseCityInitiative, cityInvitationDue } from "./city-initiative.js";
@@ -95,7 +95,7 @@ import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
 import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
-import {readCityResidentCutout} from "./city-resident-cutouts.js";
+import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -1143,6 +1143,7 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
     cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
+  if (isStripClubStaff(person) && !residentPublicLocationAllowed(person, "stripclub", cityNow)) return null;
   const lastObserved = projectWorldLocation(row, person.id, now, blocked);
   const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
   const position = row?.world_state?.per_character?.[String(person.id)];
@@ -1162,7 +1163,7 @@ function cityVisitorsWithPresence(roster, locationId, row, cityNow, now, storySt
   if(loc?.private){
     if(locationId==="home"||storyState.uncertain||cityClockPending(row?.world_state))return [];
     const occupied=new Set((storyState.occupiedIds||[]).map(String));
-    return roster.filter(character=>!isNightParkResident(character)).map(character=>localPrivateMeetingPresence({character,person:row?.world_state?.per_character?.[String(character.id)],locationId,now,
+    return roster.filter(character=>!isNightParkResident(character)&&!isStripClubStaff(character)).map(character=>localPrivateMeetingPresence({character,person:row?.world_state?.per_character?.[String(character.id)],locationId,now,cityNow,
       blocked:(storyState.active&&(!occupied.size||occupied.has(String(character.id))))||isLiveResidentInTransit(row?.world_state,character.id)}))
       .filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
   }
@@ -8440,10 +8441,11 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         : current;
       const roster = await loadScheduledCityResidents(worldId);
       // Optional display-only data: failure must not block city navigation.
-      const [relationResult,stateResult]=await Promise.allSettled([
+      const [relationResult,stateResult,privateCutoutResult]=await Promise.allSettled([
         db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
         mapSnapshot ? Promise.resolve(mapSnapshot.snapshot ? [mapSnapshot.snapshot] : []) :
           db("bot_world_states",{world_id:"eq."+worldId,select:"world_state,last_simulated_at",limit:"1"}),
+        readCityResidentCutoutIds(db,String(worldId)),
       ]);
       const relations=relationResult.status==="fulfilled"&&Array.isArray(relationResult.value)?relationResult.value:[];
       const byCharacter=new Map(relations.map(row=>[String(row.character_id),row]));
@@ -8513,7 +8515,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();

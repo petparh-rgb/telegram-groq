@@ -6,7 +6,7 @@ import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
 import {cityPlayerMeetingAt} from "../city-player-invitations.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
-import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident} from "../city-routines.js";
+import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
 import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
@@ -52,6 +52,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const date=new Date(at);
   const routine=routineFor(profile,date) || personalOuting(profile,date,true);
   const appointment=cityPlayerMeetingAt(world,profile.id,at);
+  if(isStripClubStaff(profile))return routine;
   if(isNightParkResident(profile)){
    if(routine?.locationId==="park"&&appointment?.locationId==="park"&&allowed("park"))return {
     locationId:"park",activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true

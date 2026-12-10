@@ -1,5 +1,17 @@
 import {attachCityZones} from "./city-zones.js";
 import {NIGHT_CLUB_LAYOUT,isClubRoom,canEnterClubRoom} from "./night-club.js";
+// A separate interior: the main hall is the only entrance, and each
+// room has an unconditionally available exit to the main hall.
+const stripClubHallDoors = Object.freeze(["stripclubvip","stripclubprivate","stripclubrestroom"]);
+export const STRIP_CLUB_STALL_ID = "stripclubstall";
+export const STRIP_CLUB_ROOM_IDS = Object.freeze([...stripClubHallDoors,STRIP_CLUB_STALL_ID]);
+const stripClubRooms = [
+  { id: STRIP_CLUB_ROOM_IDS[0], name: "VIP-зал 18+", description: "Отдельный тихий зал со столиками; выход ведёт в основной зал." },
+  { id: STRIP_CLUB_ROOM_IDS[1], name: "Приватная комната 18+", private: true, description: "Закрытая комната. Виден только подтверждённый гость, который действительно находится здесь; выход ведёт в основной зал." },
+  { id: STRIP_CLUB_ROOM_IDS[2], name: "Туалет клуба 18+", description: "Общая зона у умывальников: здесь можно случайно встретить знакомого. В закрытую кабинку нельзя войти без отдельного согласованного приглашения." },
+];
+export const isStripClubArea = id => id === "stripclub" || STRIP_CLUB_ROOM_IDS.includes(id);
+
 // A lightweight city layer. It does not generate dialogue, simulate private
 // encounters, or write to the story, relationship or memory tables.
 export const CITY_LOCATIONS = Object.freeze(attachCityZones([
@@ -17,7 +29,12 @@ export const CITY_LOCATIONS = Object.freeze(attachCityZones([
   { id: "waterfront", name: "Набережная", links: ["park", "center"] },
   { id: "cityhall", name: "Мэрия", links: ["center"], description: "Городская приёмная и информационная стойка. Здесь можно встретиться и обсудить дела города." },
   { id: "bank", name: "Банк", links: ["center"], description: "Отделение игрового банка: счета и операции с городской валютой. Не настоящий банк." },
-  { id: "stripclub", name: "Стрип-клуб 18+", links: ["center"], adultOnly: true, description: "Отдельное вечернее заведение для взрослых, не ночной клуб. Вход с 22:00 до 06:00 по времени города; выход доступен всегда." },
+  { id: "stripclub", name: "Стрип-клуб 18+", links: ["center", ...stripClubHallDoors], adultOnly: true, description: "Отдельное вечернее заведение для взрослых, не ночной клуб. Вход с 22:00 до 06:00 по времени города; выход доступен всегда." },
+  ...stripClubRooms.map(room=>({...room,parent:"stripclub",adultOnly:true,links:room.id==="stripclubrestroom"?["stripclub",STRIP_CLUB_STALL_ID]:["stripclub"]})),
+  // The physical door is bidirectional; navigation permits only egress.
+  // An accepted two-party room access workflow must be separate from move.
+  { id: STRIP_CLUB_STALL_ID, name: "Закрытая кабинка", parent: "stripclub", private: true, adultOnly: true,
+    links: ["stripclubrestroom"], description: "Закрытая зона. Через общую карту войти нельзя. Выход ведёт в зону у умывальников." },
   ...NIGHT_CLUB_LAYOUT.map(room=>({...room,description:room.id==="nightclub"?"Открыто с 22:00 до 06:00 по времени города. Выход доступен всегда.":undefined})),
 ]).map(location => Object.freeze({ ...location, links: Object.freeze(location.links) })));
 
@@ -57,7 +74,10 @@ export function validateCityMove(currentId, destinationId, now = new Date()) {
   if (!current || !destination || !current.links.includes(destination.id)) {
     return null;
   }
-  if(destination.id === "stripclub" && !isStripClubOpen(now))return null;
+  if(destination.id === STRIP_CLUB_STALL_ID)return null;
+  if(isStripClubArea(destination.id) && !isStripClubOpen(now) &&
+    !(stripClubHallDoors.includes(current.id) && destination.id === "stripclub") &&
+    !(current.id === STRIP_CLUB_STALL_ID && destination.id === "stripclubrestroom"))return null;
   if(isClubRoom(destination.id)&&!canEnterClubRoom(current.id,destination.id,now))return null;
   return destination;
 }

@@ -37,3 +37,6 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f sql/city-civic-and-park-residents.sql
       - run: psql -v ON_ERROR_STOP=1 -f sql/city-civic-and-park-residents.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-civic-and-park-residents.test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/city-stripclub-staff.sql
+      - run: psql -v ON_ERROR_STOP=1 -f sql/city-stripclub-staff.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/sql/city-stripclub-staff.test.sql
