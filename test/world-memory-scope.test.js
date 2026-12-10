@@ -39,3 +39,40 @@ test("broad recall scopes facts before ranking and reads only same-world reply e
   assert.match(result.directEvidence,/Вернула зонт/);
   assert.doesNotMatch(JSON.stringify(result),/Старый сезон|Не должно вспоминаться/);
 });
+
+test("Sofia can recall her own words from a short closed scene before indexing",async()=>{
+  const active="55555555-5555-4555-8555-555555555555";
+  const load=createArchivedFactContextLoader({
+    db:async(table,params)=>{
+      if(table==="story_fact_archive")return [];
+      if(table==="stories"){
+        assert.equal(params.id,"neq."+active);
+        assert.equal(params.chat_id,"eq."+chat);
+        assert.equal(params.world_id,"eq."+world);
+        return titles;
+      }
+      if(table==="story_characters"){
+        assert.equal(params.story_id,"in.("+fresh+")");
+        return [{story_id:fresh,character_id:"sofia"}];
+      }
+      if(table==="messages"){
+        assert.equal(params.story_id,"eq."+fresh);
+        return [
+          {id:"own",story_id:fresh,role:"assistant",character_id:"sofia",content:"Зонт оставила в кафе."},
+          {id:"player",story_id:fresh,role:"user",character_id:"sofia",content:"Личные слова Макса"},
+          {id:"old",story_id:old,role:"assistant",character_id:"sofia",content:"Архив другой игры"},
+          {id:"stranger",story_id:fresh,role:"assistant",character_id:"anna",content:"Чужая реплика"},
+        ];
+      }
+      return [];
+    },
+    formatStoryTranscript:rows=>rows.map(r=>r.content).join("\n"),
+    rankRelevantArchivedFacts:(rows,_id,_query,limit)=>rows.slice(0,limit),
+  });
+  const result=await load(active,"sofia","Где мы остановились?",{
+    chatId:chat,worldId:world,characterName:"София",sourceLimit:3,includeBaselineMemories:true,
+  });
+  assert.match(result.context,/ПРЕДЫДУЩАЯ СЦЕНА/);
+  assert.equal(result.directEvidence,"Зонт оставила в кафе.");
+  assert.doesNotMatch(JSON.stringify(result),/Архив другой игры|Чужая реплика|Личные слова Макса/);
+});
