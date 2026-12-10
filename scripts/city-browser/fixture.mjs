@@ -123,7 +123,7 @@ const miniOptions={
   },
   visualService:{backdrop:async(chatId,id)=>chatId===user&&id===location&&id==="center"?{bytes:loanIllustration,contentType:"image/webp"}:null},
   meetState:async(_id,loc,character,offerId)=>{
-    if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false};
+    if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false,message:"Собеседник уже не в этой комнате."};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
   loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),

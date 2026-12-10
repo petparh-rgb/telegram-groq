@@ -93,7 +93,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #venue-people-title{margin:16px 0 3px;padding-top:12px;border-top:1px solid #443651;font-size:15px}
 .city-view-window{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;color:var(--text);background:#100b1b;overscroll-behavior:contain}
 .city-view-window::backdrop{background:#100b1b}
-#city-location-window{overflow:hidden;isolation:isolate}
+#city-location-window{overflow:hidden;isolation:isolate;inset:auto;top:var(--city-view-top,0px);left:var(--city-view-left,0px);width:var(--city-view-width,100%);height:var(--city-view-height,100%);max-inline-size:100%}
 #city-sofia-wardrobe{width:max-content;max-width:100%;margin-top:8px;padding:5px 8px;background:#1a1025ea;border:1px solid #765386;border-radius:10px;color:#fff}
 #city-sofia-wardrobe label{display:block;color:#ecd3f3;font-size:12px}
 #city-sofia-wardrobe select{max-width:100%;min-height:44px;background:transparent;color:inherit;font:inherit;border:0;border-radius:6px}
@@ -140,6 +140,8 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .city-location-screen{height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 .city-window-tools,.city-window-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .city-window-tools{justify-content:flex-end}
+#city-location-window .city-window-header,#city-location-window .city-window-tools,.city-location-top,.city-location-lower{min-width:0;max-width:100%}
+#city-location-window .city-window-header button{max-width:100%;overflow-wrap:anywhere}
 .city-window-tools button,.city-window-header button{background:#181023f0;border-color:#857394;color:#fff}
 .city-location-lower{width:min(100%,720px);margin:0 auto}
 #city-npc-panel{position:relative;z-index:5;max-height:42dvh;overflow:auto;pointer-events:auto;background:#170d27f5;border:1px solid #80639b;border-radius:14px;padding:10px;margin:0 0 8px}
@@ -1141,6 +1143,20 @@ export const cityMiniScript = `
     renderLocationCast(current);
     if(gymDialog.open)updateGymPeople();
   }
+  function fitLocationViewport(){
+    const viewport=window.visualViewport;
+    if(!locationWindow.open||!viewport||!locationWindow.style?.setProperty)return;
+    const {width,height,offsetLeft,offsetTop}=viewport;
+    if(![width,height,offsetLeft,offsetTop].every(Number.isFinite)||width<=0||height<=0)return;
+    // Safari can keep a wider layout viewport after rotation/zoom or when the
+    // keyboard opens. Pin this dialog to the part of it the player can see.
+    for(const [name,value] of [["width",width],["height",height],["left",Math.max(0,offsetLeft)],["top",Math.max(0,offsetTop)]]){
+      locationWindow.style.setProperty("--city-view-"+name,Math.floor(value)+"px");
+    }
+  }
+  window.visualViewport?.addEventListener?.("resize",fitLocationViewport);
+  window.visualViewport?.addEventListener?.("scroll",fitLocationViewport);
+  window.addEventListener?.("resize",fitLocationViewport);
   function openLocationWindow(){
     if(!data||data.carOccupied||locationWindow.open||!data.locations.some(l=>l.id===data.currentId))return;
     if(mapWindow.open){mapResume=false;mapWindow.close();}
@@ -1148,7 +1164,7 @@ export const cityMiniScript = `
     locationMeetNote("");
     byId("city-observations-toggle").setAttribute("aria-pressed","false");
     byId("city-full-location-actions").append(locationActions);
-    locationWindow.showModal();observeNpcRoom();watchLocationCast(true);
+    locationWindow.showModal();fitLocationViewport();observeNpcRoom();watchLocationCast(true);
     render();
     if(gymPreferred)void openGym();
   }
@@ -2266,7 +2282,8 @@ export const cityMiniScript = `
         if(result.storyId)await openStoryTranscript(result.storyId);
         else byId("story-status").textContent="Встреча открыта. Выбери активную историю.";
       }else{
-        if(locationWindow.open)locationMeetNote("Встреча не подтвердилась.");
+        const detail=typeof result.message==="string"?result.message.trim():"";
+        if(locationWindow.open)locationMeetNote(detail||"Встреча не подтвердилась.");
         const refreshed=await cityFetch("/city-api",{headers:{...cityAuthHeaders()},cache:"no-store"});
         if(refreshed.ok){data=await refreshed.json();selected=data.currentId;}
       }
