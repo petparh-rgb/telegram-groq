@@ -1,3 +1,4 @@
+import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
 import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
@@ -48,7 +49,9 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
  if(blocked||!eligible(character)||!location?.private||location.id==="home"||person?.private_zone_id!==location.id||
   person.public_location_id||person.living_world_trip_id)return null;
  if(readConfirmedPrivatePosition(person,now)?.locationId!==location.id)return null;
- return {characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
+ const presence={characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
+ const quietActivity=projectQuietPresenceActivity(presence,person);
+ return quietActivity?{...presence,quietActivity}:presence;
 }
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {

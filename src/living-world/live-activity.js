@@ -32,12 +32,13 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   const timestamps=positions.map(pos=>date(pos.observedAt));
   if(timestamps.some(at=>!Number.isFinite(at)||at>realMs||realMs-at>15*60000||(clock&&at<clock.realAnchorMs)))continue;
   const cityTimes=timestamps.map(at=>cityTimeAt(clock,at).getTime());
-  if(cityTimes.some(at=>at<date(p.starts_at)||at>=date(p.ends_at)||at>cityMs))continue;
+  const early=cityTimes.some(at=>at<date(p.starts_at));
+  if(cityTimes.some(at=>at<date(p.starts_at)-30*60000||at>=date(p.ends_at)||at>cityMs))continue;
   // A shared checkpoint already establishes simultaneous observation.
   // Staggered observations require stronger evidence: every current position
   // must be backed by the latest committed arrival of that actor. A later
   // departure or cancellation invalidates that evidence.
-  if(new Set(timestamps).size>1){
+  if(early||new Set(timestamps).size>1){
    const journal=scopedEvents(world,worldId,realMs);
    const rawJournal=world.living_world_execution?.journal;
    if(!Array.isArray(rawJournal)||rawJournal.length>128)continue;
@@ -53,8 +54,10 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
    });
    if(!confirmed)continue;
   }
-  const observedReal=Math.max(...timestamps);
-  const observedCity=cityTimeAt(clock,observedReal).getTime();
+  // A pre-start arrival becomes co-presence only at an actual check during
+  // the agreed interval; keep the observation timestamp grounded in that check.
+  const observedReal=early?realMs:Math.max(...timestamps);
+  const observedCity=early?cityMs:cityTimeAt(clock,observedReal).getTime();
   fresh.push({id,worldId,type:"public_co_presence",cityMs:observedCity,recordedAt:new Date(observedReal).toISOString(),locationId:p.location_id,participantIds:p.participant_ids,knownBy:p.participant_ids});
   seen.add(id);
  }

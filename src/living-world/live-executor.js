@@ -1,3 +1,5 @@
+import {readLifePlanFreeTimeVisit} from "./resident-life-plans.js";
+import {adjustCityVenueRoutine} from "../city-venue-life.js";
 import {planSofiaHomeApproach,isSofiaHomeApproachTrip,isSofiaAvailableAfterApproach,sofiaHomeApproachActivity} from "./sofia-home-approach.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
@@ -79,7 +81,11 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
   const adapted=applyNeedsRoutine(routine,{needs:world.living_world_resident_needs?.[profile.id],habits:people[profile.id]?.living_world_leisure_habits,cityMs:at});
-  return allowed(adapted?.locationId)?adapted:routine;
+  if(adapted?.needKind==="rest"&&allowed(adapted.locationId))return adapted;
+  const projectVisit=expandedZones?readLifePlanFreeTimeVisit({world,worldId,actorId:profile.id,cityMs:at}):null;
+  if(projectVisit&&allowed(projectVisit.locationId))return projectVisit;
+  const ordinaryRoutine=allowed(adapted?.locationId)?adapted:routine;
+  return expandedZones?adjustCityVenueRoutine({world,worldId,roster,routine:ordinaryRoutine,character:profile,realMs,cityMs:at}):ordinaryRoutine;
  };
  const nowIso=new Date(realMs).toISOString(),delta={departures:0,arrivals:0,cancellations:0};
  function record(actorId,type,details){

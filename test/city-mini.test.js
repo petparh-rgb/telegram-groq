@@ -796,3 +796,23 @@ test("signed City comment endpoint scopes both feeds, sanitizes and retries once
   assert.equal((await feed("news")).posts[0].liked,false);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("the current public venue panel is authenticated and strips internal incident evidence",async()=>{
+  let locationId="cafepatio";
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({
+    view:cityView({location_id:locationId}),paused:false,visitors:[],
+    venueCondition:{title:"Терраса закрыта",text:"Из-за ветра гостей принимают в зале.",witnessIds:["hidden"],rawState:"hidden"}
+  })});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  const url="http://127.0.0.1:"+server.address().port+"/city-api";
+  const headers={"X-Telegram-Init-Data":signed()};
+  try{
+    assert.equal((await fetch(url)).status,401);
+    const open=await (await fetch(url,{headers})).json();
+    assert.deepEqual(open.venueCondition,{title:"Терраса закрыта",text:"Из-за ветра гостей принимают в зале."});
+    locationId="homekitchen";
+    const closed=await (await fetch(url,{headers})).json();
+    assert.equal(closed.venueCondition,undefined);
+  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

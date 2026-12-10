@@ -71,3 +71,17 @@ test("meeting evidence is scoped to an exact agreement and its unoccupied partic
  const conflicting=structuredClone(observed);conflicting.living_world_presence.events.push({...event,knownBy:["a","c"]});
  assert.deepEqual(readConfirmedPlanPresence({...args,world:conflicting}),[]);
 });
+
+test("verified early arrivals count only after a live in-window check",()=>{
+ const w=state(),before=t-11*m;
+ w.per_character.a.public_location_at=w.per_character.b.public_location_at=iso(before);
+ w.living_world_execution={journal:[...p.participant_ids.map((actorId,i)=>({
+   id:"lw-"+(i+2),worldId:"w",actorId,knownBy:[actorId],type:"arrive",tripId:"lw-1",revision:i+2,
+   locationId:"cafe",cityMs:before,recordedAt:iso(before),
+ }))]};
+ assert.equal(observePublicPlanPresence({...input(w),realMs:before,cityMs:before}).observations,0);
+ const result=observePublicPlanPresence(input(w));
+ assert.equal(result.observations,1);
+ assert.equal(result.world.living_world_presence.events[0].recordedAt,iso(t));
+ assert.equal(result.world.living_world_presence.events[0].cityMs,t);
+});

@@ -1,7 +1,7 @@
 // LW-04: ordinary public meetings. Invitations are not attendance.
 import {getCityLocation} from "../city-navigation.js";
 const MIN=60000,HOUR=60*MIN;
-const places=Object.freeze({cafe:["coffee","meal"],park:["walk"],waterfront:["walk"],restaurant:["meal"],mall:["shopping","coffee"]});
+const places=Object.freeze({gym:["workout"],cafe:["coffee","meal"],park:["walk"],waterfront:["walk"],restaurant:["meal"],mall:["shopping","coffee"]});
 const types=new Set(["invite","accept_invitation","decline_invitation","cancel_invitation","confirm_meeting","expire_invitation"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;

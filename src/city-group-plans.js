@@ -4,9 +4,9 @@ import { getCityRoutine } from "./city-routines.js";
 import { isCityPublicAppointmentOpen } from "./city-public-meeting-hours.js";
 
 const HOUR=3600000, DAY=24*HOUR;
-export const SOCIAL_PLACES=Object.freeze(["cafe","cafehall","cafewindow","cafepatio","park","waterfront","restaurant","resthall","restterrace","mall","nightclub","clubvip","stripclub","stripclubvip"]);
-const ACTIVITIES=Object.freeze({coffee:"Встреча за кофе",walk:"Совместная прогулка",meal:"Совместный обед или ужин",shopping:"Совместные покупки"});
-const allowedActivities=Object.freeze({cafe:["coffee","meal"],cafehall:["coffee","meal"],cafewindow:["coffee","meal"],cafepatio:["coffee","meal"],park:["walk"],waterfront:["walk"],restaurant:["meal"],resthall:["meal"],restterrace:["meal"],mall:["shopping","coffee"],nightclub:["coffee"],clubvip:["coffee"],stripclub:["coffee"],stripclubvip:["coffee"]});
+export const SOCIAL_PLACES=Object.freeze(["gym","cafe","cafehall","cafewindow","cafepatio","park","waterfront","restaurant","resthall","restterrace","mall","nightclub","clubvip","stripclub","stripclubvip"]);
+const ACTIVITIES=Object.freeze({coffee:"Встреча за кофе",walk:"Совместная прогулка",meal:"Совместный обед или ужин",shopping:"Совместные покупки",workout:"Совместная тренировка"});
+const allowedActivities=Object.freeze({gym:["workout"],cafe:["coffee","meal"],cafehall:["coffee","meal"],cafewindow:["coffee","meal"],cafepatio:["coffee","meal"],park:["walk"],waterfront:["walk"],restaurant:["meal"],resthall:["meal"],restterrace:["meal"],mall:["shopping","coffee"],nightclub:["coffee"],clubvip:["coffee"],stripclub:["coffee"],stripclubvip:["coffee"]});
 const adult=c=>c?.id!=null&&/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)?Date.parse(v):NaN;
 
