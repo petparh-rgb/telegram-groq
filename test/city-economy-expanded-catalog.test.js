@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {getCityLocation} from "../src/city-navigation.js";
 import {applyCommercePhoneAction,readCommercePhone} from "../src/living-world/commerce-phone.js";
+import {applyCommerceAction,readOwnerCommerce} from "../src/living-world/city-inventory.js";
 import {CITY_CATALOG,ONLINE_STORES} from "../src/living-world/city-catalog.js";
 
 const start=Date.parse("2026-12-07T12:00:00Z");
@@ -60,4 +61,20 @@ test("catalog shows trusted location and current hours without enabling remote l
  assert.deepEqual(view.catalog.find(row=>row.id==="dinner_for_two").availableAt,[]);
  assert.deepEqual(view.catalog.find(row=>row.id==="flowers_order").availableAt,["online_market"]);
  assert.deepEqual(read({},"nightclub").catalog.find(row=>row.id==="club_entry").availableAt,[]);
+});
+
+test("a new shop gift becomes a receipt-backed possession of any registered recipient who accepts it",()=>{
+ const paid=buy({},0,"mallshops","mallshops",[line("gift_photo_album")]);
+ assert.equal(paid.ok,true);
+ const view=read(paid.world,"mallshops");
+ assert.equal(view.wallet.balance,4120);
+ const [item]=view.inventory.items;
+ assert.equal(item.sku,"gift_photo_album");
+ const args={worldId:base.worldId,characters:[...base.characters,{id:"a",name:"Артём",age:28},{id:view.playerId,name:"Макс",age:31}],cityMs:start+1,realMs:start+1};
+ const offered=applyCommerceAction({...args,actorId:view.playerId,previous:paid.world.living_world_city_inventory,action:{kind:"offer_gift",item_id:item.id,recipient_id:"a"}});
+ assert.equal(offered.ok,true);
+ assert.equal(readOwnerCommerce({...args,actorId:"a",previous:offered.state}).items.length,0);
+ const accepted=applyCommerceAction({...args,realMs:start+2,actorId:"a",previous:offered.state,action:{kind:"accept_gift",gift_id:offered.state.gifts[0].id}});
+ assert.equal(accepted.ok,true);
+ assert.equal(readOwnerCommerce({...args,realMs:start+2,actorId:"a",previous:accepted.state}).items[0].sku,"gift_photo_album");
 });
