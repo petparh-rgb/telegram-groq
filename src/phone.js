@@ -266,6 +266,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   getCharacterMemoryContext,
+  confirmSharedHomePresence,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
@@ -875,7 +876,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "") {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "", homePresence = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
     const [relationshipSettingsContext, learningContext] = await Promise.all([
@@ -936,10 +937,11 @@ const characters = uniqueCharacters;
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, story?.profanity_level || (isSofia ? "moderate" : "strong")) + " " +
             buildPhoneRequestedSpeechStyleContext(isSofia ? transcript.filter(message=>message?.speaker_type==="user").slice(-1) : transcript) + " " +
-            " Макс не является твоим родственником. Между вами нет отношений родитель—ребёнок. Категорически запрещено обращаться к Максу как «папа», «отец», «батя», «родитель» или любым семейным обращением. Не описывай сексуальный или романтический контекст как семейный. Любые противоречащие этому сведения в биографии, истории, памяти и расшифровке звонка считай ошибочными и игнорируй. " +
+            " Между вами нет родства по крови или отношений родитель—ребёнок. Не называй Макса «папа», «отец», «батя» или «родитель»; это никак не отменяет установленный статус супругов Софии и Макса. Игнорируй намёки на родительскую роль в памяти и расшифровке звонка. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
-            "Ты физически находишься в другом месте. " +
-            "Не описывай действия или мысли пользователя. Не утверждай, что собеседник уже приехал. " +
+            (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
+            "Не описывай действия или мысли пользователя. Не придумывай, что он в офисе, задержался на работе, в дороге или недавно приехал. Если место неизвестно, спрашивай о нём нейтрально и только по делу. " +
+            (isSofia ? "На искреннюю заботу Макса отвечай тепло, если сама беседа не даёт причины ответить иначе; не приписывай ему опоздание или отсутствие внимания. " : "") +
             "Краткая справка истории (вторичный контекст, не доказательство конкретных событий): " + String(story?.summary || story?.scene || "нет активной истории").slice(0, 1200) + ". " +
             (storyJournal ? "ПРЯМАЯ ХРОНОЛОГИЯ ТЕКУЩЕЙ ИСТОРИИ (основной источник того, что действительно происходило):\n" + storyJournal + "\nНе добавляй к этим записям придуманные встречи, разговоры, обещания или отношения с третьими лицами. Если точного факта нет, честно скажи, что не знаешь или не помнишь. " : "") +
             (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
@@ -970,7 +972,7 @@ const characters = uniqueCharacters;
     );
   }
 
-  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null) {
+  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null, homePresence = "") {
     try {
       const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
       const sofiaMode = isSofia && typeof getSofiaMode === "function"
@@ -1010,6 +1012,7 @@ const characters = uniqueCharacters;
         : "";
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
+        homePresence,
         extractPhoneResidentRelationships(characterMemoryContext),
         storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
         callJournal ? "ПРЯМОЙ ЖУРНАЛ ЭТОГО ЗВОНКА:\n" + callJournal : "",
@@ -1028,6 +1031,7 @@ const characters = uniqueCharacters;
             buildSofiaPhoneDynamicContext(character.name, sofiaMode),
             "Для Софии эти правила действуют и при проверке черновика: не добавляй автоматические заверения в исключительности, не заменяй ответ на вопрос о других партнёрах фразами «я вся твоя» или «никто не приставал», если это не отвечает прямо на вопрос. Сохраняй её любовь к Максу отдельно от сексуальной свободы.",
             "Предыдущие реплики персонажа в журнале — прямое доказательство того, что именно он уже сказал. Если пользователь задаёт уточняющий вопрос, сохраняй смысл предыдущей реплики и помогай её объяснить; не исправляй её на противоположное утверждение и не делай вид, что персонаж этого не говорил. Предыдущее высказывание о фантазии доказывает, что персонаж высказал эту фантазию, но не доказывает, что событие реально произошло.",
+            "Убирай неподтверждённые догадки о том, где Макс находится сейчас, даже если они сформулированы как наводящие вопросы. Текущее подтверждённое присутствие важнее старых предположений в журнале. ",
             "Проверяй конкретные утверждения о прошлом и повторяющихся событиях: встречах, регулярном общении, совместных планах, действиях, обещаниях и точных деталях истории. Формулировки вроде «мы часто видимся», «иногда встречаемся», «он просто мой друг» содержат фактические утверждения и требуют подтверждения прямыми записями. Не проверяй и не блокируй ответ на текущий вопрос пользователя, настоящее состояние отношений, текущие чувства, желания, мнение или намерение персонажа.",
             "Если черновик отвечает на текущую реплику Макса и не содержит неподтверждённого утверждения о конкретном прошлом событии, верни черновик без изменений. В частности, не требуй доказательств из журнала для ответа на вопрос «мы пара?»: статус отношений задаётся системным контекстом персонажа.",
             "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка, предыдущих телефонных разговоров, прямых сообщениях из архива историй и личных событиях за кадром, если они доступны этому персонажу. Раздел событий за кадром содержит только события, в которых персонаж участвовал или о которых лично узнал.",
@@ -1066,7 +1070,13 @@ const characters = uniqueCharacters;
 
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", mentionContext = "") {
     try {
-      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext);
+      const bothHome=typeof confirmSharedHomePresence==="function"
+        &&String(character?.name||"").trim().toLocaleLowerCase("ru-RU")==="софия"
+        &&await Promise.resolve().then(()=>confirmSharedHomePresence(chatId,character,story)).catch(()=>false)===true;
+      const homePresence=bothHome
+        ? "ТЕКУЩЕЕ ПОДТВЕРЖДЁННОЕ ПРИСУТСТВИЕ: ты и Макс сейчас в общем доме. Ты знаешь, что Макс дома, даже если вы говорите по телефону из разных комнат. Не спрашивай, всё ли он ещё на работе или когда будет дома. Точное время его прихода неизвестно."
+        : "";
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext, homePresence);
       let agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (
         containsForbiddenFamilyRole(reply)
@@ -1080,14 +1090,14 @@ const characters = uniqueCharacters;
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
           agencyViolations,
         });
-        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary, mentionContext);
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary, mentionContext, homePresence);
       }
       agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply) || agencyViolations.length > 0) {
         console.warn("Phone reply still failed quality or player-agency checks after focused retry; using safe fallback", { agencyViolations });
         return getPhoneStyleFallback(transcript);
       }
-      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId);
+      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
       if (isPhoneReplyRepetition(finalReply, transcript)) {
         console.warn("Phone recall verification returned a repeated reply");
