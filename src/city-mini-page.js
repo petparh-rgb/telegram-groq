@@ -2751,7 +2751,7 @@ export const cityMiniScript = `
       to.append(commerceField("Получатель",selector));
     }
     const blocked=session.posting||commerceBusy||commerceNeedsRefresh||Boolean(data?.carOccupied||data?.cityTime?.pending);
-    const live=session.conversation&&who.id===sofiaId;
+    const live=who.id===sofiaId?session.conversation:null;
     if(session.quote){
       list.append(element("p",session.quote.payload.conversationId?"Вручить Софии «"+session.quote.name+"» прямо в разговоре?":"Предложить «"+session.quote.name+"» персонажу «"+who.name+"»? Подарок перейдёт только после принятия."),
         commerceButton("Подтвердить подарок",()=>void commitQuickGift(session),blocked,"primary"),
