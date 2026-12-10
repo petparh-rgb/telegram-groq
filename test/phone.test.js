@@ -858,7 +858,7 @@ test("Sofia's free-mode phone voice uses open-relationship and vulgar style with
 test("Sofia's Mistress-mode phone voice preserves the open-relationship agreement", () => {
   const context = buildSofiaPhoneDynamicContext("София", "mistress_slave");
   assert.match(context, /ГОСПОЖА \/ РАБ/);
-  assert.match(context, /спокойную уверенную власть/);
+  assert.match(context, /спокойную уверенность/);
   assert.match(context, /свободных отношений/);
   assert.match(context, /Макс занимает роль куколда/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
@@ -1264,4 +1264,12 @@ test("Sofia's live phone reply and recall verifier use current shared-home confi
   assert.match(latest,/установленный статус супругов Софии и Макса/);
   const verify=requests.filter(r=>r.model==="openai/gpt-oss-20b").at(-1).messages[1].content;
   assert.match(verify,/ты и Макс сейчас в общем доме/);
+});
+
+test("Sofia's warm phone tone takes priority over old requests for rough speech",()=>{
+  const history=[{speaker_type:"user",content:"Говори грубо и с матом."}];
+  const sofia=buildPhoneRequestedSpeechStyleContext(history,"София");
+  assert.match(sofia,/без грубости, унижений, оскорблений и приказного тона/);
+  assert.doesNotMatch(sofia,/полноценный русский мат/);
+  assert.match(buildPhoneRequestedSpeechStyleContext(history,"Алина"),/полноценный русский мат/);
 });
