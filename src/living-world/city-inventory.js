@@ -5,7 +5,7 @@ import {CITY_CATALOG,isOnlineStore} from "./city-catalog.js";
 import {readEconomyAccounts,applyPlayerCart} from "./city-economy.js";
 import {validItemUsage,validItemOperations,validWardrobe,remainingQuantity,itemPlacement,applyOwnedItemOperation,projectOwnedItems} from "./owned-items.js";
 import {confirmedSharedHome} from "../shared-home-presence.js";
-import {readAssetRegistry,importAssetReceipt,projectAssets} from "./property-assets.js";
+import {readAssetRegistry,importAssetReceipt,projectAssets,projectCarGifts} from "./property-assets.js";
 const H=3600000,MAX=600,MAX_GIFTS=300;
 const goods=new Set(Object.values(CITY_CATALOG).filter(item=>item.kind==="goods").map(item=>item.id));
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
@@ -93,7 +93,7 @@ export function readOwnerCommerce({previous,worldId,actorId,cityMs,realMs}={}){
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs))return null;
  const state=read(previous,worldId,cityMs,realMs);
  if(!state)return null;
- return {...projectOwnedItems(state.items.filter(i=>i.ownerId===actorId)),assets:projectAssets(state,actorId,cityMs),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20)};
+ return {...projectOwnedItems(state.items.filter(i=>i.ownerId===actorId)),assets:projectAssets(state,actorId,cityMs),assetGifts:projectCarGifts(state,actorId),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20).map(g=>({...g,sku:state.items.find(i=>i.id===g.itemId)?.sku}))};
 }
 export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,realMs,action,evidenceKey,atOwnHome=false,operationSource,operationCityMs=cityMs,operationRealMs=realMs,storageId}={}){
  const fail=reason=>({ok:false,reason,state:previous});

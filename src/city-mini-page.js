@@ -1,5 +1,6 @@
 import { STRIP_CLUB_ROOM_IDS } from "./city-navigation.js";
 import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-depth.js";
+import { cityGiftArt,cityGiftArtCss } from "./city-gift-art.js";
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
@@ -20,6 +21,8 @@ export const cityMiniHtml = `<!doctype html>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/city-app.js"></script>
 <style>
+${cityGiftArtCss}
+.commerce-gift-heading{display:flex;align-items:center;gap:12px;margin-bottom:5px}.commerce-gift-thumb{flex:0 0 64px;height:64px;border-radius:10px;border:1px solid #6c547e;background-color:#21152b;background-repeat:no-repeat}.commerce-gift-heading div{min-width:0}
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#101820;--panel:#192630;--line:#30434d;--text:#f2f5f4;--muted:#a9bcc5;--accent:#65d9ad}
 body{margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif}
 main{max-width:560px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 2px 12px}h1{font-size:23px;line-height:1.15;margin:1px 0 0;letter-spacing:-.7px}small,.muted{color:var(--muted);font-size:12px}header small{font-weight:750;letter-spacing:1.5px;color:var(--accent);font-size:10px}
@@ -1944,6 +1947,18 @@ export const cityMiniScript = `
       group.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose();}});
       map.append(group);
     }
+    if(overviewMap&&Array.isArray(data.ownedCarTraffic)){
+      const routeCoords=id=>coords[id]||coords[data.locations.find(l=>l.id===id)?.parent];
+      for(const segment of data.ownedCarTraffic){
+        const a=routeCoords(segment.fromId),b=routeCoords(segment.toId);
+        if(!a||!b||(a[0]===b[0]&&a[1]===b[1]))continue;
+        const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+        const car=svg("g",{transform:"translate("+x+" "+y+")",role:"img","aria-label":"Машина жителя на дороге","pointer-events":"none"});
+        car.append(svg("rect",{x:-9,y:-5,width:18,height:10,rx:3,fill:"#ffd780",stroke:"#25313d","stroke-width":1.5}),
+            svg("path",{d:"M-7 5v2M7 5v2",stroke:"#121925","stroke-width":2}));
+        map.append(car);
+      }
+    }
     const loc=data.locations.find(item=>item.id===selected);
     renderVenueInterior(loc?.id);
     renderVenueVisit(loc,current);
@@ -2390,8 +2405,8 @@ export const cityMiniScript = `
   const commerceStores={online_market:"Онлайн-маркет",online_intimate:"Личные товары 18+",online_auto:"Автосалон",online_property:"Недвижимость"};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
-    packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+    packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
+  const commerceFailures={gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -2414,10 +2429,17 @@ export const cityMiniScript = `
   function commerceField(label,control){
     const row=element("label",label,"commerce-field");row.append(control);return row;
   }
-  function commerceRow(title,detail){
+  const illustratedGiftSkus=new Set(${JSON.stringify(Object.keys(cityGiftArt))});
+  function commerceRow(title,detail,sku){
     const row=element("div","","commerce-row");
-    row.append(element("strong",title));
-    if(detail)row.append(element("small",detail,"muted"));
+    let heading=row;
+    if(illustratedGiftSkus.has(sku)){
+      const line=element("div","","commerce-gift-heading"),thumb=element("span",null,"commerce-gift-thumb");
+      thumb.setAttribute("data-gift-art",sku);thumb.setAttribute("aria-hidden","true");
+      heading=element("div");line.append(thumb,heading);row.append(line);
+    }
+    heading.append(element("strong",title));
+    if(detail)heading.append(element("small",detail,"muted"));
     return row;
   }
   function syncCommerceVisibility(){
@@ -2561,7 +2583,7 @@ export const cityMiniScript = `
         if(products.length)panel.append(element("h3",title));
         for(const product of products){
         const qty=commerceCart.get(product.id)||0;
-        const row=commerceRow(product.name,available(product)?commerceCredit(product.price)+(kind==="goods"?" / шт.":""):"Сейчас недоступно");
+        const row=commerceRow(product.name,available(product)?commerceCredit(product.price)+(kind==="goods"?" / шт.":""):"Сейчас недоступно",product.id);
         const controls=element("div","","commerce-actions");
         controls.append(commerceButton("−",()=>{if(qty>1)commerceCart.set(product.id,qty-1);else commerceCart.delete(product.id);renderCommerce();},disabled||qty===0),
           element("span",String(qty)),commerceButton("+",()=>{
@@ -2626,7 +2648,7 @@ export const cityMiniScript = `
       const items=commerceList(inventory.items).slice(-20).reverse(),contacts=commerceList(s.contacts);
       for(const item of items){
         const product=commerceStock(item.sku),remaining=item.remaining??item.quantity??1;
-        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining);
+        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining,item.sku);
         const giftable=item.placement==="carried"&&remaining===item.quantity&&!commerceList(product?.locations).some(x=>["online_intimate","stripclub"].includes(x))
           &&!commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending");
         if(contacts.length&&giftable){
@@ -2636,10 +2658,30 @@ export const cityMiniScript = `
         panel.append(row);
       }
       if(!items.length)panel.append(element("p","Вещей пока нет.","muted"));
+      const cars=commerceList(inventory.assets).filter(a=>a.kind==="car");
+      const carGifts=commerceList(inventory.assetGifts);
+      if(cars.length||carGifts.length)panel.append(element("h3","Автомобили и ключи"));
+      const here=contacts.filter(c=>c.canReceiveKeys===true);
+      for(const car of cars){
+        const gift=carGifts.find(g=>g.assetId===car.id&&g.status==="pending");
+        const row=commerceRow(car.name,"Припаркован: "+(data?.locations?.find(l=>l.id===car.parkedAt)?.name||"городская парковка"),car.sku);
+        if(!gift&&here.length){
+          const who=commerceOptions(here.map(c=>[c.id,c.name]),"Кому передать ключи");who.disabled=disabled;
+          row.append(commerceField("Кому передать ключи",who),commerceButton("Предложить ключи",()=>
+            quoteCommerce("car_gift",{kind:"offer",assetId:car.id,recipientId:who.value},
+              "Передать ключи: "+commerceContact(who.value)+"? Владелец изменится только после принятия."),disabled));
+        }else if(!gift)row.append(element("small","Для передачи ключей нужно встретиться с получателем.","muted"));
+        panel.append(row);
+      }
+      for(const gift of carGifts.slice().reverse().slice(0,8)){
+        const row=commerceRow(gift.name+" · "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется","car_keys");
+        if(gift.fromId===s.playerId&&gift.status==="pending")row.append(commerceButton("Отозвать ключи",()=>quoteCommerce("car_gift",{kind:"cancel",giftId:gift.id},"Отозвать предложение ключей?"),disabled));
+        panel.append(row);
+      }
       panel.append(element("h3","Подарки"));
       const gifts=commerceList(inventory.gifts).slice(-10).reverse();
       for(const gift of gifts){
-        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется");
+        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется",gift.sku);
         if(gift.toId===s.playerId&&["pending","offered"].includes(gift.status)){
           row.append(commerceButton("Принять",()=>quoteCommerce("item",{kind:"accept_gift",giftId:gift.id},"Принять подарок?"),disabled),
             commerceButton("Отказаться",()=>quoteCommerce("item",{kind:"decline_gift",giftId:gift.id},"Отказаться от подарка?"),disabled));

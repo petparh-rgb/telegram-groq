@@ -12,6 +12,7 @@ import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
 import {bedroomStoryCompositions} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
+import { cityGiftAsset } from "./city-gift-art.js";
 import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
@@ -133,7 +134,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method==="HEAD"?undefined:gym);return true;
     }
     // These content-addressed, bundled backgrounds contain no world or character data.
-    const venueArt = cityVenueAsset(path);
+    const venueArt = cityVenueAsset(path) ?? cityGiftAsset(path);
     if (venueArt) {
       if (!["GET", "HEAD"].includes(request.method)) {
         response.writeHead(405, { ...headers, allow: "GET, HEAD" });
@@ -549,6 +550,9 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt,
               ...(typeof state.witnessedEncounter.invitation==="string"?{invitation:state.witnessedEncounter.invitation.slice(0,180)}:{})} : {}) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
+        ownedCarTraffic:state.paused?[]:(Array.isArray(state.ownedCarTraffic)?state.ownedCarTraffic.slice(0,6):[]).filter(segment=>
+          isPublicMovementLocation(segment?.fromId)&&isPublicMovementLocation(segment?.toId)&&getCityLocation(segment.fromId)?.links.includes(segment.toId))
+          .map(({fromId,toId})=>({fromId,toId})),
         cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true,...(state.cityTime.frozen===true?{frozen:true}:{})}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))
           ? new Date(state.lastSimulatedAt).toISOString()
