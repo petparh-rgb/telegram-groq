@@ -167,7 +167,10 @@ const miniOptions={
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
-  storyMessage:async(uid,id,lastId,message)=>{
+  storyMessage:async(uid,id,lastId,message,resumeId,outfitView)=>{
+    if(webFixture&&message==="Во что ты одета?"){
+      return {ok:outfitView?.locationId==="homebedroom"&&outfitView.key===seatedSofiaBedroom,message:"Наряд комнаты проверен."};
+    }
     if(!npcFixture)return {ok:true,message:"Реплика принята."};
     const f=[...npcStories.values()].find(x=>x.id===id);
     if(uid!==user||!f||npcActive!==id||lastId!==String(f.messages.length))return {ok:false};

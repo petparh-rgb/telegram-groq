@@ -1,3 +1,4 @@
+import {parseCitySofiaOutfitView} from "./city-sofia-outfit-context.js";
 import {parseCitySocialComment} from "./city-social-comments.js";
 import {isCitySocialScene} from "./city-social-art.js";
 import {parseCitySocialLike} from "./city-social.js";
@@ -411,10 +412,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         for await(const chunk of request){bytes+=chunk.length;if(bytes>12000){tooLarge=true;continue;}chunks.push(chunk);}
         if(tooLarge){json(413,{error:"too_large"});return;}
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
-        const {id,lastId,message,resumeId=null}=body||{};
+        const {id,lastId,message,resumeId=null,sofiaOutfitView}=body||{};
         const resume=typeof resumeId==="string"&&/^\d{1,20}$/.test(resumeId);
         if(typeof id!=="string"||!meetingId.test(id)||!validStoryCursor(lastId)||(resumeId!==null&&!resume)||(!resume&&(typeof message!=="string"||!message.trim()||message.length>2000))){json(400,{error:"invalid_message"});return;}
-        const result=resume?await storyMessage(userId,id,lastId,"",resumeId):await storyMessage(userId,id,lastId,message.trim());
+        const wardrobeView=parseCitySofiaOutfitView(sofiaOutfitView);
+        const result=wardrobeView?await storyMessage(userId,id,lastId,resume?"":message.trim(),resume?resumeId:null,wardrobeView):
+          resume?await storyMessage(userId,id,lastId,"",resumeId):await storyMessage(userId,id,lastId,message.trim());
         json(result.ok ? (result.processing ? 202 : 200) : 409,{ok:Boolean(result.ok),...(result.processing === true ? { processing: true } : {}),message:String(result.message||"").slice(0,400)});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
     }

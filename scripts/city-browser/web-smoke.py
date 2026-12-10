@@ -198,6 +198,14 @@ def exercise(driver, engine, fixture):
     expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
     expect(stage.locator(".story-stage-person")).to_have_count(0)
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София в домашней одежде сидит на кровати")
+    web.locator("#story-draft").fill("Во что ты одета?")
+    with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200) as outfit_response:
+        web.locator("#story-send").tap()
+    assert outfit_response.value.request.post_data_json["sofiaOutfitView"] == {
+        "locationId": "homebedroom", "key": "homebedroom-sofia-seated"
+    }
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
+
     initial_view=web.viewport_size
     for width,height in [(initial_view["width"],initial_view["height"]),(1200,780),(1200,410)]:
         web.set_viewport_size({"width":width,"height":height})
