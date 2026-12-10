@@ -1,6 +1,6 @@
 import {getCityLocation} from "./city-navigation.js";
 import {citySofiaId,citySofiaOutfitDescription} from "./city-sofia-wardrobe.js";
-import {bedroomStoryCompositions} from "./city-story-compositions.js";
+import {bedroomStoryCompositions,cityArtemId,sofiaArtemBedroom,sofiaArtemVladBedroom} from "./city-story-compositions.js";
 import {cityCharacterCutout,hasCityCharacterCutout,isCityFriendLook} from "./city-character-cutouts.js";
 import {resolveCitySofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
 
@@ -65,11 +65,20 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
   }
   const facts=await Promise.all([...cast].slice(0,maxOutfits).map(async ([id,c])=>{
     const key=keys.get(id);
-    let label=null, assetConfirmed=false;
+    let label=null, assetConfirmed=false, canonicalKey=key;
     if(report.composition){
       assetConfirmed=true;
-      if(id===citySofiaId)label=await resolveCitySofiaSceneOutfit({location,
-        view:{locationId:location.id,key},participantIds:[...cast.keys()],hasComposition:()=>true});
+      if(id===citySofiaId){
+        canonicalKey="wardrobe-v2-home-knit-reading";
+        label=await resolveCitySofiaSceneOutfit({location,
+          view:{locationId:location.id,key},participantIds:[...cast.keys()],hasComposition:()=>true});
+      }else if(key===sofiaArtemBedroom&&id===cityArtemId){
+        canonicalKey="default";
+        label=bundled[id];
+      }else if(key===sofiaArtemVladBedroom){
+        canonicalKey="bedroom-black-shorts";
+        label="Чёрные домашние шорты, без верхней одежды";
+      }
     }else if(key==="default"){
       assetConfirmed=hasCityCharacterCutout(id)||Boolean(await readDefault?.(id));
       if(assetConfirmed&&hasCityCharacterCutout(id))label=bundled[id]||null;
@@ -81,7 +90,7 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
       label=known[key];
     }
     const name=String(c.name||"Участник сцены").replace(/[\r\n\[\]]/gu," ").slice(0,55);
-    return {characterId:id,name,outfitId:assetConfirmed?citySceneOutfitId(id,key):null,label};
+    return {characterId:id,name,outfitId:assetConfirmed?citySceneOutfitId(id,canonicalKey):null,label};
   }));
   return facts;
 }

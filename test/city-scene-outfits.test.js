@@ -48,3 +48,16 @@ test("room IDs distinguish same-named rooms; the building is not the room",()=>{
  assert.equal(resolveCityStoryStage(scene,"resthall")?.id,"resthall");
  assert.equal(resolveCityStoryStage(scene,"cafehall")?.id,"cafehall");
 });
+
+test("prepared bedroom frames give Sofia the same outfit ID and change Artem's outfit with the scene",async()=>{
+ const artem="0129819b-5b1b-4509-bca6-8b4fc08f99ca", vlad="a06945e9-f483-4c2b-afdc-de9aff345243";
+ const cast=[characters[0],{id:artem,name:"Артём"},{id:vlad,name:"Влад"}];
+ const resolve=(composition,characters)=>resolveCitySceneOutfits({location:getCityLocation("homebedroom"),
+   characters,view:{locationId:"homebedroom",composition,people:[]},hasComposition:async()=>true});
+ const pair=await resolve("homebedroom-sofia-artem",cast.slice(0,2));
+ const trio=await resolve("homebedroom-sofia-artem-vlad",cast);
+ assert.equal(pair[0].outfitId,trio[0].outfitId);
+ assert.notEqual(pair[1].outfitId,trio[1].outfitId);
+ assert.match(formatCitySceneOutfits(trio,citySofiaId),/Артём:.*Чёрные домашние шорты/u);
+ assert.equal(await resolve("homebedroom-sofia-artem",cast),null);
+});
