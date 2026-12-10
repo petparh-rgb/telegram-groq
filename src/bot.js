@@ -1,3 +1,6 @@
+import {projectSofiaFriendCityEvents} from "./living-world/sofia-friend-life.js";
+import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
+import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
@@ -1095,7 +1098,10 @@ const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForCha
     if(!Array.isArray(stateRows)||stateRows.length!==1||String(stateRows[0].world_id)!==String(worldId)||!Array.isArray(calls))return [];
     const ids=[...new Set(calls.map(c=>c.story_id).filter(id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)))];
     const stories=ids.length?await db("stories",{world_id:"eq."+String(worldId),id:"in.("+ids.join(",")+")",select:"id,world_id",limit:String(ids.length)}):[];
-    return projectUnifiedActivity({worldId:String(worldId),world:stateRows[0].world_state,roster,calls,stories});
+    const world=stateRows[0].world_state,scope={worldId:String(worldId),world};
+    const ordinary=projectUnifiedActivity({...scope,roster,calls,stories});
+    return [...projectSofiaFriendCityEvents({...scope,characters:roster}),...ordinary]
+      .sort((a,b)=>b.at-a.at).slice(0,15);
   })
 });
 async function readCityClockState(worldId){
@@ -1163,13 +1169,15 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const lastObserved = projectWorldLocation(row, person.id, now, blocked);
   const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
   const position = row?.world_state?.per_character?.[String(person.id)];
-  return resolveCityPresence({
+  const result=resolveCityPresence({
     characterId: person.id, name: person.name, initiative:person.initiative, routine: getCityZoneRoutine(person, cityNow),
     observation: observed, recentlyNonpublic: recentNonpublicPosition(position, now), blocked,
     getLocation: id => CITY_LOCATIONS.find(location => location.id === id),
     locationAllowed: id => residentPublicLocationAllowed(person, id, cityNow) &&
       (!(id === "nightclub" || id.startsWith("club")) || isNightParkWindow(cityNow)),
   });
+  const quietActivity=projectQuietPresenceActivity(result,position);
+  return quietActivity?{...result,quietActivity}:result;
 }
 
 function cityVisitorsWithPresence(roster, locationId, row, cityNow, now, storyState = {}) {
@@ -8627,6 +8635,12 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         projectSofiaEncounterParticipation(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled) ||
         projectSofiaEncounterWitness(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled);
       const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
+      const venueState = !pending && profileWorld
+        ? readCityVenueCondition({world:profileWorld.world_state,worldId:String(worldId),roster,
+          locationId:view.location.id,cityMs:cityNow.getTime(),realMs:now.getTime()})
+        : null;
+      const venueCondition=venueState?{title:venueState.label,
+        text:[venueState.notice,venueState.crowdLabel].filter(Boolean).join(" ")||"Посещаемость пока не подтверждена."}:null;
       const initiative = paused || pending || (view.location.private&&!cityAllowsLocalConversationInitiative(view.location.id)) || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
         ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });
       const occupied = new Set(storyState.occupiedIds || []);
@@ -8684,7 +8698,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, venueCondition, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();

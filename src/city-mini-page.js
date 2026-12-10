@@ -212,6 +212,9 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
   #city-location-window[data-sofia-clear-floor="stripclub"] .city-cast-layer{--city-cast-x:54%;--city-floor:84.6%}
 }
 .city-cast-layer{padding-top:0;min-height:calc(var(--city-depth-base) + var(--city-depth-unit) + 32px)}
+#city-venue-condition{max-width:min(100%,520px);padding:4px 7px;background:#100b1de8;color:#f5e8ff;border-radius:6px;margin-top:5px;font-size:12px}
+#city-quiet-presence{display:flex;flex-wrap:wrap;gap:4px 8px;max-width:min(100%,520px);margin-top:5px;font-size:12px;color:#f5e8ff}
+#city-quiet-presence p{margin:0;padding:2px 6px;border-radius:6px;background:#100b1de8}
 .city-cast-layer .city-cast-sprite{--city-cast-h:calc(var(--city-depth-base) * var(--sprite-depth-scale,1));margin-top:calc(var(--city-depth-unit) + .948 * var(--city-depth-base) - .948 * var(--city-cast-h) + var(--sprite-depth-offset,0px));position:relative;z-index:var(--sprite-depth-z,1)}
 .city-cast-layer .city-cast-sprite img.city-cutout{filter:brightness(var(--sprite-depth-light,1)) saturate(.95) drop-shadow(0 1px 2px #10091466)}
 .city-cast-layer .city-cast-sprite:has(img.city-cutout):before{height:clamp(4px,1.4dvh,10px);width:60%;left:20%;transform:translateY(-28%);background:radial-gradient(ellipse,#0e0919c4 0%,#1e142572 47%,transparent 75%);filter:blur(1px)}
@@ -440,7 +443,7 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-room-toggle" type="button" aria-expanded="false" aria-controls="city-room-picker" hidden>Помещения</button><button id="city-location-map" type="button">Карта</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-room-gift" class="secondary" type="button" hidden>Подарить подарок</button><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><p id="city-venue-condition" aria-label="Обстановка в заведении" hidden></p><div id="city-quiet-presence" aria-label="Что происходит рядом" hidden></div><button id="city-room-gift" class="secondary" type="button" hidden>Подарить подарок</button><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><nav id="city-room-picker" aria-label="Помещения поблизости" hidden><p id="city-room-status" role="status"></p><div id="city-room-list"></div></nav><p id="city-location-meet-note" hidden role="status"></p>
@@ -994,8 +997,18 @@ export const cityMiniScript = `
   }
   sofiaGymStanding.addEventListener("click",()=>changeGymPose(false));
   sofiaGymLaces.addEventListener("click",()=>changeGymPose(true));
+  function renderQuietPresence(list){
+    const panel=byId("city-quiet-presence");
+    const observations=list.filter(person=>typeof person.quietActivity==="string"&&person.quietActivity.trim()).slice(0,4)
+      .map(person=>person.name+" "+person.quietActivity+".");
+    if(JSON.stringify(Array.from(panel.children).map(node=>node.textContent))!==JSON.stringify(observations)){
+      panel.replaceChildren(...observations.map(line=>element("p",line)));
+    }
+    panel.hidden=observations.length===0;
+  }
   function renderLocationCast(current){
     const list=confirmedCast(),gymPoseAllowed=canShowSofiaGymPose(current,list);
+    renderQuietPresence(data?.paused||data?.cityTime?.pending?[]:list);
     byId("city-room-gift").hidden=!data?.commerceAvailable||!list.length;
     sofiaGymPose.hidden=!gymPoseAllowed;
     if(!gymPoseAllowed&&showSofiaGymLaces){showSofiaGymLaces=false;gymPoseVersion++;castNodes.delete(sofiaId);}
@@ -1253,6 +1266,10 @@ export const cityMiniScript = `
     byId("city-full-location-title").textContent=current.name;
     byId("city-full-location-kicker").textContent="Макс здесь"+(data.paused?" · город на паузе":"");
     byId("city-full-location-note").textContent=current.description||"Местоположение Макса в городе";
+    const condition=byId("city-venue-condition"),report=data.venueCondition;
+    const validCondition=report&&typeof report.title==="string"&&report.title.trim()&&typeof report.text==="string"&&report.text.trim();
+    condition.hidden=!validCondition;
+    condition.textContent=validCondition?report.title.trim().slice(0,100)+": "+report.text.trim().slice(0,240):"";
     byId("city-location-refresh").disabled=busy||roomPickerBusy;
     renderRoomPicker(current);
     void renderLocationBackground(current);
@@ -1294,7 +1311,7 @@ export const cityMiniScript = `
     locationMeetNote("");castLayer.removeAttribute("data-approach");
     showSofiaGymLaces=false;gymPoseVersion++;sofiaGymPose.hidden=true;
     sofiaSelectionVersion++;sofiaNote.textContent="";sofiaWardrobePanel.hidden=true;
-    resetNpcOpening();watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
+    resetNpcOpening();watchLocationCast(false);renderQuietPresence([]);castLayer.replaceChildren();castNodes.clear();castLocation=null;
   }
   function closeLocationWindow(){
     if(locationWindow.open)locationWindow.close();

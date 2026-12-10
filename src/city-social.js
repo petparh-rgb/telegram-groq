@@ -1,3 +1,4 @@
+import {readCityVenueIncidentWitnessPosts} from "./city-venue-life.js";
 import {readResidentSocialComments} from "./city-resident-comments.js";
 import {addCitySocialComments,changeCitySocialComment} from "./city-social-comments.js";
 import {readCityNews} from "./city-news.js";
@@ -73,6 +74,8 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   }
  }
  if(mature!==true){
+  for(const p of readCityVenueIncidentWitnessPosts({world,worldId,cityMs,realMs}))if(authors.has(p.actorId))
+   push(p.id,p.actorId,p.at,p.title,p.text,false,null,null,p.discussionTopic);
   for(const p of readGiftSocialPosts({world,worldId,realMs,cityMs})){
    const author=authors.get(p.authorId);
    if(!author)continue;

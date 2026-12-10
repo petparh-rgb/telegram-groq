@@ -151,6 +151,11 @@ def exercise(p, engine, fixture):
     src = background.get_attribute("src")
     assert "/city-venue-art/bank-" in src
     cast = page.locator("#city-cast-layer")
+    quiet = page.locator("#city-quiet-presence")
+    expect(quiet).to_have_text("София заполняет бланк.")
+    venue_condition = page.locator("#city-venue-condition")
+    expect(venue_condition).to_have_text("У стойки: Сейчас очередь.")
+    assert state()["meetCount"] == 0
     expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_have_count(0)
     expect(cast.locator("svg")).to_have_count(1)
@@ -173,6 +178,8 @@ def exercise(p, engine, fixture):
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_have_count(0)
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
+    expect(quiet).to_be_hidden()
+    expect(venue_condition).to_be_hidden()
     expect(background).to_have_attribute("src", src)
     # The tested solo-Sofia calibration must not reposition another resident.
     assert window.get_attribute("data-sofia-clear-floor") is None
@@ -218,6 +225,7 @@ def exercise(p, engine, fixture):
     page.locator("#city-room-toggle").tap()
     page.locator("#city-room-list").get_by_role("button",name="Гостиная",exact=True).tap()
     expect(page.locator("#city-full-location-title")).to_have_text("Гостиная")
+    expect(venue_condition).to_be_hidden()
     expect(window).to_be_visible()
     expect(page.locator("#city-map-window")).to_be_hidden()
     assert state()["moves"][-2:]==["home","homeliving"]
@@ -226,6 +234,12 @@ def exercise(p, engine, fixture):
     expect(page.locator("#city-full-location-title")).to_have_text("Спальня")
     assert state()["moves"][-2:]==["home","homebedroom"]
     assert window.get_attribute("data-closed-during-room-hop") is None
+    page.locator("#city-room-toggle").tap()
+    page.locator("#city-room-list").get_by_role("button",name="Кухня",exact=True).tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Кухня")
+    expect(quiet).to_have_text("София заваривает чай.")
+    expect(page.locator("#city-npc-panel")).to_be_hidden()
+    expect(venue_condition).to_be_hidden()
 
     assert not issues, issues
     browser.close()

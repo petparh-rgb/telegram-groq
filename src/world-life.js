@@ -1,3 +1,5 @@
+import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes} from "./living-world/sofia-friend-life.js";
+import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
 import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
@@ -29,7 +31,7 @@ import { runDepartedMovementTick } from "./living-world/departed-movement-tick.j
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
-import {readLifePlanHints,advanceLifePlans} from "./living-world/resident-life-plans.js";
+import {readLifePlanHints,advanceLifePlans,advanceNamedLifePlans,formatOwnLifePlanContext} from "./living-world/resident-life-plans.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
 import {advanceDailyNeeds,describeDailyNeeds} from "./living-world/resident-needs.js";
 import {loadResidentDiary} from "./living-world/resident-diary.js";
@@ -589,25 +591,38 @@ export function createWorldLifeSystem({
           const afterGifts=economyOn&&!deferForGeneration?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           if(deferForGeneration&&afterGiftSocial===state)return false;
-          const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGiftSocial,roster,realMs});
+          const afterVenues=deferForGeneration?afterGiftSocial:
+            advanceCityVenueIncidents({world:afterGiftSocial,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterVenues,roster,realMs});
           const homeConversationPresence=!generationReady&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
             process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&readSofiaHomeConversationOrigin(anchors.world,realMs)
             ?await loadHomeConversationPresence(chatId,String(worldId)).catch(()=>null):null;
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,homeConversationPresence,ownedCarsEnabled:economyOn&&!deferForGeneration,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady,enabled:!deferForGeneration});
-          const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
-          // Do not replace the legacy checkpoint that an unfinished journey
-          // still needs. The next movement tick will finish or cancel it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&afterGiftSocial===state)return generationReady;
+          const afterVenueArrivals=deferForGeneration?result.world:
+            advanceCityVenueIncidents({world:result.world,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const presence=observePublicPlanPresence({worldId:String(worldId),world:afterVenueArrivals,roster,cityMs:window.cityEnd,realMs});
+          const namedPlans=advanceNamedLifePlans({world:presence.world,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs});
+          const goalChanged=namedPlans!==presence.world.living_world_resident_life_plans;
+          const goalWorld=goalChanged?{...presence.world,living_world_resident_life_plans:namedPlans}:presence.world;
+          const friendships=advanceSofiaFriendLife({world:goalWorld,worldId:String(worldId),characters:roster,
+            realMs,cityMs:window.cityEnd,allowNegotiate:!deferForGeneration});
+          // Never advance the AI checkpoint here; outstanding journeys still use it.
+          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&afterVenueArrivals===state)return generationReady;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
-          const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:presence.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
+          const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:friendships.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
             enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
+          if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
+          if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans"]
+              .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],friendships.world[key])))throw Error("Resident friendship update not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
           if(afterBirthday!==state&&saved[0]?.world_state?.city_sofia_birthday_party?.planId!==afterBirthday.city_sofia_birthday_party?.planId)throw Error("Sofia birthday plan not confirmed");
           if(afterVacation!==afterBirthday&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_vacations,afterVacation.living_world_vacations))throw Error("Vacation transition not confirmed");
           if(afterGiftSocial!==afterGifts&&!isDeepStrictEqual(saved[0]?.world_state?.city_social_gift_posts,afterGiftSocial.city_social_gift_posts))throw Error("Gift publication not confirmed");
+          if(state.city_venue_incidents!==presence.world.city_venue_incidents&&
+             !isDeepStrictEqual(saved[0]?.world_state?.city_venue_incidents,presence.world.city_venue_incidents))throw Error("City venue incident write not confirmed");
           if(snapshot.changed&&saved[0]?.world_state?.living_world_checkpoints?.items?.at(-1)?.checksum!==snapshot.checkpoint.checksum)throw Error("Public checkpoint write not confirmed");
           contextCache.delete(worldId);
           logger.log("Living World public activity committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations,observations:presence.observations});
@@ -907,7 +922,7 @@ export function createWorldLifeSystem({
                 ? ["ПОВОД СОВМЕСТНОГО ПЛАНА: день рождения Софии, ID "+storedPreviousState.city_sofia_birthday_party.planId+". Если друзья действительно пришли и событие состоялось, они могут поздравить Софию. Не добавляй присутствие Макса или подарки без доказательств."] : []),
               `ПЕРСОНАЖИ: ${JSON.stringify(roster)}`,
               `ДОЛГОСРОЧНЫЕ ПЛАНЫ (намерения, не совершённые действия): ${JSON.stringify(readLifePlanHints({previous:storedPreviousState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds}))}`,
-              "При наличии естественного повода можешь вернуть resident_life_plans (до двух новых): [{actor_id,kind (routine, learning, errands, leisure),duration_days (2–30)}]. Учитывай профессию, характер, заданные цели и обязательства. Не создавай планы занятым персонажам. Для существующего плана можно вернуть resident_life_progress: [{actor_id,plan_id,step (точный next_step из входа),event_description (дословное описание нового обычного индивидуального события events)}]. Только реально состоявшийся этап; максимум один этап за цикл. Не придумывай события ради прогресса. Оба списка могут быть пустыми.",
+              "При наличии естественного повода можешь вернуть resident_life_plans (до двух новых): [{actor_id,kind (routine, learning, errands, leisure),duration_days (2–30)}]. Учитывай профессию, характер, заданные цели и обязательства. Не создавай планы занятым персонажам. Для существующего плана можно вернуть resident_life_progress: [{actor_id,plan_id,step (точный next_step из входа),event_description (дословное описание нового обычного индивидуального события events)}]. Только реально состоявшийся этап; максимум один этап за цикл. Не придумывай события ради прогресса. Оба списка могут быть пустыми. Шаг с requires_confirmed_movement отмечает сам город по фактическому визиту или совместному присутствию; не возвращай его как resident_life_progress и не считай, что одно присутствие доказывает тренировку, договор, помощь Макса или состоявшийся разговор.",
               `ПОВТОРЯВШИЕСЯ ПОДТВЕРЖДЁННЫЕ МЕСТА ДОСУГА (не доказательство текущей позиции или симпатии к месту): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),summarizeLeisureHabits(storedPerCharacter[String(c.id)]?.living_world_leisure_habits,cityNow)]).filter(([,items])=>items.length)))}`,
               "При выборе необязательного досуга учитывай повторявшиеся посещения, но оставляй разнообразие и не меняй обязательные занятия. Не придумывай посещения только для формирования привычки.",
               `ТЕКУЩИЕ ЧИСЛОВЫЕ СОСТОЯНИЯ (внутренний контекст): ${JSON.stringify(Object.fromEntries(simulationCharacters.map(c=>[String(c.id),readDesire(storedPreviousState.character_desire?.[String(c.id)])])))}`,
@@ -1196,7 +1211,8 @@ export function createWorldLifeSystem({
         );
       }
 
-      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations:[])],responses:parsed.public_invitation_responses,characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
+      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
+        friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations:[])],responses:parsed.public_invitation_responses,characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
         ...(publicInvitationUpdate?.ledger!==undefined?{living_world_public_invitations:publicInvitationUpdate.ledger}:Object.hasOwn(storedPreviousState,"living_world_public_invitations")?{living_world_public_invitations:storedPreviousState.living_world_public_invitations}:{}),
@@ -1307,7 +1323,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "living_world_vacations", "city_birthdays"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){
@@ -1343,6 +1359,7 @@ export function createWorldLifeSystem({
         nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
+        nextState.living_world_resident_life_plans=advanceNamedLifePlans({world:nextState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow,realMs:now,occupiedIds});
         nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?storyCharacters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
@@ -1662,17 +1679,26 @@ export function createWorldLifeSystem({
       if(character&&["софия","алина","виктория"].includes(String(character.name).trim().toLocaleLowerCase("ru-RU"))&&typeof loadWorldCharacters==="function"){
         cached.friendRoster??=Promise.resolve().then(()=>loadWorldCharacters(key,{operatorRead:true})).catch(()=>[]);
         const friends=await cached.friendRoster;
-        friendsContext=formatSofiaFriendsContext(friends,actorId);
+        friendsContext=[formatSofiaFriendsContext(friends,actorId),
+          formatSofiaFriendConsequences({world:cached.state,worldId:key,characters:friends,actorId,
+            cityMs:cityTimeAt(clock,nowMs).getTime()})].filter(Boolean).join("\n");
         birthdayContext=formatSofiaBirthdayContext(cached.state,friends,actorId,cityTimeAt(clock,nowMs).getTime());
       }
+      const personalPlanContext=formatOwnLifePlanContext({world:cached.state,worldId:key,actorId,
+        cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs,confirmedStoryFacts:cached.diaries.get(actorId)});
       const vacationContext=formatOwnVacationContext({world:cached.state,worldId:key,actorId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs});
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !birthdayContext) return "";
+      const venueIncidentContext=formatCityVenueIncidentContext({
+        world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
+      });
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !birthdayContext && !personalPlanContext && !venueIncidentContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
         friendsContext,
         birthdayContext,
+        personalPlanContext,
         vacationContext,
+        venueIncidentContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),
         clock ? "Даты записей событий ниже — реальные серверные отметки. Время города и распорядок указаны отдельно." : "",
         characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",

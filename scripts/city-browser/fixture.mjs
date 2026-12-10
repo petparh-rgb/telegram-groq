@@ -41,10 +41,13 @@ const getVisitors=()=>{
     {characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Тренируется"},
     {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию"},
   ]:[];
+  if(phase==="room-hop"&&location==="homekitchen"&&!opened)return [
+    {characterId:sofia,name:"София",locationId:location,presenceSource:"local_confirmed",activity:"Находится здесь",quietActivity:"заваривает чай"},
+  ];
   if(location!=="bank"||opened)return [];
   return phase==="first"
-    ? [{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам"},
-       {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию"}]
+    ? [{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам",quietActivity:"заполняет бланк"},
+       {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию",quietActivity:"заполняет бланк"}]
     : ["second","together","reject_meet"].includes(phase)
       ? [{characterId:anna,name:"Анна",locationId:location,presenceSource:"observed",activity:"На месте"},
          ...(["together","reject_meet"].includes(phase)?[{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"По делам"}]:[])]
@@ -57,7 +60,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};

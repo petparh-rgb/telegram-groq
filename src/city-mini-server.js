@@ -1,3 +1,4 @@
+import {readQuietPresenceActivity} from "./city-quiet-presence.js";
 import {parseCitySceneOutfitView} from "./city-scene-outfits.js";
 import {parseCitySofiaOutfitView} from "./city-sofia-outfit-context.js";
 import {parseCitySocialComment} from "./city-social-comments.js";
@@ -576,6 +577,9 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt,
               ...(typeof state.witnessedEncounter.invitation==="string"?{invitation:state.witnessedEncounter.invitation.slice(0,180)}:{})} : {}) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
+        ...(isPublicMovementLocation(state.view.location.id)&&typeof state.venueCondition?.title==="string"&&
+          typeof state.venueCondition?.text==="string"?{venueCondition:{title:state.venueCondition.title.slice(0,100),
+            text:state.venueCondition.text.slice(0,300)}}:{}),
         ownedCarTraffic:state.paused?[]:(Array.isArray(state.ownedCarTraffic)?state.ownedCarTraffic.slice(0,6):[]).filter(segment=>
           isPublicMovementLocation(segment?.fromId)&&isPublicMovementLocation(segment?.toId)&&getCityLocation(segment.fromId)?.links.includes(segment.toId))
           .map(({fromId,toId})=>({fromId,toId})),
@@ -647,10 +651,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ["schedule","rest","personal"].includes(state.sceneDepartureOffer.reason)&&meetingId.test(String(state.sceneDepartureOffer.characterId||""))&&
           (state.characters||[]).some(c=>c.characterId===state.sceneDepartureOffer.characterId)
           ?{sceneDepartureOffer:{characterId:state.sceneDepartureOffer.characterId,storyId:state.sceneDepartureOffer.storyId,reason:state.sceneDepartureOffer.reason,offerId:String(state.sceneDepartureOffer.offerId)}}:{}),
-        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,characterId,locationId,presenceSource})=>({
+        visitors:(state.view.location.private?state.visitors.filter(v=>v.presenceSource==="local_confirmed"&&v.locationId===state.view.location.id&&!state.paused):state.visitors).map(({name,activity,quietActivity,characterId,locationId,presenceSource})=>({
           name,activity,...(!state.paused && state.view.location.id!=="home" && typeof meetState==="function" && meetingId.test(String(characterId||"")) ? {
             characterId,
-            ...(["observed","local_confirmed"].includes(presenceSource)&&locationId===state.view.location.id?{present:true}:{}),
+            ...(["observed","local_confirmed"].includes(presenceSource)&&locationId===state.view.location.id?{
+              present:true,...(typeof quietActivity==="string"&&readQuietPresenceActivity(locationId,quietActivity)===quietActivity?{quietActivity}:{}),
+            }:{}),
           } : {}),
         })),
       });
