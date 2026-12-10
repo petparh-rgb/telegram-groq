@@ -1,3 +1,4 @@
+import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
@@ -92,7 +93,7 @@ import { readLivePlanningSummary } from "./living-world/live-planning.js";
 import { readLiveExecutionSummary, isLiveResidentInTransit, projectOwnedCarTraffic } from "./living-world/live-executor.js";
 import { formatCharacterVerificationEvidence, getProviderContextLimit, getProviderSystemContextLimit } from "./verification-context.js";
 import { trackTelemetry } from "./telemetry.js";
-import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory, getFreeChatStoryOwnerChatId } from "./free-chat.js";
+import { FREE_CHAT_SCENE, buildFreeChatContext, isFreeChatStory } from "./free-chat.js";
 import { detectSafePortraitImage, MAX_PORTRAIT_UPLOAD_BYTES } from "./image-validation.js";
 import { buildIsolatedGroupTurnContext } from "./group-scene-isolation.js";
 import { createHealthServer } from "./health-server.js";
@@ -2597,26 +2598,10 @@ async function getActiveStory(chatId) {
 
 async function getLatestStory(chatId) {
   return withChatLock(chatId, async () => {
-    const state = await getStoredActiveStoryState(chatId);
-    if (state && !state.active_story_id) return null;
-    let storyId = state?.active_story_id || null;
-    let story = storyId ? await loadStoryForChat(chatId, storyId) : null;
-
-    if (!story) {
-      const stories = await db("stories", {
-        select: "*",
-        chat_id: `eq.${String(chatId)}`,
-        order: "created_at.desc",
-        limit: "1",
-      });
-      if (!stories.length) return null;
-      storyId = stories[0].id;
-      story = await loadStoryForChat(chatId, storyId);
-      if (!story) return null;
-      await setStoredActiveStory(chatId, storyId);
-    }
-
-    activeStories.set(chatId, story);
+    const id = await getStoredActiveStoryId(chatId);
+    const story = id ? await loadStoryForChat(chatId, id) : null;
+    if(story) activeStories.set(chatId, story);
+    else activeStories.delete(chatId);
     return story;
   });
 }
@@ -5893,27 +5878,10 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
   const current = previous.catch(() => {}).then(() =>
     withChatLock(chatId, async () => {
       observation.start();
-      const localActive = activeStories.get(chatId);
-      const storedState = await getStoredActiveStoryState(chatId);
-      const storedStoryId = storedState?.active_story_id || null;
-
-      if (storedState && !storedStoryId) {
+      const storedStoryId = await getStoredActiveStoryId(chatId);
+      if (String(storedStoryId||"") !== String(story.id)) {
         activeStories.delete(chatId);
-        await ctx.reply("Эта история уже завершена. Открой её заново через /stories.");
-        return;
-      }
-
-      if (!storedState) {
-        if (!localActive || String(localActive.id) !== String(story.id)) {
-          await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
-          return;
-        }
-        await setStoredActiveStory(chatId, story.id);
-      } else if (String(storedStoryId) !== String(story.id)) {
-        const latestActive = await loadStoryForChat(chatId, storedStoryId);
-        if (latestActive) activeStories.set(chatId, latestActive);
-        else activeStories.delete(chatId);
-        await ctx.reply("Эта история уже не активна. Открой её заново через /stories.");
+        await ctx.reply("Эта история уже не активна. Переписка осталась в архиве.");
         return;
       }
 
@@ -5921,7 +5889,7 @@ async function replyInStory(ctx, story, text, beforeProcess = null) {
       if (!active) {
         activeStories.delete(chatId);
         await clearStoredActiveStory(chatId);
-        await ctx.reply("История больше недоступна. Открой её заново через /stories.");
+        await ctx.reply("История больше недоступна для продолжения.");
         return;
       }
       activeStories.set(chatId, active);
@@ -6799,7 +6767,7 @@ bot.callbackQuery("finish_story", async (ctx) => {
   await ctx.reply(
     memorySaveIncomplete
       ? "История завершена. Часть долговременной памяти не удалось сохранить; история и сообщения остались доступны через /stories."
-      : "История завершена и сохранена. Продолжить её можно через /stories."
+      : "История завершена и сохранена. Переписку можно посмотреть через /stories."
   );
   await showMainMenu(ctx);
 });
@@ -7419,23 +7387,13 @@ async function openFreeChat(ctx) {
       await ctx.reply("Не найден совершеннолетний персонаж София. Проверь имя и возраст персонажа.");
       return;
     }
-    const existing = await db("stories", {
-      or: "(chat_id.eq.965384840,chat_id.eq.8881644748)",
-      scene: "like.*FREECHAT_MODE_V1*",
-      select: "id,title,chat_id",
-      order: "created_at.desc",
-      limit: "1",
-    });
-    const existingOwnerChatId = existing[0]
-      ? getFreeChatStoryOwnerChatId(existing[0])
-      : null;
-    let story = existing[0] && existingOwnerChatId
-      ? await loadStoryForChat(existingOwnerChatId, existing[0].id)
-      : null;
-    if (story && (
-      story.characters?.length !== 1
-      || String(story.characters[0]?.id) !== String(sofia.id)
-    )) story = null;
+    const activeId = await getStoredActiveStoryId(ctx.chat.id);
+    let story = activeId ? await loadStoryForChat(ctx.chat.id, activeId) : null;
+    if (activeId && (!story || !isFreeChatStory(story) ||
+        story.characters?.length !== 1 || String(story.characters[0]?.id) !== String(sofia.id))) {
+      await ctx.reply("Сначала заверши активную историю. Новый чат её не заменит.");
+      return;
+    }
     if (!story) {
       const worldId = await getWorldIdForChat(ctx.chat.id);
       const created = await insert("stories", {
@@ -7457,7 +7415,7 @@ async function openFreeChat(ctx) {
     story.generation_mode = await saveStoryGenerationMode(story.id, ctx.chat.id, "individual");
     activeStories.set(ctx.chat.id, story);
     await setStoredActiveStory(ctx.chat.id, story.id);
-    await ctx.reply("Свободный чат с Софией открыт. Предыдущая активная история сохранена; вернуться к ней можно через /stories. Пиши обычным сообщением.");
+    await ctx.reply("Свободный чат с Софией открыт. Пиши обычным сообщением.");
   });
 }
 
@@ -7756,46 +7714,26 @@ bot.callbackQuery(/^story_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
       return;
     }
 
-    const characters = await getStoryCharacters(storyId);
-
-    if (!characters.length || !characters.every(isAdult)) {
-      await ctx.answerCallbackQuery({
-        text: "История недоступна: все участники должны быть совершеннолетними.",
-      });
+    if (String(await getStoredActiveStoryId(ctx.chat.id)||"") === storyId) {
+      await ctx.answerCallbackQuery({ text: "Эта история уже активна." });
+      await ctx.reply("История «" + rows[0].title + "» активна. Можешь написать следующую реплику.");
       return;
     }
-
-    const [summary, generationMode] = await Promise.all([
-      getStorySummary(storyId),
-      getStoryGenerationMode(storyId),
-    ]);
-    const story = {
-      ...rows[0],
-      characters,
-      summary: summary.summary || "",
-      generation_mode: generationMode,
-    };
-
-    await waitForStoryQueue(ctx.chat.id);
-    await withChatLock(ctx.chat.id, async () => {
-      activeStories.set(ctx.chat.id, story);
-      await setStoredActiveStory(ctx.chat.id, story.id);
+    const archived = await db("messages", {
+      story_id:"eq."+storyId, role:"in.(user,assistant,event)", select:"role,character_id,content",
+      order:"created_at.desc,id.desc", limit:"12",
     });
+    const characters = await getStoryCharacters(storyId);
+    const names = new Map(characters.map(person=>[String(person.id),person.name]));
+    const lines = archived.reverse().map(row=>{
+      const name = row.role==="user" ? "Макс" : names.get(String(row.character_id)) ||
+        (row.role==="event" ? "Событие" : "Персонаж");
+      return name + ": " + String(row.content||"").slice(0,245);
+    });
+    await ctx.answerCallbackQuery({ text: "Архив: только просмотр." });
+    await ctx.reply("Архив · " + String(rows[0].title||"История").slice(0,120) + "\n\n" +
+      (lines.join("\n\n").slice(0,3700) || "Сохранённых реплик нет."));
 
-    selectedCharacters.set(
-      ctx.chat.id,
-      new Set(characters.map((c) => c.id))
-    );
-
-    await ctx.answerCallbackQuery({ text: "История открыта." });
-
-    await ctx.reply(
-      `Продолжаем историю «${story.title}».\n` +
-      `Участники: ${characters.map((c) => c.name).join(", ")}.\n` +
-      "Режим генерации: " + (story.generation_mode === "group" ? "общая сцена" : "раздельная генерация") + ".\n" +
-      "Изменить можно в меню действий.",
-      { reply_markup: { remove_keyboard: true } }
-    );
   } catch (error) {
     logSafeError("Opening story failed", error);
     await ctx.answerCallbackQuery({ text: "Ошибка открытия истории." });
@@ -8654,8 +8592,8 @@ async function cityFocusRepairTick(){
         if(storyId){
           const latest=await db("messages",{story_id:"eq."+String(storyId),role:"in.(user,assistant)",select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
           if(Array.isArray(latest)&&focusIdleExpired({now,activity:[active.updated_at,latest[0]?.created_at],busy:focusInteractionBusy(id)})){
-            // Messages and pending recovery records remain in storage.
-            // Avoid an additional LLM archive pass on automatic close.
+            const story = await loadStoryForChat(id, storyId);
+            if(story) await archiveFinishedStory(story);
             await clearStoredActiveStory(id);
             activeStories.delete(id);
           }
@@ -8923,7 +8861,8 @@ async function runMiniStoryAction(chatId, action, payload) {
       return {ok:false,message:"Сначала ответь на входящий звонок или отклони его."};
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)throw new Error("Missing story world scope");
-    const activeId=await getStoredActiveStoryId(chatId);
+    const activeState=await getStoredActiveStoryState(chatId);
+    const activeId=activeState?.active_story_id||null;
     if(action==="set_adult_mode"){
       if(String(activeId||"")!==payload.id||!ALLOWED_USERS.has(Number(chatId)))return {ok:false,message:"Активная история изменилась."};
       if(await messagePersistence.getPendingMiniTurn(activeId))return {ok:false,message:"Сначала восстанови незавершённый ход."};
@@ -9040,11 +8979,12 @@ async function runMiniStoryAction(chatId, action, payload) {
       if(!cityOpeningRoom(payload.locationId)||await miniStoryBlockReason(chatId))return unavailable;
       const [position,row,story,opening,roster]=await Promise.all([
         cityNavigation.view(chatId),readCityClockState(worldId),loadStoryForChat(chatId,payload.id),
-        db("bot_city_npc_openings",{world_id:"eq."+String(worldId),story_id:"eq."+payload.id,select:"story_id",limit:"2"}),
+        db("bot_city_npc_openings",{world_id:"eq."+String(worldId),story_id:"eq."+payload.id,select:"story_id,created_at",limit:"2"}),
         loadScheduledCityResidents(worldId),
       ]);
       if(position.location.id!==payload.locationId||!row?.world_state||cityClockPending(row.world_state)||!story||String(story.world_id)!==String(worldId)||
-         !Array.isArray(opening)||opening.length!==1||story.characters?.length!==1)return unavailable;
+         !Array.isArray(opening)||opening.length!==1||!isFreshNpcOpening(activeState,opening[0],Date.now())||
+         story.characters?.length!==1)return unavailable;
       const now=new Date(),cityNow=cityTimeAt(readCityClock(row.world_state.city_clock),now.getTime());
       if(!cityVisitorsWithPresence(roster,payload.locationId,row,cityNow,now)
         .some(v=>v.characterId===String(story.characters[0].id)&&v.locationId===payload.locationId&&["observed","local_confirmed"].includes(v.presenceSource)))return unavailable;
@@ -9053,14 +8993,6 @@ async function runMiniStoryAction(chatId, action, payload) {
       selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
       return {ok:true,storyId:String(story.id),message:"Разговор открыт."};
     }));
-    if(action==="resume"){
-      const story=await loadStoryForChat(chatId,payload.id);
-      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
-      await setStoredActiveStory(chatId,story.id);
-      activeStories.set(chatId,story);
-      selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
-      return {ok:true,storyId:String(story.id),message:"История открыта. Продолжи диалог в приложении."};
-    }
     if(action==="advance_observation")return advanceMiniEncounterObservation(chatId,worldId,payload);
     if(action==="join_encounter"){
       const unavailable = {ok:false,message:"Встреча уже закончилась или Макс находится в другой комнате. Обнови карту."};
