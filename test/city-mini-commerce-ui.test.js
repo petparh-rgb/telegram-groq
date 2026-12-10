@@ -8,7 +8,7 @@ const sofia="12345678-1234-1234-1234-123456789abc";
 const requestId="0123456789abcdef0123456789abcdef";
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
-function miniApp({enabled=true,loseWriteResponse=false}={}) {
+function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=true}={}) {
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.textContent="";this.hidden=false;this.disabled=false;}
     setAttribute(k,v){this.attrs[k]=String(v);}
@@ -20,10 +20,13 @@ function miniApp({enabled=true,loseWriteResponse=false}={}) {
   const elements=new Map([...cityMiniHtml.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new Element(id)]));
   const el=id=>elements.get(id);
   const document={getElementById:el,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
-  let revision=4,balance=5000,requestStatus="pending";
+  let revision=4,balance=5000,requestStatus="pending",giftStatus=null;
+  const assetId="f".repeat(32);
   const journal=[],actions=[],calls=[];
   const commerce=()=>({revision,currency:"city_credits",playerId:"max",locationId:"cafe",
-    wallet:{balance,imbaEnabled:true,journal},contacts:[{id:sofia,name:"София"}],
+    wallet:{balance,imbaEnabled:true,journal},contacts:[{id:sofia,name:"София",canReceiveKeys:recipientHere}],
+    ...(keys?{inventory:{assets:[{id:assetId,sku:"car_business",name:"Автомобиль бизнес-класса",kind:"car",parkedAt:"resparking"}],
+      assetGifts:giftStatus?[{assetId,id:"c".repeat(32),fromId:"max",toId:sofia,status:giftStatus,name:"Автомобиль бизнес-класса"}]:[]}}:{}),
     catalog:[{id:"coffee",name:"Кофе",price:200,locations:["cafe"]},{id:"delivery",name:"Доставка",price:150,locations:["online_market"]}],
     onlineStores:["online_market"],requests:[{payerId:"max",requesterId:sofia,id:requestId,status:requestStatus,
       display_status:requestStatus,lines:[{sku:"coffee",quantity:1}],total:200}]});
@@ -36,8 +39,8 @@ function miniApp({enabled=true,loseWriteResponse=false}={}) {
       const action=JSON.parse(options.body);actions.push(action);
       assert.equal(action.revision,revision);
       revision++;
-      balance-=200;
-      journal.push({kind:"purchase_cart",amount:200});
+      if(action.action==="car_gift")giftStatus=action.payload.kind==="offer"?"pending":"cancelled";
+      else{balance-=200;journal.push({kind:"purchase_cart",amount:200});}
       if(action.action==="pay_request")requestStatus="paid";
       if(loseWriteResponse)throw Error("connection lost after write");
       return response({ok:true});
@@ -102,4 +105,24 @@ test("unknown write outcome is reconciled without resending; disabled rollout pr
   assert.equal(disabled.el("commerce-panel").hidden,true);
   assert.match(disabled.display("phone-contacts"),/София/);
   assert.equal(disabled.actions.length,0);
+});
+
+test("keys appear only for a confirmed nearby resident, offer confirmation does not debit or transfer instantly",async()=>{
+  const mini=miniApp({keys:true});
+  await mini.open();
+  mini.click("commerce-nav","Вещи");
+  mini.click("commerce-content","Предложить ключи");
+  assert.match(mini.display("commerce-confirm"),/после принятия/);
+  assert.deepEqual(mini.actions,[]);
+  await mini.click("commerce-confirm","Подтвердить");
+  assert.deepEqual(mini.actions,[{action:"car_gift",revision:4,payload:{kind:"offer",assetId:"f".repeat(32),recipientId:sofia}}]);
+  assert.match(mini.display("commerce-content"),/Ожидает решения/);
+  assert.doesNotMatch(mini.display("commerce-content"),/Предложить ключи/);
+  mini.click("commerce-nav","Банк");
+  assert.match(mini.display("commerce-content"),/5[\s\u00A0]000 ₵/);
+  const remote=miniApp({keys:true,recipientHere:false});
+  await remote.open();
+  remote.click("commerce-nav","Вещи");
+  assert.doesNotMatch(remote.display("commerce-content"),/Предложить ключи/);
+  assert.match(remote.display("commerce-content"),/встретиться с получателем/);
 });

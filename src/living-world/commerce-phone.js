@@ -11,6 +11,8 @@ import {transportRoute} from "./transport-route.js";
 import {readResidenceView,applyResidenceAction} from "./private-residences.js";
 import {CITY_CATALOG,ONLINE_STORES,catalogPurchaseAllowed} from "./city-catalog.js";
 import {cityEntryAllowed} from "./city-conditions.js";
+import {applyCarGift} from "./property-assets.js";
+import {isCarInUse,residentAtGiftLocation} from "./car-gift-flow.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
@@ -19,6 +21,7 @@ const fields=Object.freeze({
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity"],
+ car_gift:["kind","assetId","giftId","recipientId"],
  ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
  residence:["kind","propertyId","guestId","grantId"]
 });
@@ -37,6 +40,11 @@ export function parseCommercePhoneAction(body){
   if(!["receive","offer_gift","accept_gift","decline_gift","wear","remove","consume"].includes(p.kind))return null;
   if(p.kind==="receive"?!hex(p.orderId):["accept_gift","decline_gift"].includes(p.kind)?!hex(p.giftId):!hex(p.itemId))return null;
   if(p.kind==="offer_gift"&&!key(p.recipientId)||p.kind==="consume"&&(!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>5))return null;
+  break;
+ case "car_gift":
+  if(!["offer","cancel"].includes(p.kind)|| (p.kind==="offer"
+    ? !hex(p.assetId)||!key(p.recipientId)||p.giftId!==undefined
+    : !hex(p.giftId)||p.assetId!==undefined||p.recipientId!==undefined))return null;
   break;
  case "ride":
   if(!["offer_car","book_taxi","accept","decline","cancel"].includes(p.kind))return null;
@@ -69,7 +77,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
   requests:readFamilyRequests({...common,previous:world.living_world_family_requests}),
   rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),
-  contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80)})),
+  contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80),canReceiveKeys:residentAtGiftLocation(world,c,confirmedLocationId,realMs)})),
   catalog:Object.values(CITY_CATALOG).map(c=>({id:c.id,name:c.name,price:c.price,locations:c.locations,kind:c.kind,
     availableAt:c.locations.filter(location=>catalogPurchaseAllowed(c.id,location,cityMs,{adult:true})&&
       (ONLINE_STORES.includes(location)||location===confirmedLocationId&&(!conditionsEnabled||cityEntryAllowed(worldId,location,cityMs))))})),onlineStores:ONLINE_STORES,
@@ -105,6 +113,13 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   if(p.recipientId&&unavailableIds.includes(p.recipientId))return fail("participant_unavailable");
   r=applyCommerceAction({...common,previous:commerce,operationSource:source,action:{kind:p.kind,item_id:p.itemId,order_id:p.orderId,gift_id:p.giftId,recipient_id:p.recipientId,quantity:p.quantity}});
   if(r.ok)next.living_world_city_inventory=r.state;break;
+ case "car_gift":{
+  const recipient=s.characters.find(c=>String(c.id)===p.recipientId);
+  if(p.kind==="offer"&&(!recipient||unavailableIds.includes(p.recipientId)||!residentAtGiftLocation(world,recipient,confirmedLocationId,realMs)))return fail("gift_recipient_not_here");
+  r=applyCarGift(commerce,{...common,actorId,action:p.kind,assetId:p.assetId,giftId:p.giftId,recipientId:p.recipientId,confirmedLocationId,inTransit:p.kind==="offer"&&isCarInUse(world,p.assetId,cityMs)});
+  if(r.ok)next.living_world_city_inventory=r.state;
+  break;
+ }
  case "ride":{
   if(p.passengerId&&unavailableIds.includes(p.passengerId))return fail("participant_unavailable");
   const positions=transportPositions(world,s.characters,realMs);

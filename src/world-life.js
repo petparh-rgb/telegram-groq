@@ -39,6 +39,7 @@ import {mergeResidentPrivatePosition, privateEncounterCheckpointUpdates} from ".
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
+import { advancePlayerGifts } from "./living-world/car-gift-flow.js";
 import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
 import {financeRoster} from "./living-world/finance-player.js";
 import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
@@ -572,18 +573,21 @@ export function createWorldLifeSystem({
             return true;
           }
           if(deferForGeneration)return false;
-          const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
+          const economyOn=storyless&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
+          const afterGifts=economyOn?advancePlayerGifts({world:state,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):state;
+          const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGifts,roster,realMs});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,ownedCarsEnabled:economyOn,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           // Do not replace the legacy checkpoint that an unfinished journey
           // still needs. The next movement tick will finish or cancel it.
-          if(!result.changed&&!presence.changed&&!anchors.changed)return generationReady;
+          if(!result.changed&&!presence.changed&&!anchors.changed&&afterGifts===state)return generationReady;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:presence.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
             enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
+          if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
           if(snapshot.changed&&saved[0]?.world_state?.living_world_checkpoints?.items?.at(-1)?.checksum!==snapshot.checkpoint.checksum)throw Error("Public checkpoint write not confirmed");
           contextCache.delete(worldId);
           logger.log("Living World public activity committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations,observations:presence.observations});

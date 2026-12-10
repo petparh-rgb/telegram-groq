@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
 
+import {readAssetRegistry} from "./living-world/property-assets.js";
 const H=3600000, DAY=24*H, DELAY=15*60000, MAX_LIKES=160;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const token=/^[a-f0-9]{32}$/u;
@@ -68,7 +69,17 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const recorded=Date.parse(row.recordedAt||"");
    return Number.isFinite(recorded)&&recorded<=realMs-DELAY&&realMs-recorded<=7*DAY;
   }).sort((a,b)=>b.cityMs-a.cityMs);
+  const drives=readAssetRegistry(world?.living_world_city_inventory,worldId,cityMs,realMs)?.trips??[];
   for(const row of arrivals){
+   const confirmedDrive=row.mode==="owned_car"&&drives.some(t=>t.ownerId===row.actorId&&t.source==="worldlife:"+worldId+":own-drive:"+row.tripId&&t.toId===row.locationId&&t.arriveCityAt===row.cityMs&&t.realAt===Date.parse(row.recordedAt));
+   if(confirmedDrive){
+    const last=recent.get(row.actorId);
+    if(last!==undefined&&last-row.cityMs<6*H)continue;
+    known.add(row.id);recent.set(row.actorId,row.cityMs);
+    push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,cityMs-row.cityMs>7*DAY?"Из архива: Поездка по городу":"Поездка по городу","Сегодня за рулём своей машины. Хорошо было прокатиться.");
+    if(known.size>=24)break;
+    continue;
+   }
    const topic=Object.hasOwn(aliases,row.locationId)?aliases[row.locationId]:row.locationId;
    if(known.has(row.id))continue;
    const copy=residentSocialCopy(topic,authors.get(row.actorId),row.id);

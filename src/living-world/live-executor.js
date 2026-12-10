@@ -12,6 +12,8 @@ import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
 import {choosePublicRoutineRoom,householdRoomObjective,householdRoomOrigin,householdRoute,validHouseholdRoute} from "./resident-room-route.js";
+import {planOwnedCarRoute,readAssetRegistry,recordConfirmedCarTrip} from "./property-assets.js";
+import {isCarInUse} from "./car-gift-flow.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
@@ -23,7 +25,7 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,allowedActorIds=null,participationStoryId=null}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
@@ -41,6 +43,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  if(!validExecution(old)||old.revision>Number.MAX_SAFE_INTEGER-20)return no;
  const e={...old,journeys:{...old.journeys},journal:[...old.journal]};
  const people={...(world.per_character||{})},profiles=new Map();
+ let inventory=world.living_world_city_inventory;
+ const cars=ownedCarsEnabled&&readAssetRegistry(inventory,worldId,cityMs,realMs)?.rows.filter(a=>a.kind==="car")||[];
  for(const p of roster){
   const id=String(p?.id??"");
   if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
@@ -108,6 +112,22 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   // An in-flight edge is a real movement, even if an agreement ends. Do not
   // invent a new destination or mark the meeting complete on arrival.
   if(!valid){cancel(id,trip,p,"context_changed");continue;}
+  const own=trip.ownedCar;
+  if(own){
+   const route=ownedCarsEnabled&&planOwnedCarRoute(inventory,{actorId:id,assetId:own.assetId,fromId:trip.fromId,toId:trip.toId,cityMs:trip.departCityMs});
+   if(!route||!Array.isArray(own.route)||JSON.stringify(own.route)!==JSON.stringify(route.route)||!route.route.every(allowed)){
+    cancel(id,trip,p,"route_unavailable");continue;
+   }
+   if(cityMs<route.earliestArrivalAt||realMs<=trip.departRealMs)continue;
+   const confirmed=recordConfirmedCarTrip(inventory,{...route,actorId:id,arriveCityAt:cityMs,realAt:realMs,source:"worldlife:"+worldId+":own-drive:"+trip.id});
+   if(!confirmed.ok){cancel(id,trip,p,"route_unavailable");continue;}
+   inventory=confirmed.state;
+   const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
+   people[id]={...rest,location:location.name,current_activity:"Приехал на своей машине",public_location_id:trip.toId,public_location_at:nowIso,
+    living_world_last_public_position:{locationId:trip.toId,observedAt:nowIso},
+    public_movement:updatePublicMovement({public_location_id:trip.fromId,public_location_at:trip.observedAt},trip.toId,nowIso,true)};
+   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,locationId:trip.toId,mode:"owned_car"});continue;
+  }
   const travel=ordinaryHousehold?(trip.householdPath.length-1)*5*60000:privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
   if(cityMs<trip.departCityMs+travel||realMs<=trip.departRealMs)continue;
   if(ordinaryHousehold){
@@ -172,6 +192,25 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
     continue;
    }
    const s=createDecisionState({worldId,cityMs,playerId:"__player__",residents:[{id,locationId:observed.locationId}]});
+   const goal=getCityLocation(routine.scheduledZoneId||routine.locationId);
+   const main=getCityLocation(goal?.parent||goal?.id);
+   if(main&&allowed(main.id)&&getCityLocation(observed.locationId)?.parent!==main.id&&observed.locationId!==main.id){
+    let pickup=false;
+    for(const a of cars.filter(x=>x.ownerId===id&&!isCarInUse(world,x.id,cityMs))){
+     if(a.parkedAt!==observed.locationId&&!getCityLocation(observed.locationId)?.links.includes(a.parkedAt))continue;
+     const route=planOwnedCarRoute(inventory,{actorId:id,assetId:a.id,fromId:a.parkedAt,toId:main.id,cityMs});
+     if(!route||!route.route.every(allowed))continue;
+     const arrival=meetingRoutine(profile,route.earliestArrivalAt+(a.parkedAt===observed.locationId?0:5*60000));
+     if(!arrival||arrival.locationId!==routine.locationId||arrival.scheduledZoneId!==routine.scheduledZoneId||arrival.activity!==routine.activity||arrival.meetingId!==routine.meetingId)continue;
+     const priority=Date.parse(people[id]?.living_world_last_move_at||"")||0;
+     if(a.parkedAt===observed.locationId){
+      candidates.push({id,observed,ownedCar:route,priority});pickup=true;break;
+     }
+     const moved=applyWorldDecision(s,{id:"depart",worldId,actorId:id,revision:0,type:"depart",destinationId:a.parkedAt},cityMs);
+     if(moved.ok){candidates.push({id,observed,moved,priority});pickup=true;break;}
+    }
+    if(pickup)continue;
+   }
    const plan=planResidentDay(s,id,profile,cityMs,{routine:(p,at)=>meetingRoutine(p,at.getTime())});
    if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
    // Check the full destination at estimated arrival, not just the next edge.
@@ -185,19 +224,19 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(moved.ok)candidates.push({id,observed,moved,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
-   const tripId="lw-"+(e.revision+1),toId=householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
-   people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
+  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
+   const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
+   people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(privateExitPath||householdPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
-   record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(needKind?{needKind}:{})});
+   record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(ownedCar?{mode:"owned_car"}:{}),...(needKind?{needKind}:{})});
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }
  if(!Object.values(delta).some(Boolean))return no;
  e.lastCommittedAt=nowIso;
- return {changed:true,world:{...world,per_character:people,living_world_execution:e},...delta};
+ return {changed:true,world:{...world,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})},...delta};
 }
 export function isLiveResidentInTransit(world,id){
  const trip=world?.living_world_execution?.journeys?.[String(id)];
@@ -208,4 +247,20 @@ export function readLiveExecutionSummary(world){
  const e=world?.living_world_execution;
  if(!validExecution(e))return null;
  return {departures:e.departures,arrivals:e.arrivals,cancellations:e.cancellations,inTransit:Object.keys(e.journeys).filter(id=>isLiveResidentInTransit(world,id)).length,lastCommittedAt:e.lastCommittedAt??null};
+}
+
+/** Public road segments only. Never expose a private handoff or a car key. */
+export function projectOwnedCarTraffic({world,worldId,cityMs,realMs}={}){
+ const inventory=world?.living_world_city_inventory;
+ if(!worldId||!time(cityMs)||!time(realMs)||!readAssetRegistry(inventory,worldId,cityMs,realMs))return [];
+ const traffic=[];
+ for(const [actorId,trip] of Object.entries(world.living_world_execution?.journeys??{}).slice(0,MAX_PENDING)){
+  if(!trip?.ownedCar||!isLiveResidentInTransit(world,actorId)||!time(trip.departCityMs)||!time(trip.departRealMs)||
+    trip.departCityMs>cityMs||trip.departRealMs>realMs||realMs-trip.departRealMs>MAX_REAL_TRIP)continue;
+  const route=planOwnedCarRoute(inventory,{actorId,assetId:trip.ownedCar.assetId,fromId:trip.fromId,toId:trip.toId,cityMs:trip.departCityMs});
+  if(!route||JSON.stringify(route.route)!==JSON.stringify(trip.ownedCar.route)||cityMs>=route.earliestArrivalAt)continue;
+  const index=Math.min(route.route.length-2,Math.floor((cityMs-trip.departCityMs)/(5*60000)));
+  traffic.push({fromId:route.route[index],toId:route.route[index+1]});
+ }
+ return traffic;
 }
