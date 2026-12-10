@@ -4,18 +4,20 @@ import { trainerPresenceCompatible } from "./trainer-presence.js";
 import { createProviderDeadline } from "./provider-deadline.js";
 import { isDeepStrictEqual } from "node:util";
 import { prioritizeWorldResidents, compactRoutineForecast, nextResidentBackgroundCheckpoint } from "./world-background-priority.js";
-import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt, sofiaMorningRoom } from "./shared-home-presence.js";
+import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt } from "./shared-home-presence.js";
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
 import { getWorldIdFromStory, resolveWorldIdForChat } from "./world-id.js";
+import { getCityLocation } from "./city-navigation.js";
+import { isOrdinaryPublicRoomChange } from "./living-world/resident-room-route.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, readExplicitPublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
-import { readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
+import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
@@ -821,8 +823,8 @@ export function createWorldLifeSystem({
               "Учитывай географию публичных локаций и реальные промежутки времени. Соседние публичные места: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+" → "+l.links.filter(id=>id!=="home").join(",")).join("; ")+". Переход через несколько мест возможен, если прошло достаточно времени. Не выдумывай остановки, знакомства или встречи на промежуточных точках. Не перемещай Макса без его действий.",
               "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               invitationFlowEnabled
-                ? "Новые публичные встречи начинаются только с приглашения. Верни public_invitations (максимум 2): host_id, guest_id (два разных взрослых жителя, не Макс), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at, ends_at (UTC ISO Z), начало через 3–24 часа, длительность 30–120 минут. Не назначай на работу, тренировку или существующую встречу. На уже сохранённые приглашения можешь вернуть public_invitation_responses: invitation_id, actor_id (только ID гостя), decision accept или decline. Гость самостоятельно решает, возможен отказ. Не отвечай на новое приглашение в том же цикле. Не создавай события или изменения отношений только из приглашения или принятия. Поле public_group_plans оставь пустым. Старые согласованные планы сохраняются. Оба новых списка могут быть пустыми."
-                : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id (cafe, park, waterfront, restaurant, mall), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
+                ? "Новые публичные встречи начинаются только с приглашения. Верни public_invitations (максимум 2): host_id, guest_id (два разных взрослых жителя, не Макс), location_id ("+SOCIAL_PLACES.join(", ")+"), activity (coffee, walk, meal, shopping), starts_at, ends_at (UTC ISO Z), начало через 3–24 часа, длительность 30–120 минут. Не назначай на работу, тренировку или существующую встречу. На уже сохранённые приглашения можешь вернуть public_invitation_responses: invitation_id, actor_id (только ID гостя), decision accept или decline. Гость самостоятельно решает, возможен отказ. Не отвечай на новое приглашение в том же цикле. Не создавай события или изменения отношений только из приглашения или принятия. Поле public_group_plans оставь пустым. Старые согласованные планы сохраняются. Оба новых списка могут быть пустыми."
+                : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id ("+SOCIAL_PLACES.join(", ")+"), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
               "Если последнее подтверждённое публичное место сохраняется без новой проверки и перемещения, верни position_unchanged=true, public_location_id и private_zone_id пустыми. Не ставь этот флаг, если персонаж ушёл, находится в неизвестном или частном месте. При новом подтверждённом месте верни его ID; не обновляй время старой отметки только ради заполнения поля.",
               "Для публичного местоположения на конец интервала используй только public_location_id из списка: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+"="+l.name).join("; ")+". Для жителей из приоритетного списка установи конкретное занятие и место к концу интервала, если это следует из симуляции. Если персонаж находится в частном помещении, месте личной встречи, вне карты или его местоположение неизвестно, верни пустую строку. Не раскрывай частные встречи, адреса и секреты. Не утверждай, что персонаж доступен для встречи только по месту. Поле location остаётся личным контекстом, а public_location_id — только явным публичным местом.",
               "Прихожая дома — проходная зона. Не оставляй Софию там между контрольными точками без конкретного занятия или продолжающейся встречи. Для бытовых занятий выбирай подходящую комнату дома.",
@@ -1009,6 +1011,8 @@ export function createWorldLifeSystem({
       }
       const morningSofia = sofia && isSofiaHomeMorning(sofia, new Date(cityNow)) ? sofia : null;
       const morningSofiaId = morningSofia ? String(morningSofia.id) : null;
+      const homeReported = morningSofiaId && /^дома?$/iu.test(sofiaUpdate?.location?.trim()||"")&&
+        !sofiaUpdate.public_location_id&&!sofiaUpdate.private_zone_id;
       if (morningSofiaId) {
         const update = simulation.per_character[morningSofiaId] || {};
         simulation.per_character[morningSofiaId] = {
@@ -1026,15 +1030,31 @@ export function createWorldLifeSystem({
       const scene = reportedScene && typeof reportedScene === "object"
         ? { ...reportedScene, sofia_lesson: undefined }
         : null;
+      // Routine forecasts cannot put Sofia in an exact room. Keep the
+      // checkpoint's committed location until the executor actually arrives.
+      // Explicit consenting private encounters still use their original path.
+      const sceneParticipants=Array.isArray(scene?.participant_ids)?scene.participant_ids.map(String):[];
+      const explicitMorningScene=morningSofiaId&&scene?.consent===true&&
+        ["ongoing","finished"].includes(scene.intimacy)&&isHomeEncounterZone(scene.zone_id)&&
+        sceneParticipants.length>1&&new Set(sceneParticipants).size===sceneParticipants.length&&sceneParticipants.includes(morningSofiaId)&&
+        sceneParticipants.every(id=>!occupiedSet.has(id)&&simulation.per_character[id]?.private_zone_id===scene.zone_id&&
+          isAdultCharacter(simulationCharacters.find(person=>String(person.id)===id)));
       const positionFor = (id) => {
-        const update = simulation.per_character[id];
-        const options = { occupied: occupiedSet.has(id) };
-        const privateUpdate = id === morningSofiaId ? {
-          ...update, private_zone_id: sofiaMorningRoom(new Date(cityNow), update?.private_zone_id, scene?.zone_id),
-        } : update;
+        const update = simulation.per_character[id],previous=storedPerCharacter[id];
+        const preserveMorning=id===morningSofiaId&&!explicitMorningScene;
+        const preservePublicRoom=process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
+          isOrdinaryPublicRoomChange(previous?.public_location_id,update?.public_location_id);
+        const options = { occupied: occupiedSet.has(id)||preserveMorning||preservePublicRoom };
+        const publicPosition=mergeResidentPublicPosition(previous,update,simulatedAt,options);
+        const privatePosition=mergeResidentPrivatePosition(previous,update,simulatedAt,options);
+        const actualLocation=getCityLocation(privatePosition.private_zone_id||publicPosition.public_location_id);
         return {
-          ...mergeResidentPublicPosition(storedPerCharacter[id], update, simulatedAt, options),
-          ...mergeResidentPrivatePosition(storedPerCharacter[id], privateUpdate, simulatedAt, options),
+          ...publicPosition,...privatePosition,
+          ...(preserveMorning?{
+            location:actualLocation?.name||(previous?.shared_home_at||homeReported?"Дом":"Местоположение не подтверждено"),
+            shared_home_at:actualLocation?null:previous?.shared_home_at||(homeReported?simulatedAt:null),
+            ...(update?.private_zone_id&&update.private_zone_id!==actualLocation?.id?{current_activity:previous?.current_activity||""}:{}),
+          }:preservePublicRoom&&actualLocation?{location:actualLocation.name}:{}),
         };
       };
       if (scene?.intimacy === "finished" && loadSofiaLearningMemory) {

@@ -28,7 +28,10 @@ test("shared home exits into the public district only for a confirmed resident",
  assert.equal(d.world.per_character.a.shared_home_at,null);
  assert.deepEqual(d.world.living_world_execution.journeys.a.privateExitPath,["home","residential"]);
  assert.equal(readPrivateExitOrigin(world.per_character.a,{name:"Анна"},t),null);
- assert.equal(advanceLivePublicMovement({...a,world,cityMs:Date.parse("2026-12-07T08:00:00Z")}).changed,false);
+ const morning=advanceLivePublicMovement({...a,world,cityMs:Date.parse("2026-12-07T08:00:00Z")});
+ assert.equal(morning.departures,1);
+ assert.equal(morning.world.living_world_execution.journeys.a.privateExitPath,undefined);
+ assert.deepEqual(morning.world.living_world_execution.journeys.a.householdPath,["home","homebalcony"]);
 });
 test("disabled egress, stale room observation and malformed or private destination fail closed",()=>{
  const a=seed();
