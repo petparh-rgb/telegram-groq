@@ -71,3 +71,27 @@ test("resident initiative changes offer frequency without bypassing availability
  }
  assert.ok(high>low);assert.ok(standard>low);
 });
+
+
+test("ordinary shared home rooms allow optional initiative only from exact local presence",()=>{
+ const locationId="homekitchen",other="homebedroom";
+ const character={id,name:"София",age:29};
+ const presence={...visitor,locationId,presenceSource:"local_confirmed"};
+ const meetings={character,locationId,expectedLocationId:locationId,presence,initiatedByCharacter:true,confirmedSharedHome:true};
+ let count=0;
+ for(let k=0;k<48;k++){
+  const now=new Date(Date.UTC(2026,11,5,0,k*30));
+  const args={...common,locationId,now,visitors:[presence]};
+  if(chooseCityInitiative(args))count++;
+  assert.equal(chooseCityInitiative({...args,visitors:[{...presence,presenceSource:"observed"}]}),null);
+  assert.equal(chooseCityInitiative({...args,locationId:other,visitors:[{...presence,locationId:other}]}),null);
+  assert.equal(chooseCityInitiative({...args,locationId:"homeliving"}),null);
+  assert.equal(chooseCityInvitation(args),null);
+ }
+ assert.ok(count>0&&count<48);
+ const meeting=buildCityMeeting(meetings);
+ assert.match(meeting.scene,/Локация: Кухня.*София первой обращается к Максу/);
+ assert.match(meeting.scene,/Макс ещё не ответил/);
+ assert.equal(buildCityMeeting({...meetings,presence:{...presence,locationId:"homehall"}}),null);
+ assert.equal(buildCityMeeting({...meetings,locationId:other,expectedLocationId:other,presence:{...presence,locationId:other}}),null);
+});

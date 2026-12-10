@@ -115,6 +115,14 @@ def exercise(p, engine, fixture):
     expect(page.locator("#city-full-location-title")).to_have_text("Банк")
 
     assert state()["moves"] == ["center", "bank"]
+    offer = window.locator(".invite")
+    expect(offer).to_contain_text("София обращается к Максу")
+    assert state()["meetCount"] == 0
+    offer.get_by_role("button", name="Не сейчас").tap()
+    expect(offer).to_have_count(0)
+    page.locator("#city-location-refresh").tap()
+    expect(offer).to_have_count(0)
+    assert state()["meetCount"] == 0
     bounds = window.bounding_box()
     viewport = page.viewport_size
     assert abs(bounds["width"] - viewport["width"]) <= 2 and abs(bounds["height"] - viewport["height"]) <= 2, (bounds, viewport)
@@ -164,8 +172,10 @@ def exercise(p, engine, fixture):
     assert json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]") == []
     expect(window).to_be_visible()
     state("together")
+    page.locator("#city-location-refresh").tap()
+    expect(offer).to_contain_text("Анна обращается к Максу")
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 200):
-        cast.get_by_role("button", name="Поговорить: Анна").tap()
+        offer.get_by_role("button", name="Ответить").tap()
     expect(window).to_be_hidden()
     expect(page.locator("#stories-panel")).to_be_visible()
     assert state()["meetCount"] == 1

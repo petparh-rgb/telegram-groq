@@ -138,6 +138,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .city-window-tools{justify-content:flex-end}
 .city-window-tools button,.city-window-header button{background:#181023f0;border-color:#857394;color:#fff}
 .city-location-lower{width:min(100%,720px);margin:0 auto}
+#city-full-location-actions .invite button{min-height:44px}
 .city-location-kicker{color:#e2c8fc;font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
 #city-full-location-title{font:650 clamp(25px,6vw,43px)/1.08 Georgia,serif;text-shadow:0 2px 6px #000;margin:0 0 7px}
 #city-full-location-note{font-size:12px;color:#d9cce9}
@@ -1115,7 +1116,7 @@ export const cityMiniScript = `
     const from=data.currentId;
     mapStepBusy=true;mapStepIssue="";render();
     try{
-      const arrived=await move(next);
+      const arrived=await move(next,{showRoom:false});
       if(!arrived&&mapWindow.open)mapStepIssue="Переход не подтверждён.";
       if(arrived&&data.currentId!==from&&mapWindow.open&&data.currentId===target){
         mapResume=false;mapWindow.close();openLocationWindow();
@@ -1984,13 +1985,13 @@ export const cityMiniScript = `
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
         if(!data.paused&&!data.cityTime?.pending){const talk=add(row,"button",resident.sharedHomePresence==="scheduled"?"Позвать Софию":"Начать сцену");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
-      const offer=data.initiative,offerVisitor=data.visitors.find(v=>v.characterId===offer?.characterId);
-      const offerKey=offer?offer.characterId+":"+offer.offerId:"";
-      if(!data.paused&&offerVisitor&&!ignoredOffers.has(offerKey)){
+      const offer=data.initiative,offerVisitor=confirmedCast().find(v=>v.characterId===offer?.characterId);
+      const offerKey=offer?data.currentId+":"+offer.characterId+":"+offer.offerId:"";
+      if(!data.paused&&!data.cityTime?.pending&&offerVisitor&&!ignoredOffers.has(offerKey)){
         const invitation=add(panel,"div","","invite");
-        add(invitation,"strong",offerVisitor.name+" хочет поговорить");
+        add(invitation,"strong",offerVisitor.name+" обращается к Максу");
         const actions=add(invitation,"div","","actions");
-        const accept=add(actions,"button","Поговорить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
+        const accept=add(actions,"button","Ответить");accept.disabled=busy;accept.addEventListener("click",()=>meet(offerVisitor.characterId,offer.offerId));
         const ignore=add(actions,"button","Не сейчас","secondary");ignore.disabled=busy;ignore.addEventListener("click",()=>{ignoredOffers.add(offerKey);render();});
       }
       const departure=data.sceneDepartureOffer,departureKey=departure?"departure:"+departure.storyId+":"+data.currentId+":"+departure.characterId+":"+departure.offerId:"";
@@ -2085,7 +2086,7 @@ export const cityMiniScript = `
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
   }
-  async function move(to){
+  async function move(to,{showRoom=true}={}){
     if(busy||!data||!hasCityIdentity())return;
     if(canProposeSceneTravel(to))return proposeSceneTravel();
     if(data.paused||data.cityTime?.pending)return;
@@ -2099,6 +2100,7 @@ export const cityMiniScript = `
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
+    if(confirmed&&showRoom&&activeTab==="map-tab"&&!mapWindow.open&&!data.carOccupied)openLocationWindow();
     return confirmed;
   }
   async function meet(characterId,offerId=null){

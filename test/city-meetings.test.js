@@ -57,7 +57,9 @@ test("any registered adult can start a local ordinary conversation from an exact
  }
  assert.equal(buildCityMeeting({...base,character:resident,locationId:"homekitchen",expectedLocationId:"homekitchen",presence}),null);
  assert.equal(buildCityMeeting({...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence:{...presence,presenceSource:"schedule"}}),null);
- assert.equal(buildCityMeeting({...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence,initiatedByCharacter:true}),null);
+ const localInitiative={...base,character:resident,locationId:"homeliving",expectedLocationId:"homeliving",presence,initiatedByCharacter:true};
+ assert.match(buildCityMeeting(localInitiative).scene,/Анна начинает разговор; Макс ещё не ответил/);
+ assert.equal(buildCityMeeting({...localInitiative,locationId:"homebedroom",expectedLocationId:"homebedroom",presence:{...presence,locationId:"homebedroom"}}),null);
 });
 
 test("Sofia's home schedule lets Max call out without inventing confirmed presence", () => {

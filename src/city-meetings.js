@@ -1,6 +1,7 @@
 import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
+import { cityAllowsLocalConversationInitiative } from "./city-initiative.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
 
 const SOFIA_HOME_TITLE = "Разговор дома — София";
@@ -11,6 +12,8 @@ const SOFIA_HOME_SCHEDULED = "По распорядку София может б
 export function cityMeetingSceneForDisplay(title, scene) {
   if (typeof scene !== "string" || typeof title !== "string") return scene;
   if (title === SOFIA_HOME_TITLE) {
+    const exact=/^Локация: ([^.]+)\. (София первой обращается к Максу|Макс хочет поговорить с Софией)[.;]/u.exec(scene);
+    if(exact)return exact[1]+". "+exact[2]+".";
     if (scene.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_CONFIRMED)) {
       return "Макс и София дома. Макс хочет с ней поговорить.";
     }
@@ -52,15 +55,23 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
   const location = getCityLocation(locationId);
   if (isStripClubArea(locationId)&&!isStripClubOpen(now)) return null;
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
+  const samePrivateRoom=location.private&&eligible(character)&&presence?.presenceSource==="local_confirmed"&&
+    presence.locationId===location.id&&String(presence.characterId)===String(character.id);
+  if(samePrivateRoom&&isSharedHomeLocation(location.id)&&
+      String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="софия"){
+    if(initiatedByCharacter&&!cityAllowsLocalConversationInitiative(location.id))return null;
+    return {characterId:String(character.id),title:SOFIA_HOME_TITLE,scene:"Локация: "+location.name+". "+
+      (initiatedByCharacter?"София первой обращается к Максу. Слова выбирает сама. Макс ещё не ответил.":"Макс хочет поговорить с Софией; она может ответить или продолжить свои дела.")+
+      " Обычный разговор дома в одной комнате. Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
+  }
   if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
     return {characterId:String(character.id),title:SOFIA_HOME_TITLE,scene:SOFIA_HOME_OPENING + (confirmedSharedHome ? SOFIA_HOME_CONFIRMED : SOFIA_HOME_SCHEDULED + " Макс может позвать её. Покажи ответ только если София может услышать и сама решит отозваться.") + " Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
   }
   if(location.private){
-    if(initiatedByCharacter||!eligible(character)||presence?.presenceSource!=="local_confirmed"||
-      presence.locationId!==location.id||String(presence.characterId)!==String(character.id))return null;
+    if(!samePrivateRoom||(initiatedByCharacter&&!cityAllowsLocalConversationInitiative(location.id)))return null;
     const name=String(character.name).replace(/[\r\n]+/g," ").trim().slice(0,80);
-    return {characterId:String(character.id),title:"Встреча — "+name,scene:"Локация: "+location.name+". Макс и "+name+" находятся в одной локации. Макс хочет начать обычную беседу. Персонаж самостоятельно решает, как ответить и продолжать ли общение. Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
+    return {characterId:String(character.id),title:"Встреча — "+name,scene:"Локация: "+location.name+". Макс и "+name+" находятся в одной локации. "+(initiatedByCharacter?name+" начинает разговор; Макс ещё не ответил.":"Макс хочет начать обычную беседу. Персонаж самостоятельно решает, как ответить и продолжать ли общение.")+" Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
   }
   const visitor = presence === undefined ? getCityVisitors([character], location.id, now)[0] :
     presence && String(presence.characterId) === String(character.id) && presenceMatchesMeeting(presence, location.id) ? presence : null;

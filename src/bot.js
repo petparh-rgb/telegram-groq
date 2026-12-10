@@ -29,7 +29,7 @@ import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
-import { chooseCityInitiative, cityInvitationDue } from "./city-initiative.js";
+import { chooseCityInitiative, cityInvitationDue, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readPublicCheckpointSummary } from "./living-world/live-checkpoints.js";
@@ -1165,7 +1165,7 @@ function cityVisitorsWithPresence(roster, locationId, row, cityNow, now, storySt
     const occupied=new Set((storyState.occupiedIds||[]).map(String));
     return roster.filter(character=>!isNightParkResident(character)&&!isStripClubStaff(character)).map(character=>localPrivateMeetingPresence({character,person:row?.world_state?.per_character?.[String(character.id)],locationId,now,cityNow,
       blocked:(storyState.active&&(!occupied.size||occupied.has(String(character.id))))||isLiveResidentInTransit(row?.world_state,character.id)}))
-      .filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
+      .filter(Boolean).map(visitor=>({...visitor,initiative:roster.find(person=>String(person.id)===visitor.characterId)?.initiative,initiativeEligible:cityAllowsLocalConversationInitiative(locationId)})).sort((a,b)=>a.name.localeCompare(b.name,"ru"));
   }
   return roster.map(person => cityResidentPresence(person, row, cityNow, now, storyState))
     .filter(presence => presenceMatchesMeeting(presence, locationId))
@@ -1373,7 +1373,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const visitors = cityVisitorsWithPresence(roster, view.location.id, clockRow, cityNow, now);
         const visitor = visitors.find(person => person.characterId === String(characterId));
         if (offerId !== null) {
-          if(view.location.private)return {opened:false,message:"Предложение уже недоступно."};
+          if(!hasCityInitiativePresence(visitor,view.location.id))return {opened:false,message:"Предложение уже недоступно."};
           const offer = await readCityInitiative(worldId, view.location.id, visitors, now);
           if (offer?.characterId !== characterId || offer?.offerId !== offerId) {
             return { opened: false, message: "Предложение уже недоступно. Обнови карту." };
@@ -8460,7 +8460,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         projectSofiaEncounterParticipation(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled) ||
         projectSofiaEncounterWitness(encounterHistory, view.location.id, now.getTime(), homeWitnessEnabled);
       const visitors = cityVisitorsWithPresence(roster, view.location.id, profileWorld, cityNow, now, storyState);
-      const initiative = paused || pending || view.location.private || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
+      const initiative = paused || pending || (view.location.private&&!cityAllowsLocalConversationInitiative(view.location.id)) || relationResult.status !== "fulfilled" || stateResult.status !== "fulfilled"
         ? null : await readCityInitiative(worldId, view.location.id, visitors, now, { relations: relationResult.value, states: stateResult.value });
       const occupied = new Set(storyState.occupiedIds || []);
       const showHomePresence = isSharedHomeLocation(view.location.id) && !pending;
