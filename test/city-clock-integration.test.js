@@ -14,6 +14,7 @@ test("a forward skip runs before the old real-time threshold and commits its vir
   const system=createWorldLifeSystem({
     db:async(table,params={},method="GET",body=null)=>{
       if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
+      if(table==="bot_world_accounts")return [{world_id:story.world_id}];
       if(table==="stories")return [{id:"story"}];
       if(table==="bot_world_states"&&method==="GET")return [row];
       if(table==="bot_world_states"&&method==="PATCH"){row={...row,...body};return [row];}
