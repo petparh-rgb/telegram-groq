@@ -263,47 +263,50 @@ test("story management requires signed user, validates creation and rejects stal
     assert.equal(calls.length,0);
     const list=await (await fetch(url+"/city-stories",{headers})).json();
     assert.equal(list.adultDefault,true);assert.equal(list.stories[0].id,id);assert.equal(list.stories[0].secret,undefined);
-    assert.equal((await post({action:"resume",id})).status,200);
+    const archived=await post({action:"resume",id});
+    assert.equal(archived.status,409);
+    assert.deepEqual(await archived.json(),{ok:false,message:"Завершённая история доступна только для просмотра."});
+    assert.equal(calls.length,0);
     assert.equal((await post({action:"finish",id})).status,409);
     assert.equal((await post({action:"create",title:"Тест",scene:"Кафе",characterIds:[id],adult_mode:true})).status,200);
-    assert.deepEqual(calls[2],{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id]}});
+    assert.deepEqual(calls[1],{action:"create",payload:{title:"Тест",scene:"Кафе",characterIds:[id]}});
     const other="22345678-1234-1234-1234-123456789abc",inviteToken="abcdef0123456789";
     assert.equal((await post({action:"invite",id,characterId:"bad"})).status,400);
     assert.equal((await post({action:"accept_invite",id,token:"bad"})).status,400);
-    assert.equal(calls.length,3);
+    assert.equal(calls.length,2);
     assert.equal((await post({action:"invite",id,characterId:other})).status,200);
-    assert.deepEqual(calls[3],{action:"invite",payload:{id,characterId:other}});
+    assert.deepEqual(calls[2],{action:"invite",payload:{id,characterId:other}});
     assert.equal((await post({action:"accept_invite",id,token:inviteToken})).status,200);
-    assert.deepEqual(calls[4],{action:"accept_invite",payload:{id,token:inviteToken}});
+    assert.deepEqual(calls[3],{action:"accept_invite",payload:{id,token:inviteToken}});
     assert.equal((await post({action:"decline_invite",id,token:inviteToken})).status,200);
-    assert.deepEqual(calls[5],{action:"decline_invite",payload:{id,token:inviteToken}});
+    assert.deepEqual(calls[4],{action:"decline_invite",payload:{id,token:inviteToken}});
     const travel={action:"confirm_travel",id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]};
     assert.equal((await post(travel,{"Content-Type":"application/json"})).status,401);
     for(const patch of [{from:"home"},{to:"home"},{to:"clubrestroom"},{lastId:"bad cursor"},{confirmedIds:[]},{confirmedIds:[id,id]}]){
       assert.equal((await post({...travel,...patch})).status,400);
     }
-    assert.equal(calls.length,6);
+    assert.equal(calls.length,5);
     assert.equal((await post(travel)).status,200);
-    assert.deepEqual(calls[6],{action:"confirm_travel",payload:{id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]}});
+    assert.deepEqual(calls[5],{action:"confirm_travel",payload:{id,from:"cafe",to:"center",lastId:"52",confirmedIds:[id,other]}});
     const join={action:"join_nearby",id,characterId:other,locationId:"cafe",lastId:"52"};
     assert.equal((await post(join,{"Content-Type":"application/json"})).status,401);
     for(const patch of [{locationId:"home"},{locationId:"clubrestroom"},{characterId:"bad"},{lastId:"bad cursor"}]){
       assert.equal((await post({...join,...patch})).status,400);
     }
-    assert.equal(calls.length,7);
+    assert.equal(calls.length,6);
     assert.equal((await post(join)).status,200);
-    assert.deepEqual(calls[7],{action:"join_nearby",payload:{id,characterId:other,locationId:"cafe",lastId:"52"}});
+    assert.deepEqual(calls[6],{action:"join_nearby",payload:{id,characterId:other,locationId:"cafe",lastId:"52"}});
     const leave={action:"leave_scene",id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id,other]};
     assert.equal((await post(leave)).status,400);
     participationEnabled=true;
     assert.equal((await post(leave,{"Content-Type":"application/json"})).status,401);
     for(const patch of [{locationId:"home"},{lastId:"0"},{lastId:"9223372036854775808"},{expectedIds:[id,id]},{expectedIds:[other]},{expectedIds:[id]}])assert.equal((await post({...leave,...patch})).status,400);
-    assert.equal(calls.length,8);
+    assert.equal(calls.length,7);
     assert.equal((await post({...leave,untrusted:"ignored"})).status,200);
-    assert.deepEqual(calls[8],{action:"leave_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id,other]}});
+    assert.deepEqual(calls[7],{action:"leave_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id,other]}});
     assert.equal((await post({...leave,action:"return_scene"})).status,400);
     assert.equal((await post({...leave,action:"return_scene",expectedIds:[id]})).status,200);
-    assert.deepEqual(calls[9],{action:"return_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id]}});
+    assert.deepEqual(calls[8],{action:"return_scene",payload:{id,characterId:other,locationId:"cafe",lastId:"52",expectedIds:[id]}});
 
 
     assert.equal((await post({action:"set_adult_mode",id,adultMode:true},{"Content-Type":"application/json"})).status,401);

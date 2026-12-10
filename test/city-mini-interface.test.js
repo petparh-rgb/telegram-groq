@@ -481,6 +481,14 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   await elements.get("story-transcript-finish").events.click();await flush();
   assert.equal(elements.get("map-panel").hidden,false);
   assert.equal(currentId,"residential");
+  await elements.get("stories-tab").events.click();await flush();
+  const archiveRow=elements.get("story-list").children[0];
+  const archiveButtons=archiveRow.children.filter(el=>el.tag==="button");
+  assert.deepEqual(archiveButtons.map(el=>el.textContent),["Читать переписку"]);
+  await archiveButtons[0].events.click();await flush();
+  assert.match(elements.get("story-transcript-note").textContent,/Только просмотр/);
+  assert.equal(elements.get("story-transcript-finish").hidden,true);
+  assert.equal(elements.get("story-send").disabled,true);
   elements.get("settings-tab").events.click();
   assert.equal(elements.get("settings-panel").hidden,false);
   cityTime={rate:4,revision:0,pending:false};

@@ -467,7 +467,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         let body;try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{json(400,{error:"invalid_json"});return;}
         const {action,id,title,scene,characterIds,characterId,token,from,to,lastId,confirmedIds,locationId,expectedIds,encounterId,observedAt,acceptInvitation,adultMode}=body||{};
         let payload;
-        if(["resume","finish"].includes(action)&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="resume"&&typeof id==="string"&&meetingId.test(id)){
+          json(409,{ok:false,message:"Завершённая история доступна только для просмотра."});return;
+        }
+        if(action==="finish"&&typeof id==="string"&&meetingId.test(id))payload={id};
         if(action==="resume_npc"&&typeof id==="string"&&meetingId.test(id)&&typeof locationId==="string"&&getCityLocation(locationId))payload={id,locationId};
         if(action==="set_adult_mode"&&typeof id==="string"&&meetingId.test(id)&&typeof adultMode==="boolean")payload={id,adultMode};
         if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId,...(acceptInvitation===true?{acceptInvitation:true}:{})};

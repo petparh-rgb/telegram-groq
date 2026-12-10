@@ -3710,13 +3710,15 @@ export const cityMiniScript = `
     const disabled=storyBusy||storyNeedsRefresh;
     for(const story of storyData){
       const row=element("div","","entry");
-      row.append(element("strong",story.title),element("p",story.active?"Активная история":String(story.createdAt||"").slice(0,10),"muted"));
+      row.append(element("strong",story.title),element("p",story.active?"Активная история":"Архив · "+String(story.createdAt||"").slice(0,10),"muted"));
       if(story.id){
-        const button=element("button",story.active?"Завершить и сохранить":"Продолжить",story.active?"secondary":"");
-        button.disabled=disabled||(!story.active&&active);
-        button.addEventListener("click",()=>performStory(story.active?"finish":"resume",{id:story.id}));
-        row.append(button);
-        const read=element("button","Переписка","secondary");read.disabled=disabled;
+        if(story.active){
+          const button=element("button","Завершить и сохранить","secondary");
+          button.disabled=disabled;
+          button.addEventListener("click",()=>performStory("finish",{id:story.id}));
+          row.append(button);
+        }
+        const read=element("button",story.active?"Переписка":"Читать переписку","secondary");read.disabled=disabled;
         read.addEventListener("click",()=>openStoryTranscript(story.id));row.append(read);
       }
       panel.append(row);
@@ -3748,7 +3750,7 @@ export const cityMiniScript = `
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();if(version!==storyVersion)return;
       storyData=result.stories;storyAdultDefault=result.adultDefault===true;storyNeedsRefresh=false;renderStories();
-      byId("story-status").textContent=storyData.some(s=>s.active)?"Одна активная история. Заверши её перед открытием другой.":"Выбери историю или создай новую.";
+      byId("story-status").textContent=storyData.some(s=>s.active)?"Одна активная история. Заверши её перед созданием новой.":"Читай архив или создай новую историю.";
     }catch{if(version===storyVersion)byId("story-status").textContent="Не удалось загрузить истории. Обнови список.";}
   }
   async function performStory(action,payload){
