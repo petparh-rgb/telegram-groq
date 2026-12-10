@@ -23,6 +23,13 @@ export const cityMiniHtml = `<!doctype html>
 <script defer src="/city-app.js"></script>
 <style>
 ${cityGiftArtCss}
+#city-quick-gift{width:min(94%,510px);max-width:94%;max-height:min(82dvh,640px);overflow:auto;border:1px solid #795a97;border-radius:16px;background:#1a1428;color:#fff4ea;padding:13px;overscroll-behavior:contain}
+#city-quick-gift::backdrop{background:#0b0710bc}
+#city-quick-gift .city-window-header h2{margin:0}
+#city-quick-gift-list .commerce-row{padding:9px 0}
+#city-quick-gift-list button{margin-top:5px}
+#city-room-gift{margin-top:7px}
+.quick-gift-trigger{white-space:normal;font-size:12px}
 .commerce-gift-heading{display:flex;align-items:center;gap:12px;margin-bottom:5px}.commerce-gift-thumb{flex:0 0 64px;height:64px;border-radius:10px;border:1px solid #6c547e;background-color:#21152b;background-repeat:no-repeat}.commerce-gift-heading div{min-width:0}
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#101820;--panel:#192630;--line:#30434d;--text:#f2f5f4;--muted:#a9bcc5;--accent:#65d9ad}
 body{margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif}
@@ -396,10 +403,10 @@ ${cityNightTheme}
 <section id="player-invitations-panel" hidden><h2>Приглашения на встречи</h2><p id="player-invitations-status" class="muted" role="status"></p><div id="player-invitations-list"></div></section><section id="location-panel"><p id="position">Местоположение уточняется</p><h2 id="location">Выберите место</h2><p id="description"></p><figure id="venue-interior" class="venue-interior" hidden><img id="venue-interior-image" alt="" width="960" height="540" decoding="async" loading="lazy"><figcaption id="venue-interior-label"></figcaption></figure><div id="venue-visit" class="venue-visit" hidden><span id="venue-entry-status" class="venue-tag" role="status"></span><button id="venue-travel" type="button" hidden>Войти</button></div><div class="actions" id="city-location-controls"><button id="city-location-panel-open" type="button" hidden>На весь экран</button><button id="city-observations-toggle" type="button" class="secondary" aria-pressed="false" hidden>Кадры событий</button></div><div id="city-location-actions-home"><div id="city-location-actions"><button id="city-bank-open" class="secondary" hidden>Открыть игровой банк</button><div id="city-witnessed-encounter" class="entry" role="status" hidden></div><p id="sofia-encounter-invitation" class="entry" hidden></p><div class="actions"><button id="advance-encounter-observation" class="secondary" hidden>Обновить сцену</button><button id="join-current-encounter" hidden>Присоединиться</button></div><p id="encounter-observation-status" class="muted" role="status" hidden></p><h3 id="venue-people-title" hidden>С кем поговорить</h3><div id="visitors"></div></div></div><div id="city-visual-card" hidden><h3 style="margin:12px 0 6px;font-size:15px">Кадры событий</h3><div id="city-visual-image" style="border-radius:12px;overflow:hidden"></div><p id="city-visual-caption" class="muted" role="status"></p><button id="city-visual-refresh" class="secondary" style="width:100%;margin-top:5px">Обновить наблюдение</button></div></section>
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
-<div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><button id="city-resident-open" type="button" class="secondary" hidden>＋ Добавить жителя</button><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div><div id="profile-invite" class="profile-fact" hidden></div><p id="profile-invite-status" class="muted" role="status"></p></div></section></div></div>
-<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-top"><div class="story-controls"><button id="story-full-toggle" class="secondary" aria-pressed="false" hidden>Во весь экран</button><button id="story-full-chat-toggle" class="secondary" aria-expanded="true" aria-controls="story-conversation" hidden>Скрыть переписку</button><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3></div><figure id="city-story-stage" class="story-stage" hidden aria-labelledby="city-story-stage-place"><img id="city-story-stage-bg" class="story-stage-bg" alt="" decoding="async"><div id="city-story-stage-depth" class="story-stage-depth" aria-hidden="true" hidden><img class="hall-far" alt="" decoding="async"><img class="hall-near" alt="" decoding="async"></div><div id="city-story-stage-cast" class="story-stage-cast"></div><figcaption class="story-stage-label"><span id="city-story-stage-place"></span><span>Глазами Макса</span></figcaption></figure><div id="story-conversation" class="story-conversation"><div id="story-nearby-speaker" class="story-nearby-speaker" hidden></div><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><div id="story-transcript-messages" class="story-transcript-messages"></div></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
+<div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><button id="city-resident-open" type="button" class="secondary" hidden>＋ Добавить жителя</button><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-quick-gift" class="secondary" hidden>Подарить подарок</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div><div id="profile-invite" class="profile-fact" hidden></div><p id="profile-invite-status" class="muted" role="status"></p></div></section></div></div>
+<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-top"><div class="story-controls"><button id="story-full-toggle" class="secondary" aria-pressed="false" hidden>Во весь экран</button><button id="story-full-chat-toggle" class="secondary" aria-expanded="true" aria-controls="story-conversation" hidden>Скрыть переписку</button><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-quick-gift" class="secondary" hidden>Подарить подарок</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><h3 id="story-transcript-title"></h3></div><figure id="city-story-stage" class="story-stage" hidden aria-labelledby="city-story-stage-place"><img id="city-story-stage-bg" class="story-stage-bg" alt="" decoding="async"><div id="city-story-stage-depth" class="story-stage-depth" aria-hidden="true" hidden><img class="hall-far" alt="" decoding="async"><img class="hall-near" alt="" decoding="async"></div><div id="city-story-stage-cast" class="story-stage-cast"></div><figcaption class="story-stage-label"><span id="city-story-stage-place"></span><span>Глазами Макса</span></figcaption></figure><div id="story-conversation" class="story-conversation"><div id="story-nearby-speaker" class="story-nearby-speaker" hidden></div><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><div id="story-transcript-messages" class="story-transcript-messages"></div></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
-<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
+<div id="phone-panel" hidden><div id="phone-hero" class="phone-hero"><div id="phone-intro"><h2>Телефон Макса</h2><p class="muted">Звонки персонажам в едином мире.</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
 </main>
@@ -412,13 +419,17 @@ ${cityNightTheme}
   <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
   <p id="city-social-notice" class="muted" role="status"></p><div id="city-social-posts"></div>
 </dialog>
+<dialog id="city-quick-gift" aria-labelledby="city-quick-gift-title">
+  <div class="city-window-header"><h2 id="city-quick-gift-title">Подарить подарок</h2><button id="city-quick-gift-close" class="secondary" type="button">Закрыть</button></div>
+  <div id="city-quick-gift-recipient"></div><p id="city-quick-gift-status" class="muted" role="status"></p><div id="city-quick-gift-list"></div>
+</dialog>
 <dialog id="city-location-window" class="city-view-window" aria-labelledby="city-full-location-title">
   <div class="city-location-placeholder"><svg id="city-location-symbol" viewBox="-20 -20 40 40" aria-hidden="true"><path id="city-location-symbol-path"></path></svg></div>
   <img id="city-location-background" alt="" decoding="async" hidden>
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-room-toggle" type="button" aria-expanded="false" aria-controls="city-room-picker" hidden>Помещения</button><button id="city-location-map" type="button">Карта</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-room-gift" class="secondary" type="button" hidden>Подарить подарок</button><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><nav id="city-room-picker" aria-label="Помещения поблизости" hidden><p id="city-room-status" role="status"></p><div id="city-room-list"></div></nav><p id="city-location-meet-note" hidden role="status"></p>
@@ -978,6 +989,7 @@ export const cityMiniScript = `
   sofiaGymLaces.addEventListener("click",()=>changeGymPose(true));
   function renderLocationCast(current){
     const list=confirmedCast(),gymPoseAllowed=canShowSofiaGymPose(current,list);
+    byId("city-room-gift").hidden=!data?.commerceAvailable||!list.length;
     sofiaGymPose.hidden=!gymPoseAllowed;
     if(!gymPoseAllowed&&showSofiaGymLaces){showSofiaGymLaces=false;gymPoseVersion++;castNodes.delete(sofiaId);}
     sofiaGymStanding.setAttribute("aria-pressed",String(!showSofiaGymLaces));
@@ -1756,6 +1768,7 @@ export const cityMiniScript = `
       placeCityCharacterArt(figure,person,"full");
     }
     byId("profile-name").textContent=person.name;
+    byId("profile-quick-gift").hidden=!data?.commerceAvailable;
     const profile=person.profile||{};
     renderDesire(person);
     renderProfileInvitation(person);
@@ -2285,6 +2298,7 @@ export const cityMiniScript = `
         const details=add(row,"div","");
         add(details,"strong",visitor.name);add(details,"small",visitor.activity);
         if(visitor.characterId&&!data.paused){const button=add(row,"button",loc.private?"Поговорить":"Подойти");button.disabled=busy;button.addEventListener("click",()=>meet(visitor.characterId));}
+        if(visitor.characterId&&data?.commerceAvailable)row.append(quickGiftTrigger(visitor.characterId));
       }
     }else{
       const occupants=(data.characters||[]).filter(person=>person.locationId===selected);
@@ -2521,6 +2535,7 @@ export const cityMiniScript = `
     byId("phone-contacts-section").hidden=focused;
     byId("phone-recent-section").hidden=focused;
     byId("phone-intro").hidden=focused;byId("call-header").hidden=!focused;
+    byId("call-quick-gift").hidden=!focused||!active?.characterId||!data?.commerceAvailable;
     byId("phone-return").hidden=focused||webSurface;
     renderCommerce();
     byId("phone-hero").className="phone-hero"+(focused?" call-focused":"");
@@ -2558,7 +2573,7 @@ export const cityMiniScript = `
     for(const person of phoneData.contacts){
       const row=element("div","","phone-row"),details=element("div","","phone-info");
       details.append(element("strong",person.name));
-      row.append(portraitThumbnail(person),details,actionButton("Позвонить","start",person.id,occupied));contacts.append(row);
+      row.append(portraitThumbnail(person),details,actionButton("Позвонить","start",person.id,occupied));if(data?.commerceAvailable)row.append(quickGiftTrigger(person.id));contacts.append(row);
     }
     if(!phoneData.contacts.length)contacts.append(element("p","Нет контактов.","muted"));
     for(const call of phoneData.recent){
@@ -2687,6 +2702,102 @@ export const cityMiniScript = `
     if(detail)heading.append(element("small",detail,"muted"));
     return row;
   }
+  const quickGiftDialog=byId("city-quick-gift"),quickGiftStatus=byId("city-quick-gift-status");
+  let quickGiftSession=null;
+  function quickGiftTrigger(id){
+    return commerceButton("Подарить подарок",()=>void openQuickGift([id]),false,"secondary quick-gift-trigger");
+  }
+  async function openQuickGift(ids){
+    if(quickGiftDialog.open||!data?.commerceAvailable||!hasCityIdentity())return;
+    const people=ids.filter(id=>typeof id==="string"&&id.length>0);
+    if(!people.length)return;
+    const session={ids:new Set(people),recipientId:people.length===1?people[0]:"",ready:false,posting:false,quote:null};
+    quickGiftSession=session;
+    byId("city-quick-gift-list").replaceChildren();
+    byId("city-quick-gift-recipient").replaceChildren();
+    quickGiftStatus.textContent="Проверяем подарки Макса…";
+    quickGiftDialog.showModal();
+    session.ready=await loadCommerce();
+    if(quickGiftSession===session&&quickGiftDialog.open){
+      quickGiftStatus.textContent=session.ready?"":"Не удалось получить список подарков. Закрой окно и попробуй снова.";
+      renderQuickGift(session);
+    }
+  }
+  function quickGiftItems(s){
+    const inventory=s.inventory||{};
+    return commerceList(inventory.items).filter(item=>{
+      const product=commerceStock(item.sku);
+      return Boolean(product&&item.placement==="carried"&&(item.remaining??item.quantity)===item.quantity&&
+        !commerceList(product.locations).some(x=>["online_intimate","stripclub"].includes(x))&&
+        !commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending"));
+    });
+  }
+  function renderQuickGift(session){
+    if(quickGiftSession!==session||!quickGiftDialog.open)return;
+    const list=byId("city-quick-gift-list"),to=byId("city-quick-gift-recipient"),s=commerceState;
+    list.replaceChildren();to.replaceChildren();
+    if(!session.ready||!s)return;
+    const allowed=commerceList(s.contacts).filter(c=>session.ids.has(c.id));
+    if(!allowed.length){quickGiftStatus.textContent="Получатель недоступен.";return;}
+    const who=allowed.find(c=>c.id===session.recipientId)||allowed[0];
+    session.recipientId=who.id;
+    if(allowed.length===1)to.append(element("p","Для: "+who.name));
+    else{
+      const selector=commerceOptions(allowed.map(c=>[c.id,c.name]),"Получатель подарка");
+      selector.value=who.id;selector.disabled=session.posting;
+      selector.addEventListener("change",()=>{session.recipientId=selector.value;session.quote=null;renderQuickGift(session);});
+      to.append(commerceField("Получатель",selector));
+    }
+    const blocked=session.posting||commerceBusy||commerceNeedsRefresh||Boolean(data?.carOccupied||data?.cityTime?.pending);
+    if(session.quote){
+      list.append(element("p","Предложить «"+session.quote.name+"» персонажу «"+who.name+"»? Подарок перейдёт только после принятия."),
+        commerceButton("Подтвердить подарок",()=>void commitQuickGift(session),blocked,"primary"),
+        commerceButton("Отмена",()=>{session.quote=null;renderQuickGift(session);},session.posting));
+      return;
+    }
+    const eligible=quickGiftItems(s);
+    const cars=commerceList(s.inventory?.assets).filter(a=>a.kind==="car"&&!commerceList(s.inventory?.assetGifts).some(g=>g.assetId===a.id&&g.status==="pending"));
+    const vehicleAllowed=who.canReceiveKeys===true&&!data?.storyActive&&!data?.callActive&&!transcriptData?.active&&!phoneData?.live.some(c=>c.status==="active"||c.status==="ringing");
+    for(const i of eligible){
+      const name=commerceStock(i.sku).name,row=commerceRow(name,"Из вещей Макса",i.sku);
+      row.append(commerceButton("Выбрать",()=>{session.quote={name,action:"item",payload:{kind:"offer_gift",itemId:i.id,recipientId:who.id},revision:s.revision};quickGiftStatus.textContent="";renderQuickGift(session);},blocked));
+      list.append(row);
+    }
+    for(const car of cars){
+      const row=commerceRow(car.name,vehicleAllowed?"Передача ключей":"Ключи можно предложить только при личной встрече вне активной сцены или звонка.",car.sku);
+      if(vehicleAllowed)row.append(commerceButton("Выбрать ключи",()=>{session.quote={name:car.name,action:"car_gift",payload:{kind:"offer",assetId:car.id,recipientId:who.id},revision:s.revision};quickGiftStatus.textContent="";renderQuickGift(session);},blocked));
+      list.append(row);
+    }
+    if(!eligible.length&&!cars.length)list.append(element("p","Подходящих вещей нет. Купленные и полученные подарки появятся здесь.","muted"));
+  }
+  async function commitQuickGift(session){
+    const op=session.quote;
+    if(!op||quickGiftSession!==session||!quickGiftDialog.open||session.posting||commerceBusy||commerceNeedsRefresh||!hasCityIdentity())return;
+    if(op.revision!==commerceState?.revision){session.quote=null;session.ready=await loadCommerce();quickGiftStatus.textContent="Список обновился. Выбери подарок заново.";renderQuickGift(session);return;}
+    session.posting=true;commerceBusy=true;quickGiftStatus.textContent="Сохраняем предложение…";renderQuickGift(session);
+    let note="Результат не подтверждён. Проверь список подарков, не отправляй повторно вслепую.";
+    try{
+      const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
+        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
+      if(!response.ok&&response.status!==409)throw Error(String(response.status));
+      const result=await response.json();
+      if(result?.ok===true)note="Подарок предложен. Ждём, пока персонаж его примет.";
+      else if(result?.reason==="participant_unavailable")note="Получатель сейчас недоступен. Подарок не передан.";
+      else if(result?.reason==="world_busy")note="Сначала дождись ответа или завершения текущего действия. Подарок не передан.";
+      else if(result?.reason!=="write_not_confirmed")note=commerceFailures[result?.reason]||"Подарок не предложен. Проверь вещи и попробуй снова.";
+    }catch{}
+    session.quote=null;
+    try{session.ready=await loadCommerce({force:true});}
+    finally{session.posting=false;commerceBusy=false;renderCommerce();}
+    if(quickGiftSession===session&&quickGiftDialog.open){quickGiftStatus.textContent=note;renderQuickGift(session);}
+  }
+  byId("city-quick-gift-close").addEventListener("click",()=>{if(!quickGiftSession?.posting)quickGiftDialog.close();});
+  quickGiftDialog.addEventListener("cancel",event=>{if(quickGiftSession?.posting)event.preventDefault();});
+  quickGiftDialog.addEventListener("close",()=>{quickGiftSession=null;});
+  byId("profile-quick-gift").addEventListener("click",()=>void openQuickGift([profileId]));
+  byId("city-room-gift").addEventListener("click",()=>void openQuickGift(confirmedCast().map(p=>p.characterId)));
+  byId("story-quick-gift").addEventListener("click",()=>void openQuickGift((transcriptData?.participants||[]).map(p=>p.characterId)));
+  byId("call-quick-gift").addEventListener("click",()=>void openQuickGift([phoneData?.live.find(c=>c.status==="active")?.characterId]));
   function syncCommerceVisibility(){
     const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
     byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
@@ -3031,6 +3142,7 @@ export const cityMiniScript = `
   function renderStoryDraft(){
     const d=transcriptData,draft=byId("story-draft"),send=byId("story-send");
     byId("story-send-row").hidden=!d?.active;
+    byId("story-quick-gift").hidden=!d?.active||!d.participants?.length||!data?.commerceAvailable;
     fitStoryComposer();
     const blocked=!d?.active||d.blocked||transcriptSending||storyBusy;
     draft.disabled=blocked||Boolean(d?.pendingTurnId);send.disabled=blocked||(!d?.pendingTurnId&&!String(draft.value||"").trim());

@@ -60,6 +60,22 @@ def exercise(p, engine, fixture):
     page.locator("#commerce-content").get_by_label("Магазин", exact=True).select_option("online_auto")
     vehicle = page.locator(".commerce-row").filter(has_text="Автомобиль бизнес-класса")
     expect(vehicle.locator('[data-gift-art="car_business"]')).to_be_visible()
+    assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"quick-gift"}).ok
+    page.locator("#map-tab").tap()
+    page.locator("#phone-tab").tap()
+    contact=page.locator("#phone-contacts .phone-row").filter(has_text="София")
+    contact.get_by_role("button",name="Подарить подарок",exact=True).tap()
+    gift=page.locator("#city-quick-gift")
+    expect(gift).to_be_visible()
+    expect(gift).to_contain_text("Для: София")
+    gift.locator(".commerce-row").filter(has_text="Книга").get_by_role("button",name="Выбрать",exact=True).tap()
+    expect(gift).to_contain_text("только после принятия")
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
+        gift.get_by_role("button",name="Подтвердить подарок",exact=True).tap()
+    assert response.value.ok
+    expect(gift).to_contain_text("Подарок предложен")
+    gift.get_by_role("button",name="Закрыть",exact=True).tap()
+    expect(page.locator("#phone-panel")).to_be_visible()
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")

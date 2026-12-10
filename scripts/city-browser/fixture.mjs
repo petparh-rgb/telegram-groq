@@ -95,10 +95,15 @@ const miniOptions={
     if(change?.changed)socialWorld={...socialWorld,city_social_likes:change.value};
     return change;
   }}:{}),
-  ...(commerceFixture ? {loadPhone:async()=>({contacts:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
+  ...(commerceFixture ? {loadPhone:async()=>({contacts:phase==="quick-gift"?[{id:sofia,name:"София"}]:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
     const time=now().getTime();
-    const args={world:commerceWorld,worldId:world,characters:[],cityMs:time,realMs:time,confirmedLocationId:location};
+    if(phase==="quick-gift"&&!commerceWorld.living_world_city_inventory?.items?.length){
+      const ownerId="max-"+createHash("sha256").update(world).digest("hex").slice(0,32),receiptId="a".repeat(32),sku="book";
+      const itemId=createHash("sha256").update(JSON.stringify([world,receiptId,sku])).digest("hex").slice(0,32);
+      commerceWorld.living_world_city_inventory={version:1,worldId:world,orders:[],items:[{id:itemId,receiptId,sku,buyerId:ownerId,ownerId,quantity:1,acquiredAt:time}],gifts:[]};
+    }
+    const args={world:commerceWorld,worldId:world,characters:phase==="quick-gift"?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time,confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const result=applyCommercePhoneAction({...args,request});
     if(result.ok)commerceWorld=result.world;
@@ -165,7 +170,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","quick-gift","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(next==="room-hop"){location="homehall";opened=false;}
     }

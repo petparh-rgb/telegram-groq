@@ -36,7 +36,7 @@ export function createCityCommerceRuntime({
       if (!available(chatId) || String(await resolveWorld(chatId) || "") !== worldId) return null;
       const current = await scope(chatId,worldId);
       if (!current) return null;
-      if (await isBusy(chatId,worldId,current.world)) return {ok:false,reason:"world_busy"};
+      if (await isBusy(chatId,worldId,current.world,action)) return {ok:false,reason:"world_busy"};
       const result = applyCommercePhoneAction({...current,request:action});
       if (!result.ok) return {ok:false,reason:result.reason};
       const updatedAt=new Date(Math.max(current.realMs,Date.parse(current.row.updated_at)+1)).toISOString();
