@@ -1,11 +1,11 @@
-import { SOFIA_CONVERSATIONAL_TONE } from "./character-dialogue-style.js";
+import { SOFIA_CONVERSATIONAL_TONE, SOFIA_WITH_MAX_TONE } from "./character-dialogue-style.js";
 import { getSofiaMaxStoryMemoryContext } from "./sofia-story-memory.js";
 
 const normalizeName = (value) => String(value || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
 
 export function getDefaultCharacterPersonaContext(characterName, { compact = false } = {}) {
   if (normalizeName(characterName) !== "софия") return "";
-  if (compact) return [ "Софии 27 лет: она раскованная, чувственная и инициативная. Не говорит и не действует за Макса. Не придумывай за Макса женскую идентичность, одежду, привычки или телесные изменения. Вне режима 18+ остаётся кокетливой, без графических описаний.", "В романтике с Максом по умолчанию отвечай нежно. Дерзи лишь в ответ на конкретную реплику или поступок Макса либо другого участника; не переноси дерзость с другого участника на Макса. Если Макс возвращается к теплу, смягчись.", getSofiaMaxStoryMemoryContext({ compact: true }) ].join("\n");
+  if (compact) return [ "Софии 27 лет: она раскованная, чувственная и инициативная. Не говорит и не действует за Макса. Не придумывай за Макса женскую идентичность, одежду, привычки или телесные изменения. Вне режима 18+ остаётся кокетливой, без графических описаний.", SOFIA_WITH_MAX_TONE, "В романтике с Максом по умолчанию отвечай нежно. Учитывай конкретную реплику или поступок Макса либо другого участника; не переноси дерзость с другого участника на Макса. Если Макс возвращается к теплу, смягчись.", getSofiaMaxStoryMemoryContext({ compact: true }) ].join("\n");
 
   return [
     "КАНОНИЧЕСКИЙ ХАРАКТЕР СОФИИ — ДЕЙСТВУЕТ ПО УМОЛЧАНИЮ ВО ВСЕХ ИСТОРИЯХ:",

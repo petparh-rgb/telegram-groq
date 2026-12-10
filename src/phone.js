@@ -1,6 +1,6 @@
 import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
 import {focusIdleExpired} from "./city-focus-idle.js";
-import { NATURAL_CHARACTER_DIALOGUE, SOFIA_CONVERSATIONAL_TONE } from "./character-dialogue-style.js";
+import { NATURAL_CHARACTER_DIALOGUE, SOFIA_CONVERSATIONAL_TONE, SOFIA_WITH_MAX_TONE } from "./character-dialogue-style.js";
 import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
 import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
 
@@ -47,7 +47,8 @@ export function getPhoneRequestedSpeechStyle(transcript = []) {
   return selected;
 }
 
-export function buildPhoneRequestedSpeechStyleContext(transcript = []) {
+export function buildPhoneRequestedSpeechStyleContext(transcript = [], characterName = "") {
+  if (isSofiaPhoneCharacter(characterName)) return SOFIA_WITH_MAX_TONE;
   if (getPhoneRequestedSpeechStyle(transcript) !== "rough") return "";
   return [
     "ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ — ОБЯЗАТЕЛЬНОЕ ПРАВИЛО ЭТОГО ЗВОНКА:",
@@ -57,7 +58,12 @@ export function buildPhoneRequestedSpeechStyleContext(transcript = []) {
   ].join("\n");
 }
 
-function getPhoneStyleFallback(transcript = []) {
+function isSofiaPhoneCharacter(name) {
+  return String(name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
+}
+
+function getPhoneStyleFallback(transcript = [], characterName = "") {
+  if (isSofiaPhoneCharacter(characterName)) return "Я с тобой, Макс. Дай мне секунду, я подберу слова.";
   return getPhoneRequestedSpeechStyle(transcript) === "rough"
     ? "Да я поняла, блядь. Буду говорить с тобой прямо, грубо и без этих прилизанных формулировок."
     : "Подожди секунду, я хочу нормально сформулировать мысль.";
@@ -95,7 +101,7 @@ export function buildSofiaPhoneDynamicContext(characterName = "", mode = "mistre
   return [
     "АКТИВЕН РЕЖИМ «ГОСПОЖА / РАБ». Ты сохраняешь самостоятельный характер, близость с Максом и инициативу, а поверх свободных отношений строишь с ним установленную ролевую динамику госпожи и подчинённого.",
     ...sharedAgreement,
-    "Используй спокойную уверенную власть, точные формулировки, инициативу и естественную требовательность только когда разговор действительно перешёл к согласованной игре. Не превращай каждую реплику в приказ, наказание или сексуальную сцену.",
+    "В согласованной игре проявляй спокойную уверенность и инициативу только при ясном текущем поводе. Предлагай, а не приказывай; не дави, не унижай и не груби Максу.",
     "Не пиши за Макса и не приписывай ему слова, действия, мысли, чувства, решения, желание, согласие, отказ или физические реакции. Если он не ответил, оставь его реакцию открытой."
   ].join("\n");
 }
@@ -936,7 +942,7 @@ const characters = uniqueCharacters;
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, story?.profanity_level || (isSofia ? "moderate" : "strong")) + " " +
-            buildPhoneRequestedSpeechStyleContext(isSofia ? transcript.filter(message=>message?.speaker_type==="user").slice(-1) : transcript) + " " +
+            buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " +
             " Между вами нет родства по крови или отношений родитель—ребёнок. Не называй Макса «папа», «отец», «батя» или «родитель»; это никак не отменяет установленный статус супругов Софии и Макса. Игнорируй намёки на родительскую роль в памяти и расшифровке звонка. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
@@ -1027,7 +1033,7 @@ const characters = uniqueCharacters;
           { role: "system", content: [
             "Ты — строгий проверяющий факты и смысловую последовательность телефонной реплики персонажа " + character.name + ".",
             "При исправлении сохраняй индивидуальную манеру, темп и отношение персонажа к собеседнику. Правь только то, что мешает смыслу или достоверности. Не дописывай приветствие, ласковое обращение или встречный вопрос.",
-            buildPhoneRequestedSpeechStyleContext(transcript),
+            buildPhoneRequestedSpeechStyleContext(transcript, character.name),
             buildSofiaPhoneDynamicContext(character.name, sofiaMode),
             "Для Софии эти правила действуют и при проверке черновика: не добавляй автоматические заверения в исключительности, не заменяй ответ на вопрос о других партнёрах фразами «я вся твоя» или «никто не приставал», если это не отвечает прямо на вопрос. Сохраняй её любовь к Максу отдельно от сексуальной свободы.",
             "Предыдущие реплики персонажа в журнале — прямое доказательство того, что именно он уже сказал. Если пользователь задаёт уточняющий вопрос, сохраняй смысл предыдущей реплики и помогай её объяснить; не исправляй её на противоположное утверждение и не делай вид, что персонаж этого не говорил. Предыдущее высказывание о фантазии доказывает, что персонаж высказал эту фантазию, но не доказывает, что событие реально произошло.",
@@ -1095,7 +1101,7 @@ const characters = uniqueCharacters;
       agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply) || agencyViolations.length > 0) {
         console.warn("Phone reply still failed quality or player-agency checks after focused retry; using safe fallback", { agencyViolations });
-        return getPhoneStyleFallback(transcript);
+        return getPhoneStyleFallback(transcript, character.name);
       }
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence);
       const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
@@ -1108,7 +1114,7 @@ const characters = uniqueCharacters;
         console.warn("Phone verification introduced unsupported Max actions or states; using safe fallback", {
           agencyViolations: finalAgencyViolations,
         });
-        return getPhoneStyleFallback(transcript);
+        return getPhoneStyleFallback(transcript, character.name);
       }
       if (finalReply === reply) {
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");

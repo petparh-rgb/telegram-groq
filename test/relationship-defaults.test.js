@@ -32,7 +32,9 @@ test("mode defaults to mistress and legacy setting remains compatible", () => {
 test("mistress mode adds dominant role while preserving the open-relationship and cuckold agreement", () => {
   const context = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
   assert.match(context, /Только с Максом ты — властная госпожа/);
-  assert.match(context, /игровое принуждение \(CNC-фантазия\)/);
+  assert.match(context, /в согласованной игре/);
+  assert.match(context, /Макс — любимый человек/);
+  assert.doesNotMatch(context, /отдавать приказы|разыгрывать последствия/);
   assert.match(context, /ОТКРЫТЫХ ОТНОШЕНИЙ ДЕЙСТВУЕТ В ОБОИХ РЕЖИМАХ/);
   assert.match(context, /устойчивый круг совершеннолетних партнёров: Артём, Влад, Дмитрий и Илья/);
   assert.match(context, /Никогда не придумывай за Макса слова, действия, мысли, чувства/);
@@ -119,4 +121,15 @@ test("marriage is the default in direct, story and background contexts without i
     }
     assert.doesNotMatch(buildRelationshipSettingsContext(settings,"Дмитрий"),/София и Макс — супруги/);
   }
+});
+
+test("Sofia's warm boundary survives the compact relationship budget in either mode",()=>{
+  for (const sofia_mode of ["mistress_slave", "free_cuckold"]) {
+    const rules=buildRelationshipSettingsContext({sofia_mode},"София");
+    const compact=rules.slice(0,900);
+    assert.match(compact,/без грубости, унижений, оскорблений и приказного тона/);
+    assert.match(compact,/предложи, попроси или скажи, чего хочешь/);
+    assert.match(compact,/хорошо»|не отвечай списком заданий/);
+  }
+  assert.doesNotMatch(buildRelationshipSettingsContext({}, "Алина"),/ТОН СОФИИ С МАКСОМ/);
 });
