@@ -133,3 +133,17 @@ test("Sofia's warm boundary survives the compact relationship budget in either m
   }
   assert.doesNotMatch(buildRelationshipSettingsContext({}, "Алина"),/ТОН СОФИИ С МАКСОМ/);
 });
+
+test("a short manual Sofia language preference survives provider context compaction",async()=>{
+  const {limitProviderMessages}=await import("../src/story-context.js");
+  const rule="Макс предпочитает прямые слова об анатомии в разговоре о здоровье.";
+  const context=buildRelationshipSettingsContext({sofia_mode:"free_cuckold",custom_rules:rule},"София");
+  const limited=limitProviderMessages([
+    {role:"system",content:"[[KEEP:RELATIONSHIP_RULES]]"+context+"[[/KEEP]][[KEEP:CORE_RULES]]"+"много контекста ".repeat(600)+"[[/KEEP]]"},
+    {role:"user",content:"Можем поговорить о здоровье?"}
+  ],12_000);
+  assert.ok(limited[0].content.includes(rule));
+  assert.ok(limited[0].content.includes("без грубости"));
+  assert.equal(limited.at(-1).content,"Можем поговорить о здоровье?");
+  assert.ok(!buildRelationshipSettingsContext({custom_rules:rule},"Алина").includes(rule));
+});
