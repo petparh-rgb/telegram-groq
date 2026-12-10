@@ -13,7 +13,7 @@ import {readResidenceView,applyResidenceAction} from "./private-residences.js";
 import {CITY_CATALOG,ONLINE_STORES,catalogPurchaseAllowed} from "./city-catalog.js";
 import {cityEntryAllowed} from "./city-conditions.js";
 import {applyCarGift} from "./property-assets.js";
-import {isCarInUse,residentAtGiftLocation} from "./car-gift-flow.js";
+import {handCarKeysInStory,isCarInUse,residentAtGiftLocation,residentAtHomeKeyHandoff} from "./car-gift-flow.js";
 import {projectVacationForOwner,residentIsVacationing} from "./vacation-flow.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -23,7 +23,7 @@ const fields=Object.freeze({
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
- car_gift:["kind","assetId","giftId","recipientId"],
+ car_gift:["kind","assetId","giftId","recipientId","conversationType","conversationId"],
  ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
  residence:["kind","propertyId","guestId","grantId"]
 });
@@ -46,6 +46,8 @@ export function parseCommercePhoneAction(body){
   if(p.kind==="offer_gift"&&!key(p.recipientId)||p.kind==="consume"&&(!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>5))return null;
   break;
  case "car_gift":
+  if((p.conversationType!==undefined||p.conversationId!==undefined)&&
+     (p.kind!=="offer"||p.conversationType!=="story"||!validGiftConversation(p.conversationType,p.conversationId)))return null;
   if(!["offer","cancel"].includes(p.kind)|| (p.kind==="offer"
     ? !hex(p.assetId)||!key(p.recipientId)||p.giftId!==undefined
     : !hex(p.giftId)||p.assetId!==undefined||p.recipientId!==undefined))return null;
@@ -82,7 +84,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   requests:readFamilyRequests({...common,previous:world.living_world_family_requests}),
   vacations:projectVacationForOwner({...s,world}),
   rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),
-  contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80),canReceiveKeys:residentAtGiftLocation(world,c,confirmedLocationId,realMs)})),
+  contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80),canReceiveKeys:residentAtGiftLocation(world,c,confirmedLocationId,realMs),canHandKeysAtHome:residentAtHomeKeyHandoff(world,c,confirmedLocationId,realMs)})),
   catalog:Object.values(CITY_CATALOG).map(c=>({id:c.id,name:c.name,price:c.price,locations:c.locations,kind:c.kind,
     availableAt:c.locations.filter(location=>catalogPurchaseAllowed(c.id,location,cityMs,{adult:true})&&
       (ONLINE_STORES.includes(location)||location===confirmedLocationId&&(!conditionsEnabled||cityEntryAllowed(worldId,location,cityMs))))})),onlineStores:ONLINE_STORES,
@@ -134,6 +136,14 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   if(r.ok)next.living_world_city_inventory=r.state;break;
  case "car_gift":{
   const recipient=s.characters.find(c=>String(c.id)===p.recipientId);
+  if(p.conversationId){
+   if(!liveGift||liveGift.type!=="story"||liveGift.id!==p.conversationId||liveGift.recipientId!==p.recipientId||liveGift.homeKeyHandoff!==true)
+    return fail("gift_conversation_changed");
+   if(!recipient||unavailableIds.includes(p.recipientId))return fail("gift_recipient_not_here");
+   r=handCarKeysInStory(commerce,{world,worldId,actorId,recipient,assetId:p.assetId,cityMs,realMs,confirmedLocationId,conversation:liveGift});
+   if(r.ok){next.living_world_city_inventory=r.state;reactionGiftId=r.giftId;}
+   break;
+  }
   if(p.kind==="offer"&&(!recipient||unavailableIds.includes(p.recipientId)||!residentAtGiftLocation(world,recipient,confirmedLocationId,realMs)))return fail("gift_recipient_not_here");
   r=applyCarGift(commerce,{...common,actorId,action:p.kind,assetId:p.assetId,giftId:p.giftId,recipientId:p.recipientId,confirmedLocationId,inTransit:p.kind==="offer"&&isCarInUse(world,p.assetId,cityMs)});
   if(r.ok)next.living_world_city_inventory=r.state;

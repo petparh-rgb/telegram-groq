@@ -37,7 +37,7 @@ export function createCityCommerceRuntime({
       const current = await scope(chatId,worldId);
       if (!current) return null;
       if (await isBusy(chatId,worldId,current.world,action)) return {ok:false,reason:"world_busy"};
-      const liveGift=action.action==="item"&&action.payload?.conversationId?await resolveLiveGift(chatId,worldId,action.payload):null;
+      const liveGift=["item","car_gift"].includes(action.action)&&action.payload?.conversationId?await resolveLiveGift(chatId,worldId,action.payload,{homeKeys:action.action==="car_gift",locationId:current.confirmedLocationId}):null;
       const result = applyCommercePhoneAction({...current,request:action,liveGift});
       if (!result.ok) return {ok:false,reason:result.reason};
       const updatedAt=new Date(Math.max(current.realMs,Date.parse(current.row.updated_at)+1)).toISOString();

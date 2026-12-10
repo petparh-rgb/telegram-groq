@@ -44,3 +44,30 @@ test("ride requests and home keys do not grant movement without trusted adapter"
  assert.equal(act(cap.world,1,"ride",{kind:"book_taxi",fromId:"park",toId:"cafe",maxFare:1000},1).ok,false);
  assert.equal(parseCommercePhoneAction({action:"residence",revision:1,payload:{kind:"enter",propertyId:"a".repeat(32)}}),null);
 });
+
+test("Sofia can accept car keys in a verified home conversation, without movement, delay or double transfer",()=>{
+ const cap=act({},0,"imba",{});
+ const buy=act(cap.world,1,"buy",{storeId:"online_auto",lines:[{sku:"car_luxury",quantity:1}]},10);
+ assert.equal(buy.ok,true);
+ const initial={...buy.world,per_character:{s:{shared_home_at:new Date(t+10).toISOString()}}};
+ const car=initial.living_world_city_inventory.assets[0];
+ const id="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
+ const payload={kind:"offer",assetId:car.id,recipientId:"s",conversationType:"story",conversationId:id};
+ const trigger={type:"story",id,recipientId:"s",homeKeyHandoff:true};
+ const extra={confirmedLocationId:"homehall",liveGift:trigger};
+ assert.equal(act(initial,2,"car_gift",payload,25,{...extra,liveGift:null}).reason,"gift_conversation_changed");
+ assert.equal(act(initial,2,"car_gift",payload,25,{...extra,confirmedLocationId:"homebedroom"}).reason,"gift_recipient_not_here");
+ assert.equal(act(initial,2,"car_gift",{...payload,conversationType:"call"},25,extra).reason,"invalid_request");
+ assert.equal(act({...initial,per_character:{s:{shared_home_at:new Date(t+10).toISOString(),living_world_vacation_id:"gone"}}},2,"car_gift",payload,25,extra).reason,"gift_recipient_not_here");
+ assert.equal(readCommercePhone({...base,world:initial,confirmedLocationId:"homehall",realMs:t+25,cityMs:t+25}).contacts[0].canHandKeysAtHome,true);
+ const result=act(initial,2,"car_gift",payload,25,extra);
+ assert.equal(result.ok,true);
+ assert.match(result.giftReaction.text,/берёт ключи/);
+ assert.equal(result.world.living_world_city_inventory.assets[0].ownerId,"s");
+ assert.equal(result.world.living_world_city_inventory.assets[0].parkedAt,car.parkedAt);
+ assert.equal(result.world.living_world_city_inventory.assetGifts[0].status,"accepted");
+ assert.equal(view(result.world,25).wallet.balance,view(initial,25).wallet.balance);
+ assert.equal(act(result.world,2,"car_gift",payload,25,extra).reason,"stale_revision");
+ assert.equal(act(result.world,3,"car_gift",payload,26,extra).ok,false);
+ assert.equal(initial.living_world_city_inventory.assets[0].ownerId,car.ownerId);
+});
