@@ -17,6 +17,9 @@ const user=123;
 const sofia="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const anna="22345678-1234-1234-1234-123456789abc";
 const art="52345678-1234-1234-1234-123456789abc";
+const alina="5cd10d42-9b81-401b-91f1-ac6c96bdaf64";
+const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e";
+const friends=[alina,victoria];
 const extra="62345678-1234-1234-1234-123456789abc";
 const homeStory="82345678-1234-1234-1234-123456789abc";
 const groupStory="72345678-1234-1234-1234-123456789abc";
@@ -54,7 +57,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -131,8 +134,8 @@ const miniOptions={
     if(result.ok)commerceWorld=result.world;
     return result;
   }} : {}),
-  hasCharacterCutout:id=>((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia),
-  loadCharacterCutout:async(chatId,id)=>(((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia))&&chatId===user?(sofiaFixture??{
+  hasCharacterCutout:id=>(webFixture&&friends.includes(id))||((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia),
+  loadCharacterCutout:async(chatId,id,look)=>webFixture&&friends.includes(id)&&chatId===user?cityCharacterCutout(id,look):(((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia))&&chatId===user?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{
