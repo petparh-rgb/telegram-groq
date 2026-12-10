@@ -1063,7 +1063,7 @@ test("Sofia compares a confirmed ending with her own long-term memory in a separ
   });
   await system.tick();
   assert.equal(requests.length, 2);
-  assert.deepEqual(memoryReads, [["story-1", "sofia", "123", current]]);
+  assert.deepEqual(memoryReads, [["story-1", "sofia", "123", current, "world-1"]]);
   assert.doesNotMatch(JSON.stringify(requests[0].messages), /избегала обсуждать|заранее спросить/);
   const input = JSON.parse(requests[1].messages[1].content);
   assert.deepEqual(input.longTermMemory.autobiographical, [prior]);

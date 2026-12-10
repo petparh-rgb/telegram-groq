@@ -1,3 +1,4 @@
+import {readWorldMemoryStories} from "./world-memory-scope.js";
 import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
 import { resolveCharacterMentions } from "./character-mentions.js";
 
@@ -54,12 +55,21 @@ export function createArchivedFactContextLoader({
       const key = String(row.id || `${row.story_id || ""}:${row.fact_key || row.fact || ""}`);
       if (!factById.has(key)) factById.set(key, row);
     }
-    const factRows = [...factById.values()].filter(row =>
+    let factRows = [...factById.values()].filter(row =>
       String(row.story_id || "").trim() &&
       (chatId || String(row.story_id) === String(storyId)) &&
       Array.isArray(row.known_by) && row.known_by.map(String).includes(characterKey) &&
       Array.isArray(row.source_message_ids) && row.source_message_ids.length > 0
     );
+    const worldId=String(options.worldId??"").trim();
+    let scopedTitles=null;
+    if(worldId){
+      // Check every candidate's origin before ranking: an archived world may
+      // share the Telegram chat with its successor, even on a broad recall.
+      scopedTitles=await readWorldMemoryStories(db,factRows.map(row=>row.story_id),{worldId,chatId});
+      const provenStories=new Set(scopedTitles.map(row=>String(row.id)));
+      factRows=factRows.filter(row=>provenStories.has(String(row.story_id)));
+    }
     const focus = (Array.isArray(options.focusCharacters) ? options.focusCharacters : [])
       .filter(person => person?.id && person?.name).slice(0,3);
     const focusIds=new Set(focus.map(person=>String(person.id)));
@@ -82,21 +92,6 @@ export function createArchivedFactContextLoader({
       relevantFacts = [...lessons, ...relevantFacts.filter(item => !lessonRows.has(item.id || item.fact_key))].slice(0, limit);
     }
     if (!relevantFacts.length) return { context: "", directEvidence: "" };
-    let scopedTitles=null;
-    const worldId=String(options.worldId??"").trim();
-    if(focus.length&&worldId&&chatId){
-      const ids=[...new Set(relevantFacts.map(row=>String(row.story_id)))].filter(id=>/^[A-Za-z0-9_-]+$/.test(id));
-      if(!ids.length)return {context:"",directEvidence:""};
-      const titles=await db("stories",{id:"in.("+ids.join(",")+")",chat_id:"eq."+chatId,world_id:"eq."+worldId,
-        select:"id,title,chat_id,world_id",limit:String(ids.length)});
-      if(!Array.isArray(titles))return {context:"",directEvidence:""};
-      const allowed=new Set(ids);
-      scopedTitles=titles.filter(row=>allowed.has(String(row.id))&&String(row.chat_id)===chatId&&String(row.world_id)===worldId);
-      const provenStories=new Set(scopedTitles.map(row=>String(row.id)));
-      relevantFacts=relevantFacts.filter(row=>provenStories.has(String(row.story_id)));
-      if(!relevantFacts.length)return {context:"",directEvidence:""};
-    }
-
     // The output evidence budget must not cut off all sources for later facts.
     // Read bounded groups of source IDs, then apply the budget to proven facts.
     const sourceIdsFor = item => [...new Set(item.source_message_ids.map(String).filter(id => /^[A-Za-z0-9_-]+$/.test(id)))].slice(0, 40);

@@ -1028,7 +1028,7 @@ export function createWorldLifeSystem({
         const candidate = projected !== previous && findSofiaLearningEncounter(projected, scene, cityAt);
         if (candidate) {
           try {
-            const memory = await loadSofiaLearningMemory(storyId, candidate.event.sofiaId, chatId, candidate.summary);
+            const memory = await loadSofiaLearningMemory(storyId, candidate.event.sofiaId, chatId, candidate.summary,worldId);
             const personalContext = formatSofiaEncounterLessons(previous, candidate.event.sofiaId);
             const completion = await groq.chat.completions.create({
               model: "qwen/qwen3.8-27b",
