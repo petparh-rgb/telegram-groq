@@ -116,6 +116,7 @@ import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "
 import { buildPhoneMentionContext } from "./phone-mentions.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
+import { filterWorldCharacterMemories } from "./world-memory-scope.js";
 import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence } from "./prior-story-recall.js";
 
 function mergeStoryRecallEvidence(archive, previous) {
@@ -1597,14 +1598,15 @@ const phone = createPhoneSystem({
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
-    const memories = await getLongTermMemories(characterId, query);
-    let memoryStory = activeStory || null;
+    const worldId = await getWorldIdForChat(chatId);
+    const memories = await getLongTermMemories(characterId, query, worldId, chatId);
+    let memoryStory = String(activeStory?.world_id||"")===worldId ? activeStory : null;
 
     // Use the latest story timeline for this chat when no story is currently active.
     // The background world simulation continues on that timeline after the user exits a story.
     if (!memoryStory?.id) {
       const latestStories = await db("stories", {
-        chat_id: `eq.${String(chatId)}`,
+        chat_id: `eq.${String(chatId)}`, world_id: "eq."+worldId,
         select: "id",
         order: "created_at.desc",
         limit: "1",
@@ -1625,7 +1627,7 @@ const phone = createPhoneSystem({
       if (storyIds.length) {
         const candidates = await db("stories", {
           id: `in.(${storyIds.join(",")})`,
-          chat_id: `eq.${String(chatId)}`,
+          chat_id: `eq.${String(chatId)}`, world_id: "eq."+worldId,
           select: "id,title,scene,adult_mode,profanity_level",
           order: "created_at.desc",
           limit: "1",
@@ -1665,8 +1667,7 @@ const phone = createPhoneSystem({
         .filter(Boolean).join("\n\n");
     }));
 
-    const worldId = worldLife ? await getWorldIdForChat(chatId) : null;
-    const worldContext = worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
+    const worldContext = worldLife && worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
     const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
@@ -1689,7 +1690,7 @@ const phone = createPhoneSystem({
     // while raw excerpts remain available for exact wording and source attribution.
     const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-16000);
     const archivedFacts = await getArchivedFactContext(memoryStory?.id || null, characterId, query, {
-      chatId,
+      chatId,worldId,
       characterName: memoryCharacter?.name || "Персонаж",
       limit: 12,
       sourceLimit: 24,
@@ -1822,11 +1823,11 @@ worldLife = createWorldLifeSystem({
   groq,
   withChatLock,
   loadStoryForChat,
-  loadSofiaLearningMemory: async (storyId, characterId, chatId, query) => {
+  loadSofiaLearningMemory: async (storyId, characterId, chatId, query, worldId) => {
     const [memories, archive] = await Promise.all([
-      getLongTermMemories(characterId, query),
+      getLongTermMemories(characterId, query, worldId, chatId),
       getArchivedFactContext(storyId, characterId, query, {
-        chatId, characterName: "София", limit: 6, includeBaselineMemories: true,
+        chatId,worldId, characterName: "София", limit: 6, includeBaselineMemories: true,
       }),
     ]);
     return {
@@ -2346,7 +2347,7 @@ async function getMemories(storyId, characterId) {
     limit: "15",
   });
 }
-async function getLongTermMemories(characterId, query = "") {
+async function getLongTermMemories(characterId, query = "", worldId, chatId) {
   const rows = [];
   const pageSize = 100;
   for (let offset = 0; ; offset += pageSize) {
@@ -2360,7 +2361,10 @@ async function getLongTermMemories(characterId, query = "") {
     rows.push(...page);
     if (page.length < pageSize || !String(query || "").trim()) break;
   }
-  return rankRelevantCharacterMemories(rows, query, 16);
+  const scoped=await filterWorldCharacterMemories(db,rows,{
+    worldId,chatId:chatId==null?null:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),
+  });
+  return rankRelevantCharacterMemories(scoped, query, 16);
 }
 async function getStoryCharacters(storyId) {
   const rows = await db("story_characters", {
@@ -2848,7 +2852,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     memories: () => getMemories(story.id, character.id),
     longTermMemories: async () => {
       const {query}=await recallContextPromise;
-      return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query));
+      return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query,story.world_id,chatId));
     },
     previousStoryEvidence: async () => {
       const {raw,focusCharacters}=await recallContextPromise;
@@ -3612,7 +3616,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
     recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
-    story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query)
+    story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query, story.world_id, chatId)
       .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
   ]);
   const priorityRecall=focusedStoryEvidence(recallArchive,previousEvidence,recall.focusCharacters.length>0);
