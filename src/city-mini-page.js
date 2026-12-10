@@ -66,6 +66,11 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-transcript{margin:12px 0;padding:12px;background:#1f162d;border:1px solid #634a80;border-radius:16px}.story-transcript h3{margin:10px 0}.story-transcript-scene{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#cebadf}.story-transcript-messages{overflow-anchor:none;display:flex;flex-direction:column;gap:10px;max-height:58vh;overflow-y:auto;padding:10px 0}.story-message{align-self:flex-start;border-radius:14px;background:#31223f;padding:10px;max-width:90%;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}.story-message.mine{align-self:flex-end;background:#573079}.story-message strong{display:block;color:#e3c9ff;font-size:12px;margin-bottom:5px}.story-message p{margin:0}.story-roster{display:flex;flex-wrap:wrap;gap:8px}.story-roster-person{display:flex;align-items:center;gap:6px;font-size:12px}
 
 .story-send-row{display:flex;align-items:flex-end;gap:8px;margin-top:12px}.story-send-row textarea{flex:1;min-width:0;min-height:44px;background:#281d36;color:#fff;border:1px solid #634a80;border-radius:12px;font:16px system-ui;padding:10px;box-sizing:border-box;resize:vertical}.story-send-row button{min-height:44px;flex-shrink:0}
+html[data-story-keyboard] .bottom{visibility:hidden}
+html[data-story-keyboard] #story-transcript{padding-bottom:86px}
+html[data-story-keyboard] #story-send-row{position:fixed;z-index:20;top:var(--story-compose-bottom);left:var(--story-compose-left);width:var(--story-compose-width);margin:0;padding:7px;transform:translateY(-100%);background:#20192c;border:1px solid #735991;border-radius:13px;box-shadow:0 6px 26px #090610ad}
+html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
+
 
 .call-header{text-align:center}.call-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#d9c9ee;font-variant-numeric:tabular-nums}.call-connection{display:inline-flex;align-items:center;gap:6px;min-width:0}.call-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#79e0ad;box-shadow:0 0 9px #79e0ad88;flex:none}.call-dot.waiting{background:#e2bf7b;box-shadow:none}.call-topline button{padding:0;width:38px;min-height:36px;font-size:19px;flex-shrink:0}.call-avatar{display:flex;justify-content:center;margin:10px auto 6px}.call-avatar .mini-portrait{height:84px;width:84px;border-radius:50%;overflow:hidden;border:2px solid #aa7ad8;box-shadow:0 0 18px #9562c44d;background:#51316c;flex-shrink:0}.call-avatar .mini-portrait img{width:100%;height:100%;object-fit:cover;object-position:center 25%}.call-avatar .mini-portrait span{font-size:30px}.call-header h2{margin:4px 0;font-size:24px}.phone-hero.call-focused{padding:10px 14px;text-align:center}.call-focused #phone-status{min-height:0;margin:3px 0}.call-focused #phone-live .entry{text-align:left}.call-dock{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:4;display:flex;gap:10px;padding:10px 0 6px;background:#100b19}.call-dock button{flex:1;min-height:46px;border-radius:24px;font-weight:650}.call-dock .call-hangup{background:#bc3047;border-color:#e35a6c;color:white}.call-dock .call-hold{background:#413052;border-color:#775797;color:white}#phone-panel .dialogue{margin-top:8px}#phone-panel .dialogue-messages{max-height:46vh;max-height:46dvh}
 #city-visual-image button{display:block;width:100%;padding:0;border:0;background:#15101d;cursor:zoom-in}
@@ -238,6 +243,12 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .story-stage-cast:not(.story-stage-overflow){justify-content:center;overflow:hidden}
 .story-stage-person{position:relative;isolation:isolate;flex:0 0 42%;min-width:0;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;align-items:end;scroll-snap-align:center}
 .story-stage-cast[data-count="1"] .story-stage-person{flex-basis:52%;height:100%;grid-template-rows:minmax(0,1fr)}
+/* Keep the resident on the left pavement instead of the foreground lamp. */
+.story-stage[data-layout="residential-single"]:not([data-depth]):not([data-framing]) .story-stage-cast[data-count="1"]{inset:23% 0 17% 0;overflow:visible}
+.story-stage[data-layout="residential-single"]:not([data-depth]):not([data-framing]) .story-stage-cast[data-count="1"] .story-stage-person{position:absolute;left:28%;bottom:0;width:38%;height:100%;transform:translateX(-50%);margin:0}
+.story-stage[data-layout="residential-single"] .story-stage-person:before{left:50%;width:35%;transform:translateX(-50%);height:7px;opacity:.72}
+.story-stage[data-layout="residential-single"] .story-stage-person img{filter:drop-shadow(0 1px 2px #16121c71)}
+
 /* The home hall image is a perspective plate, not a generic card.
    Anchor Sofia on the visible runner, clear of the bench and wall lights. */
 .story-stage[data-composition="home-sofia"] .story-stage-cast{inset:7.5% 3% 7.5% 27%;overflow:visible}
@@ -2877,6 +2888,7 @@ export const cityMiniScript = `
   function renderStoryDraft(){
     const d=transcriptData,draft=byId("story-draft"),send=byId("story-send");
     byId("story-send-row").hidden=!d?.active;
+    fitStoryComposer();
     const blocked=!d?.active||d.blocked||transcriptSending||storyBusy;
     draft.disabled=blocked||Boolean(d?.pendingTurnId);send.disabled=blocked||(!d?.pendingTurnId&&!String(draft.value||"").trim());
     send.textContent=d?.pendingTurnId?"Восстановить ход":"Отправить";
@@ -3029,6 +3041,28 @@ export const cityMiniScript = `
       if(transcriptId===id)await openStoryTranscript(id,true);
     }finally{window.clearInterval(waitTimer);}
   }
+  function fitStoryComposer(){
+    const root=document.documentElement,vp=window.visualViewport;
+    if(!root?.setAttribute)return;
+    const valid=vp&&[vp.width,vp.height,vp.offsetLeft,vp.offsetTop].every(Number.isFinite)&&vp.width>=136&&vp.height>70;
+    const focused=document.activeElement===byId("story-draft")||document.activeElement===byId("story-send");
+    const keyboard=valid&&focused&&!byId("story-send-row").hidden&&!byId("story-transcript").hidden&&
+      (vp.scale==null||Math.abs(vp.scale-1)<.05)&&root.clientHeight-vp.height>=100;
+    if(!keyboard){root.removeAttribute("data-story-keyboard");return;}
+    const width=Math.min(536,vp.width-16);
+    root.style.setProperty("--story-compose-left",Math.floor(vp.offsetLeft+(vp.width-width)/2)+"px");
+    root.style.setProperty("--story-compose-width",Math.floor(width)+"px");
+    root.style.setProperty("--story-compose-bottom",Math.floor(vp.offsetTop+vp.height-6)+"px");
+    root.setAttribute("data-story-keyboard","");
+  }
+  window.visualViewport?.addEventListener?.("resize",fitStoryComposer);
+  window.visualViewport?.addEventListener?.("scroll",fitStoryComposer);
+  window.addEventListener?.("resize",fitStoryComposer);
+  byId("story-send-row").addEventListener("focusin",fitStoryComposer);
+  byId("story-send-row").addEventListener("focusout",()=>window.requestAnimationFrame(fitStoryComposer));
+  byId("story-send").addEventListener("pointerdown",event=>{
+    if(document.documentElement?.hasAttribute("data-story-keyboard")&&document.activeElement===byId("story-draft"))event.preventDefault();
+  });
   byId("story-draft").addEventListener("input",renderStoryDraft);
   byId("story-send").addEventListener("click",sendStoryDraft);
   function closeStoryTranscript(){
@@ -3120,6 +3154,7 @@ export const cityMiniScript = `
     storyStageNode.removeAttribute("data-composition");
     storyStageNode.removeAttribute("data-framing");
     storyStageNode.removeAttribute("data-location-depth");
+    storyStageNode.removeAttribute("data-layout");
     byId("city-story-stage-bg").alt="";
     if(storyStageNode.getAttribute("data-depth")==="hall"){
       resetHall();
@@ -3227,6 +3262,7 @@ export const cityMiniScript = `
         stage.hidden=false;showNearbySpeaker(null);
         return;
       }
+      if(backgroundReady&&place.id==="residential"&&people.length===1)stage.dataset.layout="residential-single";
       if(backgroundReady&&place.id==="homehall"){
         for(const layer of storyStageDepth.querySelectorAll("img"))layer.src=src;
         stage.setAttribute("data-depth","hall");
