@@ -208,6 +208,24 @@ def exercise(p, engine, fixture):
         assert "scale(1.26)" in motions[0]["final"]
         assert motions[0]["stepAnimations"] == ["city-cast-step-left","city-cast-step-right"], motions
 
+    state("room-hop")
+    page.locator("#map-tab").tap()
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
+    page.locator("#city-location-open").tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Прихожая")
+    window.evaluate("""el => el.addEventListener("close",()=>el.dataset.closedDuringRoomHop="1")""")
+    page.locator("#city-room-toggle").tap()
+    page.locator("#city-room-list").get_by_role("button",name="Гостиная",exact=True).tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Гостиная")
+    expect(window).to_be_visible()
+    expect(page.locator("#city-map-window")).to_be_hidden()
+    assert state()["moves"][-2:]==["home","homeliving"]
+    page.locator("#city-room-toggle").tap()
+    page.locator("#city-room-list").get_by_role("button",name="Спальня",exact=True).tap()
+    expect(page.locator("#city-full-location-title")).to_have_text("Спальня")
+    assert state()["moves"][-2:]==["home","homebedroom"]
+    assert window.get_attribute("data-closed-during-room-hop") is None
+
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile navigation, denied move, full-screen background, confirmed silhouettes and tap passed")

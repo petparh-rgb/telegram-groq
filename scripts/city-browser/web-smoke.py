@@ -107,6 +107,23 @@ def exercise(driver, engine, fixture):
     expect(stage).to_be_hidden()
 
     web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
+    transcript=web.locator("#story-transcript")
+    expect(transcript).to_have_attribute("data-full","")
+    expect(stage).to_be_visible()
+    extent=stage.evaluate("""el => {
+      const r=el.getBoundingClientRect(),v=window.visualViewport;
+      return [r.width-v.width,r.height-v.height];
+    }""")
+    assert all(abs(n)<3 for n in extent),extent
+    expect(web.locator("#story-draft")).to_be_visible()
+    web.locator("#story-draft").fill("Черновик остаётся")
+    web.locator("#story-full-chat-toggle").tap()
+    expect(web.locator("#story-conversation")).to_be_hidden()
+    expect(web.locator("#story-draft")).to_have_value("Черновик остаётся")
+    web.locator("#story-full-toggle").tap()
+    expect(transcript).not_to_have_attribute("data-full","")
+    expect(web.locator("#story-conversation")).to_be_visible()
+    expect(web.locator("#story-draft")).to_have_value("Черновик остаётся")
     expect(stage).to_have_attribute("data-composition","home-sofia")
     expect(stage).to_have_attribute("data-depth","hall")
     expect(stage.locator(".hall-far")).to_have_attribute("src",re.compile("^blob:"))
