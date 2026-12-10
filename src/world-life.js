@@ -8,7 +8,7 @@ import { isHomeScheduleActivity, isSofiaHomeMorning, sharedHomeAt, sofiaMorningR
 import { advanceSofiaPrivateEncounters, canSofiaInviteAtNight, findSofiaLearningEncounter, formatSofiaEncounterLessons, getSofiaPrivateEncounterMemories, isHomeEncounterZone, isMaxAtWork, privateEncounterZone, PRIVATE_ENCOUNTER_ZONES, recentEncounterVariety } from "./sofia-private-encounters.js";
 import { randomUUID } from "node:crypto";
 import { withRelationshipLock } from "./relationship-lock.js";
-import { getWorldIdFromStory } from "./world-id.js";
+import { getWorldIdFromStory, resolveWorldIdForChat } from "./world-id.js";
 import { buildStoryFactWorldEventRows } from "./world-fact-sync.js";
 import { normalizeKnowledgeTransfers } from "./social-knowledge.js";
 import { formatCharacterIdentityRules } from "./character-mentions.js";
@@ -235,7 +235,7 @@ function normalizeEventKey(event) {
   return description && participants.length ? `${participants.join(",")}|${description}` : "";
 }
 
-export function normalizeWorldSimulation(result, characters, elapsedHours, previousEvents = []) {
+export function normalizeWorldSimulation(result, characters, elapsedHours, previousEvents = [], { storyless = false } = {}) {
   if (!result || typeof result !== "object") return null;
   const characterById = new Map((characters || []).map((character) => [String(character.id), character]));
   const ids = new Set(characterById.keys());
@@ -243,6 +243,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     .map(normalizeEventKey).filter(Boolean));
   const candidateEvents = (Array.isArray(result.events) ? result.events : [])
     .map((event) => {
+      if (!event || storyless && event.status !== "occurred") return null;
       const participantIds = [...new Set(
         (Array.isArray(event.participant_ids) ? event.participant_ids : [])
           .map(String)
@@ -432,9 +433,9 @@ export function filterCurrentRelationshipChanges(changes,events){
 }
 export function buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt) {
   const world = String(worldId || "").trim();
-  const story = String(storyId || "").trim();
+  const story = storyId === null ? "idle" : String(storyId || "").trim();
   const previous = String(previousSimulationAt || "").trim();
-  if (!world || !story || !previous) throw new TypeError("World, story and previous simulation timestamp are required");
+  if (!world || !story || !previous) throw new TypeError("World, story scope and previous simulation timestamp are required");
   return "worldlife:" + world + ":" + story + ":" + previous;
 }
 
@@ -475,12 +476,19 @@ export function createWorldLifeSystem({
     logger.log("Background world tick postponed: chat lease busy");
   }
 
-  async function simulateStory(chatId, storyId, hasActiveStory = false) {
+  async function simulateStory(chatId, storyId, hasActiveStory, canonicalWorldId) {
     const prepared = await tryBackgroundChatLock(chatId, async () => {
       if (!(await canSimulate(chatId))) return;
-      const story = await loadStoryForChat(chatId, storyId);
-      if (!story || !Array.isArray(story.characters) || !story.characters.length) return;
-      const worldId = getWorldIdFromStory(story);
+      const storyless = storyId === null;
+      if (storyless && (hasActiveStory || typeof loadWorldCharacters !== "function")) return;
+      const story = storyless ? null : await loadStoryForChat(chatId, storyId);
+      if (!storyless && (!story || !Array.isArray(story.characters) || !story.characters.length)) return;
+      const storyCharacters = story?.characters ?? [];
+      // An idle city is owned by a registered account, not by an invented
+      // story. Do not query the global character table for an unscoped city.
+      const worldId = canonicalWorldId;
+      if (!worldId || await resolveWorldIdForChat(db, chatId) !== worldId ||
+          (!storyless && getWorldIdFromStory(story) !== worldId)) return;
       const [relationshipSettingsContext, initialRows] = await Promise.all([
         typeof getRelationshipSettingsContext === "function" ? getRelationshipSettingsContext(chatId) : "",
         db("bot_world_states", {world_id: `eq.${worldId}`,select:"*",limit:"1"}),
@@ -506,13 +514,14 @@ export function createWorldLifeSystem({
       }
 
       const stateRow = rows[0];
+      if (storyless && (!Array.isArray(rows) || rows.length !== 1 || String(stateRow?.world_id) !== worldId)) return;
       const lastAt = Date.parse(stateRow.last_simulated_at || stateRow.created_at || "");
       const now = Date.now();
       const stateBeforeSimulation = stateRow.world_state && typeof stateRow.world_state === "object"
         ? stateRow.world_state
         : {};
       if(readCityClock(stateBeforeSimulation.city_clock)?.paused)return;
-      if (stateBeforeSimulation.pending_incoming_call) {
+      if (!storyless && stateBeforeSimulation.pending_incoming_call) {
         return { worldId, story, intent: stateBeforeSimulation.pending_incoming_call };
       }
       // Use the existing chat lease and world-state lease; no second scheduler.
@@ -540,10 +549,18 @@ export function createWorldLifeSystem({
           // ones. With no journeys the generation owns this tick: routine
           // changes and presence observations cannot indefinitely take its slot.
           // A manual clock jump must be processed before routes can move again.
-          if(generationReady&&(cityClockPending(state)||!readLiveExecutionSummary(state)?.inTransit))return false;
+          const originFlag=process.env.LIVING_WORLD_RESIDENT_ORIGINS_ENABLED;
+          const freshIdleRoster=storyless&&originFlag!=="false"&&state.living_world_resident_origins==null&&
+            state.living_world_execution==null&&(!state.per_character||
+              typeof state.per_character==="object"&&!Array.isArray(state.per_character)&&!Object.keys(state.per_character).length);
+          const deferForGeneration=generationReady&&(cityClockPending(state)||!readLiveExecutionSummary(state)?.inTransit);
+          // One initialization on a freshly reset idle city is independent of
+          // the text provider. An origin is explicitly not a visit or arrival.
+          if(deferForGeneration&&(!freshIdleRoster||cityClockPending(state)))return false;
           const roster=await loadWorldCharacters(worldId);
-          const origins=initializeResidentOrigins({worldId:String(worldId),world:state,roster,realMs,cityMs:window.cityEnd,
-            enabled:process.env.LIVING_WORLD_RESIDENT_ORIGINS_ENABLED==="true"});
+          const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
+            ? {...state,per_character:{}} : state,roster,realMs,cityMs:window.cityEnd,
+            enabled:freshIdleRoster||originFlag==="true"});
           if(origins.changed){
             if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
             const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:origins.world,updated_at:new Date(realMs).toISOString()});
@@ -552,6 +569,7 @@ export function createWorldLifeSystem({
             logger.log("Living World resident origins initialized",{count:origins.initialized});
             return true;
           }
+          if(deferForGeneration)return false;
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:state,roster,realMs});
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
@@ -663,13 +681,14 @@ export function createWorldLifeSystem({
             limit: "100",
           });
       const [recentEventRows,worldCharacters] = await Promise.all([readRecentEventRows(),readWorldCharacters()]);
-      const simulationCharacters = buildWorldSimulationRoster(story.characters, worldCharacters);
+      const simulationCharacters = buildWorldSimulationRoster(storyCharacters, worldCharacters);
+      if (!simulationCharacters.length) return;
       const economyEnabled=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
 
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
         .filter(id => isLiveResidentInTransit(storedPreviousState, id)));
       const occupiedIds = [...new Set([
-        ...(hasActiveStory ? story.characters.map(character => String(character.id)) : []),
+        ...(hasActiveStory ? storyCharacters.map(character => String(character.id)) : []),
         ...travellingIds,
       ])];
       const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
@@ -734,7 +753,7 @@ export function createWorldLifeSystem({
         characters:simulationCharacters,
         from:new Date(cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now)).toISOString(),
         to:new Date(cityNow).toISOString(),
-        occupiedIds:hasActiveStory?story.characters.map(c=>String(c.id)):[],
+        occupiedIds:hasActiveStory?storyCharacters.map(c=>String(c.id)):[],
         plans:oldPublicPlans,cooldowns:storedPreviousState.chance_encounter_cooldowns,
         relationshipRows:encounterRelations,
         needsById:storedPreviousState.living_world_resident_needs,
@@ -772,6 +791,7 @@ export function createWorldLifeSystem({
             role: "system",
             content: [
               "Ты — симулятор самостоятельной жизни персонажей вымышленного мира.",
+              ...(storyless?["Город работает без истории. В каждый совершившийся элемент events обязательно добавь status: \"occurred\". Предложение, отмена, предположение и совпадение расписаний нельзя записывать в events. Своё приглашение можно записать отдельно как личное сообщение или предложение, не как состоявшуюся встречу."]:[]),
               "Продвинь текущий интервал. Состоявшаяся нейтральная встреча вне активной сцены: одно конкретное событие events с точным составом и только его осведомлёнными участниками. Предложение или совпадение расписаний не подтверждают встречу. Максу не приписывай действий, не меняй его позицию и не трогай занятых жителей.",
               "София может начать романтическое общение с другими взрослыми, если это следует из её инициативы, доступности и взаимного согласия. Частная встреча не публична: передай её как sofia_private_scene с точными zone_id, participant_ids, кратким неграфическим summary, consent и intimacy: ongoing, finished или none. Для новой встречи подтверди одну разрешённую комнату в per_character.private_zone_id каждого участника. Для прежней встречи, завершившейся до этого снимка, используй её точный прежний состав и зону. Не выдумывай согласие из влечения или присутствия. В общей комнате с Максом действует только включённый режим наблюдения.",
               formatCharacterIdentityRules(simulationCharacters, "Макс"),
@@ -845,7 +865,7 @@ export function createWorldLifeSystem({
             role: "user",
             content: [
               sofiaAnchor,
-              `ИСТОРИЯ: ${story.title}`,
+              storyless ? "КОНТЕКСТ: Город без активной или архивной истории. Только самостоятельная жизнь жителей." : `ИСТОРИЯ: ${story.title}`,
               `ПРОШЛО ВРЕМЕНИ: примерно ${elapsedHours.toFixed(1)} часов ${cityWindow.clock?"игрового времени":"реального времени"}.`,
               `ТЕКУЩЕЕ ВРЕМЯ UTC ГОРОДА: ${new Date(cityNow).toISOString()}`,
               `ПУБЛИЧНЫЕ СОВМЕСТНЫЕ ПЛАНЫ: ${JSON.stringify(oldPublicPlans.map(plan=>({...plan,plan_id:groupPlanId(plan)})))}`,
@@ -884,18 +904,19 @@ export function createWorldLifeSystem({
       };
       const snapshotStillCurrent=async()=>{
         try{
-          if(!(await canSimulate(chatId)))return false;
+          if(!(await canSimulate(chatId))||await resolveWorldIdForChat(db,chatId)!==worldId)return false;
           const active=await db("bot_chat_state",{chat_id:`eq.${chatId}`,select:"active_story_id",limit:"1"});
           if(!Array.isArray(active)||active.length!==1)return false;
           if(hasActiveStory){
             if(String(active[0]?.active_story_id||"")!==String(storyId))return false;
           }else{
             if(active[0]?.active_story_id)return false;
-            const latest=await db("stories",{chat_id:`eq.${chatId}`,select:"id",order:"created_at.desc",limit:"1"});
-            if(!Array.isArray(latest)||latest.length!==1||String(latest[0]?.id)!==String(storyId))return false;
+            const latest=await readLatestCityStory(chatId,worldId);
+            if(!Array.isArray(latest))return false;
+            if(storyless ? latest.length!==0 : latest.length!==1||String(latest[0]?.id)!==String(storyId))return false;
           }
           const [currentStory,currentRoster,currentEvents,currentLocation,currentRelations,currentSettings]=await Promise.all([
-            loadStoryForChat(chatId,storyId),readWorldCharacters(),readRecentEventRows(),readMaxPosition(),readEncounterRelations(),
+            storyless ? null : loadStoryForChat(chatId,storyId),readWorldCharacters(),readRecentEventRows(),readMaxPosition(),readEncounterRelations(),
             typeof getRelationshipSettingsContext==="function"?getRelationshipSettingsContext(chatId):"",
           ]);
           const currentRow=await readWorldRow();
@@ -943,7 +964,7 @@ export function createWorldLifeSystem({
           lastGenerationError = null;
           lastResponseText = String(completion.choices?.[0]?.message?.content || "");
           parsed = parseJsonObject(lastResponseText);
-          if(parsed){const candidate=normalizeWorldSimulation(parsed,simulationCharacters,elapsedHours,recentEventRows);if(candidate&&!trainerPresenceCompatible(simulationCharacters,candidate.per_character,storedPerCharacter)){parsed=null;lastGenerationError=new Error("Inconsistent Sofia and trainer location");}}
+          if(parsed){const candidate=normalizeWorldSimulation(parsed,simulationCharacters,elapsedHours,recentEventRows,{storyless});if(candidate&&!trainerPresenceCompatible(simulationCharacters,candidate.per_character,storedPerCharacter)){parsed=null;lastGenerationError=new Error("Inconsistent Sofia and trainer location");}}
           if (!parsed && attempt === 0) {
             logger.warn("World-life simulator returned malformed JSON; retry permitted within remaining budget", {
               storyId: String(storyId),
@@ -967,7 +988,7 @@ export function createWorldLifeSystem({
       // Keep all read-only preparation and external I/O outside the chat lease.
       // Even failure metadata must be written only after reacquiring and
       // checking the original snapshot.
-      const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows);
+      const simulation = normalizeWorldSimulation(parsed, simulationCharacters, elapsedHours, recentEventRows, { storyless });
       if (!simulation) {
         const error = lastGenerationError || new Error("World-life simulator returned invalid JSON after retry");
         return tryBackgroundChatLock(chatId,async()=>{
@@ -1068,7 +1089,7 @@ export function createWorldLifeSystem({
       const eventRows = [
         ...simulation.events.map((event, index) => ({
           world_id: String(worldId),
-          source_story_id: String(storyId),
+          source_story_id: storyId,
           event_key: runKey + ":event:" + String(index),
           event_type: "offscreen",
           occurred_at: (cityWindow.clock?eventRealTime(cityWindow,event.hours_ago):new Date(now-event.hours_ago*3_600_000)).toISOString(),
@@ -1079,7 +1100,7 @@ export function createWorldLifeSystem({
         })),
         ...simulation.knowledge_transfers.map((transfer, index) => ({
           world_id: String(worldId),
-          source_story_id: String(storyId),
+          source_story_id: storyId,
           event_key: runKey + ":knowledge-transfer:" + String(index),
           event_type: "disclosure",
           occurred_at: (cityWindow.clock?eventRealTime(cityWindow,transfer.hours_ago):new Date(now-transfer.hours_ago*3_600_000)).toISOString(),
@@ -1090,7 +1111,7 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans,evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
+      const dialogueRows=invitationFlowEnabled&&!storyless?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans,evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
       eventRows.push(...dialogueRows);
       let savedEventRows=[];
       if (eventRows.length) {
@@ -1111,7 +1132,7 @@ export function createWorldLifeSystem({
       );
       const privateMessageRows = privateMessageWindow.messages.map((message, index) => ({
         world_id: String(worldId),
-        source_story_id: String(storyId),
+        source_story_id: storyId,
         sender_character_id: message.sender_character_id,
         recipient_character_id: message.recipient_character_id,
         message_text: message.message_text,
@@ -1268,7 +1289,7 @@ export function createWorldLifeSystem({
         nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
         nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
-        nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?story.characters.map(c=>String(c.id)):[]);
+        nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?storyCharacters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
         const contact = simulation.incoming_call;
         const lastContactAt = Date.parse(nextState.last_contact_at || "");
@@ -1339,7 +1360,7 @@ export function createWorldLifeSystem({
       }
 
       logger.log("Background character life advanced", {
-        storyId: String(story.id),
+        storyId,
         elapsedHours: Number(elapsedHours.toFixed(1)),
         eventCount: eventRows.length,
         incomingCall: Boolean(nextState.pending_incoming_call),
@@ -1406,6 +1427,12 @@ export function createWorldLifeSystem({
     });
   }
 
+  // An archive may share the account's chat_id after a reset, but never
+  // supplies the new City's residents or source story context.
+  function readLatestCityStory(chatId,worldId){
+    return db("stories",{chat_id:`eq.${chatId}`,world_id:`eq.${worldId}`,select:"id",order:"created_at.desc",limit:"1"});
+  }
+
   async function tick() {
     if (running) return;
     running = true;
@@ -1417,18 +1444,16 @@ export function createWorldLifeSystem({
       for (const row of chats) {
         if (!row?.chat_id) continue;
         try {
+          const chatId=String(row.chat_id);
+          const worldId=await resolveWorldIdForChat(db,chatId);
           let storyId = row.active_story_id ? String(row.active_story_id) : "";
           if (!storyId) {
-            const latestStories = await db("stories", {
-              chat_id: `eq.${String(row.chat_id)}`,
-              select: "id",
-              order: "created_at.desc",
-              limit: "1",
-            });
-            storyId = String(latestStories[0]?.id || "");
+            const latestStories = await readLatestCityStory(chatId,worldId);
+            if (!Array.isArray(latestStories) || latestStories.length > 1 ||
+                (latestStories.length === 1 && !latestStories[0]?.id)) continue;
+            storyId = latestStories.length ? String(latestStories[0].id) : null;
           }
-          if (!storyId) continue;
-          await simulateStory(String(row.chat_id), storyId, Boolean(row.active_story_id));
+          await simulateStory(chatId, storyId, Boolean(row.active_story_id),worldId);
         } catch (error) {
           logger.error("Background character life tick failed", {
             storyId: String(row.active_story_id || "latest"),

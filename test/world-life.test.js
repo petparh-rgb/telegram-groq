@@ -608,6 +608,7 @@ test("world simulation applies relationship deltas before checkpoint and retries
   };
 
   const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_world_accounts") return [{world_id:story.world_id}];
     if (table === "bot_chat_state" && method === "GET") {
       return [{ chat_id: "123", active_story_id: "story-1" }];
     }
@@ -739,6 +740,7 @@ test("central world simulation cannot read or rewrite per-character private note
   let system;
 
   const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_world_accounts") return [{world_id:story.world_id}];
     if (table === "bot_chat_state" && method === "GET") {
       return [{ chat_id: "123", active_story_id: story.id }];
     }
@@ -832,6 +834,7 @@ test("invalid world simulation JSON is retried once and then deferred with persi
   };
   let generationCalls = 0;
   const db = async (table, params = {}, method = "GET", body = null) => {
+    if (table === "bot_world_accounts") return [{world_id:story.world_id}];
     if (table === "bot_chat_state" && method === "GET") {
       return [{ chat_id: "123", active_story_id: story.id }];
     }
@@ -908,6 +911,7 @@ test("world simulation defers when the owner is interacting, and central context
   const system=createWorldLifeSystem({
     db:async(table,query,method="GET")=>{
       if(method!=="GET"){writes++;return [{}];}
+      if (table === "bot_world_accounts") return [{world_id:story.world_id}];
       if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
       if(table==="bot_world_states")return [{world_state:{},last_simulated_at:new Date(Date.now()-3*3600000).toISOString()}];
       if(table==="bot_world_events")return [event];
@@ -959,6 +963,7 @@ test("a committed city call survives a restart and an obsolete intent is discard
   let failAfterCheckpoint = true;
   const attempts = [];
   const db = async (table, _params, method = "GET", body) => {
+    if (table === "bot_world_accounts") return [{world_id:story.world_id}];
     if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: activeStoryId }];
     if (table === "characters") return [character];
     if (table !== "bot_world_states") return [];
@@ -1035,6 +1040,7 @@ test("Sofia compares a confirmed ending with her own long-term memory in a separ
   const memoryReads = [];
   const system = createWorldLifeSystem({
     db: async (table, params, method = "GET", body) => {
+      if (table === "bot_world_accounts") return [{world_id:story.world_id}];
       if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: "story-1" }];
       if (table === "bot_world_states") {
         if (method === "PATCH") row = { ...row, ...body };
@@ -1095,6 +1101,7 @@ test("slow background provider does not hold the chat lease; changed snapshot pr
   const system=createWorldLifeSystem({
     db:async(table,params,method="GET")=>{
       if(method!=="GET"){writes++;return [row];}
+      if (table === "bot_world_accounts") return [{world_id:story.world_id}];
       if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
       if(table==="bot_world_states")return [structuredClone(row)];
       return [];
@@ -1125,6 +1132,7 @@ test("unchanged background snapshot commits after reacquiring the chat lease", a
   let chatHeld=false,checkpoints=0,providerSawLease=null;
   const system=createWorldLifeSystem({
     db:async(table,params,method="GET",body)=>{
+      if (table === "bot_world_accounts") return [{world_id:story.world_id}];
       if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:story.id}];
       if(table==="bot_world_states"){
         if(method==="PATCH"){assert.equal(chatHeld,true);row={...row,...body};checkpoints++;}
@@ -1164,7 +1172,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [] } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse("2026-12-07T12:00:00Z");
   let time = noon;
@@ -1180,6 +1188,8 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   });
   const story = { id: "story", world_id: "world", characters: residents };
   const events = [];
+  const directMessages = [];
+  let requestedWorldRoster = [];
   let requests = 0, prompt = "", providerPrompt = "";
   let row = {
     world_id: "world", last_simulated_at: initialCheckpoint,
@@ -1190,19 +1200,37 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       city_clock: { ...createCityClock(noon), ...(paused ? { paused: true } : {}) },
       city_clock_checkpoint_ms: noon - (due ? 124 : 116) * minute,
       ...(retry ? { simulation_retry_after: new Date(noon + 10 * minute).toISOString() } : {}),
-      per_character: { alina: { public_location_id: "cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" } },
+      per_character: emptyPositions?{}:{ alina: { public_location_id: "cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" } },
     },
   };
   const logErrors = [];
   let interactiveLeaseAttempts = 0, retryCount = 0;
   const system = createWorldLifeSystem({
     db: async (table, params, method = "GET", body) => {
-      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: null }];
+      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: activeArchivedStory?"archived-story":requests&&changedScope==="active"?"new-story":null }];
+      if (table === "bot_world_accounts") {
+        assert.equal(params.telegram_user_id,"eq.123");
+        return [{world_id:requests&&changedScope==="owner"?"other-world":"world"}];
+      }
       if (table === "character_relationships" && romance) return [
         { character_id:"sofia", target_character_id:"alina", sexual_attraction:97, history:"Приватная запись" },
         { character_id:"alina", target_character_id:"sofia", sexual_attraction:94 },
       ];
-      if (table === "stories") return [{ id: story.id }];
+      if (table === "stories") {
+        assert.equal(method,"GET"); // no synthetic or implicit story writes
+        assert.equal(params.chat_id,"eq.123");
+        const matching=archivedOtherWorld?[{id:"archived-story",world_id:"archive-world"}]:[];
+        if(!storyless||requests&&changedScope==="archive")matching.unshift({id:story.id,world_id:"world"});
+        if(params.world_id==="eq.world")return matching.filter(row=>row.world_id==="world").slice(0,1);
+        return matching.slice(0,1);
+
+      }
+      if(table==="bot_character_private_messages"){
+        if(method==="POST"){directMessages.push(...structuredClone(body));return body;}
+        const filter=params.or??"";
+        return structuredClone(directMessages.filter(m=>params.world_id==="eq."+m.world_id&&
+          [m.sender_character_id,m.recipient_character_id].some(id=>filter.includes(".eq."+id))));
+      }
       if (table === "bot_world_states") {
         if (method === "PATCH") row = { ...row, ...structuredClone(body) };
         return [structuredClone(row)];
@@ -1221,8 +1249,13 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       return task();
     },
     waitForBackgroundLeaseRetry: async () => { retryCount++; },
-    loadStoryForChat: async () => story,
-    loadWorldCharacters: async () => residents,
+    loadStoryForChat: async (chatId,storyId) => {
+      assert.equal(chatId,"123");
+      if(activeArchivedStory&&storyId==="archived-story")return {...story,id:storyId,world_id:"archive-world"};
+      assert.equal(storyless,false);return story;
+    },
+    loadWorldCharacters: async worldId => {requestedWorldRoster.push(worldId);return residents;},
+    canSimulate: async()=>!busy,
     canExecutePublicMovement: async () => true,
     learningLibraryEnabled: learning,
     groq: { chat: { completions: { create: async ({messages}) => {
@@ -1230,13 +1263,21 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       prompt = messages.map(message => message.content).join("\n");
       providerPrompt = limitProviderMessages(messages,12500,{systemBudgetChars:9500}).map(message=>message.content).join("\n");
       return { choices: [{ message: { content: JSON.stringify({
-        events: [{ description: "Алина выбрала книгу для чтения.", participant_ids: ["alina"], known_by: ["alina"], importance: 2 }],
+        events: storyless&&romance ? [
+          { description: "София и Алина встретились в кафе и обменялись книгами.", status:"occurred", participant_ids: ["sofia","alina"], known_by: ["sofia","alina"], importance: 2 },
+          { description: "София предложила зайти на выставку.", status:"proposed", participant_ids: ["sofia","alina"], known_by: ["sofia","alina"] },
+          { description: "Визит Софии к Морю отменён.", status:"cancelled", participant_ids: ["sofia"], known_by: ["sofia"] },
+          { description: "София, возможно, увидится на ярмарке.", participant_ids: ["sofia"], known_by: ["sofia"] },
+        ] : [{ description: "Алина выбрала книгу для чтения.", ...(storyless?{status:"occurred"}:{}), participant_ids: ["alina"], known_by: ["alina"], importance: 2 }],
+        ...(storyless&&romance ? {
+          private_messages:[{sender_character_id:"sofia",recipient_character_id:"alina",message_text:"Если хочешь, в выходные покажу свою новую книгу."}],
+        }:{}),
         per_character: {},
       }) } }] };
     } } } },
     logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
   });
-  return { system, initialCheckpoint, noon, residents, events, logErrors,
+  return { system, initialCheckpoint, noon, residents, events, directMessages, requestedWorldRoster, logErrors,
     readRow: () => row, prompt: () => prompt, providerPrompt: () => providerPrompt, requestCount: () => requests, retryCount: () => retryCount, advance: minutes => { time += minutes * minute; } };
 }
 
@@ -1352,4 +1393,103 @@ test("Sofia's initiative, private scene form and latest time survive real provid
   assert.match(f.providerPrompt(),/ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ[^\n]*"initiator_id":"sofia","other_id":"alina"/);
   assert.match(f.providerPrompt(),/Другой персонаж может отказаться/);
   assert.doesNotMatch(f.providerPrompt(),/Приватная запись|старого маяка/);
+});
+
+
+test("after a story reset the registered City dispatches and records an actual resident arrival", async t => {
+  const f = publicWorldSchedulerFixture(t,{storyless:true,due:false});
+  await f.system.tick();
+  assert.equal(f.requestCount(),0);
+  assert.equal(f.readRow().world_state.living_world_execution.departures,1);
+  assert.equal(f.readRow().world_state.living_world_execution.arrivals,0);
+  f.advance(2);
+  await f.system.tick();
+  assert.equal(f.readRow().world_state.living_world_execution.arrivals,1);
+  assert.equal(f.readRow().world_state.per_character.alina.public_location_id,"center");
+  assert.ok(f.requestedWorldRoster.length&&f.requestedWorldRoster.every(id=>id==="world"));
+  assert.deepEqual(f.logErrors,[]);
+});
+
+test("City commits generated Sofia events without a story and preserves the private audience", async t => {
+  const f = publicWorldSchedulerFixture(t,{storyless:true,romance:true});
+  await f.system.tick();
+  assert.deepEqual(f.logErrors,[]);
+  assert.equal(f.requestCount(),1);
+  assert.match(f.prompt(),/Город без активной или архивной истории/);
+  assert.equal(f.events.length,1);
+  const event=f.events[0];
+  assert.equal(event.world_id,"world");
+  assert.equal(event.source_story_id,null);
+  assert.deepEqual(event.participant_ids,["sofia","alina"]);
+  assert.deepEqual(event.known_by,["sofia","alina"]);
+  assert.match(event.event_key,/^worldlife:world:idle:.+:event:0$/);
+  assert.equal(f.directMessages.length,1);
+  assert.equal(f.directMessages[0].source_story_id,null);
+  assert.equal(f.directMessages[0].world_id,"world");
+  assert.equal(f.readRow().world_state.pending_incoming_call,undefined);
+  const own=await f.system.getCharacterContext("world","sofia","книгами");
+  const outsider=await f.system.getCharacterContext("world","roman","книгами");
+  assert.match(own,/София и Алина встретились в кафе и обменялись книгами/);
+  assert.match(own,/ТВОЯ ЛИЧНАЯ ПЕРЕПИСКА[^]*Если хочешь, в выходные покажу свою новую книгу/);
+  assert.doesNotMatch(own,/выставку|Морю отменён|ярмарке|\[история:|Сообщи Максу/);
+  assert.doesNotMatch(outsider,/обменялись книгами|Если хочешь/);
+});
+
+for (const changedScope of ["active","archive","owner"]) {
+  test("a detached storyless run is discarded when " + changedScope + " changes", async t => {
+    const f=publicWorldSchedulerFixture(t,{storyless:true,romance:true,changedScope});
+    await f.system.tick();
+    assert.equal(f.requestCount(),1);
+    assert.deepEqual(f.events,[]);
+    assert.deepEqual(f.directMessages,[]);
+    assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
+    assert.deepEqual(f.logErrors,[]);
+  });
+}
+
+test("storyless City still respects clock pause and the interactive focus gate", async t => {
+  for (const blocked of [{paused:true},{busy:true}]) {
+    const f=publicWorldSchedulerFixture(t,{storyless:true,...blocked});
+    await f.system.tick();
+    assert.equal(f.requestCount(),0);
+    assert.equal(f.readRow().world_state.living_world_execution,undefined);
+    assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
+  }
+});
+
+test("an empty post-reset City initializes public origins without counting them as visits", async t => {
+  const f=publicWorldSchedulerFixture(t,{storyless:true,emptyPositions:true,romance:true});
+  await f.system.tick();
+  const state=f.readRow().world_state;
+  assert.equal(f.requestCount(),0,"bootstrapping does not depend on a provider");
+  assert.notEqual(state.per_character.sofia?.public_location_id,undefined);
+  assert.ok(state.living_world_resident_origins.entries.some(entry=>entry.actorId==="sofia"&&entry.source==="author_initialization"));
+  assert.equal(state.living_world_execution,undefined);
+  assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
+  assert.deepEqual(f.events,[]);
+  await f.system.tick();
+  assert.equal(f.requestCount(),1,"a due storyless background cycle can progress on the next tick");
+  assert.equal(f.readRow().world_state.living_world_resident_origins.initializedAt,state.living_world_resident_origins.initializedAt);
+  assert.equal(f.events[0].source_story_id,null);
+  assert.deepEqual(f.logErrors,[]);
+});
+
+test("an archive for the same Telegram account is not a story source for the fresh City", async t => {
+  const f=publicWorldSchedulerFixture(t,{storyless:true,romance:true,archivedOtherWorld:true});
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  assert.equal(f.events.length,1);
+  assert.equal(f.events[0].world_id,"world");
+  assert.equal(f.events[0].source_story_id,null);
+  assert.ok(f.requestedWorldRoster.every(id=>id==="world"));
+  assert.deepEqual(f.logErrors,[]);
+});
+
+test("an active archive cannot become the autonomous background of the fresh City", async t => {
+  const f=publicWorldSchedulerFixture(t,{storyless:true,archivedOtherWorld:true,activeArchivedStory:true});
+  await f.system.tick();
+  assert.equal(f.requestCount(),0);
+  assert.deepEqual(f.events,[]);
+  assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
+  assert.deepEqual(f.logErrors,[]);
 });
