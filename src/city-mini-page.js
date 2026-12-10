@@ -2771,7 +2771,10 @@ export const cityMiniScript = `
     }
     const eligible=quickGiftItems(s,live,who.id);
     const cars=commerceList(s.inventory?.assets).filter(a=>a.kind==="car"&&!commerceList(s.inventory?.assetGifts).some(g=>g.assetId===a.id&&g.status==="pending"));
-    const vehicleAllowed=who.canReceiveKeys===true&&!data?.storyActive&&!data?.callActive&&!transcriptData?.active&&!phoneData?.live.some(c=>c.status==="active"||c.status==="ringing");
+    const phoneBlocksKeys=data?.callActive||phoneData?.live.some(c=>c.status==="active"||c.status==="ringing");
+    const handKeysHere=!phoneBlocksKeys&&live?.type==="story"&&who.canHandKeysAtHome===true&&
+      (transcriptData?.id===live.id?transcriptData.title==="Разговор дома — София":npcOpening?.storyId===live.id&&npcOpening.active);
+    const vehicleAllowed=handKeysHere||who.canReceiveKeys===true&&!data?.storyActive&&!transcriptData?.active&&!phoneBlocksKeys;
     for(const i of eligible){
       const name=commerceStock(i.sku).name;
       const alreadyOffered=commerceList(s.inventory?.gifts).some(g=>g.itemId===i.id&&g.status==="pending"&&g.toId===who.id);
@@ -2785,8 +2788,8 @@ export const cityMiniScript = `
       list.append(row);
     }
     for(const car of cars){
-      const row=commerceRow(car.name,vehicleAllowed?"Передача ключей":"Ключи можно предложить только при личной встрече вне активной сцены или звонка.",car.sku);
-      if(vehicleAllowed)row.append(commerceButton("Выбрать ключи",()=>{session.quote={name:car.name,action:"car_gift",payload:{kind:"offer",assetId:car.id,recipientId:who.id},revision:s.revision};quickGiftStatus.textContent="";renderQuickGift(session);},blocked));
+      const row=commerceRow(car.name,vehicleAllowed?"Передача ключей":"Для ключей нужна личная встреча. В разговоре с Софией дома их можно вручить сразу.",car.sku);
+      if(vehicleAllowed)row.append(commerceButton("Выбрать ключи",()=>{session.quote={name:car.name,action:"car_gift",payload:{kind:"offer",assetId:car.id,recipientId:who.id,...(handKeysHere?{conversationType:live.type,conversationId:live.id}:{})},revision:s.revision};quickGiftStatus.textContent="";renderQuickGift(session);},blocked));
       list.append(row);
     }
     if(!eligible.length&&!cars.length)list.append(element("p","Подходящих вещей нет. Купленные и полученные подарки появятся здесь.","muted"));

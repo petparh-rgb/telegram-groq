@@ -2,6 +2,7 @@ import {getCityLocation,isSharedHomeLocation} from "../city-navigation.js";
 import {confirmedSharedHome} from "../shared-home-presence.js";
 import {readConfirmedPrivatePosition} from "../city-private-position.js";
 import {projectWorldLocation} from "../city-world-location.js";
+import {conversationGiftEvidence} from "./live-gift.js";
 import {applyCarGift,readAssetRegistry} from "./property-assets.js";
 import {applyCommerceAction} from "./city-inventory.js";
 import {financeRoster} from "./finance-player.js";
@@ -28,6 +29,26 @@ export function residentAtGiftLocation(world,character,locationId,realMs){
  }
  if(room?.locationId===locationId)return true;
  return projectWorldLocation(row,character.id,now)?.locationId===locationId;
+}
+// The whole-house presence marker supports greeting her in the entrance,
+ // not finding her in an arbitrary room. Explicit contradictory rooms win.
+export function residentAtHomeKeyHandoff(world,character,locationId,realMs){
+ if(!adult(character)||String(character.name).trim().toLowerCase()!=="софия"||!isSharedHomeLocation(locationId))return false;
+ if(residentAtGiftLocation(world,character,locationId,realMs))return true;
+ const person=world?.per_character?.[String(character.id)];
+ return locationId==="homehall"&&!person?.private_zone_id&&
+    confirmedSharedHome({world_state:world},character,new Date(realMs));
+}
+export function handCarKeysInStory(commerce,{world,worldId,actorId,recipient,assetId,cityMs,realMs,confirmedLocationId,conversation}){
+ if(!residentAtHomeKeyHandoff(world,recipient,confirmedLocationId,realMs))return {ok:false,reason:"gift_recipient_not_here"};
+ if(isCarInUse(world,assetId,cityMs))return {ok:false,reason:"car_gift_unavailable"};
+ const offered=applyCarGift(commerce,{actorId,recipientId:conversation.recipientId,assetId,action:"offer",cityMs:cityMs-1,realMs:realMs-1,confirmedLocationId});
+ if(!offered.ok)return offered;
+ const gift=offered.state.assetGifts.at(-1);
+ const accepted=applyCarGift(offered.state,{actorId:conversation.recipientId,giftId:gift.id,action:"accept",cityMs,realMs});
+ if(!accepted.ok)return accepted;
+ accepted.state.assetGifts.at(-1).resolutionKey=conversationGiftEvidence(worldId,conversation,gift.id);
+ return {...accepted,giftId:gift.id};
 }
 /** Only the authoritative, idle city worker can record recipient decisions. */
 export function advancePlayerGifts({world,worldId,characters,cityMs,realMs,occupiedIds=[]}={}){

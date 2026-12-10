@@ -30,7 +30,7 @@ let location=npcFixture?"cafe":commerceFixture?"restaurant":process.env.CITY_GYM
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
 const moves=[];
-const now=()=>new Date(phase==="collect-order"?"2026-12-09T19:00:00Z":commerceFixture||phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
+const now=()=>new Date(phase==="home-keys"?"2026-12-09T19:10:00Z":phase==="collect-order"?"2026-12-09T19:00:00Z":commerceFixture||phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
 const getVisitors=()=>{
   if(npcFixture)return phase==="npc-one"||phase==="npc-two"?[{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Пришла"}]:[];
   if(process.env.CITY_GYM_FIXTURE==="1")return ["gym","restaurant"].includes(location) ? [
@@ -53,7 +53,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||phase==="collect-order",storyActive:opened||Boolean(npcActive)||phase==="collect-order",initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -99,15 +99,25 @@ const miniOptions={
   ...(commerceFixture ? {loadPhone:async()=>({contacts:phase==="quick-gift"?[{id:sofia,name:"София"}]:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
     const time=now().getTime();
+    if(phase==="home-keys"&&!commerceWorld.living_world_city_inventory?.assets?.some(a=>a.kind==="car")){
+      const roster=[{id:sofia,name:"София",age:28}];
+      const input={worldId:world,characters:roster,cityMs:time-2000,realMs:time-2000,confirmedLocationId:"homehall"};
+      const start={...commerceWorld,per_character:{[sofia]:{shared_home_at:new Date(time-2000).toISOString()}}};
+      const read=readCommercePhone({...input,world:start});
+      const funding=read.wallet.imbaEnabled?{ok:true,world:start,revision:read.revision}:applyCommercePhoneAction({...input,world:start,request:{action:"imba",revision:read.revision,payload:{}}});
+      const purchased=applyCommercePhoneAction({...input,cityMs:time-1000,realMs:time-1000,world:funding.world,request:{action:"buy",revision:funding.revision,payload:{storeId:"online_auto",lines:[{sku:"car_luxury",quantity:1}]}}});
+      if(!purchased.ok)throw Error("Fixture could not buy car: "+purchased.reason);
+      commerceWorld=purchased.world;
+    }
     if(phase==="quick-gift"&&!commerceWorld.living_world_city_inventory?.items?.length){
       const ownerId="max-"+createHash("sha256").update(world).digest("hex").slice(0,32),receiptId="a".repeat(32),sku="book";
       const itemId=createHash("sha256").update(JSON.stringify([world,receiptId,sku])).digest("hex").slice(0,32);
       commerceWorld.living_world_city_inventory={version:1,worldId:world,orders:[],items:[{id:itemId,receiptId,sku,buyerId:ownerId,ownerId,quantity:1,acquiredAt:time}],gifts:[]};
     }
-    const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
+    const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order","home-keys"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
-    const liveGift=phase==="collect-order"&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
-      ?{type:"story",id:storyId,recipientId:sofia}:null;
+    const liveGift=["collect-order","home-keys"].includes(phase)&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
+      ?{type:"story",id:storyId,recipientId:sofia,homeKeyHandoff:phase==="home-keys"}:null;
     const result=applyCommercePhoneAction({...args,request,liveGift});
     if(result.ok)commerceWorld=result.world;
     return result;
@@ -134,9 +144,9 @@ const miniOptions={
     if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false,message:"Собеседник уже не в этой комнате."};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
-  loadStories:async()=>phase==="collect-order"?[{id:storyId,title:"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>phase==="collect-order"&&id===storyId?{
-    id,title:"Разговор с Софией",active:true,lastId:"1",participants:[{characterId:sofia,name:"София"}],
+  loadStories:async()=>["collect-order","home-keys"].includes(phase)?[{id:storyId,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
+  loadStoryTranscript:async(_,id)=>["collect-order","home-keys"].includes(phase)&&id===storyId?{
+    id,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true,lastId:"1",participants:[{characterId:sofia,name:"София"}],
     messages:projectLiveGiftReactions(commerceWorld,world,"story",id,sofia).map(row=>({...row,role:"assistant",name:"София"})),
   }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
@@ -176,9 +186,9 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","quick-gift","collect-order","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
-      if(next==="room-hop"){location="homehall";opened=false;}
+      if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }
     response.writeHead(200,{"content-type":"application/json"});
     response.end(JSON.stringify({location,moves,meetCount,...(npcFixture?{npcActive,npcStories:[...npcStories.values()]}:{})}));return true;

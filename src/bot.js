@@ -9390,20 +9390,27 @@ const operatorHandler=createOperatorReadHandler({
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
-async function verifyLiveGiftConversation(chatId,worldId,{recipientId,conversationId,conversationType}){
+async function verifyLiveGiftConversation(chatId,worldId,{recipientId,conversationId,conversationType},{homeKeys=false,locationId=null}={}){
   if(recipientId!==citySofiaId||!validGiftConversation(conversationType,conversationId))return null;
   if(conversationType==="story"){
     if(String(await getStoredActiveStoryId(chatId)||"")!==conversationId||await messagePersistence.getPendingMiniTurn(conversationId))return null;
     const story=await loadStoryForChat(chatId,conversationId);
     if(!story||String(story.world_id)!==worldId||!story.characters.some(c=>String(c.id)===recipientId))return null;
+    if(homeKeys){
+      if(story.title!=="Разговор дома — София"||!isSharedHomeLocation(locationId)||
+        !(story.scene?.includes("Они находятся дома одновременно.")||story.scene?.includes("Обычный разговор дома в одной комнате.")))return null;
+      const room=await readCityStoryLocation({db,worldId,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),story,active:true});
+      if(!room||room.id!==(locationId==="home"?"homehall":locationId))return null;
+    }
   }else{
+    if(homeKeys)return null;
     const rows=await db("calls",{id:"eq."+conversationId,chat_id:"eq."+String(chatId),status:"eq.active",
       select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at,context",limit:"1"});
     const call=Array.isArray(rows)&&rows.length===1&&rows[0];
     if(!call||isMiniPhoneCallExpired(call,"active")||isPhoneCallHandedOffToStory(call)||
       String(call.call_type==="incoming"?call.caller_id:call.receiver_id)!==recipientId)return null;
   }
-  return {type:conversationType,id:conversationId,recipientId};
+  return {type:conversationType,id:conversationId,recipientId,homeKeyHandoff:homeKeys};
 }
 const runMiniCommercePhone = createCityCommerceRuntime({
   db,
@@ -9423,7 +9430,8 @@ const runMiniCommercePhone = createCityCommerceRuntime({
     // Keep active calls, clock/vehicle guards, write leases and reducer checks.
     const giftOffer=action?.action==="item"&&action?.payload?.kind==="offer_gift";
     const receiveOrder=action?.action==="item"&&action?.payload?.kind==="receive";
-    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder})))return true;
+    const liveKeys=action?.action==="car_gift"&&action?.payload?.kind==="offer"&&action.payload.conversationType==="story"&&Boolean(action.payload.conversationId);
+    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder||liveKeys})))return true;
     return Boolean(await miniStoryBlockReason(chatId,{allowActiveCall:giftOffer}));
   },
   withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>

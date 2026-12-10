@@ -1,3 +1,4 @@
+import { ASSET_TYPES } from "./property-assets.js";
 import {CITY_CATALOG} from "./city-catalog.js";
 import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 
@@ -23,10 +24,16 @@ export function projectLiveGiftReactions(world,worldId,type,id,recipientId){
   const inv=world?.living_world_city_inventory;
   if(!Array.isArray(inv?.gifts)||!Array.isArray(inv?.items))return [];
   const items=new Map(inv.items.map(item=>[item.id,item.sku]));
-  return inv.gifts.filter(g=>g.status==="accepted"&&g.toId===recipientId&&Number.isSafeInteger(g.resolvedRealAt)&&
+  const itemReactions=inv.gifts.filter(g=>g.status==="accepted"&&g.toId===recipientId&&Number.isSafeInteger(g.resolvedRealAt)&&
       g.resolvedRealAt>0&&g.resolvedRealAt<=8640000000000000&&
       g.resolutionKey===conversationGiftEvidence(worldId,{type,id},g.id)&&canRespondLiveToItem(items.get(g.itemId)))
     .slice(-12).map(g=>({id:g.id,text:reactionText(items.get(g.itemId),type,parseInt(g.id.slice(-1),16)%2),createdAt:new Date(g.resolvedRealAt).toISOString()}));
+  const assets=new Map((inv.assets??[]).map(a=>[a.id,a.sku]));
+  const keys=type==="story"?(inv.assetGifts??[]).filter(g=>g.status==="accepted"&&g.toId===recipientId&&
+    Number.isSafeInteger(g.resolvedRealAt)&&g.resolvedRealAt>0&&g.resolvedRealAt<=8640000000000000&&
+    g.resolutionKey===conversationGiftEvidence(worldId,{type,id},g.id)&&ASSET_TYPES[assets.get(g.assetId)]?.kind==="car")
+    .slice(-12).map(g=>({id:g.id,text:"София берёт ключи и удивлённо улыбается. «Зай, это правда мне? Спасибо. Покажешь, где она стоит?»",createdAt:new Date(g.resolvedRealAt).toISOString()})):[];
+  return [...itemReactions,...keys].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).slice(-12);
 }
 
 export function mergeGiftConversationLines(messages,reactions){
