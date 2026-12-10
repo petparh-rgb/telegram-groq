@@ -9,6 +9,7 @@ import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./cit
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
+import {buildSofiaAffectionTurnContext,pickSofiaAffectionReply} from "./sofia-affection.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -2919,6 +2920,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const ownSofia=String(character.id)===citySofiaId;
   const storyGift=ownSofia?story._verifiedCarGift:null;
   const outfit=ownSofia?story._verifiedSofiaOutfit:null;
+  if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
@@ -3414,6 +3416,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
   const protectedUserSettings = [
+    buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
@@ -3665,6 +3668,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const ownSofia=String(character.id)===citySofiaId;
   const storyGift=ownSofia?story._verifiedCarGift:null;
   const outfit=ownSofia?story._verifiedSofiaOutfit:null;
+  if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
@@ -3772,6 +3776,7 @@ ${rejectedText}` : ""}
           {
             role: "system",
             content: [
+              buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
 `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
@@ -4590,6 +4595,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       return true;
     }
   }
+  story._sofiaAffectionReply=pickSofiaAffectionReply({text,characters:story.characters,turnId:persistedUserMessage.id});
   delete story._verifiedCarGift;
   delete story._verifiedCityPlace;
   delete story._verifiedSofiaOutfit;
