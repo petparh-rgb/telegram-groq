@@ -827,7 +827,8 @@ test("phone calls default to the strongest profanity level when no story level i
 });
 
 test("strong Russian profanity vocabulary is broad, varied, and available in adult phone calls", () => {
-  const context = buildPhoneAdultContext({ name: "София" });
+  const context = buildPhoneAdultContext({ name: "Артём" });
+  assert.match(buildPhoneAdultContext({ name: "София" }),/предел допустимого, а не требование/);
   const vocabulary = [
     "долбоёб", "ебанина", "охуительно", "отъебись",
     "пиздёж", "выёбываться", "ебать-копать", "Я в полном ахуе",
@@ -844,7 +845,7 @@ test("Sofia's free-mode phone voice uses open-relationship and vulgar style with
   assert.match(context, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
   assert.match(context, /без сексуальной исключительности/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(context, /большим количеством естественного русского мата/);
+  assert.match(context, /с Максом по умолчанию отвечай нежно/);
   assert.match(context, /Не выдумывай новые встречи/);
   assert.match(context, /Не приписывай Максу присутствие, участие, наблюдение, согласие/);
   assert.match(context, /Не играй госпожу/);
@@ -888,7 +889,7 @@ test("Sofia phone calls refresh the active role mode on every reply", async () =
   const freePrompt = secondGeneration.messages.find((message) => message.role === "system").content;
   assert.match(freePrompt, /СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД/);
   assert.match(freePrompt, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(freePrompt, /большим количеством естественного русского мата/);
+  assert.match(freePrompt, /с Максом по умолчанию отвечай нежно/);
 
   const recallVerification = requests.filter((request) => request.model === "openai/gpt-oss-20b").at(-1);
   assert.ok(recallVerification, "phone recall verification should run after Sofia replies");
@@ -935,7 +936,7 @@ test("Sofia's two role styles are exclusive while the open-relationship agreemen
 
   const free = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
   assert.match(free, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
-  assert.match(free, /большим количеством естественного русского мата/);
+  assert.match(free, /с Максом по умолчанию отвечай нежно/);
   assert.match(free, /Макс занимает роль куколда/);
   assert.match(free, /Артём, Влад, Дмитрий и Илья/);
   assert.doesNotMatch(free, /Только с Максом ты — властная госпожа/);

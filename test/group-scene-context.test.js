@@ -96,7 +96,7 @@ test("custom relationship rules can define Max's fixed relationship role without
 test("strong profanity level is not silently downgraded in character prompt context", () => {
   const context = buildProfanityContext({ name: "София", speech_style: "Резкая" }, true, "strong");
   assert.match(context, /уровень ненормативной лексики: жёсткий/);
-  assert.match(context, /Словарь-подсказка соответствующего уровня/);
+  assert.match(context, /предел допустимого, а не требование/);
 });
 
 

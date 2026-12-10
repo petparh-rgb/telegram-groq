@@ -2927,7 +2927,6 @@ const longTermMemoryText = longTermMemories
 const maxRelation = maxRelations[0];
 
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
 const defaultSofiaRelationship = getDefaultRelationshipContext(character.name, playerName);
 const maxRelationshipText = defaultSofiaRelationship
@@ -2996,8 +2995,8 @@ ${followUpContinuityContext ? "\n[[KEEP:RECENT_DIALOGUE]]" + followUpContinuityC
 Характер: ${character.personality || "не указан"}.\nЦели и планы, заданные владельцем: ${character.goals || "не заданы; формируй самостоятельные цели из характера и событий"}.\nУровень инициативы: ${Number(character.initiative) || 8}/10. Уважай это значение: не жди постоянных указаний при высокой инициативе, не форсируй события при низкой.\nДополнительные поведенческие правила: ${character.behavior_rules || "не заданы"}.\n${getDefaultCharacterPersonaContext(character.name)}
 Биография: ${character.backstory || "не указана"}.
 Стиль речи: ${character.speech_style || (story.adult_mode ? "живая разговорная взрослая речь без искусственной цензуры" : "естественная речь")}.
-${buildProfanityContext(character, story.adult_mode || forceSofiaProfanity, forceSofiaProfanity ? "strong" : story.profanity_level)}
-${buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
+${buildProfanityContext(character, story.adult_mode, story.profanity_level)}
+${isSofia?"":buildNarrationProfanityContext(story.adult_mode, story.profanity_level)}
 Отношения с ${playerName}:
 ${getDefaultRelationshipContext(character.name, playerName) || character.relationship || "ещё не определены"}.
 ${getDefaultRelationshipContext(character.name, playerName)}
@@ -3091,9 +3090,9 @@ ${sofiaMayDirectPlayer(story.adult_mode, character.name)
 
 - Уровень страстности: 8 из 10.
 - Проявляй сексуальное влечение естественно, с учётом отношений и ситуации.
-- Во время интимных сцен используй откровенные, дерзкие и пошлые реплики, если они уместны.
+- Для Софии выбор тона определяется текущим разговором, а не видом сцены. Для остальных подбирай регистр по их характеру и обстоятельствам.
 - Подбирай выражения под характер персонажа, настроение и происходящее.
-- Не ограничивайся однотипными фразами: чередуй нежность, флирт, провокацию и страсть.
+- Не чередуй интонации механически: сохраняй тон, пока не меняется разговор.
 - Персонаж может самостоятельно инициировать флирт и проявлять желание.
 - Не превращай каждую сцену в эротическую.
 - Учитывай взаимное желание, согласие и личные границы.
@@ -3590,11 +3589,10 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const fallbackStoryMemory=formatFallbackStoryMemory(personalContext.storySummary);
   const relationshipSettingsContext = buildRelationshipSettingsContext(relationshipSettings, character.name);
   const isSofia = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
-  const forceSofiaProfanity = isSofia && getSofiaInteractionMode(relationshipSettings) === "free_cuckold";
   const characterProfanityContext = buildProfanityContext(
     character,
-    story.adult_mode || forceSofiaProfanity,
-    forceSofiaProfanity ? "strong" : story.profanity_level
+    story.adult_mode,
+    story.profanity_level
   );
   const transcript = history.length
     ? formatStoryTranscript(history, story.characters, playerName)
@@ -3684,7 +3682,7 @@ ${rejectedText}` : ""}
               relationshipSettingsContext,
 `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
               characterProfanityContext,
-              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${forceSofiaProfanity ? "жёсткий (для режима Софии)" : (story.profanity_level || "не указан")}.`,
+              `Настройки истории: режим 18+ ${story.adult_mode ? "включён" : "выключен"}; уровень ненормативной лексики ${story.profanity_level || "не указан"}.`,
               "Эти сохранённые настройки имеют приоритет над общими творческими подсказками. Не сокращай, не переиначивай и не заменяй их настройками по умолчанию."
             ].join("\n\n")
           },

@@ -70,3 +70,14 @@ test("Sofia's adapted story arc is available in full and compact character memor
   assert.match(full, /третьи лица участвуют только добровольно/);
   assert.match(full, /не объявляй, что он уже надел ошейник/i);
 });
+
+
+test("Sofia stays tender in romance until an actual cue changes the tone",()=>{
+ for(const compact of [false,true]){
+  const tone=getDefaultCharacterPersonaContext("София",{compact});
+  assert.match(tone,/с Максом по умолчанию отвечай нежно/);
+  assert.match(tone,/реплику или поступок Макса либо другого участника/);
+  assert.match(tone,/возвращается к теплу, смягчись/);
+  assert.match(tone,/не переноси дерзость с другого участника на Макса/);
+ }
+});

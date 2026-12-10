@@ -29,6 +29,10 @@ export function buildProfanityContext(character = {}, adultMode = false, request
   const maxProfanityCharacter = ["артем", "дмитрий"].includes(characterName);
   const selected = LEVELS[maxProfanityCharacter ? "strong" : getSelectedLevel(requestedLevel)];
   const voice = [character.speech_style, character.personality].filter(Boolean).join(" ");
+  if(characterName==="софия")return [
+    `Выбранный пользователем уровень ненормативной лексики: ${selected.label}. Для Софии это предел допустимого, а не требование употреблять её.`,
+    "В тёплом разговоре с Максом используй нежный тон без искусственной грубости. Если конкретная реплика или событие действительно меняет тон, выбирай подходящие слова естественно и не сохраняй резкость по инерции.",
+  ].join("\n");
   const maxProfanityProfile = maxProfanityCharacter
     ? [
         "ОСОБЕННОСТЬ РЕЧИ: для Артёма и Дмитрия задан максимально грубый, матерный и вульгарный стиль в режиме 18+.",
