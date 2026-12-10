@@ -25,5 +25,5 @@ test("does not block an answer that adds substantial new information", () => {
 test("final verified response is checked before delivery", () => {
   const source = readFileSync(new URL("../src/phone.js", import.meta.url), "utf8");
   const block = source.slice(source.indexOf("async function generateCharacterReplySafely"),source.indexOf("async function incrementPhoneContinuityPending"));
-  assert.match(block, /const finalReply = choosePhoneReplyAfterVerification\([^;]+;\s*if \(isPhoneReplyRepetition\(finalReply, transcript\)\)/);
+  assert.match(block, /const finalReply = keepSofiaReplyTender\([^;]+choosePhoneReplyAfterVerification\([^;]+;\s*if \(isPhoneReplyRepetition\(finalReply, transcript\)\)/);
 });

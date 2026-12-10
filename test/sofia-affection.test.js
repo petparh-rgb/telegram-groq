@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
-import {classifySofiaAffection,pickSofiaAffectionReply,buildSofiaAffectionTurnContext} from "../src/sofia-affection.js";
+import {classifySofiaAffection,pickSofiaAffectionReply,buildSofiaAffectionTurnContext,keepSofiaReplyTender,getSofiaRelationalPressure} from "../src/sofia-affection.js";
 const sofia={id:citySofiaId};
 test("the reported turn after older roleplay immediately gets a direct warm response",()=>{
  for(const cue of ["Люблю тебя","Я тебя очень люблю!","София, люблю тебя…","Я люблю тебя, родная!"]){
@@ -41,4 +41,32 @@ test("the reported mixed confession preserves both love and attraction without c
  const message="Я тебя очень сильно люблю и дико хочу. Как прошёл день?";
  assert.equal(pickSofiaAffectionReply({text:message,characters:[sofia]}),null);
  assert.match(buildSofiaAffectionTurnContext(citySofiaId,message),/ответь на оба/u);
+});
+
+test("the reported compliment gets tenderness and a proof-of-love demand is not delivered",()=>{
+ const userText="Ты у меня заслуживаешь самого лучшего";
+ const characters=[sofia];
+ const turn={characterId:citySofiaId,characters,userText,turnId:3};
+ assert.equal(classifySofiaAffection(userText),"compliment");
+ const draft="София улыбнулась. — Но я хочу, чтобы ты не просто говорил, а показал мне, что я для тебя самое лучшее.";
+ assert.equal(getSofiaRelationalPressure({...turn,text:draft}),true);
+ const result=keepSofiaReplyTender({...turn,text:draft});
+ assert.equal(result,pickSofiaAffectionReply({characters,text:userText,turnId:3}));
+ assert.match(result,/спасибо|нежно/iu);
+ assert.doesNotMatch(result,/докажи|показал|послуш/iu);
+});
+test("different demands toward Max are caught, but warmth and boundaries are not commands",()=>{
+ const solo={characterId:citySofiaId,characters:[sofia]};
+ for(const text of ["Докажи, что любишь меня.","Макс, ты должен показать, что дорожишь мной.","— Слушайся меня!","Ты меня любишь? Тогда докажи.","Я приказываю тебе встать."]){
+  assert.equal(getSofiaRelationalPressure({...solo,text}),true,text);
+  assert.notEqual(keepSofiaReplyTender({...solo,text}),text);
+ }
+ for(const text of ["Ты не должен ничего доказывать.","Побудешь со мной?","Мне важно сказать нет.","Давай поговорим об этом.","Макс, я тебя очень люблю."]){
+  assert.equal(keepSofiaReplyTender({...solo,text}),text);
+ }
+ const draft="— Докажи, что любишь меня.";
+ assert.equal(keepSofiaReplyTender({characterId:"alina",characters:[sofia],text:draft}),draft);
+ assert.equal(keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia,{id:"alina"}],text:draft}),draft);
+ assert.notEqual(keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia,{id:"alina"}],text:"Макс, докажи, что любишь меня."}),"Макс, докажи, что любишь меня.");
+ assert.notEqual(keepSofiaReplyTender({characterId:citySofiaId,phone:true,text:draft}),draft);
 });

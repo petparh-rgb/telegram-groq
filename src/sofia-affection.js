@@ -8,6 +8,7 @@ const desire="(?:(?:очень |сильно |дико |так )?хочу(?: т�
 const mixedLove=love+"(?:,)? и "+desire;
 const miss="(?:(?:я )?(?:(?:очень |так )?соскучился по тебе|по тебе (?:очень |так )?соскучился|(?:очень |так )?скучаю по тебе|по тебе (?:очень |так )?скучаю))";
 const dear="(?:ты мне (?:очень |так )?дорога|ты (?:очень |так )?дорога мне)";
+const compliment="(?:ты (?:у меня )?заслуживаешь (?:(?:самого )?лучшего|счастья)|ты (?:у меня )?самая лучшая|ты (?:у меня )?самая замечательная|ты (?:у меня )?особенная)";
 const exclamatory="(?:[!.… ]*)";
 const simple=core=>new RegExp("^(?:"+address+"\\s*,\\s*)?"+core+"(?:\\s*,\\s*"+address+")?"+exclamatory+"$","u");
 // Match standalone utterances only. Never intercept a question, quotation,
@@ -19,10 +20,16 @@ export function classifySofiaAffection(text){
  if(simple(love).test(current))return "love";
  if(simple(miss).test(current))return "miss";
  if(simple(dear).test(current))return "dear";
+ if(simple(compliment).test(current))return "compliment";
  return null;
 }
 
 const replies={
+ compliment:[
+   "Спасибо, любимый. Мне очень тепло от твоих слов. Я тебя люблю, Макс.",
+   "Макс, это так нежно. Я очень тебя люблю. Мне так хорошо, когда мы говорим друг с другом вот так.",
+   "Спасибо, родной. Ты умеешь меня тронуть. Мне очень повезло, что ты у меня есть.",
+ ],
  "love-and-desire":[
    "Я тоже тебя люблю, Макс. И меня тоже тянет к тебе. Побудешь со мной ещё немного?",
    "И я люблю тебя, родной. Мне тоже хочется быть ближе к тебе.",
@@ -47,6 +54,26 @@ export function pickSofiaAffectionReply({text,characters,turnId}={}){
 export function buildSofiaAffectionTurnContext(characterId,text){
  if(String(characterId)!==citySofiaId)return "";
  const current=normalize(text);
- if(!current||current.length>800||!new RegExp(love+"|ты мне (?:очень )?дорога|соскучился по тебе|будь (?:со мной )?нежн|нежнее со мной|обними меня","u").test(current))return "";
+ if(!current||current.length>800||!new RegExp(love+"|"+compliment+"|ты мне (?:очень )?дорога|соскучился по тебе|будь (?:со мной )?нежн|нежнее со мной|обними меня","u").test(current))return "";
  return "ТЕКУЩАЯ РЕПЛИКА МАКСА: если он сейчас выражает любовь, заботу или просит нежности, сначала ответь на его чувство прямо, коротко и ласково, как любимому человеку. Не оценивай послушание, не назначай задания и не продолжай прежнюю роль по инерции. Если он одновременно выражает любовь и влечение, ответь на оба, не теряя тепла, и скажи от себя о собственном желании. Учитывай остальной смысл его слов, не придумывай за него действий или чувств. Если он приводит чужую фразу или говорит с другим участником, не выдавай это за признание тебе.";
+}
+
+// The exact pressure patterns that leaked from older roleplay (including
+// proof-of-love demands framed as wishes). Questions, boundaries, and normal
+// requests are not the same as commands. Do not apply to other speakers.
+const directDemand = /(?:^|[.!?…»«—:\n]\s*)(?:макс,?\s+)?(?:тогда\s+)?(?:докажи(?!\s*,?\s*(?:пожалуйста|теорему|утверждение))|подчинись|слушайся|замолчи|выполняй|повинуйся|встань на колени|не спорь|делай,? как я сказала|покажи,? что (?:ты меня любишь|я для тебя)|(?:сделай|принеси|сядь|встань|иди)(?![^.!?…]{0,80}пожалуйста)(?=[\p{P}\s]|$))/iu;
+const pressure = /(?:ты\s+(?:должен|обязан)\s+(?:мне|меня|доказать|подчин|слуша|сделать|показать|выполнить)|я\s+(?:приказываю|требую)|(?:любишь|дорожишь мной)[^.!?…]{0,40}(?:докажи|ты обязан|ты должен)|я хочу,? чтобы ты[^.!?…]{0,85}(?:доказал|слушался|подчинился|показал(?: мне)?,? что)|(?:пока|если) не докажешь)/iu;
+const maxAddress = /(?:^|[^\p{L}])макс(?:е|у|ом|а)?(?:$|[^\p{L}])/iu;
+
+export function getSofiaRelationalPressure({characterId,characters,text,phone=false}={}){
+ if(String(characterId)!==citySofiaId||typeof text!=="string")return false;
+ const alone=Array.isArray(characters)&&characters.length===1&&String(characters[0]?.id)===citySofiaId;
+ if(!phone&&!alone&&!maxAddress.test(text))return false;
+ return directDemand.test(text)||pressure.test(text);
+}
+
+export function keepSofiaReplyTender({text,userText,characterId,characters,turnId,phone=false}={}){
+ if(!getSofiaRelationalPressure({characterId,characters,text,phone}))return text;
+ return pickSofiaAffectionReply({text:userText,characters:[{id:citySofiaId}],turnId})||
+   "Макс, я тебя очень люблю. Мне важно, чтобы нам обоим было хорошо. Скажешь, как ты сам это чувствуешь?";
 }

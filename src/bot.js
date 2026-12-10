@@ -9,7 +9,7 @@ import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./cit
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
-import {buildSofiaAffectionTurnContext,pickSofiaAffectionReply} from "./sofia-affection.js";
+import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -4850,7 +4850,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
         ...item,
-        text: cleanReply(item.text),
+        text: keepSofiaReplyTender({text:cleanReply(item.text),userText:text,characterId:item.character_id,
+          characters:story.characters,turnId:persistedUserMessage.id}),
       }));
       groupSceneStage = "verification";
       const limits = ctx.miniStory ? createCityStageLimits(CITY_VERIFIER_BUDGET) : null;
@@ -4867,7 +4868,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
-        const answer = String(item.text || "").trim();
+        const answer = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:text,characterId:item.character_id,
+          characters:story.characters,turnId:persistedUserMessage.id});
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5166,7 +5168,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       foreignSpeakers,
       character.name
     );
-    const cleanedAnswer = cleanReply(isolatedAnswer);
+    const cleanedAnswer = keepSofiaReplyTender({text:cleanReply(isolatedAnswer),userText:text,characterId:character.id,
+      characters:story.characters,turnId:persistedUserMessage.id});
     // A provider safety refusal is not an in-character turn. Regenerate it as
     // a safe, story-native boundary or continuation instead of posting meta text.
     let finalAnswer = isModelRefusal(cleanedAnswer) ? "" : cleanedAnswer;
@@ -5224,7 +5227,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       console.warn("Character reply withheld by final delivery integrity guard", { characterId: String(character.id) });
       continue;
     }
-    const answer = finalAnswer;
+    const answer = keepSofiaReplyTender({text:finalAnswer,userText:text,characterId:character.id,
+      characters:story.characters,turnId:persistedUserMessage.id});
 
     const savedReply = await saveMessage(
       story.id,
