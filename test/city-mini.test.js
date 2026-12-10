@@ -753,3 +753,46 @@ test("scene images require identity plus the proper feed edition before any read
   assert.deepEqual(reads,[[123,"night-window",true]]);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("signed City comment endpoint scopes both feeds, sanitizes and retries once by client nonce",async()=>{
+ const {readCitySocial,submitCitySocialComment,changeCitySocialLike}=await import("../src/city-social.js");
+ const cityMs=Date.UTC(2026,11,10,23),roster=[{id:"a68131a1-65b5-4fcc-a948-6ac7bc136c70",name:"София",age:28}];
+ let world={},writes=0;
+ const params=(mature,news)=>({world,worldId:"test-city",roster,realMs:cityMs,cityMs,mature,news});
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,citySocial:async(user,mature,action,news)=>{
+  if(!action)return readCitySocial(params(mature,news));
+  const comment=typeof action.text==="string",p=params(mature,news);
+  const c=comment?submitCitySocialComment(p,action):changeCitySocialLike(p,action);
+  if(c?.changed){writes++;world={...world,[comment?"city_social_comments":"city_social_likes"]:c.value};}
+  return c;
+ }});
+ const server=createHealthServer(()=>({ready:true}),handler);
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const root="http://127.0.0.1:"+server.address().port;
+ const h=mode=>({"X-Telegram-Init-Data":signed(),"X-City-Social-Mode":mode,"Content-Type":"application/json"});
+ const send=(mode,data,headers=h(mode),path="comment")=>fetch(root+"/city-social-"+path,{method:"POST",headers,body:JSON.stringify(data)});
+ const feed=async mode=>(await (await fetch(root+"/city-social",{headers:h(mode)})).json()).feed;
+ try{
+  const [news]=(await feed("news")).posts;
+  const [publicPost]=(await feed("public")).posts;
+  const nonce="00000000-0000-4000-8000-000000000001";
+  const comment={id:news.id,text:"  Отличное место!  ",nonce};
+  assert.equal((await send("news",comment,{"X-City-Social-Mode":"news","Content-Type":"application/json"})).status,401);
+  assert.equal((await send("news",{...comment,text:"x".repeat(401)})).status,400);
+  assert.equal((await send("mature",comment)).status,409);
+  assert.equal((await send("news",{...comment,id:publicPost.id})).status,409);
+  assert.equal((await send("news",{...comment,author:"София"})).status,400);
+  const first=await (await send("news",comment)).json();
+  assert.equal(first.comment.text,"Отличное место!");
+  assert.equal(first.comment.author,"Макс");
+  assert.deepEqual(await (await send("news",comment)).json(),first);
+  assert.equal((await send("news",{...comment,text:"Изменено"})).status,409);
+  assert.equal(writes,1);
+  assert.deepEqual((await feed("news")).posts[0].comments,[first.comment]);
+  assert.equal((await feed("public")).posts[0].comments,undefined);
+  assert.equal((await send("news",{id:news.id,liked:true},h("news"),"like")).status,200);
+  assert.equal((await feed("news")).posts[0].liked,true);
+  assert.equal((await send("news",{id:news.id,liked:false},h("news"),"like")).status,200);
+  assert.equal((await feed("news")).posts[0].liked,false);
+ }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+});

@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -13,7 +14,7 @@ def exercise(p, engine, fixture):
     runner = getattr(p, engine)
     binary = os.getenv("CITY_CHROMIUM_BINARY") if engine == "chromium" else None
     browser = runner.launch(**({"executable_path": binary} if binary else {}))
-    page = browser.new_page(**p.devices["iPhone 13"])
+    page = browser.new_page(**p.devices["iPhone 13"], ignore_https_errors=True)
     page.set_default_timeout(8_000)
     origin = fixture["url"]
     issues = []
@@ -45,6 +46,27 @@ def exercise(p, engine, fixture):
     expect(anna.get_by_role("button", name="♥ Нравится")).to_have_attribute("aria-pressed", "true")
     dialog.get_by_role("button", name="Обновить ленту", exact=True).tap()
     expect(anna.get_by_role("button", name="♥ Нравится")).to_be_visible()
+    anna.get_by_role("button", name="Комментировать", exact=True).tap()
+    anna.get_by_role("textbox", name="Комментарий").fill("Анна, отлично!")
+    anna.get_by_role("button", name="Отправить комментарий").tap()
+    expect(anna.get_by_text("Макс: Анна, отлично!")).to_be_visible()
+    dialog.get_by_role("button", name="Новости города", exact=True).tap()
+    expect(anna).to_have_count(0)
+    news = posts.filter(has_text="Мэрия")
+    expect(news).to_contain_text("Городской путеводитель")
+    news.get_by_role("button", name="♡ Нравится").tap()
+    expect(news.get_by_role("button", name="♥ Нравится")).to_have_attribute("aria-pressed", "true")
+    news.get_by_role("button", name="Комментировать", exact=True).tap()
+    news.get_by_role("textbox", name="Комментарий").fill("Удобная подсказка")
+    news.get_by_role("button", name="Отправить комментарий").tap()
+    expect(news.get_by_text("Макс: Удобная подсказка")).to_be_visible()
+    dialog.get_by_role("button", name="Обновить ленту", exact=True).tap()
+    expect(news.get_by_text("Макс: Удобная подсказка")).to_be_visible()
+    news.get_by_role("button", name="♥ Нравится").tap()
+    expect(news.get_by_role("button", name="♡ Нравится")).to_have_attribute("aria-pressed", "false")
+    dialog.get_by_role("button", name="Все публикации", exact=True).tap()
+    expect(news).to_have_count(0)
+    expect(anna.get_by_text("Макс: Анна, отлично!")).to_be_visible()
     dialog.get_by_role("button", name="Посты Софии", exact=True).tap()
     expect(anna).to_have_count(0)
     expect(posts.first).to_contain_text("София")
@@ -60,20 +82,46 @@ def exercise(p, engine, fixture):
     page.get_by_role("button", name="Лента", exact=True).tap()
     expect(anna).to_be_visible()
     expect(posts.filter(has_text="18+ · Ночная редакция")).to_have_count(0)
+    dialog.get_by_role("button", name="Закрыть ленту").tap()
+    page.locator("#settings-tab").tap()
+    page.locator("#city-web-pair-request").tap()
+    pair = page.locator("#city-web-pair-open")
+    expect(pair).to_have_attribute("href", re.compile(r"^/city-web#pair="))
+    web = browser.new_page(**p.devices["iPhone 13"], ignore_https_errors=True)
+    web.on("pageerror", lambda e: issues.append(str(e)))
+    web.route("**/*",route)
+    web.goto(origin+pair.get_attribute("href"), wait_until="domcontentloaded")
+    expect(web.locator("#hero-position")).to_contain_text("Жилой район")
+    web.get_by_role("button", name="Лента", exact=True).tap()
+    web_dialog = web.get_by_role("dialog", name="Городская лента")
+    web_dialog.get_by_role("button", name="Новости города", exact=True).tap()
+    web_news = web_dialog.locator(".city-social-post").filter(has_text="Мэрия")
+    web_news.get_by_role("button", name="Комментарии (1)").tap()
+    expect(web_news.get_by_text("Макс: Удобная подсказка")).to_be_visible()
+    web_news.get_by_role("textbox", name="Комментарий").fill("Проверено из браузера")
+    web_news.get_by_role("button", name="Отправить комментарий").tap()
+    expect(web_news.get_by_text("Макс: Проверено из браузера")).to_be_visible()
     assert not issues, issues
     browser.close()
-    print(f"{engine}: mobile public feed, resident filter, persisted like, private mature edition and reopen passed")
+    print(f"{engine}: mobile feeds, persisted reactions/comments, private mature edition and reopen passed")
 
 
 if __name__ == "__main__":
     path = Path(__file__).with_name("fixture.mjs")
-    proc = subprocess.Popen(["node", str(path)], stdout=subprocess.PIPE, text=True,
-                            env={**os.environ,"CITY_SOCIAL_FIXTURE":"1"})
-    try:
-        table = json.loads(proc.stdout.readline())
-        with sync_playwright() as pw:
-            for browser_name in sys.argv[1:] or ["chromium"]:
-                exercise(pw, browser_name, table)
-    finally:
-        proc.terminate()
-        proc.wait(timeout=10)
+    with tempfile.TemporaryDirectory() as temp:
+        key=Path(temp)/"loopback.pem"
+        cert=Path(temp)/"loopback.crt"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+                        "-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1",
+                        "-keyout",str(key),"-out",str(cert)],check=True,capture_output=True)
+        proc = subprocess.Popen(["node", str(path)], stdout=subprocess.PIPE, text=True,
+                                env={**os.environ,"CITY_WEB_FIXTURE":"1","CITY_SOCIAL_FIXTURE":"1",
+                                     "CITY_FIXTURE_KEY":str(key),"CITY_FIXTURE_CERT":str(cert)})
+        try:
+            table = json.loads(proc.stdout.readline())
+            with sync_playwright() as pw:
+                for browser_name in sys.argv[1:] or ["chromium"]:
+                    exercise(pw, browser_name, table)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)

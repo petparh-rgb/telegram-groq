@@ -1,0 +1,31 @@
+import {mergePublicPlanResults} from "./city-group-plans.js";
+
+const H=3600000;
+const notes=Object.freeze({
+ waterfront:["Набережная","В городском путеводителе: набережная подойдёт для прогулки у воды."],
+ park:["Городской парк","В городском парке есть аллеи, пруд и спортивная площадка."],
+ cityhall:["Мэрия","Мэрия есть на карте центра. Для визита можно выбрать её на карте города."],
+});
+const topics=Object.freeze({
+ coffee:["Встреча за кофе","В городе состоялась запланированная встреча за кофе."],
+ walk:["Прогулка","В городе состоялась запланированная прогулка."],
+ meal:["Встреча за столом","В городе состоялась запланированная встреча за столом."],
+ shopping:["Поход за покупками","В городе состоялся запланированный поход за покупками."],
+});
+const publicPlaces=new Set(["park","waterfront","cafe","cafehall","cafewindow","cafepatio","restaurant","resthall","restterrace","mall"]);
+// Only the confirmed, already-public city calendar is used. No movement
+// journal, companion names, story archive, private rooms or raw prose.
+export function readCityNews({world,worldId,roster,cityMs,id,liked}){
+ const posts=[];
+ const push=(key,at,[title,text])=>{
+  const postId=id(worldId,"news",key);
+  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId)});
+ };
+ for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){
+  if(posts.length>=8)break;
+  if(p.status==="completed"&&publicPlaces.has(p.location_id)&&Object.hasOwn(topics,p.activity)&&
+      cityMs-Date.parse(p.resolved_at)>=2*H)push(p.plan_id,Math.floor(Date.parse(p.resolved_at)/(24*H))*24*H,topics[p.activity]);
+ }
+ for(const [key,copy] of Object.entries(notes))push(key,null,copy);
+ return {creatorId:null,authors:[],posts,mature:false,news:true};
+}

@@ -1,3 +1,5 @@
+import {addCitySocialComments,changeCitySocialComment} from "./city-social-comments.js";
+import {readCityNews} from "./city-news.js";
 import {createHash} from "node:crypto";
 import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
 
@@ -26,9 +28,14 @@ function likesOf(world){
  return value?.version===1&&Array.isArray(value.ids)&&value.ids.length<=MAX_LIKES&&value.ids.every(id=>typeof id==="string"&&token.test(id))
   ? [...new Set(value.ids)] : [];
 }
-export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,extraPublications=[],availableGiftScenes}){
+export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
+ const liked=new Set(likesOf(world)),mode=news?"news":mature===true?"mature":"public";
+ if(news){
+  const feed=readCityNews({world,worldId,roster,cityMs,id:digest,liked});
+  return {...feed,posts:addCitySocialComments(feed.posts,world,worldId,mode)};
+ }
  const authors=new Map();
  for(const c of roster){
   const id=String(c?.id||""),name=clean(c?.name);
@@ -39,7 +46,6 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  }
  const sofias=[...authors.values()].filter(a=>a.creator);
  const sofia=sofias.length===1?sofias[0]:null;
- const liked=new Set(likesOf(world));
  const posts=[];
  const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
  if(sofia){
@@ -110,7 +116,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   creatorId:sofia?.id??null,mature:mature===true,
   authors:[...authors.values()].filter(a=>a.id===sofia?.id||posts.some(p=>p.characterId===a.id))
     .sort((a,b)=>Number(b.id===sofia?.id)-Number(a.id===sofia?.id)||a.name.localeCompare(b.name,"ru")),
-  posts:posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,32)
+  posts:addCitySocialComments(posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,32),world,worldId,mode)
  };
 }
 export function changeCitySocialLike(params,action){
@@ -119,4 +125,11 @@ export function changeCitySocialLike(params,action){
  const old=likesOf(params.world),has=old.includes(parsed.id);
  if(has===parsed.liked)return {changed:false,liked:has};
  return {changed:true,liked:parsed.liked,value:{version:1,ids:parsed.liked?[...old,parsed.id].slice(-MAX_LIKES):old.filter(id=>id!==parsed.id)}};
+}
+
+
+export function submitCitySocialComment(params,action){
+ const {world,worldId,news,mature}=params;
+ return changeCitySocialComment({world,worldId,mode:news?"news":mature===true?"mature":"public",
+  posts:readCitySocial(params).posts},action);
 }
