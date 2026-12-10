@@ -1,3 +1,4 @@
+import { STRIP_CLUB_ROOM_IDS } from "./city-navigation.js";
 import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-depth.js";
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
@@ -128,6 +129,7 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 @media (max-height:460px){.city-gym-top{padding-bottom:17px}.city-gym-eyebrow{margin-top:4px}.city-gym-title{font-size:20px;margin-top:3px}.city-gym-bottom{padding-top:8px}}
 #city-location-background{z-index:-3;object-fit:cover;object-position:center}
 #city-location-background[src^="/city-venue-art/gymshower-"],#city-location-background[src^="/city-venue-art/homebathroom-"]{object-position:93% center}
+@media (orientation:portrait){#city-location-background[src^="/city-venue-art/stripclubrestroom-"]{object-position:17% center}}
 .city-location-placeholder{z-index:-4;background:radial-gradient(ellipse at 48% 46%,hsl(var(--place-hue,257) 30% 31%),transparent 65%),linear-gradient(155deg,#150d21,#0c101b)}
 #city-location-symbol{position:absolute;width:min(56vw,350px);height:min(56vw,350px);left:50%;top:45%;transform:translate(-50%,-50%);opacity:.28;fill:none;stroke:#e2d6ff;stroke-width:.7;stroke-linecap:round;stroke-linejoin:round}
 .city-location-shade{z-index:-2;background:linear-gradient(180deg,#0b0615db 0%,transparent 34%,transparent 45%,#080510e8 100%)}
@@ -521,7 +523,7 @@ export const cityMiniScript = `
     cityhall:[41,322],bank:[106,322],stripclub:[171,322]
   };
   const indoorCoords={center:[180,30],nightclub:[180,82],clubfoyer:[180,134],clubcloakroom:[56,134],clubdance:[56,200],clubbar:[56,267],clublounge:[180,200],clubvip:[180,267],clubhall:[304,134],clubrestroom:[304,200],clubstallone:[245,315],clubstalltwo:[294,315],clubstallthree:[343,315]};
-  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
+  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",stripclubvip:"VIP-зал",stripclubprivate:"Приват",stripclubrestroom:"Туалет",stripclubstall:"Закрыто",office:"Офис",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
   const symbols = {
     home:"M-13 0 L0 -13 13 0 M-10 -2 V13 H10 V-2 M-3 13 V5 H3 V13",
     residential:"M-14 12 V-7 H-2 V12 M2 12 V-12 H14 V12 M-10 -3 H-6 M-10 2 H-6 M6 -7 H10 M6 -2 H10 M6 3 H10",
@@ -618,9 +620,11 @@ export const cityMiniScript = `
     if(gymDialog.open)gymDialog.close();
     resetGym();
   }
+  const twoDOnlyRooms=new Set(${JSON.stringify(STRIP_CLUB_ROOM_IDS)});
+  const canOpenGym=location=>Boolean(location&&data?.gym3DAvailable===true&&!twoDOnlyRooms.has(location.id));
   async function openGym(){
     const location=data?.locations.find(l=>l.id===data.currentId);
-    if(!locationWindow.open||!location||data?.gym3DAvailable!==true||gymDialog.open||!hasCityIdentity())return;
+    if(!locationWindow.open||!canOpenGym(location)||gymDialog.open||!hasCityIdentity())return;
     gymNote.hidden=true;gymStatus.hidden=false;gymButton.disabled=true;gymPlace=location.id;gymPreferred=true;
     byId("city-gym-title").textContent=location.name;
     gymDialog.showModal();updateGymPeople();
@@ -1004,7 +1008,7 @@ export const cityMiniScript = `
     open.disabled=!current||busy||data.carOccupied;
     detail.hidden=!current||selected!==current.id||data.carOccupied;
     observations.hidden=detail.hidden||venueArt.has(current?.id);
-    gymButton.hidden=!current||data.gym3DAvailable!==true;
+    gymButton.hidden=!canOpenGym(current);
     if(gymButton.hidden&&gymDialog.open)closeGym();
     if(gymDialog.open&&gymPlace!==current?.id){closeGym(true);queueMicrotask(()=>void openGym());}
     if(!locationWindow.open)return;
@@ -1488,13 +1492,13 @@ export const cityMiniScript = `
   }
   function renderProfileInvitation(person){
     const panel=byId("profile-invite"),status=byId("profile-invite-status");
-    panel.hidden=!Array.isArray(data.playerInvitations);
+    const venues=person.invitationVenues||Object.keys(invitationVenues);
+    panel.hidden=!Array.isArray(data.playerInvitations)||!venues.length;
     if(panel.hidden)return;
     const savedPlace=panel.querySelector?.("select")?.value||"cafe";
     panel.replaceChildren();
     const label=element("strong","Пригласить на встречу"),select=element("select");
     select.setAttribute("aria-label","Место встречи");
-    const venues=person.invitationVenues||Object.keys(invitationVenues);
     for(const id of venues){const option=element("option",invitationVenues[id]);option.value=id;select.append(option);}
     select.value=venues.includes(savedPlace)?savedPlace:venues[0];
     const button=element("button","Пригласить");
@@ -1881,7 +1885,7 @@ export const cityMiniScript = `
     const subareas=data.locations.filter(l=>l.parent===parent);
     const local=!overviewMap&&!indoors&&subareas.length>0;
     byId("map-scale").textContent=overviewMap?"Показать помещения":"Показать весь город";
-    const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
+    const coords=indoors?indoorCoords:local?Object.fromEntries([[parent,[180,42]],...(parent==="stripclub"?[["center",[180,288]]]:[]),...subareas.map((l,i)=>[l.id,[60+(i%3)*120,126+Math.floor(i/3)*86]])]):outdoorCoords;
     const mapHeight=local?Math.max(350,175+Math.floor((subareas.length-1)/3)*86):350;
     map.setAttribute("viewBox","0 0 360 "+mapHeight);
     const scheme=indoors?"#172439":local?"#132a34":"#112b36";

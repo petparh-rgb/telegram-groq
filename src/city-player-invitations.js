@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {getCityLocation} from "./city-navigation.js";
-import {getCityZoneRoutine,isNightParkResident} from "./city-routines.js";
+import {getCityZoneRoutine,isNightParkResident,isStripClubStaff} from "./city-routines.js";
 import {readPublicGroupPlans} from "./city-group-plans.js";
 import {normalizeResidentInitiative} from "./city-initiative.js";
 
@@ -27,7 +27,8 @@ const isFree=(resident,start,end,routine)=> {
 const overlap=(a,b)=>a.startsAt<b.endsAt&&b.startsAt<a.endsAt;
 const keep=(r,at)=>r.endsAt+72*H>at;
 const parkOnly=isNightParkResident;
-export const cityInvitationVenues=c=>parkOnly(c)?["park"]:PLAYER_INVITATION_VENUES;
+const canSchedule=c=>adult(c)&&!isStripClubStaff(c);
+export const cityInvitationVenues=c=>isStripClubStaff(c)?[]:parkOnly(c)?["park"]:PLAYER_INVITATION_VENUES;
 const nightWindow=(start,end)=>{
  const date=new Date(start);const hour=date.getUTCHours();
  if(hour>=6&&hour<22)return false;
@@ -76,6 +77,7 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
  if(parsed.action==="invite"){
   const resident=roster.find(c=>adult(c)&&String(c.id)===parsed.characterId);
   if(!resident||occupiedIds.includes(parsed.characterId))return fail("Персонаж сейчас недоступен.");
+  if(isStripClubStaff(resident))return fail("С этим сотрудником можно пообщаться в клубе во время смены.");
   if(parkOnly(resident)&&parsed.locationId!=="park")return fail("С этим персонажем можно встретиться только в парке ночью.");
   if(items.some(r=>r.characterId===parsed.characterId&&((r.status==="pending"&&r.startsAt>cityMs)||(r.status==="accepted"&&r.endsAt>cityMs))))return fail("С этим персонажем уже есть приглашение или встреча.");
   if(items.some(r=>r.direction==="from_max"&&r.characterId===parsed.characterId&&cityMs-r.createdAt<20*M))return fail("Персонаж уже ответил недавно. Попробуй позже.");
@@ -88,7 +90,7 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
   return commit(items,{...base,status:"declined",startsAt:cityMs+40*M,endsAt:cityMs+160*M},hostile?"Персонаж не хочет встречаться сейчас.":"У персонажа нет подходящего времени.");
  }
  const row=items.find(r=>r.id===parsed.id);
- const resident=row&&roster.find(c=>adult(c)&&String(c.id)===row.characterId);
+ const resident=row&&roster.find(c=>canSchedule(c)&&String(c.id)===row.characterId);
  if(!resident||row.createdAt>cityMs)return fail("Приглашение больше недоступно.");
  if(parsed.action==="join")return fail("Открой встречу из карты.");
  if(parsed.action==="cancel"){
@@ -109,7 +111,7 @@ export function proposeCityPlayerInvitation({world,roster=[],relations=[],cityMs
  const items=all.filter(r=>keep(r,cityMs));
  if(items.some(r=>r.direction==="to_max"&&
      ((r.status==="pending"&&r.startsAt>cityMs)||cityMs-r.createdAt<6*H)))return null;
- const candidates=roster.filter(adult).map(c=>{
+ const candidates=roster.filter(canSchedule).map(c=>{
   const id=String(c.id),r=relations.find(x=>String(x.character_id)===id);
   const trust=bounded(r?.trust,0),affection=bounded(r?.affection,0),tension=bounded(r?.tension,0);
   const initiative=normalizeResidentInitiative(c.initiative);
@@ -132,7 +134,7 @@ export function proposeCityPlayerInvitation({world,roster=[],relations=[],cityMs
 }
 
 export function projectCityPlayerInvitations(world,roster,cityMs){
- const names=new Map((roster||[]).filter(adult).map(c=>[String(c.id),String(c.name).slice(0,80)]));
+ const names=new Map((roster||[]).filter(canSchedule).map(c=>[String(c.id),String(c.name).slice(0,80)]));
  if(!time(cityMs))return [];
  return (ledgerItems(world?.city_player_invitations)||[]).filter(r=>r.createdAt<=cityMs&&keep(r,cityMs)&&names.has(r.characterId)).map(r=>({
   id:r.id,characterId:r.characterId,name:names.get(r.characterId),locationId:r.locationId,

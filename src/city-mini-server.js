@@ -539,6 +539,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     }
     if (moving && typeof moveState !== "function") {json(503,{error:"unavailable"});return true;}
     void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
+      const privateCutouts=new Set(Array.isArray(state.residentCutoutIds)?state.residentCutoutIds.slice(0,100).filter(id=>meetingId.test(String(id||""))):[]);
       const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
@@ -572,7 +573,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneTravelStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneTravelDestinations)&&state.cityNow instanceof Date
           ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
-          characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...cutoutFlag(c.characterId,c.portraitUrl),
+          characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...(privateCutouts.has(c.characterId)&&typeof loadCharacterCutout==="function"?{hasCutout:true}:cutoutFlag(c.characterId,c.portraitUrl)),
           sharedHomePresence: isSharedHomeLocation(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
             ? c.sharedHomePresence : null,
           locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,

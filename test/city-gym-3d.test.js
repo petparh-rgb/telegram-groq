@@ -4,7 +4,7 @@ import * as THREE from "three";
 import {cityGym3DAvailable,cityGymAsset} from "../src/city-gym-assets.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
-import {CITY_LOCATIONS} from "../src/city-navigation.js";
+import {CITY_LOCATIONS,STRIP_CLUB_ROOM_IDS} from "../src/city-navigation.js";
 import {createCityVenue3D,cityResidentStyle} from "../src/city-gym-3d/venues.js";
 import {createCityResident} from "../src/city-gym-3d/characters.js";
 import {once} from "node:events";
@@ -28,9 +28,10 @@ const dispose=group=>{
   for(const m of ms)m.dispose();
 };
 
-test("every registered City location and room has bounded true-volume 3D geometry",()=>{
-  assert.equal(CITY_LOCATIONS.length,85);
-  for(const location of CITY_LOCATIONS){
+test("every 3D-enabled City location and room has bounded true-volume geometry",()=>{
+  const locations=CITY_LOCATIONS.filter(l=>!STRIP_CLUB_ROOM_IDS.includes(l.id));
+  assert.equal(locations.length,85);
+  for(const location of locations){
     const venue=createCityVenue3D(THREE,location);
     venue.group.updateMatrixWorld(true);
     const size=new THREE.Box3().setFromObject(venue.group).getSize(new THREE.Vector3());

@@ -47,7 +47,7 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(result.headers.get("cache-control"),"no-store");
     const state=await result.json();
     assert.equal(state.currentId,"home");
-    assert.equal(state.locations.length,85);
+    assert.equal(state.locations.length,89);
     assert.deepEqual(state.visitors,[]); // private home must not expose visitors
     assert.equal((await fetch(url+"/city-api",{method:"POST",headers:auth})).status,405);
     assert.equal(reads,1);
@@ -606,7 +606,7 @@ test("versioned venue art serves only bundled WebP backgrounds without loading a
   server.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port;
   try {
-    assert.deepEqual(Object.keys(cityVenueArt),["gym","gymshower","homebathroom","cityhall","bank","stripclub"]);
+    assert.deepEqual(Object.keys(cityVenueArt),["gym","gymshower","homebathroom","cityhall","bank","stripclub","stripclubvip","stripclubprivate","stripclubrestroom"]);
     for(const {src} of Object.values(cityVenueArt)){
       const res=await fetch(url+src);
       assert.equal(res.status,200);

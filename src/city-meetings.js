@@ -1,4 +1,4 @@
-import { getCityLocation, isSharedHomeLocation } from "./city-navigation.js";
+import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
 import { presenceMatchesMeeting } from "./city-presence.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
@@ -39,8 +39,9 @@ const eligible=character=>uuidPattern.test(String(character?.id||""))&&/^\d{1,3}
 
 // Only project a private position at the player's actual room, never into
 // the global map or schedule. A stale/conflicting position is not evidence.
-export function localPrivateMeetingPresence({character,person,locationId,now=new Date(),blocked=false}={}){
+export function localPrivateMeetingPresence({character,person,locationId,now=new Date(),cityNow=now,blocked=false}={}){
  const location=getCityLocation(locationId);
+ if(isStripClubArea(locationId)&&!isStripClubOpen(cityNow))return null;
  if(blocked||!eligible(character)||!location?.private||location.id==="home"||person?.private_zone_id!==location.id||
   person.public_location_id||person.living_world_trip_id)return null;
  if(readConfirmedPrivatePosition(person,now)?.locationId!==location.id)return null;
@@ -49,6 +50,7 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {
   const location = getCityLocation(locationId);
+  if (isStripClubArea(locationId)&&!isStripClubOpen(now)) return null;
   if (!location || location.id !== expectedLocationId || !uuidPattern.test(String(character?.id || ""))) return null;
   if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
@@ -69,7 +71,7 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
     title: "Встреча в городе — " + name,
     scene: "Локация: " + location.name + ". " + (initiatedByCharacter
       ? name + " замечает Макса, самостоятельно обращается к нему. Точную первую реплику выбирает сам персонаж, исходя из повода, своей манеры речи и того, насколько они знакомы. Макс ещё не ответил. Не приписывай Максу действий, слов или чувств."
-      : "Макс подходит к персонажу " + name + " и хочет поздороваться. Персонаж вправе продолжить свои дела, ответить или отказаться от разговора.") + " Ранее установленные знакомства сохраняются. Начало обычной беседы в общественном месте.",
+      : "Макс подходит к персонажу " + name + " и хочет поздороваться. Персонаж вправе продолжить свои дела, ответить или отказаться от разговора.") + " Ранее установленные знакомства сохраняются. Начало обычной беседы в общественном месте." + (location.id === "stripclubrestroom" ? " Встреча происходит только в общей зоне у умывальников, без входа в кабинки и без вторжения в личное пространство." : ""),
   };
 }
 

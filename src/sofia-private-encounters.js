@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { resolveCharacterMentions } from "./character-mentions.js";
-import { CITY_LOCATIONS, getCityLocation } from "./city-navigation.js";
+import { CITY_LOCATIONS, getCityLocation, STRIP_CLUB_STALL_ID } from "./city-navigation.js";
 
-export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => (place.private && place.id !== "home") || place.id === "clubrestroom"));
+export const PRIVATE_ENCOUNTER_ZONES = Object.freeze(CITY_LOCATIONS.filter(place => (place.private && place.id !== "home" && place.id !== STRIP_CLUB_STALL_ID) || place.id === "clubrestroom"));
 const zoneIds = new Set(PRIVATE_ENCOUNTER_ZONES.map(place => place.id));
 export const privateEncounterZone = id => zoneIds.has(id) ? id : "";
 const nameKey = person => String(person.name || "").trim().toLocaleLowerCase("ru-RU");
