@@ -20,6 +20,12 @@ export function normalizeResidentInitiative(value){
   const n=Number(value);return n>=1&&n<=10?n:8;
 }
 
+export function canResidentStartCityConversation(relation={},currentMood=""){
+  const mood=String(currentMood||"").toLocaleLowerCase("ru-RU");
+  return bounded(relation?.trust,50)>=20&&bounded(relation?.tension,0)<70&&
+    !/зл[а-яё]*|раздраж|устал|тревож|не хочет общаться|подавлен|измотан/u.test(mood);
+}
+
 // One stable opportunity per half-hour, location and shared world. It is
 // an offer, not a completed encounter or a new memory until accepted.
 export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[],moods={},now=new Date(),paused=false}) {
@@ -33,9 +39,8 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
     const trust=bounded(relation.trust,50);
     const affection=bounded(relation.affection,0);
     const tension=bounded(relation.tension,0);
-    if(tension>=70||trust<20)continue;
     const mood=String(moods[id]?.current_mood||"").toLocaleLowerCase("ru-RU");
-    if(/зл[а-яё]*|раздраж|устал|тревож|не хочет общаться|подавлен|измотан/.test(mood))continue;
+    if(!canResidentStartCityConversation(relation,mood))continue;
     // A real position is required for autonomous offers. Routine availability
     // remains distinct from the observed position's human-readable label.
     if(!hasCityInitiativePresence(visitor,locationId)||visitor.initiativeEligible!==true)continue;

@@ -1,3 +1,5 @@
+import {planSofiaHomeApproach,isSofiaHomeApproachTrip,isSofiaAvailableAfterApproach,sofiaHomeApproachActivity} from "./sofia-home-approach.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
 // First production executor: ordinary public routine movement only.
 // Single atomic world-state write by the existing locked background tick.
@@ -27,7 +29,7 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
@@ -105,7 +107,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const routine=profile&&meetingRoutine(profile,cityMs);
   const privateExit=Array.isArray(trip?.privateExitPath);
   const ordinaryHousehold=Array.isArray(trip?.householdPath);
-  const household=ordinaryHousehold&&expandedZones&&profile&&householdRoomObjective(profile,world,cityMs);
+  const approach=ordinaryHousehold&&isSofiaHomeApproachTrip(id,trip);
+  const household=ordinaryHousehold&&expandedZones&&profile&&(approach
+    ?{locationId:trip.toId,activity:sofiaHomeApproachActivity}:householdRoomObjective(profile,world,cityMs));
   const supported=ordinaryHousehold
     ? Boolean(household)&&!privateExit&&trip.householdPath.length>=2&&trip.householdPath.length<=3
     : privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
@@ -139,7 +143,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
    people[id]={...rest,location:location.name,current_activity:household.locationId===location.id?household.activity:"Прибытие: "+location.name,
     public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:location.id,private_zone_at:nowIso,
-    city_npc_home_arrival:location.id===showerRoom?null:{locationId:location.id,at:nowIso},
+    city_npc_home_arrival:location.id===showerRoom?null:{locationId:location.id,at:nowIso,
+     ...(approach?{intent:"sofia_home_approach",playerAt:trip.sofia_home_approach.playerAt}:{})},
     sofia_shower:location.id===showerRoom&&household.activity===showerActivity?
      {startedCityMs:cityMs,clockRevision,arrivedAt:nowIso}:null,
     shared_home_at:null,shared_home_morning:true};
@@ -177,6 +182,18 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const routine=meetingRoutine(profile,cityMs);
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
+   if(expandedZones&&id===citySofiaId&&!participationStoryId){
+    if(isSofiaAvailableAfterApproach(people[id],realMs))continue;
+    const approach=planSofiaHomeApproach({worldId,world,realMs,cityMs,presence:homeConversationPresence});
+    if(approach){
+     const origin=householdRoomOrigin(people[id],realMs);
+     const path=origin&&householdRoute(origin.locationId,approach.locationId,cityMs);
+     if(path?.length>1){
+      candidates.push({id,observed:origin,householdPath:path,sofiaApproach:approach,priority:-1});
+      continue;
+     }
+    }
+   }
    const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
    if(household){
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);
@@ -241,10 +258,11 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(moved.ok)candidates.push({id,observed,moved,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
+  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar,sofiaApproach} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(sofiaApproach?{sofia_home_approach:sofiaApproach}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,sofia_shower:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
+    ...(sofiaApproach?{sofia_home_approach_day:sofiaApproach.day}:{}),
     ...(privateExitPath||householdPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
    record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(ownedCar?{mode:"owned_car"}:{}),...(needKind?{needKind}:{})});

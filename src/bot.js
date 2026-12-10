@@ -1977,6 +1977,15 @@ worldLife = createWorldLifeSystem({
     const state=await readCityStoryState({db,chatId,worldId});
     return !state.active&&!state.uncertain;
   },
+  loadHomeConversationPresence: async (_chatId,worldId) => {
+    const positions=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id,updated_at",limit:"2"});
+    if(!Array.isArray(positions)||positions.length!==1||positions[0].world_id!==worldId||
+       !cityAllowsLocalConversationInitiative(positions[0].location_id))return null;
+    const relations=await db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),
+      character_id:"eq."+citySofiaId,select:"trust,tension",limit:"2"});
+    if(!Array.isArray(relations)||relations.length>1)return null;
+    return {position:positions[0],relation:relations[0]||null};
+  },
   getRelationshipSettingsContext: async (chatId) =>
     buildWorldSimulationRelationshipContext(await getChatRelationshipSettings(chatId)),
 });
