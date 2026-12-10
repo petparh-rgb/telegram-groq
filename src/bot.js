@@ -9027,11 +9027,11 @@ async function runMiniStoryAction(chatId, action, payload) {
     return createMiniStory(chatId, worldId, payload, characters);
   });
 }
-async function miniStoryBlockReason(chatId){
+async function miniStoryBlockReason(chatId,{allowActiveCall=false}={}){
   if (await cityCarOccupied(chatId)) return "Сначала выйди из машины.";
   if(!pollingReady||wizards.has(chatId)||storyQueues.has(chatId)||memoryBackfillJobs.has("owner"))
     return "Сначала заверши настройку или дождись ответа истории.";
-  if(await phone.isCallActive(chatId))return "Сначала заверши или удержи текущий звонок.";
+  if(!allowActiveCall&&await phone.isCallActive(chatId))return "Сначала заверши или удержи текущий звонок.";
   const ringing=await db("calls",{chat_id:"eq."+String(chatId),status:"eq.ringing",select:"id,started_at",limit:"20"});
   if(!Array.isArray(ringing))throw new Error("Invalid ringing state");
   if(ringing.some(row=>!isMiniPhoneCallExpired(row,"ringing")))return "Ответь на входящий звонок или отклони его.";
@@ -9355,9 +9355,12 @@ const runMiniCommercePhone = createCityCommerceRuntime({
     return view.worldId===worldId ? view.view.location.id : null;
   },
   readClock:(world,now)=>cityTimeAt(readCityClock(world.city_clock),now).getTime(),
-  isBusy:async (chatId,worldId,world) => {
-    if(cityClockPending(world) || await cityCar.isOccupied(worldId) || await readCityFocus(chatId))return true;
-    return Boolean(await miniStoryBlockReason(chatId));
+  isBusy:async (chatId,worldId,world,action) => {
+    // An ordinary inventory offer does not spend, transfer ownership or start
+    // a second interaction. Existing write leases and all reducer checks apply.
+    const giftOffer=action?.action==="item"&&action?.payload?.kind==="offer_gift";
+    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId)))return true;
+    return Boolean(await miniStoryBlockReason(chatId,{allowActiveCall:giftOffer}));
   },
   withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>
     sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+worldId,task))),
