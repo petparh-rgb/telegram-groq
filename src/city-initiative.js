@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
 
+import { getCityLocation } from "./city-navigation.js";
+
+const localConversationRooms=new Set(["homehall","homeliving","homekitchen","homebalcony"]);
+export const cityAllowsLocalConversationInitiative=id=>localConversationRooms.has(id);
+export function hasCityInitiativePresence(visitor,locationId){
+  const location=getCityLocation(locationId);
+  return Boolean(visitor && location && locationId!=="home" && visitor.locationId===locationId &&
+    (location.private ? cityAllowsLocalConversationInitiative(locationId)&&visitor.presenceSource==="local_confirmed" : visitor.presenceSource==="observed"));
+}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bounded=(value,fallback)=>value==null||value===""||!Number.isFinite(Number(value))?fallback:Math.max(0,Math.min(100,Number(value)));
 const unit=key=>createHash("sha256").update(key).digest().readUInt32BE(0)/4294967296;
@@ -28,7 +38,7 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
     if(/зл[а-яё]*|раздраж|устал|тревож|не хочет общаться|подавлен|измотан/.test(mood))continue;
     // A real position is required for autonomous offers. Routine availability
     // remains distinct from the observed position's human-readable label.
-    if(visitor.presenceSource!=="observed"||visitor.initiativeEligible!==true||visitor.locationId!==locationId)continue;
+    if(!hasCityInitiativePresence(visitor,locationId)||visitor.initiativeEligible!==true)continue;
     const free=true;
     const positive=/радост|весел|спокой|довол|общитель|хорошее/.test(mood);
     const baseline=.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0);
@@ -63,7 +73,7 @@ export function chooseCityInvitation({worldId,currentLocationId,visitors=[],rela
   if(paused || !cityInvitationDue(state,now)) return null;
   const known = relations.filter(row => bounded(row.trust,0)>=35);
   const knownIds = new Set(known.map(row=>String(row.character_id)));
-  const locations = [...new Set(visitors.map(v=>v.locationId).filter(id=>id&&id!=="home"))].sort();
+  const locations = [...new Set(visitors.filter(v=>v.presenceSource==="observed").map(v=>v.locationId).filter(id=>id&&id!=="home"))].sort();
   const candidates = [];
   for(const locationId of locations){
     const people=visitors.filter(v=>v.locationId===locationId&&knownIds.has(String(v.characterId)));

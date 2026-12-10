@@ -120,7 +120,7 @@ test("calendar and journal require signed identity and expose only bounded publi
 test("meeting endpoint authenticates identity, checks input and reports conflicts",async()=>{
   const characterId="12345678-1234-1234-1234-123456789abc";
   let calls=0, opened=false;
-  const state=()=>({view:cityView({location_id:"cafe"}),paused:opened,visitors:[{name:"Тест",activity:"Отдых",characterId}],initiative:{characterId,offerId:"123"}});
+  const state=()=>({view:cityView({location_id:"cafe"}),paused:opened,visitors:[{name:"Тест",activity:"Отдых",characterId,locationId:"cafe",presenceSource:"observed"}],initiative:{characterId,offerId:"123"}});
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>state(),
     meetState:async(id,location,character,offerId)=>{
       assert.equal(id,123);assert.equal(location,"cafe");assert.equal(character,characterId);calls++;

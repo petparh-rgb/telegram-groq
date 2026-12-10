@@ -1,5 +1,6 @@
 import {isCitySocialScene} from "./city-social-art.js";
 import {parseCitySocialLike} from "./city-social.js";
+import { hasCityInitiativePresence } from "./city-initiative.js";
 import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
@@ -593,8 +594,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
         locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,cityNow)),description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:{})})),
         playerInvitations:typeof playerInvitationAction==="function"&&Array.isArray(state.playerInvitations)?state.playerInvitations:null,
-        initiative:!state.paused && !state.view.location.private && typeof meetState==="function" &&
-          state.visitors.some(v=>v.characterId===state.initiative?.characterId) &&
+        initiative:!state.paused && !state.cityTime?.pending && typeof meetState==="function" &&
+          state.visitors.some(v=>v.characterId===state.initiative?.characterId&&hasCityInitiativePresence(v,state.view.location.id)) &&
           meetingId.test(String(state.initiative?.characterId||"")) && /^\d{1,12}$/.test(String(state.initiative?.offerId||""))
           ? {characterId:state.initiative.characterId,offerId:state.initiative.offerId} : null,
         ...(state.storyActive&&!state.callActive&&!state.wizardActive&&!state.carOccupied&&!state.cityTime?.pending&&meetingId.test(String(state.sceneJoinStoryId||""))&&isPublicMovementLocation(state.view.location.id)&&Array.isArray(state.sceneJoinCandidates)
