@@ -9,7 +9,7 @@ import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
 const token="fixture-city-token",user=123;
 const asset=cityCharacterCutout(citySofiaId);
-const look="wardrobe-signature-black";
+const look="wardrobe-v2-sport-black";
 const signed=()=>{
   const params=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),query_id:"test",user:JSON.stringify({id:user})});
   const data=[...params].map(([k,v])=>k+"="+v).join("\n");
@@ -17,8 +17,8 @@ const signed=()=>{
   return params.toString();
 };
 
-test("12 outfits plus three poses and wardrobe label are consistent",()=>{
-  assert.equal(citySofiaWardrobe.length,12);
+test("24 outfits plus three legacy poses and wardrobe label are consistent",()=>{
+  assert.equal(citySofiaWardrobe.length,24);
   for(const [id] of citySofiaWardrobe){
     assert.ok(isCitySofiaWardrobeLook("wardrobe-"+id));
     assert.ok(cityMiniHtml.includes('value="wardrobe-'+id+'"'));
