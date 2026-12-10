@@ -1,4 +1,4 @@
-import {isPostShowerPosition} from "./city-shower-scene.js";
+import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
 import { getSofiaBackgroundLearning } from "./learning-library.js";
@@ -591,7 +591,7 @@ export function createWorldLifeSystem({
           if(deferForGeneration&&afterGiftSocial===state)return false;
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGiftSocial,roster,realMs});
           const homeConversationPresence=!generationReady&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
-            process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&isPostShowerPosition(anchors.world,realMs)
+            process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&readSofiaHomeConversationOrigin(anchors.world,realMs)
             ?await loadHomeConversationPresence(chatId,String(worldId)).catch(()=>null):null;
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,homeConversationPresence,ownedCarsEnabled:economyOn&&!deferForGeneration,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady,enabled:!deferForGeneration});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
