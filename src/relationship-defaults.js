@@ -46,6 +46,9 @@ export function buildRelationshipSettingsContext(settings = {}, characterName = 
   }
 
   const customRules = String(settings?.custom_rules || "").trim().slice(0, 3000);
+  // Reserve only a short leading preference here so long custom notes cannot
+  // displace Sofia's voice and standing boundaries in a compact prompt.
+  const shortCustom = customRules.split("\n", 1)[0].match(/^.{1,190}(?=$|[.!?](?:\s|$))/u)?.[0] || "";
   const mode = getSofiaInteractionMode(settings);
   const modeContext = mode === "free_cuckold"
     ? [SOFIA_SHARED_OPEN_RELATIONSHIP_CONTEXT, SOFIA_FREE_CUCKOLD_CONTEXT]
@@ -57,6 +60,7 @@ export function buildRelationshipSettingsContext(settings = {}, characterName = 
 
   return [
     "ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ МАКСА И СОФИИ — ДЕЙСТВУЮЩИЕ ПРАВИЛА МИРА:",
+    ...(shortCustom ? ["ПЕРВАЯ РУЧНАЯ НАСТРОЙКА МАКСА: " + shortCustom] : []),
     SOFIA_CONVERSATIONAL_TONE,
     ...modeContext,
     SOFIA_MAX_MARRIAGE_CONTEXT,
