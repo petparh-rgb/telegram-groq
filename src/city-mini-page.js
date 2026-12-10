@@ -2,7 +2,7 @@ import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-dept
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
-import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks } from "./city-sofia-wardrobe.js";
+import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks,citySofiaGymLacesLook } from "./city-sofia-wardrobe.js";
 import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
 
 const escapeWardrobeHtml=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -94,6 +94,10 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-sofia-wardrobe select{max-width:100%;min-height:44px;background:transparent;color:inherit;font:inherit;border:0;border-radius:6px}
 #city-sofia-wardrobe option{background:#24182e;color:#fff}
 #city-sofia-wardrobe-note:empty{display:none}
+#city-sofia-gym-pose{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px}
+#city-sofia-gym-pose[hidden]{display:none}
+#city-sofia-gym-pose button{min-height:44px;font-size:12px;padding:3px 8px}
+#city-sofia-gym-pose button[aria-pressed="true"]{border-color:#e8cffa}
 
 #city-location-background,.city-location-shade,.city-location-placeholder{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #city-gym-open{margin-top:8px;color:#0e2729;background:#74e9d8;border:1px solid #9af4df;box-shadow:0 6px 24px #151324b0}
@@ -363,7 +367,7 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
@@ -704,7 +708,9 @@ export const cityMiniScript = `
     return null;
   }
 
-  let selectedSofiaLook="",sofiaSelectionVersion=0;
+  let selectedSofiaLook="",sofiaSelectionVersion=0,showSofiaGymLaces=false,gymPoseVersion=0;
+  const gymLacesLook=${JSON.stringify(citySofiaGymLacesLook)};
+  const sofiaGymPose=byId("city-sofia-gym-pose"),sofiaGymStanding=byId("city-sofia-gym-standing"),sofiaGymLaces=byId("city-sofia-gym-laces");
   const sofiaWardrobePanel=byId("city-sofia-wardrobe"),sofiaSelect=byId("city-sofia-look"),sofiaNote=byId("city-sofia-wardrobe-note");
   function sofiaCutoutLook(id,location){
     if(id!==sofiaId||!location)return null;
@@ -870,20 +876,52 @@ export const cityMiniScript = `
         else other.addEventListener("load",ready,{once:true});
       },location,false,pose));
     };
-    const look=sofiaCutoutLook(id,location);
+    const look=id===sofiaId&&showSofiaGymLaces&&canShowSofiaGymPose(location)?gymLacesLook:sofiaCutoutLook(id,location);
     pictureForCityCharacter(person,"full",img=>install(img,look),location,false,look,()=>{
       if(!activeSprite()||!look?.startsWith("wardrobe-"))return;
-      const fallback=legacySofiaLook(id,location);
+      const fallback=look===gymLacesLook?sofiaCutoutLook(id,location):legacySofiaLook(id,location);
       pictureForCityCharacter(person,"full",img=>install(img,fallback),location,false,fallback);
     });
     button.addEventListener("click",()=>{
       if(!locationWindow.open||data?.currentId!==castLocation||!confirmedCast().some(v=>v.characterId===id))return;
+      if(id===sofiaId&&showSofiaGymLaces){
+        showSofiaGymLaces=false;gymPoseVersion++;castNodes.delete(id);renderLocationCast(location);
+      }
       void meet(id);
     });
     return {button,name,flip:()=>showPose(poseIndex+1),faceForward:()=>showPose(0)};
   }
+  function canShowSofiaGymPose(current,list=confirmedCast()){
+    return current?.id==="gym"&&data?.currentId==="gym"&&locationWindow.open&&
+      !data?.paused&&!busy&&!data?.cityTime?.pending&&list.length===1&&list[0].characterId===sofiaId&&
+      cityCutoutId(list[0])&&locationBackground.getAttribute("src")===venueArt.get("gym")?.src&&
+      sofiaCutoutLook(sofiaId,current)==="wardrobe-v2-sport-black";
+  }
+  function changeGymPose(laces){
+    const current=data?.locations.find(v=>v.id===castLocation);
+    if(!canShowSofiaGymPose(current))return;
+    const person=confirmedCast()[0],version=++gymPoseVersion;
+    const stillCurrent=()=>version===gymPoseVersion&&canShowSofiaGymPose(current);
+    const apply=()=>{
+      if(!stillCurrent())return;
+      showSofiaGymLaces=laces;castNodes.delete(sofiaId);sofiaNote.textContent="";renderLocationCast(current);
+    };
+    if(!laces){apply();return;}
+    const fail=()=>{if(stillCurrent())sofiaNote.textContent="Не удалось загрузить позу. Оставил прежнюю.";};
+    pictureForCityCharacter(person,"full",img=>{
+      if(typeof img.decode==="function")void img.decode().then(apply,fail);
+      else if(img.complete&&img.naturalWidth)apply();
+      else {img.addEventListener("load",apply,{once:true});img.addEventListener("error",fail,{once:true});}
+    },current,false,gymLacesLook,fail);
+  }
+  sofiaGymStanding.addEventListener("click",()=>changeGymPose(false));
+  sofiaGymLaces.addEventListener("click",()=>changeGymPose(true));
   function renderLocationCast(current){
-    const list=confirmedCast();
+    const list=confirmedCast(),gymPoseAllowed=canShowSofiaGymPose(current,list);
+    sofiaGymPose.hidden=!gymPoseAllowed;
+    if(!gymPoseAllowed&&showSofiaGymLaces){showSofiaGymLaces=false;gymPoseVersion++;castNodes.delete(sofiaId);}
+    sofiaGymStanding.setAttribute("aria-pressed",String(!showSofiaGymLaces));
+    sofiaGymLaces.setAttribute("aria-pressed",String(showSofiaGymLaces));
     const room=current?.id;
     const calibrated=list.length===1&&list[0].characterId===sofiaId&&
       ["stripclub","cityhall","bank","homebathroom"].includes(room)&&
@@ -909,7 +947,7 @@ export const cityMiniScript = `
       if(sprite.name.textContent!==person.name)sprite.name.textContent=person.name;
       if(sprite.button.getAttribute("aria-label")!==label)sprite.button.setAttribute("aria-label",label);
       const slot=depthSlots[nodes.length%depthSlots.length];
-      sprite.button.style?.setProperty("--sprite-depth-scale",(depth.scale*slot.scale).toFixed(3));
+      sprite.button.style?.setProperty("--sprite-depth-scale",(depth.scale*slot.scale*(showSofiaGymLaces&&gymPoseAllowed&&person.characterId===sofiaId ? .62 : 1)).toFixed(3));
       sprite.button.style?.setProperty("--sprite-depth-offset",(depth.spread*slot.depth*2).toFixed(1)+"px");
       sprite.button.style?.setProperty("--sprite-depth-z",String(3+Math.round(slot.depth*2)));
       sprite.button.style?.setProperty("--sprite-depth-light",(1+Math.min(0,slot.depth)*.11).toFixed(2));
@@ -930,7 +968,7 @@ export const cityMiniScript = `
     const currentSelection=()=>version===sofiaSelectionVersion&&locationWindow.open&&castLocation===current.id&&confirmedCast().some(person=>person.characterId===sofiaId);
     const applied=()=>{
       if(!currentSelection())return;
-      selectedSofiaLook=choice;sofiaNote.textContent="";castNodes.delete(sofiaId);renderLocationCast(current);
+      selectedSofiaLook=choice;showSofiaGymLaces=false;gymPoseVersion++;sofiaNote.textContent="";castNodes.delete(sofiaId);renderLocationCast(current);
     };
     const failed=()=>{
       if(!currentSelection())return;
@@ -997,6 +1035,7 @@ export const cityMiniScript = `
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
     approachMotion?.cancel();approachMotion=null;
     locationMeetNote("");castLayer.removeAttribute("data-approach");
+    showSofiaGymLaces=false;gymPoseVersion++;sofiaGymPose.hidden=true;
     sofiaSelectionVersion++;sofiaNote.textContent="";sofiaWardrobePanel.hidden=true;
     watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
   }

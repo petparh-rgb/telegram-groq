@@ -43,6 +43,19 @@ try:
         page, fetched = load(context)
         page_errors = []
         page.on("pageerror", lambda e:page_errors.append(str(e)))
+        pose = page.locator("#city-sofia-gym-pose")
+        expect(pose).to_be_visible()
+        expect(page.locator("#city-cast-layer img.city-cutout")).to_have_count(1)
+        laces = page.locator("#city-sofia-gym-laces")
+        with page.expect_response(lambda r:r.url.endswith("/city-character-cutout") and r.request.headers.get("x-city-outfit-look")=="wardrobe-v2-sport-black-tie-laces" and r.status==200):
+            laces.click()
+        expect(laces).to_have_attribute("aria-pressed","true")
+        crouch = page.locator("#city-cast-layer button").evaluate("(el) => Number(el.style.getPropertyValue('--sprite-depth-scale'))")
+        assert 0.5<crouch<0.7
+        page.locator("#city-sofia-gym-standing").click()
+        expect(laces).to_have_attribute("aria-pressed","false")
+        standing = page.locator("#city-cast-layer button").evaluate("(el) => Number(el.style.getPropertyValue('--sprite-depth-scale'))")
+        assert standing>crouch
         page.locator("#city-gym-open").click()
         canvas = page.locator("#city-gym-canvas")
         screenshot = os.getenv("CITY_GYM_SCREENSHOT")

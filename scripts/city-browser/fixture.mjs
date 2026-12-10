@@ -86,8 +86,8 @@ const miniOptions={
     if(result.ok)commerceWorld=result.world;
     return result;
   }} : {}),
-  hasCharacterCutout:id=>(webFixture||socialFixture)&&[sofia,anna,art].includes(id),
-  loadCharacterCutout:async(chatId,id)=>(webFixture||socialFixture)&&chatId===user&&[sofia,anna,art].includes(id)?(sofiaFixture??{
+  hasCharacterCutout:id=>((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia),
+  loadCharacterCutout:async(chatId,id)=>(((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia))&&chatId===user?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{

@@ -44,7 +44,8 @@ export const citySofiaWardrobe = Object.freeze([
   ["v2-summer-raspberry", "Малиновый сарафан", "Лето"],
 ].map(x=>Object.freeze(x)));
 export const citySofiaPoseLooks = Object.freeze(["wardrobe-signature-black-turn","wardrobe-signature-black-profile","wardrobe-signature-black-back"]);
-export const isCitySofiaWardrobeLook = look => citySofiaPoseLooks.includes(look) || citySofiaWardrobe.some(([id])=>"wardrobe-"+id===look) || legacyWardrobe.some(([id])=>"wardrobe-"+id===look);
+export const citySofiaGymLacesLook = "wardrobe-v2-sport-black-tie-laces";
+export const isCitySofiaWardrobeLook = look => look===citySofiaGymLacesLook || citySofiaPoseLooks.includes(look) || citySofiaWardrobe.some(([id])=>"wardrobe-"+id===look) || legacyWardrobe.some(([id])=>"wardrobe-"+id===look);
 
 export async function readCitySofiaWardrobe(db, worldId, look) {
   if(typeof worldId!=="string"||!worldId||!isCitySofiaWardrobeLook(look)) return null;
