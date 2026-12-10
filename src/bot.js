@@ -46,7 +46,7 @@ import {executeSceneParticipation} from "./city-scene-participation-service.js";
 import {prepareSceneParticipation} from "./city-scene-participation.js";
 import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
 import {initializeNewParticipation} from "./story-participation-bootstrap.js";
-import { buildCityCalendar, readWorldSimulationStatus } from "./city-calendar.js";
+import { buildCityCalendar, projectCityBirthdays, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
@@ -1294,7 +1294,9 @@ bot.callbackQuery("city_calendar", async ctx => {
       readWorldSimulationStatus(db, worldId),
     ]);
     const clockRow=await readCityClockState(worldId);
-    const plans = buildCityCalendar(roster, cityTimeAt(clockRow?.world_state?.city_clock,Date.now()), storyState);
+    const cityDate=cityTimeAt(clockRow?.world_state?.city_clock,Date.now());
+    const birthdays=projectCityBirthdays(roster,cityDate,clockRow?.world_state?.city_birthdays);
+    const plans = buildCityCalendar(roster, cityDate, storyState);
     const format = iso => new Date(iso).toISOString().slice(5,16).replace("T", " ");
     const lines = plans.slice(0, 25).map(plan =>
       format(plan.startsAt) + " – " + format(plan.endsAt) + ": " +
@@ -1304,6 +1306,7 @@ bot.callbackQuery("city_calendar", async ctx => {
     await ctx.reply([
       "📅 Планы города на ближайшие 24 игровых часа",
       "Это предполагаемое расписание, не подтверждённые события.",
+      birthdays.map(p => "🎂 "+format(p.startsAt).slice(0,5).replace("-",".").split(".").reverse().join(".")+" · День рождения: "+p.name+" (игровой день)").join("\n"),
       storyState.active ? "Участники активной истории исключены из прогноза." : "",
       lastSimulation ? "Последняя отметка фоновой симуляции: " + format(lastSimulation) : "Отметка фоновой симуляции отсутствует.",
       lines.length ? lines.join("\n") : "Нет доступных планов.",
@@ -9475,7 +9478,7 @@ const cityMiniHandler = createCityMiniHandler({
       // baseline routine distinct; suppress overlapping leisure rows.
       const remaining=scheduled.filter(p=>!group.some(g=>g.characterId===p.characterId&&g.startsAt<p.endsAt&&p.startsAt<g.endsAt&&p.activity==="Свободное время"));
       return [...group,...remaining].sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"))
-        .concat(results,projectSofiaPrivateEncounters(clockRow?.world_state?.sofia_private_encounters));
+        .concat(results,projectCityBirthdays(roster,now,clockRow?.world_state?.city_birthdays),projectSofiaPrivateEncounters(clockRow?.world_state?.sofia_private_encounters));
     });
   },
 });

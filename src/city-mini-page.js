@@ -2420,8 +2420,17 @@ export const cityMiniScript = `
       }
     }
     panel.append(element("p","UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
-    const plans=calendarPlans.filter(p=>!calendarPerson||p.name===calendarPerson);
-    if(!plans.length){panel.append(element("p","Нет доступных планов.","entry"));return;}
+    const birthdays=calendarPlans.filter(p=>p.kind==="birthday"&&(!calendarPerson||p.name===calendarPerson));
+    for(const birthday of birthdays){
+      const iso=calendarTime(birthday.startsAt);
+      if(!iso)continue;
+      const row=element("div","","entry");
+      row.append(element("strong","🎂 День рождения: "+birthday.name),
+        element("p",iso.slice(8,10)+"."+iso.slice(5,7)+"."+iso.slice(0,4)+" · игровой день","muted"));
+      panel.append(row);
+    }
+    const plans=calendarPlans.filter(p=>p.kind!=="birthday"&&(!calendarPerson||p.name===calendarPerson));
+    if(!plans.length){if(!birthdays.length)panel.append(element("p","Нет доступных планов.","entry"));return;}
     let lastDay="";
     for(const plan of plans){
       const start=calendarTime(plan.startsAt),end=calendarTime(plan.endsAt);

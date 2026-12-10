@@ -35,6 +35,30 @@ export function buildCityCalendar(characters, now = new Date(), storyState = {})
   return output.sort((a,b) => a.startsAt.localeCompare(b.startsAt) || a.name.localeCompare(b.name, "ru"));
 }
 
+// Birthday declarations are calendar dates, never proof of a party or attendance.
+export function projectCityBirthdays(characters, now, declaredDates) {
+  const ms=now instanceof Date?now.getTime():NaN;
+  if(!Number.isFinite(ms)||!declaredDates||typeof declaredDates!=="object"||Array.isArray(declaredDates))return [];
+  const day=86400000,today=Math.floor(ms/day)*day,last=today+7*day;
+  const rows=[],seen=new Set();
+  for(const person of characters||[]){
+    const id=String(person?.id||""),name=String(person?.name||"").trim().slice(0,80);
+    if(!id||!name||seen.has(id)||!Object.hasOwn(declaredDates,id))continue;
+    seen.add(id);
+    const value=declaredDates[id];
+    if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/u.test(value))continue;
+    const origin=Date.parse(value+"T00:00:00.000Z");
+    if(!Number.isFinite(origin)||new Date(origin).toISOString().slice(0,10)!==value)continue;
+    const start=Math.max(today,origin);
+    let at=null;
+    for(let n=start;n<=last;n+=day)if(new Date(n).toISOString().slice(5,10)===value.slice(5,10)){at=n;break;}
+    if(at===null)continue;
+    rows.push({kind:"birthday",characterId:id,name,locationName:"",activity:"День рождения",
+      startsAt:new Date(at).toISOString(),endsAt:new Date(at+day).toISOString()});
+  }
+  return rows.sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru")).slice(0,20);
+}
+
 export async function readWorldSimulationStatus(db, worldId) {
   if (!worldId) throw new Error("Missing world scope");
   const rows = await db("bot_world_states", {
