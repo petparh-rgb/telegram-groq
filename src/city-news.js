@@ -17,15 +17,15 @@ const publicPlaces=new Set(["park","waterfront","cafe","cafehall","cafewindow","
 // journal, companion names, story archive, private rooms or raw prose.
 export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  const posts=[];
- const push=(key,at,[title,text])=>{
+ const push=(key,at,[title,text],discussionTopic)=>{
   const postId=id(worldId,"news",key);
-  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId)});
+  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic});
  };
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){
   if(posts.length>=8)break;
   if(p.status==="completed"&&publicPlaces.has(p.location_id)&&Object.hasOwn(topics,p.activity)&&
-      cityMs-Date.parse(p.resolved_at)>=2*H)push(p.plan_id,Math.floor(Date.parse(p.resolved_at)/(24*H))*24*H,topics[p.activity]);
+      cityMs-Date.parse(p.resolved_at)>=2*H)push(p.plan_id,Math.floor(Date.parse(p.resolved_at)/(24*H))*24*H,topics[p.activity],({coffee:"cafe",walk:"park",meal:"restaurant",shopping:"shopping"})[p.activity]);
  }
- for(const [key,copy] of Object.entries(notes))push(key,null,copy);
+ for(const [key,copy] of Object.entries(notes))push(key,null,copy,key);
  return {creatorId:null,authors:[],posts,mature:false,news:true};
 }

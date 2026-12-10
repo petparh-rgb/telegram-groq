@@ -1,3 +1,4 @@
+import {readResidentSocialComments} from "./city-resident-comments.js";
 import {addCitySocialComments,changeCitySocialComment} from "./city-social-comments.js";
 import {readCityNews} from "./city-news.js";
 import {createHash} from "node:crypto";
@@ -28,13 +29,17 @@ function likesOf(world){
  return value?.version===1&&Array.isArray(value.ids)&&value.ids.length<=MAX_LIKES&&value.ids.every(id=>typeof id==="string"&&token.test(id))
   ? [...new Set(value.ids)] : [];
 }
-export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes}){
+export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes,includeDiscussionTopics=false}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
  const liked=new Set(likesOf(world)),mode=news?"news":mature===true?"mature":"public";
+ const collect=posts=>{
+  const result=readResidentSocialComments(addCitySocialComments(posts,world,worldId,mode),{world,worldId,roster,mode,cityMs});
+  return includeDiscussionTopics?result:result.map(({discussionTopic,...post})=>post);
+ };
  if(news){
   const feed=readCityNews({world,worldId,roster,cityMs,id:digest,liked});
-  return {...feed,posts:addCitySocialComments(feed.posts,world,worldId,mode)};
+  return {...feed,posts:collect(feed.posts)};
  }
  const authors=new Map();
  for(const c of roster){
@@ -47,7 +52,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  const sofias=[...authors.values()].filter(a=>a.creator);
  const sofia=sofias.length===1?sofias[0]:null;
  const posts=[];
- const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
+ const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null,discussionTopic=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(discussionTopic?{discussionTopic}:{}),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
  if(sofia){
   const kind=mature===true?"mature":"public";
   const publicationHour=(kind==="mature"?22:10)*H;
@@ -57,14 +62,14 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    if(d<0)break;
    const t=d*DAY+publicationHour;
    const entries=sofiaSocialCopy[kind], [title,text,,scene]=entries[d%entries.length];
-   push(digest(worldId,sofia.id,kind,d),sofia.id,t,title,text,kind==="mature",scene);
+   push(digest(worldId,sofia.id,kind,d),sofia.id,t,title,text,kind==="mature",scene,null,({"cafe-window":"cafe","restaurant-evening":"restaurant","home-window":"home"})[scene]);
   }
   const seenSpecials=new Set();
   for(const entry of Array.isArray(extraPublications)?extraPublications.slice(0,4):[]){
    const copy=extraSofiaSocialCopy(entry?.scene);
    if(!copy||copy.mature!==(mature===true)||!stamp(entry.at)||entry.at>cityMs||seenSpecials.has(entry.scene))continue;
    seenSpecials.add(entry.scene);
-   push(digest(worldId,sofia.id,"special",entry.scene),sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene);
+   push(digest(worldId,sofia.id,"special",entry.scene),sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene,null,({"bookshop":"book","park-bench":"park"})[entry.scene]);
   }
  }
  if(mature!==true){
@@ -74,7 +79,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const media=giftSocialMedia(p.sku,author===sofia?author:{},availableGiftScenes);
    if(!media)continue;
    const [title,text]=giftSocialCopy(p.sku,author);
-   push(p.id,p.authorId,p.at,title,p.creditMax?(p.sku==="gift_coast_voucher"?"Эту поездку мне подарил Макс. ":"Смотрите, что мне Макс подарил. ")+text:text,false,media.scene,media.giftArt);
+   push(p.id,p.authorId,p.at,title,p.creditMax?(p.sku==="gift_coast_voucher"?"Эту поездку мне подарил Макс. ":"Смотрите, что мне Макс подарил. ")+text:text,false,media.scene,media.giftArt,"gift");
   }
   const known=new Set(), recent=new Map();
   const journal=world?.living_world_execution?.journal;
@@ -91,7 +96,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
     const last=recent.get(row.actorId);
     if(last!==undefined&&last-row.cityMs<6*H)continue;
     known.add(row.id);recent.set(row.actorId,row.cityMs);
-    push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,cityMs-row.cityMs>7*DAY?"Из архива: Поездка по городу":"Поездка по городу","Сегодня за рулём своей машины. Хорошо было прокатиться.");
+    push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,cityMs-row.cityMs>7*DAY?"Из архива: Поездка по городу":"Поездка по городу","Сегодня за рулём своей машины. Хорошо было прокатиться.",false,null,null,"drive");
     if(known.size>=24)break;
     continue;
    }
@@ -108,7 +113,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    // Moving game time forward does not erase the feed. Keep original
    // dates and label older material instead of announcing a fresh arrival.
    const displayTitle=cityMs-row.cityMs>7*DAY?"Из архива: "+title:title;
-   push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,displayTitle,text);
+   push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,displayTitle,text,false,null,null,topic);
    if(known.size>=24)break;
   }
  }
@@ -116,7 +121,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   creatorId:sofia?.id??null,mature:mature===true,
   authors:[...authors.values()].filter(a=>a.id===sofia?.id||posts.some(p=>p.characterId===a.id))
     .sort((a,b)=>Number(b.id===sofia?.id)-Number(a.id===sofia?.id)||a.name.localeCompare(b.name,"ru")),
-  posts:addCitySocialComments(posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,32),world,worldId,mode)
+  posts:collect(posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,32))
  };
 }
 export function changeCitySocialLike(params,action){
