@@ -13,7 +13,7 @@ const view=people=>({locationId:"gym",composition:null,people});
 
 test("each outfit has its own stable ID and poses retain it",()=>{
  const ids=citySofiaWardrobe.map(([id])=>citySceneOutfitId(citySofiaId,"wardrobe-"+id));
- assert.equal(new Set(ids).size,24);
+ assert.equal(new Set(ids).size,25);
  assert.equal(citySceneOutfitId(citySofiaId,citySofiaGymLacesLook),citySceneOutfitId(citySofiaId,"wardrobe-v2-sport-black"));
  assert.notEqual(citySceneOutfitId(alina,"default"),citySceneOutfitId(victoria,"default"));
 });
@@ -60,4 +60,14 @@ test("prepared bedroom frames give Sofia the same outfit ID and change Artem's o
  assert.notEqual(pair[1].outfitId,trio[1].outfitId);
  assert.match(formatCitySceneOutfits(trio,citySofiaId),/Артём:.*Чёрные домашние шорты/u);
  assert.equal(await resolve("homebedroom-sofia-artem",cast),null);
+});
+
+test("Sofia can identify the black satin outfit only after the stage reports that registered asset",async()=>{
+ const key="wardrobe-v2-home-satin-black-lace";
+ const options={location:getCityLocation("homebedroom"),characters:[characters[0]],
+   view:{locationId:"homebedroom",composition:null,people:[[citySofiaId,key]]}};
+ const confirmed=await resolveCitySceneOutfits({...options,hasLook:async k=>k===key});
+ assert.match(replyToCitySceneOutfitQuestion(confirmed,citySofiaId,"Во что ты одета?"),/чёрный атласный топ и шорты с цветочным кружевом/u);
+ const unknown=await resolveCitySceneOutfits({...options,hasLook:async()=>false});
+ assert.equal(unknown[0].outfitId,null);
 });

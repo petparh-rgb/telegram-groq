@@ -164,7 +164,8 @@ def exercise(p, engine, fixture):
     wardrobe = page.locator("#city-sofia-look")
     expect(wardrobe).to_have_count(1)
     expect(wardrobe.locator("optgroup")).to_have_count(6)
-    expect(wardrobe.locator("option[value^='wardrobe-v2-']")).to_have_count(24)
+    expect(wardrobe.locator("option[value^='wardrobe-v2-']")).to_have_count(25)
+    expect(wardrobe.locator("optgroup[label='Дом'] option[value='wardrobe-v2-home-satin-black-lace']")).to_have_count(1)
     wide = viewport["width"] > viewport["height"] and viewport["height"] <= 520
     assert abs(feet(original) / viewport["height"] - (.785 if wide else .67)) < .02, (original, viewport)
 

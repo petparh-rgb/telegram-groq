@@ -17,8 +17,8 @@ const signed=()=>{
   return params.toString();
 };
 
-test("24 outfits plus three legacy poses and wardrobe label are consistent",()=>{
-  assert.equal(citySofiaWardrobe.length,24);
+test("25 outfits plus three legacy poses and wardrobe label are consistent",()=>{
+  assert.equal(citySofiaWardrobe.length,25);
   for(const [id] of citySofiaWardrobe){
     assert.ok(isCitySofiaWardrobeLook("wardrobe-"+id));
     assert.ok(cityMiniHtml.includes('value="wardrobe-'+id+'"'));

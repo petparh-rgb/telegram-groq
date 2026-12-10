@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {citySofiaGymLacesLook,citySofiaWardrobe,citySofiaPoseLooks,isCitySofiaWardrobeLook} from "../src/city-sofia-wardrobe.js";
 import {cityMiniHtml,cityMiniScript} from "../src/city-mini-page.js";
 
-test("the verified laces cutout is a local pose, not a 25th outfit or an arbitrary request",()=>{
+test("the verified laces cutout is a local pose, not an extra outfit or an arbitrary request",()=>{
  assert.ok(isCitySofiaWardrobeLook(citySofiaGymLacesLook));
  assert.equal(isCitySofiaWardrobeLook("wardrobe-v2-evening-red-mini-tie-laces"),false);
- assert.equal(citySofiaWardrobe.length,24);
+ assert.equal(citySofiaWardrobe.length,25);
  assert.ok(!citySofiaPoseLooks.includes(citySofiaGymLacesLook));
  assert.match(cityMiniHtml,/aria-label="Положение Софии в кадре" hidden/);
 });

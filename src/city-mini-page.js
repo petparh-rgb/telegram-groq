@@ -3539,7 +3539,7 @@ export const cityMiniScript = `
     const people=[...new Map((story?.participants||[]).filter(p=>p.characterId).map(p=>[p.characterId,p])).values()];
     if(!place?.id||!place.name||!people.length||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
     const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-v2-everyday-milk-cardigan";
-    const wantsComposition=story.active===true&&place.id==="homebedroom"
+    const wantsComposition=story.active===true&&place.id==="homebedroom"&&!(selectedSofiaLook&&people.length===1&&people[0].characterId===sofiaId)
       ?Object.keys(bedroomCasts).find(key=>bedroomCasts[key].length===people.length&&
         bedroomCasts[key].every(id=>people.some(person=>person.characterId===id))):null;
     const key=JSON.stringify([story.id,place.id,look,wantsComposition,people.map(p=>[p.characterId,p.name,p.hasCutout])]);
