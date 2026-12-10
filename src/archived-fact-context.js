@@ -1,4 +1,4 @@
-import {readWorldMemoryStories} from "./world-memory-scope.js";
+import {readUnindexedWorldReplies,readWorldMemoryStories} from "./world-memory-scope.js";
 import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
 import { resolveCharacterMentions } from "./character-mentions.js";
 
@@ -73,6 +73,19 @@ export function createArchivedFactContextLoader({
     const focus = (Array.isArray(options.focusCharacters) ? options.focusCharacters : [])
       .filter(person => person?.id && person?.name).slice(0,3);
     const focusIds=new Set(focus.map(person=>String(person.id)));
+    async function recentWithoutIndex() {
+      const blank={context:"",directEvidence:""};
+      if(!worldId||!chatId||focus.length||!options.includeBaselineMemories)return blank;
+      try{
+        const recent=await readUnindexedWorldReplies(db,{worldId,chatId,storyId,characterId:characterKey,limit:sourceLimit});
+        if(!recent)return blank;
+        const roster=[{id:characterKey,name:options.characterName||"Персонаж"}];
+        const transcript=formatStoryTranscript(recent.replies,roster,"Макс").slice(0,1600);
+        const title=recent.title?" «"+recent.title+"»":"";
+        return {context:"ПРЕДЫДУЩАЯ СЦЕНА"+title+": ниже только собственные сохранённые реплики. Не выдавай их за текущие события.",
+          directEvidence:transcript,rankedEvidence:transcript.slice(0,900)};
+      }catch{return blank;}
+    }
     const candidates=focus.length?factRows.filter(row=>{
       const mentioned=new Set(resolveCharacterMentions(row.fact,focus).mentions.map(person=>person.id));
       for(const participant of Array.isArray(row.participant_ids)?row.participant_ids:[])mentioned.add(String(participant));
@@ -91,12 +104,12 @@ export function createArchivedFactContextLoader({
       const lessonRows = new Set(lessons.map(item => item.id || item.fact_key));
       relevantFacts = [...lessons, ...relevantFacts.filter(item => !lessonRows.has(item.id || item.fact_key))].slice(0, limit);
     }
-    if (!relevantFacts.length) return { context: "", directEvidence: "" };
+    if (!relevantFacts.length) return recentWithoutIndex();
     // The output evidence budget must not cut off all sources for later facts.
     // Read bounded groups of source IDs, then apply the budget to proven facts.
     const sourceIdsFor = item => [...new Set(item.source_message_ids.map(String).filter(id => /^[A-Za-z0-9_-]+$/.test(id)))].slice(0, 40);
     const sourceMessageIds = [...new Set(relevantFacts.flatMap(sourceIdsFor))];
-    if (!sourceMessageIds.length) return { context: "", directEvidence: "" };
+    if (!sourceMessageIds.length) return recentWithoutIndex();
     const sourceMessages = [];
     const sourceChunks = [];
     for (let offset = 0; offset < sourceMessageIds.length; offset += 50) {
@@ -146,7 +159,7 @@ export function createArchivedFactContextLoader({
         if (String(ownSources.get(id)?.story_id || "") === String(item.story_id)) retainedSourceIds.add(id);
       }
     }
-    if (!relevantFacts.length) return { context: "", directEvidence: "" };
+    if (!relevantFacts.length) return recentWithoutIndex();
 
     let roster = Array.isArray(options.characters) ? [...options.characters] : [];
     const authorIds = retainedSourceIds.size ? [characterKey] : [];
