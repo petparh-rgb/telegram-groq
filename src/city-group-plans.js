@@ -70,7 +70,7 @@ export function projectPublicGroupPlans(raw,characters,now=new Date(),storyState
     for(const id of plan.participant_ids){
       rows.push({characterId:id,name:names.get(id),locationName:getCityLocation(plan.location_id).name,
         activity:ACTIVITIES[plan.activity],startsAt:new Date(Math.max(now.getTime(),Date.parse(plan.starts_at))).toISOString(),
-        endsAt:plan.ends_at,kind:"group_plan",companions:plan.participant_ids.filter(other=>other!==id).map(other=>names.get(other))});
+        endsAt:plan.ends_at,kind:"group_plan",planId:groupPlanId(plan),companions:plan.participant_ids.filter(other=>other!==id).map(other=>names.get(other))});
     }
   }
   return rows;
@@ -147,6 +147,6 @@ export function projectPublicPlanResults(raw,characters,now=new Date(),storyStat
     .slice(0,8).flatMap(p=>p.participant_ids.map(id=>({
       characterId:id,name:names.get(id),locationName:getCityLocation(p.location_id).name,
       activity:ACTIVITIES[p.activity],startsAt:p.starts_at,endsAt:p.ends_at,
-      kind:"group_result",status:p.status,companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
+      kind:"group_result",planId:p.plan_id,status:p.status,companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
     })));
 }

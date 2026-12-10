@@ -1,3 +1,4 @@
+import {formatSofiaGiftImpact} from "./sofia-gift-impact.js";
 import {readFinancialPsychology} from "./financial-psychology.js";
 
 const eventLabels = Object.freeze({
@@ -26,6 +27,7 @@ export function buildFinancialRelationshipContext({world, worldId, character, ch
   }
   const owner = roster.get(id);
   if (!owner) return "";
+  const practicalGifts=formatSofiaGiftImpact({world,worldId,character:owner,cityMs,realMs});
   const data = readFinancialPsychology({
     previous: world.living_world_financial_memory,
     requests: world.living_world_family_requests,
@@ -34,7 +36,7 @@ export function buildFinancialRelationshipContext({world, worldId, character, ch
     characters: [owner],
   });
   const own = Object.hasOwn(data, id) ? data[id] : null;
-  if (!own) return "";
+  if (!own) return practicalGifts;
 
   const lines = [];
   for (const event of [...own.memories].reverse()) {
@@ -54,7 +56,7 @@ export function buildFinancialRelationshipContext({world, worldId, character, ch
   } else if (openPromises.some(item => item.status === "pending")) {
     lines.push("• По собственной просьбе есть обещание, но оплата пока не подтверждена.");
   }
-  if (!lines.length) return "";
+  if (!lines.length) return practicalGifts;
 
   const profile = own.profile || {};
   const lenses = [];
@@ -70,8 +72,9 @@ export function buildFinancialRelationshipContext({world, worldId, character, ch
     "Личная финансовая память (не общие сведения):",
     ...lines,
     ...lenses,
+    practicalGifts,
     "Учитывай только если уместно. Деньги не определяют чувства, влечение, согласие или долг; не раскрывай чужие операции. Отказ не доказывает невыполненное обещание.",
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 /** Named slots for the background simulation; never use this in a shared story prompt. */

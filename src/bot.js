@@ -1,3 +1,4 @@
+import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
 import {changeCitySocialLike,readCitySocial} from "./city-social.js";
@@ -102,6 +103,7 @@ import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
 import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { mergeGiftConversationLines, projectLiveGiftReactions, validGiftConversation } from "./living-world/live-gift.js";
+import { birthdayCarGiftReply, describeStoryCarGift, sofiaAcceptedStoryCar } from "./living-world/sofia-gift-story-context.js";
 import { giftThanksOpening, selectGiftThanksCalls } from "./living-world/gift-thanks-call.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
@@ -2926,6 +2928,8 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
   return restrictJoinedStoryContext({story,history,joinMessageId:joins[0]?.event_message_id,sceneState,storySummary,groupPlan});
 }
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
+  const storyGift=String(character.id)===citySofiaId?story._verifiedCarGift:null;
+  if(storyGift?.directReply)return storyGift.directReply;
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
@@ -3118,7 +3122,9 @@ ${story.adult_mode ? `
 
 Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
 ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
+${storyGift?.context ? "[[KEEP:RECENT_DIALOGUE]]"+storyGift.context+"[[/KEEP]]" : ""}
 [[KEEP:PRIVATE_PHONE]]${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}[[/KEEP]]
+Звонки — прошлые разговоры. Не копируй оттуда реплики в ответ на новый ход.
 Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
 
 ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (только события, известные лично тебе):
@@ -4581,6 +4587,21 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       await completeStoryPostTurn(story, persistedUserMessage, text, completedDialogue, sceneState);
       return true;
     }
+  }
+  delete story._verifiedCarGift;
+  if(ctx.miniStory&&story.title==="Разговор дома — София"&&story.characters.some(c=>String(c.id)===citySofiaId)){
+    try{
+      const turnAt=Date.parse(persistedUserMessage.created_at||"");
+      const world=(await readCityClockState(story.world_id))?.world_state;
+      const car=sofiaAcceptedStoryCar({world,worldId:String(story.world_id),storyId:String(story.id),sofiaId:citySofiaId,turnAt});
+      const maybeReply=birthdayCarGiftReply(car,text,turnAt);
+      let acknowledged=false;
+      if(maybeReply){
+        const replies=await db("messages",{story_id:"eq."+String(story.id),character_id:"eq."+citySofiaId,role:"eq.assistant",select:"content",created_at:"gt."+new Date(car.acceptedAt).toISOString(),order:"created_at.desc",limit:"12"});
+        acknowledged=!Array.isArray(replies)||replies.some(r=>r.content===maybeReply);
+      }
+      if(car)story._verifiedCarGift={context:describeStoryCarGift(car),directReply:acknowledged?null:maybeReply};
+    }catch(error){logSafeError("Optional City gift scene context unavailable",error);}
   }
   const [mentionLibrary,summaryData,userProfile,sceneState]=await Promise.all([
     db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}),
@@ -9546,8 +9567,8 @@ const cityMiniHandler = createCityMiniHandler({
       let group=[],results=[];
       try{
         const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
-        group=projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState);
-        results=projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState);
+        group=labelSofiaBirthdayPlans(projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState),rows[0]?.world_state);
+        results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState),rows[0]?.world_state);
       }catch(error){logSafeError("Public city plans unavailable",error);}
       // A group plan is a forecast, not proof of attendance. Keep the
       // baseline routine distinct; suppress overlapping leisure rows.
