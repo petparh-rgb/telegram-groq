@@ -9,7 +9,7 @@ import { verifyCityInitData } from "./city-mini-auth.js";
 import { createCityWebAuth, readCityWebProof } from "./city-web-auth.js";
 import { readCityResidentCreate } from "./city-resident-create.js";
 import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.js";
-import { cityCutoutLooks } from "./city-character-cutouts.js";
+import { cityCutoutLooks, isCityFriendLook } from "./city-character-cutouts.js";
 import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
 import {bedroomStoryCompositions} from "./city-story-compositions.js";
@@ -265,7 +265,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(typeof characterId!=="string"||!meetingId.test(characterId)){json(400,{error:"invalid_character"});return true;}
       if(typeof loadCharacterCutout!=="function"){json(404,{error:"unavailable"});return true;}
       const look=request.headers["x-city-outfit-look"];
-      if(look!==undefined&&!cityCutoutLooks.includes(look)&&!(characterId===citySofiaId&&isCitySofiaWardrobeLook(look))){json(400,{error:"invalid_look"});return true;}
+      if(look!==undefined&&!cityCutoutLooks.includes(look)&&!isCityFriendLook(characterId,look)&&!(characterId===citySofiaId&&isCitySofiaWardrobeLook(look))){json(400,{error:"invalid_look"});return true;}
       void Promise.resolve().then(()=>loadCharacterCutout(userId,characterId,look)).then(result=>{
         if(!result||!validCharacterCutout(result)){json(404,{error:"unavailable"});return;}
         response.writeHead(200,{...headers,"content-type":result.contentType,"content-length":result.bytes.length});

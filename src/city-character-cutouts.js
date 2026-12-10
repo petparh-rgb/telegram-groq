@@ -1,3 +1,4 @@
+import {cityFriendWardrobe} from "./city-friend-wardrobe.js";
 import { readFileSync } from "node:fs";
 import { inspectCityImage } from "./city-image-storage.js";
 
@@ -40,8 +41,17 @@ for(const look of cityCutoutLooks){
   if(asset)sofiaLooks.set(look,asset);
 }
 
+const friendAssets=new Map();
+export const isCityFriendLook=(id,look)=>Object.hasOwn(cityFriendWardrobe[id]??{},look);
+for(const [id,looks] of Object.entries(cityFriendWardrobe)){
+  for(const look of Object.keys(looks)){
+    const asset=readCutout(look+".webp");
+    if(asset)friendAssets.set(id+":"+look,asset);
+  }
+}
 export const hasCityCharacterCutout=id=>assets.has(id);
 export function cityCharacterCutout(id,look){
+  if(isCityFriendLook(id,look))return friendAssets.get(id+":"+look)??null;
   const variant=id===sofiaId?sofiaLooks.get(look):null;
   if(id===sofiaId&&typeof look==="string"&&look.endsWith("-turn"))return variant??null;
   return variant??assets.get(id)??null;

@@ -74,6 +74,18 @@ def exercise(driver, engine, fixture):
     expect(sofia_card.locator("img.city-cutout")).to_be_visible()
     expect(sofia_card.locator("img.city-cutout")).to_have_attribute("src",re.compile("^blob:"))
 
+    for name,prefix in [("Алина","alina"),("Виктория","victoria")]:
+        web.locator("#character-cards button").filter(has_text=name).tap()
+        expect(web.locator("#profile-look option")).to_have_count(3)
+        expect(web.locator("#profile-photo img")).to_be_visible()
+        for suffix in ["gym","evening"]:
+            look=prefix+"-"+suffix
+            with web.expect_response(lambda r:r.url.endswith("/city-character-cutout") and r.request.headers.get("x-city-outfit-look")==look and r.status==200):
+                web.locator("#profile-look").select_option(look)
+            expect(web.locator("#profile-photo img")).to_have_attribute("src",re.compile("^blob:"))
+            web.wait_for_function("document.querySelector('#profile-photo img')?.naturalWidth > 0")
+        web.locator("#profile-back").tap()
+
     web.locator("#city-resident-open").tap()
     expect(web.locator("#city-resident-dialog")).to_be_visible()
     web.locator("#city-resident-name").fill("Тестовый житель")
