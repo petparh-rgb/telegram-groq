@@ -144,6 +144,11 @@ def exercise(p, engine, fixture):
     state("reject_meet")
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
+    expect(window).to_have_attribute("data-location-depth", "hall")
+    scales = cast.locator(".city-cast-sprite").evaluate_all(
+        "(nodes) => nodes.map(n => [parseFloat(n.style.getPropertyValue('--sprite-depth-scale')), parseFloat(n.style.getPropertyValue('--sprite-depth-offset'))])"
+    )
+    assert len(scales) == 2 and scales[1][0] < scales[0][0] and scales[1][1] < scales[0][1], scales
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 409):
         cast.get_by_role("button", name="Поговорить: Анна").tap()
     expect(page.locator("#city-location-meet-note")).to_have_text("Встреча не подтвердилась.")
