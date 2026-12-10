@@ -48,5 +48,6 @@ jobs:
       - name: City catalogue and invitations
         run: |
           python scripts/city-browser/commerce-smoke.py ${{ matrix.browser }}
+          python scripts/city-browser/npc-opening-smoke.py ${{ matrix.browser }}
           python scripts/city-browser/invitation-smoke.py --browser ${{ matrix.browser }}
           python scripts/city-browser/social-smoke.py ${{ matrix.browser }}

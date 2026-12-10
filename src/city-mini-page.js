@@ -142,6 +142,10 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 .city-window-tools{justify-content:flex-end}
 .city-window-tools button,.city-window-header button{background:#181023f0;border-color:#857394;color:#fff}
 .city-location-lower{width:min(100%,720px);margin:0 auto}
+#city-npc-panel{position:relative;z-index:5;max-height:42dvh;overflow:auto;pointer-events:auto;background:#170d27f5;border:1px solid #80639b;border-radius:14px;padding:10px;margin:0 0 8px}
+#city-npc-panel form{display:grid;gap:5px}#city-npc-panel textarea{width:100%;min-height:44px;font-size:16px}#city-npc-panel button{min-height:44px}#city-npc-lines p{white-space:pre-wrap}
+@media(orientation:landscape) and (max-height:520px){#city-npc-panel{max-height:57dvh}}
+
 #city-full-location-actions .invite button{min-height:44px}
 .city-location-kicker{color:#e2c8fc;font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
 #city-full-location-title{font:650 clamp(25px,6vw,43px)/1.08 Georgia,serif;text-shadow:0 2px 6px #000;margin:0 0 7px}
@@ -378,7 +382,14 @@ ${cityNightTheme}
       <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
-    <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
+    <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p>
+      <section id="city-npc-panel" hidden aria-labelledby="city-npc-speaker">
+        <strong id="city-npc-speaker"></strong><div id="city-npc-lines" aria-live="polite"></div>
+        <form id="city-npc-reply"><label for="city-npc-text">Реплика Макса</label>
+          <textarea id="city-npc-text" maxlength="2000" rows="2"></textarea>
+          <div class="actions"><button id="city-npc-send" type="submit">Ответить</button><button id="city-npc-later" type="button">Не сейчас</button></div>
+        </form><p id="city-npc-status" role="status"></p>
+      </section><div id="city-full-location-actions"></div></div>
   </div>
 </dialog>
 <dialog id="city-gym-dialog" aria-labelledby="city-gym-title">
@@ -991,6 +1002,109 @@ export const cityMiniScript = `
       else applied();
     },current,false,choice,failed);
   });
+  let npcOpening=null,npcProbeBusy=false,npcSending=false,npcTimer=null,npcVisibleSince=null,npcEpoch=0,serverClockOffset=0;
+  const npcPanel=byId("city-npc-panel"),npcInput=byId("city-npc-text"),npcLater=byId("city-npc-later"),
+    npcSend=byId("city-npc-send"),npcLines=byId("city-npc-lines"),npcStatus=byId("city-npc-status");
+  function npcVisible(){
+    return locationWindow.open&&!document.hidden&&activeTab==="map-tab"&&!mapWindow.open&&!gymDialog.open;
+  }
+  function resetNpcOpening(){
+    npcEpoch++;npcOpening=null;npcVisibleSince=null;
+    if(npcTimer!==null){clearTimeout(npcTimer);npcTimer=null;}
+    npcPanel.hidden=true;npcInput.value="";npcStatus.textContent="";
+    approachMotion?.cancel();approachMotion=null;castLayer.removeAttribute("data-approach");
+    for(const entry of castNodes.values())entry.button.removeAttribute("data-approaching");
+  }
+  const observeNpcRoom=()=>{npcVisibleSince=Math.round(Date.now()+serverClockOffset);};
+  document.addEventListener?.("visibilitychange",()=>{
+    if(document.hidden){npcVisibleSince=null;return;}
+    if(npcVisible())observeNpcRoom();
+  });
+  function showNpcMessages(records){
+    npcLines.replaceChildren(...records.slice(-12).map(row=>element("p",row.name+": "+row.text)));
+  }
+  function npcButtons(disabled){
+    npcInput.disabled=disabled;npcSend.disabled=disabled;npcLater.disabled=disabled&&npcSending;
+    npcLater.textContent=npcOpening?.active?"Завершить разговор":"Не сейчас";
+  }
+  async function checkNpcOpening(){
+    if(!npcVisible()||!npcVisibleSince||npcOpening||npcProbeBusy||busy||!data?.npcOpeningAvailable||
+      data.paused||data.cityTime?.pending||!confirmedCast().length)return;
+    const epoch=npcEpoch,location=data.currentId;
+    npcProbeBusy=true;
+    try{
+      const response=await cityFetch("/city-npc-opening",{method:"POST",cache:"no-store",headers:{
+        ...cityAuthHeaders(),"X-City-Location":location,"X-City-Visible-Since":String(npcVisibleSince)}});
+      if(!response.ok||!npcVisible()||epoch!==npcEpoch||location!==data.currentId||data.paused)return;
+      const open=(await response.json())?.opening;
+      if(!open||epoch!==npcEpoch||!npcVisible()||location!==data.currentId||npcOpening||
+         !confirmedCast().some(v=>v.characterId===open.characterId))return;
+      npcOpening={...open,location,active:false};npcPanel.hidden=false;
+      byId("city-npc-speaker").textContent=open.characterName+" обращается к Максу";
+      showNpcMessages([{name:open.characterName,text:open.text}]);npcButtons(false);
+      void bringSpeakerCloser(open.characterId,location);
+    }catch{}finally{npcProbeBusy=false;}
+  }
+  async function refreshNpcTranscript(entry){
+    if(npcOpening!==entry||!npcVisible())return;
+    try{
+      const response=await cityFetch("/city-story-transcript",{cache:"no-store",headers:{...cityAuthHeaders(),"X-Story-Id":entry.storyId}});
+      if(!response.ok)throw Error("transcript");
+      const t=await response.json();
+      if(npcOpening!==entry||!npcVisible())return;
+      entry.active=t.active;
+      if(t.lastId)entry.lastId=t.lastId;
+      if(Array.isArray(t.messages))showNpcMessages(t.messages);
+      if(t.processing||t.finalizing){
+        npcButtons(true);npcStatus.textContent="Ответ готовится…";
+        npcTimer=setTimeout(()=>{npcTimer=null;void refreshNpcTranscript(entry);},2200);
+        return;
+      }
+      npcStatus.textContent=t.blockReason||(!t.active?"Разговор сохранён в историях.":"");
+      npcButtons(Boolean(t.blocked||!t.active));
+    }catch{if(npcOpening===entry){npcButtons(false);npcStatus.textContent="Не удалось обновить переписку. Проверь сохранённую историю.";}}
+  }
+  async function npcPost(path,payload){
+    const response=await cityFetch(path,{method:"POST",cache:"no-store",
+      headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    return response.json();
+  }
+  byId("city-npc-reply").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const entry=npcOpening,message=npcInput.value.trim();
+    if(!entry||npcSending||npcSend.disabled||!message||!npcVisible()||data.currentId!==entry.location)return;
+    npcSending=true;npcButtons(true);
+    try{
+      if(!entry.active){
+        const opened=await npcPost("/city-story-action",{action:"resume_npc",id:entry.storyId,locationId:entry.location});
+        if(!opened.ok){if(npcOpening===entry)npcStatus.textContent=opened.message||"История недоступна.";return;}
+        entry.active=true;
+      }
+      if(npcOpening!==entry||!npcVisible()||data.currentId!==entry.location)return;
+      const result=await npcPost("/city-story-message",{id:entry.storyId,lastId:entry.lastId,message});
+      if(result.ok&&npcOpening===entry)npcInput.value="";
+      if(npcOpening===entry)npcStatus.textContent=result.message||"";
+      await refreshNpcTranscript(entry);
+    }catch{
+      if(npcOpening===entry){
+        npcStatus.textContent="Связь прервалась. Проверь сохранённые реплики перед повтором.";
+        await refreshNpcTranscript(entry);
+      }
+    }finally{npcSending=false;if(npcOpening===entry&&npcTimer===null){npcInput.disabled=false;npcSend.disabled=false;npcLater.disabled=false;npcLater.textContent=entry.active?"Завершить разговор":"Не сейчас";}}
+  });
+  npcLater.addEventListener("click",async()=>{
+    const entry=npcOpening;
+    if(!entry||npcSending)return;
+    if(entry.active){
+      npcSending=true;npcButtons(true);
+      try{
+        const result=await npcPost("/city-story-action",{action:"finish",id:entry.storyId});
+        if(!result.ok){if(npcOpening===entry)npcStatus.textContent=result.message||"Не удалось завершить.";return;}
+      }catch{if(npcOpening===entry)npcStatus.textContent="Не удалось завершить разговор.";return;}
+      finally{npcSending=false;if(npcOpening===entry)npcButtons(false);}
+    }
+    if(npcOpening===entry){resetNpcOpening();observeNpcRoom();void load();}
+  });
   function watchLocationCast(on){
     if(on&&castPoll===null&&typeof window.setInterval==="function"){
       castPoll=window.setInterval(()=>{
@@ -1034,7 +1148,7 @@ export const cityMiniScript = `
     locationMeetNote("");
     byId("city-observations-toggle").setAttribute("aria-pressed","false");
     byId("city-full-location-actions").append(locationActions);
-    locationWindow.showModal();watchLocationCast(true);
+    locationWindow.showModal();observeNpcRoom();watchLocationCast(true);
     render();
     if(gymPreferred)void openGym();
   }
@@ -1047,7 +1161,7 @@ export const cityMiniScript = `
     locationMeetNote("");castLayer.removeAttribute("data-approach");
     showSofiaGymLaces=false;gymPoseVersion++;sofiaGymPose.hidden=true;
     sofiaSelectionVersion++;sofiaNote.textContent="";sofiaWardrobePanel.hidden=true;
-    watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
+    resetNpcOpening();watchLocationCast(false);castLayer.replaceChildren();castNodes.clear();castLocation=null;
   }
   function closeLocationWindow(){
     if(locationWindow.open)locationWindow.close();
@@ -2089,6 +2203,7 @@ export const cityMiniScript = `
       ));
       if (!data || selected === data.currentId && next.currentId !== data.currentId) selected=next.currentId;
       data = next;
+      if(Number.isSafeInteger(next.observationServerMs))serverClockOffset=next.observationServerMs-Date.now();
       if (data.carOccupied && !carState && byId("city-car-panel").hidden) {
         openCarPanel();
       }
@@ -2105,7 +2220,7 @@ export const cityMiniScript = `
         void loadList(activeTab);
       }
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
-    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
+    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();void checkNpcOpening();}
   }
   async function move(to,{showRoom=true}={}){
     if(busy||!data||!hasCityIdentity())return;
@@ -2117,7 +2232,7 @@ export const cityMiniScript = `
     try{
       const response=await cityFetch("/city-move",{method:"POST",headers:{...cityAuthHeaders(),"X-City-From":from,"X-City-To":to,"X-City-Step":"1"},cache:"no-store"});
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
-      data=await response.json();selected=data.currentId;confirmed=Boolean(data.moved&&data.currentId===to);
+      data=await response.json();if(Number.isSafeInteger(data.observationServerMs))serverClockOffset=data.observationServerMs-Date.now();selected=data.currentId;confirmed=Boolean(data.moved&&data.currentId===to);
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
