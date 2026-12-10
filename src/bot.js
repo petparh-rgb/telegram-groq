@@ -1428,6 +1428,12 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         }
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
+          if(miniApp&&view.location.id===expectedLocationId&&character&&!visitor){
+            const observed=projectWorldLocation(clockRow,character.id,now,isLiveResidentInTransit(clockRow?.world_state,character.id));
+            const where=observed&&getCityLocation(observed.locationId);
+            const name=String(character.name||"Персонаж").split(/\s+/u)[0].slice(0,80);
+            return { opened:false,message:name+": присутствие здесь не подтверждено."+ (where?" Последняя подтверждённая отметка: «"+where.name+"».":"") };
+          }
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
         const story = await insert("stories", {

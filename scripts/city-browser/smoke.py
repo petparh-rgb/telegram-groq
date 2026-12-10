@@ -126,6 +126,25 @@ def exercise(p, engine, fixture):
     bounds = window.bounding_box()
     viewport = page.viewport_size
     assert abs(bounds["width"] - viewport["width"]) <= 2 and abs(bounds["height"] - viewport["height"]) <= 2, (bounds, viewport)
+    # Simulate the visual viewport a zoomed iPhone exposes while Safari
+    # retains the original layout viewport. Controls must stay inside it.
+    resized = window.evaluate("""dialog => {
+      const viewport = window.visualViewport;
+      const vw = dialog.clientWidth, vh = dialog.clientHeight;
+      const viewportBefore = Object.getOwnPropertyDescriptor(window, "visualViewport");
+      if (!viewport) return null;
+      const fake = {width:vw-24,height:vh-18,offsetLeft:12,offsetTop:9};
+      Object.defineProperty(window,"visualViewport",{configurable:true,value:fake});
+      window.dispatchEvent(new Event("resize"));
+      const button=dialog.querySelector("#city-location-map").getBoundingClientRect();
+      const bounds=dialog.getBoundingClientRect();
+      if(viewportBefore)Object.defineProperty(window,"visualViewport",viewportBefore);
+      else delete window.visualViewport;
+      window.dispatchEvent(new Event("resize"));
+      return {bounds:{x:bounds.x,y:bounds.y,w:bounds.width,h:bounds.height},right:button.right,expected:fake};
+    }""")
+    assert resized and abs(resized["bounds"]["x"]-12)<=2 and abs(resized["bounds"]["w"]-resized["expected"]["width"])<=2, resized
+    assert resized["right"] <= resized["bounds"]["x"]+resized["bounds"]["w"]+2, resized
 
     background = page.locator("#city-location-background")
     expect(background).to_have_attribute("data-test-decoded", re.compile("/city-venue-art/bank-"))
@@ -168,7 +187,7 @@ def exercise(p, engine, fixture):
     assert len(scales) == 2 and scales[1][0] < scales[0][0] and scales[1][1] < scales[0][1], scales
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 409):
         cast.get_by_role("button", name="Поговорить: Анна").tap()
-    expect(page.locator("#city-location-meet-note")).to_have_text("Встреча не подтвердилась.")
+    expect(page.locator("#city-location-meet-note")).to_have_text("Собеседник уже не в этой комнате.")
     assert json.loads(page.locator("html").get_attribute("data-test-approaches") or "[]") == []
     expect(window).to_be_visible()
     state("together")
