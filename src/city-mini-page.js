@@ -3092,6 +3092,38 @@ export const cityMiniScript = `
   let storyData=[],storyBusy=false,storyNeedsRefresh=true,storyVersion=0,storyComposer=false,storyAdultDefault=false;
   const storySelected=new Set();
   let transcriptId=null,transcriptVersion=0,transcriptData=null,transcriptSending=false,pendingSceneTravel=null;
+  let storyReadWatch=null,storyReadTimer=null,storyReadFailures=0;
+  function cancelStoryReadTimer(){
+    if(storyReadTimer!==null){clearTimeout(storyReadTimer);storyReadTimer=null;}
+  }
+  function watchStoryRead(id){
+    if(storyReadWatch!==id){storyReadWatch=id;storyReadFailures=0;}
+  }
+  function stopStoryRead(){
+    cancelStoryReadTimer();storyReadWatch=null;storyReadFailures=0;
+  }
+  function storyReadVisible(id){
+    return transcriptId===id&&activeTab==="stories-tab"&&!document.hidden;
+  }
+  function scheduleStoryRead(id,version){
+    if(storyReadWatch!==id||!storyReadVisible(id)||storyReadFailures>5)return;
+    cancelStoryReadTimer();
+    storyReadTimer=setTimeout(()=>{
+      storyReadTimer=null;
+      if(version===transcriptVersion&&storyReadWatch===id&&storyReadVisible(id))void openStoryTranscript(id,true);
+    },Math.min(15000,4000*2**storyReadFailures));
+  }
+  function wakeStoryRead(){
+    if(storyReadWatch&&storyReadVisible(storyReadWatch)&&!storyBusy&&!transcriptSending){
+      storyReadFailures=0;void openStoryTranscript(storyReadWatch,true);
+    }
+  }
+  document.addEventListener?.("visibilitychange",()=>{
+    if(document.hidden)cancelStoryReadTimer();
+    else wakeStoryRead();
+  });
+  window.addEventListener?.("online",wakeStoryRead);
+  window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();});
   const storyDisplayChoices=new Map();
   function fitStoryViewport(){
     const node=byId("story-transcript"),v=window.visualViewport;
@@ -3146,7 +3178,7 @@ export const cityMiniScript = `
     fitStoryComposer();
     const blocked=!d?.active||d.blocked||transcriptSending||storyBusy;
     draft.disabled=blocked||Boolean(d?.pendingTurnId);send.disabled=blocked||(!d?.pendingTurnId&&!String(draft.value||"").trim());
-    send.textContent=d?.pendingTurnId?"Восстановить ход":"Отправить";
+    send.textContent=d?.finalizing?"Сохраняем…":d?.processing||transcriptSending?"Готовим ответ…":d?.pendingTurnId?"Восстановить ход":"Отправить";
     byId("story-transcript-back").disabled=transcriptSending;
     byId("story-transcript-refresh").disabled=transcriptSending;
     byId("story-transcript-finish").hidden=!d?.active;
@@ -3280,6 +3312,7 @@ export const cityMiniScript = `
       const result=await response.json();
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
       if(transcriptId===id){
+        if(result.processing||result.finalizing)watchStoryRead(id);
         if(proposal&&result.processing)pendingSceneTravel={...proposal,waiting:true};
         await openStoryTranscript(id);
         if(proposal&&!result.processing&&result.ok&&transcriptData?.active&&transcriptData.id===id&&(!transcriptData.pendingTurnId||transcriptData.finalizing)&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
@@ -3293,7 +3326,7 @@ export const cityMiniScript = `
       renderStoryDraft();renderStories();
       byId("story-send-row").hidden=false;
       byId("story-transcript-note").textContent="Соединение прервалось. Проверяем переписку…";
-      if(transcriptId===id)await openStoryTranscript(id,true);
+      if(transcriptId===id){watchStoryRead(id);await openStoryTranscript(id,true);}
     }finally{window.clearInterval(waitTimer);}
   }
   let storyComposerHoldUntil=0,storyComposerHoldTimer=null;
@@ -3327,7 +3360,7 @@ export const cityMiniScript = `
   byId("story-send").addEventListener("click",sendStoryDraft);
   function closeStoryTranscript(){
     if(transcriptSending)return;
-    pendingSceneTravel=null;transcriptId=null;transcriptVersion++;transcriptData=null;syncStoryFullscreen(null);clearStoryStage();byId("story-draft").value="";renderStoryDraft();byId("story-transcript").hidden=true;
+    stopStoryRead();pendingSceneTravel=null;transcriptId=null;transcriptVersion++;transcriptData=null;syncStoryFullscreen(null);clearStoryStage();byId("story-draft").value="";renderStoryDraft();byId("story-transcript").hidden=true;
     byId("story-list").hidden=false;
   }
   window.setInterval(() => {
@@ -3547,6 +3580,8 @@ export const cityMiniScript = `
 
   async function openStoryTranscript(id, quiet=false){
     if(!hasCityIdentity()||storyBusy)return;
+    cancelStoryReadTimer();
+    if(storyReadWatch!==null&&storyReadWatch!==id)stopStoryRead();
     const version=++transcriptVersion;
     if(!quiet&&(transcriptId!==id||messagePaneStoryId!==id)){
       if(transcriptId!==id)byId("story-draft").value="";
@@ -3578,12 +3613,19 @@ export const cityMiniScript = `
       }
       renderStoryDraft();
       byId("story-transcript-note").textContent=(story.active?"Активная история. ":"Сохранённая история. ")+(story.hasOlder?"Показаны последние 60 реплик. ":"")+(story.active?(story.blockReason||(story.pendingTurnId?"Есть незавершённый ход. Нажми «Восстановить ход».":"Пиши от лица Макса.")):"Только просмотр.");
-      if(story.processing||story.finalizing)setTimeout(() => {
-        if (version === transcriptVersion && activeTab === "stories-tab" && transcriptId === id && !document.hidden) {
-          void openStoryTranscript(id,true);
-        }
-      }, 4000);
-    }catch{if(version===transcriptVersion)byId("story-transcript-note").textContent="Не удалось загрузить переписку. Нажми обновление.";}
+      if(story.processing||story.finalizing){
+        watchStoryRead(id);storyReadFailures=0;scheduleStoryRead(id,version);
+      }else stopStoryRead();
+    }catch{
+      if(version!==transcriptVersion)return;
+      if(storyReadWatch===id){
+        storyReadFailures++;
+        byId("story-transcript-note").textContent=storyReadFailures<=5
+          ?"Связь прервалась. Проверяем ответ снова, повторно отправлять не нужно."
+          :"Не удалось проверить ответ. Нажми «Обновить», не отправляй реплику повторно.";
+        scheduleStoryRead(id,version);
+      }else byId("story-transcript-note").textContent="Не удалось загрузить переписку. Нажми обновление.";
+    }
   }
   byId("story-transcript-back").addEventListener("click",closeStoryTranscript);
   byId("story-transcript-finish").addEventListener("click",()=>{if(transcriptData?.active)performStory("finish",{id:transcriptData.id});});
@@ -3840,7 +3882,7 @@ export const cityMiniScript = `
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
-    else{listVersion++;if(id==="stories-tab")return loadStories();if(id==="phone-tab"){void loadCommerce();return loadPhone();}if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
+    else{listVersion++;if(id==="stories-tab"){if(previous!==id)wakeStoryRead();return loadStories();}if(id==="phone-tab"){void loadCommerce();return loadPhone();}if(id==="map-tab"&&previous!=="map-tab"&&refreshMap)load();if(id==="characters-tab"&&data)renderCatalog(data.locations.find(x=>x.id===data.currentId));}
   }
   for(const key of navKeys)byId(key).addEventListener("click",()=>selectTab(key));
   byId("calendar").addEventListener("click",()=>selectTab("calendar"));
