@@ -33,3 +33,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f sql/atomic_story_invitations.sql
       - name: Test transaction rollback and idempotent retry
         run: psql -v ON_ERROR_STOP=1 -f test/sql/story-invitations.test.sql
+      - name: Test saved NPC opening and protected active story in separate database
+        run: |
+          createdb city_npc_fixture
+          PGDATABASE=city_npc_fixture psql -v ON_ERROR_STOP=1 -f test/sql/city-npc-openings-fixture.sql
+          PGDATABASE=city_npc_fixture psql -v ON_ERROR_STOP=1 -f sql/city_npc_openings.sql -f test/sql/city-npc-openings.test.sql

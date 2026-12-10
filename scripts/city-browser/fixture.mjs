@@ -22,13 +22,16 @@ const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
 const commerceFixture=process.env.CITY_COMMERCE_FIXTURE==="1";
+const npcFixture=process.env.CITY_NPC_OPENING_FIXTURE==="1";
+const npcStories=new Map();let npcActive=null;
 let commerceWorld={};
-let location=commerceFixture?"restaurant":process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
+let location=npcFixture?"cafe":commerceFixture?"restaurant":process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
 const moves=[];
 const now=()=>new Date(commerceFixture||phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
 const getVisitors=()=>{
+  if(npcFixture)return phase==="npc-one"||phase==="npc-two"?[{characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Пришла"}]:[];
   if(process.env.CITY_GYM_FIXTURE==="1")return ["gym","restaurant"].includes(location) ? [
     {characterId:sofia,name:"София",locationId:location,presenceSource:"observed",activity:"Тренируется"},
     {characterId:anna,name:"Анна",locationId:location,presenceSource:"schedule",activity:"По расписанию"},
@@ -49,7 +52,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened,storyActive:opened,initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive),storyActive:opened||Boolean(npcActive),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -68,6 +71,21 @@ let socialWorld={living_world_execution:{journal:[
 ]}};
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  ...(npcFixture?{
+    npcOpening:async(uid,room,since)=>{
+      if(uid!==user||room!==location||!Number.isSafeInteger(since)||!getVisitors().length||npcStories.has(phase)||npcActive)return null;
+      const id=phase==="npc-one"?homeStory:groupStory, text="Привет, Макс! У тебя есть минутка?";
+      npcStories.set(phase,{id,messages:[{name:"София",role:"assistant",text}]});
+      return {storyId:id,lastId:"1",characterId:sofia,characterName:"София",text};
+    },
+    storyAction:async(uid,action,payload)=>{
+      const story=[...npcStories.values()].find(s=>s.id===payload?.id);
+      if(uid!==user||!story)return {ok:false};
+      if(action==="resume_npc"&&!npcActive&&getVisitors().length&&payload.locationId===location){npcActive=story.id;return {ok:true,storyId:story.id};}
+      if(action==="finish"&&npcActive===story.id){npcActive=null;return {ok:true};}
+      return {ok:false};
+    },
+  }:{}),
   ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
@@ -109,7 +127,9 @@ const miniOptions={
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
   loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>id===homeStory&&webFixture?{
+  loadStoryTranscript:async(_,id)=>npcFixture?(()=>{
+    const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
+  })():id===homeStory&&webFixture?{
     id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",stageLocationId:isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
     participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
   }:id===groupStory&&webFixture?{
@@ -117,7 +137,13 @@ const miniOptions={
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
-  storyMessage:async()=>({ok:true,message:"Реплика принята."}),
+  storyMessage:async(uid,id,lastId,message)=>{
+    if(!npcFixture)return {ok:true,message:"Реплика принята."};
+    const f=[...npcStories.values()].find(x=>x.id===id);
+    if(uid!==user||!f||npcActive!==id||lastId!==String(f.messages.length))return {ok:false};
+    f.messages.push({name:"Макс",role:"user",text:message},{name:"София",role:"assistant",text:"Да, давай поговорим."});
+    return {ok:true,message:"Реплика сохранена."};
+  },
   loadStoryBackdrop:async(u,id,room,requested)=>{
     if(!webFixture||u!==user)return null;
     if(id===homeStory){
@@ -138,11 +164,11 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
     }
     response.writeHead(200,{"content-type":"application/json"});
-    response.end(JSON.stringify({location,moves,meetCount}));return true;
+    response.end(JSON.stringify({location,moves,meetCount,...(npcFixture?{npcActive,npcStories:[...npcStories.values()]}:{})}));return true;
   }
   return handler(request,response,path);
 };

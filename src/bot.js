@@ -31,6 +31,7 @@ import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
+import {pickArrivalOpening,cityOpeningRoom} from "./city-npc-arrival.js";
 import { chooseCityInitiative, cityInvitationDue, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { projectUnifiedActivity } from "./living-world/live-activity.js";
@@ -1355,6 +1356,41 @@ async function readCityInitiative(worldId, locationId, visitors, now, snapshot =
   }
 }
 const miniStoryAdultDefault = chatId => ownerAdultDefault(process.env.MINI_APP_ADULT_DEFAULT_ENABLED, ALLOWED_USERS.has(Number(chatId)));
+
+async function recordMiniNpcOpening(chatId, locationId, visibleSince) {
+  if(process.env.LIVING_WORLD_NPC_OPENING_ENABLED==="false"||!cityOpeningRoom(locationId))return null;
+  const worldId=String(await getWorldIdForChat(chatId)||"");
+  const ownerChat=String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions()));
+  if(!worldId||!ownerChat||!Number.isSafeInteger(visibleSince))return null;
+  return withChatLock(chatId,()=>sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+worldId,async()=>{
+    if(await miniStoryBlockReason(chatId)||await readCityFocus(chatId))return null;
+    const storyState=await readCityStoryState({db,chatId,worldId});
+    if(storyState.active||storyState.uncertain)return null;
+    const [positions,snapshots,relations,roster]=await Promise.all([
+      db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id,updated_at",limit:"2"}),
+      db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,updated_at",limit:"2"}),
+      db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),select:"character_id,trust,affection,tension",limit:"100"}),
+      loadScheduledCityResidents(worldId),
+    ]);
+    if(!Array.isArray(positions)||positions.length!==1||!Array.isArray(snapshots)||snapshots.length!==1||String(snapshots[0].world_id)!==worldId||
+      !snapshots[0].updated_at||cityClockPending(snapshots[0].world_state)||readCityClock(snapshots[0].world_state?.city_clock)?.paused)return null;
+    const row=snapshots[0],world=row.world_state,now=new Date(),cityNow=cityTimeAt(readCityClock(world?.city_clock),now.getTime());
+    const visitors=cityVisitorsWithPresence(roster,locationId,row,cityNow,now,storyState);
+    const candidate=pickArrivalOpening({worldId,world,position:positions[0],locationId,visitors,relations,now,visibleSince});
+    if(!candidate)return null;
+    const character=roster.find(c=>String(c.id)===candidate.characterId);
+    const meeting=buildCityMeeting({character,locationId,expectedLocationId:locationId,now:cityNow,
+      initiatedByCharacter:true,presence:candidate.visitor});
+    if(!meeting||await miniStoryBlockReason(chatId))return null;
+    const result=await db("rpc/city_record_npc_opening",{},"POST",{
+      p_world:worldId,p_chat:ownerChat,p_room:locationId,p_player_at:positions[0].updated_at,p_world_at:row.updated_at,p_character:candidate.characterId,
+      p_event:candidate.eventKey,p_title:meeting.title,p_scene:meeting.scene,p_line:candidate.opening,
+    });
+    const saved=Array.isArray(result)?result[0]:result;
+    return saved?.storyId&&saved?.lastId?{storyId:String(saved.storyId),lastId:String(saved.lastId),
+      characterId:candidate.characterId,characterName:character.name,text:candidate.opening}:null;
+  })),{tryOnly:true});
+}
 
 async function openCityMeeting(chatId, expectedLocationId, characterId, offerId = null, { miniApp = false, invitationId = null } = {}) {
     await waitForStoryQueue(chatId);
@@ -8925,6 +8961,24 @@ async function runMiniStoryAction(chatId, action, payload) {
       return {ok:true,message:incomplete?"История завершена. Сообщения сохранены, но часть долговременной памяти не обновилась.":"История завершена и сохранена."};
     }
     if(activeId)return {ok:false,message:"Сначала заверши активную историю. Она не будет заменена автоматически."};
+    if(action==="resume_npc")return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+      const unavailable={ok:false,message:"Собеседник уже не здесь. Первая реплика сохранена в историях."};
+      if(!cityOpeningRoom(payload.locationId)||await miniStoryBlockReason(chatId))return unavailable;
+      const [position,row,story,opening,roster]=await Promise.all([
+        cityNavigation.view(chatId),readCityClockState(worldId),loadStoryForChat(chatId,payload.id),
+        db("bot_city_npc_openings",{world_id:"eq."+String(worldId),story_id:"eq."+payload.id,select:"story_id",limit:"2"}),
+        loadScheduledCityResidents(worldId),
+      ]);
+      if(position.location.id!==payload.locationId||!row?.world_state||cityClockPending(row.world_state)||!story||String(story.world_id)!==String(worldId)||
+         !Array.isArray(opening)||opening.length!==1||story.characters?.length!==1)return unavailable;
+      const now=new Date(),cityNow=cityTimeAt(readCityClock(row.world_state.city_clock),now.getTime());
+      if(!cityVisitorsWithPresence(roster,payload.locationId,row,cityNow,now)
+        .some(v=>v.characterId===String(story.characters[0].id)&&v.locationId===payload.locationId&&["observed","local_confirmed"].includes(v.presenceSource)))return unavailable;
+      await setStoredActiveStory(chatId,story.id);
+      activeStories.set(chatId,story);
+      selectedCharacters.set(chatId,new Set(story.characters.map(c=>c.id)));
+      return {ok:true,storyId:String(story.id),message:"Разговор открыт."};
+    }));
     if(action==="resume"){
       const story=await loadStoryForChat(chatId,payload.id);
       if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
@@ -9388,6 +9442,7 @@ const cityMiniHandler = createCityMiniHandler({
     readActiveId:()=>getStoredActiveStoryId(chatId),
   }),
   moveState: (chatId, from, to, options) => loadCityMiniState(chatId, from, to, options),
+  npcOpening: recordMiniNpcOpening,
   meetState: async (chatId, locationId, characterId, offerId = null) => {
     const result = await openCityMeeting(chatId, locationId, characterId, offerId, { miniApp: true });
     return result; // Mini App opens the confirmed story in its own transcript.
