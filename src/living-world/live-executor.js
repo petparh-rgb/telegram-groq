@@ -14,6 +14,7 @@ import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./
 import {choosePublicRoutineRoom,householdRoomObjective,householdRoomOrigin,householdRoute,validHouseholdRoute} from "./resident-room-route.js";
 import {planOwnedCarRoute,readAssetRegistry,recordConfirmedCarTrip} from "./property-assets.js";
 import {isCarInUse} from "./car-gift-flow.js";
+import {planSofiaGiftCarPickup} from "./sofia-gift-impact.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
@@ -44,7 +45,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const e={...old,journeys:{...old.journeys},journal:[...old.journal]};
  const people={...(world.per_character||{})},profiles=new Map();
  let inventory=world.living_world_city_inventory;
- const cars=ownedCarsEnabled&&readAssetRegistry(inventory,worldId,cityMs,realMs)?.rows.filter(a=>a.kind==="car")||[];
+ const assetLedger=ownedCarsEnabled?readAssetRegistry(inventory,worldId,cityMs,realMs):null;
+ const cars=assetLedger?.rows.filter(a=>a.kind==="car")||[];
  for(const p of roster){
   const id=String(p?.id??"");
   if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
@@ -211,6 +213,17 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      if(moved.ok){candidates.push({id,observed,moved,priority});pickup=true;break;}
     }
     if(pickup)continue;
+    if(!routine.meetingId&&routine.activity==="Свободное время"){
+     const step=planSofiaGiftCarPickup({world,ledger:assetLedger,character:profile,fromId:observed.locationId,toId:main.id,cityMs,allowed,
+      planStillFits:arrivalAt=>{
+       const arrival=meetingRoutine(profile,arrivalAt);
+       return arrival?.locationId===routine.locationId&&arrival.scheduledZoneId===routine.scheduledZoneId&&arrival.activity===routine.activity&&!arrival.meetingId;
+      }});
+     if(step){
+      const moved=applyWorldDecision(s,{id:"depart",worldId,actorId:id,revision:0,type:"depart",destinationId:step},cityMs);
+      if(moved.ok){candidates.push({id,observed,moved,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});continue;}
+     }
+    }
    }
    const plan=planResidentDay(s,id,profile,cityMs,{routine:(p,at)=>meetingRoutine(p,at.getTime())});
    if(plan.status!=="ready"||plan.action?.type!=="depart"||!plan.route?.every(allowed))continue;
