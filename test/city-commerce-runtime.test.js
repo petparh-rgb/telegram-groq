@@ -75,3 +75,23 @@ test("new adult venue cannot sell admission when closed or without an adult acto
  assert.equal(catalogPurchaseAllowed("show_entry","stripclub",ts,{adult:true}),false);
  assert.equal(catalogPurchaseAllowed("show_entry","stripclub",Date.parse("2026-12-08T23:00:00Z"),{adult:true}),true);
 });
+
+test("ready paid orders can be collected once without another charge or changing city focus",()=>{
+ const initial={city_clock:{paused:true,revision:7},unrelated:"keep"};
+ const paid=applyCommercePhoneAction({...scope,world:initial,request:order});
+ assert.equal(paid.ok,true);
+ const base=readCommercePhone({...scope,world:paid.world});
+ const pending=base.inventory.orders[0];
+ const receive={action:"item",revision:base.revision,payload:{kind:"receive",orderId:pending.id}};
+ assert.equal(applyCommercePhoneAction({...scope,world:paid.world,request:receive}).reason,"order_not_ready");
+ const ready={...scope,cityMs:pending.readyAt,realMs:ts+1000};
+ const received=applyCommercePhoneAction({...ready,world:paid.world,request:receive});
+ assert.equal(received.ok,true);
+ const later=readCommercePhone({...ready,world:received.world});
+ assert.equal(later.wallet.balance,base.wallet.balance);
+ assert.equal(later.inventory.items[0].sku,sku);
+ assert.equal(later.inventory.orders[0].delivery_status,"received");
+ assert.deepEqual(received.world.city_clock,initial.city_clock);
+ assert.equal(received.world.unrelated,"keep");
+ assert.equal(applyCommercePhoneAction({...ready,world:received.world,request:{...receive,revision:later.revision}}).reason,"order_not_ready");
+});

@@ -42,7 +42,7 @@ def exercise(p, engine, fixture):
     expect(page.locator("#commerce-confirm")).to_contain_text("Оплатить покупку")
     with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
         page.get_by_role("button", name="Подтвердить", exact=True).tap()
-    assert response.value.ok
+    assert response.value.ok, response.value.text()
     expect(page.locator("#commerce-status")).to_contain_text("Операция сохранена")
     page.locator("#commerce-nav").get_by_role("button", name="Банк", exact=True).tap()
     expect(page.locator(".commerce-balance")).to_have_text(re.compile(r"3\s?250"))
@@ -72,10 +72,40 @@ def exercise(p, engine, fixture):
     expect(gift).to_contain_text("только после принятия")
     with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
         gift.get_by_role("button",name="Подтвердить подарок",exact=True).tap()
-    assert response.value.ok
+    assert response.value.ok, response.value.text()
     expect(gift).to_contain_text("Подарок предложен")
     gift.get_by_role("button",name="Закрыть",exact=True).tap()
     expect(page.locator("#phone-panel")).to_be_visible()
+    page.get_by_role("button", name="Магазины", exact=True).tap()
+    page.locator("#commerce-content").get_by_label("Магазин", exact=True).select_option("online_market")
+    flowers = page.locator(".commerce-row").filter(has_text="Авторский букет")
+    flowers.get_by_role("button", name="+", exact=True).tap()
+    page.get_by_role("button", name="Проверить покупку", exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
+        page.get_by_role("button", name="Подтвердить", exact=True).tap()
+    assert response.value.ok, response.value.text()
+    expect(page.locator("#commerce-status")).to_contain_text("Операция сохранена")
+    page.get_by_role("button", name="Банк", exact=True).tap()
+    paid_balance = page.locator(".commerce-balance").inner_text()
+    assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"collect-order"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Ресторан")
+    page.locator("#phone-tab").tap()
+    page.locator("#commerce-toggle").tap()
+    page.get_by_role("button", name="Вещи", exact=True).tap()
+    expect(page.locator("#commerce-block")).to_contain_text("Во время истории")
+    ready = page.locator(".commerce-row").filter(has_text="Готов к получению")
+    expect(ready).to_contain_text("Авторский букет")
+    ready.get_by_role("button", name="Получить", exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.method=="POST") as response:
+        page.get_by_role("button", name="Подтвердить", exact=True).tap()
+    assert response.value.ok, response.value.text()
+    expect(page.locator("#commerce-status")).to_contain_text("Заказ получен")
+    expect(page.get_by_role("button", name="Получить", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Банк", exact=True).tap()
+    expect(page.locator(".commerce-balance")).to_have_text(paid_balance)
+    page.get_by_role("button", name="Магазины", exact=True).tap()
+    expect(page.get_by_role("button", name="Проверить покупку", exact=True)).to_be_disabled()
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")

@@ -2469,10 +2469,10 @@ async function getStoredActiveStoryId(chatId) {
 
 // The existing chat lease serializes story and call lifecycle operations.
 // CAS rather than a nested world lease: some scene callers already hold it.
-async function readCityFocus(chatId){
+async function readCityFocus(chatId,{ignoreStories=false}={}){
   const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
   return readFocusAcrossAccounts(distinctChatStorageKeys(ids,getSharedWorldScopeOptions()),{
-    readActiveStory:getStoredActiveStoryId,
+    readActiveStory:ignoreStories?async()=>null:getStoredActiveStoryId,
     readCalls:id=>db("calls",{chat_id:"eq."+String(id),status:"eq.active",select:"id,started_at,last_resumed_at",limit:"100"}),
     isLiveCall:call=>!isMiniPhoneCallExpired(call,"active")
   });
@@ -9356,10 +9356,11 @@ const runMiniCommercePhone = createCityCommerceRuntime({
   },
   readClock:(world,now)=>cityTimeAt(readCityClock(world.city_clock),now).getTime(),
   isBusy:async (chatId,worldId,world,action) => {
-    // An ordinary inventory offer does not spend, transfer ownership or start
-    // a second interaction. Existing write leases and all reducer checks apply.
+    // Collecting a ready order does not spend or close the current story.
+    // Keep active calls, clock/vehicle guards, write leases and reducer checks.
     const giftOffer=action?.action==="item"&&action?.payload?.kind==="offer_gift";
-    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId)))return true;
+    const receiveOrder=action?.action==="item"&&action?.payload?.kind==="receive";
+    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder})))return true;
     return Boolean(await miniStoryBlockReason(chatId,{allowActiveCall:giftOffer}));
   },
   withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>
