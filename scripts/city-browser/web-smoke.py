@@ -274,6 +274,21 @@ def exercise(driver, engine, fixture):
     }""")
     assert .26<street[0]<.30 and .57<street[1]<.63 and .80<street[2]<.85,street
 
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"post-shower"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(stage).to_have_attribute("data-framing","homebathroom-sofia-shower-front")
+    selector=web.get_by_role("combobox",name="Ракурс после душа")
+    expect(selector).to_be_visible()
+    for hand in ("side","back"):
+        key="homebathroom-sofia-shower-"+hand
+        with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-composition")==key and r.status==200):
+            selector.select_option(key)
+        expect(stage).to_have_attribute("data-framing",key)
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"street-story"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(selector).to_be_hidden()
+    expect(stage).to_have_attribute("data-layout","residential-single")
+
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
     expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")

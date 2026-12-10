@@ -1,3 +1,4 @@
+import {showerActivity,showerRoom} from "../city-shower-scene.js";
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
 import {isPublicMovementLocation} from "../city-world-location.js";
 import {isSofiaHomeMorning} from "../shared-home-presence.js";
@@ -49,7 +50,7 @@ export function householdRoomObjective(profile,world,cityMs){
   if(scene?.sofiaId===String(profile.id)&&!scene.endedAt)return null;
   const date=new Date(cityMs);
   const hour=date.getUTCHours(),minute=date.getUTCMinutes();
-  if(hour===6&&minute>=10&&minute<40)return {locationId:"homebathroom",activity:"Принимает душ"};
+  if(hour===6&&minute>=5&&minute<55)return {locationId:showerRoom,activity:showerActivity};
   if(hour===8&&minute>=15&&minute<40)return {locationId:"homebathroom",activity:"Ненадолго зашла в туалет"};
   return hour<7?{locationId:"homekitchen",activity:"Заваривает чай"}:
     hour<8?{locationId:"homeliving",activity:"Отдыхает в гостиной"}:
@@ -76,7 +77,7 @@ export function validHouseholdRoute(path,from,to,cityMs){
   // Only from inside Sofia's own home at the scheduled bathroom times.
   const date=new Date(cityMs), hour=date.getUTCHours(), minute=date.getUTCMinutes();
   const bathroom=to==="homebathroom"&&homeOriginRooms.has(from)&&
-    (hour===6&&minute>=10&&minute<40||hour===8&&minute>=15&&minute<40);
+    (hour===6&&minute>=5&&minute<55||hour===8&&minute>=15&&minute<40);
   return Array.isArray(path)&&supported(from)&&(isSharedCommonRoom(to)||bathroom)&&from!==to&&
     path[0]===from&&path.at(-1)===to&&(from==="home"?path.length===2:path.length===3&&path[1]==="home")&&
     path.slice(1).every((id,i)=>Boolean(validateCityMove(path[i],id,new Date(cityMs))));

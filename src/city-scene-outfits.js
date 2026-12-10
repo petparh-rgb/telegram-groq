@@ -1,6 +1,7 @@
+import {isShowerAngle,postShowerLabel,postShowerOutfitKey} from "./city-shower-scene.js";
 import {getCityLocation} from "./city-navigation.js";
 import {citySofiaId,citySofiaOutfitDescription} from "./city-sofia-wardrobe.js";
-import {bedroomStoryCompositions,cityArtemId,sofiaArtemBedroom,sofiaArtemVladBedroom} from "./city-story-compositions.js";
+import {cityCompositionRoom,cityCompositionCast,cityArtemId,sofiaArtemBedroom,sofiaArtemVladBedroom} from "./city-story-compositions.js";
 import {cityCharacterCutout,hasCityCharacterCutout,isCityFriendLook} from "./city-character-cutouts.js";
 import {resolveCitySofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
 
@@ -37,7 +38,7 @@ export function citySceneOutfitId(characterId,key) {
 export function parseCitySceneOutfitView(raw){
   if(!raw||typeof raw!=="object"||Object.keys(raw).length!==3||
      typeof raw.locationId!=="string"||!getCityLocation(raw.locationId)||
-     !(raw.composition===null||typeof raw.composition==="string"&&Object.hasOwn(bedroomStoryCompositions,raw.composition))||
+     !(raw.composition===null||cityCompositionRoom(raw.composition))||
      !Array.isArray(raw.people)||raw.people.length>maxOutfits)return null;
   const seen=new Set();
   for(const entry of raw.people){
@@ -58,8 +59,8 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
   const keys=new Map(report.people);
   if([...keys.keys()].some(id=>!cast.has(id)))return null;
   if(report.composition){
-    const expected=bedroomStoryCompositions[report.composition];
-    if(location.id!=="homebedroom"||expected.length!==cast.size||
+    const expected=cityCompositionCast(report.composition);
+    if(location.id!==cityCompositionRoom(report.composition)||expected.length!==cast.size||
        !expected.every(id=>cast.has(id))||!await hasComposition?.(report.composition))return null;
     for(const id of expected)keys.set(id,report.composition);
   }
@@ -68,7 +69,10 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
     let label=null, assetConfirmed=false, canonicalKey=key;
     if(report.composition){
       assetConfirmed=true;
-      if(id===citySofiaId){
+      if(id===citySofiaId&&isShowerAngle(key)){
+        canonicalKey=postShowerOutfitKey;
+        label=postShowerLabel;
+      }else if(id===citySofiaId){
         canonicalKey="wardrobe-v2-home-knit-reading";
         label=await resolveCitySofiaSceneOutfit({location,
           view:{locationId:location.id,key},participantIds:[...cast.keys()],hasComposition:()=>true});
