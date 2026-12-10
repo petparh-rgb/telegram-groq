@@ -3041,12 +3041,13 @@ export const cityMiniScript = `
       if(transcriptId===id)await openStoryTranscript(id,true);
     }finally{window.clearInterval(waitTimer);}
   }
+  let storyComposerHoldUntil=0,storyComposerHoldTimer=null;
   function fitStoryComposer(){
     const root=document.documentElement,vp=window.visualViewport;
     if(!root?.setAttribute)return;
     const valid=vp&&[vp.width,vp.height,vp.offsetLeft,vp.offsetTop].every(Number.isFinite)&&vp.width>=136&&vp.height>70;
     const focused=document.activeElement===byId("story-draft")||document.activeElement===byId("story-send");
-    const keyboard=valid&&focused&&!byId("story-send-row").hidden&&!byId("story-transcript").hidden&&
+    const keyboard=valid&&(focused||Date.now()<storyComposerHoldUntil)&&!byId("story-send-row").hidden&&!byId("story-transcript").hidden&&
       (vp.scale==null||Math.abs(vp.scale-1)<.05)&&root.clientHeight-vp.height>=100;
     if(!keyboard){root.removeAttribute("data-story-keyboard");return;}
     const width=Math.min(536,vp.width-16);
@@ -3060,8 +3061,12 @@ export const cityMiniScript = `
   window.addEventListener?.("resize",fitStoryComposer);
   byId("story-send-row").addEventListener("focusin",fitStoryComposer);
   byId("story-send-row").addEventListener("focusout",()=>window.requestAnimationFrame(fitStoryComposer));
-  byId("story-send").addEventListener("pointerdown",event=>{
-    if(document.documentElement?.hasAttribute("data-story-keyboard")&&document.activeElement===byId("story-draft"))event.preventDefault();
+  // Keep the tap target in place if Safari blurs the draft before dispatching click.
+  byId("story-send").addEventListener("pointerdown",()=>{
+    if(!document.documentElement?.hasAttribute("data-story-keyboard"))return;
+    storyComposerHoldUntil=Date.now()+520;
+    if(storyComposerHoldTimer)window.clearTimeout(storyComposerHoldTimer);
+    storyComposerHoldTimer=window.setTimeout(fitStoryComposer,540);
   });
   byId("story-draft").addEventListener("input",renderStoryDraft);
   byId("story-send").addEventListener("click",sendStoryDraft);
