@@ -51,13 +51,14 @@ test("Sofia can be displayed at the shared home as soon as the city reaches 06:0
   assert.equal(sharedHomePresence(world, sofia, new Date(at + 3_600_000)), null);
 });
 
-test("a fresh room inside the home confirms Sofia is home without exposing the room", () => {
+test("a confirmed kitchen can be named but bathroom activity stays private", () => {
   const sofia = { id: "s", name: "София" };
   const now = new Date("2026-12-06T14:10:00Z");
   const person = { private_zone_id: "homekitchen", private_zone_at: now.toISOString() };
   const world = state => ({ world_state: { per_character: { s: state } } });
   assert.equal(sharedHomePresence(world(person), sofia, now), "confirmed");
-  assert.equal(ownLocationReply(world(person), sofia, "Ты где?", now), "Я дома.");
+  assert.equal(ownLocationReply(world(person), sofia, "Ты где?", now), "Я дома. Сейчас я здесь: «Кухня».");
+  assert.equal(ownLocationReply(world({...person,private_zone_id:"homebathroom"}), sofia, "Ты где?", now),"Я дома.");
   assert.equal(sharedHomePresence(world({ ...person, private_zone_id: "gymshower" }), sofia, now), null);
   assert.equal(sharedHomePresence(world({ ...person, living_world_trip_id: "trip" }), sofia, now), null);
   assert.equal(sharedHomePresence(world(person), sofia, new Date(now.getTime() + 7200001)), null);

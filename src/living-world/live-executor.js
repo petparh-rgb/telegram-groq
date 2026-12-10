@@ -138,7 +138,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
    people[id]={...rest,location:location.name,current_activity:household.locationId===location.id?household.activity:"Прибытие: "+location.name,
     public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:location.id,private_zone_at:nowIso,
-    city_npc_home_arrival:{locationId:location.id,at:nowIso},
+    city_npc_home_arrival:location.id==="homebathroom"?null:{locationId:location.id,at:nowIso},
     shared_home_at:null,shared_home_morning:true};
    // Household geometry stays server-local. The movement counter is real,
    // but neither this room nor its route enters shared/public activity feeds.

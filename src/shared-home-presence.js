@@ -1,5 +1,5 @@
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
-import { getCityLocation, isSharedHomeLocation } from "./city-navigation.js";
+import { cityPlaceDisplayName, cityPlaceIdentity, isSharedHomeLocation } from "./city-navigation.js";
 import { projectWorldLocation } from "./city-world-location.js";
 import { cityTimeAt, readCityClock } from "./city-clock.js";
 const isSofia = person => String(person?.name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
@@ -39,19 +39,31 @@ export function sharedHomePresence(row, character, now = new Date()) {
   if (confirmedSharedHome(row, character, now)) return "confirmed";
   return scheduledSharedHome(row, character, now) ? "scheduled" : null;
 }
+function confirmedHomeRoom(row,character,now){
+  if(!confirmedSharedHome(row,character,now))return null;
+  const id=readConfirmedPrivatePosition(row?.world_state?.per_character?.[String(character.id)],now)?.locationId;
+  return id&&isSharedHomeLocation(id)?cityPlaceIdentity(id):null;
+}
 export function ownLocationReply(row, character, question, now = new Date()) {
   if (!/^(?:софия[,! ]+|роман[,! ]+)?(?:ты (?:сейчас )?где|где ты(?: сейчас)?|ты (?:сейчас )?дома|ты (?:сейчас )?в зале|где (?:ты )?находишься)[?!.\s]*$/iu.test(String(question || "").trim())) return null;
   const presence = sharedHomePresence(row, character, now);
-  if (presence === "confirmed") return "Я дома.";
+  if (presence === "confirmed") {
+    const room=confirmedHomeRoom(row,character,now);
+    return room&&room.locationId!=="homebathroom"?"Я дома. Сейчас я здесь: «"+room.locationName+"».":"Я дома.";
+  }
   if (presence === "scheduled") return "По утреннему распорядку я дома до десяти.";
   const loc = projectWorldLocation(row, character.id, now);
-  if (loc) return "Я сейчас здесь: " + getCityLocation(loc.locationId).name + ".";
+  if (loc) return "Я сейчас здесь: " + cityPlaceDisplayName(loc.locationId) + ".";
   return "Моё текущее местоположение пока не подтверждено.";
 }
 export function sharedHomeContext(row, character, now = new Date()) {
   const presence = sharedHomePresence(row, character, now);
-  if (presence === "confirmed") return "Подтверждённое местоположение: общий дом Макса и Софии.";
+  if (presence === "confirmed") {
+    const room=confirmedHomeRoom(row,character,now);
+    return "Подтверждённое местоположение: общий дом Макса и Софии (ID: home). "+
+      (room?"Точная комната: "+room.locationName+" (ID: "+room.locationId+"). "+(room.locationId==="homebathroom"?"Личные дела. Не объявляй занятие другим персонажам.":""):"Точная комната не подтверждена.");
+  }
   if (presence === "scheduled") return "По утреннему распорядку София дома до 10:00 по времени города. Не опирайся на более раннюю публичную отметку.";
   const loc = projectWorldLocation(row, character.id, now);
-  return loc ? "Последняя подтверждённая позиция: " + getCityLocation(loc.locationId).name + ". Не утверждай, что сейчас находишься в другом месте." : "Точная текущая позиция не подтверждена. Не выдумывай местоположение и не обещай, что тебя можно застать в конкретном месте.";
+  return loc ? "Последняя подтверждённая позиция: " + cityPlaceDisplayName(loc.locationId) + ". Не утверждай, что сейчас находишься в другом месте." : "Точная текущая позиция не подтверждена. Не выдумывай местоположение и не обещай, что тебя можно застать в конкретном месте.";
 }

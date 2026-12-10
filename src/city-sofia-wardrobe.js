@@ -47,6 +47,13 @@ export const citySofiaPoseLooks = Object.freeze(["wardrobe-signature-black-turn"
 export const citySofiaGymLacesLook = "wardrobe-v2-sport-black-tie-laces";
 export const isCitySofiaWardrobeLook = look => look===citySofiaGymLacesLook || citySofiaPoseLooks.includes(look) || citySofiaWardrobe.some(([id])=>"wardrobe-"+id===look) || legacyWardrobe.some(([id])=>"wardrobe-"+id===look);
 
+const descriptions=new Map([...legacyWardrobe,...citySofiaWardrobe].map(([id,label])=>["wardrobe-"+id,label]));
+export function citySofiaOutfitDescription(key){
+  if(key===citySofiaGymLacesLook)return descriptions.get("wardrobe-v2-sport-black");
+  if(citySofiaPoseLooks.includes(key))return descriptions.get("wardrobe-signature-black");
+  return descriptions.get(key)||null;
+}
+
 export async function readCitySofiaWardrobe(db, worldId, look) {
   if(typeof worldId!=="string"||!worldId||!isCitySofiaWardrobeLook(look)) return null;
   try {

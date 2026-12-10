@@ -3375,10 +3375,13 @@ export const cityMiniScript = `
     showWait();const waitTimer=window.setInterval(showWait,1000);
     try{
       const view=renderedSofiaOutfit;
+      const frame=renderedSceneOutfits;
+      const sceneOutfitView=frame?.storyId===id&&frame.locationId===d.stage?.id
+        ?{locationId:frame.locationId,composition:frame.composition,people:[...frame.people].slice(0,20)}:null;
       const sofiaOutfitView=view?.storyId===id&&view.locationId===d.stage?.id
         ?{locationId:view.locationId,key:view.key}:null;
       const turn=d.pendingTurnId?{id,lastId:d.lastId,resumeId:d.pendingTurnId}:{id,lastId:d.lastId,message};
-      const response=await cityFetch("/city-story-message",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({...turn,...(sofiaOutfitView?{sofiaOutfitView}:{})}),cache:"no-store"});
+      const response=await cityFetch("/city-story-message",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({...turn,...(sofiaOutfitView?{sofiaOutfitView}:{}),...(sceneOutfitView?{sceneOutfitView}:{})}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       draft.value="";transcriptSending=false;storyBusy=false;renderStories();
@@ -3488,7 +3491,7 @@ export const cityMiniScript = `
     if(Number.isFinite(target)&&Math.abs(pane.scrollTop-target)>.5)pane.scrollTop=target;
   }
 
-  let storyStageKey=null,storyStageUrl=null,storyStageVersion=0,renderedSofiaOutfit=null;
+  let storyStageKey=null,storyStageUrl=null,storyStageVersion=0,renderedSofiaOutfit=null,renderedSceneOutfits=null;
   const storyStageNode=byId("city-story-stage"),storyStageDepth=byId("city-story-stage-depth");
   let hallTouch=null;
   function shiftHall(amount=0){
@@ -3513,7 +3516,7 @@ export const cityMiniScript = `
   });
 
   function clearStoryStage(){
-    storyStageVersion++;storyStageKey=null;renderedSofiaOutfit=null;
+    storyStageVersion++;storyStageKey=null;renderedSofiaOutfit=null;renderedSceneOutfits=null;
     byId("city-story-stage").hidden=true;
     storyStageNode.removeAttribute("data-composition");
     storyStageNode.removeAttribute("data-framing");
@@ -3543,6 +3546,7 @@ export const cityMiniScript = `
     if(storyStageKey===key)return;
     clearStoryStage();
     if(story.active&&people.some(p=>p.characterId===sofiaId))renderedSofiaOutfit={storyId:story.id,locationId:place.id,key:"not-visible"};
+    renderedSceneOutfits=story.active?{storyId:story.id,locationId:place.id,composition:null,people:new Map()}:null;
     storyStageKey=key;
     const rev=storyStageVersion;
     const live=()=>rev===storyStageVersion&&transcriptId===story.id&&hasCityIdentity();
@@ -3621,6 +3625,7 @@ export const cityMiniScript = `
       const src=frame?.src;
       if(backgroundReady&&frame.composition){
         cast.replaceChildren();
+        if(renderedSceneOutfits)renderedSceneOutfits.composition=frame.composition;
         renderedSofiaOutfit=story.active?{storyId:story.id,locationId:place.id,key:frame.composition}:null;
         bg.alt=frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
         stage.dataset.framing=frame.composition;
@@ -3640,6 +3645,7 @@ export const cityMiniScript = `
         const install=(img,visibleLook)=>void decode(img).then(()=>{
           if(!live()||fallbackFigure.parentNode!==slot)return;
           fallbackFigure.replaceWith(img);
+          if(renderedSceneOutfits)renderedSceneOutfits.people.set(person.characterId,visibleLook||"default");
           if(person.characterId===sofiaId&&visibleLook&&story.active)renderedSofiaOutfit={storyId:story.id,locationId:place.id,key:visibleLook};
           if(backgroundReady&&place.id==="homehall"&&people.length===1&&person.characterId===sofiaId){
             stage.dataset.composition="home-sofia";
@@ -3647,7 +3653,8 @@ export const cityMiniScript = `
         }).catch(()=>{});
         const isSofia=person.characterId===sofiaId;
         const fallback=isSofia?()=>pictureForCityCharacter(person,"full",install,null,false,null):null;
-        pictureForCityCharacter(person,"full",img=>install(img,isSofia?look:null),place,false,isSofia?look:null,fallback);
+        const sceneLook=isSofia?look:defaultFriendLook(friendWardrobe,person.characterId,place);
+        pictureForCityCharacter(person,"full",img=>install(img,sceneLook),place,false,sceneLook,fallback);
       }
     })().catch(fail);
   }
