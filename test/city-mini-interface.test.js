@@ -18,7 +18,8 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     addEventListener(name,fn){this.events[name]=fn;}
   }
   for(const [,id] of cityMiniHtml.matchAll(/\bid="([^"]+)"/g))elements.set(id,new Element(id));
-  const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+  const documentEvents=new Map();
+  const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),addEventListener:(name,fn)=>documentEvents.set(name,fn)};
   const storyPane=elements.get("story-transcript-messages");
   const rowHeight=160;
   storyPane.scrollTop=0;
@@ -75,7 +76,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
       currentId=options.headers["X-City-To"];
     }
     if(path==="/city-meet"){assert.equal(options.headers["X-City-Character"],characterId);assert.equal(options.headers["X-City-Offer"]??null,expectOffer);storyActive=true;return {ok:true,status:200,json:async()=>({opened:true,storyId:characterId,message:"Встреча открыта"})};}
-    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,adultMode:storyMode,lastId:sceneTravelEnabled?String(storyMessages.length):storyMessages.length===2?"m2":"m4",blocked:processing||finalizing,processing,finalizing,blockReason:finalizing?"Ответы сохранены. Обновляется состояние сцены.":processing?"Ход сохранён. Готовим ответы.":"",participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
+    if(path==="/city-story-transcript"){assert.equal(options.headers["X-Story-Id"],characterId);if(rejectTranscript){rejectTranscript=false;return {ok:false,status:502};}return {ok:true,status:200,json:async()=>({id:characterId,title:"Тест",scene:"Кафе",active:storyActive,adultMode:storyMode,lastId:sceneTravelEnabled?String(storyMessages.length):storyMessages.length===2?"m2":"m4",blocked:processing||finalizing,processing,finalizing,pendingTurnId:processing?"m3":null,blockReason:finalizing?"Ответы сохранены. Обновляется состояние сцены.":processing?"Ход сохранён. Готовим ответы.":"",participants:[{name:"София",characterId},...(invited?[{name:"Анна",characterId:otherId}]:[])],invitations:meetingReady&&!declined&&!invited?[{token:inviteToken,characterId:otherId,inviterName:"София"}]:[],messages:storyMessages})};}
     if(path==="/city-story-message"){const body=JSON.parse(options.body);if(sceneTravelEnabled){assert.equal(body.id,characterId);assert.equal(body.lastId,"2");assert.match(body.message,/Предлагаю вместе перейти/);storyMessages.push({role:"user",name:"Макс",text:body.message},{role:"assistant",name:"София",text:"Давай пойдём."});return {ok:true,status:200,json:async()=>({ok:true,message:"Ответ сохранён."})};}assert.deepEqual(body,{id:characterId,lastId:"m2",message:"Как дела?"});storyMessages.push({role:"user",name:"Макс",text:body.message});processing=true;return {ok:true,status:202,json:async()=>({ok:true,processing:true,message:"Ход сохранён."})};}
     if(path==="/city-story-action"){const body=JSON.parse(options.body);assert.equal(body.id,characterId);if(body.action==="set_adult_mode"){assert.equal(body.adultMode,!storyMode);storyMode=body.adultMode;return {ok:true,status:200,json:async()=>({ok:true})};}if(body.action==="confirm_travel"){assert.deepEqual(body,{action:"confirm_travel",id:characterId,from:"residential",to:"center",lastId:"4",confirmedIds:[characterId]});currentId="center";storyMessages.push({role:"user",name:"Макс",text:"Переход подтверждён."});return {ok:true,status:200,json:async()=>({ok:true,message:"Переход сохранён."})};}if(body.action==="join_nearby"){assert.deepEqual(body,{action:"join_nearby",id:characterId,characterId:otherId,locationId:"center",lastId:"5"});invited=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Добавлена в сцену"})};}if(body.action==="decline_invite"){assert.equal(body.token,inviteToken);declined=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Отклонено"})};}if(body.action==="invite"){assert.equal(body.characterId,otherId);invited=true;return {ok:true,status:200,json:async()=>({ok:true,message:"Добавлена"})};}assert.equal(body.action,"finish");storyActive=false;return {ok:true,status:200,json:async()=>({ok:true,message:"История завершена."})};}
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
@@ -84,13 +85,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{adultDefault:true,stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
-  let processing = false, finalizing = false, finishPoll;
+  let processing = false, finalizing = false, rejectTranscript = false, finishPoll, retryPoll;
   const window={
     Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}},
     setInterval(fn,delay){if(delay===15000)clockPoll=fn;if(delay===30000)castPoll=fn;return delay;},
     clearInterval(id){if(id===15000)clockPoll=null;if(id===30000)castPoll=null;},
   };
-  vm.runInNewContext(cityMiniScript,{window,document,fetch,setTimeout:(fn,delay)=>{if(delay===4000)finishPoll=fn;return 1;},clearTimeout(){},
+  vm.runInNewContext(cityMiniScript,{window,document,fetch,setTimeout:(fn,delay)=>{if(delay===4000)finishPoll=fn;if(delay===8000)retryPoll=fn;return 1;},clearTimeout(){},
     URL:{createObjectURL:()=>"blob:city-scene",revokeObjectURL(){}}});
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   await flush();
@@ -345,6 +346,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(storyPane.children[0],firstBubble,"existing replies are appended to, not rebuilt");
   assert.equal(storyDraft.disabled,true);
   assert.equal(elements.get("story-adult-mode").disabled,true);
+  assert.equal(elements.get("story-send").textContent,"Готовим ответ…","don't offer recovery while the saved turn is running");
+  rejectTranscript=true;
+  finishPoll();await flush();
+  assert.match(elements.get("story-transcript-note").textContent,/Проверяем ответ снова/);
+  assert.equal(elements.get("story-send").disabled,true);
+  retryPoll();await flush();
+  assert.match(elements.get("story-transcript-note").textContent,/Готовим ответы/);
   processing=false;
   finalizing=true;
   storyMessages.push({role:"assistant",name:"София",text:"Хорошо"});
@@ -355,7 +363,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(storyDraft.disabled,true);
   assert.equal(typeof finishPoll,"function");
   finalizing=false;
+  const beforeBackground=requests.filter(path=>path==="/city-story-transcript").length;
+  const beforeBackgroundPosts=requests.filter(path=>path==="/city-story-message").length;
+  document.hidden=true;documentEvents.get("visibilitychange")();
   finishPoll();await flush();
+  assert.equal(requests.filter(path=>path==="/city-story-transcript").length,beforeBackground);
+  document.hidden=false;documentEvents.get("visibilitychange")();await flush();
+  assert.equal(requests.filter(path=>path==="/city-story-message").length,beforeBackgroundPosts,"foreground refresh must never repeat Max's POST");
   assert.equal(storyDraft.disabled,false);
   assert.equal(elements.get("story-transcript-messages").children.length,4);
   assert.equal(storyPane.scrollTop,75,"polling during a multi-reply turn preserves the reader's position");
