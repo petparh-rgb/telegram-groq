@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCityCalendar, readWorldSimulationStatus } from "../src/city-calendar.js";
+import { buildCityCalendar, projectCityBirthdays, readWorldSimulationStatus } from "../src/city-calendar.js";
 
 const sofia = { id: "s", name: "София", age: "27" };
 const roman = { id: "r", name: "Роман", age: "32" };
@@ -36,4 +36,16 @@ test("status is read-only and cannot expose another world's timestamp", async ()
   assert.equal(status,last);
   assert.equal(await readWorldSimulationStatus(async()=>[{world_id:"other",last_simulated_at:last}],"world-a"),null);
   await assert.rejects(()=>readWorldSimulationStatus(async()=>null,"world-a"));
+});
+
+test("birthday calendar shows only declared residents' dates without a fabricated place", () => {
+  const people=[{id:"sofia",name:"София"},{id:"other",name:"Другой житель"}];
+  const declared={sofia:"2026-12-12",other:"2026-02-31",unknown:"2026-12-10"};
+  const [birthday,...rest]=projectCityBirthdays(people,new Date("2026-12-10T18:00:00Z"),declared);
+  assert.deepEqual(rest,[]);
+  assert.deepEqual(birthday,{kind:"birthday",characterId:"sofia",name:"София",locationName:"",activity:"День рождения",
+    startsAt:"2026-12-12T00:00:00.000Z",endsAt:"2026-12-13T00:00:00.000Z"});
+  assert.equal(projectCityBirthdays(people,new Date("2026-12-12T20:00:00Z"),declared).length,1);
+  assert.deepEqual(projectCityBirthdays(people,new Date("2026-12-13T00:00:00Z"),declared),[]);
+  assert.equal(projectCityBirthdays(people,new Date("2027-12-10T18:00:00Z"),declared)[0].startsAt,"2027-12-12T00:00:00.000Z");
 });

@@ -509,7 +509,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             startsAt:row.startsAt,endsAt:row.endsAt,lastSeenAt:row.lastSeenAt,
             ...(/^[0-9a-f]{32}$/u.test(row.encounterId || "") ? {encounterId:row.encounterId,intimacyConfirmed:row.intimacyConfirmed === true,inMaxPresence:row.inMaxPresence === true} : {}),
           }));
-          json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:rows.filter(row=>row.kind!=="sofia_private_encounter").slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
+          json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:[...rows.filter(row=>row.kind==="birthday").slice(0,20),...rows.filter(row=>!["sofia_private_encounter","birthday"].includes(row.kind))].slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(kind==="birthday"?{kind}:{}),...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
         } else {
           json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
         }
