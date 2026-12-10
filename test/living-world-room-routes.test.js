@@ -93,3 +93,22 @@ test("Sofia follows her lunch route from home to a real café table on idle tick
  }
  assert.fail("Sofia never reached the café");
 });
+
+test("Sofia takes her shower and uses the bathroom via actual private travel, then leaves it",()=>{
+ for(const [start,expected,next] of [["06:10","Принимает душ","homekitchen"],["08:15","Ненадолго зашла в туалет","homebalcony"]]){
+  const cityMs=at(start);
+  const input={...base,roster:[adult],cityMs,realMs:cityMs,lastSimulatedAt:new Date(cityMs-5*M).toISOString(),
+    world:{per_character:{s:{private_zone_id:"homeliving",private_zone_at:new Date(cityMs).toISOString()}}}};
+  const depart=advanceLivePublicMovement(input);
+  assert.deepEqual(depart.world.living_world_execution.journeys.s.householdPath,["homeliving","home","homebathroom"]);
+  const landed=arrival(input,depart,10);
+  assert.equal(landed.world.per_character.s.private_zone_id,"homebathroom");
+  assert.equal(landed.world.per_character.s.current_activity,expected);
+  assert.equal(projectWorldLocation({world_state:landed.world},"s",new Date(cityMs+10*M)),null);
+  const later=at(start.startsWith("06")?"06:40":"08:40");
+  const departAgain=advanceLivePublicMovement({...input,world:landed.world,cityMs:later,realMs:later});
+  assert.equal(departAgain.world.living_world_execution.journeys.s.toId,next);
+  assert.doesNotMatch(JSON.stringify(departAgain.world.living_world_execution.journal),/homebathroom|душ|туалет/u);
+  assert.deepEqual(householdRoute("residential","homebathroom",cityMs),[]);
+ }
+});

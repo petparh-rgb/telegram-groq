@@ -216,6 +216,9 @@ def exercise(driver, engine, fixture):
     assert outfit_response.value.request.post_data_json["sofiaOutfitView"] == {
         "locationId": "homebedroom", "key": "homebedroom-sofia-seated"
     }
+    assert outfit_response.value.request.post_data_json["sceneOutfitView"] == {
+        "locationId": "homebedroom", "composition": "homebedroom-sofia-seated", "people": []
+    }
     expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
 
     initial_view=web.viewport_size

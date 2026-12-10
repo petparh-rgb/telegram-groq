@@ -1,3 +1,4 @@
+import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
 import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
@@ -22,7 +23,7 @@ import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStory
 import {projectParticipationContext} from "./story-participation-intervals.js";
 import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
-import { createCityNavigation, CITY_LOCATIONS, getCityLocation, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, getCityLocation, cityPlaceDisplayName, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
@@ -30,7 +31,7 @@ import {focusIdleExpired,readFocusAcrossAccounts,canRunIdleTask} from "./city-fo
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
-import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
+import { projectWorldLocation, projectPublicMovement, isPublicMovementLocation } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
@@ -2920,7 +2921,10 @@ async function loadJoinedCharacterContext(story,character,limit,sceneState="",st
 async function generateReply(character, story, groupPlan, phase = "first", storySummary = "", userProfileText = "", playerName = "Макс", telegramUserId = null, sceneState = "", forceContribution = false, chatId = null, readShared=createTurnReadScope()) {
   const ownSofia=String(character.id)===citySofiaId;
   const storyGift=ownSofia?story._verifiedCarGift:null;
-  const outfit=ownSofia?story._verifiedSofiaOutfit:null;
+  const outfit=story._verifiedSceneOutfits?{
+    context:formatCitySceneOutfits(story._verifiedSceneOutfits,character.id),
+    directReply:replyToCitySceneOutfitQuestion(story._verifiedSceneOutfits,character.id,story._outfitQuestion),
+  }:ownSofia?story._verifiedSofiaOutfit:null;
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const sofiaVocabularyPromise=ownSofia?story._readSofiaVocabulary?.():"";
@@ -3045,6 +3049,7 @@ const maxRelationshipText = defaultSofiaRelationship
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 ${story._verifiedCityPlace?"[[KEEP:VERIFIED_CITY_PLACE]]"+story._verifiedCityPlace+"[[/KEEP]]":""}
+${story._cityCastPlace||""}
 ${storyGift?.context ? "[[KEEP:VERIFIED_CITY_GIFT]]"+storyGift.context+"[[/KEEP]]" : ""}
 ${outfit?.context ? "[[KEEP:VERIFIED_CITY_OUTFIT]]"+outfit.context+"[[/KEEP]]" : ""}
 Служебные пометки [ID: ...] нужны только для различения персонажей и никогда не входят в ответ.
@@ -3670,7 +3675,10 @@ const sofiaLearningPrompt = "Когда уже состоявшийся добр
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
   const ownSofia=String(character.id)===citySofiaId;
   const storyGift=ownSofia?story._verifiedCarGift:null;
-  const outfit=ownSofia?story._verifiedSofiaOutfit:null;
+  const outfit=story._verifiedSceneOutfits?{
+    context:formatCitySceneOutfits(story._verifiedSceneOutfits,character.id),
+    directReply:replyToCitySceneOutfitQuestion(story._verifiedSceneOutfits,character.id,story._outfitQuestion),
+  }:ownSofia?story._verifiedSofiaOutfit:null;
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
@@ -3753,6 +3761,7 @@ ${relationshipSettingsContext}
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
 ${story._verifiedCityPlace||""}
+${story._cityCastPlace||""}
 ${storyGift?.context||""}
 ${outfit?.context||""}
 Не выводи служебные ID или подписи участников.
@@ -4608,6 +4617,29 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   delete story._verifiedCarGift;
   delete story._verifiedCityPlace;
   delete story._verifiedSofiaOutfit;
+  delete story._verifiedSceneOutfits;
+  delete story._outfitQuestion;
+  delete story._cityCastPlace;
+  if(ctx.miniStory&&story.world_id&&ctx.sceneOutfitView){
+    try{
+      const worldId=String(story.world_id),chatId=getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions());
+      const location=await readCityStoryLocation({db,worldId,chatId,story,active:true});
+      const facts=await resolveCitySceneOutfits({location,view:ctx.sceneOutfitView,characters:story.characters,
+        hasLook:async key=>{
+          const rows=await db("city_sofia_wardrobe",{world_id:"eq."+worldId,look:"eq."+key,select:"look",limit:"1"});
+          return Array.isArray(rows)&&rows.length===1&&rows[0].look===key;
+        },
+        hasComposition:async key=>{
+          const positions=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
+          if(positions?.length!==1||positions[0].world_id!==worldId||positions[0].location_id!=="homebedroom")return false;
+          const rows=await db("city_story_compositions",{world_id:"eq."+worldId,composition_key:"eq."+key,select:"composition_key",limit:"1"});
+          return Array.isArray(rows)&&rows.length===1&&rows[0].composition_key===key;
+        },
+        readDefault:async id=>(await db("city_resident_cutouts",{world_id:"eq."+worldId,character_id:"eq."+id,select:"character_id",limit:"1"}))?.[0]?.character_id===id,
+      });
+      if(facts){story._verifiedSceneOutfits=facts;story._outfitQuestion=text;}
+    }catch(error){logSafeError("Optional City cast outfits unavailable",error);}
+  }
   if(ctx.miniStory&&story.world_id&&(/^Встреча(?: в городе)? — /u.test(story.title)||story.title==="Разговор дома — София")){
     try{
       const worldId=String(story.world_id);
@@ -4618,9 +4650,24 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       // under the chat lease, before the user turn was accepted.
       const place=verifiedCityDialoguePlace({story,worldId,
         chatId:getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions()),activeId:story.id,locationId});
-      if(place)story._verifiedCityPlace=formatVerifiedCityDialoguePlace(place);
+      if(place){
+        story._verifiedCityPlace=formatVerifiedCityDialoguePlace(place);
+        try{
+          const state=await readCityClockState(worldId), now=new Date();
+          const world=state?.world_state, cityNow=cityTimeAt(world?.city_clock,now.getTime());
+          if(world&&!cityClockPending(world)){
+            const rows=story.characters.slice(0,20).flatMap(character=>{
+              const at=cityResidentPresence(character,state,cityNow,now);
+              if(at?.presenceSource!=="observed"||!isPublicMovementLocation(at.locationId))return [];
+              return [String(character.name||"Участник").replace(/[\r\n\[\]]/gu," ").slice(0,55)+
+                ": "+cityPlaceDisplayName(at.locationId)+" (ID: "+at.locationId+")"];
+            });
+            if(rows.length)story._cityCastPlace="Последние подтверждённые публичные отметки жителей, не доказательство присутствия в этой сцене. Не выдавай ID и не угадывай закрытую комнату:\n"+rows.join("\n");
+          }
+        }catch(error){logSafeError("Optional City cast location unavailable",error);}
+      }
       const participantIds=story.characters.map(c=>String(c.id));
-      if(place&&participantIds.includes(citySofiaId)){
+      if(place&&!ctx.sceneOutfitView&&participantIds.includes(citySofiaId)){
         try{
           const shownRoom=getCityLocation(place.id==="home"?"homehall":place.id);
           const label=await resolveCitySofiaSceneOutfit({location:shownRoom,view:ctx.sofiaOutfitView,participantIds,
@@ -9157,7 +9204,7 @@ const deferredCityArchive = createCityDeferredArchive({
   onError:error=>logSafeError("Deferred City story archive failed",error),
 });
 
-async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaOutfitView=null){
+async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaOutfitView=null,sceneOutfitView=null){
   const observation=turnMonitor.begin(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),"mini_app");
   let early = false;
   let archiveTask = null;
@@ -9174,7 +9221,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
     },
     process:async(story,text,pendingTurn)=>{
       const notices=[];
-      const ctx={miniStory:true,miniResumeTurn:pendingTurn,sofiaOutfitView,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
+      const ctx={miniStory:true,miniResumeTurn:pendingTurn,sofiaOutfitView,sceneOutfitView,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
         deferStoryArchive:(story,options)=>{archiveTask={story,options};},
         onMiniTurnAccepted: () => {
           early = true;

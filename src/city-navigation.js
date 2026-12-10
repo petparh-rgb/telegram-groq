@@ -162,3 +162,17 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
 
   return { view, viewSnapshot, move };
 }
+
+// Map IDs are stable; a building-level position never proves a room.
+export function cityPlaceIdentity(id) {
+  const location=getCityLocation(id);
+  if(!location)return null;
+  const parent=getCityLocation(location.parent||(["reception","gymlounge"].includes(location.id)?"gym":null));
+  return {locationId:location.id,locationName:location.name,
+    parentLocationId:parent?.id||null,parentLocationName:parent?.name||null};
+}
+
+export function cityPlaceDisplayName(id) {
+  const place=cityPlaceIdentity(id);
+  return place?[place.parentLocationName,place.locationName].filter(Boolean).join(" / "):null;
+}

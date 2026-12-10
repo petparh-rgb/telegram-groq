@@ -47,7 +47,10 @@ export function householdRoomObjective(profile,world,cityMs){
   if(!isSofiaHomeMorning(profile,new Date(cityMs)))return null; // Only the confirmed co-resident of this home.
   const scene=world?.sofia_private_encounters?.at?.(-1);
   if(scene?.sofiaId===String(profile.id)&&!scene.endedAt)return null;
-  const hour=new Date(cityMs).getUTCHours();
+  const date=new Date(cityMs);
+  const hour=date.getUTCHours(),minute=date.getUTCMinutes();
+  if(hour===6&&minute>=10&&minute<40)return {locationId:"homebathroom",activity:"Принимает душ"};
+  if(hour===8&&minute>=15&&minute<40)return {locationId:"homebathroom",activity:"Ненадолго зашла в туалет"};
   return hour<7?{locationId:"homekitchen",activity:"Заваривает чай"}:
     hour<8?{locationId:"homeliving",activity:"Отдыхает в гостиной"}:
     hour<9?{locationId:"homebalcony",activity:"Вышла на балкон"}:
@@ -64,14 +67,17 @@ export function householdRoomOrigin(person,realMs){
 }
 
 export function householdRoute(from,to,cityMs){
-  if(!supported(from)||!isSharedCommonRoom(to)||from===to||!Number.isSafeInteger(cityMs))return [];
+  if(!supported(from)||from===to||!Number.isSafeInteger(cityMs))return [];
   const path=from==="home"?[from,to]:[from,"home",to];
   return validHouseholdRoute(path,from,to,cityMs)?path:[];
 }
 
 export function validHouseholdRoute(path,from,to,cityMs){
-  // Never enter a bedroom, bathroom, private club room or someone else's home.
-  return Array.isArray(path)&&supported(from)&&isSharedCommonRoom(to)&&from!==to&&
+  // Only from inside Sofia's own home at the scheduled bathroom times.
+  const date=new Date(cityMs), hour=date.getUTCHours(), minute=date.getUTCMinutes();
+  const bathroom=to==="homebathroom"&&homeOriginRooms.has(from)&&
+    (hour===6&&minute>=10&&minute<40||hour===8&&minute>=15&&minute<40);
+  return Array.isArray(path)&&supported(from)&&(isSharedCommonRoom(to)||bathroom)&&from!==to&&
     path[0]===from&&path.at(-1)===to&&(from==="home"?path.length===2:path.length===3&&path[1]==="home")&&
     path.slice(1).every((id,i)=>Boolean(validateCityMove(path[i],id,new Date(cityMs))));
 }

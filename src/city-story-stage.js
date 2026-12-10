@@ -7,7 +7,7 @@ async function readVerifiedRoom(db,worldId){
   return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===String(worldId)?rows[0].location_id:null;
 }
 
-export function resolveCityStoryStage(story) {
+export function resolveCityStoryStage(story, verifiedLocationId=null) {
   if(typeof story?.scene!=="string")return null;
   const scene=story.scene.trim(), unfolded=scene.toLocaleLowerCase("ru-RU");
   // Story text identifies the set, not anyone's live position. Only accept an
@@ -16,10 +16,13 @@ export function resolveCityStoryStage(story) {
   if(labelled){
     const value=unfolded.slice(labelled[0].length);
     if(/^общий дом макса и софии(?:[.\n]|$)/u.test(value))return getCityLocation("homehall");
-    const location=CITY_LOCATIONS.filter(loc=>permitsNeutralArt(loc)).sort((a,b)=>b.name.length-a.name.length).find(loc=>{
+    const matches=CITY_LOCATIONS.filter(loc=>permitsNeutralArt(loc)).sort((a,b)=>b.name.length-a.name.length).filter(loc=>{
       const name=loc.name.toLocaleLowerCase("ru-RU");
       return value===name||value.startsWith(name+".")||value.startsWith(name+"\n");
     });
+    if(!matches.length)return null;
+    const exact=matches.filter(loc=>loc.name.length===matches[0].name.length);
+    const location=exact.length===1?exact[0]:exact.find(loc=>loc.id===verifiedLocationId);
     if(location)return location.id==="home"?getCityLocation("homehall"):location;
   }
   if(story.title==="Разговор дома — София"&&/^(?:макс и софия дома|макс дома)(?:[.\n]|$)/u.test(unfolded))return getCityLocation("homehall");
@@ -32,7 +35,10 @@ export function resolveCityStoryStage(story) {
 // A free-text mention, schedule, or Sofia's unrelated position is not evidence.
 export async function readCityStoryLocation({db,worldId,chatId,story,active=false}){
   if(!worldId||!chatId||String(story?.world_id)!==String(worldId)||String(story?.chat_id)!==String(chatId))return null;
-  const opening=resolveCityStoryStage(story);
+  let opening=resolveCityStoryStage(story);
+  if(!opening&&active&&/^Встреча(?: в городе)? — /u.test(story.title||"")){
+    try{opening=resolveCityStoryStage(story,await readVerifiedRoom(db,worldId));}catch{return null;}
+  }
   if(!active||story.title!=="Разговор дома — София"||opening?.parent!=="home")return opening;
   try {
     const id=await readVerifiedRoom(db,worldId);

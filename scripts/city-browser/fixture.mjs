@@ -170,9 +170,9 @@ const miniOptions={
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
-  storyMessage:async(uid,id,lastId,message,resumeId,outfitView)=>{
+  storyMessage:async(uid,id,lastId,message,resumeId,outfitView,sceneOutfitView)=>{
     if(webFixture&&message==="Во что ты одета?"){
-      return {ok:outfitView?.locationId==="homebedroom"&&outfitView.key===seatedSofiaBedroom,message:"Наряд комнаты проверен."};
+      return {ok:outfitView?.locationId==="homebedroom"&&outfitView.key===seatedSofiaBedroom&&sceneOutfitView?.locationId==="homebedroom"&&sceneOutfitView.composition===seatedSofiaBedroom&&sceneOutfitView.people.length===0,message:"Наряд комнаты проверен."};
     }
     if(!npcFixture)return {ok:true,message:"Реплика принята."};
     const f=[...npcStories.values()].find(x=>x.id===id);
