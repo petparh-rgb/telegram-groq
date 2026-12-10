@@ -133,18 +133,27 @@ def exercise(p, engine, fixture):
     feet = lambda box: box["y"] + box["height"] * 178 / 188
     original = figure.bounding_box()
     assert original["height"] > 60
-    assert abs(feet(original) / viewport["height"] - .67) < .02, (original, viewport)
+    expect(window).to_have_attribute("data-sofia-clear-floor", "bank")
+    wardrobe = page.locator("#city-sofia-look")
+    expect(wardrobe).to_have_count(1)
+    expect(wardrobe.locator("optgroup")).to_have_count(6)
+    expect(wardrobe.locator("option[value^='wardrobe-v2-']")).to_have_count(24)
+    wide = viewport["width"] > viewport["height"] and viewport["height"] <= 520
+    assert abs(feet(original) / viewport["height"] - (.785 if wide else .67)) < .02, (original, viewport)
 
     state("second")
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_have_count(0)
     expect(cast.get_by_role("button", name="Поговорить: Анна")).to_be_visible()
     expect(background).to_have_attribute("src", src)
-    assert abs(feet(figure.bounding_box()) - feet(original)) <= 2
+    # The tested solo-Sofia calibration must not reposition another resident.
+    assert window.get_attribute("data-sofia-clear-floor") is None
+    assert abs(feet(figure.bounding_box()) / viewport["height"] - .67) < .02
     state("reject_meet")
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
     expect(window).to_have_attribute("data-location-depth", "hall")
+    assert window.get_attribute("data-sofia-clear-floor") is None
     scales = cast.locator(".city-cast-sprite").evaluate_all(
         "(nodes) => nodes.map(n => [parseFloat(n.style.getPropertyValue('--sprite-depth-scale')), parseFloat(n.style.getPropertyValue('--sprite-depth-offset'))])"
     )
