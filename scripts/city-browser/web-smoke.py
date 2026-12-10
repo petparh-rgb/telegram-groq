@@ -93,7 +93,10 @@ def exercise(driver, engine, fixture):
     expect(card.locator("img")).to_have_count(0)
 
     web.locator("#stories-tab").tap()
-    web.locator("#story-list .entry").filter(has_text="Вечер без Софии").get_by_role("button",name="Переписка").tap()
+    archived_row = web.locator("#story-list .entry").filter(has_text="Вечер без Софии")
+    expect(archived_row.get_by_role("button", name="Продолжить")).to_have_count(0)
+    archived_row.get_by_role("button", name="Читать переписку").tap()
+    expect(web.locator("#story-send-row")).to_be_hidden()
     stage=web.locator("#city-story-stage")
     expect(stage).to_be_visible()
     expect(stage.locator("#city-story-stage-place")).to_have_text("Ресторан")
