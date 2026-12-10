@@ -1,5 +1,6 @@
 // Unified, authenticated game-phone domain adapter. Pure reducers; caller
 // owns world locks, compare-and-set persistence and trusted city position.
+import {canRespondLiveToItem,conversationGiftEvidence,projectLiveGiftReactions,validGiftConversation} from "./live-gift.js";
 import {financeRoster} from "./finance-player.js";
 import {enableMaxImba,readPlayerWallet,applyPlayerTransfer,quoteCityCart} from "./city-economy.js";
 import {applyPlayerCommerceCart,applyCommerceAction,readOwnerCommerce} from "./city-inventory.js";
@@ -21,7 +22,7 @@ const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
- item:["kind","itemId","orderId","giftId","recipientId","quantity"],
+ item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
  car_gift:["kind","assetId","giftId","recipientId"],
  ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
  residence:["kind","propertyId","guestId","grantId"]
@@ -40,6 +41,8 @@ export function parseCommercePhoneAction(body){
  case "item":
   if(!["receive","offer_gift","accept_gift","decline_gift","wear","remove","consume"].includes(p.kind))return null;
   if(p.kind==="receive"?!hex(p.orderId):["accept_gift","decline_gift"].includes(p.kind)?!hex(p.giftId):!hex(p.itemId))return null;
+  if((p.conversationType!==undefined||p.conversationId!==undefined)&&
+    (p.kind!=="offer_gift"||!validGiftConversation(p.conversationType,p.conversationId)))return null;
   if(p.kind==="offer_gift"&&!key(p.recipientId)||p.kind==="consume"&&(!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>5))return null;
   break;
  case "car_gift":
@@ -86,7 +89,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   taxiQuotes:confirmedLocationId?["residential","center","park","waterfront","cafe","restaurant","mall","office","resparking","centerparking","mallparking"].map(toId=>({toId,quote:transportRoute({worldId,fromId:confirmedLocationId,toId,cityMs,conditionsEnabled})})).filter(x=>x.quote):[]
  };
 }
-export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs,confirmedLocationId,request,conditionsEnabled=false,unavailableIds=[]}={}){
+export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs,confirmedLocationId,request,conditionsEnabled=false,unavailableIds=[],liveGift=null}={}){
  const fail=reason=>({ok:false,reason,world});
  const s=scope({world,worldId,characters,cityMs,realMs}),a=parseCommercePhoneAction(request);
  if(!s||!a||!Array.isArray(unavailableIds))return fail("invalid_request");
@@ -96,7 +99,7 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  const wallet=readPlayerWallet({...s,previous:economy});
  if(!wallet)return fail("invalid_ledger");
  const common={...s,actorId,sequence:wallet.nextSequence,conditionsEnabled,source},next={...world};
- let r;
+ let r,reactionGiftId;
  switch(a.action){
  case "imba":r=enableMaxImba({...common,previous:economy});if(r.ok)next.living_world_city_economy=r.state;break;
  case "transfer":r=applyPlayerTransfer({...common,previous:economy,recipientId:p.recipientId,amount:p.amount});if(r.ok)next.living_world_city_economy=r.state;break;
@@ -113,7 +116,21 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   if(r.ok)next.living_world_family_bank=r.state;break;
  case "item":
   if(p.recipientId&&(unavailableIds.includes(p.recipientId)||residentIsVacationing(world,p.recipientId)))return fail("participant_unavailable");
-  r=applyCommerceAction({...common,previous:commerce,operationSource:source,action:{kind:p.kind,item_id:p.itemId,order_id:p.orderId,gift_id:p.giftId,recipient_id:p.recipientId,quantity:p.quantity}});
+  if(p.conversationId){
+   if(!liveGift||liveGift.type!==p.conversationType||liveGift.id!==p.conversationId||liveGift.recipientId!==p.recipientId)return fail("gift_conversation_changed");
+   const item=commerce?.items?.find(i=>i.id===p.itemId&&i.ownerId===actorId);
+   if(!item||!canRespondLiveToItem(item.sku))return fail("gift_unavailable");
+   const prior=commerce.gifts?.find(g=>g.itemId===item.id&&g.fromId===actorId&&g.toId===p.recipientId&&g.status==="pending");
+   // A new offer and its acceptance are committed together; preserve the
+   // ledger's strictly increasing offer/resolution timestamps.
+   const offered=prior?{ok:true,state:commerce}:applyCommerceAction({...common,realMs:realMs-1,previous:commerce,operationSource:source,
+    action:{kind:"offer_gift",item_id:p.itemId,recipient_id:p.recipientId}});
+   if(!offered.ok)return fail(offered.reason);
+   const gift=prior||offered.state.gifts.at(-1);
+   reactionGiftId=gift.id;
+   r=applyCommerceAction({...common,actorId:p.recipientId,previous:offered.state,operationSource:conversationGiftEvidence(worldId,liveGift,gift.id),
+    action:{kind:"accept_gift",gift_id:gift.id}});
+  }else r=applyCommerceAction({...common,previous:commerce,operationSource:source,action:{kind:p.kind,item_id:p.itemId,order_id:p.orderId,gift_id:p.giftId,recipient_id:p.recipientId,quantity:p.quantity}});
   if(r.ok)next.living_world_city_inventory=r.state;break;
  case "car_gift":{
   const recipient=s.characters.find(c=>String(c.id)===p.recipientId);
@@ -139,5 +156,7 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  next.living_world_finance_player_id=s.playerId;
  next.living_world_phone_revision=s.revision+1;
  next.living_world_financial_memory=advanceFinancialMemory({...common,previous:world.living_world_financial_memory,economy:next.living_world_city_economy,commerce:next.living_world_city_inventory,requests:next.living_world_family_requests,promises:next.living_world_financial_promises});
- return {ok:true,world:next,revision:next.living_world_phone_revision};
+ const reaction=p.conversationId?projectLiveGiftReactions(next,worldId,p.conversationType,p.conversationId,p.recipientId).find(g=>g.id===reactionGiftId):null;
+ if(p.conversationId&&!reaction)return fail("gift_unavailable");
+ return {ok:true,world:next,revision:next.living_world_phone_revision,...(reaction?{giftReaction:reaction}:{})};
 }

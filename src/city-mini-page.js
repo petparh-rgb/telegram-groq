@@ -2708,11 +2708,11 @@ export const cityMiniScript = `
   function quickGiftTrigger(id){
     return commerceButton("Подарить подарок",()=>void openQuickGift([id]),false,"secondary quick-gift-trigger");
   }
-  async function openQuickGift(ids){
+  async function openQuickGift(ids,conversation=null){
     if(quickGiftDialog.open||!data?.commerceAvailable||!hasCityIdentity())return;
     const people=ids.filter(id=>typeof id==="string"&&id.length>0);
     if(!people.length)return;
-    const session={ids:new Set(people),recipientId:people.length===1?people[0]:"",ready:false,posting:false,quote:null};
+    const session={ids:new Set(people),recipientId:people.length===1?people[0]:"",ready:false,posting:false,quote:null,conversation};
     quickGiftSession=session;
     byId("city-quick-gift-list").replaceChildren();
     byId("city-quick-gift-recipient").replaceChildren();
@@ -2724,13 +2724,14 @@ export const cityMiniScript = `
       renderQuickGift(session);
     }
   }
-  function quickGiftItems(s){
+  function quickGiftItems(s,live,recipientId){
     const inventory=s.inventory||{};
     return commerceList(inventory.items).filter(item=>{
       const product=commerceStock(item.sku);
       return Boolean(product&&item.placement==="carried"&&(item.remaining??item.quantity)===item.quantity&&
         !commerceList(product.locations).some(x=>["online_intimate","stripclub"].includes(x))&&
-        !commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending"));
+        !commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending"&&
+          !(live&&item.sku!==coastVoucher&&g.toId===recipientId)));
     });
   }
   function renderQuickGift(session){
@@ -2750,18 +2751,26 @@ export const cityMiniScript = `
       to.append(commerceField("Получатель",selector));
     }
     const blocked=session.posting||commerceBusy||commerceNeedsRefresh||Boolean(data?.carOccupied||data?.cityTime?.pending);
+    const live=who.id===sofiaId?session.conversation:null;
     if(session.quote){
-      list.append(element("p","Предложить «"+session.quote.name+"» персонажу «"+who.name+"»? Подарок перейдёт только после принятия."),
+      list.append(element("p",session.quote.payload.conversationId?"Вручить Софии «"+session.quote.name+"» прямо в разговоре?":"Предложить «"+session.quote.name+"» персонажу «"+who.name+"»? Подарок перейдёт только после принятия."),
         commerceButton("Подтвердить подарок",()=>void commitQuickGift(session),blocked,"primary"),
         commerceButton("Отмена",()=>{session.quote=null;renderQuickGift(session);},session.posting));
       return;
     }
-    const eligible=quickGiftItems(s);
+    const eligible=quickGiftItems(s,live,who.id);
     const cars=commerceList(s.inventory?.assets).filter(a=>a.kind==="car"&&!commerceList(s.inventory?.assetGifts).some(g=>g.assetId===a.id&&g.status==="pending"));
     const vehicleAllowed=who.canReceiveKeys===true&&!data?.storyActive&&!data?.callActive&&!transcriptData?.active&&!phoneData?.live.some(c=>c.status==="active"||c.status==="ringing");
     for(const i of eligible){
-      const name=commerceStock(i.sku).name,row=commerceRow(name,"Из вещей Макса",i.sku);
-      row.append(commerceButton("Выбрать",()=>{session.quote={name,action:"item",payload:{kind:"offer_gift",itemId:i.id,recipientId:who.id},revision:s.revision};quickGiftStatus.textContent="";renderQuickGift(session);},blocked));
+      const name=commerceStock(i.sku).name;
+      const alreadyOffered=commerceList(s.inventory?.gifts).some(g=>g.itemId===i.id&&g.status==="pending"&&g.toId===who.id);
+      const handNow=live&&i.sku!==coastVoucher;
+      const row=commerceRow(name,alreadyOffered?"Уже предложен, можно вручить сейчас":"Из вещей Макса",i.sku);
+      row.append(commerceButton(alreadyOffered?"Вручить сейчас":"Выбрать",()=>{
+        const conversation=handNow?{conversationType:live.type,conversationId:live.id}:{};
+        session.quote={name,action:"item",payload:{kind:"offer_gift",itemId:i.id,recipientId:who.id,...conversation},revision:s.revision};
+        quickGiftStatus.textContent="";renderQuickGift(session);
+      },blocked));
       list.append(row);
     }
     for(const car of cars){
@@ -2776,13 +2785,16 @@ export const cityMiniScript = `
     if(!op||quickGiftSession!==session||!quickGiftDialog.open||session.posting||commerceBusy||commerceNeedsRefresh||!hasCityIdentity())return;
     if(op.revision!==commerceState?.revision){session.quote=null;session.ready=await loadCommerce();quickGiftStatus.textContent="Список обновился. Выбери подарок заново.";renderQuickGift(session);return;}
     session.posting=true;commerceBusy=true;quickGiftStatus.textContent="Сохраняем предложение…";renderQuickGift(session);
-    let note="Результат не подтверждён. Проверь список подарков, не отправляй повторно вслепую.";
+    let reaction=null,note="Результат не подтверждён. Проверь список подарков, не отправляй повторно вслепую.";
     try{
       const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
         body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
-      if(result?.ok===true)note="Подарок предложен. Ждём, пока персонаж его примет.";
+      if(result?.ok===true){
+        reaction=result.giftReaction;
+        note=reaction?"София приняла подарок.":"Подарок предложен. Ждём, пока персонаж его примет.";
+      }else if(result?.reason==="gift_conversation_changed")note="Разговор изменился. Вернись к Софии и попробуй снова, подарок не передан.";
       else if(result?.reason==="participant_unavailable")note="Получатель сейчас недоступен. Подарок не передан.";
       else if(result?.reason==="world_busy")note="Сначала дождись ответа или завершения текущего действия. Подарок не передан.";
       else if(result?.reason!=="write_not_confirmed")note=commerceFailures[result?.reason]||"Подарок не предложен. Проверь вещи и попробуй снова.";
@@ -2790,15 +2802,39 @@ export const cityMiniScript = `
     session.quote=null;
     try{session.ready=await loadCommerce({force:true});}
     finally{session.posting=false;commerceBusy=false;renderCommerce();}
-    if(quickGiftSession===session&&quickGiftDialog.open){quickGiftStatus.textContent=note;renderQuickGift(session);}
+    if(quickGiftSession===session&&quickGiftDialog.open){
+      const live=session.conversation;
+      if(reaction&&live?.type==="story"&&transcriptId===live.id&&transcriptData?.id===live.id){
+        quickGiftDialog.close();showStoryConversation(true);
+        transcriptData={...transcriptData,messages:[...transcriptData.messages,{...reaction,role:"assistant",name:"София"}]};
+        renderTranscriptMessages(transcriptData);void openStoryTranscript(live.id,true);return;
+      }
+      if(reaction&&live?.type==="story"&&npcOpening?.storyId===live.id&&npcOpening.active){
+        quickGiftDialog.close();void refreshNpcTranscript(npcOpening);return;
+      }
+      if(reaction&&live?.type==="call"&&phoneData?.dialogue?.callId===live.id){
+        quickGiftDialog.close();
+        phoneData.dialogue.messages=[...phoneData.dialogue.messages,{...reaction,speaker:"character"}];
+        renderPhone();void loadPhone();return;
+      }
+      quickGiftStatus.textContent=reaction?note+" "+reaction.text:note;renderQuickGift(session);
+    }
   }
   byId("city-quick-gift-close").addEventListener("click",()=>{if(!quickGiftSession?.posting)quickGiftDialog.close();});
   quickGiftDialog.addEventListener("cancel",event=>{if(quickGiftSession?.posting)event.preventDefault();});
   quickGiftDialog.addEventListener("close",()=>{quickGiftSession=null;});
   byId("profile-quick-gift").addEventListener("click",()=>void openQuickGift([profileId]));
-  byId("city-room-gift").addEventListener("click",()=>void openQuickGift(confirmedCast().map(p=>p.characterId)));
-  byId("story-quick-gift").addEventListener("click",()=>void openQuickGift((transcriptData?.participants||[]).map(p=>p.characterId)));
-  byId("call-quick-gift").addEventListener("click",()=>void openQuickGift([phoneData?.live.find(c=>c.status==="active")?.characterId]));
+  byId("city-room-gift").addEventListener("click",()=>{
+    if(npcOpening?.active&&npcOpening.storyId)void openQuickGift([npcOpening.characterId],{type:"story",id:npcOpening.storyId});
+    else void openQuickGift(confirmedCast().map(p=>p.characterId));
+  });
+  byId("story-quick-gift").addEventListener("click",()=>{
+    if(transcriptData?.active)void openQuickGift(transcriptData.participants.map(p=>p.characterId),{type:"story",id:transcriptData.id});
+  });
+  byId("call-quick-gift").addEventListener("click",()=>{
+    const active=phoneData?.live.find(c=>c.status==="active");
+    if(active)void openQuickGift([active.characterId],phoneData.dialogue?.handoff?null:{type:"call",id:active.id});
+  });
   function syncCommerceVisibility(){
     const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
     byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
