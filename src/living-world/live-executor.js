@@ -1,3 +1,4 @@
+import {showerActivity,showerRoom} from "../city-shower-scene.js";
 // First production executor: ordinary public routine movement only.
 // Single atomic world-state write by the existing locked background tick.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
@@ -138,7 +139,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
    people[id]={...rest,location:location.name,current_activity:household.locationId===location.id?household.activity:"Прибытие: "+location.name,
     public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:location.id,private_zone_at:nowIso,
-    city_npc_home_arrival:location.id==="homebathroom"?null:{locationId:location.id,at:nowIso},
+    city_npc_home_arrival:location.id===showerRoom?null:{locationId:location.id,at:nowIso},
+    sofia_shower:location.id===showerRoom&&household.activity===showerActivity?
+     {startedCityMs:cityMs,clockRevision,arrivedAt:nowIso}:null,
     shared_home_at:null,shared_home_morning:true};
    // Household geometry stays server-local. The movement counter is real,
    // but neither this room nor its route enters shared/public activity feeds.
@@ -241,7 +244,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
-   people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
+   people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,sofia_shower:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(privateExitPath||householdPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
    record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(ownedCar?{mode:"owned_car"}:{}),...(needKind?{needKind}:{})});

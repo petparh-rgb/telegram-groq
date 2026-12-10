@@ -1,3 +1,4 @@
+import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
 import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
@@ -4631,7 +4632,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         },
         hasComposition:async key=>{
           const positions=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
-          if(positions?.length!==1||positions[0].world_id!==worldId||positions[0].location_id!=="homebedroom")return false;
+          if(positions?.length!==1||positions[0].world_id!==worldId||positions[0].location_id!==(isShowerAngle(key)?showerRoom:"homebedroom"))return false;
+          if(isShowerAngle(key)&&!await readPostShowerSceneAvailability({db,worldId}))return false;
           const rows=await db("city_story_compositions",{world_id:"eq."+worldId,composition_key:"eq."+key,select:"composition_key",limit:"1"});
           return Array.isArray(rows)&&rows.length===1&&rows[0].composition_key===key;
         },
@@ -9333,7 +9335,9 @@ async function loadMiniStoryTranscript(chatId,id){
     const giftLines=names.has(citySofiaId)&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"
       ? projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"story",id,citySofiaId)
           .map(r=>({...r,role:"assistant",name:names.get(citySofiaId)})) : [];
-    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    const postShower=active&&stageLocation?.id===showerRoom&&characters.length===1&&String(characters[0].id)===citySofiaId&&
+      await readPostShowerSceneAvailability({db,worldId:String(worldId)});
+    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at})),giftLines)};
   };

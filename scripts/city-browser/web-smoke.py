@@ -83,7 +83,7 @@ def exercise(driver, engine, fixture):
             with web.expect_response(lambda r:r.url.endswith("/city-character-cutout") and r.request.headers.get("x-city-outfit-look")==look and r.status==200):
                 web.locator("#profile-look").select_option(look)
             expect(web.locator("#profile-photo img")).to_have_attribute("src",re.compile("^blob:"))
-            web.wait_for_function("document.querySelector('#profile-photo img')?.naturalWidth > 0")
+            expect(web.locator("#profile-photo img")).not_to_have_js_property("naturalWidth", 0)
         web.locator("#profile-back").tap()
 
     web.locator("#city-resident-open").tap()
@@ -273,6 +273,21 @@ def exercise(driver, engine, fixture):
       return [(a.left+a.width/2-b.left)/b.width,a.height/b.height,(a.bottom-b.top)/b.height];
     }""")
     assert .26<street[0]<.30 and .57<street[1]<.63 and .80<street[2]<.85,street
+
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"post-shower"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(stage).to_have_attribute("data-framing","homebathroom-sofia-shower-front")
+    selector=web.get_by_role("combobox",name="Ракурс после душа")
+    expect(selector).to_be_visible()
+    for hand in ("side","back"):
+        key="homebathroom-sofia-shower-"+hand
+        with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-composition")==key and r.status==200):
+            selector.select_option(key)
+        expect(stage).to_have_attribute("data-framing",key)
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"street-story"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(selector).to_be_hidden()
+    expect(stage).to_have_attribute("data-layout","residential-single")
 
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")

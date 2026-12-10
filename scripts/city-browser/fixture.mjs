@@ -163,7 +163,7 @@ const miniOptions={
   }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
   })():id===homeStory&&webFixture?{
-    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",stageLocationId:phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
     participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
   }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
@@ -183,6 +183,8 @@ const miniOptions={
   loadStoryBackdrop:async(u,id,room,requested)=>{
     if(!webFixture||u!==user)return null;
     if(id===homeStory){
+      if(phase==="post-shower")return room==="homebathroom"?
+        (requested?.startsWith("homebathroom-sofia-shower-")?{...composedBedroom,composition:requested}:bedroomFixture):null;
       if(phase==="street-story")return room==="residential"?hallFixture:null;
       if(!isBedroom())return room==="homehall"?hallFixture:null;
       if(room!=="homebedroom")return null;
@@ -201,7 +203,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }

@@ -1,6 +1,7 @@
+import {isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {CITY_LOCATIONS,getCityLocation} from "./city-navigation.js";
 import {permitsNeutralArt} from "./city-scene-selector.js";
-import {readCityStoryComposition,bedroomStoryCompositions} from "./city-story-compositions.js";
+import {readCityStoryComposition,cityCompositionRoom,cityCompositionCast} from "./city-story-compositions.js";
 
 async function readVerifiedRoom(db,worldId){
   const rows=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
@@ -63,18 +64,18 @@ export async function readCityStoryStage({db,worldId,chatId,storyId,readBackdrop
 
   // A prepared image requires an exact cast in this active, verified room.
   // Request headers cannot authorize it; re-check the cast after image I/O.
-  const expectedCast=typeof requestedComposition==="string"&&Object.hasOwn(bedroomStoryCompositions,requestedComposition)
-    ?bedroomStoryCompositions[requestedComposition]:null;
+  const expectedCast=cityCompositionCast(requestedComposition),roomId=cityCompositionRoom(requestedComposition);
   const mayCompose=async state=>{
-    if(!expectedCast||!state?.active||state.location?.id!=="homebedroom")return false;
+    if(!expectedCast||!state?.active||state.location?.id!==roomId)return false;
     try{
       const [room,links]=await Promise.all([
         readVerifiedRoom(db,worldId),
         db("story_characters",{story_id:"eq."+storyId,select:"story_id,character_id",limit:String(expectedCast.length+1)})
       ]);
-      return room==="homebedroom"&&Array.isArray(links)&&links.length===expectedCast.length&&
+      return room===roomId&&Array.isArray(links)&&links.length===expectedCast.length&&
         links.every(link=>link.story_id===storyId)&&
-        expectedCast.every(id=>links.some(link=>link.character_id===id));
+        expectedCast.every(id=>links.some(link=>link.character_id===id))&&
+        (!isShowerAngle(requestedComposition)||await readPostShowerSceneAvailability({db,worldId}));
     }catch{return false;}
   };
   if(await mayCompose(first)){
