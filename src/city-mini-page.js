@@ -368,6 +368,7 @@ ${cityNightTheme}
 .city-cast-sprite:has(img.city-cutout):before{content:"";position:absolute;top:calc(.948 * var(--city-cast-h) - 2px);bottom:auto;left:25%;width:50%;height:5px;border-radius:50%;background:#130b26a6;pointer-events:none;filter:blur(2px)}
 @media(prefers-reduced-motion:no-preference){.city-cast-sprite[data-approaching="true"] img.city-cutout{animation:city-photo-sway .38s ease-in-out}}
 @keyframes city-photo-sway{0%,100%{transform:none}30%{transform:rotate(-1.6deg)}67%{transform:rotate(1.5deg)}}
+#phone-tab[data-ringing="true"]{color:#fcd5a5;box-shadow:inset 0 0 0 1px #e6a759;background:#402d36}#phone-tab[data-ringing="true"] .phone-icon::after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:#ffbf69;right:0;top:0}#phone-tab .phone-icon{position:relative}
 </style></head>
 <body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в «Город»</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
@@ -2531,6 +2532,9 @@ export const cityMiniScript = `
     live.replaceChildren();contacts.replaceChildren();recent.replaceChildren();
     const blocking=phoneBusy||phoneNeedsRefresh||phoneData.blocked;
     const occupied=phoneData.live.some(c=>["active","ringing"].includes(c.status));
+    const ringing=phoneData.live.some(c=>c.status==="ringing");
+    byId("phone-tab").setAttribute("data-ringing",String(ringing));
+    byId("phone-tab").setAttribute("aria-label",ringing?"Телефон: входящий звонок":"Телефон");
     const active=phoneData.live.find(c=>c.status==="active"),focused=Boolean(active);
     byId("phone-contacts-section").hidden=focused;
     byId("phone-recent-section").hidden=focused;
@@ -2624,18 +2628,25 @@ export const cityMiniScript = `
     byId("dialogue-send").disabled=!d||d.handoff||phoneBusy||phoneNeedsRefresh||phoneData.blocked||!String(draft.value||"").trim();
   });
   byId("dialogue-send").addEventListener("click",sendDialogue);
-  async function loadPhone(){
-    if(!hasCityIdentity()||phoneBusy)return;
+  async function loadPhone({quiet=false}={}){
+    if(!hasCityIdentity()||phoneBusy||quiet&&phoneNeedsRefresh)return;
     const version=++phoneVersion;
-    phoneNeedsRefresh=true;renderPhone();byId("phone-status").textContent="Обновление…";
+    if(!quiet){phoneNeedsRefresh=true;renderPhone();byId("phone-status").textContent="Обновление…";}
     try{
       const response=await cityFetch("/city-phone",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();if(version!==phoneVersion)return;
       phoneData=result;phoneNeedsRefresh=false;renderPhone();
       byId("phone-status").textContent=result.blocked?"Заверши текущую настройку или дождись ответа истории.":"Готов к звонкам";
-    }catch{if(version===phoneVersion)byId("phone-status").textContent="Не удалось обновить телефон. Нажми обновление.";}
+    }catch{if(!quiet&&version===phoneVersion)byId("phone-status").textContent="Не удалось обновить телефон. Нажми обновление.";}
   }
+  function checkIncomingCityCall(){
+    if(document.hidden||!data?.commerceAvailable||data?.storyActive||data?.callActive||
+      transcriptData?.active&&activeTab==="stories-tab"||phoneData?.live.some(c=>c.status==="active"))return;
+    void loadPhone({quiet:true});
+  }
+  window.setInterval(checkIncomingCityCall,25_000);
+  document.addEventListener?.("visibilitychange",checkIncomingCityCall);
   async function performPhone(action,id){
     if(phoneBusy||phoneNeedsRefresh||!phoneData||phoneData.blocked||!hasCityIdentity())return;
     phoneBusy=true;renderPhone();byId("phone-status").textContent="Выполняется действие…";

@@ -1,3 +1,4 @@
+import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
 import {focusIdleExpired} from "./city-focus-idle.js";
 import { NATURAL_CHARACTER_DIALOGUE, SOFIA_CONVERSATIONAL_TONE } from "./character-dialogue-style.js";
 import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
@@ -536,6 +537,8 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    const thanks=call.callType==="incoming"?giftThanksOpening(call.callContext,String(call.character?.id)):null;
+    if(thanks)return thanks;
     if (call.selectedEncounter) {
       try {
         const opening = await getSpontaneousEncounterReply?.(call.character, chatId, call.encounterId, true);
@@ -669,7 +672,7 @@ const characters = uniqueCharacters;
     await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
   }
 
-  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null) {
+  async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null, {notifyTelegram=true}={}) {
     const storyIsCurrent = async () => await canUsePhone(chatId) && (!isStoryCurrent || await isStoryCurrent());
     if (!(await storyIsCurrent())) return false;
     if (callId) {
@@ -760,6 +763,7 @@ const characters = uniqueCharacters;
       story,
     });
 
+    if(!notifyTelegram)return true;
     const keyboard = new InlineKeyboard()
       .text("📞 Ответить", "phoneaccept_" + call.id)
       .text("Отклонить", "phonedecline_" + call.id);
@@ -1467,8 +1471,8 @@ const characters = uniqueCharacters;
     return enqueueCall(ctx.chat.id, () => startCallNow(ctx, characterId));
   }
 
-  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null) {
-    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext, callId));
+  async function initiateIncomingCall(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null, options) {
+    return enqueueCall(chatId, () => initiateIncomingCallNow(chatId, character, story, isStoryCurrent, callContext, callId,options));
   }
 
   async function acceptIncomingCall(ctx, callId) {
@@ -1618,15 +1622,17 @@ const characters = uniqueCharacters;
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
       if(!expected)return false;
-      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,status:"eq."+expected,select:"id,status,started_at,last_resumed_at",limit:"1"});
+      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,status:"eq."+expected,select:"id,status,caller_id,context,started_at,last_resumed_at",limit:"1"});
       if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
       const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
       if(cached&&String(cached.id)!==String(id))return false;
-      if(action==="hold")await holdCallNow(ctx);
-      if(action==="hangup")await hangupNow(ctx);
-      if(action==="accept")await acceptIncomingCallNow(ctx,id);
-      if(action==="decline")await declineIncomingCallNow(ctx,id);
-      if(action==="resume")await resumeHeldCallNow(ctx,id);
+      const targetCtx=giftThanksOpening(rows[0].context,String(rows[0].caller_id))
+        ? {...ctx,reply:async()=>({message_id:null}),replyWithPhoto:undefined} : ctx;
+      if(action==="hold")await holdCallNow(targetCtx);
+      if(action==="hangup")await hangupNow(targetCtx);
+      if(action==="accept")await acceptIncomingCallNow(targetCtx,id);
+      if(action==="decline")await declineIncomingCallNow(targetCtx,id);
+      if(action==="resume")await resumeHeldCallNow(targetCtx,id);
       const after=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,select:"status",limit:"1"});
       return Array.isArray(after)&&after[0]?.status===({hold:"held",hangup:"completed",accept:"active",decline:"declined",resume:"active"})[action];
     });
