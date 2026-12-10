@@ -167,7 +167,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  if(allowDepart&&Object.keys(e.journeys).length<MAX_PENDING){
   const candidates=[];
   for(const [id,profile] of profiles){
-   if(!actorAllowed(id)||processedActors.has(id))continue;
+   if(!actorAllowed(id)||processedActors.has(id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));

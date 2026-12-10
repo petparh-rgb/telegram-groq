@@ -559,10 +559,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           : null,
         carOccupied: state.carOccupied === true,
         sharedHomePresent: isSharedHomeLocation(state.view.location.id) && state.sharedHomePresent === true,
-        ...(state.sofiaStatus && ["confirmed", "scheduled", "transit", "unknown"].includes(state.sofiaStatus.status) ? {
+        ...(state.sofiaStatus && ["confirmed", "scheduled", "transit", "away", "unknown"].includes(state.sofiaStatus.status) ? {
           sofiaStatus: {
             status: state.sofiaStatus.status,
-            location: String(state.sofiaStatus.location || "").slice(0, 80),
+            location: state.sofiaStatus.status==="away"?"":String(state.sofiaStatus.location || "").slice(0, 80),
+            ...(state.sofiaStatus.status==="away"&&Number.isSafeInteger(state.sofiaStatus.dueCityAt)?
+              {dueCityAt:state.sofiaStatus.dueCityAt}:{}),
             activity: String(state.sofiaStatus.activity || "").slice(0, 180),
             observedAt: typeof state.sofiaStatus.observedAt === "string" ? state.sofiaStatus.observedAt : null,
             nearby: Array.isArray(state.sofiaStatus.nearby) ? state.sofiaStatus.nearby.slice(0, 8).map(name => String(name).slice(0, 80)) : [],
@@ -579,15 +581,16 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           ?{sceneTravelStoryId:state.sceneTravelStoryId,sceneTravelCommitEnabled:state.sceneTravelCommitEnabled===true,sceneTravelDestinations:[...new Set(state.sceneTravelDestinations)].filter(id=>isPublicMovementLocation(id)&&validateCityMove(state.view.location.id,id,state.cityNow)).slice(0,20)}:{}),
         characters:(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||""))).map(c=>({
           characterId:c.characterId,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl),...(privateCutouts.has(c.characterId)&&typeof loadCharacterCutout==="function"?{hasCutout:true}:cutoutFlag(c.characterId,c.portraitUrl)),
-          sharedHomePresence: isSharedHomeLocation(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
+          sharedHomePresence: c.away!==true&&isSharedHomeLocation(state.view.location.id) && ["confirmed", "scheduled"].includes(c.sharedHomePresence)
             ? c.sharedHomePresence : null,
-          locationId:CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
-          parentLocationId:CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,
+          ...(c.away===true?{away:true,...(Number.isSafeInteger(c.vacationDueCityAt)?{vacationDueCityAt:c.vacationDueCityAt}:{})}:{}),
+          locationId:c.away!==true&&CITY_LOCATIONS.some(loc=>loc.id===c.locationId&&loc.id!=="home"&&!loc.private)?c.locationId:null,
+          parentLocationId:c.away!==true&&CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,
           activity:String(c.activity||"").slice(0,120),
           profile:sanitizeCityProfile(c.profile),
           ...(Array.isArray(c.invitationVenues)?{invitationVenues:PLAYER_INVITATION_VENUES.filter(id=>c.invitationVenues.includes(id))}:{}),
-          observedLocation:sanitizeWorldLocation(c.observedLocation),
-          observedMovement:sanitizeWorldLocation(c.observedLocation)?.locationId===c.observedMovement?.toId
+          observedLocation:c.away===true?null:sanitizeWorldLocation(c.observedLocation),
+          observedMovement:c.away!==true&&sanitizeWorldLocation(c.observedLocation)?.locationId===c.observedMovement?.toId
             ?sanitizePublicMovement(c.observedMovement):null,
         })),
         livingWorld:sanitizeLivingWorldPreview(state.livingWorld),

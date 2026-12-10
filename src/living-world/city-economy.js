@@ -5,6 +5,7 @@ import {cityEntryAllowed} from "./city-conditions.js";
 import {projectWorldLocation} from "../city-world-location.js";
 import {getCityLocation} from "../city-navigation.js";
 import {createHash} from "node:crypto";
+import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000;
 export const MAX_IMBA_CAPITAL=100000000;
 import {CITY_PRICE_LIST,CITY_VENUES as venues,CITY_CATALOG,ONLINE_STORES,isOnlineStore,catalogPurchaseAllowed} from "./city-catalog.js";
@@ -180,6 +181,7 @@ export function quoteCityCart({lines,storeId,cityMs}={}){
   if(typeof x?.sku!=="string"||seen.has(x.sku)||x.sku==="delivery"||!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>5||!catalogPurchaseAllowed(x.sku,storeId,cityMs,{adult:true}))return null;
   seen.add(x.sku);out.push({sku:x.sku,quantity:x.quantity,unitPrice:CITY_PRICE_LIST[x.sku]});
  }
+ if(out.some(x=>x.sku===CITY_COAST_VOUCHER&&x.quantity!==1))return null;
  const special=out.filter(x=>isAssetSku(x.sku)||isAssetService(x.sku));
  if(special.length&&(out.length!==1||special[0].quantity!==1))return null;
  const shipping=["online_market","online_intimate"].includes(storeId)?CITY_PRICE_LIST.delivery:0;

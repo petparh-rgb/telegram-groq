@@ -21,7 +21,7 @@ export function isPublicMovementLocation(id){
 }
 // An explicit private/home/travel marker cannot coexist with confirmed public presence.
 export function hasNonpublicPositionMarker(person){
- return Boolean(person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id);
+ return Boolean(person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id||person?.living_world_vacation_id);
 }
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
@@ -112,7 +112,7 @@ export function mergeResidentPublicPosition(previous,update,at,{occupied=false}=
 // resume from a historical-only point after a private or unknown transition.
 export function readResidentMovementAnchor(world,actorId,now=new Date()){
  const person=world?.per_character?.[String(actorId)];
- if(!person||person.private_zone_id||person.shared_home_at||person.living_world_trip_id)return null;
+ if(!person||hasNonpublicPositionMarker(person))return null;
  const fresh=projectWorldLocation({world_state:world},actorId,now);
  if(fresh)return fresh;
  const point=validPublicPoint(person.public_location_id,person.public_location_at,now);
