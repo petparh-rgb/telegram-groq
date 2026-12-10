@@ -19,6 +19,28 @@ const plans = {
   "илья": { work: "office", start: 10, end: 18, after: "cafe", from: 18, until: 20, weekend: "mall" },
   "сюзи": { work: "center", start: 11, end: 15, after: "mall", from: 15, until: 17, weekend: "waterfront" },
 };
+// Sofia's World schedule is an optional circuit, not a series of scripted
+// encounters. Stable blocks leave time for real travel and accepted plans.
+const sofiaLunch=["waterfront","cafe","cafe","restaurant","cafe","restaurant","mall"];
+const sofiaAfternoon=["park",null,null,"mall",null,"park",null];
+const sofiaEvening=["waterfront","cafe","park","waterfront","restaurant","mall","cafe"];
+const sofiaLeisureRooms={
+  cafe:["cafewindow","cafepatio","cafehall"],
+  restaurant:["resthall","restterrace","restbar"],
+  mall:["mallshops","mallfood","mallcinema"],
+  park:["parkalley","parklake","parkgarden","parkbenches"],
+  waterfront:["waterwalk","waterpier","waterview","waterbenches"],
+  center:["centerstreet","centersquare"],
+  gym:["gymcardio","gymweights","gymstudio"],
+  nightclub:["clubbar","clubdance","clublounge"],
+};
+function sofiaLocalOuting(day,hour){
+  if(hour>=10&&hour<12&&(day===0||day===6))return day===0?"park":"cafe";
+  if(hour>=12.5&&hour<14.5)return sofiaLunch[day];
+  if(hour>=15&&hour<18.5)return sofiaAfternoon[day];
+  if(hour>=18.5&&hour<22)return sofiaEvening[day];
+  return null;
+}
 const normalWorkdays = [1, 2, 3, 4, 5];
 export function sofiaTrainingSlot(now){const hour=now.getUTCHours()+now.getUTCMinutes()/60;return plans["софия"].days.includes(now.getUTCDay())&&hour>=plans["софия"].from&&hour<plans["софия"].until;}
 const normalize = name => String(name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
@@ -157,6 +179,8 @@ export function getCityRoutine(character, now = new Date()) {
   let locationId = null, activity = "Вне общественных локаций";
   if (name === "софия" && sofiaTrainingSlot(now)) {
     locationId = "gym"; activity = "Тренировка";
+  } else if(name==="софия"&&sofiaLocalOuting(day,hour)){
+    locationId=sofiaLocalOuting(day,hour); activity="Свободное время";
   } else if (working && hour >= plan.start && hour < plan.end) {
     locationId = plan.work;
     activity = name === "роман" ? "Работа в зале" : ["анна", "сюзи"].includes(name) ? "Личные дела" : "Рабочие дела";
@@ -207,6 +231,16 @@ export function getCityZoneRoutine(character,now=new Date()){
       ["reception","gymweights","gymstudio","gymlounge"];
   }else if(routine.locationId==="office"&&routine.activity==="Рабочие дела"){
     candidates=["officework","officework","officework","officebreak"];
+  }
+  if(normalize(character.name)==="софия"&&Object.hasOwn(sofiaLeisureRooms,routine.locationId)){
+    const rooms=sofiaLeisureRooms[routine.locationId].filter(id=>candidates.includes(id));
+    // Related rooms cycle in order without picking waiting/parking areas
+    // or repeating the same room in consecutive hours of a visit.
+    if(rooms.length){
+      const offset=now.getUTCDay()+now.getUTCHours();
+      const locationId=rooms[offset%rooms.length];
+      return {...routine,parentLocationId:routine.locationId,locationId};
+    }
   }
   if(!candidates.length)return routine;
   const key=String(character.id)+"|"+Math.floor(now.getTime()/3600000);

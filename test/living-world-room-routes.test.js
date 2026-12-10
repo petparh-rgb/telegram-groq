@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {advanceLivePublicMovement,isLiveResidentInTransit} from "../src/living-world/live-executor.js";
 import {choosePublicRoutineRoom,householdRoute} from "../src/living-world/resident-room-route.js";
+import {getCityZoneRoutine} from "../src/city-routines.js";
+import {projectWorldLocation} from "../src/city-world-location.js";
 
 const M=60000;
 const at=(hhmm)=>Date.parse("2026-12-07T"+hhmm+":00Z");
@@ -66,4 +68,28 @@ test("an exact routine room or accepted meeting is never replaced by a backgroun
  for(const plan of [{...ordinary,scheduledZoneId:"resthall"},{...ordinary,meetingId:"calendar-booked"}])
   assert.equal(choosePublicRoutineRoom(plan,previous,base.realMs),plan);
  assert.equal(choosePublicRoutineRoom(ordinary,previous,base.realMs+3*60*M),ordinary);
+});
+
+test("Sofia follows her lunch route from home to a real café table on idle ticks",()=>{
+ const cityMs=Date.parse("2026-12-10T12:53:00Z");
+ const observedAt=new Date(cityMs).toISOString();
+ const profile=person("s","София");
+ const input={...base,roster:[profile],cityMs,realMs:cityMs,lastSimulatedAt:observedAt,privateEgress:true};
+ const home={location:"Дом",shared_home_at:observedAt};
+ let world={per_character:{s:home}};
+ for(const minutes of [0,5,10,15,20,25,30,35,40,45,50,55,60]){
+   const now=new Date(cityMs+minutes*M);
+   const frame=advanceLivePublicMovement({...input,world,cityMs:+now,realMs:+now});
+   world=frame.world;
+   const projected=projectWorldLocation({world_state:world},"s",now);
+   if(isLiveResidentInTransit(world,"s"))assert.equal(projected,null);
+   const goal=getCityZoneRoutine(profile,now);
+   if(projected?.locationId===goal.locationId){
+     assert.equal(goal.parentLocationId,"cafe");
+     assert.ok(world.living_world_execution.journal.some(e=>e.type==="arrive"&&e.locationId===goal.locationId));
+     assert.doesNotMatch(JSON.stringify(world.living_world_execution.journal),/"home"|householdPath|privateExitPath/);
+     return;
+   }
+ }
+ assert.fail("Sofia never reached the café");
 });

@@ -142,3 +142,25 @@ test("an adult resident without a named or registered schedule can have leisure 
   assert.ok(outings.some(routine => routine?.locationId));
   assert.equal(getCityRoutine(resident, new Date("2026-12-07T03:00:00Z")), null);
 });
+
+test("Sofia alternates distinct lunch and evening venues, with safe rooms inside them",()=>{
+ const lunch=[], evening=[];
+ for(let day=6;day<=12;day++){
+   const midday=new Date(Date.UTC(2026,11,day,13,5));
+   const night=new Date(Date.UTC(2026,11,day,19,5));
+   for(const time of [midday,night]){
+     const routine=getCityRoutine(sofia,time), zone=getCityZoneRoutine(sofia,time);
+     assert.equal(routine.activity,"Свободное время");
+     assert.equal(zone.parentLocationId,routine.locationId);
+     assert.notEqual(zone.locationId,routine.locationId);
+     assert.equal(getCityVisitors([sofia],zone.locationId,time).length,1);
+   }
+   lunch.push(getCityRoutine(sofia,midday).locationId);
+   evening.push(getCityRoutine(sofia,night).locationId);
+ }
+ assert.ok(new Set(lunch).size>=4);
+ assert.ok(new Set(evening).size>=5);
+ const before=getCityZoneRoutine(sofia,at("2026-12-10T16:05:00"));
+ const after=getCityZoneRoutine(sofia,at("2026-12-10T17:05:00"));
+ assert.notEqual(before.locationId,after.locationId);
+});
