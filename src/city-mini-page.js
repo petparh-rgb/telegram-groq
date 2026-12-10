@@ -5,6 +5,14 @@ import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouett
 import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks } from "./city-sofia-wardrobe.js";
 import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
 
+const escapeWardrobeHtml=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const wardrobeGroups=new Map();
+for(const [id,label,group] of citySofiaWardrobe){
+  if(!wardrobeGroups.has(group))wardrobeGroups.set(group,[]);
+  wardrobeGroups.get(group).push('<option value="wardrobe-'+escapeWardrobeHtml(id)+'">'+escapeWardrobeHtml(label)+'</option>');
+}
+const wardrobeMenu=[...wardrobeGroups].map(([group,options])=>'<optgroup label="'+escapeWardrobeHtml(group)+'">'+options.join("")+'</optgroup>').join("");
+
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Memory AI — Город</title>
@@ -155,6 +163,13 @@ button{background:linear-gradient(135deg,#713abb,#9144bc);color:#fff;border-colo
 #city-location-window{--city-floor:68%;--city-cast-h:min(24vh,175px);--city-cast-h:min(24dvh,175px);--city-depth-base:min(24dvh,175px);--city-depth-unit:min(4dvh,32px);--city-cast-w:min(94%,760px);--city-cast-x:50%}
 .city-cast-layer{position:absolute;z-index:1;top:calc(var(--city-floor) - .948 * var(--city-depth-base) - var(--city-depth-unit));left:var(--city-cast-x);transform:translateX(-50%);display:flex;align-items:flex-start;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow-x:auto;overflow-y:hidden;width:var(--city-cast-w);padding:0 3px 4px;scrollbar-width:thin}
 .city-cast-layer:empty{pointer-events:none}
+/* The room floor and cast overlay must align even when the cover crop exposes
+   seating or a platform. Only calibrate Sofia alone on these fixed artworks. */
+#city-location-window[data-sofia-clear-floor="stripclub"] .city-cast-layer{--city-floor:75.5%}
+@media(orientation:landscape) and (max-height:520px){
+  #city-location-window[data-sofia-clear-floor] .city-cast-layer{--city-cast-x:53%;--city-floor:78.5%}
+  #city-location-window[data-sofia-clear-floor="stripclub"] .city-cast-layer{--city-cast-x:54%;--city-floor:84.6%}
+}
 .city-cast-layer{padding-top:0;min-height:calc(var(--city-depth-base) + var(--city-depth-unit) + 32px)}
 .city-cast-layer .city-cast-sprite{--city-cast-h:calc(var(--city-depth-base) * var(--sprite-depth-scale,1));margin-top:calc(var(--city-depth-unit) + .948 * var(--city-depth-base) - .948 * var(--city-cast-h) + var(--sprite-depth-offset,0px));position:relative;z-index:var(--sprite-depth-z,1)}
 .city-cast-layer .city-cast-sprite img.city-cutout{filter:brightness(var(--sprite-depth-light,1)) saturate(.95) drop-shadow(0 1px 2px #10091466)}
@@ -348,7 +363,7 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${citySofiaWardrobe.map(([id,label])=>'<option value="wardrobe-'+id+'">'+label+'</option>').join("")}</select><p id="city-sofia-wardrobe-note" role="status"></p></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p><div id="city-full-location-actions"></div></div>
@@ -695,11 +710,13 @@ export const cityMiniScript = `
     if(id!==sofiaId||!location)return null;
     if(selectedSofiaLook)return selectedSofiaLook;
     const district=location.parent||location.id;
-    if(district==="home")return "wardrobe-signature-black";
-    if(district==="nightclub"||location.id.startsWith("club"))return "wardrobe-plum-club";
-    if(district==="restaurant")return "wardrobe-emerald-dinner";
-    if(district==="waterfront"||district==="beach")return "wardrobe-linen-wrap";
-    return legacySofiaLook(id,location);
+    if(district==="home")return "wardrobe-v2-home-knit-reading";
+    if(["gym","reception","gymlounge"].includes(district))return "wardrobe-v2-sport-black";
+    if(district==="nightclub"||district==="stripclub"||location.id.startsWith("club"))return "wardrobe-v2-evening-plum";
+    if(district==="restaurant")return "wardrobe-v2-evening-champagne";
+    if(["waterfront","beach"].includes(district))return "wardrobe-v2-summer-linen";
+    if(["office","bank","cityhall"].includes(district))return "wardrobe-v2-work-emerald";
+    return "wardrobe-v2-everyday-milk-cardigan";
   }
   function pictureForCityCharacter(person,frame,change,location,turned=false,override,unavailable){
 
@@ -867,6 +884,12 @@ export const cityMiniScript = `
   }
   function renderLocationCast(current){
     const list=confirmedCast();
+    const room=current?.id;
+    const calibrated=list.length===1&&list[0].characterId===sofiaId&&
+      ["stripclub","cityhall","bank","homebathroom"].includes(room)&&
+      locationBackground.getAttribute("src")===venueArt.get(room)?.src;
+    if(calibrated)locationWindow.setAttribute("data-sofia-clear-floor",room);
+    else locationWindow.removeAttribute("data-sofia-clear-floor");
     const sofiaHere=list.some(person=>person.characterId===sofiaId&&cityCutoutId(person));
     sofiaWardrobePanel.hidden=!sofiaHere;
     if(!sofiaHere||castLocation!==current.id){
@@ -2881,7 +2904,7 @@ export const cityMiniScript = `
     const place=story?.stage;
     const people=[...new Map((story?.participants||[]).filter(p=>p.characterId).map(p=>[p.characterId,p])).values()];
     if(!place?.id||!place.name||!people.length||typeof URL.createObjectURL!=="function"){if(storyStageKey)clearStoryStage();return;}
-    const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-signature-black";
+    const look=sofiaCutoutLook(sofiaId,place)||"wardrobe-v2-everyday-milk-cardigan";
     const wantsComposition=story.active===true&&place.id==="homebedroom"
       ?Object.keys(bedroomCasts).find(key=>bedroomCasts[key].length===people.length&&
         bedroomCasts[key].every(id=>people.some(person=>person.characterId===id))):null;
