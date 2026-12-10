@@ -11,6 +11,7 @@ import {getCityLocation} from "../city-navigation.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
+import {choosePublicRoutineRoom,householdRoomObjective,householdRoomOrigin,householdRoute,validHouseholdRoute} from "./resident-room-route.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
@@ -47,10 +48,14 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  // Only committed, schedule-validated public agreements can override optional
  // routine movement. This is a route objective, not attendance.
  const agreements=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs));
- const meetingFor=(id,at)=>agreements.find(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)<=at&&at<Date.parse(p.ends_at));
+ const meetingFor=(id,at)=>agreements.find(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)-30*60000<=at&&at<Date.parse(p.ends_at));
  const meetingRoutine=(profile,at)=>{
   const date=new Date(at);
-  const routine=routineFor(profile,date) || personalOuting(profile,date,true);
+  let routine=routineFor(profile,date) || personalOuting(profile,date,true);
+  const household=expandedZones?householdRoomObjective(profile,world,at):null;
+  // Travel to the district using ordinary public edges; the final protected
+  // house entry is a separate authorized journey, never a public destination.
+  if(routine?.locationId==="home"&&household)routine={locationId:"residential",activity:"Возвращается домой"};
   const appointment=cityPlayerMeetingAt(world,profile.id,at);
   if(isStripClubStaff(profile))return routine;
   if(isNightParkResident(profile)){
@@ -59,6 +64,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    };
    return routine;
   }
+  if(expandedZones)routine=choosePublicRoutineRoom(routine,people[profile.id],realMs);
   if(routine?.locationId&&routine.activity!=="Свободное время")return routine;
   if(appointment&&allowed(appointment.locationId))return {locationId:appointment.locationId,activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true};
   const meeting=meetingFor(profile.id,at);
@@ -91,15 +97,30 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const p=people[id],profile=profiles.get(id);
   const routine=profile&&meetingRoutine(profile,cityMs);
   const privateExit=Array.isArray(trip?.privateExitPath);
-  const supported=privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
-  const valid=key(id)&&key(trip?.id)&&supported&&allowed(trip.toId)&&time(trip.departCityMs)&&time(trip.departRealMs)&&
+  const ordinaryHousehold=Array.isArray(trip?.householdPath);
+  const household=ordinaryHousehold&&expandedZones&&profile&&householdRoomObjective(profile,world,cityMs);
+  const supported=ordinaryHousehold
+    ? Boolean(household)&&!privateExit&&trip.householdPath.length>=2&&trip.householdPath.length<=3
+    : privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
+  const valid=key(id)&&key(trip?.id)&&supported&&(ordinaryHousehold||allowed(trip.toId))&&time(trip.departCityMs)&&time(trip.departRealMs)&&
     trip.legacyCheckpoint===checkpointIso&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
-    p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&allowed(routine?.locationId);
+    p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&(ordinaryHousehold||allowed(routine?.locationId));
   // An in-flight edge is a real movement, even if an agreement ends. Do not
   // invent a new destination or mark the meeting complete on arrival.
   if(!valid){cancel(id,trip,p,"context_changed");continue;}
-  const travel=privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
+  const travel=ordinaryHousehold?(trip.householdPath.length-1)*5*60000:privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
   if(cityMs<trip.departCityMs+travel||realMs<=trip.departRealMs)continue;
+  if(ordinaryHousehold){
+   if(!validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,trip.departCityMs)||
+      !validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,cityMs)){cancel(id,trip,p,"route_unavailable");continue;}
+   const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
+   people[id]={...rest,location:location.name,current_activity:household.locationId===location.id?household.activity:"Прибытие: "+location.name,
+    public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:location.id,private_zone_at:nowIso,
+    shared_home_at:null,shared_home_morning:true};
+   // Household geometry stays server-local. The movement counter is real,
+   // but neither this room nor its route enters shared/public activity feeds.
+   delete e.journeys[id];record(id,"arrive",{tripId:trip.id,restrictedOrigin:true});continue;
+  }
   if(privateExit){
    if(!validPrivateExitPath(trip.privateExitPath,trip.fromId,trip.toId,trip.departCityMs,cityMs)){cancel(id,trip,p,"route_unavailable");continue;}
    const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
@@ -130,6 +151,17 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const routine=meetingRoutine(profile,cityMs);
    if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
    const observed=readResidentMovementAnchor(world,id,new Date(realMs));
+   const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
+   if(household){
+    const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);
+    if(origin){
+     const path=householdRoute(origin.locationId,household.locationId,cityMs);
+     const arrival=path.length>1&&householdRoomObjective(profile,world,cityMs+(path.length-1)*5*60000);
+     if(arrival?.locationId===household.locationId)candidates.push({id,observed:origin,householdPath:path,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+     // The co-resident stays in the room until a real next route is available.
+     continue;
+    }
+   }
    if(!allowed(observed?.locationId)){
     if(privateEgress&&expandedZones){
      const origin=readPrivateExitOrigin(people[id],profile,realMs);
@@ -153,13 +185,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(moved.ok)candidates.push({id,observed,moved,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath,leisureDestinationId,needKind} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
-   const tripId="lw-"+(e.revision+1),toId=privateExitPath?privateExitPath.at(-1):moved.event.toId;
-   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(leisureDestinationId?{leisureDestinationId}:{})};
+  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
+   const tripId="lw-"+(e.revision+1),toId=householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
+   e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
-    ...(privateExitPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
+    ...(privateExitPath||householdPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
-   record(id,"depart",privateExitPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(needKind?{needKind}:{})});
+   record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(needKind?{needKind}:{})});
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }

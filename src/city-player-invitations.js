@@ -2,11 +2,12 @@ import {randomUUID} from "node:crypto";
 import {getCityLocation} from "./city-navigation.js";
 import {getCityZoneRoutine,isNightParkResident,isStripClubStaff} from "./city-routines.js";
 import {readPublicGroupPlans} from "./city-group-plans.js";
+import {isCityPublicAppointmentOpen} from "./city-public-meeting-hours.js";
 import {normalizeResidentInitiative} from "./city-initiative.js";
 
 const M=60000,H=60*M,MAX=24;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export const PLAYER_INVITATION_VENUES=Object.freeze(["cafe","restaurant","park","waterfront","mall"]);
+export const PLAYER_INVITATION_VENUES=Object.freeze(["cafe","cafehall","cafewindow","cafepatio","restaurant","resthall","restterrace","park","waterfront","mall","nightclub","clubvip","stripclub","stripclubvip"]);
 const allowedVenue=v=>PLAYER_INVITATION_VENUES.includes(v);
 const adult=c=>uuid.test(String(c?.id||""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLowerCase()!=="макс";
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
@@ -40,6 +41,7 @@ const bounded=(n,fallback)=>n!=null&&n!==""&&Number.isFinite(Number(n))?Math.min
 // conversation, not an automatic reconciliation or any action for Max.
 const strongBond=(trust,affection)=>trust>=75&&affection>=75;
 function compatible(row,resident,all,{roster,world,cityMs,routine}){
+ if(!isCityPublicAppointmentOpen(row.locationId,row.startsAt,row.endsAt))return false;
  if(parkOnly(resident)?row.locationId!=="park"||!nightWindow(row.startsAt,row.endsAt):!isFree(resident,row.startsAt,row.endsAt,routine))return false;
  if(all.some(r=>r.id!==row.id&&r.status==="accepted"&&overlap(row,r)))return false; // Max cannot be in two places
  return !readPublicGroupPlans(world?.public_group_plans,roster,new Date(cityMs)).some(p=>p.participant_ids.includes(row.characterId)&&overlap(row,{startsAt:Date.parse(p.starts_at),endsAt:Date.parse(p.ends_at)}));
@@ -146,7 +148,7 @@ export function projectCityPlayerInvitations(world,roster,cityMs){
 }
 export function cityPlayerMeetingAt(world,characterId,cityMs){
  if(!time(cityMs))return null;
- return (ledgerItems(world?.city_player_invitations)||[]).find(r=>r.characterId===characterId&&r.createdAt<=cityMs&&r.status==="accepted"&&r.startsAt-30*M<=cityMs&&r.endsAt>cityMs)||null;
+ return (ledgerItems(world?.city_player_invitations)||[]).find(r=>r.characterId===characterId&&r.createdAt<=cityMs&&r.status==="accepted"&&r.startsAt-30*M<=cityMs&&r.endsAt>cityMs&&isCityPublicAppointmentOpen(r.locationId,r.startsAt,r.endsAt))||null;
 }
 export function markCityPlayerMeetingMet({world,id,characterId,locationId,cityMs}){
  const row=cityPlayerMeetingAt(world,characterId,cityMs);

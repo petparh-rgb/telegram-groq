@@ -2,6 +2,7 @@
 // Public co-presence is narrower than a completed meeting.
 import {getCityLocation,formatCityClock} from "../city-navigation.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
+import {projectCityPlayerInvitations} from "../city-player-invitations.js";
 import {projectWorldLocation,normalizePublicLocation,isPublicMovementLocation} from "../city-world-location.js";
 import {readCityClock,cityTimeAt,cityClockPending} from "../city-clock.js";
 import {isLiveResidentInTransit} from "./live-executor.js";
@@ -90,9 +91,31 @@ export function readOwnPublicActivity({worldId,world,actorId,realMs=Date.now()})
  return scopedEvents(world,worldId,realMs).filter(e=>Array.isArray(e.knownBy)&&e.knownBy.includes(actorId)&&(e.actorId===actorId||e.type==="public_co_presence"&&e.participantIds?.includes(actorId)))
  .sort((a,b)=>date(b.recordedAt)-date(a.recordedAt)||b.cityMs-a.cityMs).map(e=>{const text=eventText(e,null,actorId);return text?{id:e.id,cityMs:e.cityMs,text}:null;}).filter(Boolean).slice(0,8).reverse();
 }
+// A short, separate label in Events is a plan, never an arrival. Date shown
+// is the scheduled city time; no private room or conversation is exposed.
+export function projectUpcomingCityAppointments({worldId,world,roster,realMs=Date.now()}){
+ if(!key(worldId)||!time(realMs)||!Array.isArray(roster))return [];
+ const now=cityTimeAt(readCityClock(world?.city_clock),realMs),cityMs=now.getTime();
+ const names=namesOf(roster),alreadySeen=new Set(scopedEvents(world,worldId,realMs).filter(e=>e.type==="public_co_presence").map(e=>e.id));
+ const named=ids=>ids.some(id=>!names.has(id))?null:ids.map(id=>names.get(id));
+ const future=[];
+ for(const p of readPublicGroupPlans(world?.public_group_plans,roster,now)){
+   const id=groupPlanId(p);
+   if(!ordinary.has(p.location_id)||alreadySeen.has("presence-"+id))continue;
+   const people=named(p.participant_ids),start=date(p.starts_at);
+   if(people&&Number.isFinite(start)&&start>=cityMs)future.push({id:"plan-"+id,start,where:p.location_id,people});
+ }
+ for(const inv of projectCityPlayerInvitations(world,roster,cityMs)){
+   if(inv.status!=="accepted"||!ordinary.has(inv.locationId)||inv.startsAt<cityMs||!names.has(inv.characterId))continue;
+   future.push({id:"plan-player-"+inv.id,start:inv.startsAt,where:inv.locationId,people:["Макс",names.get(inv.characterId)]});
+ }
+ return future.sort((a,b)=>a.start-b.start||a.id.localeCompare(b.id)).slice(0,3).map((p,i)=>({
+   id:p.id,at:realMs-i,text:"План на "+formatCityClock(new Date(p.start))+" (время города) — "+p.people.join(", ")+", «"+getCityLocation(p.where).name+"». Прибытие ещё не подтверждено."
+ }));
+}
 export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[],realMs=Date.now()}){
  if(!key(worldId)||!time(realMs))return [];
- const names=namesOf(roster),items=[];
+ const names=namesOf(roster),items=projectUpcomingCityAppointments({worldId,world,roster,realMs});
  for(const e of scopedEvents(world,worldId,realMs)){
   if(e.actorId&&!names.has(e.actorId)||e.participantIds?.some(id=>!names.has(id)))continue;
   const text=eventText(e,names);

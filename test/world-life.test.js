@@ -1172,9 +1172,9 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false } = {}) {
   const minute = 60_000;
-  const noon = Date.parse("2026-12-07T12:00:00Z");
+  const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
   t.mock.method(Date, "now", () => time);
   t.mock.method(Math, "random", () => 0.5);
@@ -1200,7 +1200,10 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       city_clock: { ...createCityClock(noon), ...(paused ? { paused: true } : {}) },
       city_clock_checkpoint_ms: noon - (due ? 124 : 116) * minute,
       ...(retry ? { simulation_retry_after: new Date(noon + 10 * minute).toISOString() } : {}),
-      per_character: emptyPositions?{}:{ alina: { public_location_id: "cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" } },
+      per_character: emptyPositions?{}:{
+        alina: { public_location_id: publicRoom?"cafewindow":"cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" },
+        ...(morningRoom?{sofia:{private_zone_id:"homekitchen",private_zone_at:new Date(noon-5*minute).toISOString(),shared_home_morning:true}}:{}),
+      },
     },
   };
   const logErrors = [];
@@ -1272,7 +1275,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
         ...(storyless&&romance ? {
           private_messages:[{sender_character_id:"sofia",recipient_character_id:"alina",message_text:"Если хочешь, в выходные покажу свою новую книгу."}],
         }:{}),
-        per_character: {},
+        per_character: morningRoom?{sofia:{private_zone_id:"homebedroom",location:"Дом",current_activity:"Лежит в спальне"}}:publicRoom?{alina:{public_location_id:"cafepatio",location:"Терраса",current_activity:"Собирается на террасу"}}:{},
       }) } }] };
     } } } },
     logger: { log() {}, warn() {}, error(...args) { logErrors.push(args); } },
@@ -1492,4 +1495,38 @@ test("an active archive cannot become the autonomous background of the fresh Cit
   assert.deepEqual(f.events,[]);
   assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
   assert.deepEqual(f.logErrors,[]);
+});
+
+test("an ordinary morning checkpoint keeps Sofia's arrived room and does not invent a bedroom visit", async t => {
+  const f=publicWorldSchedulerFixture(t,{romance:true,morningRoom:true});
+  const arrivedAt=f.readRow().world_state.per_character.sofia.private_zone_at;
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  const position=f.readRow().world_state.per_character.sofia;
+  assert.equal(position.private_zone_id,"homekitchen");
+  assert.equal(position.private_zone_at,arrivedAt);
+  assert.equal(position.location,"Кухня");
+  assert.notEqual(position.current_activity,"Лежит в спальне");
+  assert.equal(position.public_location_id,null);
+  assert.deepEqual(f.logErrors,[]);
+});
+
+test("an ordinary public checkpoint keeps the arrived café room before a real next trip", async t => {
+  const prior=process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED;
+  process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED="true";
+  try{
+    const f=publicWorldSchedulerFixture(t,{publicRoom:true});
+    const arrivedAt=f.readRow().world_state.per_character.alina.public_location_at;
+    await f.system.tick();
+    assert.equal(f.requestCount(),1);
+    const position=f.readRow().world_state.per_character.alina;
+    assert.equal(position.public_location_id,"cafewindow");
+    assert.equal(position.public_location_at,arrivedAt);
+    assert.equal(position.location,"Столики у окна");
+    assert.equal(position.public_movement,null);
+    assert.deepEqual(f.logErrors,[]);
+  }finally{
+    if(prior===undefined)delete process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED;
+    else process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED=prior;
+  }
 });

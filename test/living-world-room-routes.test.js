@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advanceLivePublicMovement,isLiveResidentInTransit} from "../src/living-world/live-executor.js";
+import {choosePublicRoutineRoom,householdRoute} from "../src/living-world/resident-room-route.js";
+
+const M=60000;
+const at=(hhmm)=>Date.parse("2026-12-07T"+hhmm+":00Z");
+const base={worldId:"city",expandedZones:true,cityMs:at("07:15"),realMs:at("07:15"),lastSimulatedAt:"2026-12-07T07:10:00Z"};
+const person=(id,name)=>({id,name,age:30});
+const stamp=new Date(base.realMs).toISOString();
+const adult=person("s","София");
+const arrival=(input,result,mins)=>advanceLivePublicMovement({...input,world:result.world,
+ cityMs:input.cityMs+mins*M,realMs:input.realMs+mins*M,allowDepart:false});
+test("Sofia takes two timed edges from kitchen to living room, with no public room leak",()=>{
+ const input={...base,roster:[adult],world:{per_character:{s:{private_zone_id:"homekitchen",private_zone_at:stamp}}}};
+ const depart=advanceLivePublicMovement(input);
+ assert.equal(depart.departures,1);
+ assert.equal(depart.arrivals,0);
+ assert.equal(depart.world.per_character.s.private_zone_id,null);
+ assert.equal(isLiveResidentInTransit(depart.world,"s"),true);
+ assert.deepEqual(depart.world.living_world_execution.journeys.s.householdPath,["homekitchen","home","homeliving"]);
+ assert.equal(arrival(input,depart,5).changed,false);
+ const landed=arrival(input,depart,10);
+ assert.equal(landed.arrivals,1);
+ assert.equal(landed.world.per_character.s.private_zone_id,"homeliving");
+ assert.equal(landed.world.per_character.s.public_location_id,null);
+ assert.equal(isLiveResidentInTransit(landed.world,"s"),false);
+ assert.ok(landed.world.living_world_execution.journal.every(event=>event.restrictedOrigin===true));
+ assert.doesNotMatch(JSON.stringify(landed.world.living_world_execution.journal),/home(?:kitchen|living)|locationId|householdPath/);
+});
+test("the household route requires access, confirmed origin and available domestic time",()=>{
+ const input={...base,roster:[adult],world:{per_character:{s:{public_location_id:"residential",public_location_at:stamp}}}};
+ const entry=advanceLivePublicMovement(input);
+ assert.deepEqual(entry.world.living_world_execution.journeys.s.householdPath,["residential","home","homeliving"]);
+ assert.equal(advanceLivePublicMovement({...input,roster:[person("s","Анна")]}).changed,false);
+ assert.equal(advanceLivePublicMovement({...input,world:{per_character:{s:{}}}}).changed,false);
+ assert.equal(advanceLivePublicMovement({...input,world:{...input.world,sofia_private_encounters:[{sofiaId:"s",endedAt:null}]}}).changed,false);
+ assert.deepEqual(householdRoute("homehall","homebedroom",base.cityMs),[]);
+ assert.deepEqual(householdRoute("homehall","homebathroom",base.cityMs),[]);
+ assert.deepEqual(householdRoute("homehall","restprivatehall",base.cityMs),[]);
+ const turned=advanceLivePublicMovement({...input,world:entry.world,cityMs:at("10:10"),realMs:at("07:30"),allowDepart:false});
+ assert.equal(turned.arrivals,0);
+ assert.equal(turned.cancellations,1);
+});
+test("the same public venue routes different residents to rooms relevant to their confirmed activity",()=>{
+ const cityMs=at("13:10"),realMs=cityMs;
+ const updated=new Date(realMs).toISOString();
+ const citySchedule={schedule_days:[1,2,3,4,5],schedule_start:12,schedule_end:16,schedule_location:"restaurant",schedule_activity:"Личные дела"};
+ const roster=[{...person("a","Алина"),citySchedule},{...person("b","Роман"),citySchedule}];
+ const activity=(current_activity)=>({public_location_id:"restaurant",public_location_at:updated,last_background_update_at:updated,current_activity});
+ const input={...base,roster,cityMs,realMs,lastSimulatedAt:updated,world:{per_character:{a:activity("Листает меню"),b:activity("Вышел на террасу")}}};
+ const depart=advanceLivePublicMovement(input);
+ assert.equal(depart.departures,2);
+ assert.equal(depart.world.living_world_execution.journeys.a.toId,"resthall");
+ assert.equal(depart.world.living_world_execution.journeys.b.toId,"restterrace");
+ assert.equal(depart.world.per_character.a.public_location_id,null);
+ assert.equal(arrival(input,depart,4).changed,false);
+ const landed=arrival(input,depart,5);
+ assert.equal(landed.arrivals,2);
+ assert.equal(landed.world.per_character.a.public_location_id,"resthall");
+ assert.equal(landed.world.per_character.b.public_location_id,"restterrace");
+});
+test("an exact routine room or accepted meeting is never replaced by a background activity hint",()=>{
+ const ordinary={locationId:"restaurant",activity:"Личные дела"};
+ const previous={current_activity:"Смотрит меню у стойки",public_location_id:"restaurant",last_background_update_at:stamp};
+ for(const plan of [{...ordinary,scheduledZoneId:"resthall"},{...ordinary,meetingId:"calendar-booked"}])
+  assert.equal(choosePublicRoutineRoom(plan,previous,base.realMs),plan);
+ assert.equal(choosePublicRoutineRoom(ordinary,previous,base.realMs+3*60*M),ordinary);
+});
