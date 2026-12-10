@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
 
+import {giftSocialCopy,giftSocialMedia,readGiftSocialPosts} from "./city-social-gifts.js";
 import {readAssetRegistry} from "./living-world/property-assets.js";
 const H=3600000, DAY=24*H, DELAY=15*60000, MAX_LIKES=160;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
@@ -25,7 +26,7 @@ function likesOf(world){
  return value?.version===1&&Array.isArray(value.ids)&&value.ids.length<=MAX_LIKES&&value.ids.every(id=>typeof id==="string"&&token.test(id))
   ? [...new Set(value.ids)] : [];
 }
-export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,extraPublications=[]}){
+export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,extraPublications=[],availableGiftScenes}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
  const authors=new Map();
@@ -40,7 +41,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  const sofia=sofias.length===1?sofias[0]:null;
  const liked=new Set(likesOf(world));
  const posts=[];
- const push=(id,characterId,at,title,text,isMature=false,scene=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(scene?{scene}:{})});
+ const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
  if(sofia){
   const kind=mature===true?"mature":"public";
   const publicationHour=(kind==="mature"?22:10)*H;
@@ -61,6 +62,14 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   }
  }
  if(mature!==true){
+  for(const p of readGiftSocialPosts({world,worldId,realMs,cityMs})){
+   const author=authors.get(p.authorId);
+   if(!author)continue;
+   const media=giftSocialMedia(p.sku,author===sofia?author:{},availableGiftScenes);
+   if(!media)continue;
+   const [title,text]=giftSocialCopy(p.sku,author);
+   push(p.id,p.authorId,p.at,title,p.creditMax?(p.sku==="gift_coast_voucher"?"Эту поездку мне подарил Макс. ":"Смотрите, что мне Макс подарил. ")+text:text,false,media.scene,media.giftArt);
+  }
   const known=new Set(), recent=new Map();
   const journal=world?.living_world_execution?.journal;
   const arrivals=(Array.isArray(journal)?journal.slice(-128):[]).filter(row=>{

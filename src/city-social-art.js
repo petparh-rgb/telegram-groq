@@ -1,7 +1,13 @@
 import {extraSofiaSocialCopy,extraSofiaSocialKeys} from "./city-social-copy.js";
 import {inspectCityImage} from "./city-image-storage.js";
 
+const giftStorySceneKeys=Object.freeze([
+ "gift-car-compact","gift-car-business","gift-car-luxury","vacation-coast",
+ "gift-flowers-order","gift-perfume-set","gift-photo-album",
+]);
 const scenes=Object.freeze({
+ ...Object.fromEntries(giftStorySceneKeys.map(key=>[key,false])),
+
  "cafe-window":false, "restaurant-evening":false, "home-window":false,
  "home-vanity":true, "night-window":true, "restaurant-night":true,
 });

@@ -18,7 +18,7 @@ const isPlayer=c=>["макс","max"].includes(String(c?.name??"").trim().toLocal
 const itemId=(w,r,sku)=>hash(w,r,sku);
 const orderId=(w,r)=>hash(w,r,"order");
 const validLines=xs=>Array.isArray(xs)&&xs.length>0&&xs.length<=12&&new Set(xs.map(x=>x?.sku)).size===xs.length&&xs.every(x=>Object.hasOwn(CITY_CATALOG,x?.sku)&&Number.isInteger(x.quantity)&&x.quantity>=1&&x.quantity<=5);
-function read(previous,w,cityMs,realMs){
+export function readCityInventory(previous,w,cityMs,realMs){
  if(previous==null)return {version:1,worldId:w,orders:[],items:[],gifts:[]};
  if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.orders)||previous.orders.length>MAX||!Array.isArray(previous.items)||previous.items.length>MAX||!Array.isArray(previous.gifts)||previous.gifts.length>MAX_GIFTS)return null;
  const orders=new Set(),receipts=new Set(),items=new Set(),gifts=new Set(),active=new Set(),evidence=new Set();
@@ -65,7 +65,7 @@ function addItems(state,receiptId,buyerId,lines,cityMs){
 export function recordPurchaseDelta({previous,economyBefore,economyAfter,worldId,cityMs,realMs}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!key(worldId)||!time(cityMs)||!time(realMs))return fail("invalid_scope");
- const state=read(previous,worldId,cityMs,realMs),before=readEconomyAccounts(economyBefore,worldId,realMs),after=readEconomyAccounts(economyAfter,worldId,realMs);
+ const state=readCityInventory(previous,worldId,cityMs,realMs),before=readEconomyAccounts(economyBefore,worldId,realMs),after=readEconomyAccounts(economyAfter,worldId,realMs);
  if(!state||!before||!after)return fail("invalid_state");
  const old=new Map(before.map(a=>[a.actorId,a]));
  for(const a of after){
@@ -92,7 +92,7 @@ export function recordPurchaseDelta({previous,economyBefore,economyAfter,worldId
 }
 export function readOwnerCommerce({previous,worldId,actorId,cityMs,realMs}={}){
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs))return null;
- const state=read(previous,worldId,cityMs,realMs);
+ const state=readCityInventory(previous,worldId,cityMs,realMs);
  if(!state)return null;
  return {...projectOwnedItems(state.items.filter(i=>i.ownerId===actorId)),assets:projectAssets(state,actorId,cityMs),assetGifts:projectCarGifts(state,actorId),orders:state.orders.filter(o=>o.buyerId===actorId).map(o=>({...o,delivery_status:o.status==="received"?"received":cityMs>=o.readyAt?"ready":cityMs>=o.paidAt+3*H?"in_transit":"packing"})),gifts:state.gifts.filter(g=>g.fromId===actorId||g.toId===actorId).slice(-20).map(g=>({...g,sku:state.items.find(i=>i.id===g.itemId)?.sku}))};
 }
@@ -101,7 +101,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  if(!key(worldId)||!key(actorId)||!time(cityMs)||!time(realMs)||!Array.isArray(characters)||!action)return fail("invalid_request");
  const roster=new Map(characters.filter(isAdult).map(c=>[String(c.id),c]));
  if(!roster.has(actorId))return fail("unknown_actor");
- const state=read(previous,worldId,cityMs,realMs);
+ const state=readCityInventory(previous,worldId,cityMs,realMs);
  if(!state)return fail("invalid_state");
  const source=evidenceKey??operationSource;
  if(source!==undefined&&(typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===source||g.resolutionKey===source)||state.orders.some(o=>o.receiveEvidence===source)||(state.itemOperations??[]).some(op=>op.source===source)))return fail("duplicate_evidence");
@@ -157,7 +157,7 @@ export function readResidentCommerceHints({previous,worldId,characters,cityMs,re
 }
 export function advanceResidentCommerce({previous,worldId,characters,cityMs,realMs,realStart,occupiedIds=[],proposals,savedRows,runKey,eventCityAt,world}={}){
  if(!key(worldId)||!time(cityMs)||!time(realMs)||!time(realStart)||realStart>realMs||!Array.isArray(characters)||!Array.isArray(occupiedIds))return previous;
- let state=read(previous,worldId,cityMs,realMs);
+ let state=readCityInventory(previous,worldId,cityMs,realMs);
  if(!state)return previous;
  const roster=new Map(characters.filter(isAdult).filter(c=>!isPlayer(c)).map(c=>[String(c.id),c])),blocked=new Set(occupiedIds.map(String));
  const rows=Array.isArray(savedRows)&&typeof runKey==="string"&&runKey.startsWith("worldlife:"+worldId+":")?savedRows.slice(0,24):[];

@@ -1,3 +1,4 @@
+import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
 import {changeCitySocialLike,readCitySocial} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
@@ -8614,16 +8615,21 @@ async function runMiniCitySocial(chatId,mature,action){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
   const run=async()=>{
-    const [roster,extraPublications]=await Promise.all([
+    const [roster,extraPublications,giftArtRows]=await Promise.all([
       loadScheduledCityResidents(worldId),
       readCitySocialExtraPublications(db,String(worldId),mature),
+      mature!==true?db("city_social_art",{world_id:"eq."+String(worldId),
+        scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
+        select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]):[],
     ]);
+    const availableGiftScenes=new Set((Array.isArray(giftArtRows)&&giftArtRows.length<=giftSocialSceneKeys.length?giftArtRows:[])
+      .filter(row=>row?.world_id===String(worldId)&&giftSocialSceneKeys.includes(row.scene_key)).map(row=>row.scene_key));
     for(let attempt=0;attempt<(action?3:1);attempt++){
       const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
       const row=rows?.[0],previousAt=Date.parse(row?.updated_at);
       if(!row||!Number.isFinite(previousAt))return null;
       const world=row.world_state||{},realMs=Date.now();
-      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,extraPublications};
+      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,extraPublications,availableGiftScenes};
       if(!action)return readCitySocial(params);
       const change=changeCitySocialLike(params,action);
       if(!change||!change.changed)return change;
@@ -9357,7 +9363,13 @@ const cityMiniHandler = createCityMiniHandler({
   citySocialArt:async(chatId,scene,mature)=>{
     if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
     const worldId=await getWorldIdForChat(chatId);
-    return worldId?readCitySocialArt(db,String(worldId),scene,mature):null;
+    if(!worldId)return null;
+    if(giftSocialSceneKeys.includes(scene)){
+      if(mature===true)return null;
+      const feed=await runMiniCitySocial(chatId,false);
+      if(!feed?.posts.some(post=>post.scene===scene))return null;
+    }
+    return readCitySocialArt(db,String(worldId),scene,mature);
   },
   portraitOrigin: SUPABASE_URL,
   visualService,
