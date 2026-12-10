@@ -1,3 +1,4 @@
+import {keepSofiaReplyTender} from "./sofia-affection.js";
 import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
 import {focusIdleExpired} from "./city-focus-idle.js";
 import { NATURAL_CHARACTER_DIALOGUE, SOFIA_CONVERSATIONAL_TONE, SOFIA_WITH_MAX_TONE } from "./character-dialogue-style.js";
@@ -1103,8 +1104,11 @@ const characters = uniqueCharacters;
         console.warn("Phone reply still failed quality or player-agency checks after focused retry; using safe fallback", { agencyViolations });
         return getPhoneStyleFallback(transcript, character.name);
       }
+      const tenderOptions={characterId:character.id,phone:true,
+        userText:[...transcript].reverse().find(item=>item.speaker_type==="user")?.content,turnId:transcript.length};
+      reply=keepSofiaReplyTender({...tenderOptions,text:reply});
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence);
-      const finalReply = choosePhoneReplyAfterVerification(reply, verified, character.name);
+      const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name)});
       if (isPhoneReplyRepetition(finalReply, transcript)) {
         console.warn("Phone recall verification returned a repeated reply");
         return "Не могу сейчас сформулировать новый ответ.";
@@ -1122,6 +1126,7 @@ const characters = uniqueCharacters;
       return finalReply;
     } catch {
       console.warn("Phone AI reply failed");
+      if(isSofiaPhoneCharacter(character?.name))return getPhoneStyleFallback(transcript,character.name);
       return getPhoneRequestedSpeechStyle(transcript) === "rough"
         ? "Да я поняла, блядь. Буду говорить прямо, без всей этой херни."
         : "Связь немного прерывается. Повтори, пожалуйста.";
