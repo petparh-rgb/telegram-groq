@@ -17,6 +17,7 @@ function makeHarness({
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
   getLearningContext,
+  confirmSharedHomePresence,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
@@ -132,6 +133,7 @@ function makeHarness({
     getStory,
     getRelationshipSettingsContext,
     getLearningContext,
+    confirmSharedHomePresence,
     getConfirmedEncounterReply,
     getSpontaneousEncounterReply,
     resolveEncounterCharacter,
@@ -1240,4 +1242,26 @@ test("Sofia's simulated gift thank-you is available in the City, once, without a
   assert.equal(tables.call_messages.length,1);
   assert.match(tables.call_messages[0].content,/букетом.*Спасибо/);
   assert.ok(replies.every(x=>typeof x.message!=="string"),"the greeting is stored in the City, not also sent to Telegram");
+});
+
+test("Sofia's live phone reply and recall verifier use current shared-home confirmation", async () => {
+  let home=false;
+  const {phone,ctx,requests}=makeHarness({
+    story:null,characters:[{id:"sofia",name:"София",age:27}],
+    confirmSharedHomePresence:async (chatId,c)=>Number(chatId)===123&&c.id==="sofia"&&home,
+    providerReplies:["Привет, Макс!","Спасибо, зай. Мне правда легче, когда ты рядом."],
+  });
+  await phone.startCall(ctx,"sofia");
+  const opening=requests.find(r=>r.model==="qwen/qwen3.8-27b").messages[0].content;
+  assert.doesNotMatch(opening,/сейчас в общем доме|физически находишься в другом месте/);
+  assert.match(opening,/Не придумывай, что он в офисе/);
+  home=true;
+  await phone.handleCallMessage(ctx,"Ты моя бедненькая");
+  const latest=requests.filter(r=>r.model==="qwen/qwen3.8-27b").at(-1).messages[0].content;
+  assert.match(latest,/ты и Макс сейчас в общем доме/);
+  assert.match(latest,/Точное время его прихода неизвестно/);
+  assert.match(latest,/На искреннюю заботу Макса отвечай тепло/);
+  assert.match(latest,/установленный статус супругов Софии и Макса/);
+  const verify=requests.filter(r=>r.model==="openai/gpt-oss-20b").at(-1).messages[1].content;
+  assert.match(verify,/ты и Макс сейчас в общем доме/);
 });

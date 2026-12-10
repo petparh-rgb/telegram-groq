@@ -57,6 +57,7 @@ import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
+import { createPhoneHomePresence } from "./phone-home-presence.js";
 import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
@@ -1587,6 +1588,7 @@ const withTelegramPollingLock = createChatLock({
 });
 let worldLife = null;
 const phone = createPhoneSystem({
+  confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
   getLearningContext: async (chatId, character, story) => {
     if (!learningLibraryEnabled || chatId == null) return "";
     try {
