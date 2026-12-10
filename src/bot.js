@@ -1,3 +1,4 @@
+import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
@@ -2745,7 +2746,7 @@ ${story.adult_mode ? `
         content:
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
-  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (sceneState || "Снимок ещё не создан; восстанови состояние по хронологии.") +
+  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._verifiedCityPlace,sceneState || "Снимок ещё не создан; восстанови состояние по хронологии."].filter(Boolean).join("\n") +
   "\n\nЛичные воспоминания и секреты персонажей не передаются общему координатору. Каждый персонаж получает только собственную память в отдельном контексте.\n" +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
@@ -3036,6 +3037,9 @@ const maxRelationshipText = defaultSofiaRelationship
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
+${story._verifiedCityPlace?"[[KEEP:VERIFIED_CITY_PLACE]]"+story._verifiedCityPlace+"[[/KEEP]]":""}
+${storyGift?.context ? "[[KEEP:VERIFIED_CITY_GIFT]]"+storyGift.context+"[[/KEEP]]" : ""}
+Служебные пометки [ID: ...] нужны только для различения персонажей и никогда не входят в ответ.
 \n\n${sceneInstructionContext}
 \n\n${buildFreeChatContext(story)}
 \n\nПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ — ПРИОРИТЕТНЫЙ ФАКТИЧЕСКИЙ КОНТЕКСТ:
@@ -3108,7 +3112,7 @@ ${story.adult_mode ? `
 
 Учитывай сведения из профиля, но не считай, что все персонажи автоматически знают личные подробности. Они узнают их постепенно в ходе истории.
 ЛИЧНАЯ ПАМЯТЬ О ТЕЛЕФОННЫХ ЗВОНКАХ:
-${storyGift?.context ? "[[KEEP:RECENT_DIALOGUE]]"+storyGift.context+"[[/KEEP]]" : ""}
+
 [[KEEP:PRIVATE_PHONE]]${privatePhoneContext || "Нет завершённых телефонных разговоров с этим персонажем в рамках данной истории."}[[/KEEP]]
 Звонки — прошлые разговоры. Не копируй оттуда реплики в ответ на новый ход.
 Содержание личного телефонного разговора известно только его участникам. Не раскрывай его другим персонажам, если пользователь сам не поделился подробностями. Если звонок повлиял на ваши планы или обещания, обязательно учитывай это в действиях и репликах.
@@ -3654,6 +3658,8 @@ function isModelRefusal(value) {
 const sofiaLearningPrompt = "Когда уже состоявшийся добровольный эпизод близости завершился, дай Софии заметить что-то новое о своих предпочтениях, доверии или границах на основании этой сцены. Сопоставь новое с её долгосрочными воспоминаниями, прежними выводами и архивными фактами. После повторения прежнего опыта вывод может не измениться. Если опыт отличается, уточняй, с кем и при каких условиях, не переписывая прошлое. Если она формулирует вывод, может сказать «Я поняла, что…». Совместный опыт с Максом учитывай так же, как опыт с другими взрослыми. Не выдумывай реакцию партнёра и не повторяй уже записанный вывод.";
 
 async function generateRequiredCharacterReply(character, story, playerName, sameTurnReplies = [], rejectedText = "", sceneState = "", chatId = null) {
+  const storyGift=String(character.id)===citySofiaId?story._verifiedCarGift:null;
+  if(storyGift?.directReply)return storyGift.directReply;
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
   const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState,story.summary || ""),
@@ -3733,6 +3739,9 @@ ${relationshipSettingsContext}
 
 Характер: ${character.personality || "определяется предыдущими поступками"}.
 Отношения и биография: ${character.relationship || ""} ${character.backstory || ""}.
+${story._verifiedCityPlace||""}
+${storyGift?.context||""}
+Не выводи служебные ID или подписи участников.
 НАКОПЛЕННАЯ ПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ:
 ${sceneState || "Снимок ещё не создан; используй только факты из журнала."}
 Последняя хронология:
@@ -4352,7 +4361,7 @@ async function generateGroupSceneContributions(
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId, providerLimits = null) {
   const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
-  const currentSceneReference = [sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
+  const currentSceneReference = [story._verifiedCityPlace, sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
     story.scene || "",
@@ -4424,7 +4433,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
         content: [
           "ИМЕНА И ID ПЕРСОНАЖЕЙ:\n" + story.characters.map((character) => character.name + " = " + character.id).join("\n"),
           "ПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText,
-          "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + (sceneState || "Нет сохранённого снимка."),
+          "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._verifiedCityPlace,sceneState || "Нет сохранённого снимка."].filter(Boolean).join("\n"),
           "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
           "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
         ].join("\n\n"),
@@ -4575,19 +4584,32 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     }
   }
   delete story._verifiedCarGift;
-  if(ctx.miniStory&&story.title==="Разговор дома — София"&&story.characters.some(c=>String(c.id)===citySofiaId)){
+  delete story._verifiedCityPlace;
+  if(ctx.miniStory&&story.world_id&&(/^Встреча(?: в городе)? — /u.test(story.title)||story.title==="Разговор дома — София")){
     try{
-      const turnAt=Date.parse(persistedUserMessage.created_at||"");
-      const world=(await readCityClockState(story.world_id))?.world_state;
-      const car=sofiaAcceptedStoryCar({world,worldId:String(story.world_id),storyId:String(story.id),sofiaId:citySofiaId,turnAt});
-      const maybeReply=birthdayCarGiftReply(car,text,turnAt);
-      let acknowledged=false;
-      if(maybeReply){
-        const replies=await db("messages",{story_id:"eq."+String(story.id),character_id:"eq."+citySofiaId,role:"eq.assistant",select:"content",created_at:"gt."+new Date(car.acceptedAt).toISOString(),order:"created_at.desc",limit:"12"});
-        acknowledged=!Array.isArray(replies)||replies.some(r=>r.content===maybeReply);
+      const worldId=String(story.world_id);
+      const positions=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
+      const locationId=Array.isArray(positions)&&positions.length===1&&String(positions[0].world_id)===worldId
+        ?positions[0].location_id:null;
+      // The Mini App turn already verified the active story id and world
+      // under the chat lease, before the user turn was accepted.
+      const place=verifiedCityDialoguePlace({story,worldId,
+        chatId:getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions()),activeId:story.id,locationId});
+      if(place)story._verifiedCityPlace=formatVerifiedCityDialoguePlace(place);
+      if(story.title==="Разговор дома — София"&&story.characters.some(c=>String(c.id)===citySofiaId)){
+        const turnAt=Date.parse(persistedUserMessage.created_at||"");
+        const world=(await readCityClockState(worldId))?.world_state;
+        const car=sofiaAcceptedStoryCar({world,worldId,storyId:String(story.id),sofiaId:citySofiaId,turnAt});
+        const maybeReply=place?.atHome&&place.sharedHomeConfirmed?birthdayCarGiftReply(car,text,turnAt):null;
+        let acknowledged=false;
+        if(maybeReply){
+          const replies=await db("messages",{story_id:"eq."+String(story.id),character_id:"eq."+citySofiaId,role:"eq.assistant",select:"content",created_at:"gt."+new Date(car.acceptedAt).toISOString(),order:"created_at.desc",limit:"12"});
+          acknowledged=!Array.isArray(replies)||replies.some(r=>r.content===maybeReply);
+        }
+        story._verifiedCarGift={context:describeStoryCarGift(car),
+          directReply:replyToConfirmedHomeCorrection(place,car,text)||(acknowledged?null:maybeReply)};
       }
-      if(car)story._verifiedCarGift={context:describeStoryCarGift(car),directReply:acknowledged?null:maybeReply};
-    }catch(error){logSafeError("Optional City gift scene context unavailable",error);}
+    }catch(error){logSafeError("Optional verified City scene context unavailable",error);}
   }
   const [mentionLibrary,summaryData,userProfile,sceneState]=await Promise.all([
     db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}),

@@ -9,5 +9,7 @@ export function stripInternalPlannerText(value) {
     }
     output.push(lines[index]);
   }
-  return output.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return output.join("\n")
+    .replace(/[ \t]*\[(?:id|character_id)\s*:\s*[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\]/giu,"")
+    .replace(/\n{3,}/g, "\n\n").trim();
 }

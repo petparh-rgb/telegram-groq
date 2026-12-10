@@ -14,6 +14,11 @@ test("verifiable local present follows the exact user example instead of yesterd
  assert.equal(birthdayCarGiftReply(car,words,turnAt,true),null);
  assert.equal(birthdayCarGiftReply(car,"Когда у тебя день рождения?",turnAt),null);
  assert.equal(birthdayCarGiftReply(car,words,turnAt+3*3600000),null);
+ const late=sofiaAcceptedStoryCar({...fixture,turnAt:turnAt+3*3600000});
+ assert.deepEqual(late,car);
+ assert.match(describeStoryCarGift(late),/даритель — Макс, получатель — София/);
+ const owned=fixture.world.living_world_city_inventory;
+ assert.equal(sofiaAcceptedStoryCar({...fixture,world:{...fixture.world,living_world_city_inventory:{...owned,assets:[{...owned.assets[0],ownerId:"other"}]}}}),null);
  assert.equal(sofiaAcceptedStoryCar({...fixture,storyId:id}),null);
  assert.equal(sofiaAcceptedStoryCar({...fixture,turnAt:turnAt-120000}),null);
 });

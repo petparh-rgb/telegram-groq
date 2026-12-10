@@ -240,6 +240,8 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     if (!matches.length) return clip(original, limit);
 
     const priorities = [
+      "VERIFIED_CITY_PLACE",
+      "VERIFIED_CITY_GIFT",
       "RECALL_EVIDENCE",
       "RECENT_DIALOGUE",
       "STORY_SUMMARY",
@@ -259,6 +261,8 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
       "RELATIONSHIPS",
     ];
     const sectionCaps = {
+      VERIFIED_CITY_PLACE: 750,
+      VERIFIED_CITY_GIFT: 750,
       RECALL_EVIDENCE: 1500,
       RECENT_DIALOGUE: 3000,
       SCENE_STATE: 450,
