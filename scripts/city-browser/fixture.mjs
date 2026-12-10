@@ -165,8 +165,9 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
+      if(next==="room-hop"){location="homehall";opened=false;}
     }
     response.writeHead(200,{"content-type":"application/json"});
     response.end(JSON.stringify({location,moves,meetCount,...(npcFixture?{npcActive,npcStories:[...npcStories.values()]}:{})}));return true;

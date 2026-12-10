@@ -99,6 +99,12 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
 .city-view-window{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;color:var(--text);background:#100b1b;overscroll-behavior:contain}
 .city-view-window::backdrop{background:#100b1b}
 #city-location-window{overflow:hidden;isolation:isolate;inset:auto;top:var(--city-view-top,0px);left:var(--city-view-left,0px);width:var(--city-view-width,100%);height:var(--city-view-height,100%);max-inline-size:100%}
+#city-room-picker{pointer-events:auto;margin:8px 0 0;width:min(100%,620px);max-height:min(28dvh,160px);overflow:auto;overscroll-behavior:contain;color:#fff4ea;background:#1a1025ed;border:1px solid #765386;border-radius:12px;padding:8px}
+#city-room-list{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+#city-room-list button{white-space:normal;min-height:44px;background:#2c1f3b;border-color:#785c94;color:#fff4ea}
+#city-room-status{margin:0 0 5px;color:#e3cce9}
+#city-room-status:empty{display:none}
+
 #city-sofia-wardrobe{width:max-content;max-width:100%;margin-top:8px;padding:5px 8px;background:#1a1025ea;border:1px solid #765386;border-radius:10px;color:#fff}
 #city-sofia-wardrobe label{display:block;color:#ecd3f3;font-size:12px}
 #city-sofia-wardrobe select{max-width:100%;min-height:44px;background:transparent;color:inherit;font:inherit;border:0;border-radius:6px}
@@ -411,11 +417,11 @@ ${cityNightTheme}
   <img id="city-location-background" alt="" decoding="async" hidden>
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
-    <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-location-map" type="button">Карта и помещения</button></div></div>
+    <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-room-toggle" type="button" aria-expanded="false" aria-controls="city-room-picker" hidden>Помещения</button><button id="city-location-map" type="button">Карта</button></div></div>
       <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
-    <div class="city-location-lower"><p id="city-location-meet-note" hidden role="status"></p>
+    <div class="city-location-lower"><nav id="city-room-picker" aria-label="Помещения поблизости" hidden><p id="city-room-status" role="status"></p><div id="city-room-list"></div></nav><p id="city-location-meet-note" hidden role="status"></p>
       <section id="city-npc-panel" hidden aria-labelledby="city-npc-speaker">
         <strong id="city-npc-speaker"></strong><div id="city-npc-lines" aria-live="polite"></div>
         <form id="city-npc-reply"><label for="city-npc-text">Реплика Макса</label>
@@ -1156,6 +1162,65 @@ export const cityMiniScript = `
       castPoll=null;castPosePoll=null;
     }
   }
+  let roomPickerOpen=false,roomPickerBusy=false,roomPickerStatus="";
+  function roomDestinations(current){
+    const places=new Map((data?.locations||[]).map(loc=>[loc.id,loc]));
+    const group=current?.parent?places.get(current.parent):current;
+    if(!current||!group)return [];
+    const peers=[...places.values()].filter(loc=>loc.parent===group.id&&loc.id!==current.id);
+    if(current.parent)peers.unshift(group);
+    return peers.flatMap(loc=>{
+      if(loc.id==="stripclubstall"||loc.entryOpen===false)return [];
+      if(current.links?.includes(loc.id))return [{loc,steps:[loc.id]}];
+      if(current.parent===group.id&&loc.parent===group.id&&current.links?.includes(group.id)&&group.links?.includes(loc.id)&&group.entryOpen!==false){
+        return [{loc,steps:[group.id,loc.id]}];
+      }
+      return [];
+    });
+  }
+  function renderRoomPicker(current){
+    const toggle=byId("city-room-toggle"),picker=byId("city-room-picker"),list=byId("city-room-list");
+    const rooms=roomDestinations(current);
+    toggle.hidden=!rooms.length&&!roomPickerBusy;
+    toggle.disabled=roomPickerBusy;
+    picker.hidden=!roomPickerOpen||!rooms.length&&!roomPickerBusy;
+    toggle.setAttribute("aria-expanded",String(!picker.hidden));
+    byId("city-room-status").textContent=roomPickerStatus;
+    if(picker.hidden)return;
+    const restricted=busy||roomPickerBusy||Boolean(data.cityTime?.pending)||data.paused||data.carOccupied;
+    const buttons=rooms.map(({loc,steps})=>{
+      const button=element("button",loc.name);
+      button.type="button";button.disabled=restricted;
+      button.addEventListener("click",()=>void moveBetweenRooms(current.id,loc,steps));
+      return button;
+    });
+    list.replaceChildren(...buttons);
+    if(data.paused&&!roomPickerStatus)byId("city-room-status").textContent="Во время разговора комнаты не меняются без согласованного перехода.";
+  }
+  async function moveBetweenRooms(from,loc,steps){
+    if(!locationWindow.open||roomPickerBusy||busy||data?.currentId!==from||data.paused||data.carOccupied||data.cityTime?.pending)return;
+    roomPickerBusy=true;roomPickerStatus="Переходим: "+loc.name+"…";renderRoomPicker(data.locations.find(x=>x.id===from));
+    let arrived=false;
+    try{
+      for(const to of steps){
+        if(!locationWindow.open||!data.locations.find(x=>x.id===data.currentId)?.links?.includes(to))break;
+        const confirmed=await move(to,{showRoom:false,renderAfter:false});
+        if(!confirmed)break;
+        if(data.currentId===loc.id){arrived=true;break;}
+      }
+      roomPickerStatus=arrived?"":"Переход не подтверждён. Показано текущее помещение.";
+      if(arrived)roomPickerOpen=false;
+    }finally{
+      roomPickerBusy=false;
+      if(data)render();
+      if(locationWindow.open&&arrived)byId("city-room-toggle").focus?.({preventScroll:true});
+    }
+  }
+  byId("city-room-toggle").addEventListener("click",()=>{
+    if(!locationWindow.open||roomPickerBusy)return;
+    roomPickerOpen=!roomPickerOpen;roomPickerStatus="";
+    renderRoomPicker(data.locations.find(x=>x.id===data.currentId));
+  });
   function renderLocationWindow(current){
     const open=byId("city-location-open"),detail=byId("city-location-panel-open"),observations=byId("city-observations-toggle");
     open.disabled=!current||busy||data.carOccupied;
@@ -1169,7 +1234,8 @@ export const cityMiniScript = `
     byId("city-full-location-title").textContent=current.name;
     byId("city-full-location-kicker").textContent="Макс здесь"+(data.paused?" · город на паузе":"");
     byId("city-full-location-note").textContent=current.description||"Местоположение Макса в городе";
-    byId("city-location-refresh").disabled=busy;
+    byId("city-location-refresh").disabled=busy||roomPickerBusy;
+    renderRoomPicker(current);
     void renderLocationBackground(current);
     renderLocationCast(current);
     if(gymDialog.open)updateGymPeople();
@@ -1201,6 +1267,7 @@ export const cityMiniScript = `
   }
   function restoreLocationActions(){
     if(locationWindow.open)return;
+    roomPickerOpen=false;roomPickerStatus="";
     if(gymDialog.open)closeGym(true);
     gymNote.hidden=true;
     byId("city-location-actions-home").append(locationActions);dropLocationAsset();
@@ -2269,7 +2336,7 @@ export const cityMiniScript = `
     }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();void checkNpcOpening();}
   }
-  async function move(to,{showRoom=true}={}){
+  async function move(to,{showRoom=true,renderAfter=true}={}){
     if(busy||!data||!hasCityIdentity())return;
     if(canProposeSceneTravel(to))return proposeSceneTravel();
     if(data.paused||data.cityTime?.pending)return;
@@ -2282,7 +2349,7 @@ export const cityMiniScript = `
       data=await response.json();if(Number.isSafeInteger(data.observationServerMs))serverClockOffset=data.observationServerMs-Date.now();selected=data.currentId;confirmed=Boolean(data.moved&&data.currentId===to);
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
     }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
-    finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();}
+    finally{busy=false;byId("refresh").disabled=false;if(renderAfter&&data)render();if(renderAfter&&visualEligible())void refreshCityVisual();}
     if(confirmed&&showRoom&&activeTab==="map-tab"&&!mapWindow.open&&!data.carOccupied)openLocationWindow();
     return confirmed;
   }
