@@ -455,6 +455,7 @@ export function createWorldLifeSystem({
   loadSofiaLearningMemory,
   learningLibraryEnabled = false,
   onSimulationCommitted,
+  onIdleContact,
   canSimulate = async () => true,
   canExecutePublicMovement = async () => false,
   loadDepartedMovementIds = async () => null,
@@ -1487,7 +1488,11 @@ export function createWorldLifeSystem({
                 (latestStories.length === 1 && !latestStories[0]?.id)) continue;
             storyId = latestStories.length ? String(latestStories[0].id) : null;
           }
-          await simulateStory(chatId, storyId, Boolean(row.active_story_id),worldId);
+          try {
+            await simulateStory(chatId, storyId, Boolean(row.active_story_id),worldId);
+          } finally {
+            if(!row.active_story_id&&onIdleContact)await onIdleContact(chatId,worldId);
+          }
         } catch (error) {
           logger.error("Background character life tick failed", {
             storyId: String(row.active_story_id || "latest"),

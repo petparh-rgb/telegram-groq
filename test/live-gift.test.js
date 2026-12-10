@@ -69,3 +69,30 @@ test("hand over the existing pending gift in an active call, without offering it
   assert.equal(parseCommercePhoneAction({...a,payload:{...a.payload,conversationId:"bogus"}}),null);
   assert.equal(parseCommercePhoneAction({...a,payload:{...a.payload,kind:"accept_gift",giftId:before.id}}),null);
 });
+
+test("only recent offscreen gifts received by Sofia generate one stable thank-you call ID each",async()=>{
+  const {selectGiftThanksCalls,giftThanksOpening}=await import("../src/living-world/gift-thanks-call.js");
+  const {applyCommerceAction}=await import("../src/living-world/city-inventory.js");
+  const {financeRoster}=await import("../src/living-world/finance-player.js");
+  const {world,item,t}=owned();
+  const prior=order(world,{action:"item",revision:2,payload:{kind:"offer_gift",itemId:item,recipientId:sofia}},t+1000);
+  assert.equal(prior.ok,true);
+  const scope=financeRoster(people,worldId,world.living_world_finance_player_id);
+  const gift=prior.world.living_world_city_inventory.gifts[0];
+  const accepted=applyCommerceAction({...at(t+2000),characters:scope.characters,actorId:sofia,
+    previous:prior.world.living_world_city_inventory,action:{kind:"accept_gift",gift_id:gift.id},
+    operationSource:"worldlife:"+worldId+":test:event:accept-bouquet"});
+  assert.equal(accepted.ok,true,accepted.reason);
+  const running={...prior.world,city_clock:{revision:1,rate:4,cityAnchorMs:t+3000,realAnchorMs:t+3000},city_clock_processed_revision:1,living_world_city_inventory:accepted.state};
+  const [intent]=selectGiftThanksCalls(running,worldId,t+3000,t+3000);
+  assert.match(intent.id,/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.equal(selectGiftThanksCalls(running,worldId,t+4000,t+4000)[0].id,intent.id);
+  assert.match(giftThanksOpening(intent.context,sofia),/букетом/);
+  assert.equal(giftThanksOpening(intent.context,"other"),null);
+  assert.deepEqual(selectGiftThanksCalls({...running,city_clock:{...running.city_clock,paused:true}},worldId,t+3000,t+3000),[]);
+  assert.deepEqual(selectGiftThanksCalls({...running,city_clock_processed_revision:0},worldId,t+3000,t+3000),[]);
+  assert.deepEqual(selectGiftThanksCalls(running,worldId,t+3*3600000,t+3*3600000),[]);
+  const live=applyCommercePhoneAction({...at(t+3000),world:prior.world,request:request(item,3),liveGift:{type:"story",recipientId:sofia,id:story}});
+  assert.equal(live.ok,true);
+  assert.deepEqual(selectGiftThanksCalls({...running,living_world_city_inventory:live.world.living_world_city_inventory},worldId,t+4000,t+4000),[]);
+});

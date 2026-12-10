@@ -1224,3 +1224,20 @@ test("call generation receives current character-scoped learning hints without m
   assert.deepEqual(reads,[[123,"char-1","story-1"],[123,"char-1","story-1"]]);
   assert.doesNotMatch(JSON.stringify(tables.call_messages),/МЯГКАЯ ПОДСКАЗКА/);
 });
+
+test("Sofia's simulated gift thank-you is available in the City, once, without a Telegram notification", async()=>{
+  const character={id:"a68131a1-65b5-4fcc-a948-6ac7bc136c70",name:"София",age:28};
+  const id="13dd745e-cc76-44e1-b575-276e66e68c1f";
+  const context="[city_gift_thanks:flowers_order] София благодарит за букет.";
+  const {phone,tables,ctx,sentMessages,replies}=makeHarness({characters:[character],story:null,providerFails:true});
+  assert.equal(await phone.initiateIncomingCall(123,character,null,async()=>true,context,id,{notifyTelegram:false}),true);
+  assert.equal(await phone.initiateIncomingCall(123,character,null,async()=>true,context,id,{notifyTelegram:false}),true);
+  assert.equal(tables.calls.length,1);
+  assert.equal(tables.calls[0].status,"ringing");
+  assert.deepEqual(sentMessages,[]);
+  assert.equal(await phone.runMiniAction(ctx,"accept",id),true);
+  assert.equal(tables.calls[0].status,"active");
+  assert.equal(tables.call_messages.length,1);
+  assert.match(tables.call_messages[0].content,/букетом.*Спасибо/);
+  assert.ok(replies.every(x=>typeof x.message!=="string"),"the greeting is stored in the City, not also sent to Telegram");
+});

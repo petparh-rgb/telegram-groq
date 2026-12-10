@@ -101,6 +101,7 @@ import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
 import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { mergeGiftConversationLines, projectLiveGiftReactions, validGiftConversation } from "./living-world/live-gift.js";
+import { giftThanksOpening, selectGiftThanksCalls } from "./living-world/gift-thanks-call.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
@@ -1867,6 +1868,39 @@ const phone = createPhoneSystem({
   },
 });
 
+async function trySofiaGiftThankYou(chatId,worldId){
+  const who=Number(chatId);
+  if(!worldId||!pollingReady||!ALLOWED_USERS.has(who)||process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true")return;
+  const owners=await db("bot_worlds",{id:"eq."+String(worldId),select:"owner_chat_id",limit:"1"});
+  if(!Array.isArray(owners)||owners.length!==1||Number(owners[0].owner_chat_id)!==who)return;
+  async function safeNow(ownRingingId=null){
+    // After insertion, the new ringing row itself is allowed. Other
+    // conversational focus remains a stop even during that final check.
+    if(!pollingReady||memoryBackfillJobs.has("owner")||wizards.has(who)||storyQueues.has(who)||
+      String(await getWorldIdForChat(who)||"")!==String(worldId)||await readCityFocus(who)||await cityCar.isOccupied(worldId))return false;
+    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[who];
+    if(ids.some(id=>wizards.has(id)||storyQueues.has(id)))return false;
+    const rows=await db("calls",{chat_id:"in.("+ids.join(",")+")",status:"in.(ringing,held)",
+      select:"id,status,started_at,last_resumed_at,held_at",limit:"50"});
+    return Array.isArray(rows)&&!rows.some(row=>row.id!==ownRingingId&&!isMiniPhoneCallExpired(row,row.status));
+  }
+  if(!(await safeNow()))return;
+  const world=(await readCityClockState(worldId))?.world_state,now=Date.now();
+  const candidates=selectGiftThanksCalls(world,String(worldId),now,cityTimeAt(readCityClock(world?.city_clock),now).getTime());
+  if(!candidates.length)return;
+  const existing=await db("calls",{id:"in.("+candidates.map(c=>c.id).join(",")+")",select:"id",limit:"5"});
+  if(!Array.isArray(existing))return;
+  const next=candidates.find(c=>!existing.some(row=>row.id===c.id));
+  if(!next)return;
+  const sofia=(await loadScheduledCityResidents(worldId,{operatorRead:true})).find(c=>String(c.id)===citySofiaId);
+  if(!sofia||!isAdult(sofia))return;
+  await phone.initiateIncomingCall(who,sofia,null,async()=>{
+    if(!(await safeNow(next.id)))return false;
+    const now=Date.now(),state=(await readCityClockState(worldId))?.world_state;
+    return selectGiftThanksCalls(state,String(worldId),now,cityTimeAt(readCityClock(state?.city_clock),now).getTime()).some(c=>c.id===next.id);
+  },next.context,next.id,{notifyTelegram:false});
+}
+
 worldLife = createWorldLifeSystem({
   learningLibraryEnabled,
   db,
@@ -1885,6 +1919,7 @@ worldLife = createWorldLifeSystem({
       archived: archive.context.slice(0, 1400),
     };
   },
+  onIdleContact: trySofiaGiftThankYou,
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
     if(readCityClock((await readCityClockState(worldId))?.world_state?.city_clock)?.paused)return;
     if (!cityGroupFrames) return;
@@ -8748,8 +8783,10 @@ async function loadMiniPhone(chatId, recover = true) {
         messages.reverse().map(m=>({speaker:m.speaker_type,text:m.content,createdAt:m.created_at})),
         reactions.map(r=>({...r,speaker:"character"})))};
     }
+    const missedThanks=live.filter(row=>row.status==="ringing"&&isMiniPhoneCallExpired(row,"ringing")&&giftThanksOpening(row.context,String(row.caller_id)))
+      .map(row=>({...row,status:"missed"}));
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
-      live:available.map(normalize),recent:recent.map(normalize),dialogue};
+      live:available.map(normalize),recent:[...recent,...missedThanks].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,30).map(normalize),dialogue};
   });
   if (recover && state.dialogue && !state.dialogue.handoff && !state.dialogue.messages.length &&
       await phone.recoverActiveGreeting(chatId, state.dialogue.callId)) {
