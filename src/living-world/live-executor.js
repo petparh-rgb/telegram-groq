@@ -180,11 +180,11 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||processedActors.has(id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
-   if(!allowed(routine?.locationId)||people[id]?.living_world_trip_id)continue;
-   const observed=readResidentMovementAnchor(world,id,new Date(realMs));
+   if(people[id]?.living_world_trip_id)continue;
    if(expandedZones&&id===citySofiaId&&!participationStoryId){
     if(isSofiaAvailableAfterApproach(people[id],realMs))continue;
-    const approach=planSofiaHomeApproach({worldId,world,realMs,cityMs,presence:homeConversationPresence});
+    const approach=!routine?.meetingId&&!cityPlayerMeetingAt(world,id,cityMs+15*60_000)&&
+      planSofiaHomeApproach({worldId,world,realMs,cityMs,presence:homeConversationPresence});
     if(approach){
      const origin=householdRoomOrigin(people[id],realMs);
      const path=origin&&householdRoute(origin.locationId,approach.locationId,cityMs);
@@ -194,6 +194,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      }
     }
    }
+   if(!allowed(routine?.locationId))continue;
+   const observed=readResidentMovementAnchor(world,id,new Date(realMs));
    const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
    if(household){
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);

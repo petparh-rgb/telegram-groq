@@ -58,3 +58,29 @@ test("she does not follow Max across worlds, interrupt a shower, pursue a bad mo
   {sofia_shower:{...state.per_character[id].sofia_shower,startedCityMs:t-min}},
  ])assert.equal(plan(homeConversationPresence,{per_character:{[id]:{...state.per_character[id],...fields}}}),null);
 });
+
+test("Sofia can choose to leave the living room for Max's kitchen in the evening, without any shower",()=>{
+ const evening=Date.parse("2026-12-10T20:00:00Z");
+ const config={...cfg,cityMs:evening,realMs:evening,lastSimulatedAt:stamp(evening-10*min),
+   homeConversationPresence:{...homeConversationPresence,position:{...homeConversationPresence.position,updated_at:stamp(evening-2*min)}}};
+ const world={per_character:{[id]:{private_zone_id:"homeliving",private_zone_at:stamp(evening-6*min),current_activity:"Читает книгу"}}};
+ const departure=advanceLivePublicMovement({...config,world});
+ assert.equal(departure.departures,1);
+ assert.deepEqual(departure.world.living_world_execution.journeys[id].householdPath,["homeliving","home","homekitchen"]);
+ const arrive=advanceLivePublicMovement({...config,world:departure.world,cityMs:evening+10*min,realMs:evening+10*min});
+ assert.equal(arrive.arrivals,1);
+ assert.equal(arrive.world.per_character[id].private_zone_id,"homekitchen");
+ assert.equal(arrive.world.per_character[id].sofia_shower,null);
+ assert.equal(pickArrivalOpening({worldId,world:arrive.world,position:config.homeConversationPresence.position,
+   locationId:"homekitchen",visitors:[visitor],relations:[homeConversationPresence.relation],visibleSince:evening-2*min,
+   now:new Date(evening+10*min)})?.characterId,id);
+});
+
+test("an ordinary approach still needs a different known room and Sofia to be free",()=>{
+ const revise=(locationId,activity)=>({per_character:{[id]:{private_zone_id:locationId,private_zone_at:stamp(t-10*min),current_activity:activity}}});
+ assert.ok(plan(homeConversationPresence,revise("homeliving","Читает книгу")));
+ assert.equal(plan(homeConversationPresence,revise("homebedroom","Спит")),null);
+ assert.equal(plan(homeConversationPresence,revise("homekitchen","Читает книгу")),null);
+ assert.equal(plan(homeConversationPresence,revise("homebathroom","Ненадолго зашла в туалет")),null);
+ assert.equal(plan(homeConversationPresence,revise(undefined,"Читает книгу")),null);
+});
