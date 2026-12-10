@@ -1,3 +1,4 @@
+import {isPostShowerPosition} from "./city-shower-scene.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
 import { getSofiaBackgroundLearning } from "./learning-library.js";
@@ -461,6 +462,7 @@ export function createWorldLifeSystem({
   canSimulate = async () => true,
   canExecutePublicMovement = async () => false,
   loadDepartedMovementIds = async () => null,
+  loadHomeConversationPresence = async () => null,
   logger = console,
   waitForBackgroundLeaseRetry = () => new Promise(resolve => setTimeout(resolve, 3000)),
 }) {
@@ -588,7 +590,10 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           if(deferForGeneration&&afterGiftSocial===state)return false;
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGiftSocial,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,ownedCarsEnabled:economyOn&&!deferForGeneration,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady,enabled:!deferForGeneration});
+          const homeConversationPresence=!generationReady&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
+            process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&isPostShowerPosition(anchors.world,realMs)
+            ?await loadHomeConversationPresence(chatId,String(worldId)).catch(()=>null):null;
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,homeConversationPresence,ownedCarsEnabled:economyOn&&!deferForGeneration,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady,enabled:!deferForGeneration});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           // Do not replace the legacy checkpoint that an unfinished journey
           // still needs. The next movement tick will finish or cancel it.
