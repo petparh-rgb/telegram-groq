@@ -346,6 +346,7 @@ ${cityNightTheme}
 .city-social-post time{color:#dbc5df;font-size:.8rem}
 .city-social-look{aspect-ratio:4/3;max-height:48dvh;margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
 .city-social-gift-photo{aspect-ratio:1;max-width:min(100%,360px);height:auto;margin:8px 0 12px;border-radius:12px}
+.city-social-comments{margin:10px 0;display:grid;gap:8px}.city-social-comments textarea{width:100%;min-height:60px;font-size:16px;box-sizing:border-box}.city-social-actions{display:flex;flex-wrap:wrap;gap:8px}
 .city-social-look img{width:100%;height:100%;object-fit:contain}
 .city-social-locked{color:#ffb8d5}
 #city-social-dialog button[aria-pressed=true]:not([disabled]){border-color:#f092b4;background:#582e4b;color:#fff2f8}
@@ -417,7 +418,7 @@ ${cityNightTheme}
     <div id="city-social-avatar" class="city-social-avatar" aria-hidden="true"></div><p class="city-social-locked">✦ Звезда ленты</p><h3 id="city-social-creator">София</h3><p>Стиль, настроение и город после заката.</p>
     <div class="city-social-bar"><button id="city-social-profile" class="secondary" aria-pressed="false">Посты Софии</button><button id="city-social-mature" class="secondary" aria-pressed="false">Показать 18+</button></div>
   </div>
-  <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
+  <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-news-tab" class="secondary" aria-pressed="false">Новости города</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
   <p id="city-social-notice" class="muted" role="status"></p><div id="city-social-posts"></div>
 </dialog>
 <dialog id="city-quick-gift" aria-labelledby="city-quick-gift-title">
@@ -3805,19 +3806,22 @@ export const cityMiniScript = `
     performStory("create",{title,scene,adultMode:byId("mini-story-adult").checked===true,characterIds:[...storySelected]});
   });
   const socialWindow=byId("city-social-dialog"),socialNotice=byId("city-social-notice");
-  let socialFeed=null,socialAuthor="",socialMature=false,socialBusy=false,socialGeneration=0;
+  let socialFeed=null,socialAuthor="",socialMature=false,socialNews=false,socialBusy=false,socialGeneration=0;
+  const socialDrafts=new Map(),openSocialComments=new Set();
+  const socialMode=()=>socialNews?"news":socialMature?"mature":"public";
   const socialSceneCache=new Map();
   function paintCitySocial(){
     const posts=byId("city-social-posts"),feed=socialFeed;
     posts.replaceChildren();
-    byId("city-social-feature").hidden=!feed?.creatorId&& !socialMature;
+    byId("city-social-feature").hidden=socialNews||!feed?.creatorId&&!socialMature;
     const creator=feed?.authors.find(a=>a.id===feed.creatorId);
     byId("city-social-creator").textContent=creator?.name||"София";
     const avatar=byId("city-social-avatar");
     const person=creator&&data?.characters?.find(c=>c.characterId===creator.id);
     if(person&&avatar.dataset.id!==creator.id){avatar.dataset.id=creator.id;placeCityCharacterArt(avatar,person);}
     if(!creator&&!socialMature){avatar.replaceChildren();delete avatar.dataset.id;}
-    byId("city-social-all").setAttribute("aria-pressed",String(!socialAuthor&&!socialMature));
+    byId("city-social-all").setAttribute("aria-pressed",String(!socialAuthor&&!socialMature&&!socialNews));
+    byId("city-news-tab").setAttribute("aria-pressed",String(socialNews));
     byId("city-social-profile").setAttribute("aria-pressed",String(Boolean(creator&&socialAuthor===creator.id&&!socialMature)));
     byId("city-social-mature").textContent=socialMature?"Скрыть 18+":"Показать 18+";
     byId("city-social-mature").setAttribute("aria-pressed",String(socialMature));
@@ -3827,11 +3831,11 @@ export const cityMiniScript = `
     const visible=feed.posts.filter(p=>p.mature===socialMature&&(!socialAuthor||p.characterId===socialAuthor));
     for(const p of visible){
       const author=authors.get(p.characterId);
-      if(!author)continue;
+      if(!author&&!socialNews)continue;
       const article=element("article","","city-social-post"),line=element("div","","city-social-byline");
-      const name=element("button",author.name,"secondary");
-      name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
-      const time=element("time",new Date(p.at).toISOString().slice(5,16).replace("T"," · ")+" · игровое время");
+      const name=socialNews?element("span",p.at===null?"Городской путеводитель":"Новости города"):element("button",author.name,"secondary");
+      if(!socialNews)name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
+      const time=element("time",p.at===null?"":new Date(p.at).toISOString().slice(5,socialNews?10:16).replace("T"," · ")+" · игровое время");
       line.append(name,time);
       const like=element("button",p.liked?"♥ Нравится":"♡ Нравится","secondary");
       like.disabled=socialBusy;like.setAttribute("aria-pressed",String(p.liked));
@@ -3844,7 +3848,7 @@ export const cityMiniScript = `
         photo.dataset.giftArt=p.giftArt;photo.setAttribute("role","img");
         photo.setAttribute("aria-label",p.title);article.append(photo);
       }
-      if(author.id===feed.creatorId&&typeof p.scene==="string"){
+      if(author?.id===feed.creatorId&&typeof p.scene==="string"){
         const picture=element("figure","","city-social-look");picture.hidden=true;article.append(picture);
         const mode=p.mature?"mature":"public",rev=socialGeneration;
         const key=mode+":"+p.scene;
@@ -3869,20 +3873,43 @@ export const cityMiniScript = `
           picture.append(img);img.src=url;
         });
       }
-      article.append(element("p",p.text),like);posts.append(article);
+      const reactions=element("div","","city-social-actions");
+      const comments=Array.isArray(p.comments)?p.comments:[];
+      const commentButton=element("button",comments.length?"Комментарии ("+comments.length+")":"Комментировать","secondary");
+      commentButton.setAttribute("aria-expanded",String(openSocialComments.has(p.id)));
+      commentButton.addEventListener("click",()=>{
+        if(openSocialComments.has(p.id))openSocialComments.delete(p.id);else openSocialComments.add(p.id);
+        paintCitySocial();
+      });
+      reactions.append(like,commentButton);
+      article.append(element("p",p.text),reactions);
+      if(openSocialComments.has(p.id)){
+        const thread=element("div","","city-social-comments");
+        for(const c of comments)thread.append(element("p",c.author+": "+c.text));
+        const form=element("form","","city-social-comments"),input=element("textarea");
+        const draft=socialDrafts.get(p.id)||{};
+        input.maxLength=400;input.required=true;input.disabled=socialBusy;input.value=draft.text||"";
+        input.setAttribute("aria-label","Комментарий");
+        input.addEventListener("input",()=>socialDrafts.set(p.id,{text:input.value}));
+        const submit=element("button","Отправить комментарий","secondary");
+        submit.type="submit";submit.disabled=socialBusy;
+        form.append(input,submit);form.addEventListener("submit",event=>{event.preventDefault();void submitSocialComment(p,input.value);});
+        thread.append(form);article.append(thread);
+      }
+      posts.append(article);
     }
     if(!visible.length)posts.append(element("p","В этом разделе пока нет публикаций.","muted"));
   }
   async function loadCitySocial(){
     if(!socialWindow.open||!hasCityIdentity())return;
-    const rev=++socialGeneration,mode=socialMature?"mature":"public";
+    const rev=++socialGeneration,mode=socialMode();
     socialBusy=true;socialFeed=null;socialNotice.textContent="Загружаем публикации…";paintCitySocial();
     try{
       const response=await cityFetch("/city-social",{headers:{...cityAuthHeaders(),"X-City-Social-Mode":mode},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const {feed}=await response.json();
       if(rev!==socialGeneration||!socialWindow.open)return;
-      if(!feed||!Array.isArray(feed.posts)||!Array.isArray(feed.authors)||feed.mature!==socialMature)throw Error("invalid feed");
+      if(!feed||!Array.isArray(feed.posts)||!Array.isArray(feed.authors)||feed.mature!==socialMature||Boolean(feed.news)!==socialNews)throw Error("invalid feed");
       socialFeed=feed;socialNotice.textContent=socialMature?"Закрытый раздел. Личные встречи сюда не публикуются.":"";
     }catch{if(rev===socialGeneration)socialNotice.textContent="Не удалось загрузить ленту. Попробуй обновить.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
@@ -3892,7 +3919,7 @@ export const cityMiniScript = `
     const rev=socialGeneration;
     socialBusy=true;paintCitySocial();
     try{
-      const response=await cityFetch("/city-social-like",{method:"POST",headers:{...cityAuthHeaders(),"X-City-Social-Mode":socialMature?"mature":"public","Content-Type":"application/json"},
+      const response=await cityFetch("/city-social-like",{method:"POST",headers:{...cityAuthHeaders(),"X-City-Social-Mode":socialMode(),"Content-Type":"application/json"},
         body:JSON.stringify({id:post.id,liked:!post.liked}),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
@@ -3902,12 +3929,33 @@ export const cityMiniScript = `
     }catch{if(rev===socialGeneration)socialNotice.textContent="Реакция не подтверждена. Обнови ленту.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
   }
+  async function submitSocialComment(post,text){
+    if(socialBusy||!text.trim()||!socialWindow.open||!hasCityIdentity())return;
+    const rev=socialGeneration,mode=socialMode(),draft=socialDrafts.get(post.id);
+    const nonce=draft?.text===text&&draft.nonce?draft.nonce:crypto.randomUUID();
+    socialDrafts.set(post.id,{text,nonce});
+    socialBusy=true;paintCitySocial();
+    try{
+      const response=await cityFetch("/city-social-comment",{method:"POST",
+        headers:{...cityAuthHeaders(),"X-City-Social-Mode":mode,"Content-Type":"application/json"},
+        body:JSON.stringify({id:post.id,nonce,text}),cache:"no-store"});
+      if(!response.ok)throw Error(String(response.status));
+      const result=await response.json();
+      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(result.ok!==true||typeof result.comment?.id!=="string"||typeof result.comment?.text!=="string")throw Error("invalid comment");
+      const old=post.comments||[];
+      if(!old.some(c=>c.id===result.comment.id))post.comments=[...old,result.comment];
+      socialDrafts.delete(post.id);
+      socialNotice.textContent="";
+    }catch{if(rev===socialGeneration)socialNotice.textContent="Комментарий не подтверждён. Можно повторить отправку.";}
+    finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
+  }
   byId("open-city-social").addEventListener("click",()=>{
     if(!hasCityIdentity()||socialWindow.open)return;
     socialWindow.showModal();loadCitySocial();
   });
   byId("close-city-social").addEventListener("click",()=>socialWindow.close());
-  socialWindow.addEventListener("close",()=>{socialSceneCache.clear();socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNotice.textContent="";paintCitySocial();});
+  socialWindow.addEventListener("close",()=>{socialSceneCache.clear();socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNews=false;openSocialComments.clear();socialDrafts.clear();socialNotice.textContent="";paintCitySocial();});
   byId("city-social-refresh").addEventListener("click",loadCitySocial);
   byId("city-social-profile").addEventListener("click",()=>{
     if(!socialFeed?.creatorId)return;
@@ -3916,8 +3964,12 @@ export const cityMiniScript = `
   });
   byId("city-social-all").addEventListener("click",()=>{
     socialAuthor="";
-    if(socialMature){socialMature=false;loadCitySocial();}
+    if(socialMature||socialNews){socialMature=false;socialNews=false;loadCitySocial();}
     else paintCitySocial();
+  });
+  byId("city-news-tab").addEventListener("click",()=>{
+    if(socialNews)return;
+    socialAuthor="";socialMature=false;socialNews=true;loadCitySocial();
   });
   byId("city-social-mature").addEventListener("click",()=>{
     socialAuthor="";socialMature=!socialMature;loadCitySocial();

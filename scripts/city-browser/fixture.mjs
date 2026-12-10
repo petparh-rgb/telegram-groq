@@ -6,7 +6,7 @@ import { createCityNavigation, cityView } from "../../src/city-navigation.js";
 import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
-import { changeCitySocialLike,readCitySocial } from "../../src/city-social.js";
+import { changeCitySocialLike,readCitySocial,submitCitySocialComment } from "../../src/city-social.js";
 import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
 import {projectLiveGiftReactions} from "../../src/living-world/live-gift.js";
 import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
@@ -87,13 +87,14 @@ const miniOptions={
       return {ok:false};
     },
   }:{}),
-  ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action)=>{
+  ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action,news)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
-      cityMs:socialAt,realMs:socialAt,mature,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
+      cityMs:socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
     if(!action)return readCitySocial(params);
-    const change=changeCitySocialLike(params,action);
-    if(change?.changed)socialWorld={...socialWorld,city_social_likes:change.value};
+    const comment=typeof action.text==="string";
+    const change=comment?submitCitySocialComment(params,action):changeCitySocialLike(params,action);
+    if(change?.changed)socialWorld={...socialWorld,[comment?"city_social_comments":"city_social_likes"]:change.value};
     return change;
   }}:{}),
   ...(commerceFixture ? {loadPhone:async()=>({contacts:phase==="quick-gift"?[{id:sofia,name:"София"}]:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{

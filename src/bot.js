@@ -2,7 +2,7 @@ import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
-import {changeCitySocialLike,readCitySocial} from "./city-social.js";
+import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
@@ -8652,15 +8652,15 @@ async function cityInvitationTick() {
   }catch(error){logSafeError("Background city invitation failed",error);}
   finally{cityInvitationRunning=false;}
 }
-async function runMiniCitySocial(chatId,mature,action){
+async function runMiniCitySocial(chatId,mature,action,news=false){
   if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)return null;
   const run=async()=>{
     const [roster,extraPublications,giftArtRows]=await Promise.all([
       loadScheduledCityResidents(worldId),
-      readCitySocialExtraPublications(db,String(worldId),mature),
-      mature!==true?db("city_social_art",{world_id:"eq."+String(worldId),
+      news?[]:readCitySocialExtraPublications(db,String(worldId),mature),
+      !news&&mature!==true?db("city_social_art",{world_id:"eq."+String(worldId),
         scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
         select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]):[],
     ]);
@@ -8671,17 +8671,21 @@ async function runMiniCitySocial(chatId,mature,action){
       const row=rows?.[0],previousAt=Date.parse(row?.updated_at);
       if(!row||!Number.isFinite(previousAt))return null;
       const world=row.world_state||{},realMs=Date.now();
-      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,extraPublications,availableGiftScenes};
+      const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,news,extraPublications,availableGiftScenes};
       if(!action)return readCitySocial(params);
-      const change=changeCitySocialLike(params,action);
+      const commenting=typeof action.text==="string";
+      const field=commenting?"city_social_comments":"city_social_likes";
+      const change=commenting?submitCitySocialComment(params,action):changeCitySocialLike(params,action);
       if(!change||!change.changed)return change;
       // City focus can also pause/unpause via a compare-and-swap outside this lease.
       const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
-        world_state:{...world,city_social_likes:change.value},updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+        world_state:{...world,[field]:change.value},updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
       });
       if(Array.isArray(saved)&&!saved.length)continue;
-      const checked=saved?.[0]?.world_state?.city_social_likes;
-      if(checked?.version!==1||!Array.isArray(checked.ids)||checked.ids.includes(action.id)!==change.liked)throw new Error("City social like not confirmed");
+      const checked=saved?.[0]?.world_state?.[field];
+      if(checked?.version!==1||(commenting
+        ?checked.worldId!==String(worldId)||!checked.items?.some(row=>row.id===change.comment.id&&row.postId===action.id&&row.text===change.comment.text)
+        :!Array.isArray(checked.ids)||checked.ids.includes(action.id)!==change.liked))throw new Error("City social write not confirmed");
       return change;
     }
     return null;
