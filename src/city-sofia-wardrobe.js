@@ -22,6 +22,7 @@ export const citySofiaWardrobe = Object.freeze([
   ["v2-home-knit-reading", "Белый трикотаж для чтения", "Дом"],
   ["v2-home-plaid", "Клетчатая рубашка, белый топ и шорты", "Дом"],
   ["v2-home-satin-cherry", "Вишнёвый сатиновый топ и шорты", "Дом"],
+  ["v2-home-satin-black-lace", "Чёрный атласный топ и шорты с цветочным кружевом", "Дом"],
   ["v2-everyday-milk-cardigan", "Молочный кардиган", "Город"],
   ["v2-everyday-grey-terrace", "Серый трикотажный комплект", "Город"],
   ["v2-everyday-terracotta", "Терракотовый корсет и кожаная куртка", "Город"],
