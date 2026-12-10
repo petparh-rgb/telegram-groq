@@ -13,6 +13,7 @@ import {CITY_CATALOG,ONLINE_STORES,catalogPurchaseAllowed} from "./city-catalog.
 import {cityEntryAllowed} from "./city-conditions.js";
 import {applyCarGift} from "./property-assets.js";
 import {isCarInUse,residentAtGiftLocation} from "./car-gift-flow.js";
+import {projectVacationForOwner,residentIsVacationing} from "./vacation-flow.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
@@ -76,6 +77,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
   requests:readFamilyRequests({...common,previous:world.living_world_family_requests}),
+  vacations:projectVacationForOwner({...s,world}),
   rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),
   contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80),canReceiveKeys:residentAtGiftLocation(world,c,confirmedLocationId,realMs)})),
   catalog:Object.values(CITY_CATALOG).map(c=>({id:c.id,name:c.name,price:c.price,locations:c.locations,kind:c.kind,
@@ -110,7 +112,7 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   r=configureFamilyBank({...common,previous:world.living_world_family_bank,expectedRevision:p.expectedBankRevision,enabled:p.enabled,dailyLimit:p.dailyLimit,monthlyAllowance:p.monthlyAllowance});
   if(r.ok)next.living_world_family_bank=r.state;break;
  case "item":
-  if(p.recipientId&&unavailableIds.includes(p.recipientId))return fail("participant_unavailable");
+  if(p.recipientId&&(unavailableIds.includes(p.recipientId)||residentIsVacationing(world,p.recipientId)))return fail("participant_unavailable");
   r=applyCommerceAction({...common,previous:commerce,operationSource:source,action:{kind:p.kind,item_id:p.itemId,order_id:p.orderId,gift_id:p.giftId,recipient_id:p.recipientId,quantity:p.quantity}});
   if(r.ok)next.living_world_city_inventory=r.state;break;
  case "car_gift":{

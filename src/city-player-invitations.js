@@ -28,6 +28,7 @@ const isFree=(resident,start,end,routine)=> {
 const overlap=(a,b)=>a.startsAt<b.endsAt&&b.startsAt<a.endsAt;
 const keep=(r,at)=>r.endsAt+72*H>at;
 const parkOnly=isNightParkResident;
+const onVacation=(world,id)=>Boolean(world?.per_character?.[String(id)]?.living_world_vacation_id);
 const canSchedule=c=>adult(c)&&!isStripClubStaff(c);
 export const cityInvitationVenues=c=>isStripClubStaff(c)?[]:parkOnly(c)?["park"]:PLAYER_INVITATION_VENUES;
 const nightWindow=(start,end)=>{
@@ -78,7 +79,7 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
  const items=all.filter(r=>keep(r,cityMs));
  if(parsed.action==="invite"){
   const resident=roster.find(c=>adult(c)&&String(c.id)===parsed.characterId);
-  if(!resident||occupiedIds.includes(parsed.characterId))return fail("Персонаж сейчас недоступен.");
+  if(!resident||occupiedIds.includes(parsed.characterId)||onVacation(world,parsed.characterId))return fail("Персонаж сейчас недоступен.");
   if(isStripClubStaff(resident))return fail("С этим сотрудником можно пообщаться в клубе во время смены.");
   if(parkOnly(resident)&&parsed.locationId!=="park")return fail("С этим персонажем можно встретиться только в парке ночью.");
   if(items.some(r=>r.characterId===parsed.characterId&&((r.status==="pending"&&r.startsAt>cityMs)||(r.status==="accepted"&&r.endsAt>cityMs))))return fail("С этим персонажем уже есть приглашение или встреча.");
@@ -101,7 +102,7 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
  }
  if(row.direction!=="to_max"||row.status!=="pending"||row.startsAt<=cityMs)return fail("Приглашение уже закрыто.");
  if(parsed.action==="decline")return commit(items,{...row,status:"declined"},"Приглашение отклонено.");
- if(occupiedIds.includes(row.characterId)||!compatible(row,resident,items,ctx))return fail("Обстоятельства изменились, это время уже недоступно.");
+ if(occupiedIds.includes(row.characterId)||onVacation(world,row.characterId)||!compatible(row,resident,items,ctx))return fail("Обстоятельства изменились, это время уже недоступно.");
  return commit(items,{...row,status:"accepted"},"Встреча запланирована. Макс остаётся на месте, деньги не списаны.");
 }
 
@@ -113,7 +114,7 @@ export function proposeCityPlayerInvitation({world,roster=[],relations=[],cityMs
  const items=all.filter(r=>keep(r,cityMs));
  if(items.some(r=>r.direction==="to_max"&&
      ((r.status==="pending"&&r.startsAt>cityMs)||cityMs-r.createdAt<6*H)))return null;
- const candidates=roster.filter(canSchedule).map(c=>{
+ const candidates=roster.filter(c=>canSchedule(c)&&!onVacation(world,c.id)).map(c=>{
   const id=String(c.id),r=relations.find(x=>String(x.character_id)===id);
   const trust=bounded(r?.trust,0),affection=bounded(r?.affection,0),tension=bounded(r?.tension,0);
   const initiative=normalizeResidentInitiative(c.initiative);

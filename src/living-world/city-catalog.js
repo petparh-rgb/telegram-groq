@@ -3,6 +3,7 @@
 import {isNightClubOpen} from "../night-club.js";
 import {isStripClubOpen} from "../city-navigation.js";
 import {ASSET_TYPES,ASSET_SERVICES} from "./property-assets.js";
+import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const entries=[
  ["coffee","Кофе",200,["cafe","cafecounter","cafehall","cafewindow","cafepatio","mallfood"]],
  ["meal","Обед",450,["cafe","restaurant","cafehall","cafewindow","cafepatio","resthall","restterrace","mallfood"]],
@@ -67,6 +68,7 @@ const entries=[
  ["gift_watch","Наручные часы",4600,["mallshops","online_market"],"goods"],
  ["gift_headphones","Беспроводные наушники",4300,["mall","mallshops","online_market"],"goods"],
  ["gift_instant_camera","Камера моментальной печати",5600,["mallshops","online_market"],"goods"],
+ [CITY_COAST_VOUCHER,"Путёвка на побережье · 1 игровой день",3500,["mallshops","online_market"],"goods"],
  ["gift_potted_plant","Комнатное растение",650,["mallshops","centerstreet","online_market"],"goods"],
  ["delivery","Доставка заказа",150,["online_market","online_intimate"]],
  ...Object.entries(ASSET_TYPES).map(([id,a])=>[id,a.name,a.price,[a.kind==="car"?"online_auto":"online_property"]]),

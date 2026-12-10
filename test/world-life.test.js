@@ -1173,7 +1173,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, activeStory = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
@@ -1182,7 +1182,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const old = noon - (due ? 31 : 29) * minute;
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
-  if (romance || learning) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
+  if (romance || learning || seedVacation) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
   if (crowded) for (let i=0;i<64;i++) residents.push({
     id:"resident-"+i,name:"Житель "+i,age:30,citySchedule:{},
     personality:"Описание характера. ".repeat(120)
@@ -1219,11 +1219,23 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     assert.ok(keys.ok);
     row.world_state=keys.world;
   }
+  if(seedVacation){
+    const at=noon-6*minute;
+    const run=(world,action,payload,offset)=>applyCommercePhoneAction({world,worldId:"world",characters:residents,
+      cityMs:at+offset,realMs:at+offset,confirmedLocationId:"mallshops",request:{action,payload,revision:world.living_world_phone_revision??0}});
+    const seeded={...row.world_state,per_character:{...row.world_state.per_character,
+      sofia:{private_zone_id:"homekitchen",private_zone_at:new Date(at).toISOString()}}};
+    const bought=run(seeded,"buy",{storeId:"mallshops",lines:[{sku:"gift_coast_voucher",quantity:1}]},1);
+    assert.ok(bought.ok);
+    const offer=run(bought.world,"item",{kind:"offer_gift",itemId:bought.world.living_world_city_inventory.items[0].id,recipientId:"sofia"},2);
+    assert.ok(offer.ok);
+    row.world_state=offer.world;
+  }
   const logErrors = [];
   let interactiveLeaseAttempts = 0, retryCount = 0;
   const system = createWorldLifeSystem({
     db: async (table, params, method = "GET", body) => {
-      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: activeArchivedStory?"archived-story":requests&&changedScope==="active"?"new-story":null }];
+      if (table === "bot_chat_state") return [{ chat_id: "123", active_story_id: activeArchivedStory?"archived-story":activeStory?"story":requests&&changedScope==="active"?"new-story":null }];
       if (table === "bot_world_accounts") {
         assert.equal(params.telegram_user_id,"eq.123");
         return [{world_id:requests&&changedScope==="owner"?"other-world":"world"}];
@@ -1556,4 +1568,43 @@ test("an idle city accepts a pending car gift even when a completed story exists
  assert.equal(f.requestCount(),0);
  assert.equal(inventory.assetGifts[0].status,"accepted");
  assert.equal(inventory.assets[0].ownerId,"alina");
+});
+
+test("an idle city with a completed story advances vacation without a provider turn, and scopes the real return to Sofia",async t=>{
+ const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
+ t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});
+ process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED="true";
+ const f=publicWorldSchedulerFixture(t,{due:true,seedVacation:true});
+ await f.system.tick();
+ const at=()=>f.readRow().world_state;
+ assert.equal(at().living_world_vacations.records[0].status,"accepted");
+ f.advance(1);
+ await f.system.tick();
+ const trip=at().living_world_vacations.records[0];
+ assert.equal(trip.status,"away");
+ assert.equal(trip.dueCityAt-trip.departCityAt,24*60*60*1000);
+ assert.equal(at().per_character.sofia.private_zone_id,null);
+ f.advance(360);
+ await f.system.tick();
+ assert.equal(at().living_world_vacations.records[0].status,"returned");
+ assert.equal(at().per_character.sofia.private_zone_id,"homeliving");
+ assert.deepEqual(f.logErrors,[]);
+ assert.equal(f.requestCount(),0);
+ assert.equal(f.events.length,0);
+ assert.equal(f.directMessages.length,0);
+ const memory=await f.system.getCharacterContext("world","sofia","Как отдохнула?",f.residents.find(p=>p.id==="sofia"));
+ assert.match(memory,/ТВОЙ ПОДТВЕРЖДЁННЫЙ ОТДЫХ/);
+ const other=await f.system.getCharacterContext("world","alina","Что делала?",f.residents[0]);
+ assert.doesNotMatch(other,/ТВОЙ ПОДТВЕРЖДЁННЫЙ ОТДЫХ/);
+});
+
+test("an active story does not move or accept vacation gifts",async t=>{
+ const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
+ t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});
+ process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED="true";
+ const f=publicWorldSchedulerFixture(t,{due:false,seedVacation:true,activeStory:true});
+ await f.system.tick();
+ assert.equal(f.readRow().world_state.living_world_vacations,undefined);
+ assert.equal(f.readRow().world_state.living_world_city_inventory.gifts[0].status,"pending");
+ assert.deepEqual(f.logErrors,[]);
 });

@@ -1,3 +1,4 @@
+import {CITY_COAST_VOUCHER} from "./living-world/vacation-config.js";
 import { STRIP_CLUB_ROOM_IDS } from "./city-navigation.js";
 import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-depth.js";
 import { cityGiftArt,cityGiftArtCss } from "./city-gift-art.js";
@@ -1544,7 +1545,7 @@ export const cityMiniScript = `
       }
       metrics.append(row);
     }
-    byId("profile-location").textContent=loc?.name||"Местоположение неизвестно";
+    byId("profile-location").textContent=person.away?vacationAway(person.vacationDueCityAt):loc?.name||"Местоположение неизвестно";
     byId("profile-activity").textContent=person.sharedHomePresence?homePresenceLabel(person):person.activity||"Нет данных о занятии";
     const observed=person.observedLocation,observedPlace=data.locations.find(l=>l.id===observed?.locationId);
     byId("profile-observed-location").textContent=observedPlace?observedPlace.name+" · "+String(observed.observedAt).slice(11,16)+" UTC":"Нет свежих публичных данных";
@@ -1625,7 +1626,7 @@ export const cityMiniScript = `
         const button=element("button","","profile");button.disabled=busy;
         const photo=element("div","","portrait city-silhouette-frame");
         placeCityCharacterArt(photo,person);
-        const body=element("div","","card-body");body.append(element("strong",person.name),element("small",locs.find(l=>l.id===person.locationId)?.name||"Локация неизвестна"),element("small",person.activity||""));
+        const body=element("div","","card-body");body.append(element("strong",person.name),element("small",person.away?vacationAway(person.vacationDueCityAt):locs.find(l=>l.id===person.locationId)?.name||"Локация неизвестна"),element("small",person.activity||""));
         const nearby=person.locationId===data.currentId;
         const visitor=(data.visitors||[]).some(v=>v.characterId===person.characterId);
         if(nearby&&!person.sharedHomePresence)body.append(element("div",!data.paused&&visitor?"Можно подойти":"По расписанию рядом","character-presence"));
@@ -1864,6 +1865,10 @@ export const cityMiniScript = `
     renderStoryDraft();
     byId("story-transcript-note").textContent="Предложение подготовлено. Отправь его, чтобы участники могли ответить. Позиции на карте пока не меняются.";
   }
+  const coastVoucher=${JSON.stringify(CITY_COAST_VOUCHER)};
+  const vacationDate=at=>Number.isSafeInteger(at)&&Math.abs(at)<=8640000000000000
+    ? new Intl.DateTimeFormat("ru-RU",{timeZone:"UTC",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(at)) : "";
+  const vacationAway=at=>vacationDate(at)?"В отъезде до "+vacationDate(at)+" (игровое время)":"В отъезде";
   function renderSofiaStatus() {
     const status = data.sofiaStatus;
     byId("sofia-city-status").hidden = !status;
@@ -1873,7 +1878,7 @@ export const cityMiniScript = `
     byId("sofia-city-location").textContent = status.status === "confirmed"
       ? status.location + (elapsed === null ? "" : elapsed === 0 ? " · только что" : " · " + elapsed + " мин назад")
       : status.status === "scheduled" ? status.location + " · по расписанию"
-      : status.status === "transit" ? "В пути" : "Место не подтверждено";
+      : status.status === "away" ? vacationAway(status.dueCityAt) : status.status === "transit" ? "В пути" : "Место не подтверждено";
     byId("sofia-city-activity").textContent = status.activity ||
       (status.status === "transit" ? "Перемещается по городу" : "Занятие не подтверждено");
     byId("sofia-city-nearby").textContent = status.nearby?.length
@@ -2589,7 +2594,7 @@ export const cityMiniScript = `
           element("span",String(qty)),commerceButton("+",()=>{
             if(assetStore)commerceCart.clear();
             commerceCart.set(product.id,qty+1);renderCommerce();
-          },disabled||!available(product)||qty===(assetStore?1:5)||(!assetStore&&!qty&&commerceCart.size>=12)));
+          },disabled||!available(product)||qty===(assetStore||product.id===coastVoucher?1:5)||(!assetStore&&!qty&&commerceCart.size>=12)));
         row.append(controls);panel.append(row);
         }
       }
@@ -2677,6 +2682,13 @@ export const cityMiniScript = `
         const row=commerceRow(gift.name+" · "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется","car_keys");
         if(gift.fromId===s.playerId&&gift.status==="pending")row.append(commerceButton("Отозвать ключи",()=>quoteCommerce("car_gift",{kind:"cancel",giftId:gift.id},"Отозвать предложение ключей?"),disabled));
         panel.append(row);
+      }
+      const vacations=commerceList(s.vacations);
+      if(vacations.length){
+        panel.append(element("h3","Поездки"));
+        for(const v of vacations.slice().reverse())panel.append(commerceRow("Побережье · "+commerceContact(v.characterId),
+          v.status==="away"?vacationAway(v.dueCityAt):v.status==="returned"?"Возвращение подтверждено · "+vacationDate(v.returnedCityAt):
+          "Путёвка принята. Дата появится после отправления."));
       }
       panel.append(element("h3","Подарки"));
       const gifts=commerceList(inventory.gifts).slice(-10).reverse();

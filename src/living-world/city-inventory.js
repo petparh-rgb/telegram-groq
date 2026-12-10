@@ -6,6 +6,7 @@ import {readEconomyAccounts,applyPlayerCart} from "./city-economy.js";
 import {validItemUsage,validItemOperations,validWardrobe,remainingQuantity,itemPlacement,applyOwnedItemOperation,projectOwnedItems} from "./owned-items.js";
 import {confirmedSharedHome} from "../shared-home-presence.js";
 import {readAssetRegistry,importAssetReceipt,projectAssets,projectCarGifts} from "./property-assets.js";
+import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const H=3600000,MAX=600,MAX_GIFTS=300;
 const goods=new Set(Object.values(CITY_CATALOG).filter(item=>item.kind==="goods").map(item=>item.id));
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);
@@ -106,6 +107,8 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
  if(source!==undefined&&(typeof source!=="string"||source.length>300||!source.startsWith("worldlife:"+worldId+":")||state.gifts.some(g=>g.evidenceKey===source||g.resolutionKey===source)||state.orders.some(o=>o.receiveEvidence===source)||(state.itemOperations??[]).some(op=>op.source===source)))return fail("duplicate_evidence");
  if(["store","retrieve","wear","remove","consume"].includes(action.kind)){
   if(!time(operationCityMs)||!time(operationRealMs)||operationCityMs>cityMs||operationRealMs>realMs)return fail("invalid_operation_time");
+  if(state.items.find(i=>i.id===action.item_id)?.sku===CITY_COAST_VOUCHER&&
+    (action.kind!=="consume"||!operationSource?.startsWith("worldlife:"+worldId+":vacation:")||!operationSource.endsWith(":redeem")))return fail("voucher_for_gift_only");
   const result=applyOwnedItemOperation(state,{actorId,action,cityMs:operationCityMs,realMs:operationRealMs,source:evidenceKey??operationSource,atOwnHome,storageId});
   if(!result.ok)return fail(result.reason);
  }else if(action.kind==="receive"){
@@ -117,6 +120,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
   const i=state.items.find(i=>i.id===action.item_id&&i.ownerId===actorId);
   // Whole lot, not a split; private personal-care goods stay non-transferable.
   if(!i||remainingQuantity(i)!==i.quantity||itemPlacement(i)!=="carried"||CITY_CATALOG[i.sku].adultOnly||!roster.has(action.recipient_id)||actorId===action.recipient_id||state.gifts.length>=MAX_GIFTS||state.gifts.some(g=>g.itemId===i.id&&g.status==="pending"))return fail("gift_unavailable");
+  if(i.sku===CITY_COAST_VOUCHER&&(!isPlayer(roster.get(actorId))||isPlayer(roster.get(action.recipient_id))||i.quantity!==1))return fail("voucher_for_gift_only");
   const id=hash(worldId,i.id,actorId,action.recipient_id,realMs);
   if(state.gifts.some(g=>g.id===id))return fail("duplicate_gift");
   const last=state.gifts.filter(g=>g.itemId===i.id).at(-1);
@@ -126,6 +130,7 @@ export function applyCommerceAction({previous,worldId,characters,actorId,cityMs,
   const g=state.gifts.find(g=>g.id===action.gift_id&&g.toId===actorId&&g.status==="pending");
   const i=g&&state.items.find(i=>i.id===g.itemId&&i.ownerId===g.fromId);
   if(!g||!i||realMs<=g.offeredRealAt)return fail("gift_unavailable");
+  if(i.sku===CITY_COAST_VOUCHER&&action.kind==="accept_gift"&&operationSource!=="worldlife:"+worldId+":vacation:"+g.id+":accept")return fail("voucher_for_gift_only");
   g.status=action.kind==="accept_gift"?"accepted":"declined";g.resolvedRealAt=realMs;
   if(source)g.resolutionKey=source;
   if(g.status==="accepted"){i.ownerId=actorId;delete i.usage;}

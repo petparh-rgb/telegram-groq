@@ -1,8 +1,9 @@
 // Usage state is separate from original receipt quantity and gift history.
 // No item deletion, invented ownership, or automatic reduction from prose.
 import {createHash} from "node:crypto";
+import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const H=3600000,MAX=600;
-const consumables=new Set(["groceries","cosmetics","intimate_hygiene","condoms","personal_lubricant"]);
+const consumables=new Set([CITY_COAST_VOUCHER,"groceries","cosmetics","intimate_hygiene","condoms","personal_lubricant"]);
 const wearable=Object.freeze({clothing:"clothing",shoes:"shoes",underwear:"underwear"});
 const placements=new Set(["carried","home","worn"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__","constructor","prototype","__player__"].includes(v);

@@ -1,3 +1,4 @@
+import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { getCityLocation } from "./city-navigation.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
 import { projectWorldLocation } from "./city-world-location.js";
@@ -16,6 +17,8 @@ export function projectSofiaCityStatus({ row, roster, currentId, cityNow, now, b
   const id = String(sofia.id);
   const position = people[id];
   const unknown = { status: "unknown", location: "", activity: "", nearby: [] };
+  if(residentIsVacationing(world,id))return {...unknown,status:"away",activity:"Отдых за городом",
+    dueCityAt:vacationDueForResident(world,world?.living_world_vacations?.worldId,id,cityNow.getTime(),now.getTime())};
   if (blocked(id)) return unknown;
   if (isLiveResidentInTransit(world, id)) return { ...unknown, status: "transit" };
 

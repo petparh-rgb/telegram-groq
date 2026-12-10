@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 
 // Static product art contains no world, story, or user information.
 const catalogues = [
+  ["coast", 1, ["gift_coast_voucher"]],
   ["boutique", 4, [
     "gift_coffee_set","gift_tea_set","gift_photo_album","gift_silk_scarf",
     "gift_perfume_set","gift_earrings","gift_watch","gift_headphones",
@@ -27,5 +28,5 @@ for(const [name,grid,ids] of catalogues){
 export const cityGiftArt=Object.freeze(slots);
 export function cityGiftAsset(path){return assets.get(path)??null;}
 export const cityGiftArtCss=Object.entries(slots).map(([id,{path,grid,col,row}])=>
-  '.commerce-gift-thumb[data-gift-art="'+id+'"]{background-image:url("'+path+'");background-size:'+(grid*100)+'% '+(grid*100)+'%;background-position:'+(100*col/(grid-1))+'% '+(100*row/(grid-1))+'%;}'
+  '.commerce-gift-thumb[data-gift-art="'+id+'"]{background-image:url("'+path+'");background-size:'+(grid*100)+'% '+(grid*100)+'%;background-position:'+(grid===1?0:100*col/(grid-1))+'% '+(grid===1?0:100*row/(grid-1))+'%;}'
 ).join("\n");

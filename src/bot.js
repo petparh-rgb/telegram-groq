@@ -1,6 +1,7 @@
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
 import {changeCitySocialLike,readCitySocial} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
+import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
@@ -1140,7 +1141,7 @@ function isPrivateCityUser(ctx) {
 function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
-    cityClockPending(row?.world_state) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
+    cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
   if (isStripClubStaff(person) && !residentPublicLocationAllowed(person, "stripclub", cityNow)) return null;
@@ -1370,6 +1371,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const clockRow=await readCityClockState(worldId);
         if(cityClockPending(clockRow?.world_state))return {opened:false,message:"Город ещё обрабатывает перемотку."};
         const cityNow=cityTimeAt(clockRow?.world_state?.city_clock,now.getTime());
+        if(residentIsVacationing(clockRow?.world_state,characterId))return {opened:false,message:"Персонаж сейчас в отъезде."};
         const visitors = cityVisitorsWithPresence(roster, view.location.id, clockRow, cityNow, now);
         const visitor = visitors.find(person => person.characterId === String(characterId));
         if (offerId !== null) {
@@ -8464,9 +8466,11 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const showHomePresence = isSharedHomeLocation(view.location.id) && !pending;
       const characters = roster.filter(person => /^\d+$/.test(String(person.age).trim()) && Number(person.age)>=18 && Number(person.age)<=120 && String(person.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(person => {
         const presence = cityResidentPresence(person, profileWorld, cityNow, now, storyState);
+        const away=residentIsVacationing(profileWorld?.world_state,person.id);
+        const vacationDueCityAt=away?vacationDueForResident(profileWorld?.world_state,String(worldId),person.id,cityNow.getTime(),now.getTime()):null;
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
         const publicPositionUnavailable = unavailable || pending || isSofiaHomeMorning(person, cityNow) || presence?.presenceSource !== "observed";
-        return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:cityInvitationVenues(person),
+        return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:away?[]:cityInvitationVenues(person),...(away?{away:true,vacationDueCityAt}:{}),
           sharedHomePresence: showHomePresence && !unavailable && !isLiveResidentInTransit(profileWorld?.world_state,person.id) ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
           observedLocation:projectWorldLocation(profileWorld,person.id,now,publicPositionUnavailable),
@@ -8474,7 +8478,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
           locationId:presence?.locationId||null,
           parentLocationId:presence?.parentLocationId||null,
           presenceSource:presence?.presenceSource||null,
-          activity:isLiveResidentInTransit(profileWorld?.world_state,person.id)?(profileWorld?.world_state?.living_world_execution?.journeys?.[person.id]?.ownedCar?"Едет на своей машине":"В пути"):presence?.activity||"Местоположение не подтверждено"};
+          activity:away?"В отъезде":isLiveResidentInTransit(profileWorld?.world_state,person.id)?(profileWorld?.world_state?.living_world_execution?.journeys?.[person.id]?.ownedCar?"Едет на своей машине":"В пути"):presence?.activity||"Местоположение не подтверждено"};
       });
       let relationshipEdges=[],relationshipMapReady=false;
       const ids=characters.map(c=>c.characterId).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));

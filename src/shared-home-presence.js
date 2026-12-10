@@ -27,7 +27,7 @@ function scheduledSharedHome(row, character, now) {
 export function confirmedSharedHome(row, character, now = new Date()) {
   if (!isSofia(character)) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
-  if (person?.public_location_id || person?.living_world_trip_id) return false;
+  if (person?.public_location_id || person?.living_world_trip_id || person?.living_world_vacation_id) return false;
   const room = readConfirmedPrivatePosition(person, now);
   if (person?.shared_home_morning && !scheduledSharedHome(row, character, now)) return false;
   const elapsed = now.getTime() - Date.parse(person?.shared_home_at || "");
@@ -35,6 +35,7 @@ export function confirmedSharedHome(row, character, now = new Date()) {
   return Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= 2*3600000;
 }
 export function sharedHomePresence(row, character, now = new Date()) {
+  if(row?.world_state?.per_character?.[String(character?.id)]?.living_world_vacation_id)return null;
   if (confirmedSharedHome(row, character, now)) return "confirmed";
   return scheduledSharedHome(row, character, now) ? "scheduled" : null;
 }

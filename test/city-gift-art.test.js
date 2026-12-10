@@ -7,20 +7,22 @@ import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {CITY_CATALOG} from "../src/living-world/city-catalog.js";
 
 test("shop art has a unique exact tile per SKU and reusable car keys artwork",()=>{
- assert.equal(Object.keys(cityGiftArt).length,25);
+ assert.equal(Object.keys(cityGiftArt).length,26);
  const occupied=new Set();
  for(const [sku,slot] of Object.entries(cityGiftArt)){
   assert.ok(sku==="car_keys"||CITY_CATALOG[sku],sku);
   const position=slot.path+":"+slot.row+":"+slot.col;
   assert.ok(!occupied.has(position),position);
   occupied.add(position);
-  assert.match(slot.path,/^\/city-gift-art\/(?:boutique|classics)-[a-f0-9]{20}\.webp$/);
+  assert.match(slot.path,/^\/city-gift-art\/(?:boutique|classics|coast)-[a-f0-9]{20}\.webp$/);
   assert.ok(cityGiftAsset(slot.path)?.length<150_000);
   assert.ok(cityMiniHtml.includes('data-gift-art="'+sku+'"'));
  }
  assert.match(cityMiniScript,/Количество: "\+remaining,item.sku/);
  assert.match(cityMiniScript,/Сейчас недоступно",product.id/);
  assert.notEqual(cityGiftArt.car_compact.col,cityGiftArt.car_business.col);
+ assert.equal(cityGiftArt.gift_coast_voucher.grid,1);
+ assert.doesNotMatch(cityMiniHtml,/background-position:NaN/);
 });
 test("immutable gift assets are served without reading any player's world",async()=>{
  const handler=createCityMiniHandler({botToken:"test",allowedUsers:new Set([1]),loadState:async()=>{throw new Error("Do not load world");}});

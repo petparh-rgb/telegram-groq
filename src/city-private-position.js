@@ -13,14 +13,14 @@ const validAt=(value,now)=>{
 export function mergeResidentPrivatePosition(previous,update,at,{occupied=false}={}){
  const now=Date.parse(at);
  const priorAt=validAt(previous?.private_zone_at??previous?.last_background_update_at,now);
- const priorId=isPrivateResidentRoom(previous?.private_zone_id)&&priorAt&&!previous?.public_location_id&&!previous?.living_world_trip_id?previous.private_zone_id:null;
- if(!update||occupied)return {private_zone_id:priorId,private_zone_at:priorId?priorAt:null};
+ const priorId=isPrivateResidentRoom(previous?.private_zone_id)&&priorAt&&!previous?.public_location_id&&!previous?.living_world_trip_id&&!previous?.living_world_vacation_id?previous.private_zone_id:null;
+ if(!update||occupied||previous?.living_world_vacation_id)return {private_zone_id:priorId,private_zone_at:priorId?priorAt:null};
  const zone=isPrivateResidentRoom(update.private_zone_id)&&!normalizePublicLocation(update.public_location_id)&&!update.public_location_id?update.private_zone_id:null;
  // A model's omission or unknown report is not a confirmed new private visit.
  return {private_zone_id:zone,private_zone_at:zone?validAt(at,now):null};
 }
 export function readConfirmedPrivatePosition(person,now=new Date()){
- if(!isPrivateResidentRoom(person?.private_zone_id)||person.public_location_id||person.living_world_trip_id)return null;
+ if(!isPrivateResidentRoom(person?.private_zone_id)||person.public_location_id||person.living_world_trip_id||person.living_world_vacation_id)return null;
  const at=validAt(person.private_zone_at??person.last_background_update_at,now.getTime());
  if(!at||now.getTime()-Date.parse(at)>7200000)return null;
  return {locationId:person.private_zone_id,observedAt:at};

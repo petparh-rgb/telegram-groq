@@ -6,6 +6,7 @@ import {applyCarGift,readAssetRegistry} from "./property-assets.js";
 import {applyCommerceAction} from "./city-inventory.js";
 import {financeRoster} from "./finance-player.js";
 
+import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const adult=c=>/^\d{1,3}$/u.test(String(c?.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120;
 const responseDelay=5*60000;
 export function isCarInUse(world,assetId,cityMs=0){
@@ -16,7 +17,7 @@ export function isCarInUse(world,assetId,cityMs=0){
 export function residentAtGiftLocation(world,character,locationId,realMs){
  if(!adult(character)||!getCityLocation(locationId)||!Number.isSafeInteger(realMs))return false;
  const now=new Date(realMs),person=world?.per_character?.[String(character.id)];
- if(!person||person.living_world_trip_id)return false;
+ if(!person||person.living_world_trip_id||person.living_world_vacation_id)return false;
  const row={world_state:world};
  const room=readConfirmedPrivatePosition(person,now);
  if(isSharedHomeLocation(locationId)){
@@ -39,13 +40,13 @@ export function advancePlayerGifts({world,worldId,characters,cityMs,realMs,occup
  for(const g of (previous.assetGifts??[]).filter(g=>g.status==="pending"&&g.fromId===f.playerId).slice(0,8)){
   const recipient=adults.get(g.toId);
   if(!recipient||blocked.has(g.toId)||realMs<=g.offeredRealAt||cityMs-g.offeredCityAt<responseDelay||
-    world.per_character?.[g.toId]?.living_world_trip_id||isCarInUse(world,g.assetId,cityMs))continue;
+    (world.per_character?.[g.toId]?.living_world_trip_id||world.per_character?.[g.toId]?.living_world_vacation_id)||isCarInUse(world,g.assetId,cityMs))continue;
   const declined=inventory.assets.filter(a=>a.ownerId===g.toId&&a.kind==="car").length>=5;
   const r=applyCarGift(inventory,{actorId:g.toId,giftId:g.id,action:declined?"decline":"accept",cityMs,realMs});
   if(r.ok)inventory=r.state;
  }
- for(const g of previous.gifts.filter(g=>g.status==="pending"&&g.fromId===f.playerId).slice(0,8)){
-  if(!adults.has(g.toId)||blocked.has(g.toId)||world.per_character?.[g.toId]?.living_world_trip_id||
+ for(const g of previous.gifts.filter(g=>g.status==="pending"&&g.fromId===f.playerId&&previous.items?.find(i=>i.id===g.itemId)?.sku!==CITY_COAST_VOUCHER).slice(0,8)){
+  if(!adults.has(g.toId)||blocked.has(g.toId)||(world.per_character?.[g.toId]?.living_world_trip_id||world.per_character?.[g.toId]?.living_world_vacation_id)||
       realMs-g.offeredRealAt<60000)continue;
   const r=applyCommerceAction({previous:inventory,worldId,characters:f.characters,actorId:g.toId,cityMs,realMs,
     action:{kind:"accept_gift",gift_id:g.id},operationSource:"worldlife:"+worldId+":gift-response:"+g.id});

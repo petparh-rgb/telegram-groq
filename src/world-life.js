@@ -39,6 +39,7 @@ import {mergeResidentPrivatePosition, privateEncounterCheckpointUpdates} from ".
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
+import {advanceCityVacations,formatOwnVacationContext,residentIsVacationing,hasVacationWork} from "./living-world/vacation-flow.js";
 import { advancePlayerGifts } from "./living-world/car-gift-flow.js";
 import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
 import {financeRoster} from "./living-world/finance-player.js";
@@ -559,7 +560,11 @@ export function createWorldLifeSystem({
           const deferForGeneration=generationReady&&(cityClockPending(state)||!readLiveExecutionSummary(state)?.inTransit);
           // One initialization on a freshly reset idle city is independent of
           // the text provider. An origin is explicitly not a visit or arrival.
-          if(deferForGeneration&&(!freshIdleRoster||cityClockPending(state)))return false;
+          const economyOn=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
+          // Vacation transitions are deterministic and bounded. Process them
+          // under this idle lease even if provider-backed generation is due.
+          const mayHaveVacation=economyOn&&hasVacationWork(state);
+          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
             ? {...state,per_character:{}} : state,roster,realMs,cityMs:window.cityEnd,
@@ -572,12 +577,12 @@ export function createWorldLifeSystem({
             logger.log("Living World resident origins initialized",{count:origins.initialized});
             return true;
           }
-          if(deferForGeneration)return false;
-          // An idle world can retain completed stories; only an active scene pauses gifts.
-          const economyOn=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
-          const afterGifts=economyOn?advancePlayerGifts({world:state,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):state;
+          const afterVacation=economyOn?advanceCityVacations({world:state,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):state;
+          if(deferForGeneration&&afterVacation===state)return false;
+          // Completed stories do not pause gifts.
+          const afterGifts=economyOn&&!deferForGeneration?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGifts,roster,realMs});
-          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,ownedCarsEnabled:economyOn,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
+          const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,ownedCarsEnabled:economyOn&&!deferForGeneration,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady,enabled:!deferForGeneration});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:result.world,roster,cityMs:window.cityEnd,realMs});
           // Do not replace the legacy checkpoint that an unfinished journey
           // still needs. The next movement tick will finish or cancel it.
@@ -589,6 +594,7 @@ export function createWorldLifeSystem({
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
+          if(afterVacation!==state&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_vacations,afterVacation.living_world_vacations))throw Error("Vacation transition not confirmed");
           if(snapshot.changed&&saved[0]?.world_state?.living_world_checkpoints?.items?.at(-1)?.checksum!==snapshot.checkpoint.checksum)throw Error("Public checkpoint write not confirmed");
           contextCache.delete(worldId);
           logger.log("Living World public activity committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations,observations:presence.observations});
@@ -693,7 +699,7 @@ export function createWorldLifeSystem({
       const economyEnabled=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
 
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
-        .filter(id => isLiveResidentInTransit(storedPreviousState, id)));
+        .filter(id => isLiveResidentInTransit(storedPreviousState,id)||residentIsVacationing(storedPreviousState,id)||storedPerCharacter[id]?.living_world_vacation_rest_until>cityNow));
       const occupiedIds = [...new Set([
         ...(hasActiveStory ? storyCharacters.map(character => String(character.id)) : []),
         ...travellingIds,
@@ -1285,7 +1291,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "living_world_vacations"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(readCityClock(latestState.city_clock)?.paused)return;
@@ -1608,7 +1614,7 @@ export function createWorldLifeSystem({
       });
       const publicActivity=readOwnPublicActivity({worldId:key,world:cached.state,actorId:String(characterId)});
       const clock = readCityClock(cached.state.city_clock);
-      const routineContext = character && clock && !cityClockPending(cached.state)
+      const routineContext = character && clock && !cityClockPending(cached.state)&&!residentIsVacationing(cached.state,characterId)
         ? formatRoutineReplyContext(character, cityTimeAt(clock, Date.now())) : "";
       let financialContext="";
       if(process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"&&cached.state.living_world_financial_memory&&character&&typeof loadWorldCharacters==="function"){
@@ -1623,10 +1629,13 @@ export function createWorldLifeSystem({
           });
         }catch{/* Finance must not prevent ordinary character replies. */}
       }
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext) return "";
+      const nowMs=Date.now();
+      const vacationContext=formatOwnVacationContext({world:cached.state,worldId:key,actorId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs});
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
+        vacationContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),
         clock ? "Даты записей событий ниже — реальные серверные отметки. Время города и распорядок указаны отдельно." : "",
         characterState?.last_background_update_at ? `Последнее индивидуальное обновление твоего состояния: ${new Date(characterState.last_background_update_at).toLocaleString("ru-RU")}. Если оно устарело, не выдавай его за точное описание текущего момента.` : "Индивидуальная отметка обновления отсутствует: не считай общий цикл подтверждением твоего текущего положения.",
