@@ -21,7 +21,7 @@ import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStory
 import {projectParticipationContext} from "./story-participation-intervals.js";
 import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
-import { createCityNavigation, CITY_LOCATIONS, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, getCityLocation, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";

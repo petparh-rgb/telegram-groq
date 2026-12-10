@@ -33,3 +33,37 @@ test("a stale room, invalid cast, or failed render cannot assert a different out
  assert.equal(await resolveCitySofiaSceneOutfit({...fixture,hasLook:()=>false,hasComposition:()=>false}),null);
  assert.doesNotMatch(formatSofiaSceneOutfit(null),/ПОДТВЕРЖДЁННАЯ ОДЕЖДА/u);
 });
+
+test("the actual mini-story turn uses the bot's declared imports to answer from the rendered outfit",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const {runInNewContext}=await import("node:vm");
+ const bot=await readFile(new URL("../src/bot.js",import.meta.url),"utf8");
+ const start=bot.indexOf("      const participantIds=story.characters.map");
+ const end=bot.indexOf('      if(story.title==="Разговор дома — София"',start);
+ assert.ok(start>=0&&end>start,"Mini App outfit block must be present");
+ const bindings={};
+ for(const path of ["city-navigation","city-sofia-outfit-context"]){
+  const imports=bot.split("\n").find(line=>line.endsWith(`from "./${path}.js";`));
+  assert.ok(imports,`bot imports ${path}`);
+  const exported=await import(`../src/${path}.js`);
+  for(const name of imports.match(/\{([^}]+)\}/)[1].split(",").map(key=>key.trim())){
+   bindings[name]=exported[name];
+  }
+ }
+ const story={characters:[{id:citySofiaId,name:"София"}]};
+ const ctx={sofiaOutfitView:requested("homebedroom","homebedroom-sofia-seated")};
+ const db=async(table,query)=>{
+  assert.equal(table,"city_story_compositions");
+  assert.equal(query.world_id,"eq.fixture");
+  assert.equal(query.composition_key,"eq.homebedroom-sofia-seated");
+  return [{composition_key:"homebedroom-sofia-seated"}];
+ };
+ const errors=[];
+ await runInNewContext(`(async()=>{${bot.slice(start,end)}})()`,{
+  ...bindings,story,ctx,db,citySofiaId,worldId:"fixture",place:{id:"homebedroom"},
+  text:"Во что ты одета?",logSafeError:(_label,error)=>errors.push(error)
+ });
+ assert.deepEqual(errors.map(x=>x.message),[]);
+ assert.match(story._verifiedSofiaOutfit?.context,/топ с длинными рукавами/u);
+ assert.match(story._verifiedSofiaOutfit?.directReply,/белый трикотажный топ.*брюки/u);
+});
