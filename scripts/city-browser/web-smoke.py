@@ -139,8 +139,21 @@ def exercise(driver, engine, fixture):
     assert "sepia" in layout["light"] and "radial-gradient" in layout["grounded"] and "radial-gradient" in layout["softShadow"],layout
     expect(web.locator("#story-draft")).to_be_visible()
     web.locator("#story-draft").fill("Привет, София!")
+    # Simulate the visual viewport with a keyboard without hiding the layout viewport.
+    web.evaluate("""() => {
+      const viewport = window.visualViewport;
+      const fake = {width:340,height:345,offsetLeft:17,offsetTop:54,scale:1};
+      Object.defineProperty(window,"visualViewport",{configurable:true,value:fake});
+      viewport.dispatchEvent(new Event("resize"));
+    }""")
+    expect(web.locator("html")).to_have_attribute("data-story-keyboard","")
+    compose=web.locator("#story-send-row").evaluate("el => { const r=el.getBoundingClientRect();return {left:r.left,right:r.right,bottom:r.bottom}; }")
+    assert compose["left"]>=17 and compose["right"]<=357 and compose["bottom"]<=395, compose
+    expect(web.locator(".bottom")).to_be_hidden()
     with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200):
         web.locator("#story-send").tap()
+    web.evaluate("""() => { delete window.visualViewport;window.dispatchEvent(new Event("resize")); }""")
+    expect(web.locator("html")).not_to_have_attribute("data-story-keyboard","")
     if os.getenv("CITY_HALL_VISUAL_SCREENSHOT"):
         stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
     before_src=stage.locator("#city-story-stage-bg").get_attribute("src")
@@ -208,6 +221,15 @@ def exercise(driver, engine, fixture):
     expect(stage.locator(".story-stage-person")).to_be_visible()
     assert stage.get_attribute("data-framing") is None
     assert stage.get_attribute("data-depth") is None
+
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"street-story"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(stage).to_have_attribute("data-layout","residential-single")
+    street=stage.evaluate("""el => {
+      const a=el.querySelector(".story-stage-person").getBoundingClientRect(), b=el.getBoundingClientRect();
+      return [(a.left+a.width/2-b.left)/b.width,a.height/b.height,(a.bottom-b.top)/b.height];
+    }""")
+    assert .26<street[0]<.30 and .57<street[1]<.63 and .80<street[2]<.85,street
 
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
