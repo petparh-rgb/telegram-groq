@@ -103,7 +103,7 @@ const miniOptions={
       const itemId=createHash("sha256").update(JSON.stringify([world,receiptId,sku])).digest("hex").slice(0,32);
       commerceWorld.living_world_city_inventory={version:1,worldId:world,orders:[],items:[{id:itemId,receiptId,sku,buyerId:ownerId,ownerId,quantity:1,acquiredAt:time}],gifts:[]};
     }
-    const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time,confirmedLocationId:location};
+    const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const result=applyCommercePhoneAction({...args,request});
     if(result.ok)commerceWorld=result.world;
