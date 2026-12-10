@@ -28,3 +28,17 @@ test("longer requests preserve their topic and get a scoped tender-tone prompt",
  assert.equal(buildSofiaAffectionTurnContext("alina","Люблю тебя"),"");
  assert.equal(buildSofiaAffectionTurnContext(citySofiaId,"Который час?"),"");
 });
+
+test("the reported mixed confession preserves both love and attraction without crude demands",()=>{
+ for(const cue of ["Я тебя очень сильно люблю и дико хочу","Люблю тебя и очень хочу тебя","Я так сильно люблю тебя, и хочу тебя!"]){
+  const turn={text:cue,characters:[sofia],turnId:"49"};
+  assert.equal(classifySofiaAffection(cue),"love-and-desire");
+  const answer=pickSofiaAffectionReply(turn);
+  assert.match(answer,/люблю/iu);
+  assert.match(answer,/тянет|хочется быть ближе|хочу быть с тобой ближе/iu);
+  assert.doesNotMatch(answer,/послуш|приказ|повину|застав|надав/iu);
+ }
+ const message="Я тебя очень сильно люблю и дико хочу. Как прошёл день?";
+ assert.equal(pickSofiaAffectionReply({text:message,characters:[sofia]}),null);
+ assert.match(buildSofiaAffectionTurnContext(citySofiaId,message),/ответь на оба/u);
+});

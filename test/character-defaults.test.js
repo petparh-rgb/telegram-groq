@@ -5,12 +5,13 @@ import {
   getDefaultCharacterPersonaContext,
 } from "../src/character-defaults.js";
 
-test("Sofia has a canonical adult, sexually uninhibited personality by default", () => {
+test("Sofia's baseline combines warmth with initiative rather than aggressive traits", () => {
   const context = getDefaultCharacterPersonaContext("София");
   assert.match(context, /Софии 27 лет/);
-  assert.match(context, /раскованная/);
-  assert.match(context, /первой начать флирт/);
-  assert.match(context, /устойчивая черта личности/);
+  assert.match(context, /тёплая, внимательная, уверенная и самостоятельная/);
+  assert.match(context, /сама проявляет инициативу/);
+  assert.match(context, /искренний флирт/);
+  assert.doesNotMatch(context, /игру на грани|может быть провокационной/);
 });
 
 test("Sofia's base persona does not force the optional mistress role", () => {
