@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
 import { createCityClock } from "../src/city-clock.js";
 import { limitProviderMessages } from "../src/story-context.js";
+import {applyCommercePhoneAction} from "../src/living-world/commerce-phone.js";
 import { advanceLivePublicMovement } from "../src/living-world/live-executor.js";
 
 const characters = [
@@ -1172,7 +1173,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
@@ -1206,6 +1207,18 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       },
     },
   };
+  if(seedGift){
+    const at=noon-6*minute;
+    const run=(world,action,payload,offset)=>applyCommercePhoneAction({world,worldId:"world",characters:residents,
+      cityMs:at+offset,realMs:at+offset,confirmedLocationId:"cafe",request:{action,payload,revision:world.living_world_phone_revision??0}});
+    const seeded={...row.world_state,per_character:{alina:{public_location_id:"cafe",public_location_at:new Date(at).toISOString()}}};
+    const funded=run(seeded,"imba",{},0);
+    const purchased=run(funded.world,"buy",{storeId:"online_auto",lines:[{sku:"car_compact",quantity:1}]},1);
+    assert.ok(purchased.ok);
+    const keys=run(purchased.world,"car_gift",{kind:"offer",assetId:purchased.world.living_world_city_inventory.assets[0].id,recipientId:"alina"},2);
+    assert.ok(keys.ok);
+    row.world_state=keys.world;
+  }
   const logErrors = [];
   let interactiveLeaseAttempts = 0, retryCount = 0;
   const system = createWorldLifeSystem({
@@ -1529,4 +1542,18 @@ test("an ordinary public checkpoint keeps the arrived café room before a real n
     if(prior===undefined)delete process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED;
     else process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED=prior;
   }
+});
+
+test("an idle city accepts a pending car gift even when a completed story exists",async t=>{
+ const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
+ t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});
+ process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED="true";
+ const f=publicWorldSchedulerFixture(t,{due:false,seedGift:true});
+ assert.equal(f.readRow().world_state.living_world_city_inventory.assetGifts[0].status,"pending");
+ await f.system.tick();
+ const inventory=f.readRow().world_state.living_world_city_inventory;
+ assert.deepEqual(f.logErrors,[]);
+ assert.equal(f.requestCount(),0);
+ assert.equal(inventory.assetGifts[0].status,"accepted");
+ assert.equal(inventory.assets[0].ownerId,"alina");
 });

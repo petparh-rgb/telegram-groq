@@ -573,7 +573,8 @@ export function createWorldLifeSystem({
             return true;
           }
           if(deferForGeneration)return false;
-          const economyOn=storyless&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
+          // An idle world can retain completed stories; only an active scene pauses gifts.
+          const economyOn=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true";
           const afterGifts=economyOn?advancePlayerGifts({world:state,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):state;
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterGifts,roster,realMs});
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,ownedCarsEnabled:economyOn,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady});
