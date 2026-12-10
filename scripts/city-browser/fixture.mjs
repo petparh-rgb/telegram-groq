@@ -1,3 +1,4 @@
+import {advanceResidentSocialComments} from "../../src/city-resident-comments.js";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
@@ -70,6 +71,13 @@ let socialWorld={living_world_execution:{journal:[
   {type:"arrive",id:"lw-2",worldId:world,actorId:anna,locationId:"cafe",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
   {type:"arrive",id:"lw-3",worldId:world,actorId:anna,locationId:"homebedroom",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
 ]}};
+if(socialFixture){
+ const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
+   cityMs:socialAt,realMs:socialAt,includeDiscussionTopics:true};
+ socialWorld={...socialWorld,city_social_resident_comments:advanceResidentSocialComments({...params,
+   publicPosts:readCitySocial(params).posts,newsPosts:readCitySocial({...params,news:true}).posts})};
+}
+
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
   ...(npcFixture?{

@@ -1,3 +1,4 @@
+import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
@@ -8652,6 +8653,52 @@ async function cityInvitationTick() {
   }catch(error){logSafeError("Background city invitation failed",error);}
   finally{cityInvitationRunning=false;}
 }
+// The ordinary City clock drives residents' public social activity. No model
+// request, no change to Max's turns, no publication triggered by opening a feed.
+let cityResidentCommentTimer=null,cityResidentCommentRunning=false;
+async function cityResidentCommentTick(){
+ if(!pollingReady||cityResidentCommentRunning)return;
+ cityResidentCommentRunning=true;
+ try{
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
+  const seen=new Set();
+  for(const chatId of ids){
+   const worldId=await getWorldIdForChat(chatId);
+   if(!worldId||seen.has(String(worldId)))continue;
+   seen.add(String(worldId));
+   const snapshot=(await readCityClockState(worldId))?.world_state;
+   const clock=readCityClock(snapshot?.city_clock),now=Date.now();
+   if(!clock||clock.paused||cityClockPending(snapshot)||
+      !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime()))continue;
+   const [roster,extraPublications,artRows]=await Promise.all([
+     loadScheduledCityResidents(worldId),readCitySocialExtraPublications(db,String(worldId),false),
+     db("city_social_art",{world_id:"eq."+String(worldId),scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
+       select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]),
+   ]);
+   const availableGiftScenes=new Set((Array.isArray(artRows)&&artRows.length<=giftSocialSceneKeys.length?artRows:[])
+      .filter(row=>row?.world_id===String(worldId)&&giftSocialSceneKeys.includes(row.scene_key)).map(row=>row.scene_key));
+   await withChatLock("world-state:"+String(worldId),async()=>{
+    if(!pollingReady)return;
+    const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at",limit:"1"});
+    const row=rows?.[0],world=row?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
+    const previousAt=Date.parse(row?.updated_at);
+    if(!clock||clock.paused||cityClockPending(world)||!Number.isFinite(previousAt))return;
+    const cityMs=cityTimeAt(clock,realMs).getTime();
+    if(!residentSocialCommentDue(world,String(worldId),cityMs))return;
+    const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
+    const value=advanceResidentSocialComments({...params,publicPosts:readCitySocial(params).posts,
+      newsPosts:readCitySocial({...params,news:true}).posts,
+      skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
+    if(!value)return;
+    const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
+      world_state:{...world,city_social_resident_comments:value},updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+    });
+    if(!Array.isArray(saved))throw new Error("Resident comment write unavailable");
+   },{tryOnly:true});
+  }
+ }catch(error){logSafeError("City resident comments tick failed",error);}
+ finally{cityResidentCommentRunning=false;}
+}
 async function runMiniCitySocial(chatId,mature,action,news=false){
   if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
@@ -9533,6 +9580,7 @@ const stopApplication = () => {
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   if (cityInvitationTimer) clearInterval(cityInvitationTimer);
   if (cityFocusTimer) clearInterval(cityFocusTimer);
+  if (cityResidentCommentTimer) clearInterval(cityResidentCommentTimer);
   healthServer.close();
   bot.stop();
 };
@@ -9585,6 +9633,9 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
             worldLife.start();
             cityFocusTimer=setInterval(()=>{void cityFocusRepairTick();},30_000);
             cityFocusTimer.unref();
+            void cityResidentCommentTick();
+            cityResidentCommentTimer=setInterval(()=>{void cityResidentCommentTick();},60_000);
+            cityResidentCommentTimer.unref();
             if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
               cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000 + 35_000);
               cityInvitationTimer.unref();
@@ -9603,6 +9654,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     worldLife.stop();
     if (cityInvitationTimer) clearInterval(cityInvitationTimer);
     if (cityFocusTimer) clearInterval(cityFocusTimer);
+    if (cityResidentCommentTimer) clearInterval(cityResidentCommentTimer);
   }
 }).catch((error) => {
   pollingReady = false;
