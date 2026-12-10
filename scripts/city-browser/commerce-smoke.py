@@ -49,6 +49,17 @@ def exercise(p, engine, fixture):
     expect(page.locator("#commerce-content")).to_contain_text("Ужин на двоих × 1")
     page.get_by_role("button", name="Вещи", exact=True).tap()
     expect(page.locator("#commerce-content")).not_to_contain_text("Ужин на двоих")
+    page.get_by_role("button", name="Магазины", exact=True).tap()
+    page.locator("#commerce-content").get_by_label("Магазин", exact=True).select_option("online_market")
+    flowers = page.locator(".commerce-row").filter(has_text="Авторский букет")
+    thumbnail = flowers.locator('[data-gift-art="flowers_order"]')
+    expect(thumbnail).to_be_visible()
+    path = thumbnail.evaluate("(el) => getComputedStyle(el).backgroundImage.slice(5,-2)")
+    assert "city-gift-art" in path, path
+    assert page.request.get(path).ok
+    page.locator("#commerce-content").get_by_label("Магазин", exact=True).select_option("online_auto")
+    vehicle = page.locator(".commerce-row").filter(has_text="Автомобиль бизнес-класса")
+    expect(vehicle.locator('[data-gift-art="car_business"]')).to_be_visible()
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")

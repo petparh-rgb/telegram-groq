@@ -12,6 +12,7 @@ import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
 import {bedroomStoryCompositions} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
+import { cityGiftAsset } from "./city-gift-art.js";
 import { cityVenueAsset } from "./city-venue-art.js";
 import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
@@ -133,7 +134,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method==="HEAD"?undefined:gym);return true;
     }
     // These content-addressed, bundled backgrounds contain no world or character data.
-    const venueArt = cityVenueAsset(path);
+    const venueArt = cityVenueAsset(path) ?? cityGiftAsset(path);
     if (venueArt) {
       if (!["GET", "HEAD"].includes(request.method)) {
         response.writeHead(405, { ...headers, allow: "GET, HEAD" });

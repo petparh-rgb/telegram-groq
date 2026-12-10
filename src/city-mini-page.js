@@ -1,5 +1,6 @@
 import { STRIP_CLUB_ROOM_IDS } from "./city-navigation.js";
 import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-depth.js";
+import { cityGiftArt,cityGiftArtCss } from "./city-gift-art.js";
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
@@ -20,6 +21,8 @@ export const cityMiniHtml = `<!doctype html>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/city-app.js"></script>
 <style>
+${cityGiftArtCss}
+.commerce-gift-heading{display:flex;align-items:center;gap:12px;margin-bottom:5px}.commerce-gift-thumb{flex:0 0 64px;height:64px;border-radius:10px;border:1px solid #6c547e;background-color:#21152b;background-repeat:no-repeat}.commerce-gift-heading div{min-width:0}
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#101820;--panel:#192630;--line:#30434d;--text:#f2f5f4;--muted:#a9bcc5;--accent:#65d9ad}
 body{margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif}
 main{max-width:560px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:2px 2px 12px}h1{font-size:23px;line-height:1.15;margin:1px 0 0;letter-spacing:-.7px}small,.muted{color:var(--muted);font-size:12px}header small{font-weight:750;letter-spacing:1.5px;color:var(--accent);font-size:10px}
@@ -2426,10 +2429,17 @@ export const cityMiniScript = `
   function commerceField(label,control){
     const row=element("label",label,"commerce-field");row.append(control);return row;
   }
-  function commerceRow(title,detail){
+  const illustratedGiftSkus=new Set(${JSON.stringify(Object.keys(cityGiftArt))});
+  function commerceRow(title,detail,sku){
     const row=element("div","","commerce-row");
-    row.append(element("strong",title));
-    if(detail)row.append(element("small",detail,"muted"));
+    let heading=row;
+    if(illustratedGiftSkus.has(sku)){
+      const line=element("div","","commerce-gift-heading"),thumb=element("span",null,"commerce-gift-thumb");
+      thumb.setAttribute("data-gift-art",sku);thumb.setAttribute("aria-hidden","true");
+      heading=element("div");line.append(thumb,heading);row.append(line);
+    }
+    heading.append(element("strong",title));
+    if(detail)heading.append(element("small",detail,"muted"));
     return row;
   }
   function syncCommerceVisibility(){
@@ -2573,7 +2583,7 @@ export const cityMiniScript = `
         if(products.length)panel.append(element("h3",title));
         for(const product of products){
         const qty=commerceCart.get(product.id)||0;
-        const row=commerceRow(product.name,available(product)?commerceCredit(product.price)+(kind==="goods"?" / шт.":""):"Сейчас недоступно");
+        const row=commerceRow(product.name,available(product)?commerceCredit(product.price)+(kind==="goods"?" / шт.":""):"Сейчас недоступно",product.id);
         const controls=element("div","","commerce-actions");
         controls.append(commerceButton("−",()=>{if(qty>1)commerceCart.set(product.id,qty-1);else commerceCart.delete(product.id);renderCommerce();},disabled||qty===0),
           element("span",String(qty)),commerceButton("+",()=>{
@@ -2638,7 +2648,7 @@ export const cityMiniScript = `
       const items=commerceList(inventory.items).slice(-20).reverse(),contacts=commerceList(s.contacts);
       for(const item of items){
         const product=commerceStock(item.sku),remaining=item.remaining??item.quantity??1;
-        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining);
+        const row=commerceRow(product?.name||item.name||"Вещь","Количество: "+remaining,item.sku);
         const giftable=item.placement==="carried"&&remaining===item.quantity&&!commerceList(product?.locations).some(x=>["online_intimate","stripclub"].includes(x))
           &&!commerceList(inventory.gifts).some(g=>g.itemId===item.id&&g.status==="pending");
         if(contacts.length&&giftable){
@@ -2654,7 +2664,7 @@ export const cityMiniScript = `
       const here=contacts.filter(c=>c.canReceiveKeys===true);
       for(const car of cars){
         const gift=carGifts.find(g=>g.assetId===car.id&&g.status==="pending");
-        const row=commerceRow(car.name,"Припаркован: "+(data?.locations?.find(l=>l.id===car.parkedAt)?.name||"городская парковка"));
+        const row=commerceRow(car.name,"Припаркован: "+(data?.locations?.find(l=>l.id===car.parkedAt)?.name||"городская парковка"),car.sku);
         if(!gift&&here.length){
           const who=commerceOptions(here.map(c=>[c.id,c.name]),"Кому передать ключи");who.disabled=disabled;
           row.append(commerceField("Кому передать ключи",who),commerceButton("Предложить ключи",()=>
@@ -2664,14 +2674,14 @@ export const cityMiniScript = `
         panel.append(row);
       }
       for(const gift of carGifts.slice().reverse().slice(0,8)){
-        const row=commerceRow(gift.name+" · "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется");
+        const row=commerceRow(gift.name+" · "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется","car_keys");
         if(gift.fromId===s.playerId&&gift.status==="pending")row.append(commerceButton("Отозвать ключи",()=>quoteCommerce("car_gift",{kind:"cancel",giftId:gift.id},"Отозвать предложение ключей?"),disabled));
         panel.append(row);
       }
       panel.append(element("h3","Подарки"));
       const gifts=commerceList(inventory.gifts).slice(-10).reverse();
       for(const gift of gifts){
-        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется");
+        const row=commerceRow(gift.toId===s.playerId?"От "+commerceContact(gift.fromId):"Для "+commerceContact(gift.toId),commerceStatuses[gift.status]||"Статус уточняется",gift.sku);
         if(gift.toId===s.playerId&&["pending","offered"].includes(gift.status)){
           row.append(commerceButton("Принять",()=>quoteCommerce("item",{kind:"accept_gift",giftId:gift.id},"Принять подарок?"),disabled),
             commerceButton("Отказаться",()=>quoteCommerce("item",{kind:"decline_gift",giftId:gift.id},"Отказаться от подарка?"),disabled));
