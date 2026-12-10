@@ -10,6 +10,7 @@ import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
+import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
@@ -2922,6 +2923,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const outfit=ownSofia?story._verifiedSofiaOutfit:null;
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
+  const sofiaVocabularyPromise=ownSofia?story._readSofiaVocabulary?.():"";
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
@@ -3416,6 +3418,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 - Пиши только от лица ${character.name}; сохраняй естественный темп живого общения.
 `;
   const protectedUserSettings = [
+    await sofiaVocabularyPromise,
     buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
@@ -3776,6 +3779,7 @@ ${rejectedText}` : ""}
           {
             role: "system",
             content: [
+              ownSofia ? await story._readSofiaVocabulary?.() : "",
               buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
@@ -4596,6 +4600,11 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     }
   }
   story._sofiaAffectionReply=pickSofiaAffectionReply({text,characters:story.characters,turnId:persistedUserMessage.id});
+  // The lookup is optional, scoped to this City turn and reused on fallback.
+  let vocabularyPromise;
+  story._readSofiaVocabulary=ctx.miniStory ? () => vocabularyPromise ??= loadSofiaVocabularyContext({
+    db,story,chatId:getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions()),currentText:text,
+  }).catch(error=>{logSafeError("Optional Sofia vocabulary context unavailable",error);return "";}) : null;
   delete story._verifiedCarGift;
   delete story._verifiedCityPlace;
   delete story._verifiedSofiaOutfit;
