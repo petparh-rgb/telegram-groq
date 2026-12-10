@@ -295,6 +295,7 @@ ${cityNightTheme}
 .city-social-post p{margin:0 0 12px}
 .city-social-post time{color:#dbc5df;font-size:.8rem}
 .city-social-look{aspect-ratio:4/3;max-height:48dvh;margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
+.city-social-gift-photo{aspect-ratio:1;max-width:min(100%,360px);height:auto;margin:8px 0 12px;border-radius:12px}
 .city-social-look img{width:100%;height:100%;object-fit:contain}
 .city-social-locked{color:#ffb8d5}
 #city-social-dialog button[aria-pressed=true]:not([disabled]){border-color:#f092b4;background:#582e4b;color:#fff2f8}
@@ -3311,6 +3312,11 @@ export const cityMiniScript = `
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
+      if(!p.mature&&illustratedGiftSkus.has(p.giftArt)){
+        const photo=element("figure","","commerce-gift-thumb city-social-gift-photo");
+        photo.dataset.giftArt=p.giftArt;photo.setAttribute("role","img");
+        photo.setAttribute("aria-label",p.title);article.append(photo);
+      }
       if(author.id===feed.creatorId&&typeof p.scene==="string"){
         const picture=element("figure","","city-social-look");picture.hidden=true;article.append(picture);
         const mode=p.mature?"mature":"public",rev=socialGeneration;

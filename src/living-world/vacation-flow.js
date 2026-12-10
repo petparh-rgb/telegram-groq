@@ -24,7 +24,7 @@ const plans=[
  "Прогулка по набережной, чтение у воды и ужин на летней террасе.",
 ];
 
-function readVacations(world,worldId,realMs,cityMs){
+export function readVacations(world,worldId,realMs,cityMs){
  if(!key(worldId)||!stamp(realMs)||!stamp(cityMs))return null;
  const raw=world?.[statusKey], inventory=world?.living_world_city_inventory;
  if(raw==null)return [];

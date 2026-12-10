@@ -5,6 +5,8 @@ import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulation
 import { createCityClock } from "../src/city-clock.js";
 import { limitProviderMessages } from "../src/story-context.js";
 import {applyCommercePhoneAction} from "../src/living-world/commerce-phone.js";
+import {advancePlayerGifts} from "../src/living-world/car-gift-flow.js";
+import {advanceGiftSocialPosts} from "../src/city-social-gifts.js";
 import { advanceLivePublicMovement } from "../src/living-world/live-executor.js";
 
 const characters = [
@@ -1173,7 +1175,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, activeStory = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, seedGiftPhoto = false, activeStory = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
@@ -1182,7 +1184,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   const old = noon - (due ? 31 : 29) * minute;
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
-  if (romance || learning || seedVacation) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
+  if (romance || learning || seedVacation || seedGiftPhoto) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
   if (crowded) for (let i=0;i<64;i++) residents.push({
     id:"resident-"+i,name:"Житель "+i,age:30,citySchedule:{},
     personality:"Описание характера. ".repeat(120)
@@ -1230,6 +1232,24 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     const offer=run(bought.world,"item",{kind:"offer_gift",itemId:bought.world.living_world_city_inventory.items[0].id,recipientId:"sofia"},2);
     assert.ok(offer.ok);
     row.world_state=offer.world;
+  }
+  if(seedGiftPhoto){
+    for(let i=0;i<64;i++){
+      const at=noon-4*60*minute+i;
+      const sku=["gift_photo_album","notebook","gift_potted_plant","board_game","gift_tea_set","gift_silk_scarf"][i%6];
+      const run=(world,action,payload,offset)=>applyCommercePhoneAction({world,worldId:"world",characters:residents,
+        cityMs:at+offset,realMs:at+offset,confirmedLocationId:"mallshops",request:{action,payload,revision:world.living_world_phone_revision??0}});
+      const bought=run({...row.world_state,living_world_phone_revision:i},"buy",{storeId:"mallshops",lines:[{sku,quantity:1}]},1);
+      assert.ok(bought.ok,bought.reason);
+      const offer=run(bought.world,"item",{kind:"offer_gift",itemId:bought.world.living_world_city_inventory.items[0].id,recipientId:"sofia"},2);
+      assert.ok(offer.ok,offer.reason);
+      const world=advancePlayerGifts({world:offer.world,worldId:"world",characters:residents,cityMs:at+minute+5,realMs:at+minute+5});
+      assert.equal(world.living_world_city_inventory.gifts[0].status,"accepted");
+      if(advanceGiftSocialPosts({world,worldId:"world",roster:residents,cityMs:noon,realMs:noon})!==world){
+        row.world_state=world;break;
+      }
+    }
+    assert.ok(row.world_state.living_world_city_inventory,"seed one opted-in editorial candidate");
   }
   const logErrors = [];
   let interactiveLeaseAttempts = 0, retryCount = 0;
@@ -1606,5 +1626,22 @@ test("an active story does not move or accept vacation gifts",async t=>{
  await f.system.tick();
  assert.equal(f.readRow().world_state.living_world_vacations,undefined);
  assert.equal(f.readRow().world_state.living_world_city_inventory.gifts[0].status,"pending");
+ assert.deepEqual(f.logErrors,[]);
+});
+
+
+test("idle world commits gift photo once even with provider generation due",async t=>{
+ const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
+ t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});
+ process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED="true";
+ const f=publicWorldSchedulerFixture(t,{due:true,seedGiftPhoto:true});
+ assert.equal(f.readRow().world_state.city_social_gift_posts,undefined);
+ await f.system.tick();
+ const committed=f.readRow().world_state.city_social_gift_posts;
+ assert.ok(committed?.posts[0]?.sku);
+ assert.equal(f.requestCount(),0);
+ await f.system.tick();
+ assert.deepEqual(f.readRow().world_state.city_social_gift_posts,committed);
+ assert.equal(f.requestCount(),1);
  assert.deepEqual(f.logErrors,[]);
 });
