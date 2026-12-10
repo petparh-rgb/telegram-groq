@@ -83,7 +83,7 @@ def exercise(driver, engine, fixture):
             with web.expect_response(lambda r:r.url.endswith("/city-character-cutout") and r.request.headers.get("x-city-outfit-look")==look and r.status==200):
                 web.locator("#profile-look").select_option(look)
             expect(web.locator("#profile-photo img")).to_have_attribute("src",re.compile("^blob:"))
-            web.wait_for_function("document.querySelector('#profile-photo img')?.naturalWidth > 0")
+            expect(web.locator("#profile-photo img")).not_to_have_js_property("naturalWidth", 0)
         web.locator("#profile-back").tap()
 
     web.locator("#city-resident-open").tap()
