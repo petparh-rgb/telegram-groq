@@ -41,7 +41,7 @@ test("mistress mode adds dominant role while preserving the open-relationship an
 test("free mode enables strong vulgar speech without Mistress role and keeps shared cuckold agreement", () => {
   const context = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
   assert.match(context, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
-  assert.match(context, /большим количеством естественного русского мата/);
+  assert.match(context, /с Максом по умолчанию отвечай нежно/);
   assert.match(context, /Макс занимает роль куколда/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
   assert.doesNotMatch(context, /Только с Максом ты — властная госпожа/);
