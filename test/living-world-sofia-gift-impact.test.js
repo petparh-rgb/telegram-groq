@@ -50,6 +50,8 @@ test("a gifted car is actually driven and parked during Sofia's ordinary outing;
  let world={...given(),per_character:{sofia:{public_location_id:"resyard",public_location_at:stamp}}};
  const before=formatSofiaGiftImpact(memoryArgs(world));
  assert.match(before,/подаренная машина/);
+ assert.match(before,/Эту машину тебе подарил Макс/);
+ assert.doesNotMatch(formatSofiaGiftImpact(memoryArgs({...world,living_world_finance_player_id:"other"})),/подарил Макс/);
  assert.match(before,/поездка на этой машине пока не подтверждена/);
  assert.equal(buildFinancialRelationshipContext(memoryArgs(world,alina)),"");
  const tick=n=>advanceLivePublicMovement({world,worldId,roster:[sofia],cityMs:t+n*M,realMs:t+n*M,

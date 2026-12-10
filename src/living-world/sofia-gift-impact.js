@@ -53,6 +53,8 @@ export function formatSofiaGiftImpact({world,worldId,character,cityMs,realMs}={}
  if(car){
    const gift=ledger.gifts.filter(g=>g.assetId===car.id&&g.status==="accepted").at(-1);
    const drove=ledger.trips.filter(t=>t.ownerId===actorId&&t.assetId===car.id&&t.departCityAt>=gift.resolvedCityAt).at(-1);
+   if(world.living_world_finance_player_id&&gift.fromId===world.living_world_finance_player_id)
+     lines.push("Эту машину тебе подарил Макс. Это уже состоявшийся подарок из твоей жизни: не разыгрывай вручение заново.");
    if(cityMs>=car.nextServiceAt)lines.push("У тебя есть подаренная машина; ей требуется обслуживание, поездку пока не обещай.");
    else lines.push("У тебя есть подаренная машина: можно самой воспользоваться ею по подходящему маршруту.");
    if(drove)lines.push("Последняя подтверждённая поездка на ней: "+getCityLocation(drove.fromId).name+" → "+getCityLocation(drove.toId).name+".");
