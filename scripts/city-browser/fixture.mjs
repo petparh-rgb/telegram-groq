@@ -8,6 +8,7 @@ import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
 import { changeCitySocialLike,readCitySocial } from "../../src/city-social.js";
 import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
+import {projectLiveGiftReactions} from "../../src/living-world/live-gift.js";
 import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
 
 const token=randomBytes(24).toString("hex");
@@ -105,7 +106,9 @@ const miniOptions={
     }
     const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
-    const result=applyCommercePhoneAction({...args,request});
+    const liveGift=phase==="collect-order"&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
+      ?{type:"story",id:storyId,recipientId:sofia}:null;
+    const result=applyCommercePhoneAction({...args,request,liveGift});
     if(result.ok)commerceWorld=result.world;
     return result;
   }} : {}),
@@ -131,8 +134,11 @@ const miniOptions={
     if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false,message:"Собеседник уже не в этой комнате."};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
-  loadStories:async()=>webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>npcFixture?(()=>{
+  loadStories:async()=>phase==="collect-order"?[{id:storyId,title:"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
+  loadStoryTranscript:async(_,id)=>phase==="collect-order"&&id===storyId?{
+    id,title:"Разговор с Софией",active:true,lastId:"1",participants:[{characterId:sofia,name:"София"}],
+    messages:projectLiveGiftReactions(commerceWorld,world,"story",id,sofia).map(row=>({...row,role:"assistant",name:"София"})),
+  }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
   })():id===homeStory&&webFixture?{
     id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",stageLocationId:phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],

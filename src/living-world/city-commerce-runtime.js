@@ -5,7 +5,7 @@ const plain = v => v && typeof v === "object" && !Array.isArray(v);
 /** Same authenticated actor on both paths; only a write takes the world/chat leases. */
 export function createCityCommerceRuntime({
   db, enabled, authorized, ready, resolveWorld, loadRoster, readLocation, readClock,
-  isBusy, withMutationLease, onCommitted = () => {}, conditionsEnabled = () => false, now = Date.now,
+  isBusy, resolveLiveGift = async () => null, withMutationLease, onCommitted = () => {}, conditionsEnabled = () => false, now = Date.now,
 }) {
   const available = chatId => enabled() && authorized(chatId) && ready();
   async function scope(chatId, worldId) {
@@ -37,7 +37,8 @@ export function createCityCommerceRuntime({
       const current = await scope(chatId,worldId);
       if (!current) return null;
       if (await isBusy(chatId,worldId,current.world,action)) return {ok:false,reason:"world_busy"};
-      const result = applyCommercePhoneAction({...current,request:action});
+      const liveGift=action.action==="item"&&action.payload?.conversationId?await resolveLiveGift(chatId,worldId,action.payload):null;
+      const result = applyCommercePhoneAction({...current,request:action,liveGift});
       if (!result.ok) return {ok:false,reason:result.reason};
       const updatedAt=new Date(Math.max(current.realMs,Date.parse(current.row.updated_at)+1)).toISOString();
       const saved=await db("bot_world_states",{
@@ -50,7 +51,7 @@ export function createCityCommerceRuntime({
         return {ok:false,reason:"write_not_confirmed"};
       }
       onCommitted(worldId);
-      return {ok:true,revision:result.revision};
+      return {ok:true,revision:result.revision,...(result.giftReaction?{giftReaction:result.giftReaction}:{})};
     });
   };
 }

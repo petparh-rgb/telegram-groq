@@ -100,6 +100,7 @@ import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./cit
 import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
 import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
+import { mergeGiftConversationLines, projectLiveGiftReactions, validGiftConversation } from "./living-world/live-gift.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
@@ -8741,7 +8742,11 @@ async function loadMiniPhone(chatId, recover = true) {
       const handoff=isPhoneCallHandedOffToStory(active);
       const messages=await db("call_messages",{call_id:"eq."+active.id,select:"id,speaker_type,content,created_at",order:"created_at.desc,id.desc",limit:"60"});
       if(!Array.isArray(messages))throw new Error("Invalid phone transcript");
-      dialogue={callId:String(active.id),name:normalize(active).name,handoff,lastId:messages[0]?.id?String(messages[0].id):null,messages:messages.reverse().map(m=>({speaker:m.speaker_type,text:m.content,createdAt:m.created_at}))};
+      const call=normalize(active),worldId=call.characterId===citySofiaId?await getWorldIdForChat(chatId):null;
+      const reactions=worldId?projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"call",call.id,citySofiaId):[];
+      dialogue={callId:call.id,name:call.name,handoff,lastId:messages[0]?.id?String(messages[0].id):null,messages:mergeGiftConversationLines(
+        messages.reverse().map(m=>({speaker:m.speaker_type,text:m.content,createdAt:m.created_at})),
+        reactions.map(r=>({...r,speaker:"character"})))};
     }
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
       live:available.map(normalize),recent:recent.map(normalize),dialogue};
@@ -9170,9 +9175,12 @@ async function loadMiniStoryTranscript(chatId,id){
         }
       }
     }
-    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    const giftLines=names.has(citySofiaId)&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"
+      ? projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"story",id,citySofiaId)
+          .map(r=>({...r,role:"assistant",name:names.get(citySofiaId)})) : [];
+    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
-      messages:messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at}))};
+      messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at})),giftLines)};
   };
   return processing ? read() : withChatLock(chatId,read);
 }
@@ -9343,6 +9351,21 @@ const operatorHandler=createOperatorReadHandler({
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
 });
+async function verifyLiveGiftConversation(chatId,worldId,{recipientId,conversationId,conversationType}){
+  if(recipientId!==citySofiaId||!validGiftConversation(conversationType,conversationId))return null;
+  if(conversationType==="story"){
+    if(String(await getStoredActiveStoryId(chatId)||"")!==conversationId||await messagePersistence.getPendingMiniTurn(conversationId))return null;
+    const story=await loadStoryForChat(chatId,conversationId);
+    if(!story||String(story.world_id)!==worldId||!story.characters.some(c=>String(c.id)===recipientId))return null;
+  }else{
+    const rows=await db("calls",{id:"eq."+conversationId,chat_id:"eq."+String(chatId),status:"eq.active",
+      select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at,context",limit:"1"});
+    const call=Array.isArray(rows)&&rows.length===1&&rows[0];
+    if(!call||isMiniPhoneCallExpired(call,"active")||isPhoneCallHandedOffToStory(call)||
+      String(call.call_type==="incoming"?call.caller_id:call.receiver_id)!==recipientId)return null;
+  }
+  return {type:conversationType,id:conversationId,recipientId};
+}
 const runMiniCommercePhone = createCityCommerceRuntime({
   db,
   enabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
@@ -9355,6 +9378,7 @@ const runMiniCommercePhone = createCityCommerceRuntime({
     return view.worldId===worldId ? view.view.location.id : null;
   },
   readClock:(world,now)=>cityTimeAt(readCityClock(world.city_clock),now).getTime(),
+  resolveLiveGift:verifyLiveGiftConversation,
   isBusy:async (chatId,worldId,world,action) => {
     // Collecting a ready order does not spend or close the current story.
     // Keep active calls, clock/vehicle guards, write leases and reducer checks.
