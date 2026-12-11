@@ -28,7 +28,7 @@ function ledger(world,worldId){
     !raw.rows.every(r=>r&&/^[a-f0-9]{32}$/u.test(r.id)&&identity(r.sender)&&identity(r.recipient)&&r.sender!==r.recipient&&validText(r.text)&&cityStamp(r.at)))return null;
  return raw.rows;
 }
-export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs}={}){
+export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs,actionRef}={}){
  text=cleanText(text);
  if(!world||typeof worldId!=="string"||!worldId||!identity(senderId)||!identity(recipientId)||
     senderId===recipientId||!token.test(eventKey||"")||!validText(text)||!cityStamp(cityMs))return world;
@@ -38,7 +38,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
  if(rows.some(r=>r.id===id))return world;
  const pairRows=rows.filter(r=>paired(r,senderId,recipientId));
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs}].slice(-LIMIT)}};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^project:[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{})}].slice(-LIMIT)}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);
@@ -100,6 +100,10 @@ export function isLatestCityText({world,worldId,senderId,recipientId,eventKey}){
  const last=ledger(world,worldId)?.findLast(r=>paired(r,senderId,recipientId));
  return last?.id===key(worldId,senderId,recipientId,eventKey);
 }
+export function isLatestCityTextRef({world,worldId,senderId,recipientId,ref}){
+ const last=ledger(world,worldId)?.findLast(r=>paired(r,senderId,recipientId));
+ return last?.sender===senderId&&last.recipient===recipientId&&last.actionRef===ref;
+}
 export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=true,resolveReply}={}){
  const p=parseCityTextSend(payload);
  const names=residents(roster), rows=ledger(world,worldId);
@@ -111,7 +115,7 @@ export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=t
  const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey});
  if(next===world)return null;
  return {world:reply?appendCityText({world:next,worldId,roster,cityMs,senderId:p.recipient,recipientId:MAX_CITY_TEXT_ID,
-  text:outcome?.text??basicReply(names.get(p.recipient).name,p.message,eventKey,{world,worldId,actorId:p.recipient,cityMs,realMs}),eventKey:"reply:"+p.nonce}):next,duplicate:false};
+  text:outcome?.text??basicReply(names.get(p.recipient).name,p.message,eventKey,{world,worldId,actorId:p.recipient,cityMs,realMs}),eventKey:"reply:"+p.nonce,actionRef:outcome?.replyRef}):next,duplicate:false};
 }
 export function formatOwnCityTextContext({world,worldId,roster,actorId,cityMs}){
  if(actorId===MAX_CITY_TEXT_ID)return "";

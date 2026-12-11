@@ -63,7 +63,7 @@ test("the navigation service persists a direct lobby transition and cannot write
   assert.equal((await nav.move("player","office")).moved,true);
 });
 
-import {advanceHotelBooking,commitHotelDecision,hotelDecisionContext,hotelRoomOccupant} from "../src/living-world/hotel-booking.js";
+import {advanceHotelBooking,commitHotelDecision,hotelDecisionContext,hotelRoomOccupant,projectSofiaHotelVisit} from "../src/living-world/hotel-booking.js";
 import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
 import {projectWorldLocation} from "../src/city-world-location.js";
 const host="11111111-1234-1234-1234-111111111111",guest="22222222-1234-1234-1234-222222222222",id="33333333-1234-1234-1234-333333333333";
@@ -86,6 +86,7 @@ test("guest decides later; refusal and stale decisions never grant access",()=>{
 test("accepted booking uses actual routes before private check-in and exits after elapsed time",()=>{
  const pending=commit(initial(),t,"propose",host,guest), accepted=commit(pending,t+15*m,"accept",guest,id);
  assert.equal(advanceHotelBooking({world:accepted,worldId,roster,cityMs:t+20*m,realMs:t+m}),accepted);
+ assert.deepEqual(projectSofiaHotelVisit({world:accepted,worldId,roster,sofiaId:host,cityMs:t+20*m}),[]);
  let world=JSON.parse(JSON.stringify(accepted)), enteredAt=null;
  for(let i=15;i<=60;i+=5){
   const cityMs=t+i*m,realMs=t+(i/4)*m;
@@ -101,6 +102,9 @@ test("accepted booking uses actual routes before private check-in and exits afte
  }
  assert.equal(world.public_group_plans,undefined);
  assert.equal(world.sofia_private_encounters,undefined);
+ const [event]=projectSofiaHotelVisit({world,worldId,roster,sofiaId:host,cityMs:enteredAt});
+ assert.deepEqual(event.partners,["Влад"]);
+ assert.equal(event.intimacyConfirmed,false);
  const out=advanceHotelBooking({world,worldId,roster,cityMs:enteredAt+60*m,realMs:t+30*m});
  assert.equal(out.living_world_hotel_booking.status,"checked_out");
  for(const a of [host,guest])assert.equal(out.per_character[a].public_location_id,"hotel");

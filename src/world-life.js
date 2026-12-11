@@ -1,3 +1,4 @@
+import {driverContactMinutes,observeDriverContact,driverWorkObjective} from "./living-world/sofia-driver-contact.js";
 import {advanceSofiaHotelInitiative,sofiaHotelInitiativeDue,advanceHotelBooking,commitHotelDecision,formatOwnHotelContext,hotelBookingWorkDue,hotelDecisionContext,hotelRoomOccupant,hotelRouteObjective} from "./living-world/hotel-booking.js";
 import {advanceCityInterviews,cityInterviewsWorkDue,formatOwnCityInterviewContext} from "./living-world/city-interviews.js";
 import {cityResidentAddresses,formatCityNeighborhood} from "./city-resident-addresses.js";
@@ -618,7 +619,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          const travelDue=runnable&&(publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
+          const travelDue=runnable&&(driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
           if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!travelDue)return false;
           let afterHotelInitiative=afterPhotos;
           if(hotelInitiativeDue&&roster.some(p=>p.id===citySofiaId)){
@@ -629,7 +630,8 @@ export function createWorldLifeSystem({
               select:"character_id,target_character_id,sexual_attraction",limit:"200",
             }).catch(()=>null);
             if(Array.isArray(relations))afterHotelInitiative=advanceSofiaHotelInitiative({world:afterPhotos,worldId:String(worldId),
-              sofiaId:citySofiaId,roster,relationships:relations,cityMs:window.cityEnd,realMs});
+              sofiaId:citySofiaId,roster,relationships:relations,cityMs:window.cityEnd,realMs,
+              driverMinutes:driverContactMinutes({world:afterPhotos,worldId:String(worldId),roster,cityMs:window.cityEnd})});
           }
           const afterVenues=deferForGeneration?afterHotelInitiative:
             advanceCityVenueIncidents({world:afterHotelInitiative,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
@@ -639,8 +641,9 @@ export function createWorldLifeSystem({
             ?await loadHomeConversationPresence(chatId,String(worldId)).catch(()=>null):null;
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,homeConversationPresence,ownedCarsEnabled:economyOn&&(!deferForGeneration||travelDue),expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady||travelDue,onlyAppointmentDepart:generationReady,enabled:!deferForGeneration||travelDue});
           const afterHotel=runnable&&hotelWorkDue?advanceHotelBooking({world:result.world,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd}):result.world;
-          const afterVenueArrivals=deferForGeneration?afterHotel:
-            advanceCityVenueIncidents({world:afterHotel,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const afterDriver=observeDriverContact({world:afterHotel,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const afterVenueArrivals=deferForGeneration?afterDriver:
+            advanceCityVenueIncidents({world:afterDriver,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:afterVenueArrivals,roster,cityMs:window.cityEnd,realMs});
           const namedPlans=advanceNamedLifePlans({world:presence.world,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs});
           const goalChanged=namedPlans!==presence.world.living_world_resident_life_plans;
@@ -663,6 +666,7 @@ export function createWorldLifeSystem({
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if((afterHotel!==result.world||afterHotelInitiative!==afterPhotos)&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
+          if(afterDriver!==afterHotel&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_sofia_driver_contact,afterDriver.living_world_sofia_driver_contact))throw Error("Driver contact commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
@@ -865,6 +869,7 @@ export function createWorldLifeSystem({
         cooldowns: storedPreviousState.private_message_cooldowns,
         history: storedPreviousState.sofia_private_encounters, now, cooldownMs: PRIVATE_MESSAGE_COOLDOWN_MS,
         preferDriver:storedPreviousState.sofia_mode==="free_cuckold",
+        driverMinutes:driverContactMinutes({world:storedPreviousState,worldId:String(worldId),roster:simulationCharacters,cityMs:cityNow}),
       });
       const hotelContext=!hasActiveStory&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"
         ?hotelDecisionContext({world:storedPreviousState,worldId:String(worldId),opening:null,roster:simulationCharacters,occupiedIds,cityMs:cityNow}):null;
@@ -1396,7 +1401,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_project_funding","city_resident_favors"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){

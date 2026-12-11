@@ -2454,17 +2454,19 @@ export const cityMiniScript = `
   function renderCalendar(){
     const panel=byId("city-list");panel.replaceChildren();
     if(calendarPrivateEncounters.length&&(!calendarPerson||calendarPerson==="София")){
-      panel.append(element("h3","Приватные встречи Софии"));
+      panel.append(element("h3","Приватные встречи Софии"),element("p","Совместное присутствие само по себе не означает измену.","muted"));
       for(const event of calendarPrivateEncounters){
         const row=element("div","","entry");
-        row.append(element("strong",(event.inMaxPresence?"При Максе · ":"Измена · ")+event.locationName),element("p","Других участников: "+event.partnerCount),
+        const title=event.inMaxPresence?"При Максе":event.intimacyConfirmed?"Измена":"Личная встреча";
+        row.append(element("strong",title+" · "+event.locationName),
+          element("p",event.partners?.length?"С кем: "+event.partners.join(", "):"Других участников: "+event.partnerCount),
           element("p","Начало: "+calendarTime(event.startsAt).slice(0,16).replace("T"," ")+" · время города"));
         const latest=calendarTime(event.endsAt??event.lastSeenAt);
         row.append(element("small",event.endsAt?"Завершена: "+latest.slice(0,16).replace("T"," "):
-          "По последней отметке продолжается · "+latest.slice(0,16).replace("T"," "),"muted"));
+          event.closed?"Встреча завершена":"Последняя подтверждённая отметка: "+latest.slice(0,16).replace("T"," "),"muted"));
+        row.append(element("p",event.intimacyConfirmed?"Близость подтверждена":"Близость не подтверждена"));
         if(event.encounterId){
-          row.append(element("p",event.intimacyConfirmed?"Близость подтверждена":"Близость не подтверждена"));
-          const discuss=element("button","Обсудить событие","secondary");
+          const discuss=element("button","Позвонить Софии","secondary");
           discuss.addEventListener("click",async()=>{
             await selectTab("phone-tab");
             await performPhone("discuss",event.encounterId);
