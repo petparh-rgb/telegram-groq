@@ -1,3 +1,4 @@
+import {existsSync} from "node:fs";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
 import {readSofiaPhotoInterest,sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
@@ -8,7 +9,13 @@ const draft=(mature,topic,title,text)=>Object.freeze({mature,topic,title,text,dr
 const newEditorial=(mature,topic,title,text,locations)=>Object.freeze({...draft(mature,topic,title,text),newEditorial:true,locations:Object.freeze(locations)});
 const outfit=(mature,topic,title,text,look,locations)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,locations:Object.freeze(locations)});
 const savedLook=(mature,topic,title,text,look)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,editorial:true});
+const locationPhoto=(mature,topic,title,text,media,locations,outfitId=null)=>Object.freeze({mature,topic,title,text,media,outfitId,locations:Object.freeze(locations)});
 const photos=Object.freeze({
+ "sofia-location-gym":locationPhoto(false,"gym","Между подходами","Моя любимая часть тренировки: когда подход закончился, а следующий ещё не начался.","gym",["gym","gymweights"],"v2-sport-black"),
+ "sofia-location-cafe":locationPhoto(false,"cafe","Серый и кофе","Серая погода, серый комплект. Хорошо, что кофе хотя бы не серый.","cafe",["cafe","cafehall","cafecounter","cafewindow"],"v2-everyday-grey-terrace"),
+ "sofia-location-park":locationPhoto(false,"park","Ещё один круг","Собиралась только забрать кофе. В итоге обошла парк, пока он не остыл.","park",["park","parkmain","parkalley","parkpond"]),
+ "sofia-location-restaurant":locationPhoto(false,"restaurant","Когда свет попал на золото","Днём это просто чёрное платье. При таком свете первой замечаешь застёжку.","restaurant",["restaurant","resthall"],"v2-evening-jazz"),
+ "sofia-location-mesh":locationPhoto(true,"fashion-night","Не только спереди","Хорошо, что всё-таки сняли со спины. Спереди самое интересное не видно.","mesh",["restaurant","resthall"],"v2-evening-mesh"),
  "sofia-editorial-gallery-blue":newEditorial(false,"shopping","Голубой вместо чёрного","На этом кадре мне больше всего нравится холодный свет. Чёрный костюм в нём смотрелся бы совсем иначе.",["center","mall","mallhall"]),
  "sofia-editorial-flowers-suede":newEditorial(false,"shopping","Пока выбирала цветы","Зашла бы за белыми, а в итоге выбрала розовые. С цветами у меня примерно как с одеждой: на месте всё решается иначе.",["mallshops","center"]),
  "sofia-editorial-park-riding":newEditorial(false,"park","Шнурки и кофе","Те самые ботинки, в которых можно долго гулять. Правда, сначала их приходится нормально зашнуровать.",["park","parkmain","parkalley","parkpond"]),
@@ -48,22 +55,32 @@ export const isSofiaPhotoWardrobeScene=scene=>Object.hasOwn(photos,scene)&&Boole
 export const sofiaPhotoLook=scene=>isSofiaPhotoWardrobeScene(scene)?photos[scene].look:null;
 export const sofiaPhotoCopy=scene=>Object.hasOwn(photos,scene)?photos[scene]:null;
 const draftKeys=Object.keys(photos).filter(key=>photos[key].draft);
-const looks=Object.values(photos).filter(p=>p.look).map(p=>p.look);
+const archiveLocationMedia=Object.freeze({
+ "sofia-photo-denim":"archive-denim",
+ "sofia-photo-floral":"archive-floral",
+ "sofia-photo-reading":"archive-reading",
+});
+export const isSofiaLocationPhoto=scene=>Boolean(sofiaPhotoCopy(scene)?.media);
+export const sofiaLocationPhotoFile=scene=>{
+ const name=sofiaPhotoCopy(scene)?.media||(Object.hasOwn(archiveLocationMedia,scene)?archiveLocationMedia[scene]:null);
+ return name?new URL("../data/city-social-location/"+name+".webp",import.meta.url):null;
+};
+// Preserve old posts' identities, caption and discussion. If no approved
+// location shot exists for an old outfit yet, don't fall back to studio art.
+export const sofiaPhotoFeedScene=scene=>{
+ if(!isSofiaPhotoWardrobeScene(scene))return scene;
+ const newArt=sofiaLocationPhotoFile(scene);
+ return newArt&&existsSync(newArt)?scene:null;
+};
 export async function rosterSofiaPhotoAssets(db,worldId){
- const [rows,wardrobe]=await Promise.all([
-  db("city_social_art",{world_id:"eq."+worldId,scene_key:"in.("+draftKeys.join(",")+")",
-   select:"world_id,scene_key,published_at_city",limit:String(draftKeys.length+1)}),
-  db("city_sofia_wardrobe",{world_id:"eq."+worldId,look:"in.("+looks.join(",")+")",select:"world_id,look",limit:String(looks.length+1)}),
- ]);
+ const rows=await db("city_social_art",{world_id:"eq."+worldId,scene_key:"in.("+draftKeys.join(",")+")",
+   select:"world_id,scene_key,published_at_city",limit:String(draftKeys.length+1)});
  const assets=new Map();
  if(Array.isArray(rows)&&rows.length<=draftKeys.length)
   for(const row of rows)if(row?.world_id===worldId&&draftKeys.includes(row.scene_key)){
    const scheduledAt=Date.parse(row.published_at_city||"");assets.set(row.scene_key,canStamp(scheduledAt)?scheduledAt:null);
   }
- if(Array.isArray(wardrobe)&&wardrobe.length<=looks.length){
-  const approved=new Set(wardrobe.filter(row=>row?.world_id===worldId&&looks.includes(row.look)).map(row=>row.look));
-  for(const [scene,copy] of Object.entries(photos))if(approved.has(copy.look))assets.set(scene,null);
- }
+ for(const scene of Object.keys(photos))if(isSofiaLocationPhoto(scene)&&existsSync(sofiaLocationPhotoFile(scene)))assets.set(scene,null);
  return assets;
 }
 function readLedger(world,worldId){
@@ -110,28 +127,28 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
       canStamp(r.cityMs)&&r.cityMs<=cityMs&&cityMs-r.cityMs<=30*H&&Number.isFinite(recorded)&&
       realMs-recorded>=15*MIN&&realMs-recorded<=3*DAY&&!usedArrivals.has(r.id);
  }).sort((a,b)=>b.cityMs-a.cityMs);
- // A post is editorial, not proof she wore this outfit. The caption refers
- // only to a verified public arrival, a saved draft or an editorial look.
- // A home look from the archive never discloses a private location.
+ // Scene photos require a compatible public arrival; legacy drafts stay
+ // explicitly archival. No position or clothes are changed by publishing.
  const hour=Math.floor(cityMs/H)%24;
  for(const mature of [false,true]){
    if(mature&&hour<20&&hour>=2)continue;
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
    if(last&&(cityMs-last.at<(mature?16:10)*H||realMs-last.realAt<45*MIN))continue;
-   const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&assets.has(scene)&&!used.has(scene)&&
+   const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&!photos[scene].look&&assets.has(scene)&&!used.has(scene)&&
      (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt));
    let pick=null,arrival=null;
-   if(last||edition.every(scene=>!photos[scene].draft)){
-    const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
-    const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
-     edition.filter(scene=>photos[scene].locations?.includes(row.locationId)).map(scene=>({scene,row})));
-    const lead=candidates.find(c=>photos[c.scene].newEditorial&&photos[c.scene].topic===interest?.topic)
+   const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
+   const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
+     edition.filter(scene=>photos[scene].locations?.includes(row.locationId)&&
+      (scene!=="sofia-location-restaurant"||Math.floor(row.cityMs/H)%24>=16)).map(scene=>({scene,row})));
+   const lead=candidates.find(c=>photos[c.scene].media&&photos[c.scene].topic===interest?.topic)
+     ||candidates.find(c=>photos[c.scene].outfitId)
+     ||candidates.find(c=>photos[c.scene].media)
+     ||candidates.find(c=>photos[c.scene].newEditorial&&photos[c.scene].topic===interest?.topic)
      ||candidates.find(c=>photos[c.scene].newEditorial)
      ||(interest&&candidates.find(c=>photos[c.scene].topic===interest.topic))||candidates[0];
-    if(lead){pick=lead.scene;arrival=lead.row.id;}
-   }
-   if(!pick)pick=edition.find(scene=>photos[scene].draft&&!photos[scene].newEditorial)||edition.find(scene=>photos[scene].draft);
-   if(!pick)pick=edition.find(scene=>photos[scene].editorial);
+   if(lead){pick=lead.scene;arrival=lead.row.id;}
+   if(!pick)pick=edition.find(scene=>photos[scene].draft&&!photos[scene].newEditorial);
    if(!pick)continue;
    updated.push({scene:pick,at:cityMs,realAt:realMs,arrivalId:arrival});
    if(arrival)usedArrivals.add(arrival);
