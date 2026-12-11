@@ -217,7 +217,10 @@ def exercise(p, engine, fixture):
     page.locator("#city-text-toggle").tap()
     expect(page.locator("#city-text-thread")).to_contain_text("Как ты?")
     expect(page.locator("#city-favors-panel")).to_have_count(0)
+    page.locator("#city-text-new").tap()
     peer.select_option(label="Анна")
+    expect(page.locator("#city-text-header")).to_contain_text("Анна")
+    expect(page.locator("#city-text-avatar .mini-portrait")).to_be_visible()
     page.locator("#city-text-draft").fill("Пригласи Софию на свидание в кафе после тренировки")
     with page.expect_response(lambda r:r.url.endswith("/city-text-send") and r.request.method=="POST") as response:
         page.locator("#city-text-send").tap()

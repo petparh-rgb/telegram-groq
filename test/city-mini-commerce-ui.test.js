@@ -45,7 +45,7 @@ function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=
       if(loseWriteResponse)throw Error("connection lost after write");
       return response({ok:true});
     }
-    if(path==="/city-phone")return response({contacts:[{id:sofia,name:"София"}],live:[],recent:[],dialogue:null});
+    if(path==="/city-phone")return response({contacts:[{id:sofia,name:"София"}],live:[],recent:[{id:"call-1",characterId:sofia,name:"София",status:"completed",direction:"outgoing"}],dialogue:null});
     if(path==="/city-api")return response({currentId:"cafe",commerceAvailable:enabled,clock:"12:00",locations:CITY_LOCATIONS,visitors:[],characters:[]});
     return response(null,404);
   };
