@@ -1,10 +1,10 @@
 // Server-only private room positions. No inferred visits, automatic entry,
 // public movement journal or visibility outside a player's exact location.
-import {getCityLocation,STRIP_CLUB_STALL_ID} from "./city-navigation.js";
+import {getCityLocation,isNegotiatedCityRoom} from "./city-navigation.js";
 import {normalizePublicLocation} from "./city-world-location.js";
 export function isPrivateResidentRoom(id){
  const loc=getCityLocation(id);
- return Boolean(loc?.private&&loc.id!=="home"&&loc.id!==STRIP_CLUB_STALL_ID);
+ return Boolean(loc?.private&&loc.id!=="home"&&!isNegotiatedCityRoom(loc.id));
 }
 const validAt=(value,now)=>{
  const ms=typeof value==="string"?Date.parse(value):NaN;

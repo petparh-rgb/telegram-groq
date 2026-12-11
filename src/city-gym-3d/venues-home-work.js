@@ -2,11 +2,11 @@
 const THEMES = {
  home:[0x393136,0x846856,0xfaab6b,0x6a3645], office:[0x303341,0x444c5c,0x59d5db,0x264f68],
  mall:[0x343646,0x6b5d77,0xdb95bf,0x684d85], cityhall:[0x52473b,0xa38965,0xffd294,0x6b383d],
- bank:[0x273b3e,0x436969,0x76e1cc,0x2a7667],
+ hotel:[0x43383b,0x806952,0xffd294,0x644940], bank:[0x273b3e,0x436969,0x76e1cc,0x2a7667],
 };
 const VENUES = {
  home:"townhouse",homehall:"hall",homeliving:"living",homekitchen:"kitchen",homebedroom:"bedroom",homebathroom:"bath",homebalcony:"balcony",
- office:"quarter",officelobby:"lobby",officework:"desks",officemeeting:"conference",officebreak:"break",officerestroom:"wash",
+ hotel:"lobby",hotelroom:"bedroom",office:"quarter",officelobby:"lobby",officework:"desks",officemeeting:"conference",officebreak:"break",officerestroom:"wash",
  mall:"mallway",mallatrium:"atrium",mallshops:"shop",mallfood:"food",mallcinema:"cinema",mallparking:"garage",mallprivatelounge:"lounge",mallrestroom:"mallwash",
  cityhall:"civic",bank:"bank",
 };

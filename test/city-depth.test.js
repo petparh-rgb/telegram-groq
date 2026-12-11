@@ -4,7 +4,7 @@ import { CITY_LOCATIONS } from "../src/city-navigation.js";
 import { cityDepthProfiles, cityDepthSlots } from "../src/city-depth.js";
 import { cityMiniScript,cityMiniHtml } from "../src/city-mini-page.js";
 test("all City location IDs have bounded render-depth profiles",()=>{
-  assert.equal(CITY_LOCATIONS.length,89);
+  assert.equal(CITY_LOCATIONS.length,91);
   assert.deepEqual(Object.keys(cityDepthProfiles),CITY_LOCATIONS.map(x=>x.id));
   for (const [id,p] of Object.entries(cityDepthProfiles)) {
     assert(p.floor>=67 && p.floor<=76,id);

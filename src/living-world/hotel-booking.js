@@ -1,0 +1,100 @@
+import {randomUUID} from "node:crypto";
+import {getCityLocation,HOTEL_LOBBY_ID,HOTEL_ROOM_ID} from "../city-navigation.js";
+
+const key=v=>typeof v==="string"&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v);
+const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
+const adult=p=>key(p?.id)&&/^\d{1,3}$/.test(String(p.age??"").trim())&&Number(p.age)>=18&&Number(p.age)<=120&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс";
+const MIN=60_000, HOLD=60*MIN;
+const ROOM_LABEL=getCityLocation(HOTEL_ROOM_ID).name;
+const LOBBY_LABEL=getCityLocation(HOTEL_LOBBY_ID).name;
+const participants=r=>[r.hostId,r.guestId];
+const endStates=new Set(["declined","cancelled","expired","checked_out"]);
+const validRow=r=>r?.version===1&&key(r.id)&&key(r.hostId)&&key(r.guestId)&&r.hostId!==r.guestId&&
+ r.roomId===HOTEL_ROOM_ID&&time(r.createdAt)&&time(r.expiresAt)&&r.expiresAt-r.createdAt===HOLD&&
+ Number.isSafeInteger(r.revision)&&r.revision>=0&&r.revision<Number.MAX_SAFE_INTEGER&&
+ ["pending","accepted","occupied",...endStates].includes(r.status)&&
+ (r.acceptedAt===null||time(r.acceptedAt)&&r.createdAt<r.acceptedAt&&r.acceptedAt<r.expiresAt)&&
+ (!["accepted","occupied","checked_out"].includes(r.status)||r.acceptedAt!==null)&&
+ (r.checkedInAt===null||r.acceptedAt!==null&&time(r.checkedInAt)&&r.acceptedAt<r.checkedInAt&&r.checkedInAt<r.expiresAt)&&
+ (!["occupied","checked_out"].includes(r.status)||r.checkedInAt!==null);
+
+// No HTTP or model output is authoritative. The caller must pass the world/roster
+// loaded under the existing world-state lock, and the actor from the particular
+// resident's authenticated (server-owned) decision context, never the action body.
+export function changeHotelBooking({world,worldId,actorId,action,roster,cityMs,realMs,newId=randomUUID}={}){
+ const fail=reason=>({ok:false,reason,world});
+ if(!world||typeof worldId!=="string"||!worldId||!time(cityMs)||!time(realMs)||!key(actorId)||
+    !Array.isArray(roster)||!action||typeof action!=="object"||Array.isArray(action))return fail("invalid");
+ const old=world.living_world_hotel_booking;
+ if(old!=null&&(!validRow(old)||old.worldId!==worldId||old.createdAt>cityMs||
+    old.acceptedAt>cityMs||old.checkedInAt>cityMs))return fail("invalid_booking");
+ const person=id=>Object.hasOwn(world.per_character??{},id)?world.per_character[id]:null;
+ const eligible=id=>roster.some(p=>adult(p)&&p.id===id)&&!person(id)?.living_world_vacation_id;
+ const done=(booking,people=world.per_character)=>({ok:true,world:{...world,living_world_hotel_booking:booking,per_character:people}});
+ if(action.type==="propose"){
+  if(Object.keys(action).length!==2||!key(action.guestId)||action.guestId===actorId||
+    !eligible(actorId)||!eligible(action.guestId))return fail("participant");
+  if(old&&(old.status==="occupied"||(!endStates.has(old.status)&&old.expiresAt>cityMs)))return fail("room_taken");
+  const id=newId();
+  if(!key(id)||id===old?.id||!time(cityMs+HOLD))return fail("invalid");
+  return done({version:1,worldId,id,roomId:HOTEL_ROOM_ID,hostId:actorId,guestId:action.guestId,
+   createdAt:cityMs,expiresAt:cityMs+HOLD,acceptedAt:null,checkedInAt:null,status:"pending",revision:0});
+ }
+ if(!old||Object.keys(action).length!==3||action.id!==old.id||action.revision!==old.revision||
+    !participants(old).includes(actorId))return fail("grant");
+ // Leaving is never gated on a current consent, age, or expiry record.
+ if(action.type==="leave"){
+  if(old.status!=="occupied"||person(actorId)?.hotel_booking_id!==old.id||person(actorId)?.private_zone_id!==HOTEL_ROOM_ID)return fail("not_inside");
+  return releaseHotelRoom(world,old,realMs);
+ }
+ if(old.expiresAt<=cityMs)return fail("expired");
+ if(action.type==="cancel"){
+  if(!["pending","accepted"].includes(old.status))return fail("closed");
+  return done({...old,status:"cancelled",revision:old.revision+1});
+ }
+ if(action.type==="accept"||action.type==="decline"){
+  if(actorId!==old.guestId||old.status!=="pending"||old.createdAt>=cityMs||
+     !participants(old).every(eligible))return fail("decision");
+  return done({...old,status:action.type==="accept"?"accepted":"declined",acceptedAt:action.type==="accept"?cityMs:null,revision:old.revision+1});
+ }
+ if(action.type!=="check_in"||old.status!=="accepted"||old.acceptedAt>=cityMs||
+    !participants(old).every(eligible))return fail("not_accepted");
+ // Require the executor's own arrival entry, not a calendar item, a legacy AI
+ // position report, a stale anchor, a public rumor, or client-supplied location.
+ const people={...world.per_character};
+ for(const id of participants(old)){
+  const p=person(id),observed=Date.parse(p?.public_location_at??"");
+  const lastArrival=world.living_world_execution?.journal?.findLast?.(e=>e.actorId===id);
+  if(p?.public_location_id!==HOTEL_LOBBY_ID||p.private_zone_id||p.shared_home_at||p.living_world_trip_id||
+     world.living_world_execution?.journeys?.[id]||!Number.isFinite(observed)||observed>realMs||realMs-observed>30*MIN||
+     lastArrival?.worldId!==worldId||lastArrival?.type!=="arrive"||lastArrival?.locationId!==HOTEL_LOBBY_ID||
+     lastArrival?.recordedAt!==p.public_location_at||!time(lastArrival.cityMs)||lastArrival.cityMs<old.acceptedAt||lastArrival.cityMs>cityMs)
+     return fail("arrival_required");
+ }
+ const date=new Date(realMs).toISOString();
+ for(const id of participants(old))people[id]={...people[id],location:ROOM_LABEL,current_activity:"Частная встреча",
+   public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:HOTEL_ROOM_ID,private_zone_at:date,hotel_booking_id:old.id};
+ // Combined world-state write consumes the one-use grant AND moves both actors.
+ // No story event, encounter, relationship or public log is generated here.
+ return done({...old,status:"occupied",checkedInAt:cityMs,revision:old.revision+1},people);
+}
+
+function releaseHotelRoom(world,booking,realMs){
+ const people={...world.per_character},at=new Date(realMs).toISOString();
+ for(const id of participants(booking)){
+  const p=people[id];
+  if(p?.hotel_booking_id!==booking.id||p.private_zone_id!==HOTEL_ROOM_ID)continue;
+  const {hotel_booking_id,...rest}=p;
+  people[id]={...rest,location:LOBBY_LABEL,current_activity:"В лобби",public_location_id:HOTEL_LOBBY_ID,
+    public_location_at:at,public_movement:null,private_zone_id:null,private_zone_at:null,
+    living_world_last_public_position:{locationId:HOTEL_LOBBY_ID,observedAt:at}};
+ }
+ return {ok:true,world:{...world,per_character:people,living_world_hotel_booking:{...booking,status:"checked_out",revision:booking.revision+1}}};
+}
+
+export function expireHotelBooking({world,worldId,cityMs,realMs}={}){
+ const r=world?.living_world_hotel_booking;
+ if(!validRow(r)||r.worldId!==worldId||!time(cityMs)||!time(realMs)||cityMs<r.expiresAt||endStates.has(r.status))return world;
+ if(r.status==="occupied")return releaseHotelRoom(world,r,realMs).world;
+ return {...world,living_world_hotel_booking:{...r,status:"expired",revision:r.revision+1}};
+}

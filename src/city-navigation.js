@@ -4,6 +4,10 @@ import {NIGHT_CLUB_LAYOUT,isClubRoom,canEnterClubRoom} from "./night-club.js";
 // room has an unconditionally available exit to the main hall.
 const stripClubHallDoors = Object.freeze(["stripclubvip","stripclubprivate","stripclubrestroom"]);
 export const STRIP_CLUB_STALL_ID = "stripclubstall";
+export const HOTEL_LOBBY_ID = "hotel";
+export const HOTEL_ROOM_ID = "hotelroom";
+// These rooms are reservations/consent gated, not ordinary destinations.
+export const isNegotiatedCityRoom = id => id === STRIP_CLUB_STALL_ID || id === HOTEL_ROOM_ID;
 export const STRIP_CLUB_ROOM_IDS = Object.freeze([...stripClubHallDoors,STRIP_CLUB_STALL_ID]);
 const stripClubRooms = [
   { id: STRIP_CLUB_ROOM_IDS[0], name: "VIP-зал 18+", description: "Отдельный тихий зал со столиками; выход ведёт в основной зал." },
@@ -20,7 +24,10 @@ export const CITY_LOCATIONS = Object.freeze(attachCityZones([
   { id: "park", name: "Городской парк", links: ["residential", "waterfront"] },
   { id: "center", name: "Центр города", links: ["residential", "cafe", "office", "mall", "restaurant", "waterfront", "nightclub", "cityhall", "bank", "stripclub"] },
   { id: "cafe", name: "Кафе", links: ["center"] },
-  { id: "office", name: "Деловой квартал", links: ["center"] },
+  { id: "office", name: "Деловой квартал", links: ["center", HOTEL_LOBBY_ID] },
+  { id: HOTEL_LOBBY_ID, name: "Гостиница · лобби", links: ["office", HOTEL_ROOM_ID], description: "Вход из делового квартала. Закрытый номер отмечен в гостинице; бронирование пока недоступно." },
+  { id: HOTEL_ROOM_ID, name: "Гостиничный номер", parent: HOTEL_LOBBY_ID, private: true, links: [HOTEL_LOBBY_ID],
+    description: "Отдельный номер. Его наличие не означает бронирования, встречи или чьего-либо присутствия." },
   { id: "mall", name: "Торговый центр", links: ["center", "gym"] },
   { id: "gym", name: "Тренажёрный зал (ТЦ)", links: ["mall", "reception", "gymlounge"], description: "Тренировочная зона. В клубе есть стойка регистрации, зона отдыха, раздевалки и душевые для посетителей." },
   { id: "reception", name: "Ресепшен фитнес-клуба", links: ["gym"] },
@@ -74,7 +81,7 @@ export function validateCityMove(currentId, destinationId, now = new Date()) {
   if (!current || !destination || !current.links.includes(destination.id)) {
     return null;
   }
-  if(destination.id === STRIP_CLUB_STALL_ID)return null;
+  if(isNegotiatedCityRoom(destination.id))return null;
   if(isStripClubArea(destination.id) && !isStripClubOpen(now) &&
     !(stripClubHallDoors.includes(current.id) && destination.id === "stripclub") &&
     !(current.id === STRIP_CLUB_STALL_ID && destination.id === "stripclubrestroom"))return null;
