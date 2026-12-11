@@ -864,6 +864,7 @@ export function createWorldLifeSystem({
         characters: simulationCharacters, relationships: encounterRelations, occupiedIds,
         cooldowns: storedPreviousState.private_message_cooldowns,
         history: storedPreviousState.sofia_private_encounters, now, cooldownMs: PRIVATE_MESSAGE_COOLDOWN_MS,
+        preferDriver:storedPreviousState.sofia_mode==="free_cuckold",
       });
       const hotelContext=!hasActiveStory&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"
         ?hotelDecisionContext({world:storedPreviousState,worldId:String(worldId),opening:null,roster:simulationCharacters,occupiedIds,cityMs:cityNow}):null;
