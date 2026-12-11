@@ -83,3 +83,51 @@ test("two verified workouts build a habit; two recent wait-only workouts displac
  assert.equal(sofiaFriendOptions(f,[row("met",0),row("met",1)],2)[0][1],"workout");
  assert.notEqual(sofiaFriendOptions(f,[row("met",0),row("met",1),row("waited",2),row("waited",3)],0)[0][1],"workout");
 });
+
+test("Sofia follows up an actual public photo conversation in private, then remembers the verified outing",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {sofiaPublishedPhotoId}=await import("../src/city-sofia-social-influence.js");
+ const {readCityText}=await import("../src/city-text-inbox.js");
+ const alina="5cd10d42-9b81-401b-91f1-ac6c96bdaf64", stranger="b8b7189f-29d0-4f06-8a43-d91912128f5f";
+ const roster=[{id:citySofiaId,name:"София",age:28},{id:alina,name:"Алина",age:30},{id:stranger,name:"Роман",age:30}];
+ const entry={scene:"bookshop",at:t-5*H,realAt:t-5*H,arrivalId:null};
+ const postId=sofiaPublishedPhotoId({worldId,entry,copy:{draft:true}});
+ const reply={id:"a".repeat(32),postId,mode:"public",actorId:citySofiaId,at:t-H,replyTo:"b".repeat(32),text:"Мне тоже."};
+ const parent={id:reply.replyTo,postId,mode:"public",actorId:alina,at:t-2*H,text:"Что сейчас читаешь?"};
+ const startWorld={per_character:{},city_sofia_photo_posts:{version:1,worldId,startedAt:entry.at,checkedAt:t,posts:[entry]},
+  city_social_resident_comments:{version:1,worldId,items:[parent,reply]}};
+ const advance=(world,at,allowNegotiate=true)=>advanceSofiaFriendLife({world,worldId,characters:roster,realMs:at,cityMs:at,allowNegotiate}).world;
+ const proposed=advance(startWorld,t);
+ const [pending]=proposed.living_world_public_invitations.items;
+ assert.equal(pending.hostId,citySofiaId);
+ assert.equal(pending.guestId,alina);
+ assert.equal(pending.plan.location_id,"cafe");
+ assert.equal(pending.status,"pending");
+ assert.deepEqual(proposed.public_group_plans,[]);
+ assert.equal(proposed.city_sofia_feed_outings.items[0].planId,pending.id);
+ assert.match(readCityText({world:proposed,worldId,roster,viewerId:alina,cityMs:t}).threads[0].messages[0].text,/про книги за кофе/u);
+ assert.deepEqual(readCityText({world:proposed,worldId,roster,cityMs:t}).threads,[]);
+
+ const unavailable=advance({...proposed,per_character:{[alina]:{current_mood:"устала"}}},t+30*M);
+ assert.equal(unavailable.living_world_public_invitations.items[0].status,"declined");
+ assert.deepEqual(unavailable.public_group_plans,[]);
+ const agreed=advance(proposed,t+30*M);
+ assert.equal(agreed.public_group_plans.length,1);
+ const at=Date.parse(pending.plan.starts_at), end=Date.parse(pending.plan.ends_at);
+ const withPositions={...agreed,per_character:Object.fromEntries([citySofiaId,alina].map(id=>[id,{public_location_id:"center",public_location_at:iso(at-M)}]))};
+ const move=(world,now)=>advanceLivePublicMovement({world,worldId,roster,realMs:now,cityMs:now,lastSimulatedAt:iso(t),expandedZones:true});
+ const departed=move(withPositions,at), arrived=move(departed.world,at+10*M);
+ assert.equal(arrived.arrivals,2);
+ const confirmed=observePublicPlanPresence({world:arrived.world,worldId,roster,realMs:at+10*M,cityMs:at+10*M});
+ assert.equal(confirmed.observations,1);
+ const finished=advance(confirmed.world,end,false);
+ const memory=formatSofiaFriendConsequences({world:finished,worldId,characters:roster,actorId:citySofiaId,cityMs:end});
+ assert.match(memory,/вместе.*Кафе.*после разговора под фото/u);
+ assert.equal(formatSofiaFriendConsequences({world:finished,worldId,characters:roster,actorId:stranger,cityMs:end}),"");
+
+ for(const items of [[parent],[{...parent,mode:"mature"},{...reply,mode:"mature"}],[{...parent,actorId:stranger},reply],[parent,{...reply,at:t+H}]]){
+   const unlinked=advance({...startWorld,city_social_resident_comments:{...startWorld.city_social_resident_comments,items}},t);
+   assert.equal(unlinked.city_sofia_feed_outings,undefined);
+   assert.equal(unlinked.city_text_inbox,undefined);
+ }
+});

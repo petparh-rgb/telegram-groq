@@ -1,3 +1,5 @@
+import {appendCityText} from "../city-text-inbox.js";
+import {chooseSofiaFeedFollowup,recordSofiaFeedOuting,readSofiaFeedOutings} from "./sofia-feed-outings.js";
 import {isDeepStrictEqual} from "node:util";
 import {getCityLocation,formatCityClock} from "../city-navigation.js";
 import {cityClockPending,readCityClock,cityTimeAt} from "../city-clock.js";
@@ -81,8 +83,13 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
  let patch=fresh.length?{sofia_friendship_outcomes:{worldId,items:nextOutcomes}}:{};
  if(allowNegotiate){
   const now=new Date(cityMs);
-  const proposals=proposeSofiaFriendOuting({characters,now,invitationLedger:world.living_world_public_invitations,
-    plans:world.public_group_plans,friendOutcomes:nextOutcomes,occupiedIds:blocked});
+  const followup=chooseSofiaFeedFollowup({world,worldId,friends,cityMs,blocked});
+  const args={characters,now,invitationLedger:world.living_world_public_invitations,
+    plans:world.public_group_plans,friendOutcomes:nextOutcomes,occupiedIds:blocked};
+  const fromFeed=followup?proposeSofiaFriendOuting({...args,feedFollowup:followup}):[];
+  // A real conversation in Sofia's public comments can take the place
+  // of her routine next outing, but never bypass availability or consent.
+  const proposals=fromFeed.length?fromFeed:proposeSofiaFriendOuting(args);
   if(proposals.length||responses.length){
    // Observe outcomes before pruning ended agreements; mutations only move
    // proposals or responses through the existing canonical plan ledger.
@@ -90,6 +97,21 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
     proposals,responses,characters,now,occupiedIds:[]});
    if(result.valid&&!isDeepStrictEqual(result.ledger,world.living_world_public_invitations)){
     patch={...patch,living_world_public_invitations:result.ledger,public_group_plans:result.plans};
+    if(fromFeed.length){
+     const sent=fromFeed[0], row=result.ledger.items.find(r=>r.status==="pending"&&r.hostId===sent.host_id&&r.guestId===sent.guest_id&&
+       r.plan.starts_at===sent.starts_at&&r.plan.location_id===sent.location_id&&!rows.some(old=>old.id===r.id));
+     if(row){
+      const recorded=recordSofiaFeedOuting(world,worldId,followup,row.id,cityMs);
+      if(recorded!==world){
+       const place=getCityLocation(row.plan.location_id).name;
+       const text=followup.text+" Предлагаю «"+place+"», в "+formatCityClock(new Date(row.plan.starts_at))+" (время города).";
+       const withMessage=appendCityText({world:recorded,worldId,roster:characters,senderId:row.hostId,recipientId:row.guestId,
+         text,eventKey:"sofia-feed-outing:"+followup.replyId,cityMs});
+       patch.city_sofia_feed_outings=recorded.city_sofia_feed_outings;
+       if(withMessage!==recorded)patch.city_text_inbox=withMessage.city_text_inbox;
+      }
+     }
+    }
    }
   }
  }
@@ -102,12 +124,13 @@ export function formatSofiaFriendConsequences({world,worldId,characters,actorId,
  if(!outcomes.length)return "";
  const names=new Map(characters.map(c=>[String(c.id),String(c.name||"").slice(0,55)]));
  const lines=[];
+ const origins=new Set((readSofiaFeedOutings(world,worldId)||[]).filter(x=>x.at<=cityMs).map(x=>x.planId));
  for(const f of resolveSofiaFriends(characters).filter(f=>[f.sofiaId,f.friendId].includes(String(actorId)))){
   const friendName=names.get(f.sofiaId===String(actorId)?f.friendId:f.sofiaId);
   const own=outcomes.filter(row=>samePair(f,row)&&(row.status==="met"||row.arrivedId===String(actorId)));
   for(const item of own.slice(-2)){
    const place=getCityLocation(item.locationId).name;
-   lines.push(item.status==="met"?friendName+": вы обе действительно были вместе в локации «"+place+"» по договорённости. Что именно обсуждали, не подтверждено.":
+   lines.push(item.status==="met"?friendName+": вы обе действительно были вместе в локации «"+place+ "» по договорённости."+(origins.has(item.planId)?" Идея встречи возникла после разговора под фото Софии.":"")+" Что именно обсуждали на встрече, не подтверждено.":
     "Ты пришла в «"+place+"» по договорённости с "+friendName+", но совместное присутствие не подтверждено. Если уместно, можешь спросить, что случилось; не обвиняй её и не выдумывай причину.");
   }
   const favorite=sofiaFriendOptions(f,own)[0]?.[1];

@@ -636,7 +636,7 @@ export function createWorldLifeSystem({
              !isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("Resident favor commit not confirmed");
           if(afterPhotos!==afterGiftSocial&&!isDeepStrictEqual(saved[0]?.world_state?.city_sofia_photo_posts,
              afterPhotos.city_sofia_photo_posts))throw Error("Sofia photo publication not confirmed");
-          if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans"]
+          if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans","city_sofia_feed_outings","city_text_inbox"]
               .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("Resident friendship update not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
           if(afterBirthday!==state&&saved[0]?.world_state?.city_sofia_birthday_party?.planId!==afterBirthday.city_sofia_birthday_party?.planId)throw Error("Sofia birthday plan not confirmed");
@@ -1348,7 +1348,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_project_funding","city_resident_favors"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_project_funding","city_resident_favors"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){
