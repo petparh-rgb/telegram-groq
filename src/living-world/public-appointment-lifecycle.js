@@ -78,7 +78,7 @@ export function advancePublicAppointmentLifecycle({world,worldId,characters,real
     if(response)responses.push(response);
    }
   }
-  if(["pending","expired"].includes(row.status)&&start<=cityMs&&cityMs-start<=36*H)elapsed.push({row,plan,start});
+  if(["pending","expired"].includes(row.status)&&plan.activity!=="interview"&&start<=cityMs&&cityMs-start<=36*H)elapsed.push({row,plan,start});
   if(row.status!=="accepted"||end>cityMs||cityMs-end>7*D||found.has(row.id))continue;
   const confirmed=readConfirmedPlanPresence({worldId,world,plans:[plan],realMs,cityMs})[0];
   fresh.push({planId:row.id,hostId:row.hostId,guestId:row.guestId,locationId:plan.location_id,

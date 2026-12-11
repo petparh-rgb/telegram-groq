@@ -4070,7 +4070,7 @@ export const cityMiniScript = `
       const author=authors.get(p.characterId);
       if(!author&&!socialNews)continue;
       const article=element("article","","city-social-post"),line=element("div","","city-social-byline");
-      const name=socialNews?element("span",p.at===null?"Городской путеводитель":"Новости города"):element("button",author.name,"secondary");
+      const name=socialNews?element("span",p.at===null?"Городской путеводитель":p.byline||"Новости города"):element("button",author.name,"secondary");
       if(!socialNews)name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
       const time=element("time",p.at===null?"":new Date(p.at).toISOString().slice(5,socialNews?10:16).replace("T"," · ")+" · игровое время");
       line.append(name,time);
