@@ -1,10 +1,9 @@
-import {isKira,kiraTextTopic} from "./city-executive-assistant.js";
 import {isDeepStrictEqual} from "node:util";
 import {isCityActionMessage,projectInvitationMessages,resolveCityTextAction} from "./city-text-actions.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
 import {readCityText,sendCityText} from "./city-text-inbox.js";
 
-export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock,isAuthorized,invalidateWorldContext,loadActionContext,loadAssistantCalls,financeEnabled=()=>false,now=Date.now}){
+export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock,isAuthorized,invalidateWorldContext,loadActionContext,financeEnabled=()=>false,now=Date.now}){
  const snapshot=async worldId=>{
    const rows=await db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,updated_at",limit:"1"});
    return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===worldId&&rows[0].world_state&&rows[0].updated_at?rows[0]:null;
@@ -28,9 +27,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    const current=scope(row);
    current.world=projectInvitationMessages(current);
    const context=isCityActionMessage(payload.message)&&loadActionContext?await loadActionContext(chatId).catch(()=>({canAct:false})):{};
-   const assistantCalls=isKira(roster,payload.recipient)&&kiraTextTopic(payload.message)==="calls"&&loadAssistantCalls
-    ?await loadAssistantCalls(chatId).catch(()=>null):null;
-   const sent=sendCityText({...current,payload,resolveReply:parsed=>resolveCityTextAction({...current,...context,assistantCalls,payload:parsed})});
+   const sent=sendCityText({...current,payload,resolveReply:parsed=>resolveCityTextAction({...current,...context,payload:parsed})});
    if(!sent)return null;
    if(!sent.duplicate){
     const checkedAt=Date.parse(row.updated_at);

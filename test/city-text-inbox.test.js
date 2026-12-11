@@ -204,9 +204,9 @@ test("Kira appears in the City inbox and reports only verified work data without
  const ask=(message)=>sendCityText({...main,payload:{recipient:kiraId,nonce:"00000000-0000-4000-8000-000000000002",message},resolveReply:p=>
    resolveCityTextAction({...main,payload:p,assistantCalls:[{caller_id:known,call_type:"incoming",status:"missed"},
    {caller_id:"foreign",call_type:"incoming",status:"missed"},{caller_id:kiraId,call_type:"incoming",status:"completed"}]})});
- assert.match(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/Алина/);
- assert.doesNotMatch(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/foreign|Кира/);
- assert.match(ask("Что в календаре?").world.city_text_inbox.rows.at(-1).text,/встреч и открытых приглашений/);
+ assert.match(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/звонки я не просматриваю/);
+ assert.doesNotMatch(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/foreign|Алина|Кира/);
+ assert.match(ask("Что в календаре?").world.city_text_inbox.rows.at(-1).text,/встреч или открытых приглашений/);
  const reply=ask("Какие просьбы о финансировании?");
  assert.match(reply.world.city_text_inbox.rows.at(-1).text,/Открытых просьб/);
  assert.deepEqual({...reply.world,city_text_inbox:undefined},{...initial,city_text_inbox:undefined});
