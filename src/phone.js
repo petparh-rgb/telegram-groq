@@ -700,6 +700,7 @@ const characters = uniqueCharacters;
       await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
       await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
     }
+    return call.id;
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null, {notifyTelegram=true}={}) {
@@ -1672,8 +1673,8 @@ const characters = uniqueCharacters;
         await expireLocalCall(chatId,"ringing");
         const rows=await db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing)",select:"id,status,started_at,last_resumed_at",limit:"20"});
         if(!Array.isArray(rows)||rows.some(row=>!isExpiredCall(row,row.status)))return false;
-        await startCallNow(missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
-        return String(activeCalls.get(chatId)?.character?.id||"")===String(characterId);
+        const openedId=await startCallNow(missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
+        return Boolean(openedId&&activeCalls.get(chatId)?.id===openedId);
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
       if(!expected)return false;
