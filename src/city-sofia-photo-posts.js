@@ -1,5 +1,6 @@
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
+import {readSofiaPhotoInterest,sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 
 const H=3600000, MIN=60000, DAY=24*H, MAX=32;
 const canStamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
@@ -55,6 +56,12 @@ export function readSofiaPhotoPosts(world,worldId,cityMs,mature){
  const s=readLedger(world,worldId);
  return {startedAt:s?.startedAt??null,posts:(s?.posts||[]).filter(p=>p.at<=cityMs&&photos[p.scene].mature===mature)};
 }
+export function readSofiaPublicPhotoTopics(world,worldId,cityMs){
+ return readSofiaPhotoPosts(world,worldId,cityMs,false).posts.map(entry=>{
+   const copy=photos[entry.scene];
+   return {id:sofiaPublishedPhotoId({worldId,entry,copy}),topic:copy.topic,at:entry.at};
+ });
+}
 export function sofiaPhotoWorkDue(world,worldId,realMs){
  if(!canStamp(realMs)||cityClockPending(world)||readCityClock(world?.city_clock)?.paused)return false;
  const s=readLedger(world,worldId);
@@ -90,11 +97,11 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
      (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt));
    let pick=null,arrival=null;
    if(last||edition.every(scene=>!photos[scene].draft)){
-    for(const row of arrivals){
-     if(usedArrivals.has(row.id)||last&&row.cityMs<=last.at)continue;
-     pick=edition.find(scene=>photos[scene].locations?.includes(row.locationId));
-     if(pick){arrival=row.id;break;}
-    }
+    const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
+    const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
+     edition.filter(scene=>photos[scene].locations?.includes(row.locationId)).map(scene=>({scene,row})));
+    const lead=(interest&&candidates.find(c=>photos[c.scene].topic===interest.topic))||candidates[0];
+    if(lead){pick=lead.scene;arrival=lead.row.id;}
    }
    if(!pick)pick=edition.find(scene=>photos[scene].draft);
    if(!pick)continue;

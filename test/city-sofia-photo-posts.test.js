@@ -119,3 +119,24 @@ test("signed browser feed links the right approved photo; the artwork request is
   assert.equal((await fetch(url+"/city-social-art",{headers:{...headers,"X-City-Social-Mode":"mature","X-City-Social-Scene":scene}})).status,404);
  }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("visible engagement can change Sofia's subsequent editorial choice, but never invents a visit",async()=>{
+ const {formatSofiaPhotoInterest}=await import("../src/city-sofia-social-influence.js");
+ const {readSofiaPublicPhotoTopics}=await import("../src/city-sofia-photo-posts.js");
+ const assets=new Map([["park-bench",start+8*24*H],["sofia-photo-workout",null],["sofia-photo-denim",null]]);
+ const initial=advanceSofiaPhotoPosts({...params(),assets});
+ const post=readCitySocial(params(initial)).posts.find(p=>p.scene==="park-bench");
+ const at=start+16*H, sources=[event(11,"gymweights",at),event(10,"park",at-2*H)];
+ const reply=id=>({id:id.repeat(32),postId:post.id,actorId:"a68131a1-65b5-4fcc-a948-00000000000"+id,mode:"public",at:start+H,text:"Фото понравилось"});
+ const warm={...initial,living_world_execution:{journal:sources},city_social_resident_comments:{version:1,worldId,items:[reply("2"),reply("3")]}};
+ const moodInput={world:warm,worldId,cityMs:at,photos:readSofiaPublicPhotoTopics(warm,worldId,at)};
+ assert.match(formatSofiaPhotoInterest({...moodInput,actorId:citySofiaId}),/прогулки в парке/u);
+ assert.equal(formatSofiaPhotoInterest({...moodInput,actorId:"another-actor"}),"");
+ const influenced=advanceSofiaPhotoPosts({...params(warm,{cityMs:at,realMs:at}),assets});
+ assert.equal(influenced.city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-10");
+ const wrong={...warm,city_social_resident_comments:{version:1,worldId,items:[{...reply("2"),mode:"mature"},reply("3")]}};
+ const ordinary=advanceSofiaPhotoPosts({...params(wrong,{cityMs:at,realMs:at}),assets});
+ assert.equal(ordinary.city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-11");
+ const noPark={...warm,living_world_execution:{journal:[sources[0]]}};
+ assert.equal(advanceSofiaPhotoPosts({...params(noPark,{cityMs:at,realMs:at}),assets}).city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-11");
+});

@@ -1,3 +1,6 @@
+import {createCityTextRuntime} from "./city-text-runtime.js";
+import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
+import {appendCityText} from "./city-text-inbox.js";
 import {readSponsorshipSignals} from "./living-world/project-funding.js";
 import {projectSofiaFriendCityEvents} from "./living-world/sofia-friend-life.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
@@ -1927,6 +1930,7 @@ async function trySofiaGiftThankYou(chatId,worldId){
 }
 
 worldLife = createWorldLifeSystem({
+  appendResidentFavorText: (...args)=>appendCityText(...args),
   learningLibraryEnabled,
   db,
   groq,
@@ -8843,6 +8847,38 @@ async function cityResidentCommentTick(){
  }catch(error){logSafeError("City resident comments tick failed",error);}
  finally{cityResidentCommentRunning=false;}
 }
+async function runMiniCityFavors(chatId,payload){
+  if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
+  const worldId=await getWorldIdForChat(chatId);
+  if(!worldId)return null;
+  const roster=await loadScheduledCityResidents(worldId);
+  const scope=String(worldId);
+  if(payload===null){
+    const row=await readCityClockState(scope);
+    if(!row)return null;
+    const cityMs=cityTimeAt(readCityClock(row.world_state?.city_clock),Date.now()).getTime();
+    return {ok:true,...readCityFavors({world:row.world_state,worldId:scope,roster,cityMs})};
+  }
+  const input=parseCityFavorAction(payload);
+  if(!input)return {ok:false,message:"Проверь данные поручения."};
+  return withChatLock(chatId,()=>withChatLock("world-state:"+scope,async()=>{
+    if(!pollingReady||String(await getWorldIdForChat(chatId))!==scope)return null;
+    const row=await readCityClockState(scope);
+    if(!row?.updated_at)return null;
+    const world=row.world_state||{},realMs=Date.now();
+    const cityMs=cityTimeAt(readCityClock(world.city_clock),realMs).getTime();
+    const result=changeCityFavor({world,worldId:scope,roster,cityMs,input});
+    if(!result.ok)return {ok:false,message:result.message};
+    if(result.world!==world){
+      const updated=await db("bot_world_states",{world_id:"eq."+scope,updated_at:"eq."+row.updated_at},"PATCH",{
+        world_state:result.world,updated_at:new Date(Math.max(realMs,Date.parse(row.updated_at)+1)).toISOString(),
+      });
+      if(!Array.isArray(updated)||updated.length!==1)return {ok:false,message:"Город обновился. Попробуй ещё раз."};
+    }
+    return {ok:true,...readCityFavors({world:result.world,worldId:scope,roster,cityMs})};
+  }));
+}
+
 async function runMiniCitySocial(chatId,mature,action,news=false){
   if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
   const worldId=await getWorldIdForChat(chatId);
@@ -9633,6 +9669,9 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
   if(!worldId)return null;
   return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,requestedComposition,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
+const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
+  resolveWorldId:getWorldIdForChat,withChatLock,isAuthorized:chatId=>pollingReady&&ALLOWED_USERS.has(Number(chatId)),
+  invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId)});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
@@ -9651,6 +9690,7 @@ const cityMiniHandler = createCityMiniHandler({
   commercePhone:runMiniCommercePhone,
   playerInvitationAction:runMiniCityPlayerInvitation,
   citySocial:runMiniCitySocial,
+  cityFavors:runMiniCityFavors,
   citySocialArt:async(chatId,scene,mature)=>{
     if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
     const worldId=await getWorldIdForChat(chatId);
@@ -9668,6 +9708,7 @@ const cityMiniHandler = createCityMiniHandler({
   loadPhone:loadMiniPhone,
   phoneAction:runMiniPhoneAction,
   phoneMessage:runMiniPhoneMessage,
+  cityText:cityTextRuntime,
   storyAction:runMiniStoryAction,
   storyAdultDefault:miniStoryAdultDefault,
   loadStoryTranscript:loadMiniStoryTranscript,

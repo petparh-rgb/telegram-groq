@@ -1,3 +1,4 @@
+import {sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 import {readSofiaPhotoPosts,sofiaPhotoCopy} from "./city-sofia-photo-posts.js";
 import {readCityVenueIncidentWitnessPosts} from "./city-venue-life.js";
 import {readResidentSocialComments} from "./city-resident-comments.js";
@@ -73,8 +74,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const copy=sofiaPhotoCopy(entry.scene);
    if(copy.draft)seenSpecials.add(entry.scene);
    if(entry.arrivalId)photoArrivals.add(entry.arrivalId);
-   const id=copy.draft?digest(worldId,sofia.id,"special",entry.scene):
-     copy.mature?digest(worldId,sofia.id,"night-photo",entry.scene):digest(worldId,entry.arrivalId,sofia.id);
+   const id=sofiaPublishedPhotoId({worldId,entry,copy,actorId:sofia.id});
    push(id,sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene,null,copy.topic);
   }
   for(const entry of Array.isArray(extraPublications)?extraPublications.slice(0,4):[]){
