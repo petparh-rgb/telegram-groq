@@ -1273,3 +1273,27 @@ test("Sofia's warm phone tone takes priority over old requests for rough speech"
   assert.doesNotMatch(sofia,/полноценный русский мат/);
   assert.match(buildPhoneRequestedSpeechStyleContext(history,"Алина"),/полноценный русский мат/);
 });
+
+test("returning a missed City call uses its original caller and reason without Telegram output",async()=>{
+  const started_at=new Date(Date.now()-180_000).toISOString();
+  const missed={id:"missed-alina",chat_id:123,caller_id:"char-1",call_type:"incoming",status:"missed",context:"обсудить студию",started_at};
+  const calls=[missed,{...missed,id:"rejected",status:"declined"},{...missed,id:"other-account",chat_id:456},
+    {...missed,id:"outgoing",call_type:"outgoing"},{...missed,id:"expired",status:"ringing"}];
+  const a=makeHarness({calls:calls.slice(0,4),providerFails:true});
+  for(const id of ["missing","rejected","other-account","outgoing"])
+    assert.equal(await a.phone.runMiniAction(a.ctx,"callback",id),false);
+  assert.equal(await a.phone.runMiniAction(a.ctx,"callback",missed.id),true);
+  assert.equal(a.tables.calls.length,5);
+  assert.equal(a.tables.calls[0].status,"missed");
+  assert.equal(a.tables.calls.at(-1).receiver_id,"char-1");
+  assert.match(a.tables.call_messages[0].content,/перезвонил.*обсудить студию/u);
+  assert.deepEqual(a.sentMessages,[]);
+  assert.deepEqual(a.replies,[]);
+  assert.equal(await a.phone.runMiniAction(a.ctx,"callback",missed.id),false);
+  const b=makeHarness({calls:[{...calls.at(-1),context:""}],providerFails:true,failOpeningWrite:true});
+  await assert.rejects(b.phone.runMiniAction(b.ctx,"callback","expired"),/opening write interrupted/);
+  const reboot=makeHarness({sharedTables:b.tables,providerFails:true});
+  assert.equal(await reboot.phone.recoverActiveGreeting(123,b.tables.calls.at(-1).id),true);
+  assert.match(b.tables.call_messages[0].content,/Повод уже не вспомню/u);
+  assert.deepEqual(reboot.sentMessages,[]);
+});
