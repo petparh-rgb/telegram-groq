@@ -23,10 +23,13 @@ export function isPublicMovementLocation(id){
 export function hasNonpublicPositionMarker(person){
  return Boolean(person?.living_world_home_rest||person?.living_world_home_egress||person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id||person?.living_world_vacation_id);
 }
+export function isHistoricalReplayPosition(person){
+ return Boolean(person?.public_location_at&&person.living_world_historical_public_at===person.public_location_at);
+}
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
   const person=state?.world_state?.per_character?.[String(characterId)];
-  if(hasNonpublicPositionMarker(person))return null;
+  if(hasNonpublicPositionMarker(person)||isHistoricalReplayPosition(person))return null;
   const id=normalizePublicLocation(person?.public_location_id);
   const at=Date.parse(person?.public_location_at||"");
   const elapsed=now.getTime()-at;
@@ -103,6 +106,7 @@ export function mergeResidentPublicPosition(previous,update,at,{occupied=false}=
  return {
   public_location_id:next?.locationId??null,
   public_location_at:next?.observedAt??null,
+  ...(isHistoricalReplayPosition(previous)?{living_world_historical_public_at:unchanged?previous.living_world_historical_public_at:null}:{}),
   public_movement:updatePublicMovement(previous,next?.locationId,at,!unchanged),
   ...(historical?{living_world_last_public_position:historical}:{}),
  };

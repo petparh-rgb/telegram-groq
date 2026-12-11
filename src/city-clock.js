@@ -31,9 +31,10 @@ export function skipCityClock(clock, realNow, hours, expectedRevision) {
   if (!c || c.paused || !validTime(realNow) || realNow<c.realAnchorMs ||
       !CITY_SKIP_HOURS.includes(hours) || c.revision!==expectedRevision ||
       !validRevision(c.revision+1)) return null;
-  const target=cityTimeAt(c,realNow).getTime()+hours*HOUR;
+  const skippedFromCityMs=cityTimeAt(c,realNow).getTime();
+  const target=skippedFromCityMs+hours*HOUR;
   if(!validTime(target)) return null;
-  return {...c,realAnchorMs:realNow,cityAnchorMs:target,revision:c.revision+1};
+  return {...c,realAnchorMs:realNow,cityAnchorMs:target,revision:c.revision+1,skippedFromCityMs};
 }
 export function elapsedCityHours(lastCityMs, currentCityMs) {
   if (!validTime(lastCityMs) || !validTime(currentCityMs) || currentCityMs<lastCityMs)

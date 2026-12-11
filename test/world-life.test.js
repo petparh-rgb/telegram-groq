@@ -1404,9 +1404,10 @@ test("provider retry backoff leaves routine movement running in an idle world", 
   assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
 });
 
-test("a failed forward skip keeps its narrative checkpoint but allows actual departures and arrivals", async t => {
+test("a legacy forward skip keeps its narrative checkpoint but allows actual departures and arrivals", async t => {
   const f = publicWorldSchedulerFixture(t, { manualSkip: true, firstProviderFailure: true });
   const original = f.readRow().world_state;
+  delete original.city_clock.skippedFromCityMs; // Existing saves do not have the new explicit interval.
   await f.system.tick();
   let world = f.readRow().world_state;
   assert.equal(f.requestCount(), 1);

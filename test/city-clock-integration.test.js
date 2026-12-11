@@ -48,3 +48,43 @@ test("a forward skip runs before the old real-time threshold and commits its vir
   await system.tick();
   assert.equal(calls,1);
 });
+
+test("the operational skip commits first even when provider backoff is active",async()=>{
+ const real=Date.now()-1_000;
+ const clock=skipCityClock(createCityClock(real),real,12,0);
+ const start=new Date(real).toISOString();
+ let row={world_id:"world",last_simulated_at:start,updated_at:start,world_state:{
+  city_clock:clock,city_clock_checkpoint_ms:real,city_clock_processed_revision:0,
+  simulation_retry_after:new Date(real+H).toISOString(),per_character:{
+   resident:{public_location_id:"center",public_location_at:start,location:"Центр"},
+  }
+ }};
+ const resident={id:"resident",name:"Влад",age:34};
+ let calls=0,writes=0;
+ const errors=[];
+ const system=createWorldLifeSystem({
+  db:async(table,params={},method="GET",body=null)=>{
+   if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
+   if(table==="bot_world_accounts")return [{world_id:"world"}];
+   if(table==="stories")return [{id:"story"}];
+   if(table==="bot_world_states"&&method==="GET")return [row];
+   if(table==="bot_world_states"&&method==="PATCH"){
+    assert.equal(params.updated_at,"eq."+row.updated_at);
+    row={...row,...body};writes++;return [row];
+   }
+   return [];
+  },
+  withChatLock:async(_key,fn)=>fn(),canExecutePublicMovement:async()=>true,
+  loadStoryForChat:async()=>({id:"story",world_id:"world",characters:[resident]}),loadWorldCharacters:async()=>[resident],
+  groq:{chat:{completions:{create:async()=>{calls++;throw Error("provider unavailable");}}}},
+  logger:{log(){},warn(){},error(...args){errors.push(args)}}
+ });
+ await system.tick();
+ assert.deepEqual(errors,[]);
+ assert.equal(calls,0);
+ assert.equal(writes,1);
+ assert.equal(row.last_simulated_at,start);
+ assert.equal(row.world_state.city_clock_processed_revision,0);
+ assert.equal(row.world_state.city_clock_operational_revision,clock.revision);
+ assert.equal(cityClockPending(row.world_state),false);
+});

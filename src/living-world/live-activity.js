@@ -122,7 +122,7 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
  for(const e of scopedEvents(world,worldId,realMs)){
   if(e.actorId&&!names.has(e.actorId)||e.participantIds?.some(id=>!names.has(id)))continue;
   const text=eventText(e,names);
-  if(text)items.push({id:e.id,at:date(e.recordedAt),text:formatCityClock(new Date(e.cityMs))+" (игровое) — "+text});
+  if(text)items.push({id:e.id,at:date(e.recordedAt),cityMs:e.cityMs,text:formatCityClock(new Date(e.cityMs))+(e.replayed?" (игровое, перемотка) — ":" (игровое) — ")+text});
  }
  const storyIds=new Set((Array.isArray(stories)?stories:[]).filter(s=>s.world_id===worldId&&key(s.id)).map(s=>s.id)),seen=new Set();
  for(const c of (Array.isArray(calls)?calls.slice(0,30):[])){
@@ -133,7 +133,8 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
   if(!Number.isFinite(at)||at>realMs)continue;
   seen.add(c.id);items.push({id:"call-"+c.id,at,text:formatCityClock(new Date(at))+" (серверное) — звонок: "+names.get(actorId)+"; "+statuses[c.status]+"."});
  }
- return items.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,15);
+ return items.sort((a,b)=>b.at-a.at||(b.cityMs??0)-(a.cityMs??0)||a.id.localeCompare(b.id)).slice(0,15)
+  .map(({cityMs,...item})=>item);
 }
 
 // Read committed evidence for the specific agreement, not a forecast or a
