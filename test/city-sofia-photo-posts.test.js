@@ -147,17 +147,20 @@ test("old wardrobe discussions survive without displaying studio art; fresh publ
   assert.doesNotMatch(query.select,/data_base64/u);
   return [];
  },worldId);
- assert.equal(assets.size,4);
+ assert.equal(assets.size,5);
  assert.equal(citySofiaWardrobe.length,25);
  const empty={};
  assert.equal(advanceSofiaPhotoPosts({...params(empty),assets}),empty);
  const legacy={city_sofia_photo_posts:{version:1,worldId,startedAt:start,checkedAt:start,
-  posts:[{scene:"sofia-photo-reading",at:start,realAt:start,arrivalId:null}]}};
- const post=readCitySocial(params(legacy)).posts.find(x=>x.title==="Плед не обязателен");
+  posts:[{scene:"sofia-photo-reading",at:start,realAt:start,arrivalId:null},{scene:"sofia-photo-plaid",at:start+1,realAt:start+1,arrivalId:null}]}};
+ const post=readCitySocial(params(legacy,{cityMs:start+1})).posts.find(x=>x.title==="Рубашка вместо пледа");
  assert.ok(post);
  assert.equal(post.scene,undefined);
- assert.ok(changeCitySocialLike(params(legacy),{id:post.id,liked:true}).value.ids.includes(post.id));
- assert.equal(await readCitySocialArt(async()=>assert.fail("never read wardrobe blobs"),worldId,"sofia-photo-reading",false),null);
+ assert.ok(changeCitySocialLike(params(legacy,{cityMs:start+1}),{id:post.id,liked:true}).value.ids.includes(post.id));
+ assert.equal(await readCitySocialArt(async()=>assert.fail("never read wardrobe blobs"),worldId,"sofia-photo-plaid",false),null);
+ const retro=readCitySocial(params(legacy)).posts.find(x=>x.title==="Плед не обязателен");
+ assert.equal(retro.scene,"sofia-photo-reading");
+ assert.ok(await readCitySocialArt(async()=>assert.fail("no external source"),worldId,retro.scene,false));
 });
 
 test("editorial locations cannot turn into unverified visits and cannot be reused",async()=>{
@@ -190,5 +193,13 @@ test("each contextual photo has a distinct file and is picked only for a matchin
   assert.equal(art.contentType,"image/webp");
   bytes.add(art.bytes.toString("base64"));
  }
+ const world=advanceSofiaPhotoPosts({...params({living_world_execution:{journal:[event(92,"resthall",at)]}},{realMs:at,cityMs:at}),assets:new Map([["sofia-location-mesh",null]])});
+ assert.equal(world.city_sofia_photo_posts.posts[0].scene,"sofia-location-mesh");
+ assert.equal(await readCitySocialArt(async()=>[],worldId,"sofia-location-mesh",false),null);
+ assert.ok(await readCitySocialArt(async()=>[],worldId,"sofia-location-mesh",true));
+ const {sofiaPhotoCopy}=await import("../src/city-sofia-photo-posts.js");
+ const {citySofiaWardrobe}=await import("../src/city-sofia-wardrobe.js");
+ const wardrobe=new Set(citySofiaWardrobe.map(([id])=>id));
+ for(const key of ["gym","cafe","restaurant","mesh"])assert.ok(wardrobe.has(sofiaPhotoCopy("sofia-location-"+key).outfitId));
  assert.equal(bytes.size,4);
 });
