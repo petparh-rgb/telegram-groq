@@ -41,3 +41,27 @@ test("a later direct cancellation or expiry must not turn into arrival",()=>{
  assert.equal(missed.living_world_spoken_outings.items[0].status,"missed");
  assert.equal(missed.living_world_spoken_outings.items[0].arrivalId,undefined);
 });
+
+test("time skip follows the club plan and records guard evidence even with a pending hotel invitation",async()=>{
+ const {advanceSkippedCityMovement}=await import("../src/living-world/clock-movement-replay.js");
+ const {skipCityClock}=await import("../src/city-clock.js");
+ const {changeHotelBooking}=await import("../src/living-world/hotel-booking.js");
+ const guard={id:"80000000-0000-4000-8000-000000000001",name:"Игорь Белов",age:"42",citySchedule:{profile_key:"max-personal-security"}};
+ const guest={id:"80000000-0000-4000-8000-000000000002",name:"Михаил",age:36};
+ const people=[...roster,guard,guest];
+ const from=city+6*h,real=city+90*60000;
+ let world=saying(seed());
+ const offer=changeHotelBooking({world,worldId,actorId:actor.id,action:{type:"propose",guestId:guest.id},roster:people,cityMs:from,realMs:real});
+ assert.equal(offer.ok,true);
+ world={...offer.world,city_clock:skipCityClock(world.city_clock,real,12,0),
+  living_world_security_assignment:{version:1,worldId,id:"0123456789abcdef0123456789abcdef",sofiaId:actor.id,
+    guardId:guard.id,amount:25000,durationMs:24*h,status:"working",quotedAt:from-5,observations:[],
+    start:from,realStart:real,due:from+24*h}};
+ const result=advanceSkippedCityMovement({world,worldId,roster:people,realMs:real,lastSimulatedAt:iso(city),expandedZones:true,privateEgress:true});
+ const plan=result.world.living_world_spoken_outings.items[0];
+ assert.equal(plan.status,"arrived");
+ assert.ok(result.world.living_world_execution.journal.some(e=>e.id===plan.arrivalId&&e.locationId==="nightclub"));
+ assert.ok(result.world.living_world_security_assignment.observations.some(e=>/ночной клуб/iu.test(e.text)));
+ assert.deepEqual(result.world.living_world_hotel_booking,offer.world.living_world_hotel_booking);
+ assert.equal(result.world.living_world_security_assignment.status,"working");
+});
