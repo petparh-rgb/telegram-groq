@@ -10,8 +10,9 @@ export function resolveSofiaFriends(characters){
  return profiles.flatMap(([n,label,interests,places])=>{const friendId=unique(n);return friendId&&friendId!==sofiaId?[{sofiaId,friendId,label,interests,places}]:[];});
 }
 const pair=(f,r)=>(f.sofiaId===r?.hostId&&f.friendId===r?.guestId)||(f.sofiaId===r?.guestId&&f.friendId===r?.hostId);
-export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,friendOutcomes=[],occupiedIds=[]}={}){
+export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,friendOutcomes=[],occupiedIds=[],feedFollowup=null}={}){
  const at=now?.getTime(),friends=resolveSofiaFriends(characters);if(!Number.isFinite(at)||!friends.length||!Array.isArray(occupiedIds))return [];
+ const preferredFriend=feedFollowup?friends.find(f=>f.friendId===feedFollowup.friendId):null;
  const busy=new Set(occupiedIds.map(String));const rows=invitationLedger?.items??[];if(!Array.isArray(rows)||rows.length>48)return [];
  if(rows.some(r=>friends.some(f=>pair(f,r))&&(r.status==="pending"&&Date.parse(r.plan?.starts_at)>at||Date.parse(r.createdAt)>=at-36*H)))return [];
  const current=mergePublicGroupPlans(plans,[],characters,now,{occupiedIds});
@@ -24,13 +25,14 @@ export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,
   for(const duration of [2*H,H]){
    if(t+duration>at+24*H)continue;
    const end=new Date(t+duration).toISOString();
-   for(let n=0;n<friends.length;n++){
-    const f=friends[(cycle+n)%friends.length];if(busy.has(f.sofiaId)||busy.has(f.friendId))continue;
+   for(let n=0;n<(preferredFriend?1:friends.length);n++){
+    const f=preferredFriend||friends[(cycle+n)%friends.length];if(busy.has(f.sofiaId)||busy.has(f.friendId))continue;
     if(rows.some(r=>r?.status==="pending"&&r.plan?.starts_at<end&&start<r.plan?.ends_at&&[r.hostId,r.guestId].some(id=>id===f.sofiaId||id===f.friendId)))continue;
-    for(const [place,activity] of sofiaFriendOptions(f,friendOutcomes,cycle+n)){
+    const options=sofiaFriendOptions(f,friendOutcomes,cycle+n);
+    for(const [place,activity] of (preferredFriend?options.filter(([id])=>feedFollowup.preferredPlaces.includes(id)):options)){
      const p=normalizePublicGroupPlan({participant_ids:[f.sofiaId,f.friendId],location_id:place,activity,starts_at:start,ends_at:end},characters,now);
      if(!p||mergePublicGroupPlans(current,[p],characters,now,{occupiedIds}).length!==current.length+1)continue;
-     const [host_id,guest_id]=Math.floor(cycle/2)%2?[f.sofiaId,f.friendId]:[f.friendId,f.sofiaId];
+     const [host_id,guest_id]=preferredFriend||Math.floor(cycle/2)%2?[f.sofiaId,f.friendId]:[f.friendId,f.sofiaId];
      return [{host_id,guest_id,location_id:place,activity,starts_at:start,ends_at:end}];
     }
    }
