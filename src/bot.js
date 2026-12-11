@@ -142,6 +142,7 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
+import { formatPhoneStoryAttendance, phoneAttendanceName, readPhoneStoryAttendance } from "./phone-story-attendance.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 import { filterWorldCharacterMemories } from "./world-memory-scope.js";
@@ -1682,12 +1683,21 @@ const phone = createPhoneSystem({
     }
     return null;
   },
-  getConfirmedEncounterReply: async (character, chatId, query, previousTurns, encounterId) => {
+  getConfirmedEncounterReply: async (character, chatId, query, previousTurns, encounterId, callStory) => {
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId) return null;
     const state = await readCityClockState(worldId);
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
+    if (phoneAttendanceName(query)) {
+      try {
+        const attendance = await readPhoneStoryAttendance(db, {
+          chatId: getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
+          worldId, characterId: character.id, storyId: callStory?.id, query,
+        });
+        if (attendance) return formatPhoneStoryAttendance(attendance, Boolean(callStory?.id));
+      } catch (error) { logSafeError("Phone story attendance unavailable", error); }
+    }
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);
   },
