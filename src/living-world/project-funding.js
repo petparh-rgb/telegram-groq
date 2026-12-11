@@ -32,6 +32,18 @@ const projects=Object.freeze({
     title:"Защита террасы кафе от ветра",role:"Представитель кафе",
     purpose:"Мария передаёт заявку кафе на ветрозащитные экраны.",
   },
+  mark_photo_show:{id:"7e04ae83-60ac-4260-9d50-799602c05762",profile:"mark_photographer",category:"business",amount:68_000,
+    locations:["office","officework"],topic:"center",title:"Небольшая выставка Марка",purpose:"Печать серии фотографий и аренда стендов.",
+    ask:"Макс, хочу собрать небольшую выставку. Съёмка на мне, а на печать и стенды нужно"},
+  daria_city_report:{id:"99b2b099-9d7a-4bf1-84ad-6ae826d25461",profile:"city-journalist",category:"personal",amount:44_000,
+    locations:["office","officework"],title:"Серия городских интервью",purpose:"Запись и монтаж серии интервью.",
+    ask:"Макс, есть идея для серии интервью о городе. На запись и монтаж нужно"},
+  elena_open_workout:{id:"c33d8f4a-3e72-416e-9d06-60e1530527fd",profile:"elena_reception",category:"business",amount:32_000,
+    locations:["gym","reception","gymstudio"],topic:"gym",title:"Открытая тренировка",purpose:"Инвентарь и организация пробного занятия.",
+    ask:"Макс, хочу предложить залу открытое занятие для новичков. На инвентарь и организацию нужно"},
+  olga_courtyard_sketch:{id:"f7fe1c04-2389-483b-b6ea-1ffde5039b47",profile:"olga_neighbor",category:"personal",amount:55_000,
+    locations:["residential","resyard","reswalk"],title:"Эскиз обновления двора",purpose:"Замеры, план двора и первые эскизы.",
+    ask:"Макс, хочу предложить соседям план для нашего двора. Для замеров и эскизов нужно"},
 });
 const phases=new Set(["pending","funded","declined"]);
 const idFor=(worldId,projectKey,scopeId)=>digest(worldId,"project-funding",projectKey,scopeId);
@@ -44,13 +56,21 @@ function readRows(world,worldId){
   for(const row of raw.items){
     const definition=validProjectTag(row?.projectKey)?projects[row.projectKey]:null;
     if(!definition||row.requesterId!==definition.id||row.amount!==definition.amount||
-      (definition.plan?!hex(row.scopeId):row.scopeId!=="canonical")||row.id!==idFor(worldId,row.projectKey,row.scopeId)||seen.has(row.id)||
+      ((definition.plan||definition.locations)?!hex(row.scopeId):row.scopeId!=="canonical")||row.id!==idFor(worldId,row.projectKey,row.scopeId)||seen.has(row.id)||
       !stamp(row.createdAt)||!stamp(row.expiresAt)||row.expiresAt<=row.createdAt||!phases.has(row.status))return null;
     if(row.status==="pending"?row.decidedAt!==null:(!stamp(row.decidedAt)||row.decidedAt<row.createdAt||row.decidedAt>=row.expiresAt))return null;
     if(row.status==="funded"?!hex(row.receiptId):row.receiptId!==null)return null;
     seen.add(row.id);
   }
   return raw.items;
+}
+function recentFundingVisit(world,worldId,def,cityMs){
+ const entries=world.living_world_execution?.journal;
+ if(!Array.isArray(entries)||entries.length>128)return null;
+ return entries.filter(e=>e?.worldId===worldId&&e.actorId===def.id&&e.type==="arrive"&&
+   typeof e.id==="string"&&/^lw-[1-9][0-9]{0,15}$/u.test(e.id)&&def.locations.includes(e.locationId)&&
+   stamp(e.cityMs)&&e.cityMs<=cityMs&&e.cityMs>=cityMs-2*D)
+  .sort((a,b)=>b.cityMs-a.cityMs||String(b.id).localeCompare(a.id))[0]||null;
 }
 const isAdult=c=>/^\d{1,3}$/u.test(String(c?.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120;
 const profileOf=c=>c?.citySchedule?.profile_key??c?.profile_key;
@@ -67,7 +87,7 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
  const rows=readRows(world,worldId);if(!rows)return world;
  const items=[...rows];
  for(const [projectKey,def] of Object.entries(projects)){
-   if(items.length>=MAX||!definitionEligible(def,characters,world))continue;
+   if(def.locations||items.length>=MAX||!definitionEligible(def,characters,world))continue;
    const plan=def.plan?readOwnNamedPlan({world,worldId,actorId:def.id,cityMs}):null;
    if(def.plan&&(!plan||plan.kind!==def.plan||plan.step>=3||cityMs>=plan.dueAt))continue;
    const scopeId=plan?.id||"canonical", id=idFor(worldId,projectKey,scopeId);
@@ -76,6 +96,19 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
    if(!stamp(expiresAt)||expiresAt<=cityMs)continue;
    items.push({id,projectKey,scopeId,requesterId:def.id,amount:def.amount,createdAt:cityMs,expiresAt,
     status:"pending",decidedAt:null,receiptId:null});
+ }
+ // Only confirmed arrivals trigger these new proposals; never create a debit
+ // or claim a problem or completed work. At most one new proposal per city day.
+ if(items.length<MAX&&!items.some(r=>projects[r.projectKey]?.locations&&r.createdAt>cityMs-D)){
+   const next=Object.entries(projects).filter(([key,def])=>def.locations&&
+     definitionEligible(def,characters,world)&&!items.some(r=>r.projectKey===key||r.requesterId===def.id&&r.status==="pending"&&r.expiresAt>cityMs))
+    .map(([key,def])=>({key,def,visit:recentFundingVisit(world,worldId,def,cityMs)}))
+    .filter(x=>x.visit).sort((a,b)=>b.visit.cityMs-a.visit.cityMs||a.key.localeCompare(b.key))[0];
+   if(next&&stamp(cityMs+3*D)){
+    const scopeId=digest(worldId,"funding-visit",next.visit.id,next.visit.actorId,next.visit.cityMs);
+    items.push({id:idFor(worldId,next.key,scopeId),projectKey:next.key,scopeId,requesterId:next.def.id,
+      amount:next.def.amount,createdAt:cityMs,expiresAt:cityMs+3*D,status:"pending",decidedAt:null,receiptId:null});
+   }
  }
  return items.length===rows.length?world:appendProjectFundingMessages({world:{...world,living_world_project_funding:outputLedger(worldId,items)},worldId,roster:characters,cityMs});
 }
@@ -139,7 +172,7 @@ export function readPublicProjectFundingNews({world,worldId,cityMs}={}){
     const d=projects[r.projectKey];
     return {key:"grant-"+r.id,at:r.decidedAt,title:"Макс поддержал проект: "+d.title,
       text:"Подтверждён целевой игровой взнос. "+d.purpose+" Деньги выделены, но работы ещё не подтверждены.",
-      discussionTopic:d.category==="civic"?"cityhall":r.projectKey==="cafe_terrace"?"cafe":"restaurant"};
+      discussionTopic:d.topic||(d.category==="civic"?"cityhall":r.projectKey==="cafe_terrace"?"cafe":"restaurant")};
   });
 }
 
@@ -166,10 +199,14 @@ export function appendProjectFundingMessages({world,worldId,roster,cityMs}){
  const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.status==="pending");
  let next=world;
  for(const grant of pending){
-  const at=rows.find(r=>r.id===grant.id)?.createdAt;
+  const row=rows.find(r=>r.id===grant.id);
+  const def=row&&projects[row.projectKey];
+  const text=def?.ask?def.ask+" "+creditText(grant.amount)+" игровых кредитов. Сможешь помочь? Заявка открыта до "+
+    new Date(row.expiresAt).toISOString().slice(5,16).replace("T"," ")+" по часам Города. Ответь «да» или «нет».":
+    "Макс, нужна твоя помощь. Проект: «"+grant.title+"». "+grant.purpose+
+    " Нужно "+creditText(grant.amount)+" игровых кредитов. Сможешь выделить эту сумму? Ответь «да» или «нет».";
   next=appendCityText({world:next,worldId,roster,senderId:grant.requesterId,recipientId:"max",
-   eventKey:"project:"+grant.id,cityMs:at,text:"Макс, нужна твоя помощь. Проект: «"+grant.title+"». "+grant.purpose+
-    " Нужно "+creditText(grant.amount)+" игровых кредитов. Сможешь выделить эту сумму? Ответь «да» или «нет»."});
+   eventKey:"project:"+grant.id,cityMs:row?.createdAt,text});
  }
  return next;
 }

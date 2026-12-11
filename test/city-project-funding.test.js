@@ -121,3 +121,31 @@ test("a resident repeats the exact funding request when asked; a later yes retai
  const granted=say(repeated,{...ask("Да"),nonce:"10000000-0000-4000-8000-000000000006"});
  assert.equal(readProjectFunding({...settings,world:granted}).find(x=>x.requesterId===roman).status,"funded");
 });
+
+test("confirmed visits trigger distinct requests at a bounded pace without creating payments",()=>{
+ const mark="7e04ae83-60ac-4260-9d50-799602c05762",reporter="99b2b099-9d7a-4bf1-84ad-6ae826d25461";
+ const residents=[...characters,{id:mark,name:"Марк",age:31,citySchedule:{profile_key:"mark_photographer"}},
+  {id:reporter,name:"Дарья Лебедева",age:32,citySchedule:{profile_key:"city-journalist"}}];
+ const context={...base,characters:residents,roster:residents,financeEnabled:true};
+ const visit=(actorId,id,cityMs=time,extra={})=>({actorId,id,cityMs,worldId:"w",type:"arrive",locationId:"officework",...extra});
+ const fake={...world,living_world_execution:{journal:[visit(mark,"lw-8",time,{type:"depart"}),visit(mark,"lw-9",time,{worldId:"foreign"}),visit(mark,"lw-10",time+100)]}};
+ assert.strictEqual(advanceProjectFunding({...context,world:fake}),fake);
+ const arrived={...world,living_world_execution:{journal:[visit(mark,"lw-11"),visit(reporter,"lw-12",time-10)]}};
+ const requested=advanceProjectFunding({...context,world:arrived});
+ const list=readProjectFunding({...context,world:requested});
+ assert.equal(list.length,rows.length+1);
+ assert.equal(list.find(x=>x.requesterId===mark)?.amount,68000);
+ assert.equal(list.some(x=>x.requesterId===reporter),false);
+ assert.equal(requested.living_world_city_economy,world.living_world_city_economy);
+ assert.strictEqual(advanceProjectFunding({...context,world:requested}),requested);
+ const inbox=readCityText({...context,world:requested});
+ assert.match(inbox.threads.find(t=>t.id===mark).messages.at(-1).text,/выставку.*68 000/);
+ const dayLater={...context,cityMs:time+86_400_000,realMs:time+86_400_000};
+ const later=advanceProjectFunding({...dayLater,world:requested});
+ assert.equal(readProjectFunding({...dayLater,world:later}).find(x=>x.requesterId===reporter)?.amount,44000);
+ const grant=list.find(x=>x.requesterId===mark);
+ const paid=applyCommercePhoneAction({...context,world:requested,cityMs:time+1,realMs:time+1,request:quote(grant)});
+ assert.equal(paid.ok,true);
+ assert.equal(readCommercePhone({...context,world:paid.world,cityMs:time+1,realMs:time+1}).wallet.balance,100005000-grant.amount);
+ assert.equal(applyCommercePhoneAction({...context,world:paid.world,cityMs:time+2,realMs:time+2,request:quote(grant,"fund",2)}).ok,false);
+});
