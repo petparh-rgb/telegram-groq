@@ -7,6 +7,7 @@ import {planResidentDay} from "./resident-planner.js";
 import {projectWorldLocation,normalizePublicLocation} from "../city-world-location.js";
 import {readCityClock,cityClockPending} from "../city-clock.js";
 import {getCityRoutine} from "../city-routines.js";
+import {hasLegacyOwnHome,readHomeEgressAnchor} from "./resident-night-rest.js";
 
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -19,7 +20,7 @@ export function buildLivePlanningCheckpoint({worldId,world,roster,occupiedIds=[]
  if(!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!Array.isArray(occupiedIds)||!time(cityMs)||!time(realMs))return empty("unavailable");
  if(cityClockPending(world))return empty("paused");
  try{
-  const blocked=new Set(occupiedIds.map(String)),profiles=new Map(),residents=[],observed=new Map();
+  const blocked=new Set(occupiedIds.map(String)),profiles=new Map(),residents=[],observed=new Map(),homeOrigins=new Set();
   for(const p of roster){
    const id=String(p?.id??"");
    if(!key(id)||id==="__player__"||profiles.has(id)||!safeAge(p.age)||String(p.name??"").trim().toLocaleLowerCase("ru-RU")==="макс")continue;
@@ -29,13 +30,16 @@ export function buildLivePlanningCheckpoint({worldId,world,roster,occupiedIds=[]
    const nonpublic=routine?.locationId==="home";
    const position=projectWorldLocation({world_state:world},id,new Date(realMs),blocked.has(id)||nonpublic);
    if(position)observed.set(id,position);
+   const person=world.per_character?.[id],home=p.cityAddresses?.home;
+   if(hasLegacyOwnHome(person,home)||readHomeEgressAnchor(person,home,realMs)||
+      home?.unitId&&person?.living_world_home_rest?.unitId===home.unitId)homeOrigins.add(id);
    residents.push({id,locationId:position?.locationId??null,occupied:blocked.has(id)});
   }
   const state=createDecisionState({worldId,cityMs,playerId:"__player__",residents});
   const plans=[];
   for(const person of residents){
    const result=planResidentDay(state,person.id,profiles.get(person.id),cityMs);
-   const status=validStatus.has(result.status)?result.status:"unavailable";
+   const status=result.status==="unknown_position"&&homeOrigins.has(person.id)?"nonpublic_routine":validStatus.has(result.status)?result.status:"unavailable";
    const entry={actorId:person.id,status};
    // Only store route suggestions that pass the existing decision reducer.
    // No call to the production movement API or write of fictional arrivals.

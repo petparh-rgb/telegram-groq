@@ -6,6 +6,21 @@ const finite=v=>Number.isSafeInteger(v)&&v>=0;
 const date=v=>typeof v==="string"?Date.parse(v):NaN;
 const validHome=home=>home&&typeof home.unitId==="string"&&/^[a-z0-9-]{1,48}$/u.test(home.unitId);
 
+// The previous world simulator stored a bare "Дом" for ordinary residents
+// without linking their registered apartment. Recover a private route origin
+// from that exact state, not from schedules, prose, or a stale public visit.
+export function hasLegacyOwnHome(person,home){
+ return Boolean(validHome(home)&&home.locationId==="residential"&&/^flat-[a-f0-9]{12}$/u.test(home.unitId)&&
+   /^(?:дом|дома)$/iu.test(String(person?.location??"").trim())&&
+   !person.public_location_id&&!person.public_location_at&&!person.private_zone_id&&!person.shared_home_at&&
+   !person.living_world_home_rest&&!person.living_world_home_egress&&!person.living_world_trip_id&&!person.living_world_vacation_id);
+}
+
+export function readLegacyOwnHomeExit(person,home,realMs){
+ return hasLegacyOwnHome(person,home)&&finite(realMs)&&realMs<=8640000000000000
+  ?{locationId:"residential",observedAt:new Date(realMs).toISOString()}:null;
+}
+
 export function readHomeEgressAnchor(person,home,realMs){
  const e=person?.living_world_home_egress;
  if(!e||!validHome(home)||e.unitId!==home.unitId||person.living_world_home_rest||e.entranceId!=="residential"||
@@ -37,7 +52,7 @@ export function advanceResidentHomeRest({person,home,world,worldId,actorId,routi
    (realMs-at<=45*M||person.living_world_last_public_position?.locationId===loc.id&&person.living_world_last_public_position?.observedAt===person.public_location_at)&&
    !person.private_zone_id&&!person.shared_home_at&&!isResidentOriginPosition(world,worldId,actorId,{locationId:loc.id,observedAt:person.public_location_at});
  const ownEgress=readHomeEgressAnchor(person,home,realMs);
- if(!shared&&!entrance&&!ownEgress)return person;
+ if(!shared&&!entrance&&!ownEgress&&!hasLegacyOwnHome(person,home))return person;
  return {...person,location:"Дома",current_activity:"Спит дома",living_world_home_egress:null,
   public_location_id:null,public_location_at:null,public_movement:null,
   living_world_home_rest:{unitId:home.unitId,sinceCityMs:cityMs,at:new Date(realMs).toISOString()}};
