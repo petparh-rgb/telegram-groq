@@ -2,12 +2,17 @@ import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
 import {readSofiaPhotoInterest,sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 
-const H=3600000, MIN=60000, DAY=24*H, MAX=32;
+const H=3600000, MIN=60000, DAY=24*H, MAX=64;
 const canStamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
 const draft=(mature,topic,title,text)=>Object.freeze({mature,topic,title,text,draft:true});
+const newEditorial=(mature,topic,title,text,locations)=>Object.freeze({...draft(mature,topic,title,text),newEditorial:true,locations:Object.freeze(locations)});
 const outfit=(mature,topic,title,text,look,locations)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,locations:Object.freeze(locations)});
 const savedLook=(mature,topic,title,text,look)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,editorial:true});
 const photos=Object.freeze({
+ "sofia-editorial-gallery-blue":newEditorial(false,"shopping","Голубой вместо чёрного","На этом кадре мне больше всего нравится холодный свет. Чёрный костюм в нём смотрелся бы совсем иначе.",["center","mall","mallhall"]),
+ "sofia-editorial-flowers-suede":newEditorial(false,"shopping","Пока выбирала цветы","Зашла бы за белыми, а в итоге выбрала розовые. С цветами у меня примерно как с одеждой: на месте всё решается иначе.",["mallshops","center"]),
+ "sofia-editorial-park-riding":newEditorial(false,"park","Шнурки и кофе","Те самые ботинки, в которых можно долго гулять. Правда, сначала их приходится нормально зашнуровать.",["park","parkmain","parkalley","parkpond"]),
+ "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
  "bookshop":draft(false,"book","Из черновиков: книжный","У этого кадра почти слышно, как шелестят страницы. Долго держала его в черновиках. Что у вас сейчас на тумбочке?"),
  "park-bench":draft(false,"park","Из черновиков: парк","Нашла кадр с лавочкой. Мне нравится, что тут всё как есть: влажный парк, растрёпанные волосы и никакой спешки."),
  "late-piano":draft(true,"fashion-night","Из черновиков: у пианино","Почему-то этот тихий кадр кажется мне смелее всех постановочных. Решила оставить его здесь."),
@@ -67,7 +72,8 @@ function readLedger(world,worldId){
  if(s.version!==1||s.worldId!==worldId||!canStamp(s.startedAt)||!canStamp(s.checkedAt)||!Array.isArray(s.posts)||s.posts.length>MAX||
     new Set(s.posts.map(p=>p?.scene)).size!==s.posts.length||
     !s.posts.every(p=>Boolean(sofiaPhotoCopy(p?.scene))&&canStamp(p.at)&&canStamp(p.realAt)&&
-      ((photos[p.scene].draft||photos[p.scene].editorial)?p.arrivalId==null:/^lw-\d+$/u.test(p.arrivalId||""))))return null;
+      (p.arrivalId==null?(photos[p.scene].draft||photos[p.scene].editorial):
+       Boolean(photos[p.scene].locations)&&/^lw-\d+$/u.test(p.arrivalId))))return null;
  return s;
 }
 export function readSofiaPhotoPosts(world,worldId,cityMs,mature){
@@ -119,10 +125,12 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
     const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
     const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
      edition.filter(scene=>photos[scene].locations?.includes(row.locationId)).map(scene=>({scene,row})));
-    const lead=(interest&&candidates.find(c=>photos[c.scene].topic===interest.topic))||candidates[0];
+    const lead=candidates.find(c=>photos[c.scene].newEditorial&&photos[c.scene].topic===interest?.topic)
+     ||candidates.find(c=>photos[c.scene].newEditorial)
+     ||(interest&&candidates.find(c=>photos[c.scene].topic===interest.topic))||candidates[0];
     if(lead){pick=lead.scene;arrival=lead.row.id;}
    }
-   if(!pick)pick=edition.find(scene=>photos[scene].draft);
+   if(!pick)pick=edition.find(scene=>photos[scene].draft&&!photos[scene].newEditorial)||edition.find(scene=>photos[scene].draft);
    if(!pick)pick=edition.find(scene=>photos[scene].editorial);
    if(!pick)continue;
    updated.push({scene:pick,at:cityMs,realAt:realMs,arrivalId:arrival});

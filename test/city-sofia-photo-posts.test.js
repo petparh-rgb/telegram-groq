@@ -169,3 +169,24 @@ test("all 25 approved wardrobe looks can supply a purposeful post without exposi
  assert.ok(!readCitySocial(params(world,{realMs:late+H,cityMs:late+H})).posts.some(x=>x.scene==="sofia-photo-cherry-note"));
  assert.equal(new Set(world.city_sofia_photo_posts.posts.map(x=>x.scene)).size,world.city_sofia_photo_posts.posts.length);
 });
+
+test("the four new editorial assets are separate, scoped, and not recycled on future ticks",async()=>{
+ const names=["sofia-editorial-gallery-blue","sofia-editorial-flowers-suede","sofia-editorial-park-riding","sofia-editorial-terrace-velvet"];
+ const assets=await rosterSofiaPhotoAssets(async(table,query)=>{
+  if(table!=="city_social_art")return [];
+  for(const name of names)assert.ok(query.scene_key.includes(name));
+  return names.map(scene_key=>({world_id:worldId,scene_key,published_at_city:null}));
+ },worldId);
+ const at=Date.parse("2026-12-13T21:00:00Z");
+ let world={living_world_execution:{journal:[event(89,"parkmain",at)]}};
+ for(let i=0;i<9;i++){
+  const when=at+i*24*H;
+  world=advanceSofiaPhotoPosts({...params(world,{cityMs:when,realMs:when}),assets});
+ }
+ const entries=world.city_sofia_photo_posts.posts;
+ assert.equal(entries.length,4);
+ assert.deepEqual(new Set(entries.map(entry=>entry.scene)),new Set(names));
+ assert.equal(entries.find(entry=>entry.scene===names[3]).arrivalId,null);
+ for(const name of names)assert.equal(isCitySocialScene(name,name===names[3]),true);
+ assert.equal(isCitySocialScene(names[3],false),false);
+});
