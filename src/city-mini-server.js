@@ -1,3 +1,5 @@
+import {parseCityTextSend} from "./city-text-inbox.js";
+import {parseCityFavorAction} from "./living-world/resident-favors.js";
 import {readQuietPresenceActivity} from "./city-quiet-presence.js";
 import {parseCitySceneOutfitView} from "./city-scene-outfits.js";
 import {parseCitySofiaOutfitView} from "./city-sofia-outfit-context.js";
@@ -49,7 +51,7 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, npcOpening, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, citySocialArt, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, npcOpening, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, cityText, cityFavors, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, citySocialArt, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
   const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers });
   const cutoutFlag=(id,portrait)=>{
     if(typeof loadCharacterCutout!=="function"||typeof id!=="string"||!meetingId.test(id))return {};
@@ -154,13 +156,13 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method === "HEAD" ? undefined : venueArt);
       return true;
     }
-    if (!["/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-npc-opening","/city-calendar","/city-journal","/city-stories","/city-phone","/city-phone-action","/city-phone-message","/city-story-action","/city-story-transcript","/city-story-backdrop","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-character-cutout","/city-commerce","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social","/city-social-like","/city-social-comment","/city-social-art"].includes(path)) return false;
+    if (!["/city-favors","/city-favor-action","/city-app","/city-app.js","/city-api","/city-move","/city-meet","/city-npc-opening","/city-calendar","/city-journal","/city-stories","/city-phone","/city-text","/city-phone-action","/city-phone-message","/city-text-send","/city-story-action","/city-story-transcript","/city-story-backdrop","/city-story-message","/city-desire","/city-clock-skip","/city-car","/city-car-action","/city-visual","/city-scene-image","/city-location-backdrop","/city-character-outfit","/city-character-cutout","/city-commerce","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social","/city-social-like","/city-social-comment","/city-social-art"].includes(path)) return false;
     const send = (status,type,body) => {
       response.writeHead(status,{...headers,"content-type":type+"; charset=utf-8"});
       response.end(body);
     };
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
-    if(request.method!==(["/city-move","/city-meet","/city-npc-opening","/city-phone-action","/city-phone-message","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social-like","/city-social-comment"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
+    if(request.method!==(["/city-favor-action","/city-move","/city-meet","/city-npc-opening","/city-phone-action","/city-phone-message","/city-text-send","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social-like","/city-social-comment"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
     if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
     if(path==="/city-app.js"){send(200,"application/javascript",cityMiniScript);return true;}
     const initData=request.headers["x-telegram-init-data"];
@@ -171,6 +173,26 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       json(403,{error:"invalid_origin"});return true;
     }
     if(!isReady()){json(503,{error:"not_ready"});return true;}
+    if(path==="/city-favors"||path==="/city-favor-action"){
+      if(typeof cityFavors!=="function"){json(503,{error:"unavailable"});return true;}
+      void (async()=>{
+        let payload=null;
+        if(path==="/city-favor-action"){
+          if(!/^application\/json(?:\s*;|$)/i.test(String(request.headers["content-type"]||""))){json(415,{error:"invalid_content_type"});return;}
+          let bytes=0;const chunks=[];
+          for await(const chunk of request){
+            bytes+=chunk.length;
+            if(bytes>4096){json(413,{error:"request_too_large"});return;}
+            chunks.push(chunk);
+          }
+          try{payload=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{}
+          if(!parseCityFavorAction(payload)){json(400,{error:"invalid_favor"});return;}
+        }
+        const data=await cityFavors(userId,payload);
+        json(data?data.ok?200:409:503,data||{error:"unavailable"});
+      })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});
+      return true;
+    }
     if(path==="/city-social-art"){
       const mode=request.headers["x-city-social-mode"],scene=request.headers["x-city-social-scene"];
       if(!["public","mature"].includes(mode)||!isCitySocialScene(scene,mode==="mature")){json(404,{error:"unavailable"});return true;}
@@ -396,6 +418,23 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const ok=await phoneMessage(userId,callId,message.trim(),lastId);
         json(ok?200:409,{ok:Boolean(ok)});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
+    }
+    if(path==="/city-text"||path==="/city-text-send"){
+      if(typeof cityText!=="function"){json(503,{error:"unavailable"});return true;}
+      void (async()=>{
+        let payload;
+        if(path==="/city-text-send"){
+          if(!/^application\/json(?:\s*;|$)/i.test(String(request.headers["content-type"]||"")))
+            {json(415,{error:"invalid_content_type"});return;}
+          let bytes=0;const chunks=[];
+          for await(const chunk of request){bytes+=chunk.length;if(bytes>6500){json(413,{error:"message_too_large"});return;}chunks.push(chunk);}
+          try{payload=parseCityTextSend(JSON.parse(Buffer.concat(chunks).toString("utf8")));}catch{payload=null;}
+          if(!payload){json(400,{error:"invalid_city_text"});return;}
+        }
+        const state=await cityText(userId,payload);
+        json(state?200:409,state||{error:"unavailable"});
+      })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});
+      return true;
     }
     if(path==="/city-phone-action"){
       const action=request.headers["x-phone-action"],id=request.headers["x-phone-id"];

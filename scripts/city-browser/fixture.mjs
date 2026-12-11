@@ -1,3 +1,5 @@
+import {parseCityFavorAction,readCityFavors,changeCityFavor} from "../../src/living-world/resident-favors.js";
+import {appendCityText,readCityText,sendCityText} from "../../src/city-text-inbox.js";
 import {advanceResidentSocialComments} from "../../src/city-resident-comments.js";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -89,8 +91,30 @@ if(socialFixture){
    publicPosts:readCitySocial(params).posts,newsPosts:readCitySocial({...params,news:true}).posts})};
 }
 
+let textFixtureWorld=null,favorFixtureWorld={};
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  ...(commerceFixture?{cityFavors:async(id,payload)=>{
+    if(id!==user)return null;
+    const args={worldId:world,roster:[{id:anna,name:"Анна",age:30},{id:sofia,name:"София",age:28}],cityMs:now().getTime()};
+    if(payload){
+      const changed=changeCityFavor({...args,world:favorFixtureWorld,input:parseCityFavorAction(payload)});
+      if(!changed.ok)return {ok:false,message:changed.message};
+      favorFixtureWorld=changed.world;
+    }
+    return {ok:true,...readCityFavors({...args,world:favorFixtureWorld})};
+  },cityText:async(id,payload)=>{
+    if(id!==user)return null;
+    const args={worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],cityMs:now().getTime()};
+    textFixtureWorld??=appendCityText({...args,world:{},senderId:anna,recipientId:sofia,
+      text:"Только личное сообщение между жителями",eventKey:"npc:test"});
+    if(payload){
+      const sent=sendCityText({...args,world:textFixtureWorld,payload});
+      if(!sent)return null;
+      textFixtureWorld=sent.world;
+    }
+    return readCityText({...args,world:textFixtureWorld});
+  }}:{}),
   ...(npcFixture?{
     npcOpening:async(uid,room,since)=>{
       if(uid!==user||room!==location||!Number.isSafeInteger(since)||!getVisitors().length||npcStories.has(phase)||npcActive)return null;
@@ -224,7 +248,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
