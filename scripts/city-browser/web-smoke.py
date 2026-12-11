@@ -72,6 +72,7 @@ def exercise(driver, engine, fixture):
     expect(web.locator("#city-resident-open")).to_be_visible()
     sofia_card=web.locator("#character-cards button").filter(has_text="София")
     expect(sofia_card.locator("img.city-cutout")).to_be_visible()
+    expect(sofia_card.locator("img.city-cutout")).to_have_js_property("naturalWidth", 420)
     expect(sofia_card.locator("img.city-cutout")).to_have_attribute("src",re.compile("^blob:"))
 
     for name,prefix in [("Алина","alina"),("Виктория","victoria")]:

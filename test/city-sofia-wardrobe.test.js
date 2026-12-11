@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
 import {citySofiaId,citySofiaWardrobe,citySofiaPoseLooks,isCitySofiaWardrobeLook,readCitySofiaWardrobe} from "../src/city-sofia-wardrobe.js";
-import {cityCharacterCutout} from "../src/city-character-cutouts.js";
+import {cityCharacterCutout,citySofiaAvatarLook} from "../src/city-character-cutouts.js";
 import {cityMiniHtml} from "../src/city-mini-page.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -64,5 +64,31 @@ test("new wardrobe variants preserve authentication and the Sofia character boun
     assert.equal(ok.status,200);assert.equal(ok.headers.get("cache-control"),"no-store");
     assert.deepEqual(Buffer.from(await ok.arrayBuffer()),asset.bytes);
     assert.deepEqual(reads,[[user,citySofiaId,look]]);
+  } finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
+});
+
+test("new Sofia avatar is separate from all outfits and is only delivered in an authenticated Sofia request",async()=>{
+  const avatar=cityCharacterCutout(citySofiaId,citySofiaAvatarLook), other="22345678-1234-1234-1234-123456789abc";
+  assert.equal(avatar.contentType,"image/webp");
+  assert.notDeepEqual(avatar.bytes,asset.bytes);
+  assert.equal(cityCharacterCutout(other,citySofiaAvatarLook),null);
+  const reads=[];
+  const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),loadCharacterCutout:async(id,character,requested)=>{
+    reads.push([id,character,requested]);return cityCharacterCutout(character,requested);
+  }});
+  const s=createHealthServer(()=>({ready:true}),h);
+  s.listen(0,"127.0.0.1");await once(s,"listening");
+  const url="http://127.0.0.1:"+s.address().port+"/city-character-cutout";
+  const request=(character,auth=true)=>fetch(url,{headers:{
+    ...(auth?{"X-Telegram-Init-Data":signed()}:{}),"X-City-Character":character,
+    "X-City-Outfit-Look":citySofiaAvatarLook
+  }});
+  try {
+    assert.equal((await request(citySofiaId,false)).status,401);
+    assert.equal((await request(other)).status,400);
+    assert.deepEqual(reads,[]);
+    const ok=await request(citySofiaId);
+    assert.equal(ok.status,200);assert.equal(ok.headers.get("cache-control"),"no-store");
+    assert.deepEqual(Buffer.from(await ok.arrayBuffer()),avatar.bytes);
   } finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
 });

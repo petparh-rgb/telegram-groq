@@ -14,9 +14,10 @@ try{
 }catch{/* A build with no registered cutouts simply uses the vector fallback. */}
 const sofiaId="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const sofiaLooks=new Map();
+export const citySofiaAvatarLook="avatar-v1";
 export const cityCutoutLooks=Object.freeze(["cafe","gym","home","cafe-turn","gym-turn","home-turn"]);
 
-function readCutout(file){
+function readCutout(file,{alphaRequired=true}={}){
   if(typeof file!=="string"||!/^[a-z0-9-]+\.(?:webp|png)$/.test(file))return null;
   try{
     const bytes=readFileSync(new URL(file,assetRoot));
@@ -28,7 +29,7 @@ function readCutout(file){
       ?[4,6].includes(bytes[25])||bytes.includes(Buffer.from("tRNS"))
       :bytes.toString("ascii",12,16)==="VP8X" ? (bytes[20]&0x10)!==0
         : bytes.toString("ascii",12,16)==="VP8L"&&bytes.length>=25&&(bytes[24]&0x10)!==0;
-    return realAlpha?{bytes,contentType:type.contentType}:null;
+    return realAlpha||!alphaRequired?{bytes,contentType:type.contentType}:null;
   }catch{return null;}
 }
 for(const [id,file] of Object.entries(manifest).slice(0,100)){
@@ -41,6 +42,8 @@ for(const look of cityCutoutLooks){
   if(asset)sofiaLooks.set(look,asset);
 }
 
+const sofiaAvatar=readCutout("sofia-"+citySofiaAvatarLook+".webp",{alphaRequired:false});
+
 const friendAssets=new Map();
 export const isCityFriendLook=(id,look)=>Object.hasOwn(cityFriendWardrobe[id]??{},look);
 for(const [id,looks] of Object.entries(cityFriendWardrobe)){
@@ -51,6 +54,7 @@ for(const [id,looks] of Object.entries(cityFriendWardrobe)){
 }
 export const hasCityCharacterCutout=id=>assets.has(id);
 export function cityCharacterCutout(id,look){
+  if(look===citySofiaAvatarLook)return id===sofiaId?sofiaAvatar:null;
   if(isCityFriendLook(id,look))return friendAssets.get(id+":"+look)??null;
   const variant=id===sofiaId?sofiaLooks.get(look):null;
   if(id===sofiaId&&typeof look==="string"&&look.endsWith("-turn"))return variant??null;
