@@ -1167,6 +1167,8 @@ function isPrivateCityUser(ctx) {
   return ctx.chat?.type === "private" && ctx.chat.id === ctx.from?.id && ALLOWED_USERS.has(ctx.from.id);
 }
 function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
+  const restState=row?.world_state?.per_character?.[String(person.id)];
+  if(restState?.living_world_home_rest||restState?.living_world_home_egress)return null;
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
     cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
@@ -8672,7 +8674,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
           locationId:presence?.locationId||null,
           parentLocationId:presence?.parentLocationId||null,
           presenceSource:presence?.presenceSource||null,
-          activity:away?"В отъезде":isLiveResidentInTransit(profileWorld?.world_state,person.id)?(profileWorld?.world_state?.living_world_execution?.journeys?.[person.id]?.ownedCar?"Едет на своей машине":"В пути"):presence?.activity||"Местоположение не подтверждено"};
+          activity:away?"В отъезде":profileWorld?.world_state?.per_character?.[person.id]?.living_world_home_rest?"Спит дома":isLiveResidentInTransit(profileWorld?.world_state,person.id)?(profileWorld?.world_state?.living_world_execution?.journeys?.[person.id]?.ownedCar?"Едет на своей машине":"В пути"):presence?.activity||"Местоположение не подтверждено"};
       });
       let relationshipEdges=[],relationshipMapReady=false;
       const ids=characters.map(c=>c.characterId).filter(id=>/^[a-zA-Z0-9-]{1,80}$/.test(id));

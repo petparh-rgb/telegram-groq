@@ -8,6 +8,10 @@ import {citySofiaId} from "./city-sofia-wardrobe.js";
 const key=v=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,80}$/u.test(v);
 const hash=(...args)=>createHash("sha256").update(JSON.stringify(args)).digest("hex").slice(0,12);
 const shiftProfiles=Object.freeze({
+ "city-police-officer":["cityhall","Приёмная по вопросам общественной безопасности"],
+ "city-prosecutor":["officework","Кабинет городской прокуратуры"],
+ "city-judge":["officework","Кабинет городского суда"],
+ "city-journalist":["officework","Редакция городских новостей"],
  "city-mayor":["cityhall","Кабинет мэра"],"city-deputy-mayor":["cityhall","Кабинет вице-мэра"],
  "city-banker":["bank","Кабинет управляющего"],"city-bank-teller":["bank","Касса"],
  "city-bank-adviser":["bank","Консультационная зона"],
