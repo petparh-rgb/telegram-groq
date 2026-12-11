@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {advanceNamedLifePlans} from "../src/living-world/resident-life-plans.js";
+import {advanceProjectFunding,formatProjectFundingContext,readMaxSponsorStatus,readPublicProjectFundingNews,
+ readProjectFunding,readSponsorshipSignals} from "../src/living-world/project-funding.js";
+import {applyCommercePhoneAction,readCommercePhone,parseCommercePhoneAction} from "../src/living-world/commerce-phone.js";
+import {readEconomyAccounts} from "../src/living-world/city-economy.js";
+import {readCitySocial} from "../src/city-social.js";
+
+const sofia="a68131a1-65b5-4fcc-a948-6ac7bc136c70",alina="5cd10d42-9b81-401b-91f1-ac6c96bdaf64";
+const roman="b8b7189f-29d0-4f06-8a43-d91912128f5f",mayor="e45b1892-d41c-4fdd-a206-220d289ea1ab";
+const owner="0129819b-5b1b-4509-bca6-8b4fc08f99ca",barista="a46fce3f-2f9c-4759-8283-0b7b31f6480a";
+const characters=[
+  {id:sofia,name:"София",age:30},{id:alina,name:"Алина",age:29},{id:roman,name:"Роман",age:35},
+  {id:mayor,name:"Андрей Ветров",age:48,citySchedule:{profile_key:"city-mayor"}},
+  {id:owner,name:"Артём",age:35},
+  {id:barista,name:"Мария",age:28,citySchedule:{profile_key:"maria_barista"}},
+];
+const time=Date.parse("2026-12-11T13:00:00Z");
+const base={worldId:"w",characters,cityMs:time,realMs:time,confirmedLocationId:"homehall"};
+const without={living_world_resident_life_plans:advanceNamedLifePlans({...base,world:{}})};
+const enabled=applyCommercePhoneAction({...base,world:without,request:{action:"imba",revision:0,payload:{}}});
+const world=enabled.world;
+const rows=readProjectFunding({...base,world});
+const quote=(row,decision="fund",revision=1)=>({action:"fund_project",revision,payload:{requestId:row.id,decision}});
+const apply=(request,w=world,offset=1)=>applyCommercePhoneAction({...base,world:w,request,cityMs:time+offset,realMs:time+offset});
+
+test("in IMBA verified residents, venue representatives and the registered mayor submit fixed-price requests; creation debits nothing",()=>{
+ assert.ok(enabled.ok);
+ assert.strictEqual(advanceProjectFunding({...base,world:without}),without);
+ assert.equal(rows.length,5);
+ assert.equal(rows.find(r=>r.requesterId===mayor).category,"civic");
+ assert.equal(rows.find(r=>r.requesterId===owner).role,"Владелец ресторана");
+ assert.equal(rows.find(r=>r.requesterId===roman).status,"pending");
+ assert.equal(readCommercePhone({...base,world}).wallet.balance,100005000);
+ assert.equal(readCommercePhone({...base,world}).sponsorship.projects,0);
+ assert.strictEqual(advanceProjectFunding({...base,world}),world);
+ assert.equal(advanceProjectFunding({...base,world:{...world,living_world_project_funding:undefined},
+   characters:characters.map(c=>c.id===mayor?{...c,citySchedule:{profile_key:"not-mayor"}}:c)}).living_world_project_funding.items.some(r=>r.requesterId===mayor),false);
+});
+
+test("one explicit confirmation debits only the project budget; replay, a client price and another world are rejected",()=>{
+ const grant=rows.find(r=>r.requesterId===roman),result=apply(quote(grant));
+ assert.ok(result.ok);
+ const wallet=readCommercePhone({...base,world:result.world,realMs:time+1}).wallet;
+ assert.equal(wallet.balance,100005000-grant.amount);
+ assert.equal(wallet.journal.at(-1).kind,"project_grant");
+ assert.equal(readEconomyAccounts(result.world.living_world_city_economy,"w",time+1).find(r=>r.actorId===roman),undefined);
+ assert.ok(!apply(quote(grant),result.world,2).ok);
+ assert.ok(!apply(quote(grant,"fund",2),result.world,2).ok);
+ assert.equal(parseCommercePhoneAction({...quote(grant),payload:{...quote(grant).payload,amount:1}}),null);
+ assert.ok(!applyCommercePhoneAction({...base,worldId:"foreign",world,request:quote(grant)}).ok);
+ assert.match(formatProjectFundingContext({...base,world:result.world,actorId:roman,cityMs:time+1}),/целевой игровой бюджет/u);
+ assert.equal(formatProjectFundingContext({...base,world:result.world,actorId:"unrelated",cityMs:time+1}),"");
+});
+
+test("decline or expired application never changes the balance; personal loyalty is separate from public recognition",()=>{
+ const grant=rows.find(r=>r.requesterId===alina);
+ const denied=apply(quote(grant,"decline"));
+ assert.ok(denied.ok);
+ assert.equal(denied.world.living_world_city_economy,world.living_world_city_economy);
+ assert.equal(readProjectFunding({...base,world:denied.world,cityMs:time+1}).find(r=>r.id===grant.id).status,"declined");
+ assert.ok(!apply(quote(grant),world,6*86_400_000).ok);
+ const funded=apply(quote(grant));
+ assert.equal(readSponsorshipSignals({...base,world:funded.world,actorId:alina,cityMs:time+1}).loyalty,10);
+ assert.equal(readSponsorshipSignals({...base,world:funded.world,actorId:roman,cityMs:time+1}).loyalty,0);
+ assert.equal(readSponsorshipSignals({...base,world:funded.world,actorId:roman,cityMs:time+1}).recognition,0);
+ assert.deepEqual(readPublicProjectFundingNews({...base,world:funded.world,cityMs:time+1}),[]);
+});
+
+test("the public project changes Max's recognition and respect, and produces one truthful City news story",()=>{
+ const grant=rows.find(r=>r.requesterId===mayor),result=apply(quote(grant));
+ const core={...base,world:result.world,cityMs:time+1,realMs:time+1};
+ const status=readMaxSponsorStatus(core);
+ assert.equal(status.title,"Спонсор развития города");
+ const marks=readSponsorshipSignals({...core,actorId:roman});
+ assert.equal(marks.recognition,18);assert.equal(marks.respect,12);assert.equal(marks.loyalty,0);
+ const feed=readCitySocial({...core,roster:characters,news:true});
+ assert.equal(feed.posts.filter(p=>p.title.includes("Макс поддержал")).length,1);
+ assert.match(feed.posts[0].text,/работы ещё не подтверждены/u);
+ assert.doesNotMatch(feed.posts[0].text,/650\s?000|100005000/u);
+ assert.match(formatProjectFundingContext({...core,actorId:roman}),/спонсор развития города/u);
+});

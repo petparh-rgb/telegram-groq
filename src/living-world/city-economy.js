@@ -38,6 +38,7 @@ export function readEconomyAccounts(previous,w,realMs){
     earned+=t.amount;lastDay=day(t.cityAt);
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
+   else if(t.kind==="project_grant"&&t.category==="project_grant"&&assetIdValid(t.grantId)&&t.amount>0&&t.eventKey==="worldlife:"+w+":player-project-grant:"+t.grantId){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
    else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&Array.isArray(t.route)&&validTransportRoute(t.route,t.route[0],t.route.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
    else if(["transfer_in","transfer_out"].includes(t.kind)&&t.category==="transfer"&&t.amount>0&&key(t.counterpartyId)&&t.counterpartyId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.transferId||"")){if(t.kind==="transfer_in")incoming+=t.amount;else outgoing+=t.amount;}
@@ -250,4 +251,22 @@ export function debitTaxiFare({previous,characters,worldId,payerId,rideId,route,
  const receipt={id:txId(worldId,payerId,e),eventKey:e,kind:"taxi",category:"taxi_fare",rideId,route:[...route],amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
  a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.journal=[...a.journal,receipt].slice(-KEEP);
  return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
+}
+
+// Applies a confirmed, fixed-price project contribution to a reserved
+// project budget, not to the representative's personal account.
+export function debitPlayerProjectGrant({previous,characters,worldId,playerId,grantId,amount,cityMs,realMs,sequence}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!assetIdValid(grantId)||!time(cityMs)||!money(amount)||amount<1||!Number.isSafeInteger(sequence))return fail("invalid_request");
+ const wallet=readPlayerWallet({previous,characters,worldId,playerId,realMs});
+ if(!wallet?.imbaEnabled)return fail("project_request_unavailable");
+ const rows=readEconomyAccounts(previous,worldId,realMs),a=rows?.find(x=>x.actorId===playerId);
+ const e="worldlife:"+worldId+":player-project-grant:"+grantId;
+ if(!a||sequence!==wallet.nextSequence||a.lastRealAt!==null&&realMs<=a.lastRealAt||
+    a.journal.some(t=>t.eventKey===e))return fail("stale_request");
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"project_grant",category:"project_grant",grantId,
+  amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows}};
 }
