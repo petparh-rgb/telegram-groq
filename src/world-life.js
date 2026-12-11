@@ -1,3 +1,4 @@
+import {advanceSofiaPhotoPosts,rosterSofiaPhotoAssets,sofiaPhotoWorkDue,hasSofiaPhotoAuthor} from "./city-sofia-photo-posts.js";
 import {advanceProjectFunding,formatProjectFundingContext} from "./living-world/project-funding.js";
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
@@ -573,7 +574,8 @@ export function createWorldLifeSystem({
           // Vacation transitions are deterministic and bounded. Process them
           // under this idle lease even if provider-backed generation is due.
           const mayHaveVacation=economyOn&&hasVacationWork(state);
-          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
+          const photoDue=sofiaPhotoWorkDue(state,String(worldId),realMs);
+          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
             ? {...state,per_character:{}} : state,roster,realMs,cityMs:window.cityEnd,
@@ -591,9 +593,11 @@ export function createWorldLifeSystem({
           // Completed stories do not pause gifts.
           const afterGifts=economyOn&&!deferForGeneration?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
-          if(deferForGeneration&&afterGiftSocial===state)return false;
-          const afterVenues=deferForGeneration?afterGiftSocial:
-            advanceCityVenueIncidents({world:afterGiftSocial,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
+            assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
+          if(deferForGeneration&&afterPhotos===state)return false;
+          const afterVenues=deferForGeneration?afterPhotos:
+            advanceCityVenueIncidents({world:afterPhotos,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterVenues,roster,realMs});
           const homeConversationPresence=!generationReady&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
             process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&readSofiaHomeConversationOrigin(anchors.world,realMs)
@@ -620,6 +624,8 @@ export function createWorldLifeSystem({
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==friendships.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
+          if(afterPhotos!==afterGiftSocial&&!isDeepStrictEqual(saved[0]?.world_state?.city_sofia_photo_posts,
+             afterPhotos.city_sofia_photo_posts))throw Error("Sofia photo publication not confirmed");
           if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans"]
               .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],friendships.world[key])))throw Error("Resident friendship update not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
@@ -1328,7 +1334,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_project_funding"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_project_funding"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){

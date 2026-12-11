@@ -358,7 +358,7 @@ ${cityNightTheme}
 .city-social-post time{color:#dbc5df;font-size:.8rem}
 .city-social-look{aspect-ratio:4/3;max-height:48dvh;margin:8px 0 12px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 42% 34%,#723952 0,#35263f 58%,#231a31 100%);display:flex;justify-content:center;align-items:center}
 .city-social-gift-photo{aspect-ratio:1;max-width:min(100%,360px);height:auto;margin:8px 0 12px;border-radius:12px}
-.city-social-comments{margin:10px 0;display:grid;gap:8px}.city-social-comments textarea{width:100%;min-height:60px;font-size:16px;box-sizing:border-box}.city-social-actions{display:flex;flex-wrap:wrap;gap:8px}
+.city-social-comments{margin:10px 0;display:grid;gap:8px}.city-social-comments .social-thread-reply{margin:0 0 0 12px;padding-left:9px;border-left:2px solid #976181}.city-social-comments textarea{width:100%;min-height:60px;font-size:16px;box-sizing:border-box}.city-social-actions{display:flex;flex-wrap:wrap;gap:8px}
 .city-social-look img{width:100%;height:100%;object-fit:contain}
 .city-social-locked{color:#ffb8d5}
 #city-social-dialog button[aria-pressed=true]:not([disabled]){border-color:#f092b4;background:#582e4b;color:#fff2f8}
@@ -4034,7 +4034,7 @@ export const cityMiniScript = `
       article.append(element("p",p.text),reactions);
       if(openSocialComments.has(p.id)){
         const thread=element("div","","city-social-comments");
-        for(const c of comments)thread.append(element("p",c.author+": "+c.text));
+        for(const c of comments)thread.append(element("p",c.author+": "+c.text,c.replyTo?"social-thread-reply":""));
         const form=element("form","","city-social-comments"),input=element("textarea");
         const draft=socialDrafts.get(p.id)||{};
         input.maxLength=400;input.required=true;input.disabled=socialBusy;input.value=draft.text||"";

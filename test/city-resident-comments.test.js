@@ -46,3 +46,67 @@ test("no comments on premature, private, stale or unknown publications; no imper
  assert.equal(advanceResidentSocialComments({...params,roster:[sofia,max,child],publicPosts:[{...list[0],mature:false}],newsPosts:[]}),null);
  assert.equal(advanceResidentSocialComments({...params,publicPosts:[{...list[0],mature:false}],newsPosts:[],skipActors:roster.map(p=>p.id)}),null);
 });
+
+test("night fashion draws varied fictional voices and optional threaded Sofia replies; never leaks into public news",()=>{
+ const vlad=character("Влад",7);
+ const roman=character("Роман",8);
+ const names=[sofia,artem,vlad,roman,victoria,alina,max,child];
+ let totalReplies=0;
+ let quietThreads=0;
+ for(let n=0;n<16;n++){
+  const worldId="fashion-world-"+n;
+  const post={id:String(n).padStart(32,"0"),characterId:sofia.id,scene:"new-dress",discussionTopic:"fashion-night",
+    mature:true,title:"Вечерний кадр",text:"Фотография из вечерней подборки.",at:cityMs-30*60_000};
+  let world={};
+  for(let offset=0;offset<=5*H;offset+=H){
+   const value=advanceResidentSocialComments({world,worldId,roster:names,cityMs:cityMs+offset,maturePosts:[post]});
+   if(value)world={city_social_resident_comments:value};
+  }
+  const rows=world.city_social_resident_comments.items;
+  assert.ok(rows.some(x=>x.actorId===artem.id));
+  assert.ok(rows.some(x=>x.actorId===vlad.id));
+  assert.ok(rows.some(x=>/завис|смотришь|сексуально|прошёл|хороша|кадр|взгляд|заметил|секунду/iu.test(x.text)));
+  assert.equal(new Set(rows.map(x=>x.text)).size,rows.length);
+  assert.ok(rows.every(x=>x.actorId!==max.id&&x.actorId!==child.id));
+  const ownerReplies=rows.filter(x=>x.actorId===sofia.id);
+  if(!ownerReplies.length)quietThreads++;
+  totalReplies+=ownerReplies.length;
+  assert.ok(ownerReplies.length<=1);
+  const scope={world,worldId,roster:names,cityMs:cityMs+6*H};
+  const [night]=readResidentSocialComments([post],{...scope,mode:"mature"});
+  assert.equal(night.comments.length,rows.length);
+  for(const reply of ownerReplies){
+   const i=night.comments.findIndex(x=>x.id===reply.id);
+   assert.ok(i>0);
+   assert.equal(night.comments[i-1].id,reply.replyTo);
+   assert.equal(night.comments[i].author,"София");
+  }
+  assert.equal(readResidentSocialComments([{...post,mature:false}],{...scope,mode:"public"})[0].comments,undefined);
+  assert.equal(readResidentSocialComments([{...post,mature:false}],{...scope,mode:"news"})[0].comments,undefined);
+ }
+ assert.ok(totalReplies>0&&quietThreads>0);
+});
+test("civic news responds to verified budget or venue changes, not generic lifestyle or romance copy",()=>{
+ const park={id:"e".repeat(32),at:cityMs-3*H,title:"Макс поддержал проект: Освещение аллей городского парка",text:"Деньги выделены, но работы ещё не подтверждены.",discussionTopic:"cityhall",mature:false};
+ const venue={id:"f".repeat(32),at:cityMs-2*H,title:"Кафе закрыло террасу из-за ветра",text:"Внутренний зал продолжает работать.",discussionTopic:"cafe",mature:false};
+ for(const [post,pattern] of [[park,/аллеи|фонарей|дорожек/u],[venue,/бронь|террасу|порывами/u]]){
+  const value=advanceResidentSocialComments({...params,newsPosts:[post]});
+  assert.equal(value.items.length,1);
+  assert.match(value.items[0].text,pattern);
+  assert.equal(value.items[0].replyTo,undefined);
+ }
+});
+
+test("archived photo captions do not borrow actions from the old version",async()=>{
+ const {socialCommentCue,residentCommentLines,residentReplyLines}=await import("../src/city-resident-comment-copy.js");
+ for(const [scene,topic,forbidden,mature] of [
+   ["bookshop","book",/открытка|оборот/u,false],["park-bench","park",/половина|сухо|села/u,false],
+   ["late-piano","fashion-night",/нот[ауые]|клавиш|сыгра/u,true],
+   ["back-home","fashion-night",/туфл|пальто|вешалк/u,true],
+ ]){
+   const cue=socialCommentCue({scene,discussionTopic:topic,title:"Из черновиков: фото",mature},mature?"mature":"public");
+   assert.ok(cue);
+   for(const name of ["Артём","Роман","Алина","Виктория"])
+     assert.doesNotMatch([...residentCommentLines(cue,{name}),...residentReplyLines(cue)].join(" "),forbidden);
+ }
+});
