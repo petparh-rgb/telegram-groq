@@ -1,3 +1,4 @@
+import {projectInvitationMessages} from "./city-text-actions.js";
 import {cityResidentAddresses} from "./city-resident-addresses.js";
 import {advanceSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
 import {createCityTextRuntime} from "./city-text-runtime.js";
@@ -51,7 +52,7 @@ import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWi
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
 import {pickArrivalOpening,cityOpeningRoom} from "./city-npc-arrival.js";
-import { chooseCityInitiative, cityInvitationDue, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
+import { chooseCityInitiative, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
 import { projectUnifiedActivity } from "./living-world/live-activity.js";
 import { readPublicCheckpointSummary } from "./living-world/live-checkpoints.js";
@@ -8769,7 +8770,7 @@ async function cityInvitationTick() {
   cityInvitationRunning = true;
   const chatId = SHARED_PLAYER_TELEGRAM_ID;
   try {
-    const invitation=await withChatLock(chatId, async () => {
+    await withChatLock(chatId, async () => {
       if (!pollingReady || memoryBackfillJobs.has("owner") || storyQueues.has(chatId)) return null;
       for (const id of ALLOWED_USERS) {
         if (wizards.has(id) || await getStoredActiveStoryId(id) || await phone.isCallActive(id)) return null;
@@ -8788,20 +8789,14 @@ async function cityInvitationTick() {
         const cityMs=cityTimeAt(state.city_clock,now.getTime()).getTime();
         const offer=proposeCityPlayerInvitation({world:state,roster,relations,cityMs});
         if(!offer)return null;
-        const notify=cityInvitationDue(state,now);
+        const next=projectInvitationMessages({world:{...state,city_player_invitations:offer.ledger},worldId:String(worldId),roster,cityMs});
         const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{
-          world_state:{...state,...(notify?{last_city_invitation_at:now.toISOString()}:{}),city_player_invitations:offer.ledger},updated_at:now.toISOString(),
+          world_state:next,updated_at:now.toISOString(),
         });
         if(!saved?.[0]?.world_state?.city_player_invitations?.items?.some(r=>r.id===offer.item.id))throw new Error("City invitation write not confirmed");
-        return {...offer,notify};
+        return offer;
       },{tryOnly:true});
     },{tryOnly:true});
-    if(!invitation?.notify||!pollingReady)return;
-    const location=CITY_LOCATIONS.find(x=>x.id===invitation.item.locationId);
-    if(!location)return;
-    const keyboard=new InlineKeyboard().text("🏙 Открыть город","city_refresh");
-    await bot.api.sendMessage(chatId,invitation.name+" приглашает Макса: "+location.name+" · "+
-      new Date(invitation.item.startsAt).toISOString().slice(11,16)+" по времени города. Ответить можно во вкладке «Встречи».",{reply_markup:keyboard});
   }catch(error){logSafeError("Background city invitation failed",error);}
   finally{cityInvitationRunning=false;}
 }
@@ -9682,7 +9677,14 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
 }
 const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
   resolveWorldId:getWorldIdForChat,withChatLock,isAuthorized:chatId=>pollingReady&&ALLOWED_USERS.has(Number(chatId)),
-  invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId)});
+  invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId),
+  loadActionContext:async chatId=>{
+    const blocked=Boolean(await miniStoryBlockReason(chatId)||await getStoredActiveStoryId(chatId));
+    if(blocked)return {canAct:false};
+    const relations=await db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),
+      select:"character_id,trust,affection,tension",limit:"100"});
+    return {canAct:Array.isArray(relations),relations:Array.isArray(relations)?relations:[]};
+  }});
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
