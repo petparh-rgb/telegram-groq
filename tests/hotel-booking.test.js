@@ -61,6 +61,10 @@ test("consumption and positions are atomic; leave and expired hold always allow 
  assert.equal(released.per_character[b].hotel_booking_id,undefined);
  assert.equal(run(released,a,cmd("check_in",3),500).ok,false);
  const expired=(world,cityMs)=>expireHotelBooking({world,worldId,cityMs,realMs:cityMs});
- assert.equal(expired(r.world,base+3_600_000).per_character[a].public_location_id,"hotel");
- assert.equal(expired(start(),base+3_600_000).living_world_hotel_booking.status,"expired");
+ const checkout=r.world.living_world_hotel_booking.checkedInAt+3_600_000;
+ assert.equal(expired(r.world,checkout-1),r.world);
+ assert.equal(expired(r.world,checkout).per_character[a].public_location_id,"hotel");
+ const waiting=start(),deadline=waiting.living_world_hotel_booking.expiresAt;
+ assert.equal(expired(waiting,deadline-1),waiting);
+ assert.equal(expired(waiting,deadline).living_world_hotel_booking.status,"expired");
 });

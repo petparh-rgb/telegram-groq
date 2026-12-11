@@ -4,7 +4,7 @@ import {getCityLocation,HOTEL_LOBBY_ID,HOTEL_ROOM_ID} from "../city-navigation.j
 const key=v=>typeof v==="string"&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const adult=p=>key(p?.id)&&/^\d{1,3}$/.test(String(p.age??"").trim())&&Number(p.age)>=18&&Number(p.age)<=120&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс";
-const MIN=60_000, HOLD=60*MIN;
+const MIN=60_000, HOLD=360*MIN, STAY=60*MIN;
 const ROOM_LABEL=getCityLocation(HOTEL_ROOM_ID).name;
 const LOBBY_LABEL=getCityLocation(HOTEL_LOBBY_ID).name;
 const participants=r=>[r.hostId,r.guestId];
@@ -94,7 +94,70 @@ function releaseHotelRoom(world,booking,realMs){
 
 export function expireHotelBooking({world,worldId,cityMs,realMs}={}){
  const r=world?.living_world_hotel_booking;
- if(!validRow(r)||r.worldId!==worldId||!time(cityMs)||!time(realMs)||cityMs<r.expiresAt||endStates.has(r.status))return world;
+ if(!validRow(r)||r.worldId!==worldId||!time(cityMs)||!time(realMs)||cityMs<deadline(r)||endStates.has(r.status))return world;
  if(r.status==="occupied")return releaseHotelRoom(world,r,realMs).world;
  return {...world,living_world_hotel_booking:{...r,status:"expired",revision:r.revision+1}};
+}
+
+// A background answer may suggest only the actor/action advertised for that
+// checkpoint. No model output can assert an arrival, check-in or intimate act.
+const deadline=r=>r.status==="occupied"?Math.min(r.expiresAt,r.checkedInAt+STAY):r.expiresAt;
+const live=new Set(["pending","accepted","occupied"]);
+const rest=/устал|измотан|нездоров|приболел|не хочет общаться|хочет побыть одн/iu;
+const blocked=(world,id)=>Boolean(world.per_character?.[id]?.living_world_home_rest||world.per_character?.[id]?.living_world_vacation_id||rest.test(String(world.per_character?.[id]?.current_mood||"")));
+const forWorld=(world,worldId)=>{const r=world?.living_world_hotel_booking;return validRow(r)&&r.worldId===worldId?r:null;};
+export function hotelDecisionContext({world,worldId,opening,roster,occupiedIds=[],cityMs}){
+ const r=forWorld(world,worldId),people=id=>roster?.some(c=>c.id===id&&adult(c))&&!occupiedIds.includes(id)&&!blocked(world,id);
+ if(r?.status==="pending"&&r.createdAt+10*MIN<=cityMs&&cityMs<r.expiresAt&&participants(r).every(people)){
+  return {actorId:r.guestId,hostId:r.hostId,bookingId:r.id,revision:r.revision,actions:["accept","decline"]};
+ }
+ if(r?.status==="occupied"&&cityMs<deadline(r)){
+  const actorId=participants(r).find(id=>people(id));
+  return actorId?{actorId,bookingId:r.id,revision:r.revision,actions:["leave"]}:null;
+ }
+ if(r&&(live.has(r.status)||cityMs<r.expiresAt+12*60*MIN))return null;
+ const actorId=opening?.initiator_id,guestId=opening?.other_id;
+ if(!people(actorId)||!people(guestId)||actorId===guestId)return null;
+ return {actorId,guestId,actions:["propose"]};
+}
+
+export function commitHotelDecision({world,worldId,context,proposal,roster,cityMs,realMs,newId}){
+ if(!context||!proposal||typeof proposal!=="object"||Object.keys(proposal).length!==3||
+    proposal.actor_id!==context.actorId||!context.actions.includes(proposal.action))return world;
+ const propose=proposal.action==="propose";
+ if(propose?proposal.target_id!==context.guestId:proposal.target_id!==context.bookingId)return world;
+ const old=forWorld(world,worldId);
+ if(propose&&old&&live.has(old.status))return world;
+ if(proposal.action!=="leave"&&(blocked(world,context.actorId)||blocked(world,propose?context.guestId:old?.hostId)))return world;
+ return changeHotelBooking({world,worldId,actorId:context.actorId,roster,cityMs,realMs,newId,action:propose
+  ?{type:"propose",guestId:context.guestId}:{type:proposal.action,id:context.bookingId,revision:context.revision}}).world;
+}
+export function hotelBookingWorkDue(world,worldId,cityMs){
+ const r=forWorld(world,worldId);
+ return Boolean(r&&live.has(r.status)&&(deadline(r)<=cityMs||r.status==="accepted"));
+}
+export function hotelRouteObjective(world,worldId,id,cityMs){
+ const r=forWorld(world,worldId);
+ return r?.status==="accepted"&&r.acceptedAt<=cityMs&&cityMs<r.expiresAt&&!blocked(world,id)&&participants(r).includes(id)
+  ?{locationId:HOTEL_LOBBY_ID,activity:"Идёт в гостиницу",meetingId:r.id,hotelAppointment:true}:null;
+}
+export function advanceHotelBooking({world,worldId,roster,cityMs,realMs}){
+ const after=expireHotelBooking({world,worldId,cityMs,realMs}),r=forWorld(after,worldId);
+ if(r?.status!=="accepted")return after;
+ if(participants(r).some(id=>blocked(after,id))){
+  return changeHotelBooking({world:after,worldId,roster,cityMs,realMs,actorId:r.hostId,action:{type:"cancel",id:r.id,revision:r.revision}}).world;
+ }
+ return changeHotelBooking({world:after,worldId,roster,cityMs,realMs,actorId:r.hostId,action:{type:"check_in",id:r.id,revision:r.revision}}).world;
+}
+export function hotelRoomOccupant(world,id){
+ const r=world?.living_world_hotel_booking,p=world?.per_character?.[id];
+ return validRow(r)&&r.status==="occupied"&&participants(r).includes(id)&&p?.hotel_booking_id===r.id&&p.private_zone_id===HOTEL_ROOM_ID;
+}
+
+export function formatOwnHotelContext({world,worldId,actorId,roster=[]}){
+ const r=forWorld(world,worldId);
+ if(!r||!participants(r).includes(actorId)||!["occupied","checked_out"].includes(r.status))return "";
+ const other=roster.find(p=>p.id===participants(r).find(id=>id!==actorId));
+ const name=String(other?.name||"").replace(/[\r\n]/g," ").trim().slice(0,80);
+ return `Твоя подтверждённая частная встреча в гостинице${name?" (второй участник: "+name+")":""}, ${new Date(r.checkedInAt).toISOString()} по игровым часам. ${r.status==="occupied"?"Сейчас ты в номере. ":"Вы уже покинули номер. "}Заселение не подтверждает, что происходило дальше. Это не публичное событие.`;
 }

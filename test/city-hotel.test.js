@@ -62,3 +62,53 @@ test("the navigation service persists a direct lobby transition and cannot write
   assert.deepEqual(writes,[HOTEL_LOBBY_ID]);
   assert.equal((await nav.move("player","office")).moved,true);
 });
+
+import {advanceHotelBooking,commitHotelDecision,hotelDecisionContext,hotelRoomOccupant} from "../src/living-world/hotel-booking.js";
+import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
+import {projectWorldLocation} from "../src/city-world-location.js";
+const host="11111111-1234-1234-1234-111111111111",guest="22222222-1234-1234-1234-222222222222",id="33333333-1234-1234-1234-333333333333";
+const worldId="hotel-test",m=60000,t=Date.parse("2026-12-11T19:00:00Z");
+const roster=[{id:host,name:"София",age:28},{id:guest,name:"Влад",age:31}];
+const initial=()=>({per_character:Object.fromEntries([host,guest].map(a=>[a,{public_location_id:"office",public_location_at:new Date(t).toISOString()}]))});
+const decision=(world,cityMs)=>hotelDecisionContext({world,worldId,opening:{initiator_id:host,other_id:guest},roster,cityMs});
+const commit=(world,cityMs,action,actor_id,target_id,context=decision(world,cityMs))=>commitHotelDecision({world,worldId,context,proposal:{action,actor_id,target_id},roster,realMs:t,cityMs,newId:()=>id});
+test("guest decides later; refusal and stale decisions never grant access",()=>{
+ const seed=initial(), pending=commit(seed,t,"propose",host,guest);
+ assert.equal(pending.living_world_hotel_booking.status,"pending");
+ assert.equal(decision(pending,t),null);
+ assert.equal(commit(pending,t+15*m,"accept",host,id),pending);
+ assert.equal(commit(pending,t+15*m,"accept",guest,"wrong"),pending);
+ const refused=commit(pending,t+15*m,"decline",guest,id);
+ assert.equal(refused.living_world_hotel_booking.status,"declined");
+ assert.equal(commit(refused,t+20*m,"accept",guest,id,decision(pending,t+15*m)),refused);
+ assert.equal(refused.per_character,seed.per_character);
+});
+test("accepted booking uses actual routes before private check-in and exits after elapsed time",()=>{
+ const pending=commit(initial(),t,"propose",host,guest), accepted=commit(pending,t+15*m,"accept",guest,id);
+ assert.equal(advanceHotelBooking({world:accepted,worldId,roster,cityMs:t+20*m,realMs:t+m}),accepted);
+ let world=JSON.parse(JSON.stringify(accepted)), enteredAt=null;
+ for(let i=15;i<=60;i+=5){
+  const cityMs=t+i*m,realMs=t+(i/4)*m;
+  world=advanceLivePublicMovement({world,worldId,roster,cityMs,realMs,lastSimulatedAt:new Date(t).toISOString(),expandedZones:true,onlyAppointmentDepart:true}).world;
+  world=advanceHotelBooking({world,worldId,roster,cityMs,realMs});
+  if(world.living_world_hotel_booking.status==="occupied"){enteredAt=cityMs;break;}
+ }
+ assert.ok(enteredAt,"both residents should actually reach the lobby");
+ assert.equal(world.living_world_execution.journal.filter(e=>e.type==="arrive"&&e.locationId==="hotel").length,2);
+ for(const a of [host,guest]){
+  assert.equal(hotelRoomOccupant(world,a),true);
+  assert.equal(projectWorldLocation({world_state:world},a,new Date(t+16*m)),null);
+ }
+ assert.equal(world.public_group_plans,undefined);
+ assert.equal(world.sofia_private_encounters,undefined);
+ const out=advanceHotelBooking({world,worldId,roster,cityMs:enteredAt+60*m,realMs:t+30*m});
+ assert.equal(out.living_world_hotel_booking.status,"checked_out");
+ for(const a of [host,guest])assert.equal(out.per_character[a].public_location_id,"hotel");
+});
+test("jumping past a booking expires it without inventing a visit",()=>{
+ const pending=commit(initial(),t,"propose",host,guest), accepted=commit(pending,t+15*m,"accept",guest,id);
+ const advanced=advanceHotelBooking({world:accepted,worldId,roster,cityMs:t+720*m,realMs:t+m});
+ assert.equal(advanced.living_world_hotel_booking.status,"expired");
+ assert.equal(advanced.per_character,accepted.per_character);
+ assert.equal(advanced.sofia_private_encounters,undefined);
+});

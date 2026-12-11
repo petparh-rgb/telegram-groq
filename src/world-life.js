@@ -1,3 +1,4 @@
+import {advanceHotelBooking,commitHotelDecision,formatOwnHotelContext,hotelBookingWorkDue,hotelDecisionContext,hotelRoomOccupant,hotelRouteObjective} from "./living-world/hotel-booking.js";
 import {advanceCityInterviews,cityInterviewsWorkDue,formatOwnCityInterviewContext} from "./living-world/city-interviews.js";
 import {cityResidentAddresses,formatCityNeighborhood} from "./city-resident-addresses.js";
 import {formatSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
@@ -593,7 +594,8 @@ export function createWorldLifeSystem({
           const favorDue=residentFavorWorkDue(operationalState,String(worldId),window.cityEnd);
           const runnable=!cityClockPending(operationalState);
           const friendInboxDue=runnable&&sofiaFriendInboxDue(operationalState,window.cityEnd);
-          const publicWorkDue=runnable&&(publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
+          const hotelWorkDue=runnable&&hotelBookingWorkDue(operationalState,String(worldId),window.cityEnd);
+          const publicWorkDue=runnable&&(hotelWorkDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
@@ -614,7 +616,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          const travelDue=runnable&&publicAppointmentTravelDue(operationalState,roster,window.cityEnd);
+          const travelDue=runnable&&(publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
           if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!travelDue)return false;
           const afterVenues=deferForGeneration?afterPhotos:
             advanceCityVenueIncidents({world:afterPhotos,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
@@ -623,8 +625,9 @@ export function createWorldLifeSystem({
             process.env.LIVING_WORLD_NPC_OPENING_ENABLED!=="false"&&readSofiaHomeConversationOrigin(anchors.world,realMs)
             ?await loadHomeConversationPresence(chatId,String(worldId)).catch(()=>null):null;
           const result=advanceLivePublicMovement({worldId:String(worldId),world:anchors.world,roster,cityMs:window.cityEnd,realMs,lastSimulatedAt:row.last_simulated_at,homeConversationPresence,ownedCarsEnabled:economyOn&&(!deferForGeneration||travelDue),expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true",allowDepart:!generationReady||travelDue,onlyAppointmentDepart:generationReady,enabled:!deferForGeneration||travelDue});
-          const afterVenueArrivals=deferForGeneration?result.world:
-            advanceCityVenueIncidents({world:result.world,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
+          const afterHotel=runnable&&hotelWorkDue?advanceHotelBooking({world:result.world,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd}):result.world;
+          const afterVenueArrivals=deferForGeneration?afterHotel:
+            advanceCityVenueIncidents({world:afterHotel,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:afterVenueArrivals,roster,cityMs:window.cityEnd,realMs});
           const namedPlans=advanceNamedLifePlans({world:presence.world,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs});
           const goalChanged=namedPlans!==presence.world.living_world_resident_life_plans;
@@ -646,6 +649,7 @@ export function createWorldLifeSystem({
             enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
+          if(afterHotel!==result.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
@@ -740,10 +744,10 @@ export function createWorldLifeSystem({
         world_summary: "",
         per_character: Object.fromEntries(
           Object.entries(storedPerCharacter).map(([id, value]) => [id, {
-            current_activity: clampText(value?.current_activity, 300),
+            current_activity: hotelRoomOccupant(storedPreviousState,id)?"":clampText(value?.current_activity, 300),
             current_mood: clampText(value?.current_mood, 180),
             current_goal: clampText(value?.current_goal, 300),
-            location: clampText(value?.location, 180),
+            location: hotelRoomOccupant(storedPreviousState,id)?"":clampText(value?.location, 180),
             public_location_id: normalizePublicLocation(value?.public_location_id)||"",
             public_location_at: value?.public_location_at||null,
             last_contact_at: value?.last_contact_at || null,
@@ -848,6 +852,8 @@ export function createWorldLifeSystem({
         cooldowns: storedPreviousState.private_message_cooldowns,
         history: storedPreviousState.sofia_private_encounters, now, cooldownMs: PRIVATE_MESSAGE_COOLDOWN_MS,
       });
+      const hotelContext=!hasActiveStory&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"
+        ?hotelDecisionContext({world:storedPreviousState,worldId:String(worldId),opening:sofiaOpening,roster:simulationCharacters,occupiedIds,cityMs:cityNow}):null;
       const sofiaLearning = learningLibraryEnabled
         ? getSofiaBackgroundLearning(storedPreviousState.learning_library_v1, {
           worldId: String(worldId), characters: simulationCharacters, occupiedIds,
@@ -864,6 +870,10 @@ export function createWorldLifeSystem({
         `ЗА КАДРОМ: ${elapsedHours.toFixed(1)} часов; сейчас ${new Date(cityNow).toISOString()}; Макс остаётся в ${maxLocation}.`,
         `ПРИОРИТЕТ ФОНОВОГО ЦИКЛА: ${JSON.stringify(priorityResidentIds)}`,
         `ЗАНЯТЫЕ ЖИТЕЛИ, не менять их состояние: ${JSON.stringify(occupiedIds)}`,
+        ...(hotelContext?[
+          "ЧАСТНОЕ РЕШЕНИЕ ОБ АРЕНДЕ НОМЕРА (только решение, не событие): "+JSON.stringify(hotelContext),
+          "При желании верни отдельное hotel_decision: {actor_id, action, target_id}. target_id для propose равен guestId, иначе bookingId. actor_id и action только из подсказки. Инициатива возможна, но не обязательна; гость принимает решение позже отдельно и может отказаться. Не сообщай о брони другим жителям, не включай её в events, не считай согласием на близость. Не перемещай участников сам."
+        ]:[]),
         ...(sofiaOpening ? [
           `ЛИЧНАЯ СЮЖЕТНАЯ ВОЗМОЖНОСТЬ СОФИИ (не факт и не обязательство): ${JSON.stringify(sofiaOpening)}`,
           "София может сама пригласить этого взрослого без участия Макса. Другой персонаж может отказаться. Если встреча действительно состоялась, запиши конкретный эпизод: только реальный состав знает о нём."
@@ -1396,6 +1406,15 @@ export function createWorldLifeSystem({
           nextState.city_clock_checkpoint_ms=cityNow;
           nextState.city_clock_processed_revision=cityWindow.clock.revision;
         }
+        const latestBooking=latestState.living_world_hotel_booking;
+        if(latestBooking){
+          nextState.living_world_hotel_booking=latestBooking;
+          for(const id of [latestBooking.hostId,latestBooking.guestId]){
+            const p=latestState.per_character?.[id];
+            if(p&&(hotelRoomOccupant(latestState,id)||hotelRouteObjective(latestState,String(worldId),id,cityNow)||
+              p.public_location_id==="hotel"&&latestBooking.status==="checked_out"))nextState.per_character[id]=p;
+          }
+        }
         // A city checkpoint is the only background authority for money.
         // Apply only proposals tied to this run's saved, actor-scoped events.
         Object.assign(nextState,advanceCityEconomyWorld({
@@ -1456,6 +1475,11 @@ export function createWorldLifeSystem({
         if(!hasActiveStory&&await canExecutePublicMovement(chatId,worldId)){
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:nextState,roster:worldCharacters,realMs:Date.parse(simulatedAt),cityMs:cityNow,lastSimulatedAt:simulatedAt,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           if(snapshot.changed)nextState.living_world_checkpoints=snapshot.world.living_world_checkpoints;
+        }
+        const decisionsStillCurrent=(readCityClock(latestState.city_clock)?.revision??null)===(cityWindow.clock?.revision??null);
+        if(hotelContext&&decisionsStillCurrent&&await canSimulate(chatId)&&await canExecutePublicMovement(chatId,worldId)){
+          Object.assign(nextState,commitHotelDecision({world:nextState,worldId:String(worldId),context:hotelContext,
+            proposal:parsed.hotel_decision,roster:simulationCharacters,cityMs:cityNow,realMs:Date.parse(simulatedAt)}));
         }
         const instrumentedState=recordOperatorPlanning({worldId:String(worldId),world:nextState,realMs:Date.parse(simulatedAt),lastSimulatedAt:simulatedAt,
           enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
@@ -1774,6 +1798,7 @@ export function createWorldLifeSystem({
         friendsContext,
         formatOwnCityInterviewContext({world:cached.state,worldId:key,actorId,cityMs:cityTimeAt(clock,nowMs).getTime()}),
         appointmentMemory,
+        formatOwnHotelContext({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster??[]}),
         neighborhoodContext,
         characterState?.living_world_home_rest?"Твоё подтверждённое состояние: ночной отдых дома. Не выдумывай визиты, встречи или номер комнаты.":"",
         birthdayContext,
