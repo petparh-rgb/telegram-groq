@@ -153,3 +153,21 @@ export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occ
  }
  return result;
 }
+
+// Fictional City evidence only: no private rooms, plans, dialogue or inferences.
+export function readSecurityObservations({world,worldId,roster,actorId,realMs,fromReal,fromCity,toCity}){
+ const names=namesOf(roster);
+ if(!names.has(actorId)||![realMs,fromReal,fromCity,toCity].every(time)||fromCity>toCity)return [];
+ return scopedEvents(world,worldId,realMs).flatMap(e=>{
+  const loc=getCityLocation(e.locationId);
+  if(e.cityMs<=fromCity||e.cityMs>toCity||date(e.recordedAt)<=fromReal||!loc||loc.private||!ordinary.has(e.locationId))return [];
+  if(e.type==="arrive"&&e.actorId===actorId&&eventText(e,names))
+   return [{key:e.id,at:e.cityMs,text:"София прибыла: "+loc.name+"."}];
+  if(e.type==="public_co_presence"&&e.participantIds?.includes(actorId)&&eventText(e,names)){
+   const others=e.participantIds.filter(other=>other!==actorId);
+   if(others.every(other=>names.has(other)))return [{key:e.id,at:e.cityMs,
+     text:"София и "+others.map(other=>names.get(other)).join(", ")+" были одновременно в локации «"+loc.name+"». О чём говорили, неизвестно."}];
+  }
+  return [];
+ }).sort((a,b)=>a.at-b.at||a.key.localeCompare(b.key)).slice(-7);
+}

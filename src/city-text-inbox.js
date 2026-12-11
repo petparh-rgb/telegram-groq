@@ -39,7 +39,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
  if(rows.some(r=>r.id===id))return world;
  const pairRows=rows.filter(r=>paired(r,senderId,recipientId));
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^project:[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{})}].slice(-LIMIT)}};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{})}].slice(-LIMIT)}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);
