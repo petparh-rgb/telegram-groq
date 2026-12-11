@@ -6,13 +6,13 @@ import {cityClockPending,readCityClock,cityTimeAt} from "../city-clock.js";
 import {groupPlanId,normalizePublicGroupPlan} from "../city-group-plans.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
 import {advancePublicInvitations} from "./public-invitations-bridge.js";
+import {publicAppointmentDecision} from "./public-appointment-lifecycle.js";
 import {proposeSofiaFriendOuting,resolveSofiaFriends,sofiaFriendOptions} from "./sofia-friends.js";
 
 const H=3_600_000, M=60_000,D=24*H, MAX=32;
 const byIds=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every(id=>b.includes(id))&&new Set(a).size===a.length&&new Set(b).size===b.length;
 const samePair=(f,row)=>byIds([f.sofiaId,f.friendId],[row?.hostId,row?.guestId]);
 const timestamp=raw=>typeof raw==="string"?Date.parse(raw):NaN;
-const avoid=/устал|измотан|нездоров|приболел|не хочет общаться|хочет побыть одн/u;
 const knowsActivities={coffee:"кофе",walk:"прогулка",meal:"ужин",shopping:"покупки",workout:"тренировка"};
 
 export function readSofiaFriendOutcomes({world,worldId,characters,cityMs}={}){
@@ -63,14 +63,8 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
   const start=timestamp(plan.starts_at),end=timestamp(plan.ends_at);
   if(["pending","expired"].includes(row.status)&&start<=cityMs&&cityMs-start<=36*H)
    elapsed.push({row,pair,start});
-  if(row.status==="pending"&&allowNegotiate&&cityMs>=timestamp(row.createdAt)+30*M&&cityMs<start){
-   const guest=world.per_character?.[row.guestId]||{},host=world.per_character?.[row.hostId]||{};
-   // Neither character is invited during a vacation. Other booking/work
-   // conflicts are checked again by the existing agreement reducer.
-   const guestNeedsRest=avoid.test(String(guest.current_mood||"").toLocaleLowerCase("ru-RU"))||
-     guest.living_world_vacation_id||host.living_world_vacation_id;
-   responses.push({invitation_id:row.id,actor_id:row.guestId,decision:guestNeedsRest?"decline":"accept"});
-  }
+  const response=allowNegotiate&&publicAppointmentDecision(world,row,cityMs);
+  if(response)responses.push(response);
   if(row.status!=="accepted"||end>cityMs||cityMs-end>2*H||byPlan.has(row.id))continue;
   const together=readConfirmedPlanPresence({worldId,world,plans:[plan],realMs,cityMs})[0];
   const base={planId:row.id,hostId:row.hostId,guestId:row.guestId,locationId:plan.location_id,activity:plan.activity,at:end,recordedAt:realMs};

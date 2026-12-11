@@ -31,7 +31,7 @@ function validExecution(e){
  e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,onlyAppointmentDepart=false,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
@@ -186,6 +186,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||processedActors.has(id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
+   if(onlyAppointmentDepart&&!routine?.meetingId)continue;
    if(people[id]?.living_world_trip_id)continue;
    if(expandedZones&&id===citySofiaId&&!participationStoryId){
     if(isSofiaAvailableAfterApproach(people[id],realMs))continue;
