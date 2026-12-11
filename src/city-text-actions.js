@@ -1,3 +1,4 @@
+import {isKira,kiraId,kiraTextReply} from "./city-executive-assistant.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from "./living-world/security-assignment.js";
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
@@ -35,6 +36,8 @@ function mention(text,roster,actor){
 
 export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,financeEnabled=false}){
  let next=advanceSecurityAssignment({world,worldId,roster,cityMs,realMs});
+ if(isKira(roster))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
+   eventKey:"kira-introduction:v1",cityMs,text:"Макс, это Кира. Напиши, если нужно сверить встречи, просьбы жителей или пропущенные звонки."});
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
   if(!record)continue;
@@ -53,7 +56,9 @@ export function isCityActionMessage(message){
  return isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
-export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false}){
+export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,assistantCalls}){
+ const ownAssistant=kiraTextReply({world,worldId,roster,cityMs,payload,assistantCalls,financeEnabled});
+ if(ownAssistant)return ownAssistant;
  const actor=payload.recipient,t=normalize(payload.message);
  canAct=canAct&&!cityClockPending(world)&&!readCityClock(world.city_clock)?.paused;
  const security=resolveSecurityChat({world,worldId,roster,cityMs,realMs,payload,canAct,financeEnabled});
