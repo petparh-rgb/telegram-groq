@@ -6,6 +6,7 @@ const H=3600000, MIN=60000, DAY=24*H, MAX=32;
 const canStamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
 const draft=(mature,topic,title,text)=>Object.freeze({mature,topic,title,text,draft:true});
 const outfit=(mature,topic,title,text,look,locations)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,locations:Object.freeze(locations)});
+const savedLook=(mature,topic,title,text,look)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,editorial:true});
 const photos=Object.freeze({
  "bookshop":draft(false,"book","Из черновиков: книжный","У этого кадра почти слышно, как шелестят страницы. Долго держала его в черновиках. Что у вас сейчас на тумбочке?"),
  "park-bench":draft(false,"park","Из черновиков: парк","Нашла кадр с лавочкой. Мне нравится, что тут всё как есть: влажный парк, растрёпанные волосы и никакой спешки."),
@@ -20,6 +21,23 @@ const photos=Object.freeze({
  "sofia-photo-plum":outfit(true,"fashion-night","Сливовый вечер","После ресторана поймала себя на мысли: если платье сливовое, губы можно оставить спокойными. Мне так даже больше нравится.", "v2-evening-plum",["restaurant","resthall","restterrace"]),
  "sofia-photo-red":outfit(true,"fashion-night","Алый и без извинений","Из идей после ресторана: раз уж красный, то настоящий красный. Захотелось оставить кадр без фильтра, всё и так видно.", "v2-evening-red-mini",["restaurant","resthall","restterrace"]),
  "sofia-photo-cobalt":outfit(true,"fashion-night","Кобальт","После ресторана захотелось достать это фото из черновиков. У кобальта весь цвет сразу, а у платья самая интересная деталь сзади.", "v2-evening-cobalt",["restaurant","resthall","restterrace"]),
+
+ "sofia-photo-reading":savedLook(false,"home","Плед не обязателен","Нашла в подборке белый трикотаж. Вид у него такой, будто все дела можно отложить до конца главы.","v2-home-knit-reading"),
+ "sofia-photo-plaid":savedLook(false,"home","Рубашка вместо пледа","В клетчатой рубашке мне нравится этот фокус: сверху как будто собралась, а на самом деле уже никуда не надо.","v2-home-plaid"),
+ "sofia-photo-terracotta":outfit(false,"shopping","Куртка, которую я не меняю","После торгового центра пересмотрела свои сочетания. Терракота с кожей снова победила, хотя я пыталась найти что-то новое.","v2-everyday-terracotta",["mall","mallshops","mallhall"]),
+ "sofia-photo-zip":outfit(false,"gym","До зала или просто по делам","После зала подумала, что оливковый топ с молнией зря приписываю только к спорту. Вот вариант, в котором можно и по делам.","v2-everyday-zip",["gym","gymweights","gymcardio","mall","mallshops"]),
+ "sofia-photo-blazer":outfit(false,"cityhall","Один жакет","После дел в центре снова вспомнила этот чёрный жакет. Глубокие лацканы всё решают, особенно если утром нет времени выбирать украшения.","v2-work-black-blazer",["office","officelobby","center","cityhall","bank"]),
+ "sofia-photo-emerald":outfit(false,"bank","Немного изумруда","Мысль после делового квартала: деловой образ не обязан стать скучным. Изумрудный верх я бы оставила, даже если всё остальное убрать.","v2-work-emerald",["office","officelobby","center","cityhall","bank"]),
+ "sofia-photo-raspberry":outfit(false,"waterfront","Цвет до самого вечера","После набережной потянуло к этому малиновому сарафану. Люблю одежду, которой не нужен идеальный свет, чтобы быть заметной.","v2-summer-raspberry",["waterfront","park","parkmain","parkalley","parkpond"]),
+ "sofia-photo-white-mini":outfit(false,"shopping","Пуговицы и ничего лишнего","После прогулки по городу вспомнила про белое платье. Кажется, из всего образа мне здесь больше всего нравятся пуговицы.","v2-evening-white-mini",["mall","mallshops","center","cafe","cafehall"]),
+ "sofia-photo-brown-boots":outfit(false,"restaurant","Сапоги спорят с платьем","Мысль после ресторана: шоколадное мини без высоких сапог было бы совсем другой историей. Мне нравится этот спор.","v2-evening-brown-boots",["restaurant","resthall","restterrace","mall","mallshops"]),
+ "sofia-photo-jazz":outfit(true,"fashion-night","Золото в одном месте","После вечера в городе захотелось достать этот кадр. Чёрное платье, одна золотая застёжка. Думаю, серьги тут можно оставить дома.","v2-evening-jazz",["restaurant","resthall","restterrace","nightclub"]),
+ "sofia-photo-mesh":outfit(true,"fashion-night","Деталь сбоку","Вечером вспомнила, за что люблю это чёрное платье: сбоку сетка, и силуэт сразу перестаёт быть обычным. Вот кадр из моей подборки.","v2-evening-mesh",["restaurant","resthall","restterrace","nightclub"]),
+ "sofia-photo-lace":outfit(true,"fashion-night","Белое на вечер","После вечернего выхода подумала: почему белое у меня всегда ждёт дня? Корсет и кружевные брюки вполне могут дождаться и ночи.","v2-evening-lace",["restaurant","resthall","restterrace","nightclub"]),
+ "sofia-photo-champagne":outfit(true,"fashion-night","Атлас и тёплый свет","После ресторана захотелось вернуться к цвету шампань. У атласа своя жизнь: при тёплом свете он совсем не такой, как днём.","v2-evening-champagne",["restaurant","resthall","restterrace","nightclub"]),
+ "sofia-photo-cherry-note":savedLook(true,"fashion-night","Вишня на вечер","Оставила здесь вишнёвый атлас из домашней подборки. По-моему, чёрная окантовка делает больше, чем любое украшение.","v2-home-satin-cherry"),
+ "sofia-photo-black-lace-note":savedLook(true,"fashion-night","Кружево на чёрном","Из моей подборки: чёрный атлас и цветочная отделка. Я его сначала недооценила, а теперь каждый раз возвращаюсь к этому кадру.","v2-home-satin-black-lace"),
+ "sofia-photo-ties-note":savedLook(true,"fashion-night","Не самый удобный узел","Из домашних образов оставлю этот с перекрёстными завязками. Не то чтобы быстро собирается, но тут мне как раз нравится деталь.","v2-home-ties"),
 });
 export const isSofiaPhotoWardrobeScene=scene=>Object.hasOwn(photos,scene)&&Boolean(photos[scene].look);
 export const sofiaPhotoLook=scene=>isSofiaPhotoWardrobeScene(scene)?photos[scene].look:null;
@@ -49,7 +67,7 @@ function readLedger(world,worldId){
  if(s.version!==1||s.worldId!==worldId||!canStamp(s.startedAt)||!canStamp(s.checkedAt)||!Array.isArray(s.posts)||s.posts.length>MAX||
     new Set(s.posts.map(p=>p?.scene)).size!==s.posts.length||
     !s.posts.every(p=>Boolean(sofiaPhotoCopy(p?.scene))&&canStamp(p.at)&&canStamp(p.realAt)&&
-      (photos[p.scene].draft?p.arrivalId==null:/^lw-\d+$/u.test(p.arrivalId||""))))return null;
+      ((photos[p.scene].draft||photos[p.scene].editorial)?p.arrivalId==null:/^lw-\d+$/u.test(p.arrivalId||""))))return null;
  return s;
 }
 export function readSofiaPhotoPosts(world,worldId,cityMs,mature){
@@ -87,12 +105,13 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
       realMs-recorded>=15*MIN&&realMs-recorded<=3*DAY&&!usedArrivals.has(r.id);
  }).sort((a,b)=>b.cityMs-a.cityMs);
  // A post is editorial, not proof she wore this outfit. The caption refers
- // only to a verified public arrival or explicitly to a saved draft.
+ // only to a verified public arrival, a saved draft or an editorial look.
+ // A home look from the archive never discloses a private location.
  const hour=Math.floor(cityMs/H)%24;
  for(const mature of [false,true]){
    if(mature&&hour<20&&hour>=2)continue;
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
-   if(last&&(cityMs-last.at<(mature?22:14)*H||realMs-last.realAt<30*MIN))continue;
+   if(last&&(cityMs-last.at<(mature?16:10)*H||realMs-last.realAt<45*MIN))continue;
    const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&assets.has(scene)&&!used.has(scene)&&
      (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt));
    let pick=null,arrival=null;
@@ -104,6 +123,7 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
     if(lead){pick=lead.scene;arrival=lead.row.id;}
    }
    if(!pick)pick=edition.find(scene=>photos[scene].draft);
+   if(!pick)pick=edition.find(scene=>photos[scene].editorial);
    if(!pick)continue;
    updated.push({scene:pick,at:cityMs,realAt:realMs,arrivalId:arrival});
    if(arrival)usedArrivals.add(arrival);
