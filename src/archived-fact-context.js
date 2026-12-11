@@ -75,14 +75,22 @@ export function createArchivedFactContextLoader({
     const focusIds=new Set(focus.map(person=>String(person.id)));
     async function recentWithoutIndex() {
       const blank={context:"",directEvidence:""};
-      if(!worldId||!chatId||focus.length||!options.includeBaselineMemories)return blank;
+      if(!worldId||!chatId||!options.includeBaselineMemories)return blank;
       try{
-        const recent=await readUnindexedWorldReplies(db,{worldId,chatId,storyId,characterId:characterKey,limit:sourceLimit});
+        const recent=await readUnindexedWorldReplies(db,{
+          worldId,chatId,storyId,characterId:characterKey,limit:sourceLimit,
+          ...(focus.length?{matchReply:text=>{
+            const focusRoster=[...(Array.isArray(options.characters)?options.characters:[]),...focus];
+            const mentioned=new Set(resolveCharacterMentions(text,focusRoster).mentions.map(person=>person.id));
+            return [...focusIds].every(id=>mentioned.has(id));
+          }}:{}),
+        });
         if(!recent)return blank;
         const roster=[{id:characterKey,name:options.characterName||"Персонаж"}];
         const transcript=formatStoryTranscript(recent.replies,roster,"Макс").slice(0,1600);
         const title=recent.title?" «"+recent.title+"»":"";
-        return {context:"ПРЕДЫДУЩАЯ СЦЕНА"+title+": ниже только собственные сохранённые реплики. Не выдавай их за текущие события.",
+        return {context:(focus.length?"ПОДХОДЯЩАЯ ПРОШЛАЯ СЦЕНА":"ПРЕДЫДУЩАЯ СЦЕНА")+title+
+          ": ниже только собственные сохранённые реплики. Не выдавай их за текущие события.",
           directEvidence:transcript,rankedEvidence:transcript.slice(0,900)};
       }catch{return blank;}
     }

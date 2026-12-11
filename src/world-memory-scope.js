@@ -30,9 +30,10 @@ export async function filterWorldCharacterMemories(db, memories, scope) {
   });
 }
 
-// Short scenes can close before the indexing batch fills. Only reuse actual
-// replies from the character's last verified participation in this timeline.
-export async function readUnindexedWorldReplies(db,{worldId,chatId,storyId,characterId,limit=4}={}){
+// Only reuse actual replies from the character's verified participation in
+// this timeline. For a named recall, search a small window for matching
+// delivered lines instead of assuming the newest scene concerns that person.
+export async function readUnindexedWorldReplies(db,{worldId,chatId,storyId,characterId,limit=4,matchReply}={}){
   const world=normalize(worldId),chat=normalize(chatId),current=normalize(storyId),actor=normalize(characterId);
   if(![world,chat,actor].every(id=>SAFE_ID.test(id)) || (current&&!SAFE_ID.test(current)))return null;
   const stories=await db("stories",{chat_id:"eq."+chat,world_id:"eq."+world,
@@ -45,14 +46,21 @@ export async function readUnindexedWorldReplies(db,{worldId,chatId,storyId,chara
     character_id:"eq."+actor,select:"story_id,character_id",limit:"12"});
   if(!Array.isArray(links))return null;
   const membership=new Set(links.filter(row=>normalize(row?.character_id)===actor).map(row=>normalize(row.story_id)));
-  const source=recent.find(row=>membership.has(normalize(row.id)));
-  if(!source)return null;
+  const focused=typeof matchReply==="function";
   const size=Math.max(1,Math.min(5,Math.trunc(Number(limit)||4)));
-  const messages=await db("messages",{story_id:"eq."+source.id,character_id:"eq."+actor,role:"eq.assistant",
-    select:"id,story_id,role,character_id,content,created_at",order:"created_at.desc,id.desc",limit:String(size)});
-  if(!Array.isArray(messages))return null;
-  const replies=messages.filter(row=>normalize(row?.story_id)===normalize(source.id)&&
-    normalize(row.character_id)===actor&&row.role==="assistant"&&normalize(row.content))
-    .slice(0,size).reverse().map(row=>({...row,content:normalize(row.content).slice(0,350)}));
-  return replies.length?{title:normalize(source.title).slice(0,100),replies}:null;
+  const candidates=recent.filter(row=>membership.has(normalize(row.id))).slice(0,focused?3:1);
+  const loaded=await Promise.all(candidates.map(async source=>{
+    const scanSize=focused?10:size;
+    const messages=await db("messages",{story_id:"eq."+source.id,character_id:"eq."+actor,role:"eq.assistant",
+      ...(focused?{delivered_at:"not.is.null"}:{}),
+      select:"id,story_id,role,character_id,content,created_at"+(focused?",delivered_at":""),
+      order:"created_at.desc,id.desc",limit:String(scanSize)});
+    if(!Array.isArray(messages))return null;
+    const replies=messages.filter(row=>normalize(row?.story_id)===normalize(source.id)&&
+      normalize(row.character_id)===actor&&row.role==="assistant"&&normalize(row.content)&&
+      (!focused||(Number.isFinite(Date.parse(row.delivered_at))&&matchReply(normalize(row.content).slice(0,350)))))
+      .slice(0,size).reverse().map(row=>({...row,content:normalize(row.content).slice(0,350)}));
+    return replies.length?{title:normalize(source.title).slice(0,100),replies}:null;
+  }));
+  return loaded.find(Boolean)||null;
 }
