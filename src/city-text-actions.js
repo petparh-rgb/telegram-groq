@@ -1,3 +1,4 @@
+import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from "./living-world/security-assignment.js";
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
@@ -31,8 +32,8 @@ function mention(text,roster,actor){
  return known.length===1?known[0]:null;
 }
 
-export function projectInvitationMessages({world,worldId,roster,cityMs,financeEnabled=false}){
- let next=world;
+export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,financeEnabled=false}){
+ let next=advanceSecurityAssignment({world,worldId,roster,cityMs,realMs});
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
   if(!record)continue;
@@ -48,12 +49,14 @@ const no=/^(?:нет|не смогу|не получится|не буду|не 
 const cancel=/^(?:отмени|отменяю|давай отменим) (?:просьбу|поручение|встречу|приглашение)[\s!.]*$/u;
 export function isCityActionMessage(message){
  const t=normalize(message);
- return yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
+ return isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
 export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false}){
  const actor=payload.recipient,t=normalize(payload.message);
  canAct=canAct&&!cityClockPending(world)&&!readCityClock(world.city_clock)?.paused;
+ const security=resolveSecurityChat({world,worldId,roster,cityMs,realMs,payload,canAct,financeEnabled});
+ if(security)return security;
  const all=projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.characterId===actor);
  const pending=all.find(r=>r.direction==="to_max"&&r.status==="pending");
  if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){

@@ -37,7 +37,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
     });
     if(!Array.isArray(updated)||updated.length!==1||
        updated[0].world_state?.city_text_inbox?.rows?.at(-1)?.id!==sent.world.city_text_inbox.rows.at(-1)?.id)return null;
-    for(const field of ["living_world_project_funding","living_world_city_economy","living_world_phone_revision","city_player_invitations","city_resident_favors"]){
+    for(const field of ["living_world_project_funding","living_world_security_assignment","living_world_finance_player_id","living_world_city_economy","living_world_phone_revision","city_player_invitations","city_resident_favors"]){
      if(!isDeepStrictEqual(updated[0].world_state?.[field],sent.world[field]))return null;
     }
     invalidateWorldContext?.(worldId);
