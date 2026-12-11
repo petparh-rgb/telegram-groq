@@ -26,11 +26,17 @@ const professions=[
  [/предпринимател/iu,"officework","Офис бизнеса"],[/фотограф/iu,"officework","Фотостудия"],
  [/блогер|модель/iu,"officework","Контент-студия"],[/тренер/iu,"gymweights","Тренерский пост"],
 ];
-const housing=(worldId,id,shared)=>{
- if(shared)return {unitId:"home",buildingId:"home",locationId:"home",label:"Дом Макса и Софии",
+const prestigeRoles=new Set(["city-mayor","city-deputy-mayor","city-banker"]);
+const prestigeDistrictId="district-prestige",prestigeLabel="Престижный квартал";
+const housing=(worldId,id,shared,prestige)=>{
+ const districtId=prestige?prestigeDistrictId:"district-residential";
+ const districtLabel=prestige?prestigeLabel:"Жилой район";
+ if(shared)return {unitId:"home",buildingId:"home",locationId:"home",districtId,districtLabel,
+  label:districtLabel+" · Дом Макса и Софии",
   roomIds:["homehall","homeliving","homekitchen","homebedroom","homebathroom","homebalcony"]};
  const unitId="flat-"+hash(worldId,id),block=Number.parseInt(hash(worldId,id,"block").slice(0,2),16)%4+1;
- return {unitId,buildingId:"housing-block-"+block,locationId:"residential",label:"Жилой район · дом "+block,
+ return {unitId,buildingId:prestige?"prestige-residence":"housing-block-"+block,locationId:"residential",
+  districtId,districtLabel,label:districtLabel+(prestige?" · Резиденция":" · дом "+block),
   roomIds:["hall","living","kitchen","bedroom","bathroom"].map(room=>unitId+"-"+room)};
 };
 
@@ -45,7 +51,22 @@ export function cityResidentAddresses(worldId,person){
  const configured=mapped||declared?.slice(1)||(registeredJob&&getCityLocation(slot)&&!getCityLocation(slot).private?[slot,getCityLocation(slot).name]:null)||["officework","Рабочее место в деловом квартале"];
  const max=id==="max",loc=max?"officework":configured[0],place=cityPlaceIdentity(loc);
  if(!place||getCityLocation(loc)?.private)return null;
- return {characterId:id,home:housing(worldId,id,max||id===citySofiaId),
+ const shared=max||id===citySofiaId;
+ return {characterId:id,home:housing(worldId,id,shared,shared||prestigeRoles.has(profile)),
   work:{id:"work-"+hash(worldId,id),buildingId:place.buildingId,roomId:place.roomId||"workroom-"+hash(loc,configured[1]),locationId:loc,
     label:max?"Офис Макса":configured[1],scheduled:registeredJob&&Boolean(getCityLocation(slot))}};
+}
+
+
+// Same district means neighbors, not cohabitation, consent, or a visit.
+export function formatCityNeighborhood(worldId,actorId,roster){
+ if(!Array.isArray(roster))return "";
+ const actor=roster.find(c=>String(c?.id)===actorId);
+ const home=actor&&cityResidentAddresses(worldId,actor)?.home;
+ if(!home||home.districtId!==prestigeDistrictId)return "";
+ const names=roster.filter(c=>String(c?.id)!==actorId&&cityResidentAddresses(worldId,c)?.home.districtId===home.districtId)
+  .map(c=>String(c.name||"").replace(/[\r\n]+/gu," ").trim().slice(0,55)).filter(Boolean);
+ const listed=[...new Set(names)].slice(0,8);
+ return "Твой домашний район — «"+home.districtLabel+"». "+(listed.length?"Там также живут: "+listed.join(", ")+". ":"")+
+  "Это только факт о соседстве: не считай его встречей, знакомством или правом войти к кому-либо домой.";
 }
