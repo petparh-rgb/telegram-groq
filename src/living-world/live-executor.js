@@ -1,3 +1,4 @@
+import {spokenOutingObjective,settleSpokenOutings} from "./spoken-outing.js";
 import {driverWorkObjective} from "./sofia-driver-contact.js";
 import {hotelRoomOccupant,hotelRouteObjective} from "./hotel-booking.js";
 import {readLifePlanFreeTimeVisit} from "./resident-life-plans.js";
@@ -37,7 +38,7 @@ function validExecution(e){
 }
 export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,onlyAppointmentDepart=false,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
- if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||world.pending_incoming_call)return no;
+ if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||readCityClock(world.city_clock)?.paused||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
  if(allowedActorIds!==null&&(!Array.isArray(allowedActorIds)||allowedActorIds.length>100||allowedActorIds.some(id=>!key(id))||new Set(allowedActorIds).size!==allowedActorIds.length))return no;
  const scope=allowedActorIds===null?null:new Set(allowedActorIds);
@@ -88,6 +89,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const hotel=scope===null&&hotelRouteObjective(world,worldId,profile.id,at);
   if(hotel&&allowed(hotel.locationId))return hotel;
   if(driverWork&&allowed(driverWork.locationId))return driverWork;
+  const outing=spokenOutingObjective(world,worldId,profile.id,at);
+  if(outing&&allowed(outing.locationId))return outing;
   if(routine?.plannedHomeRest){
    const current=people[profile.id]?.public_location_id,at=Date.parse(people[profile.id]?.public_location_at||"");
    const nightlife=(isClubRoom(current)&&isNightClubOpen(date))||(isStripClubArea(current)&&isStripClubOpen(date));
@@ -210,7 +213,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||processedActors.has(id)||hotelRoomOccupant(world,id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
-   if(onlyAppointmentDepart&&!routine?.meetingId)continue;
+   if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId)continue;
    if(people[id]?.living_world_trip_id||people[id]?.living_world_home_rest)continue;
    if(expandedZones&&id===citySofiaId&&!participationStoryId){
     if(isSofiaAvailableAfterApproach(people[id],realMs))continue;
@@ -241,7 +244,10 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    }
    if(!allowed(observed?.locationId)){
     if(privateEgress&&expandedZones){
-     const origin=readPrivateExitOrigin(people[id],profile,realMs);
+     const person=people[id],sharedAt=Date.parse(person?.shared_home_at??"");
+     const ownDoor=routine.outingId&&profile.cityAddresses?.home?.unitId==="home"&&!person?.private_zone_id&&
+      Number.isFinite(sharedAt)&&sharedAt<=realMs?{locationId:"home",observedAt:new Date(sharedAt).toISOString()}:null;
+     const origin=readPrivateExitOrigin(person,profile,realMs)||ownDoor;
      const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
      // Keep the existing private-egress authority separate from social plans.
      if(path.length>1&&(!routine.meetingId||routine.playerAppointment||routine.hotelAppointment||routine.driverWork)&&!routine.needKind)candidates.push({id,observed:origin,privateExitPath:path,priority:routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
@@ -291,7 +297,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
    if(moved.ok)candidates.push({id,observed,moved,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
-  candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
+  const spokenFirst=new Set(candidates.filter(({id})=>spokenOutingObjective(world,worldId,id,cityMs)).map(({id})=>id));
+  candidates.sort((a,b)=>Number(spokenFirst.has(b.id))-Number(spokenFirst.has(a.id))||a.priority-b.priority||a.id.localeCompare(b.id));
   for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar,sofiaApproach} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(sofiaApproach?{sofia_home_approach:sofiaApproach}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
@@ -303,9 +310,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   }
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }
- if(!restChanged&&!Object.values(delta).some(Boolean))return no;
+ if(!restChanged&&!Object.values(delta).some(Boolean)){
+  const settled=settleSpokenOutings(world,worldId,cityMs);
+  return settled===world?no:{...no,changed:true,world:settled};
+ }
  e.lastCommittedAt=nowIso;
- return {changed:true,world:{...world,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})},...delta};
+ const moved={...world,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
+ return {changed:true,world:settleSpokenOutings(moved,worldId,cityMs),...delta};
 }
 export function isLiveResidentInTransit(world,id){
  const trip=world?.living_world_execution?.journeys?.[String(id)];

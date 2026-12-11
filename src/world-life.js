@@ -1,3 +1,4 @@
+import {storeSpokenOutings,parseSpokenOuting,spokenOutingWorkDue,readSpokenOutingPlan} from "./living-world/spoken-outing.js";
 import {advanceSecurityAssignment,securityWorkDue} from "./living-world/security-assignment.js";
 import {driverContactMinutes,observeDriverContact,driverWorkObjective} from "./living-world/sofia-driver-contact.js";
 import {advanceSofiaHotelInitiative,sofiaHotelInitiativeDue,advanceHotelBooking,commitHotelDecision,formatOwnHotelContext,hotelBookingWorkDue,hotelDecisionContext,hotelRoomOccupant,hotelRouteObjective} from "./living-world/hotel-booking.js";
@@ -588,6 +589,7 @@ export function createWorldLifeSystem({
               const written=saved?.[0]?.world_state;
               if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
+                !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
                 !isDeepStrictEqual(written.living_world_public_appointment_outcomes,committed.living_world_public_appointment_outcomes)||
                 written.living_world_execution?.revision!==committed.living_world_execution?.revision)
                 throw Error("City skipped movement commit not confirmed");
@@ -627,7 +629,8 @@ export function createWorldLifeSystem({
           const hotelInitiativeDue=runnable&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
             sofiaHotelInitiativeDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd});
           const securityDue=runnable&&securityWorkDue(operationalState,String(worldId));
-          const publicWorkDue=runnable&&(securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
+          const outingDue=runnable&&spokenOutingWorkDue(operationalState,String(worldId),window.cityEnd);
+          const publicWorkDue=runnable&&(outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
@@ -648,7 +651,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          const travelDue=runnable&&(driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
+          const travelDue=runnable&&(outingDue||driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
           if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!travelDue)return false;
           let afterHotelInitiative=afterPhotos;
           if(hotelInitiativeDue&&roster.some(p=>p.id===citySofiaId)){
@@ -688,7 +691,7 @@ export function createWorldLifeSystem({
             realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterInterviews;
           const afterSecurity=securityDue?advanceSecurityAssignment({world:afterFavors,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterFavors;
           // Never advance the AI checkpoint here; outstanding journeys still use it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterInterviews===afterFunding&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady;
+          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterInterviews===afterFunding&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady&&!outingDue;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterSecurity,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
@@ -1433,7 +1436,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){
@@ -1670,6 +1673,30 @@ export function createWorldLifeSystem({
     }
   }
 
+  // Reply rows have already passed the existing delivery checks. Retain
+  // only the declared destination and times, never the text or private room.
+  async function recordDeliveredOutings(story,turn,replies){
+    if(!turn?.id||!Array.isArray(replies)||typeof loadWorldCharacters!=="function")return;
+    if(!replies.some(r=>parseSpokenOuting(r?.answer)))return;
+    const worldId=getWorldIdFromStory(story);
+    if(!worldId||!story?.chat_id||await resolveWorldIdForChat(db,String(story.chat_id))!==worldId)return;
+    const roster=await loadWorldCharacters(worldId,{operatorRead:true});
+    await withChatLock("world-state:"+worldId,async()=>{
+      const rows=await db("bot_world_states",{world_id:"eq."+worldId,select:"world_state,updated_at",limit:"1"});
+      const row=rows?.length===1?rows[0]:null;
+      if(!row?.world_state||!row.updated_at)return;
+      const realMs=Date.now(),cityMs=cityTimeAt(row.world_state.city_clock,realMs).getTime();
+      const world=storeSpokenOutings({world:row.world_state,worldId,roster,replies,sourceId:String(turn.id),cityMs});
+      if(world===row.world_state)return;
+      const updated=await db("bot_world_states",{world_id:"eq."+worldId,updated_at:"eq."+row.updated_at},"PATCH",{
+        world_state:world,updated_at:new Date(Math.max(realMs,Date.parse(row.updated_at)+1)).toISOString(),
+      });
+      if(updated?.length!==1||!isDeepStrictEqual(updated[0]?.world_state?.living_world_spoken_outings,world.living_world_spoken_outings))
+        throw Error("Resident spoken outings not confirmed");
+      contextCache.delete(worldId);
+    });
+  }
+
   async function reconcileStoryFacts(story) {
     const storyId = String(story?.id || "");
     if (!storyId) throw new Error("Cannot reconcile world facts without a story ID");
@@ -1849,6 +1876,7 @@ export function createWorldLifeSystem({
         friendsContext,
         formatOwnCityInterviewContext({world:cached.state,worldId:key,actorId,cityMs:cityTimeAt(clock,nowMs).getTime()}),
         appointmentMemory,
+        readSpokenOutingPlan(cached.state,key,actorId,replyCityMs)?"Твой подтверждённый план: пойти в ночной клуб. Не утверждай, что уже там, пока не приехал(а).":"",
         formatOwnHotelContext({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster??[]}),
         neighborhoodContext,
         characterState?.living_world_home_rest?"Твоё подтверждённое состояние: ночной отдых дома. Не выдумывай визиты, встречи или номер комнаты.":"",
@@ -1908,5 +1936,5 @@ export function createWorldLifeSystem({
     contextCache.delete(String(worldId));
   }
 
-  return { start, stop, tick, getCharacterContext, invalidateWorldContext, reconcileStoryFacts };
+  return { start, stop, tick, getCharacterContext, invalidateWorldContext, reconcileStoryFacts, recordDeliveredOutings };
 }
