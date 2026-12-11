@@ -1689,7 +1689,7 @@ const phone = createPhoneSystem({
     const state = await readCityClockState(worldId);
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
-    if (phoneAttendanceName(query)) {
+    if (!encounterId && phoneAttendanceName(query)) {
       try {
         const attendance = await readPhoneStoryAttendance(db, {
           chatId: getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
