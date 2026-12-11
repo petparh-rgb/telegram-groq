@@ -54,7 +54,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const cars=assetLedger?.rows.filter(a=>a.kind==="car")||[];
  for(const p of roster){
   const id=String(p?.id??"");
-  if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule});
+  if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule,cityAddresses:p.cityAddresses});
  }
  // Only committed, schedule-validated public agreements can override optional
  // routine movement. This is a route objective, not attendance.

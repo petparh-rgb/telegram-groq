@@ -138,7 +138,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.match(cityMiniHtml, /--atlas-route:#ffda8b/);
   elements.get("show-map").events.click();
   assert.equal(elements.get("city-map-window").open,true);
-  assert.equal(elements.get("city-map-current").textContent,"Дом");
+  assert.equal(elements.get("city-map-current").textContent,"Дом · ID: home");
   elements.get("city-map-close").events.click();
   assert.equal(elements.get("city-map-window").open,false);
   assert.match(elements.get("position").textContent,/Дом/);
