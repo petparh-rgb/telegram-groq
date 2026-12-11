@@ -18,6 +18,7 @@ function makeHarness({
   getRelationshipSettingsContext = async () => "",
   getLearningContext,
   confirmSharedHomePresence,
+  getCallCityClock,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
@@ -134,6 +135,7 @@ function makeHarness({
     getRelationshipSettingsContext,
     getLearningContext,
     confirmSharedHomePresence,
+    getCallCityClock,
     getConfirmedEncounterReply,
     getSpontaneousEncounterReply,
     resolveEncounterCharacter,
@@ -1296,4 +1298,36 @@ test("returning a missed City call uses its original caller and reason without T
   assert.equal(await reboot.phone.recoverActiveGreeting(123,b.tables.calls.at(-1).id),true);
   assert.match(b.tables.call_messages[0].content,/Повод уже не вспомню/u);
   assert.deepEqual(reboot.sentMessages,[]);
+});
+
+test("City phone returns the current game time from the paused clock, not the model or the device", async () => {
+  const call = { id:"call-clock", chat_id:123, receiver_id:"char-1", call_type:"outgoing",
+    status:"active", started_at:new Date().toISOString() };
+  const chatReads = [];
+  const {phone,tables,ctx,requests} = makeHarness({
+    calls:[call],
+    characters:[{ id:"char-1", name:"София", age:28 }],
+    providerFails:true,
+    getCallCityClock: async chatId => {
+      chatReads.push(chatId);
+      return {rate:4,revision:9,paused:true,realAnchorMs:0,cityAnchorMs:Date.parse("2030-01-02T22:17:00Z")};
+    },
+  });
+  assert.equal(await phone.runMiniMessage(ctx,call.id,"Сколько сейчас время?",null),true);
+  assert.equal(tables.call_messages.at(-1).content,"Сейчас 22:17 по часам Города.");
+  assert.equal(tables.call_messages.at(-1).speaker_type,"character");
+  assert.deepEqual(chatReads,[123]);
+  assert.equal(requests.length,0);
+  assert.equal(ctx.replies.length,0);
+});
+
+test("City clock fallback does not substitute wall time and does not intercept unrelated questions", async () => {
+  const call = { id:"call-clock-unavailable", chat_id:123, receiver_id:"char-1", call_type:"outgoing",
+    status:"active", started_at:new Date().toISOString() };
+  let reads = 0;
+  const {phone,tables,ctx} = makeHarness({calls:[call],getCallCityClock:async()=>{reads++;return null;}});
+  assert.equal(await phone.handleCallMessage(ctx,"Который сейчас час?"),true);
+  assert.equal(tables.call_messages.at(-1).content,"Сейчас не могу свериться с часами Города.");
+  assert.equal(await phone.handleCallMessage(ctx,"Сколько сейчас времени займёт дорога?"),true);
+  assert.equal(reads,1);
 });
