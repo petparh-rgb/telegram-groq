@@ -1,4 +1,4 @@
-import {cityResidentAddresses} from "./city-resident-addresses.js";
+import {cityResidentAddresses,formatCityNeighborhood} from "./city-resident-addresses.js";
 import {formatSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
 import {formatOwnCityTextContext} from "./city-text-inbox.js";
 import {formatSofiaPhotoInterest} from "./city-sofia-social-influence.js";
@@ -1704,8 +1704,14 @@ export function createWorldLifeSystem({
       });
       const publicActivity=readOwnPublicActivity({worldId:key,world:cached.state,actorId:String(characterId)});
       const clock = readCityClock(cached.state.city_clock);
+      let neighborhoodRoster=[];
+      if(character&&typeof loadWorldCharacters==="function"){
+        cached.friendRoster??=Promise.resolve().then(()=>loadWorldCharacters(key,{operatorRead:true})).catch(()=>[]);
+        neighborhoodRoster=await cached.friendRoster;
+      }
+      const ownAddress=Array.isArray(neighborhoodRoster)?neighborhoodRoster.find(c=>String(c.id)===actorId)?.cityAddresses:null;
       const routineContext = character && clock && !cityClockPending(cached.state)&&!residentIsVacationing(cached.state,characterId)
-        ? formatRoutineReplyContext({...character,cityAddresses:character.cityAddresses||cityResidentAddresses(String(worldId),character)}, cityTimeAt(clock, Date.now())) : "";
+        ? formatRoutineReplyContext({...character,cityAddresses:ownAddress||character.cityAddresses||cityResidentAddresses(String(worldId),character)}, cityTimeAt(clock, Date.now())) : "";
       let financialContext="";
       if(process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"&&cached.state.living_world_financial_memory&&character&&typeof loadWorldCharacters==="function"){
         try{
@@ -1734,6 +1740,7 @@ export function createWorldLifeSystem({
         appointmentMemory=formatPublicAppointmentMemory({world:cached.state,worldId:key,actorId,characters:await cached.friendRoster,
           realMs:nowMs,cityMs:cityTimeAt(clock,nowMs).getTime()});
       }
+      const neighborhoodContext=formatCityNeighborhood(key,actorId,neighborhoodRoster);
       let cityTextContext="";
       if(cached.state.city_text_inbox&&typeof loadWorldCharacters==="function"){
         cached.textRoster??=Promise.resolve().then(()=>loadWorldCharacters(key,{operatorRead:true})).catch(()=>[]);
@@ -1762,6 +1769,7 @@ export function createWorldLifeSystem({
         financialContext,
         friendsContext,
         appointmentMemory,
+        neighborhoodContext,
         birthdayContext,
         personalPlanContext,
         projectFundingContext,

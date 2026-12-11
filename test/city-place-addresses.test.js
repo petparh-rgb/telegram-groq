@@ -53,3 +53,27 @@ test("Sofia and Max share a household; job profiles retain separate rooms",()=>{
  assert.equal(deputy.work.buildingId,"cityhall");
  assert.notEqual(mayor.work.roomId,deputy.work.roomId);
 });
+
+test("the prestigious neighborhood is canon and does not add map nodes or apartment access",async()=>{
+ const {formatCityNeighborhood}=await import("../src/city-resident-addresses.js");
+ const people=[
+   {id:citySofiaId,name:"София",profession:"Модель"},
+   {id:"m",name:"Андрей Ветров",citySchedule:{profile_key:"city-mayor"}},
+   {id:"d",name:"Вера Ланская",citySchedule:{profile_key:"city-deputy-mayor"}},
+   {id:"b",name:"Константин Мельников",citySchedule:{profile_key:"city-banker"}},
+   {id:"a",name:"Матвей Орлов",citySchedule:{profile_key:"city-bank-adviser"}},
+ ];
+ const [sofia,mayor,deputy,banker,adviser]=people.map(p=>cityResidentAddresses("world",p));
+ assert.equal(sofia.home.unitId,"home");
+ assert.equal(sofia.home.districtId,mayor.home.districtId);
+ assert.equal(sofia.home.districtId,deputy.home.districtId);
+ assert.equal(sofia.home.districtId,banker.home.districtId);
+ assert.notEqual(adviser.home.districtId,sofia.home.districtId);
+ assert.equal(new Set([sofia,mayor,deputy,banker].map(p=>p.home.unitId)).size,4);
+ assert.equal(getCityLocation(sofia.home.districtId),null);
+ assert.equal(getCityLocation(mayor.home.unitId),null);
+ assert.equal(mayor.home.locationId,"residential");
+ assert.match(formatCityNeighborhood("world",citySofiaId,people),/Андрей Ветров.*Константин Мельников/u);
+ assert.doesNotMatch(formatCityNeighborhood("world",citySofiaId,people),/Матвей Орлов/u);
+ assert.equal(formatCityNeighborhood("world","a",people),"");
+});
