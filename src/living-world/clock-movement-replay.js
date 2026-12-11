@@ -34,7 +34,7 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
    city_clock_operational_revision:clock.revision-1};
  // Make a single temporal authority inside the isolated simulation.
  const r=advanceCityOperationalWindow({worldId,world:temp,roster,fromCityMs:from,toCityMs:to,
-  lastSimulatedAt,expandedZones,privateEgress,allowedActorIds});
+  lastSimulatedAt,expandedZones,privateEgress,allowedActorIds,collectSecurity:true});
  if(r.steps===0||r.cursor!==to)return no;
  const commit=new Date(realMs).toISOString();
  const instead=at=>Number.isFinite(date(at))&&date(at)>=requested?commit:at;

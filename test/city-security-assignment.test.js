@@ -45,7 +45,7 @@ test("signed phone thread quotes, charges once, returns a receipt, and shares ju
  const get=async()=>await (await fetch(root+"/city-text",{headers})).json();
  try{
   assert.equal((await fetch(root+"/city-text")).status,401);
-  assert.match(recent(await post(payload(quote,1))),/25\s?000.*2 игровых часа/u);
+  assert.match(recent(await post(payload(quote,1))),/25\s?000.*24 игровых часа/u);
   assert.equal(f.row.world_state.living_world_city_economy.accounts.length,1);
   assert.doesNotMatch(JSON.stringify(await post(payload("Да",2,other.id))),/Квитанция/u);
   assert.match(recent(await post(payload("Оплатить 26 000",3))),/Ничего не списано/u);
@@ -53,6 +53,7 @@ test("signed phone thread quotes, charges once, returns a receipt, and shares ju
   const payment=payload("Оплатить 25 000",4);
   assert.match(recent(await post(payment)),/Квитанция № [0-9a-f]{8}/u);
   const paid=f.row.world_state[SECURITY_FIELD];
+  assert.equal(paid.due-paid.start,24*H);
   const rev=f.row.world_state.living_world_phone_revision;
   const before=f.writes;
   await post(payment);assert.equal(f.writes,before);
@@ -114,4 +115,37 @@ test("hotel request can use an earlier confirmed registration, but an expired in
  f.tick(now+100);await f.run(123,payload("Оплатить 25 000",23));
  f.tick(now+100+2*H);
  assert.match(recent(await f.run(123,payload("Открой флешку",24))),/Стойка регистрации.*Михаил/u);
+});
+
+test("day coverage retains the morning and nightclub and does not send before the deadline",async()=>{
+ const f=fixture();await f.run(123,payload(quote,30));f.tick(now+100);await f.run(123,payload("Оплатить 25 000",31));
+ const paid=f.row.world_state[SECURITY_FIELD],at=paid.start;
+ const event=(n,locationId,offset)=>({id:"city-"+n,type:"arrive",worldId,actorId:sofia.id,locationId,cityMs:at+offset,recordedAt:new Date(at+offset).toISOString(),knownBy:[sofia.id]});
+ f.setWorld({...f.row.world_state,living_world_execution:{journal:[event(0,"park",1000)]}});
+ f.setWorld(advanceSecurityAssignment({world:f.row.world_state,worldId,roster,cityMs:at+H,realMs:at+H}));
+ f.setWorld({...f.row.world_state,living_world_execution:{journal:[event(1,"nightclub",14*H)]}});
+ f.setWorld(advanceSecurityAssignment({world:f.row.world_state,worldId,roster,cityMs:at+15*H,realMs:at+15*H,collectOnly:true}));
+ assert.equal(f.row.world_state[SECURITY_FIELD].status,"working");
+ const newer=Array.from({length:10},(_,i)=>event(2+i,"cafe",(15+i)*H));
+ f.setWorld({...f.row.world_state,living_world_execution:{journal:newer}});
+ const pending=advanceSecurityAssignment({world:f.row.world_state,worldId,roster,cityMs:paid.due+H,realMs:paid.due+H,collectOnly:true});
+ assert.equal(pending[SECURITY_FIELD].status,"working");
+ assert.doesNotMatch(recent(readCityText({world:pending,worldId,roster,cityMs:paid.due+H})),/что удалось подтвердить/u);
+ const done=advanceSecurityAssignment({world:pending,worldId,roster,cityMs:paid.due+H,realMs:paid.due+H});
+ assert.equal(done[SECURITY_FIELD].status,"reported");
+ assert.equal(done[SECURITY_FIELD].observations.length,7);
+ const report=recent(readCityText({world:done,worldId,roster,cityMs:paid.due+H}));
+ assert.match(report,/парк/iu);
+ assert.match(report,/Ночной клуб/u);
+ assert.ok(report.length<=1200);
+ assert.equal(advanceSecurityAssignment({world:done,worldId,roster,cityMs:paid.due+2*H,realMs:paid.due+2*H}),done);
+});
+
+test("in-progress and completed assignments with an earlier two-hour receipt remain readable",async()=>{
+ const f=fixture();await f.run(123,payload(quote,40));f.tick(now+100);await f.run(123,payload("Оплатить 25 000",41));
+ const {durationMs,...legacy}=f.row.world_state[SECURITY_FIELD];
+ f.setWorld({...f.row.world_state,[SECURITY_FIELD]:{...legacy,due:legacy.start+2*H}});
+ assert.match(recent(await f.run(123,payload("Статус",42))),/в работе/u);
+ f.tick(legacy.start+2*H+1000);
+ assert.match(recent(await f.run(123,payload("Отчёт",43))),/что удалось подтвердить/u);
 });
