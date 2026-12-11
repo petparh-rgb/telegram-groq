@@ -211,6 +211,7 @@ const handle=(request,response,path)=>{
       const next=request.headers["x-fixture-phase"];
       if(!["initial","sponsor","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
+      if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }
     response.writeHead(200,{"content-type":"application/json"});
