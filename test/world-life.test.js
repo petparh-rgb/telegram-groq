@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
 import { createCityClock, skipCityClock, cityClockPending, cityClockNarrativePending } from "../src/city-clock.js";
+import { advancePublicInvitations } from "../src/living-world/public-invitations-bridge.js";
 import { limitProviderMessages } from "../src/story-context.js";
 import {applyCommercePhoneAction} from "../src/living-world/commerce-phone.js";
 import {advancePlayerGifts} from "../src/living-world/car-gift-flow.js";
@@ -1175,16 +1176,16 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, seedGiftPhoto = false, activeStory = false, manualSkip = false, firstProviderFailure = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, seedGiftPhoto = false, activeStory = false, manualSkip = false, firstProviderFailure = false, seedFriendInvite = false } = {}) {
   const minute = 60_000;
-  const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
+  const noon = Date.parse(seedFriendInvite?"2026-12-11T13:00:00Z":morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
   t.mock.method(Date, "now", () => time);
   t.mock.method(Math, "random", () => 0.5);
   const old = noon - (due ? 31 : 29) * minute;
   const initialCheckpoint = new Date(old).toISOString();
   const residents = [{ id: "alina", name: "Алина", age: 26 }];
-  if (romance || learning || seedVacation || seedGiftPhoto) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
+  if (romance || learning || seedVacation || seedGiftPhoto || seedFriendInvite) residents.push({ id:"sofia", name:"София", age:28, initiative:8 });
   if (crowded) for (let i=0;i<64;i++) residents.push({
     id:"resident-"+i,name:"Житель "+i,age:30,citySchedule:{},
     personality:"Описание характера. ".repeat(120)
@@ -1210,6 +1211,14 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       },
     },
   };
+  if(seedFriendInvite){
+    const proposal={host_id:"sofia",guest_id:"alina",location_id:"gym",activity:"workout",
+      starts_at:new Date(noon+4*60*minute).toISOString(),ends_at:new Date(noon+5*60*minute).toISOString()};
+    const setup=advancePublicInvitations({proposals:[proposal],characters:residents,now:new Date(noon-31*minute)});
+    assert.equal(setup.ledger.items[0]?.status,"pending");
+    row.world_state.living_world_public_invitations=setup.ledger;
+    row.world_state.public_group_plans=setup.plans;
+  }
   if(seedGift){
     const at=noon-6*minute;
     const run=(world,action,payload,offset)=>applyCommercePhoneAction({world,worldId:"world",characters:residents,
@@ -1345,6 +1354,21 @@ test("a due idle-world generation is not displaced by a ready routine departure"
   assert.equal(f.events.length, 1);
   assert.equal(f.events[0].event_type, "offscreen");
   assert.equal(f.readRow().world_state.per_character.alina.private_notes, "keep");
+});
+
+test("an existing resident invitation receives its own tick before a due AI generation without starving it", async t => {
+  const f = publicWorldSchedulerFixture(t,{seedFriendInvite:true});
+  await f.system.tick();
+  assert.equal(f.requestCount(),0);
+  assert.equal(f.readRow().world_state.living_world_public_invitations.items[0].status,"accepted");
+  assert.equal(f.readRow().world_state.public_group_plans.length,1);
+  assert.equal(f.readRow().world_state.sofia_friendship_outcomes,undefined);
+  assert.equal(f.readRow().last_simulated_at,f.initialCheckpoint);
+  f.advance(5);
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  assert.notEqual(f.readRow().last_simulated_at,f.initialCheckpoint);
+  assert.deepEqual(f.logErrors,[]);
 });
 
 test("a due idle-world generation waits for arrival, then persists without another departure", async t => {

@@ -10,11 +10,13 @@ export function resolveSofiaFriends(characters){
  return profiles.flatMap(([n,label,interests,places])=>{const friendId=unique(n);return friendId&&friendId!==sofiaId?[{sofiaId,friendId,label,interests,places}]:[];});
 }
 const pair=(f,r)=>(f.sofiaId===r?.hostId&&f.friendId===r?.guestId)||(f.sofiaId===r?.guestId&&f.friendId===r?.hostId);
-export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,friendOutcomes=[],occupiedIds=[],feedFollowup=null}={}){
+export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,friendOutcomes=[],occupiedIds=[],feedFollowup=null,retryInvite=null}={}){
  const at=now?.getTime(),friends=resolveSofiaFriends(characters);if(!Number.isFinite(at)||!friends.length||!Array.isArray(occupiedIds))return [];
- const preferredFriend=feedFollowup?friends.find(f=>f.friendId===feedFollowup.friendId):null;
+ const preferredFriend=retryInvite?friends.find(f=>pair(f,retryInvite)):feedFollowup?friends.find(f=>f.friendId===feedFollowup.friendId):null;
+ if(retryInvite&&!preferredFriend)return [];
  const busy=new Set(occupiedIds.map(String));const rows=invitationLedger?.items??[];if(!Array.isArray(rows)||rows.length>48)return [];
- if(rows.some(r=>friends.some(f=>pair(f,r))&&(r.status==="pending"&&Date.parse(r.plan?.starts_at)>at||Date.parse(r.createdAt)>=at-36*H)))return [];
+ if(rows.some(r=>r.id!==retryInvite?.id&&friends.some(f=>pair(f,r))&&
+   (r.status==="pending"&&Date.parse(r.plan?.starts_at)>at||Date.parse(r.createdAt)>=at-36*H&&(!retryInvite||pair(preferredFriend,r)))))return [];
  const current=mergePublicGroupPlans(plans,[],characters,now,{occupiedIds});
  const first=Math.ceil((at+3*H)/HALF)*HALF, cycle=Math.floor(at/(48*H));
  for(let t=first;t+H<=at+24*H;t+=HALF){
@@ -29,10 +31,13 @@ export function proposeSofiaFriendOuting({characters,now,invitationLedger,plans,
     const f=preferredFriend||friends[(cycle+n)%friends.length];if(busy.has(f.sofiaId)||busy.has(f.friendId))continue;
     if(rows.some(r=>r?.status==="pending"&&r.plan?.starts_at<end&&start<r.plan?.ends_at&&[r.hostId,r.guestId].some(id=>id===f.sofiaId||id===f.friendId)))continue;
     const options=sofiaFriendOptions(f,friendOutcomes,cycle+n);
-    for(const [place,activity] of (preferredFriend?options.filter(([id])=>feedFollowup.preferredPlaces.includes(id)):options)){
+    const eligible=retryInvite?options.filter(([id,activity])=>id===retryInvite.plan.location_id&&activity===retryInvite.plan.activity)
+      :feedFollowup?options.filter(([id])=>feedFollowup.preferredPlaces.includes(id)):options;
+    for(const [place,activity] of eligible){
      const p=normalizePublicGroupPlan({participant_ids:[f.sofiaId,f.friendId],location_id:place,activity,starts_at:start,ends_at:end},characters,now);
      if(!p||mergePublicGroupPlans(current,[p],characters,now,{occupiedIds}).length!==current.length+1)continue;
-     const [host_id,guest_id]=preferredFriend||Math.floor(cycle/2)%2?[f.sofiaId,f.friendId]:[f.friendId,f.sofiaId];
+     const [host_id,guest_id]=retryInvite?[retryInvite.hostId,retryInvite.guestId]:
+       preferredFriend||Math.floor(cycle/2)%2?[f.sofiaId,f.friendId]:[f.friendId,f.sofiaId];
      return [{host_id,guest_id,location_id:place,activity,starts_at:start,ends_at:end}];
     }
    }
