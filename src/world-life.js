@@ -57,7 +57,7 @@ import { advancePlayerGifts } from "./living-world/car-gift-flow.js";
 import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
 import {financeRoster} from "./living-world/finance-player.js";
 import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
-import { citySimulationWindow, cityClockPending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
+import { citySimulationWindow, cityClockPending, cityClockNarrativePending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
 const SIMULATION_INTERVAL_MS = 5 * 60_000;
 // Background work shares the chat lease with interactive operations.
@@ -93,7 +93,7 @@ export function isWorldSimulationDue(lastSimulatedAt, now = Date.now()) {
 
 function worldGenerationReady(state, row, window, realMs) {
   const due = window.clock
-    ? window.elapsedHours >= 2 || cityClockPending(state)
+    ? window.elapsedHours >= 2 || cityClockNarrativePending(state)
     : isWorldSimulationDue(row.last_simulated_at || row.created_at, realMs);
   const retryAt = Date.parse(state.simulation_retry_after || "");
   return due && !(Number.isFinite(retryAt) && realMs < retryAt);
@@ -564,11 +564,17 @@ export function createWorldLifeSystem({
           const row=latest?.[0];
           if(!Array.isArray(latest)||latest.length!==1||String(row?.world_id)!==String(worldId)||row.last_simulated_at!==stateRow.last_simulated_at||!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const realMs=Date.now(),state=row.world_state||{},window=citySimulationWindow(state,Date.parse(row.last_simulated_at),realMs);
+          if(window.clock?.paused)return false;
           const generationReady=worldGenerationReady(state,row,window,realMs);
-          // Once generation is due, drain existing journeys without opening new
-          // ones. With no journeys the generation owns this tick: routine
-          // changes and presence observations cannot indefinitely take its slot.
-          // A manual clock jump must be processed before routes can move again.
+          const retryAt=Date.parse(state.simulation_retry_after||"");
+          // During a confirmed provider backoff, transition real City mechanics
+          // under this lock. The narrative checkpoint stays pending for retry.
+          const operationalCatchUp=cityClockPending(state)&&Number.isFinite(retryAt)&&realMs<retryAt;
+          const operationalState=operationalCatchUp
+            ? {...state,city_clock_operational_revision:window.clock.revision}
+            : state;
+          // When generation is available, drain existing journeys without
+          // opening new ones; routine work must not indefinitely take its slot.
           const originFlag=process.env.LIVING_WORLD_RESIDENT_ORIGINS_ENABLED;
           const freshIdleRoster=storyless&&originFlag!=="false"&&state.living_world_resident_origins==null&&
             state.living_world_execution==null&&(!state.per_character||
@@ -580,14 +586,14 @@ export function createWorldLifeSystem({
           // Vacation transitions are deterministic and bounded. Process them
           // under this idle lease even if provider-backed generation is due.
           const mayHaveVacation=economyOn&&hasVacationWork(state);
-          const photoDue=sofiaPhotoWorkDue(state,String(worldId),realMs);
-          const favorDue=residentFavorWorkDue(state,String(worldId),window.cityEnd);
+          const photoDue=sofiaPhotoWorkDue(operationalState,String(worldId),realMs);
+          const favorDue=residentFavorWorkDue(operationalState,String(worldId),window.cityEnd);
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
-            ? {...state,per_character:{}} : state,roster,realMs,cityMs:window.cityEnd,
+            ? {...operationalState,per_character:{}} : operationalState,roster,realMs,cityMs:window.cityEnd,
             enabled:freshIdleRoster||originFlag==="true"});
-          if(origins.changed){
+          if(origins.changed&&!operationalCatchUp){
             if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
             const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:origins.world,updated_at:new Date(realMs).toISOString()});
             if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_resident_origins?.initializedAt!==origins.world.living_world_resident_origins.initializedAt)throw new Error("Resident origins commit not confirmed");
@@ -595,7 +601,7 @@ export function createWorldLifeSystem({
             logger.log("Living World resident origins initialized",{count:origins.initialized});
             return true;
           }
-          const afterBirthday=advanceSofiaBirthdayParty({world:state,roster,cityMs:window.cityEnd});
+          const afterBirthday=advanceSofiaBirthdayParty({world:origins.changed?origins.world:operationalState,roster,cityMs:window.cityEnd});
           const afterVacation=economyOn?advanceCityVacations({world:afterBirthday,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterBirthday;
           // Completed stories do not pause gifts.
           const afterGifts=economyOn&&!deferForGeneration?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
@@ -639,14 +645,16 @@ export function createWorldLifeSystem({
              afterPhotos.city_sofia_photo_posts))throw Error("Sofia photo publication not confirmed");
           if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans","city_sofia_feed_outings","city_text_inbox"]
               .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("Resident friendship update not confirmed");
-          if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
-          if(afterBirthday!==state&&saved[0]?.world_state?.city_sofia_birthday_party?.planId!==afterBirthday.city_sofia_birthday_party?.planId)throw Error("Sofia birthday plan not confirmed");
+          if(afterGifts!==afterVacation&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
+          if(afterBirthday!==(origins.changed?origins.world:operationalState)&&saved[0]?.world_state?.city_sofia_birthday_party?.planId!==afterBirthday.city_sofia_birthday_party?.planId)throw Error("Sofia birthday plan not confirmed");
           if(afterVacation!==afterBirthday&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_vacations,afterVacation.living_world_vacations))throw Error("Vacation transition not confirmed");
           if(afterGiftSocial!==afterGifts&&!isDeepStrictEqual(saved[0]?.world_state?.city_social_gift_posts,afterGiftSocial.city_social_gift_posts))throw Error("Gift publication not confirmed");
           if(state.city_venue_incidents!==presence.world.city_venue_incidents&&
              !isDeepStrictEqual(saved[0]?.world_state?.city_venue_incidents,presence.world.city_venue_incidents))throw Error("City venue incident write not confirmed");
           if(snapshot.changed&&saved[0]?.world_state?.living_world_checkpoints?.items?.at(-1)?.checksum!==snapshot.checkpoint.checksum)throw Error("Public checkpoint write not confirmed");
+          if(operationalCatchUp&&saved[0]?.world_state?.city_clock_operational_revision!==window.clock.revision)throw Error("City operational clock commit not confirmed");
           contextCache.delete(worldId);
+          if(operationalCatchUp)logger.log("Living World clock continued during provider backoff",{revision:window.clock.revision});
           logger.log("Living World public activity committed",{departures:result.departures,arrivals:result.arrivals,cancellations:result.cancellations,observations:presence.observations});
           return true;
         });
@@ -1364,7 +1372,7 @@ export function createWorldLifeSystem({
           }
         }
         if(readCityClock(latestState.city_clock)?.paused)return;
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","learning_library_v1"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;

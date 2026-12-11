@@ -2,7 +2,7 @@ import { analyzeLearningExample, appendLearningExample, readLearningLibrary } fr
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeWorldSimulation, buildWorldSimulationRoster, isWorldSimulationDue, filterWorldEventsVisibleToAll, buildWorldSimulationCharacterContext, createWorldLifeSystem, buildWorldSimulationRunKey, filterWorldPrivateMessagesByCooldown, canCharacterInitiateCall, rankCharacterKnownWorldEvents, getWorldSimulationRetryDelayMs , filterCurrentRelationshipChanges} from "../src/world-life.js";
-import { createCityClock } from "../src/city-clock.js";
+import { createCityClock, skipCityClock, cityClockPending, cityClockNarrativePending } from "../src/city-clock.js";
 import { limitProviderMessages } from "../src/story-context.js";
 import {applyCommercePhoneAction} from "../src/living-world/commerce-phone.js";
 import {advancePlayerGifts} from "../src/living-world/car-gift-flow.js";
@@ -1175,7 +1175,7 @@ test("provider calls stay outside the commit lease", async () => {
   assert.ok(detached.indexOf("snapshotStillCurrent()",commit)<detached.indexOf("const eventRows =",commit));
 });
 
-function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, seedGiftPhoto = false, activeStory = false } = {}) {
+function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = false, romance = false, learning = false, crowded = false, leaseMisses = [], storyless = false, changedScope = "", busy = false, emptyPositions = false, archivedOtherWorld = false, activeArchivedStory = false, morningRoom = false, publicRoom = false, seedGift = false, seedVacation = false, seedGiftPhoto = false, activeStory = false, manualSkip = false, firstProviderFailure = false } = {}) {
   const minute = 60_000;
   const noon = Date.parse(morningRoom?"2026-12-07T07:20:00Z":"2026-12-07T12:00:00Z");
   let time = noon;
@@ -1200,8 +1200,9 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
       ...(learning ? {learning_library_v1:appendLearningExample(readLearningLibrary(null,"world"),analyzeLearningExample(
         "— Давай немного поговорим. Если тебе удобно, встретимся в условном месте у старого маяка."
       ),"sofia").library} : {}),
-      city_clock: { ...createCityClock(noon), ...(paused ? { paused: true } : {}) },
-      city_clock_checkpoint_ms: noon - (due ? 124 : 116) * minute,
+      city_clock: { ...(manualSkip ? skipCityClock(createCityClock(noon,noon-12*60*minute),noon,12,0) : createCityClock(noon)), ...(paused ? { paused: true } : {}) },
+      ...(manualSkip ? { city_clock_processed_revision: 0 } : {}),
+      city_clock_checkpoint_ms: noon - (manualSkip ? 12*60+116 : due ? 124 : 116) * minute,
       ...(retry ? { simulation_retry_after: new Date(noon + 10 * minute).toISOString() } : {}),
       per_character: emptyPositions?{}:{
         alina: { public_location_id: publicRoom?"cafewindow":"cafe", public_location_at: new Date(noon).toISOString(), private_notes: "keep" },
@@ -1308,6 +1309,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     learningLibraryEnabled: learning,
     groq: { chat: { completions: { create: async ({messages}) => {
       requests++;
+      if(firstProviderFailure&&requests===1)throw new Error("AI provider chain deadline exceeded");
       prompt = messages.map(message => message.content).join("\n");
       providerPrompt = limitProviderMessages(messages,12500,{systemBudgetChars:9500}).map(message=>message.content).join("\n");
       return { choices: [{ message: { content: JSON.stringify({
@@ -1376,6 +1378,55 @@ test("provider retry backoff leaves routine movement running in an idle world", 
   assert.equal(f.requestCount(), 0);
   assert.equal(f.readRow().world_state.living_world_execution.departures, 1);
   assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+});
+
+test("a failed forward skip keeps its narrative checkpoint but allows actual departures and arrivals", async t => {
+  const f = publicWorldSchedulerFixture(t, { manualSkip: true, firstProviderFailure: true });
+  const original = f.readRow().world_state;
+  await f.system.tick();
+  let world = f.readRow().world_state;
+  assert.equal(f.requestCount(), 1);
+  assert.equal(world.simulation_failure_count, 1);
+  assert.equal(cityClockPending(world), true);
+  assert.equal(world.living_world_execution, undefined, "must not silently skip the first provider attempt");
+  await f.system.tick();
+  world = f.readRow().world_state;
+  assert.equal(cityClockPending(world), false);
+  assert.equal(cityClockNarrativePending(world), true);
+  assert.equal(world.city_clock_operational_revision, 1);
+  assert.equal(world.city_clock_processed_revision, 0);
+  assert.equal(world.city_clock_checkpoint_ms, original.city_clock_checkpoint_ms);
+  assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
+  assert.equal(world.living_world_execution.departures, 1);
+  assert.equal(world.living_world_execution.arrivals, 0);
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(f.directMessages, []);
+  assert.equal(cityClockPending({...world,city_clock:{...world.city_clock,revision:2}}),true);
+  f.advance(2);
+  await f.system.tick();
+  world = f.readRow().world_state;
+  assert.equal(world.living_world_execution.arrivals, 1);
+  assert.equal(world.per_character.alina.public_location_id, "center");
+  assert.equal(world.per_character.alina.private_notes, "keep");
+  assert.equal(f.requestCount(), 1, "routine and arrival do not require a provider");
+  f.advance(29);
+  await f.system.tick();
+  world = f.readRow().world_state;
+  assert.equal(f.requestCount(), 2);
+  assert.equal(cityClockNarrativePending(world), false);
+  assert.equal(world.city_clock_processed_revision, 1);
+  assert.equal(world.living_world_execution.arrivals, 1);
+  assert.equal(f.events.length, 1, "only the successful AI cycle creates its event");
+});
+
+test("backoff cannot operationally advance a paused manual skip", async t => {
+  const f = publicWorldSchedulerFixture(t, {manualSkip:true, retry:true, paused:true});
+  await f.system.tick();
+  const world = f.readRow().world_state;
+  assert.equal(f.requestCount(),0);
+  assert.equal(cityClockPending(world),true);
+  assert.equal(world.city_clock_operational_revision,undefined);
+  assert.equal(world.living_world_execution,undefined);
 });
 
 test("a paused world remains frozen even when an idle generation would be due", async t => {

@@ -65,9 +65,17 @@ export function eventCityTime(window,realTime){
   const fraction=realSpan>0?Math.max(0,Math.min(1,(realTime-window.realStart)/realSpan)):1;
   return new Date(Math.round(window.cityStart+(window.cityEnd-window.cityStart)*fraction));
 }
-export function cityClockPending(state){
+export function cityClockNarrativePending(state){
   const clock=readCityClock(state?.city_clock);
-  return Boolean(clock&&clock.revision>(state.city_clock_processed_revision??0));
+  const processed=state?.city_clock_processed_revision;
+  return Boolean(clock&&clock.revision>(validRevision(processed)?processed:0));
+}
+
+// Gameplay can resume after the rules-only pass, without claiming that
+// provider-generated events were saved. A newer skip blocks again until its own pass.
+export function cityClockPending(state){
+  if(!cityClockNarrativePending(state))return false;
+  return state.city_clock_operational_revision!==state.city_clock.revision;
 }
 
 // Pause/resume re-anchor at exactly the current city instant. Revision is
