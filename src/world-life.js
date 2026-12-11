@@ -1,3 +1,4 @@
+import {advanceProjectFunding,formatProjectFundingContext} from "./living-world/project-funding.js";
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
 import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
@@ -606,15 +607,19 @@ export function createWorldLifeSystem({
           const goalWorld=goalChanged?{...presence.world,living_world_resident_life_plans:namedPlans}:presence.world;
           const friendships=advanceSofiaFriendLife({world:goalWorld,worldId:String(worldId),characters:roster,
             realMs,cityMs:window.cityEnd,allowNegotiate:!deferForGeneration});
+          const afterFunding=economyOn?advanceProjectFunding({world:friendships.world,worldId:String(worldId),
+            characters:roster,realMs,cityMs:window.cityEnd}):friendships.world;
           // Never advance the AI checkpoint here; outstanding journeys still use it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&afterVenueArrivals===state)return generationReady;
+          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&afterFunding===friendships.world&&afterVenueArrivals===state)return generationReady;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
-          const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:friendships.world,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
+          const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterFunding,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
             enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
           const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
+          if(afterFunding!==friendships.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
+             afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
           if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans"]
               .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],friendships.world[key])))throw Error("Resident friendship update not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
@@ -1323,7 +1328,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_project_funding"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){
@@ -1687,16 +1692,19 @@ export function createWorldLifeSystem({
       const personalPlanContext=formatOwnLifePlanContext({world:cached.state,worldId:key,actorId,
         cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs,confirmedStoryFacts:cached.diaries.get(actorId)});
       const vacationContext=formatOwnVacationContext({world:cached.state,worldId:key,actorId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs});
+      const projectFundingContext=formatProjectFundingContext({world:cached.state,worldId:key,actorId,
+        cityMs:cityTimeAt(clock,nowMs).getTime()});
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !birthdayContext && !personalPlanContext && !venueIncidentContext) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
         friendsContext,
         birthdayContext,
         personalPlanContext,
+        projectFundingContext,
         vacationContext,
         venueIncidentContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),

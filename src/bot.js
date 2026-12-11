@@ -1,3 +1,4 @@
+import {readSponsorshipSignals} from "./living-world/project-funding.js";
 import {projectSofiaFriendCityEvents} from "./living-world/sofia-friend-life.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
 import {readCityVenueCondition} from "./city-venue-life.js";
@@ -1373,7 +1374,10 @@ async function readCityInitiative(worldId, locationId, visitors, now, snapshot =
     const state = states[0];
     const age = now.getTime() - Date.parse(state?.last_simulated_at || "");
     const moods = age >= 0 && age <= 4 * 3600000 ? state?.world_state?.per_character || {} : {};
-    return chooseCityInitiative({ worldId, locationId, visitors, relations, moods, now });
+    const cityMs=cityTimeAt(readCityClock(state?.world_state?.city_clock),now.getTime()).getTime();
+    const sponsorSignals=Object.fromEntries(visitors.map(({characterId})=>[characterId,
+      readSponsorshipSignals({world:state?.world_state,worldId:String(worldId),actorId:characterId,cityMs})]));
+    return chooseCityInitiative({ worldId, locationId, visitors, relations, moods, now, sponsorSignals });
   } catch (error) {
     logSafeError("City initiative unavailable", error);
     return null;

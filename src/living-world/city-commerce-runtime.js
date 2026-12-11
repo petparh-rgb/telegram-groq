@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import {applyCommercePhoneAction,readCommercePhone} from "./commerce-phone.js";
 
 const plain = v => v && typeof v === "object" && !Array.isArray(v);
@@ -47,7 +48,9 @@ export function createCityCommerceRuntime({
       const committed=saved?.[0];
       if (!Array.isArray(saved)||saved.length!==1||String(committed?.world_id)!==worldId||
           committed.world_state?.living_world_phone_revision!==result.revision||
-          committed.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id) {
+          committed.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id||
+          action.action==="fund_project"&&(!isDeepStrictEqual(committed.world_state?.living_world_project_funding,result.world.living_world_project_funding)||
+            !isDeepStrictEqual(committed.world_state?.living_world_city_economy,result.world.living_world_city_economy))) {
         return {ok:false,reason:"write_not_confirmed"};
       }
       onCommitted(worldId);

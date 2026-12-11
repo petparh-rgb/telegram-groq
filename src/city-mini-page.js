@@ -2966,7 +2966,7 @@ export const cityMiniScript = `
     check.replaceChildren();
     check.hidden=!commerceOperation;
     const lock=commerceLock(),disabled=lock||Boolean(commerceOperation),s=commerceState;
-    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["requests","Желания"],["items","Вещи"],["family","Семья"]]){
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
       const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
     }
@@ -2976,6 +2976,10 @@ export const cityMiniScript = `
     }
     if(commerceView==="bank"){
       panel.append(commerceRow("Кошелёк Макса",null),element("p",commerceCredit(s.wallet.balance),"commerce-balance"));
+      if(s.sponsorship?.projects>0){
+        panel.append(commerceRow(s.sponsorship.title,"Поддержано проектов: "+s.sponsorship.projects),
+          commerceRow("Узнаваемость Макса: "+s.sponsorship.recognition+" / 100","Общественное уважение: "+s.sponsorship.respect+" / 100"));
+      }
       if(!s.wallet.imbaEnabled)panel.append(commerceButton("Включить игровой режим «Имба»",()=>quoteCommerce("imba",{},"Однократно добавить 100 000 000 ₵ на игровой счёт Макса?"),disabled));
       const contacts=commerceList(s.contacts);
       if(contacts.length){
@@ -2994,7 +2998,7 @@ export const cityMiniScript = `
       const journal=commerceList(s.wallet.journal).slice(-12).reverse();
       for(const row of journal){
         const plus=["capital","income","transfer_in"].includes(row.kind);
-        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси"};
+        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта"};
         const who=row.counterpartyId||row.beneficiaryId;
         const receipt=commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
         const lines=row.kind==="purchase"?[{sku:row.category,quantity:1}]:commerceList(row.lines);
@@ -3077,6 +3081,26 @@ export const cityMiniScript = `
         panel.append(row);
       }
       if(!requests.length)panel.append(element("p","София пока не присылала просьб об оплате.","muted"));
+    }else if(commerceView==="projects"){
+      panel.append(element("h3","Проекты на поддержку"),
+        element("p","Только игровые кредиты. Взнос резервируется на проект и не означает, что работы уже выполнены.","muted"));
+      if(s.sponsorship?.projects>0)panel.append(commerceRow(s.sponsorship.title,"Выделено: "+commerceCredit(s.sponsorship.total)));
+      const grants=commerceList(s.projectFunding).slice(-12);
+      const projectStatuses={pending:"Ожидает решения",funded:"Бюджет выделен",declined:"Отклонено",expired:"Истёк"};
+      for(const grant of grants){
+        const row=commerceRow(grant.title,commerceContact(grant.requesterId)+(grant.role?" · "+grant.role:"")+" · "+(projectStatuses[grant.status]||"Статус уточняется"));
+        row.append(element("small",grant.purpose),element("strong",commerceCredit(grant.amount)));
+        if(grant.status==="funded"&&grant.loyalty>0)row.append(element("small","Лояльность получателя за поддержку: +"+grant.loyalty));
+        if(grant.status==="pending"){
+          const buttons=element("div","","commerce-actions");
+          buttons.append(commerceButton("Профинансировать",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"fund"},
+            "Выделить "+commerceCredit(grant.amount)+" на проект «"+grant.title+"» со счёта Макса?"),disabled||grant.amount>s.wallet.balance),
+            commerceButton("Отклонить",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"decline"},"Отклонить заявку на проект? Деньги не спишутся."),disabled));
+          row.append(buttons);
+        }
+        panel.append(row);
+      }
+      if(!grants.length)panel.append(element("p",s.wallet.imbaEnabled?"Новых заявок пока нет.":"Заявки появляются, когда включён игровой режим «Имба».","muted"));
     }else if(commerceView==="items"){
       const inventory=s.inventory||{};
       panel.append(element("h3","Заказы"));

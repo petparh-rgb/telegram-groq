@@ -28,7 +28,7 @@ export function canResidentStartCityConversation(relation={},currentMood=""){
 
 // One stable opportunity per half-hour, location and shared world. It is
 // an offer, not a completed encounter or a new memory until accepted.
-export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[],moods={},now=new Date(),paused=false}) {
+export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[],moods={},now=new Date(),paused=false,sponsorSignals={}}) {
   if(paused||!worldId||!locationId||locationId==="home"||!Number.isFinite(now.getTime()))return null;
   const slot=Math.floor(now.getTime()/1800000);
   const candidates=[];
@@ -46,7 +46,9 @@ export function chooseCityInitiative({worldId,locationId,visitors=[],relations=[
     if(!hasCityInitiativePresence(visitor,locationId)||visitor.initiativeEligible!==true)continue;
     const free=true;
     const positive=/радост|весел|спокой|довол|общитель|хорошее/.test(mood);
-    const baseline=.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0);
+    const support=sponsorSignals[id];
+    const respect=Math.min(.10,bounded(support?.respect,0)*.001+bounded(support?.loyalty,0)*.0015);
+    const baseline=.20+trust*.003+affection*.003-tension*.004+(positive?.12:0)+(free?.12:0)+respect;
     // Scale relative to the historical default of eight. Low initiative
     // reduces frequency but does not forbid an ordinary social interaction.
     const initiative=normalizeResidentInitiative(visitor.initiative);

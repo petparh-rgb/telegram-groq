@@ -143,7 +143,7 @@ export function advanceNamedLifePlans({world,worldId,characters,realMs,cityMs,oc
  return changed?{version:1,items:[...bySlot.values()].sort((a,b)=>slot(a).localeCompare(slot(b)))}:previous;
 }
 
-function readOwnNamedPlan({world,worldId,actorId,cityMs}){
+export function readOwnNamedPlan({world,worldId,actorId,cityMs}){
  if(!key(worldId)||!key(actorId)||!time(cityMs))return null;
  const matches=(readPlans(world?.living_world_resident_life_plans,worldId,cityMs)||[]).filter(p=>p.actorId===actorId&&named(p.kind));
  return matches.length===1?matches[0]:null;

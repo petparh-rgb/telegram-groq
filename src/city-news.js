@@ -1,3 +1,4 @@
+import {readPublicProjectFundingNews} from "./living-world/project-funding.js";
 import {readCityVenueIncidentNews} from "./city-venue-life.js";
 import {mergePublicPlanResults} from "./city-group-plans.js";
 
@@ -23,6 +24,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
   posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic});
  };
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
+ for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
+   push(event.key,event.at,[event.title,event.text],event.discussionTopic);
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){
   if(posts.length>=8)break;
   if(p.status==="completed"&&publicPlaces.has(p.location_id)&&Object.hasOwn(topics,p.activity)&&

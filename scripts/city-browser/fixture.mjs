@@ -129,7 +129,10 @@ const miniOptions={
       const itemId=createHash("sha256").update(JSON.stringify([world,receiptId,sku])).digest("hex").slice(0,32);
       commerceWorld.living_world_city_inventory={version:1,worldId:world,orders:[],items:[{id:itemId,receiptId,sku,buyerId:ownerId,ownerId,quantity:1,acquiredAt:time}],gifts:[]};
     }
-    const args={world:commerceWorld,worldId:world,characters:["quick-gift","collect-order","home-keys"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
+    const sponsors=[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}];
+    const args={world:commerceWorld,worldId:world,characters:phase==="sponsor"?sponsors:
+      ["quick-gift","collect-order","home-keys"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
+      realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const liveGift=["collect-order","home-keys"].includes(phase)&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
       ?{type:"story",id:storyId,recipientId:sofia,homeKeyHandoff:phase==="home-keys"}:null;
@@ -206,7 +209,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }
