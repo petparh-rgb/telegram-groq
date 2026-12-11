@@ -36,7 +36,14 @@ function matchingPlan(row,characters,friend,cityMs){
  return plan&&byIds(plan.participant_ids,[row.hostId,row.guestId])&&groupPlanId(plan)===row.id?plan:null;
 }
 
-export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,allowNegotiate=true}={}){
+// A due inbox is allowed one rules-only pass ahead of a background AI call.
+export function sofiaFriendInboxDue(world,cityMs){
+ const rows=world?.living_world_public_invitations?.items;
+ return Array.isArray(rows)&&rows.length<=48&&rows.some(r=>r?.status==="pending"&&
+   (cityMs>=timestamp(r.createdAt)+30*M||cityMs>=timestamp(r.plan?.starts_at)));
+}
+
+export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,allowNegotiate=true,allowPropose=allowNegotiate}={}){
  const no={changed:false,world};
  if(!worldId||!world||!Number.isSafeInteger(cityMs)||!Number.isSafeInteger(realMs)||
     world.pending_incoming_call||cityClockPending(world)||readCityClock(world.city_clock)?.paused)return no;
@@ -46,7 +53,7 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
  if(!Array.isArray(rows)||rows.length>48)return no;
  const outcomes=readSofiaFriendOutcomes({world,worldId,characters,cityMs});
  const byPlan=new Set(outcomes.map(row=>row.planId)),fresh=[];
- const responses=[];
+ const responses=[],elapsed=[];
  const movements=Array.isArray(world.living_world_execution?.journal)?world.living_world_execution.journal.slice(-128):[];
  for(const row of rows){
   const pair=friends.find(f=>samePair(f,row));
@@ -54,6 +61,8 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
   const plan=matchingPlan(row,characters,pair,cityMs);
   if(!plan)continue;
   const start=timestamp(plan.starts_at),end=timestamp(plan.ends_at);
+  if(["pending","expired"].includes(row.status)&&start<=cityMs&&cityMs-start<=36*H)
+   elapsed.push({row,pair,start});
   if(row.status==="pending"&&allowNegotiate&&cityMs>=timestamp(row.createdAt)+30*M&&cityMs<start){
    const guest=world.per_character?.[row.guestId]||{},host=world.per_character?.[row.hostId]||{};
    // Neither character is invited during a vacation. Other booking/work
@@ -83,26 +92,58 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
  let patch=fresh.length?{sofia_friendship_outcomes:{worldId,items:nextOutcomes}}:{};
  if(allowNegotiate){
   const now=new Date(cityMs);
-  const followup=chooseSofiaFeedFollowup({world,worldId,friends,cityMs,blocked});
+  const retry=allowPropose?elapsed.sort((a,b)=>b.start-a.start).find(({row,pair,start})=>
+   // Never retry a refusal or restart a chain of elapsed invitations.
+   !rows.some(other=>other.id!==row.id&&samePair(pair,other)&&
+     (timestamp(other.createdAt)>=timestamp(row.createdAt)||
+      ["pending","expired"].includes(other.status)&&timestamp(other.plan?.starts_at)>=start-3*D)))?.row:null;
+  const followup=allowPropose&&!retry?chooseSofiaFeedFollowup({world,worldId,friends,cityMs,blocked}):null;
   const args={characters,now,invitationLedger:world.living_world_public_invitations,
     plans:world.public_group_plans,friendOutcomes:nextOutcomes,occupiedIds:blocked};
   const fromFeed=followup?proposeSofiaFriendOuting({...args,feedFollowup:followup}):[];
   // A real conversation in Sofia's public comments can take the place
   // of her routine next outing, but never bypass availability or consent.
-  const proposals=fromFeed.length?fromFeed:proposeSofiaFriendOuting(args);
-  if(proposals.length||responses.length){
+  const resent=retry?proposeSofiaFriendOuting({...args,retryInvite:retry}):[];
+  const proposals=resent.length?resent:fromFeed.length?fromFeed:allowPropose&&!retry?proposeSofiaFriendOuting(args):[];
+  if(proposals.length||responses.length||sofiaFriendInboxDue(world,cityMs)&&rows.some(r=>r.status==="pending"&&timestamp(r.plan?.starts_at)<=cityMs)){
    // Observe outcomes before pruning ended agreements; mutations only move
    // proposals or responses through the existing canonical plan ledger.
    const result=advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,
     proposals,responses,characters,now,occupiedIds:[]});
    if(result.valid&&!isDeepStrictEqual(result.ledger,world.living_world_public_invitations)){
     patch={...patch,living_world_public_invitations:result.ledger,public_group_plans:result.plans};
+    for(const response of responses){
+     const reply=result.ledger.items.find(r=>r.id===response.invitation_id&&r.status===(response.decision==="accept"?"accepted":"declined"));
+     if(!reply)continue;
+     const prior=patch.city_text_inbox?{...world,city_text_inbox:patch.city_text_inbox}:world;
+     const text=reply.status==="accepted"
+      ?"Да, мне подходит. Увидимся в «"+getCityLocation(reply.plan.location_id).name+"» в "+formatCityClock(new Date(reply.plan.starts_at))+" (время города)."
+      :"В этот раз не получится. Спасибо, что позвала.";
+     const message=appendCityText({world:prior,worldId,roster:characters,senderId:reply.guestId,recipientId:reply.hostId,text,
+       eventKey:"sofia-friend-response:"+reply.id,cityMs});
+     if(message!==prior)patch.city_text_inbox=message.city_text_inbox;
+    }
+    if(resent.length){
+     const sent=resent[0],replacement=result.ledger.items.find(r=>r.status==="pending"&&r.hostId===sent.host_id&&r.guestId===sent.guest_id&&r.plan.starts_at===sent.starts_at&&r.plan.location_id===sent.location_id);
+     if(replacement&&!rows.some(r=>r.id===replacement.id)){
+      const feed=readSofiaFeedOutings(world,worldId);
+      if(feed?.some(x=>x.planId===retry.id))patch.city_sofia_feed_outings={...world.city_sofia_feed_outings,
+       items:feed.map(x=>x.planId===retry.id?{...x,planId:replacement.id}:x)};
+      const place=getCityLocation(replacement.plan.location_id).name;
+      const prior=patch.city_text_inbox?{...world,city_text_inbox:patch.city_text_inbox}:world;
+      const message=appendCityText({world:prior,worldId,roster:characters,senderId:replacement.hostId,recipientId:replacement.guestId,
+        text:"На прошлое время мы так и не договорились. Как тебе «"+place+"» в "+formatCityClock(new Date(replacement.plan.starts_at))+" (время города)?",
+        eventKey:"sofia-friend-reoffer:"+retry.id,cityMs});
+      if(message!==prior)patch.city_text_inbox=message.city_text_inbox;
+     }
+    }
     if(fromFeed.length){
      const sent=fromFeed[0], row=result.ledger.items.find(r=>r.status==="pending"&&r.hostId===sent.host_id&&r.guestId===sent.guest_id&&
        r.plan.starts_at===sent.starts_at&&r.plan.location_id===sent.location_id&&!rows.some(old=>old.id===r.id));
      if(row){
-      const recorded=recordSofiaFeedOuting(world,worldId,followup,row.id,cityMs);
-      if(recorded!==world){
+      const prior=patch.city_text_inbox?{...world,city_text_inbox:patch.city_text_inbox}:world;
+      const recorded=recordSofiaFeedOuting(prior,worldId,followup,row.id,cityMs);
+      if(recorded!==prior){
        const place=getCityLocation(row.plan.location_id).name;
        const text=followup.text+" Предлагаю «"+place+"», в "+formatCityClock(new Date(row.plan.starts_at))+" (время города).";
        const withMessage=appendCityText({world:recorded,worldId,roster:characters,senderId:row.hostId,recipientId:row.guestId,

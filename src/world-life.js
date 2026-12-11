@@ -5,7 +5,7 @@ import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {advanceSofiaPhotoPosts,rosterSofiaPhotoAssets,sofiaPhotoWorkDue,hasSofiaPhotoAuthor,readSofiaPublicPhotoTopics} from "./city-sofia-photo-posts.js";
 import {advanceResidentFavors,residentFavorWorkDue} from "./living-world/resident-favors.js";
 import {advanceProjectFunding,formatProjectFundingContext} from "./living-world/project-funding.js";
-import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes} from "./living-world/sofia-friend-life.js";
+import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes,sofiaFriendInboxDue} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
 import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
@@ -588,7 +588,8 @@ export function createWorldLifeSystem({
           const mayHaveVacation=economyOn&&hasVacationWork(state);
           const photoDue=sofiaPhotoWorkDue(operationalState,String(worldId),realMs);
           const favorDue=residentFavorWorkDue(operationalState,String(worldId),window.cityEnd);
-          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
+          const friendInboxDue=!cityClockPending(operationalState)&&sofiaFriendInboxDue(operationalState,window.cityEnd);
+          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!friendInboxDue&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
             ? {...operationalState,per_character:{}} : operationalState,roster,realMs,cityMs:window.cityEnd,
@@ -608,7 +609,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          if(deferForGeneration&&afterPhotos===state&&!favorDue)return false;
+          if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue)return false;
           const afterVenues=deferForGeneration?afterPhotos:
             advanceCityVenueIncidents({world:afterPhotos,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
           const anchors=backfillResidentPublicAnchors({worldId:String(worldId),world:afterVenues,roster,realMs});
@@ -623,7 +624,7 @@ export function createWorldLifeSystem({
           const goalChanged=namedPlans!==presence.world.living_world_resident_life_plans;
           const goalWorld=goalChanged?{...presence.world,living_world_resident_life_plans:namedPlans}:presence.world;
           const friendships=advanceSofiaFriendLife({world:goalWorld,worldId:String(worldId),characters:roster,
-            realMs,cityMs:window.cityEnd,allowNegotiate:!deferForGeneration});
+            realMs,cityMs:window.cityEnd,allowNegotiate:!deferForGeneration||friendInboxDue,allowPropose:!deferForGeneration});
           const afterFunding=economyOn?advanceProjectFunding({world:friendships.world,worldId:String(worldId),
             characters:roster,realMs,cityMs:window.cityEnd}):friendships.world;
           const afterFavors=favorDue?advanceResidentFavors({world:afterFunding,worldId:String(worldId),roster,

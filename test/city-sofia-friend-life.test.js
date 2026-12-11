@@ -131,3 +131,65 @@ test("Sofia follows up an actual public photo conversation in private, then reme
    assert.equal(unlinked.city_text_inbox,undefined);
  }
 });
+
+test("a missed window is expired and proposed once at a fresh slot, not retroactively accepted",()=>{
+ const seed=planWorkout({per_character:{}});
+ const first=seed.living_world_public_invitations.items[0];
+ const later=t+6*H;
+ const reopened=tick(seed,later).world;
+ const [expired,replacement]=reopened.living_world_public_invitations.items;
+ assert.equal(expired.id,first.id);
+ assert.equal(expired.status,"expired");
+ assert.equal(replacement.status,"pending");
+ assert.notEqual(replacement.id,first.id);
+ assert.equal(replacement.hostId,first.hostId);
+ assert.equal(replacement.guestId,first.guestId);
+ assert.equal(replacement.plan.location_id,"gym");
+ assert.ok(Date.parse(replacement.plan.starts_at)>=later+3*H);
+ assert.deepEqual(reopened.public_group_plans,[]);
+ assert.deepEqual(outcome(reopened,later),[]);
+ assert.equal(tick(reopened,later+5*M).changed,false);
+ const accepted=advanceSofiaFriendLife({world:reopened,worldId,characters,realMs:later+30*M,cityMs:later+30*M,allowPropose:false}).world;
+ assert.equal(accepted.living_world_public_invitations.items[1].status,"accepted");
+ assert.equal(accepted.public_group_plans[0].starts_at,replacement.plan.starts_at);
+ assert.deepEqual(outcome(accepted,later+30*M),[]);
+ const skippedAgain=tick(reopened,Date.parse(replacement.plan.ends_at)+M).world;
+ assert.deepEqual(skippedAgain.living_world_public_invitations.items.map(x=>x.status),["expired","expired"]);
+ assert.deepEqual(outcome(skippedAgain,Date.parse(replacement.plan.ends_at)+M),[]);
+});
+
+test("a feed-triggered appointment keeps its source and privacy after rescheduling",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {readCityText}=await import("../src/city-text-inbox.js");
+ const alina="5cd10d42-9b81-401b-91f1-ac6c96bdaf64";
+ const roster=[{id:citySofiaId,name:"София",age:28},{id:alina,name:"Алина",age:30}];
+ const seed=advancePublicInvitations({proposals:[{host_id:citySofiaId,guest_id:alina,
+  location_id:"cafe",activity:"coffee",starts_at:iso(t+4*H),ends_at:iso(t+5*H)}],characters:roster,now:new Date(t)});
+ const first=seed.ledger.items[0];
+ assert.ok(first);
+ const world={per_character:{},living_world_public_invitations:seed.ledger,public_group_plans:seed.plans,
+  city_sofia_feed_outings:{version:1,worldId,items:[{replyId:"a".repeat(32),planId:first.id,topic:"book",at:t}]}};
+ const advance=(w,at,options={})=>advanceSofiaFriendLife({world:w,worldId,characters:roster,cityMs:at,realMs:at,...options}).world;
+ const later=t+6*H;
+ // A due AI pass can clear the deadline without starting any new plan.
+ const expired=advance(world,later,{allowPropose:false});
+ assert.equal(expired.living_world_public_invitations.items[0].status,"expired");
+ const proposed=advance(expired,later+M);
+ const second=proposed.living_world_public_invitations.items[1];
+ assert.equal(second?.status,"pending");
+ assert.equal(proposed.city_sofia_feed_outings.items[0].planId,second.id);
+ assert.match(readCityText({world:proposed,worldId,roster,viewerId:alina,cityMs:later+M}).threads[0].messages[0].text,/прошлое время/u);
+ const agreed=advance(proposed,later+32*M,{allowPropose:false});
+ assert.equal(agreed.living_world_public_invitations.items[1].status,"accepted");
+ assert.equal(readCityText({world:agreed,worldId,roster,cityMs:later+32*M}).threads.length,0);
+ assert.match(readCityText({world:agreed,worldId,roster,viewerId:citySofiaId,cityMs:later+32*M}).threads[0].messages.at(-1).text,/мне подходит/u);
+ assert.equal(agreed.sofia_friendship_outcomes,undefined);
+ const start=Date.parse(second.plan.starts_at),end=Date.parse(second.plan.ends_at);
+ const positioned={...agreed,per_character:Object.fromEntries([citySofiaId,alina].map(id=>[id,{public_location_id:"center",public_location_at:iso(start-M)}]))};
+ const motion=(w,at)=>advanceLivePublicMovement({world:w,worldId,roster,realMs:at,cityMs:at,lastSimulatedAt:iso(t),expandedZones:true});
+ const moved=motion(motion(positioned,start).world,start+10*M);
+ assert.equal(moved.arrivals,2);
+ const observed=observePublicPlanPresence({world:moved.world,worldId,roster,realMs:start+10*M,cityMs:start+10*M});
+ const finished=advance(observed.world,end,{allowNegotiate:false});
+ for(const actorId of [citySofiaId,alina])assert.match(formatSofiaFriendConsequences({world:finished,worldId,characters:roster,actorId,cityMs:end}),/вместе.*после разговора под фото/u);
+});
