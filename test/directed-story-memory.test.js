@@ -75,3 +75,56 @@ test("compact prompt keeps the verified memory, recent dialogue and the exact la
   assert.match(packed[0].content,/Не сочиняй за Макса/);
   assert.equal(packed.at(-1).content,"Напомни, что делал Рома с книгой?");
 });
+
+test("named recall carries an own delivered line from an older unindexed scene into the constrained provider prompt",async()=>{
+  const roman={id:"roman",name:"Роман"}, alina={id:"alina",name:"Алина"}, sofia={id:"sofia",name:"София"};
+  const characters=[sofia,roman,alina];
+  const story=(id,world_id="world",chat_id="chat")=>({id,title:"Сцена "+id,world_id,chat_id});
+  const calls=[];
+  const now="2026-01-03T07:00:00Z";
+  const line=(story_id,content,extra={})=>({id:content,role:"assistant",character_id:"sofia",story_id,content,delivered_at:now,...extra});
+  const db=async(table,params)=>{
+    calls.push([table,params]);
+    if(table==="story_fact_archive")return [];
+    if(table==="stories")return [story("active"),story("foreign","elsewhere"),story("private","world","different"),
+      story("without-sofia"),story("newer"),story("previous")];
+    if(table==="story_characters")return [
+      {story_id:"newer",character_id:"sofia"},{story_id:"previous",character_id:"sofia"},{story_id:"without-sofia",character_id:"alina"},
+    ];
+    if(table==="messages"){
+      assert.equal(params.delivered_at,"not.is.null");
+      assert.equal(params.character_id,"eq.sofia");
+      if(params.story_id==="eq.newer")return [line("newer","Алина принесла чай.")];
+      assert.equal(params.story_id,"eq.previous");
+      return [
+        line("previous","Рома, спасибо за синюю книгу у фонтана."),
+        line("previous","Роман: UNDELIVERED",{delivered_at:null}),
+        line("previous","Роман: RAW_USER",{role:"user"}),
+        line("previous","Роман: OTHER_SPEAKER",{character_id:"alina"}),
+        line("other-story","Роман: CROSSED_STORY"),
+        line("previous","Алина: UNRELATED"),
+      ];
+    }
+    assert.fail("Unexpected table "+table);
+  };
+  const loader=createArchivedFactContextLoader({db,rankRelevantArchivedFacts,formatStoryTranscript:rows=>rows.map(r=>r.content).join("\n")});
+  async function recall(query){
+    const focus=prepareStoryRecall(query,characters,sofia.id);
+    return loader("active",sofia.id,focus.query,{
+      chatId:"chat",worldId:"world",characters,characterName:sofia.name,includeBaselineMemories:true,focusCharacters:focus.focusCharacters,
+    });
+  }
+  const question="Помнишь, что сделал Рома?";
+  const result=await recall(question);
+  assert.match(result.context,/Сцена previous/);
+  const marker=(name,t)=>"[[KEEP:"+name+"]]"+t+"[[/KEEP]]";
+  const packed=limitProviderMessages([
+    {role:"system",content:[marker("RECENT_DIALOGUE","Новая сцена "+"длинно ".repeat(600)),
+      marker("RECALL_EVIDENCE",focusedStoryEvidence(result,"",true))].join("\n")},
+    {role:"user",content:question},
+  ],12500,{systemBudgetChars:4500});
+  assert.match(packed[0].content,/Рома, спасибо за синюю книгу у фонтана/);
+  assert.doesNotMatch(JSON.stringify(result),/UNDELIVERED|RAW_USER|OTHER_SPEAKER|CROSSED_STORY|UNRELATED/);
+  assert.doesNotMatch(JSON.stringify(calls.filter(([table])=>table==="messages")),/foreign|private|without-sofia|active/);
+  assert.deepEqual(await recall("Напомни, что сделали Рома и Алина?"),{context:"",directEvidence:""});
+});
