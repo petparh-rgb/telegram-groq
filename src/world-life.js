@@ -38,6 +38,7 @@ import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, readExplicitPublicLocat
 import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
+import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -566,11 +567,37 @@ export function createWorldLifeSystem({
       }
       if(!hasActiveStory&&process.env.LIVING_WORLD_EXECUTION_ENABLED!=="false"&&typeof loadWorldCharacters==="function"&&await canExecutePublicMovement(chatId,worldId)){
         const moved=await withChatLock("world-state:"+String(worldId),async()=>{
-          const latest=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state,last_simulated_at",limit:"1"});
+          const latest=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_id,world_state,last_simulated_at,updated_at",limit:"1"});
           const row=latest?.[0];
           if(!Array.isArray(latest)||latest.length!==1||String(row?.world_id)!==String(worldId)||row.last_simulated_at!==stateRow.last_simulated_at||!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const realMs=Date.now(),state=row.world_state||{},window=citySimulationWindow(state,Date.parse(row.last_simulated_at),realMs);
           if(window.clock?.paused)return false;
+          // Resolve the explicit skipped interval before a text provider
+          // can expire its invitations. Do not mark the narrative as caught up.
+          if(cityClockPending(state)&&Number.isSafeInteger(state.city_clock?.skippedFromCityMs)){
+            const replay=advanceSkippedCityMovement({world:state,worldId:String(worldId),
+              roster:await loadWorldCharacters(worldId),realMs,lastSimulatedAt:row.last_simulated_at,
+              expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",
+              privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true"});
+            if(replay.changed){
+              if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
+              const committed=recordOperatorMovement({worldId:String(worldId),previous:state,world:replay.world,realMs,
+                enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
+              const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),
+                last_simulated_at:"eq."+row.last_simulated_at,...(row.updated_at?{updated_at:"eq."+row.updated_at}:{})},"PATCH",{world_state:committed,updated_at:new Date(realMs).toISOString()});
+              const written=saved?.[0]?.world_state;
+              if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
+                !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
+                !isDeepStrictEqual(written.living_world_public_appointment_outcomes,committed.living_world_public_appointment_outcomes)||
+                written.living_world_execution?.revision!==committed.living_world_execution?.revision)
+                throw Error("City skipped movement commit not confirmed");
+              contextCache.delete(worldId);
+              logger.log("Living World applied skipped movement",{
+                steps:replay.steps,arrivals:replay.arrivals,observations:replay.observations,
+              });
+              return true;
+            }
+          }
           const generationReady=worldGenerationReady(state,row,window,realMs);
           const retryAt=Date.parse(state.simulation_retry_after||"");
           // During a confirmed provider backoff, transition real City mechanics
