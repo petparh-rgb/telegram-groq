@@ -26,7 +26,7 @@ import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { sanitizeWorldLocation, sanitizePublicMovement, isPublicMovementLocation } from "./city-world-location.js";
 import { validStoryCursor } from "./city-story-dialogue.js";
-import { CITY_SKIP_HOURS, CITY_CLOCK_RATE } from "./city-clock.js";
+import { CITY_SKIP_HOURS, validCityClockRate } from "./city-clock.js";
 import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
 import {PLAYER_INVITATION_VENUES,parseCityPlayerInvitation} from "./city-player-invitations.js";
 import { parseCommercePhoneAction } from "./living-world/commerce-phone.js";
@@ -623,7 +623,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         ownedCarTraffic:state.paused?[]:(Array.isArray(state.ownedCarTraffic)?state.ownedCarTraffic.slice(0,6):[]).filter(segment=>
           isPublicMovementLocation(segment?.fromId)&&isPublicMovementLocation(segment?.toId)&&getCityLocation(segment.fromId)?.links.includes(segment.toId))
           .map(({fromId,toId})=>({fromId,toId})),
-        cityTime:typeof clockAction==="function"&&state.cityTime?.rate===CITY_CLOCK_RATE&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:CITY_CLOCK_RATE,revision:state.cityTime.revision,pending:state.cityTime.pending===true,...(state.cityTime.frozen===true?{frozen:true}:{})}:null,
+        cityTime:typeof clockAction==="function"&&validCityClockRate(state.cityTime?.rate)&&Number.isSafeInteger(state.cityTime.revision)&&state.cityTime.revision>=0?{rate:state.cityTime.rate,revision:state.cityTime.revision,pending:state.cityTime.pending===true,...(state.cityTime.frozen===true?{frozen:true}:{})}:null,
         lastSimulatedAt: typeof state.lastSimulatedAt === "string" && Number.isFinite(Date.parse(state.lastSimulatedAt))
           ? new Date(state.lastSimulatedAt).toISOString()
           : null,

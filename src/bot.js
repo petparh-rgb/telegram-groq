@@ -1243,7 +1243,7 @@ async function showCity(ctx, destination = null, map = false) {
     }
     const text = [
       "🏙 Живой город",
-      "Время города: " + formatCityClock(cityNow) + (clock?" · ×4":" UTC"),
+      "Время города: " + formatCityClock(cityNow) + (clock?" · ×"+clock.rate:" UTC"),
       "Ты находишься: " + view.location.name,
       view.location.description || "",
       visitors.length ? "Доступные позиции и прогнозы:\n" + visitors.map(item => "• " + item.name + " — " + item.activity + (item.presenceSource === "schedule" ? " (по расписанию)" : "")).join("\n") : "Сейчас нет доступных сведений о знакомых персонажах здесь.",
