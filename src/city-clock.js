@@ -1,16 +1,18 @@
 // The virtual city clock is separate from authentication, API throttles,
 // message timestamps and other infrastructure using real UTC.
 export const CITY_CLOCK_RATE = 4;
+export const CITY_CLOCK_RATES = Object.freeze([4,8,10,12]);
+export const validCityClockRate = rate => CITY_CLOCK_RATES.includes(rate);
 export const CITY_SKIP_HOURS = Object.freeze([1, 3, 6, 12]);
 const HOUR = 3600000;
 const validTime = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000;
 const validRevision = n => Number.isSafeInteger(n) && n >= 0;
 export function readCityClock(raw) {
-  if (!raw || typeof raw !== "object" || raw.rate !== CITY_CLOCK_RATE ||
+  if (!raw || typeof raw !== "object" || !validCityClockRate(raw.rate) ||
       !validTime(raw.realAnchorMs) || !validTime(raw.cityAnchorMs) ||
       !validRevision(raw.revision) || (raw.paused!==undefined&&typeof raw.paused!=="boolean")) return null;
   return {realAnchorMs:raw.realAnchorMs,cityAnchorMs:raw.cityAnchorMs,
-    rate:CITY_CLOCK_RATE,revision:raw.revision,...(raw.paused===true?{paused:true}:{})};
+    rate:raw.rate,revision:raw.revision,...(raw.paused===true?{paused:true}:{})};
 }
 export function createCityClock(realNow, cityNow = realNow) {
   if (!validTime(realNow) || !validTime(cityNow)) throw new TypeError("Invalid clock anchor");
@@ -91,4 +93,13 @@ export function setCityClockPaused(clock,realNow,paused){
 }
 export function cityFocusRequired({activeStory=false,activeCall=false,transition=false}={}){
  return Boolean(activeStory||activeCall||transition);
+}
+
+// Change only the pace from the exact current instant. A rate change is not a
+// skip and must not invalidate routes or create a catch-up revision.
+export function setCityClockRate(clock,realNow,rate){
+ const c=readCityClock(clock);
+ if(!c||!validCityClockRate(rate)||!validTime(realNow)||realNow<c.realAnchorMs)return null;
+ if(c.rate===rate)return c;
+ return {...c,rate,realAnchorMs:realNow,cityAnchorMs:cityTimeAt(c,realNow).getTime()};
 }

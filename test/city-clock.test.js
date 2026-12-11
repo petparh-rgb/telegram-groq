@@ -45,3 +45,19 @@ test("virtual intervals and event storage do not move real timestamps into the f
   assert.equal(cityClockPending(state),true);
   assert.equal(cityClockPending({...state,city_clock_processed_revision:1}),false);
 });
+
+test("rate switching re-anchors without a jump or revision, then keeps twelve-times pace",async()=>{
+ const {setCityClockRate,setCityClockPaused}=await import("../src/city-clock.js");
+ const original=createCityClock(t,t+2*H);
+ const real=t+10_000, before=cityTimeAt(original,real).getTime();
+ const fast=setCityClockRate(original,real,12);
+ assert.equal(cityTimeAt(fast,real).getTime(),before);
+ assert.equal(cityTimeAt(fast,real+60_000).getTime(),before+720_000);
+ assert.equal(fast.revision,original.revision);
+ assert.equal(skipCityClock(fast,real+1_000,1,0).rate,12);
+ const paused=setCityClockPaused(fast,real+60_000,true);
+ const slower=setCityClockRate(paused,real+120_000,4);
+ assert.equal(slower.paused,true);
+ assert.equal(cityTimeAt(slower,real+180_000).getTime(),before+720_000);
+ assert.equal(setCityClockRate(original,real,13),null);
+});

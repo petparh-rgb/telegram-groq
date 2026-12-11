@@ -380,9 +380,9 @@ test("desire endpoint requires verified user and valid individual metric",async(
 });
 
 test("clock skips require signed identity, allowed duration and current revision",async()=>{
-  let revision=0,calls=0;
+  let revision=0,calls=0,rate=4;
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,
-    loadState:async()=>({view:cityView({location_id:"home"}),paused:false,visitors:[],cityTime:{rate:4,revision,pending:false},lastSimulatedAt:"2026-12-05T13:00:00+01:00"}),
+    loadState:async()=>({view:cityView({location_id:"home"}),paused:false,visitors:[],cityTime:{rate,revision,pending:false},lastSimulatedAt:"2026-12-05T13:00:00+01:00"}),
     clockAction:async(user,hours,expected)=>{
       assert.equal(user,123);assert.equal(hours,6);calls++;
       if(expected!==revision)return false;
@@ -406,6 +406,9 @@ test("clock skips require signed identity, allowed duration and current revision
     const state=await (await fetch(url+"/city-api",{headers:auth})).json();
     assert.deepEqual(state.cityTime,{rate:4,revision:1,pending:false});
     assert.equal(state.lastSimulatedAt,"2026-12-05T12:00:00.000Z");
+    rate=12;
+    const faster=await (await fetch(url+"/city-api",{headers:auth})).json();
+    assert.deepEqual(faster.cityTime,{rate:12,revision:1,pending:false});
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
