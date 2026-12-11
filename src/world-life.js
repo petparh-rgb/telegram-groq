@@ -1,3 +1,4 @@
+import {advanceCityInterviews,cityInterviewsWorkDue,formatOwnCityInterviewContext} from "./living-world/city-interviews.js";
 import {cityResidentAddresses,formatCityNeighborhood} from "./city-resident-addresses.js";
 import {formatSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
 import {formatOwnCityTextContext} from "./city-text-inbox.js";
@@ -592,7 +593,7 @@ export function createWorldLifeSystem({
           const favorDue=residentFavorWorkDue(operationalState,String(worldId),window.cityEnd);
           const runnable=!cityClockPending(operationalState);
           const friendInboxDue=runnable&&sofiaFriendInboxDue(operationalState,window.cityEnd);
-          const publicWorkDue=runnable&&publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd);
+          const publicWorkDue=runnable&&(publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
@@ -634,10 +635,11 @@ export function createWorldLifeSystem({
             characters:roster,cityMs:window.cityEnd,realMs,allowReoffer:!deferForGeneration});
           const afterFunding=economyOn?advanceProjectFunding({world:publicLifecycle,worldId:String(worldId),
             characters:roster,cityMs:window.cityEnd,realMs}):publicLifecycle;
-          const afterFavors=favorDue?advanceResidentFavors({world:afterFunding,worldId:String(worldId),roster,
-            realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterFunding;
+          const afterInterviews=advanceCityInterviews({world:afterFunding,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs,allowProposals:!deferForGeneration});
+          const afterFavors=favorDue?advanceResidentFavors({world:afterInterviews,worldId:String(worldId),roster,
+            realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterInterviews;
           // Never advance the AI checkpoint here; outstanding journeys still use it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterFavors===afterFunding&&afterVenueArrivals===state)return generationReady;
+          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterInterviews===afterFunding&&afterFavors===afterInterviews&&afterVenueArrivals===state)return generationReady;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterFavors,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
@@ -647,7 +649,9 @@ export function createWorldLifeSystem({
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
-          if(afterFavors!==afterFunding&&["city_resident_favors","living_world_public_invitations","public_group_plans","city_text_inbox"].some(key=>
+          if(afterInterviews!==afterFunding&&["living_world_city_interviews","living_world_public_invitations","public_group_plans"].some(key=>
+             !isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("City interview commit not confirmed");
+          if(afterFavors!==afterInterviews&&["city_resident_favors","living_world_public_invitations","public_group_plans","city_text_inbox"].some(key=>
              !isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("Resident favor commit not confirmed");
           if(afterPhotos!==afterGiftSocial&&!isDeepStrictEqual(saved[0]?.world_state?.city_sofia_photo_posts,
              afterPhotos.city_sofia_photo_posts))throw Error("Sofia photo publication not confirmed");
@@ -1218,7 +1222,7 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      const dialogueRows=invitationFlowEnabled&&!storyless?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans,evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
+      const dialogueRows=invitationFlowEnabled&&!storyless?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
       eventRows.push(...dialogueRows);
       let savedEventRows=[];
       if (eventRows.length) {
@@ -1257,7 +1261,7 @@ export function createWorldLifeSystem({
       }
 
       const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
-        friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations:[])],responses:parsed.public_invitation_responses,characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
+        friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations.filter(p=>p?.activity!=="interview"):[])],responses:Array.isArray(parsed.public_invitation_responses)?parsed.public_invitation_responses.filter(a=>!storedPreviousState.living_world_public_invitations?.items?.some?.(r=>r?.id===a?.invitation_id&&r?.plan?.activity==="interview")):[],characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
         ...(publicInvitationUpdate?.ledger!==undefined?{living_world_public_invitations:publicInvitationUpdate.ledger}:Object.hasOwn(storedPreviousState,"living_world_public_invitations")?{living_world_public_invitations:storedPreviousState.living_world_public_invitations}:{}),
@@ -1281,7 +1285,7 @@ export function createWorldLifeSystem({
               ...(travellingIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
-        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,parsed.public_group_plans,simulationCharacters,new Date(cityNow),{occupiedIds}),
+        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
             ...eventRows.filter(e=>e.event_type==="offscreen"),
@@ -1368,7 +1372,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_project_funding","city_resident_favors"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_project_funding","city_resident_favors"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_sofia_birthday_party){
@@ -1768,6 +1772,7 @@ export function createWorldLifeSystem({
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
         friendsContext,
+        formatOwnCityInterviewContext({world:cached.state,worldId:key,actorId,cityMs:cityTimeAt(clock,nowMs).getTime()}),
         appointmentMemory,
         neighborhoodContext,
         characterState?.living_world_home_rest?"Твоё подтверждённое состояние: ночной отдых дома. Не выдумывай визиты, встречи или номер комнаты.":"",

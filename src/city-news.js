@@ -1,3 +1,4 @@
+import {readCityInterviewNews} from "./living-world/city-interviews.js";
 import {readPublicProjectFundingNews} from "./living-world/project-funding.js";
 import {readCityVenueIncidentNews} from "./city-venue-life.js";
 import {mergePublicPlanResults} from "./city-group-plans.js";
@@ -19,10 +20,11 @@ const publicPlaces=new Set(["park","waterfront","cafe","cafehall","cafewindow","
 // journal, companion names, story archive, private rooms or raw prose.
 export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  const posts=[];
- const push=(key,at,[title,text],discussionTopic)=>{
+ const push=(key,at,[title,text],discussionTopic,byline)=>{
   const postId=id(worldId,"news",key);
-  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic});
+  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{})});
  };
+ for(const entry of readCityInterviewNews({world,worldId,roster,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic);
