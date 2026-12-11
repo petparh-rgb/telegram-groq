@@ -468,7 +468,7 @@ ${cityNightTheme}
   <p id="sofia-city-activity"></p>
   <p id="sofia-city-nearby"></p>
 </section>
-<section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
+<section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p id="city-clock-rate" class="muted"></p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button></nav>
 
 <div id="places-section" class="atlas-block"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><span class="atlas-section-index" id="city-places-count"></span></div><div class="catalog" id="place-cards"></div></div>
@@ -2148,6 +2148,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const clock=data?.cityTime;byId("city-clock-panel").hidden=!clock;
     if(!clock)return;
     byId("city-clock-label").textContent=data.clock+(clock.frozen?" · Время остановлено":" · ×"+clock.rate);
+    byId("city-clock-rate").textContent="1 реальный час = "+clock.rate+
+      (clock.rate===4?" игровых часа.":" игровых часов.");
     for(const hours of [1,3,6,12])byId("clock-skip-"+hours).disabled=busy||desireSaving||data.paused||clock.frozen||clock.pending||clockNeedsRefresh;
     if(clock.pending)byId("clock-skip-status").textContent="Город обрабатывает прошедшее время.";
     else if(byId("clock-skip-status").textContent==="Город обрабатывает прошедшее время.")byId("clock-skip-status").textContent="Перемотка обработана.";
