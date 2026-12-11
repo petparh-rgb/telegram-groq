@@ -1,0 +1,27 @@
+import {cityClockPending,cityTimeAt,readCityClock} from "../city-clock.js";
+import {readPublicGroupPlans} from "../city-group-plans.js";
+import {advanceLivePublicMovement} from "./live-executor.js";
+import {observePublicPlanPresence} from "./live-activity.js";
+import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue} from "./public-appointment-lifecycle.js";
+
+// At ×12 the five-real-minute narrative timer skips an entire game hour.
+// This short, provider-free pass uses actual instants and the existing travel
+// and observation authorities. It does not replay a missed live meeting.
+export const CITY_APPOINTMENT_POLL_MS=20_000;
+const LEAD_MS=30*60_000;
+export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimulatedAt,expandedZones,privateEgress}={}){
+ const clock=readCityClock(world?.city_clock);
+ if(!clock||clock.rate<=4||clock.paused||cityClockPending(world)||world.pending_incoming_call||
+    !Number.isSafeInteger(realMs)||realMs<clock.realAnchorMs||!Array.isArray(roster))return world;
+ const cityMs=cityTimeAt(clock,realMs).getTime(),args={worldId,roster,realMs,cityMs};
+ const due=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
+  .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs);
+ const actors=[...new Set(due.flatMap(p=>p.participant_ids))];
+ if(!actors.length&&!publicAppointmentWorkDue(world,worldId,cityMs))return world;
+ // Responses can create an accepted plan; movement uses the already committed
+ // plans only, and the next short pass can route the newly accepted plan.
+ const moved=actors.length?advanceLivePublicMovement({...args,world,lastSimulatedAt,expandedZones,privateEgress,
+  allowedActorIds:actors,onlyAppointmentDepart:true}):{world};
+ const {world:observed}=observePublicPlanPresence({...args,world:moved.world});
+ return advancePublicAppointmentLifecycle({...args,world:observed,characters:roster,allowReoffer:false});
+}

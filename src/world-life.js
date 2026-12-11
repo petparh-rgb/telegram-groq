@@ -40,6 +40,7 @@ import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
+import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -486,6 +487,7 @@ export function createWorldLifeSystem({
 }) {
   let timer = null;
   let running = false;
+  let appointmentTimer = null, appointmentsRunning = false;
   const contextCache = new Map();
 
   // A brief collision with another job on the five-minute cadence must not
@@ -1633,6 +1635,48 @@ export function createWorldLifeSystem({
     return db("stories",{chat_id:`eq.${chatId}`,world_id:`eq.${worldId}`,select:"id",order:"created_at.desc",limit:"1"});
   }
 
+  async function tickAppointments() {
+    if(appointmentsRunning||process.env.LIVING_WORLD_EXECUTION_ENABLED==="false"||typeof loadWorldCharacters!=="function")return;
+    appointmentsRunning=true;
+    try{
+      const chats=await db("bot_chat_state",{select:"chat_id,active_story_id",limit:"100"});
+      const seen=new Set();
+      for(const row of Array.isArray(chats)?chats:[]){
+        if(!row?.chat_id||row.active_story_id)continue;
+        const chatId=String(row.chat_id),worldId=await resolveWorldIdForChat(db,chatId);
+        if(!worldId||seen.has(worldId))continue;
+        seen.add(worldId);
+        const read=()=>db("bot_world_states",{world_id:"eq."+String(worldId),
+          select:"world_id,world_state,last_simulated_at,updated_at",limit:"1"});
+        const due=r=>{
+          const world=r?.world_state,clock=readCityClock(world?.city_clock);
+          if(!clock||clock.rate<=4||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
+          const cityMs=cityTimeAt(clock,Date.now()).getTime();
+          return publicAppointmentWorkDue(world,String(worldId),cityMs)||
+            (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
+              Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));
+        };
+        const before=await read();
+        if(before?.length!==1||!due(before[0]))continue;
+        await withChatLock(chatId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+          if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return;
+          const rows=await read(),latest=rows?.[0];
+          if(rows?.length!==1||String(latest.world_id)!==String(worldId)||!latest.updated_at||!due(latest))return;
+          const roster=await loadWorldCharacters(worldId);
+          const realMs=Math.max(Date.now(),Date.parse(latest.updated_at)+1);
+          const next=advanceLiveAppointmentTick({world:latest.world_state,worldId:String(worldId),roster,realMs,
+            lastSimulatedAt:latest.last_simulated_at,expandedZones:process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true",
+            privateEgress:process.env.LIVING_WORLD_PRIVATE_EGRESS_ENABLED==="true"});
+          if(next===latest.world_state||!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return;
+          const written=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+latest.updated_at,
+            last_simulated_at:"eq."+latest.last_simulated_at},"PATCH",{world_state:next,updated_at:new Date(realMs).toISOString()});
+          if(Array.isArray(written)&&written.length===1)contextCache.delete(worldId);
+        },{tryOnly:true}),{tryOnly:true});
+      }
+    }catch(error){logger.warn("City appointment tick failed",{message:String(error?.message||error).slice(0,200)});}
+    finally{appointmentsRunning=false;}
+  }
+
   async function tick() {
     if (running) return;
     running = true;
@@ -1925,12 +1969,16 @@ export function createWorldLifeSystem({
     if (timer) return;
     timer = setInterval(() => { void tick(); }, SIMULATION_INTERVAL_MS);
     timer.unref?.();
+    appointmentTimer=setInterval(()=>{void tickAppointments();},CITY_APPOINTMENT_POLL_MS);
+    appointmentTimer.unref?.();
     void tick();
   }
 
   function stop() {
     if (timer) clearInterval(timer);
     timer = null;
+    if(appointmentTimer)clearInterval(appointmentTimer);
+    appointmentTimer=null;
   }
 
   function invalidateWorldContext(worldId) {
