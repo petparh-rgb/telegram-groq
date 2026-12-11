@@ -78,6 +78,11 @@ let socialWorld={living_world_execution:{journal:[
   {type:"arrive",id:"lw-3",worldId:world,actorId:anna,locationId:"homebedroom",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
 ]}};
 if(socialFixture){
+ const firstNight=socialAt-55*60_000;
+ const nightParams={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:art,name:"Артём",age:30,gender:"мужской"}],
+   cityMs:firstNight,realMs:firstNight,includeDiscussionTopics:true};
+ const night=advanceResidentSocialComments({...nightParams,maturePosts:readCitySocial({...nightParams,mature:true}).posts});
+ if(night)socialWorld={...socialWorld,city_social_resident_comments:night};
  const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
    cityMs:socialAt,realMs:socialAt,includeDiscussionTopics:true};
  socialWorld={...socialWorld,city_social_resident_comments:advanceResidentSocialComments({...params,
@@ -103,7 +108,7 @@ const miniOptions={
   }:{}),
   ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action,news)=>{
     if(id!==user)return null;
-    const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
+    const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30},{id:art,name:"Артём",age:30,gender:"мужской"}],
       cityMs:socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
     if(!action)return readCitySocial(params);
     const comment=typeof action.text==="string";

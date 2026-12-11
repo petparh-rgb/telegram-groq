@@ -11,6 +11,7 @@ import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
+import {isSofiaPhotoWardrobeScene} from "./city-sofia-photo-posts.js";
 import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
@@ -8811,8 +8812,9 @@ async function cityResidentCommentTick(){
    const clock=readCityClock(snapshot?.city_clock),now=Date.now();
    if(!clock||clock.paused||cityClockPending(snapshot)||
       !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime()))continue;
-   const [roster,extraPublications,artRows]=await Promise.all([
+   const [roster,extraPublications,maturePublications,artRows]=await Promise.all([
      loadScheduledCityResidents(worldId),readCitySocialExtraPublications(db,String(worldId),false),
+     readCitySocialExtraPublications(db,String(worldId),true),
      db("city_social_art",{world_id:"eq."+String(worldId),scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
        select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]),
    ]);
@@ -8829,6 +8831,7 @@ async function cityResidentCommentTick(){
     const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
     const value=advanceResidentSocialComments({...params,publicPosts:readCitySocial(params).posts,
       newsPosts:readCitySocial({...params,news:true}).posts,
+      maturePosts:readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts,
       skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
     if(!value)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
@@ -9652,9 +9655,9 @@ const cityMiniHandler = createCityMiniHandler({
     if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)return null;
-    if(giftSocialSceneKeys.includes(scene)){
-      if(mature===true)return null;
-      const feed=await runMiniCitySocial(chatId,false);
+    if(giftSocialSceneKeys.includes(scene)||isSofiaPhotoWardrobeScene(scene)){
+      if(mature===true&&giftSocialSceneKeys.includes(scene))return null;
+      const feed=await runMiniCitySocial(chatId,mature===true);
       if(!feed?.posts.some(post=>post.scene===scene))return null;
     }
     return readCitySocialArt(db,String(worldId),scene,mature);
