@@ -1331,3 +1331,43 @@ test("City clock fallback does not substitute wall time and does not intercept u
   assert.equal(await phone.handleCallMessage(ctx,"Сколько сейчас времени займёт дорога?"),true);
   assert.equal(reads,1);
 });
+
+test("the City phone answers the repeated Артём question from verified past participation without a model guess",async()=>{
+  const {phoneAttendanceName,readPhoneStoryAttendance,formatPhoneStoryAttendance}=await import("../src/phone-story-attendance.js");
+  const question="Ты вспомнила был ли артем или нет?";
+  assert.equal(phoneAttendanceName(question),"артем");
+  assert.equal(phoneAttendanceName("Ты забыла, что Артём был там?"),"артем");
+  for (const q of ["Артём был на пляже?", "Что делал Артём?", "Мог ли там быть Артём?"]) assert.equal(phoneAttendanceName(q),"");
+  let allowDelivery=true;
+  const proof=async(table,params)=>{
+    if(table==="stories"){
+      assert.equal(params.chat_id,"eq.123");
+      assert.equal(params.world_id,"eq.world");
+      return [{id:"foreign",chat_id:"123",world_id:"other"},{id:"scene-1",chat_id:"123",world_id:"world"}];
+    }
+    const links=[{story_id:"scene-1",character_id:"sofia"},{story_id:"scene-1",character_id:"artem"}];
+    if(table==="story_characters")return links;
+    if(table==="characters")return [{id:"sofia",name:"София",gender:"female"},{id:"artem",name:"Артём",gender:"male"}];
+    assert.equal(table,"messages");
+    assert.equal(params.story_id,"eq.scene-1");
+    assert.equal(params.delivered_at,"not.is.null");
+    const id=params.character_id.slice(3);
+    return [{story_id:"scene-1",character_id:id,role:"assistant",delivered_at:id==="artem"&&!allowDelivery?null:"2026-12-11T20:04:00Z",
+      content:id==="artem"?"Привет!":"Артём уже у стола."}];
+  };
+  const lookup=(query=question)=>readPhoneStoryAttendance(proof,{chatId:"123",worldId:"world",characterId:"sofia",query});
+  const harness=makeHarness({story:null,characters:[{id:"sofia",name:"София",age:27}],
+    getConfirmedEncounterReply:async(character,chatId,query,previous,encounterId,callStory)=>{
+      assert.equal(character.id,"sofia");
+      assert.ok(!callStory);
+      return formatPhoneStoryAttendance(await lookup(query));
+    }});
+  await harness.phone.startCall(harness.ctx,"sofia");
+  const callId=harness.tables.calls[0].id;
+  const before=harness.requests.length;
+  assert.equal(await harness.phone.runMiniMessage(harness.ctx,callId,question,harness.tables.call_messages.at(-1)?.id),true);
+  assert.match(harness.tables.call_messages.at(-1).content,/Да, помню.*Артём/);
+  assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
+  allowDelivery=false;
+  assert.equal(await lookup(),null);
+});
