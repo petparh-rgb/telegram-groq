@@ -91,6 +91,7 @@ def exercise(p, engine, fixture):
     expect(anna).to_be_visible()
     expect(posts.filter(has_text="18+ · Ночная редакция")).to_have_count(0)
     dialog.get_by_role("button", name="Закрыть ленту").tap()
+    page.locator("#city-more-toggle").tap()
     page.locator("#settings-tab").tap()
     page.locator("#city-web-pair-request").tap()
     pair = page.locator("#city-web-pair-open")

@@ -1,3 +1,4 @@
+import {readCityClock} from "./city-clock.js";
 import {isLiveResidentInTransit} from "./living-world/live-executor.js";
 import {createHash} from "node:crypto";
 import {getCityLocation,isStripClubArea} from "./city-navigation.js";
@@ -66,7 +67,7 @@ const generic={
  sofia:["Я здесь, Макс. Расскажи, что у тебя.","Я с тобой. Не до конца поняла, о чём ты.","Макс, давай чуть подробнее? Хочу тебя понять."],
  alina:["Да, Макс, вижу. Расскажи, что ты имеешь в виду?","Хорошо, прочитала. С чего хочешь начать?"],
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
- other:["Привет, Макс! Я на связи.","Вижу сообщение. Что хотел обсудить?","Твоё сообщение вижу. Давай по порядку."],
+ other:["Я на связи, Макс. Что случилось?","Расскажи чуть подробнее, Макс.","О чём именно ты, Макс?"],
 };
 function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const first=person.name.toLowerCase().split(" ")[0];
@@ -74,17 +75,27 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
  if(/(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/u.test(message)){
-  if(voice==="sofia"&&isLiveResidentInTransit(world,actorId))return "Я в дороге, Макс. Ещё не добралась.";
+  const trip=world?.living_world_execution?.journeys?.[actorId], clock=readCityClock(world?.city_clock);
+  if(cityStamp(realMs)&&cityStamp(trip?.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60_000&&
+     (!clock||trip.clockRevision===clock.revision)&&isLiveResidentInTransit(world,actorId)){
+   if(voice==="sofia")return "Я в дороге, Макс. Ещё не добралась.";
+   if(driver)return "Макс, я ещё в пути.";
+   if(voice==="roman")return "Я пока в дороге, Макс.";
+   if(voice==="alina")return "Ещё еду, Макс. Пока не на месте.";
+   return "Я ещё в дороге, Макс.";
+  }
   const point=cityStamp(realMs)?projectWorldLocation({world_state:world},actorId,new Date(realMs)):null;
   if(point&&realMs-Date.parse(point.observedAt)<=15*60_000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)){
    const name=getCityLocation(point.locationId)?.name;
    if(name){
-    if(voice!=="sofia")return "Моя последняя остановка: «"+name+"».";
-    const place={park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",hotel:"в гостинице"}[point.locationId];
-    return place?"Я "+place+", Макс.":"Я тут, в «"+name+"», Макс.";
+    const place={park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",
+     hotel:"в гостинице",bank:"в банке",cityhall:"в мэрии",mall:"в торговом центре",office:"в деловом квартале",
+     residential:"в жилом квартале",center:"в центре"}[point.locationId];
+    return place?"Я "+place+", Макс.":"Я сейчас в «"+name+"», Макс.";
    }
   }
-  return voice==="sofia"?"Макс, давай чуть позже об этом, хорошо?":"Макс, не хочу путать тебя старой отметкой. Когда будет точка, скажу.";
+  if(voice==="sofia")return "Макс, давай чуть позже об этом, хорошо?";
+  return "Макс, сейчас не могу точно сказать, где я.";
  }
  const plan=readOwnNamedPlan({world,worldId,actorId,cityMs});
  if(plan?.kind==="tournament_training"&&/трениров|соревнован|подготовк/u.test(message)){

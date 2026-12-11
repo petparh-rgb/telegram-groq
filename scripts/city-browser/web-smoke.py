@@ -44,6 +44,7 @@ def exercise(driver, engine, fixture):
     assert web_headers == []
     tg.goto(origin + "/city-app",wait_until="domcontentloaded")
     expect(tg.locator("#hero-position")).to_contain_text("Жилой район")
+    tg.locator("#city-more-toggle").tap()
     tg.locator("#settings-tab").tap()
     expect(tg.locator("#city-web-pair-settings")).to_be_visible()
     tg.locator("#city-web-pair-request").tap()
@@ -295,6 +296,7 @@ def exercise(driver, engine, fixture):
     expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
     expect(replayed.locator("#city-shell")).to_be_hidden()
     assert not rc.cookies()
+    web.locator("#city-more-toggle").tap()
     web.locator("#settings-tab").tap()
     web.locator("#city-web-logout").tap()
     expect(web.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
