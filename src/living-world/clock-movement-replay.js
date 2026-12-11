@@ -21,7 +21,11 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
  // scene, or car transition in a historical pass. Their dedicated live
  // modules remain the authority over these activities.
  const booking=world.living_world_hotel_booking;
- const reserved=new Set(["pending","accepted","checked_in"].includes(booking?.status)?[booking.hostId,booking.guestId]:[]);
+ // An invitation is not a private position and must not freeze ordinary
+ // routes, even in a skip that crosses its expiration. The executor can
+ // route an accepted invitation to the public lobby, but no replay calls
+ // the private check-in transition. Only an actually occupied room is held.
+ const reserved=new Set(booking?.worldId===worldId&&booking.status==="occupied"?[booking.hostId,booking.guestId]:[]);
  for(const [id,p] of Object.entries(world.per_character??{})){
   if(p?.living_world_vacation_id||p?.private_zone_id&&!p.shared_home_morning)reserved.add(id);
  }
