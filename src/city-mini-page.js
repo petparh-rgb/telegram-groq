@@ -2668,7 +2668,7 @@ export const cityMiniScript = `
         body:JSON.stringify({recipient,message,nonce}),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       cityTextData=await response.json();cityTextDrafts.delete(recipient);byId("city-text-status").textContent="Отправлено.";
-      void load();
+      void load();void loadCommerce();
     }catch{byId("city-text-status").textContent="Не удалось подтвердить отправку. Можно повторить без дубликата.";}
     finally{cityTextPending=false;paintCityText();}
   });
@@ -3227,11 +3227,7 @@ export const cityMiniScript = `
         row.append(element("small",grant.purpose),element("strong",commerceCredit(grant.amount)));
         if(grant.status==="funded"&&grant.loyalty>0)row.append(element("small","Лояльность получателя за поддержку: +"+grant.loyalty));
         if(grant.status==="pending"){
-          const buttons=element("div","","commerce-actions");
-          buttons.append(commerceButton("Профинансировать",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"fund"},
-            "Выделить "+commerceCredit(grant.amount)+" на проект «"+grant.title+"» со счёта Макса?"),disabled||grant.amount>s.wallet.balance),
-            commerceButton("Отклонить",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"decline"},"Отклонить заявку на проект? Деньги не спишутся."),disabled));
-          row.append(buttons);
+          row.append(commerceButton("Открыть переписку",()=>showCityText(grant.requesterId),false));
         }
         panel.append(row);
       }

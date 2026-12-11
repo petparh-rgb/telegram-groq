@@ -176,7 +176,7 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  next.living_world_phone_revision=s.revision+1;
  if(a.action==="imba"){
    const funded=advanceProjectFunding({...s,world:next});
-   if(funded!==next)next.living_world_project_funding=funded.living_world_project_funding;
+   if(funded!==next)Object.assign(next,funded);
  }
  next.living_world_financial_memory=advanceFinancialMemory({...common,previous:world.living_world_financial_memory,economy:next.living_world_city_economy,commerce:next.living_world_city_inventory,requests:next.living_world_family_requests,promises:next.living_world_financial_promises});
  const reaction=p.conversationId?projectLiveGiftReactions(next,worldId,p.conversationType,p.conversationId,p.recipientId).find(g=>g.id===reactionGiftId):null;

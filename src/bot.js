@@ -9678,6 +9678,7 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
 const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
   resolveWorldId:getWorldIdForChat,withChatLock,isAuthorized:chatId=>pollingReady&&ALLOWED_USERS.has(Number(chatId)),
   invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId),
+  financeEnabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
   loadActionContext:async chatId=>{
     const blocked=Boolean(await miniStoryBlockReason(chatId)||await getStoredActiveStoryId(chatId));
     if(blocked)return {canAct:false};

@@ -1,3 +1,4 @@
+import {projectInvitationMessages,resolveCityTextAction} from "../../src/city-text-actions.js";
 import {parseCityFavorAction,readCityFavors,changeCityFavor} from "../../src/living-world/resident-favors.js";
 import {appendCityText,readCityText,sendCityText} from "../../src/city-text-inbox.js";
 import {advanceResidentSocialComments} from "../../src/city-resident-comments.js";
@@ -105,11 +106,23 @@ const miniOptions={
     return {ok:true,...readCityFavors({...args,world:favorFixtureWorld})};
   },cityText:async(id,payload)=>{
     if(id!==user)return null;
+    if(phase==="sponsor"){
+      const args={world:commerceWorld,worldId:world,roster:[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}],
+       cityMs:now().getTime(),realMs:now().getTime()+(commerceWorld.living_world_phone_revision??0),financeEnabled:true};
+      args.world=projectInvitationMessages(args);
+      if(payload){
+       const sent=sendCityText({...args,payload,resolveReply:p=>resolveCityTextAction({...args,payload:p})});
+       if(!sent)return null;
+       commerceWorld=sent.world;args.world=commerceWorld;
+      }
+      return readCityText(args);
+    }
     const args={worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],cityMs:now().getTime()};
     textFixtureWorld??=appendCityText({...args,world:{},senderId:anna,recipientId:sofia,
       text:"Только личное сообщение между жителями",eventKey:"npc:test"});
     if(payload){
-      const sent=sendCityText({...args,world:textFixtureWorld,payload});
+      const sent=sendCityText({...args,world:textFixtureWorld,payload,
+        resolveReply:p=>resolveCityTextAction({...args,world:textFixtureWorld,payload:p})});
       if(!sent)return null;
       textFixtureWorld=sent.world;
     }

@@ -1,3 +1,5 @@
+import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
+import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
 import {appendCityText,isLatestCityText} from "./city-text-inbox.js";
 import {getCityLocation} from "./city-navigation.js";
@@ -29,7 +31,7 @@ function mention(text,roster,actor){
  return known.length===1?known[0]:null;
 }
 
-export function projectInvitationMessages({world,worldId,roster,cityMs}){
+export function projectInvitationMessages({world,worldId,roster,cityMs,financeEnabled=false}){
  let next=world;
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
@@ -38,10 +40,10 @@ export function projectInvitationMessages({world,worldId,roster,cityMs}){
    eventKey:"appointment:"+offer.id,cityMs:record.createdAt,
    text:"Макс, увидимся? Место: "+offer.locationName+". "+timestamp(offer.startsAt)+" по времени города. Получится?"});
  }
- return next;
+ return financeEnabled?appendProjectFundingMessages({world:next,worldId,roster,cityMs}):next;
 }
 
-const yes=/^(?:да|согласен|согласна|с удовольствием|давай|буду|смогу|подходит|я приду|конечно)(?:[\s!.,]+(?:давай|согласен|согласна|я приду|подходит|буду))?[\s!.]*$/u;
+const yes=/^(?:да|помогу|поддержу|согласен|согласна|с удовольствием|давай|буду|смогу|подходит|я приду|конечно)(?:[\s!.,]+(?:давай|согласен|согласна|я приду|подходит|буду))?[\s!.]*$/u;
 const no=/^(?:нет|не смогу|не получится|не буду|не приду|отказываюсь|нет[, ]+спасибо|давай в другой раз)[\s!.]*$/u;
 const cancel=/^(?:отмени|отменяю|давай отменим) (?:просьбу|поручение|встречу|приглашение)[\s!.]*$/u;
 export function isCityActionMessage(message){
@@ -49,11 +51,22 @@ export function isCityActionMessage(message){
  return yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
-export function resolveCityTextAction({world,worldId,roster,cityMs,payload,relations=[],canAct=true}){
+export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false}){
  const actor=payload.recipient,t=normalize(payload.message);
  canAct=canAct&&!cityClockPending(world)&&!readCityClock(world.city_clock)?.paused;
  const all=projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.characterId===actor);
  const pending=all.find(r=>r.direction==="to_max"&&r.status==="pending");
+ const project=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending"&&
+  isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"project:"+r.id}));
+ if(project&&(yes.test(t)||no.test(t))){
+  if(!canAct)return {world,text:"Сейчас не могу провести операцию. Деньги не списаны."};
+  const approve=yes.test(t);
+  const r=applyCommercePhoneAction({world,worldId,characters:roster,cityMs,realMs,request:{action:"fund_project",
+    revision:world.living_world_phone_revision??0,payload:{requestId:project.id,decision:approve?"fund":"decline"}}});
+  if(!r.ok)return {world,text:r.reason==="insufficient_funds"?"На счёте не хватает игровых кредитов. Ничего не списано.":"Заявку сейчас нельзя подтвердить. Деньги не списаны."};
+  return {world:r.world,text:approve?"Спасибо, Макс. На проект выделено "+projectCreditText(project.amount)+" игровых кредитов. Об итогах напишу отдельно.":"Хорошо, заявку закрываю. Деньги не списаны."};
+ }
+
  const apply=(action,preferredStartsAt=null)=>{
   if(!canAct)return {world,text:"Сейчас не могу подтвердить встречу. Попробуем чуть позже?"};
   const r=changeCityPlayerInvitation({action,world,roster,cityMs,relations,preferredStartsAt});

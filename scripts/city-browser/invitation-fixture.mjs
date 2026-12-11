@@ -1,3 +1,5 @@
+import {projectInvitationMessages,resolveCityTextAction} from "../../src/city-text-actions.js";
+import {readCityText,sendCityText} from "../../src/city-text-inbox.js";
 import {createHmac,randomBytes} from "node:crypto";
 import {once} from "node:events";
 import {cityView} from "../../src/city-navigation.js";
@@ -11,17 +13,21 @@ const cityMs=Date.parse("2026-12-12T18:00:00Z");
 const roster=[{id:sofia,name:"София",age:29,initiative:10},{id:anna,name:"Анна",age:30,initiative:7}];
 const relations=[{character_id:sofia,trust:75,affection:80}];
 let world={},calls=[];
-const args=()=>({world,roster,relations,cityMs});
+const args=()=>({world,worldId:"invitation-fixture-world",roster,relations,cityMs});
 world.city_player_invitations=proposeCityPlayerInvitation(args()).ledger;
 const handler=createCityMiniHandler({
  botToken:token,allowedUsers:new Set([user]),
  loadState:async()=>({view:cityView({location_id:"residential"},new Date(cityMs)),paused:false,visitors:[],cityNow:new Date(cityMs),
   characters:roster.map(c=>({name:c.name,characterId:c.id,invitationVenues:cityInvitationVenues(c)})),playerInvitations:projectCityPlayerInvitations(world,roster,cityMs)}),
- playerInvitationAction:async(_,action)=>{
-  const updated=changeCityPlayerInvitation({action,...args()});
-  calls.push(action);
-  if(updated.ok)world={...world,city_player_invitations:updated.ledger};
-  return {ok:updated.ok,message:updated.message};
+ cityText:async(_,payload)=>{
+  world=projectInvitationMessages(args());
+  if(payload){
+   const sent=sendCityText({...args(),payload,resolveReply:p=>resolveCityTextAction({...args(),payload:p})});
+   if(!sent)return null;
+   if(!sent.duplicate)calls.push(payload);
+   world=sent.world;
+  }
+  return readCityText(args());
  },
 });
 const server=createHealthServer(()=>({ready:true}),(request,response,path)=>{
