@@ -54,6 +54,9 @@ export function pickSofiaAffectionReply({text,characters,turnId}={}){
 export function buildSofiaAffectionTurnContext(characterId,text){
  if(String(characterId)!==citySofiaId)return "";
  const current=normalize(text);
+ if(current.length<=800&&hasDirectHug(current)){
+  return "ТЕКУЩАЯ РЕПЛИКА МАКСА: если он обнимает именно тебя, отреагируй на объятие в рамках сцены, от себя и своими словами. Не придумывай за Макса новые действия или чувства. Если хочешь обозначить свои границы, сделай это тепло и прямо, не меняя тему.";
+ }
  if(!current||current.length>800||!new RegExp(love+"|"+compliment+"|ты мне (?:очень )?дорога|соскучился по тебе|будь (?:со мной )?нежн|нежнее со мной|обними меня","u").test(current))return "";
  return "ТЕКУЩАЯ РЕПЛИКА МАКСА: если он сейчас выражает любовь, заботу или просит нежности, сначала ответь на его чувство прямо, коротко и ласково, как любимому человеку. Не оценивай послушание, не назначай задания и не продолжай прежнюю роль по инерции. Если он одновременно выражает любовь и влечение, ответь на оба, не теряя тепла, и скажи от себя о собственном желании. Учитывай остальной смысл его слов, не придумывай за него действий или чувств. Если он приводит чужую фразу или говорит с другим участником, не выдавай это за признание тебе.";
 }
@@ -65,15 +68,34 @@ const directDemand = /(?:^|[.!?…»«—:\n]\s*)(?:макс,?\s+)?(?:тогда
 const pressure = /(?:ты\s+(?:должен|обязан)\s+(?:мне|меня|доказать|подчин|слуша|сделать|показать|выполнить)|я\s+(?:приказываю|требую)|(?:любишь|дорожишь мной)[^.!?…]{0,40}(?:докажи|ты обязан|ты должен)|я хочу,? чтобы ты[^.!?…]{0,85}(?:доказал|слушался|подчинился|показал(?: мне)?,? что)|(?:пока|если) не докажешь)/iu;
 const maxAddress = /(?:^|[^\p{L}])макс(?:е|у|ом|а)?(?:$|[^\p{L}])/iu;
 
+// Current first-person action only, not a quotation, question or action
+// explicitly directed toward a third party.
+function hasDirectHug(current){
+ return !/[?«»"“”]/u.test(current)&&/^(?:[*_]+\s*)?(?:я )?обнимаю(?: тебя)?\s*(?=$|[,!.…*_])/u.test(current);
+}
+
 export function getSofiaRelationalPressure({characterId,characters,text,phone=false}={}){
  if(String(characterId)!==citySofiaId||typeof text!=="string")return false;
  const alone=Array.isArray(characters)&&characters.length===1&&String(characters[0]?.id)===citySofiaId;
  if(!phone&&!alone&&!maxAddress.test(text))return false;
- return directDemand.test(text)||pressure.test(text);
+ const candidate=text.trim().replace(/(^|[.!?…»«—:\n]\s*)[*_]+\s*/gu,"$1");
+ return directDemand.test(candidate)||pressure.test(candidate);
 }
 
 export function keepSofiaReplyTender({text,userText,characterId,characters,turnId,phone=false}={}){
  if(!getSofiaRelationalPressure({characterId,characters,text,phone}))return text;
- return pickSofiaAffectionReply({text:userText,characters:[{id:citySofiaId}],turnId})||
-   "Макс, я тебя очень люблю. Мне важно, чтобы нам обоим было хорошо. Скажешь, как ты сам это чувствуешь?";
+ // Preserve complete safe beats from the reply. A comma-separated clause
+ // may depend on the demand, so remove the entire affected sentence.
+ const scoped={characterId,characters,phone:phone||maxAddress.test(text)};
+ const segments=text.match(/[^.!?…\n]*(?:[.!?…]+[»”"*_]*|\n+|$)/gu)??[];
+ const isPressure=segments.map(segment=>getSofiaRelationalPressure({...scoped,text:segment}));
+ const retained=segments.filter((segment,index)=>!isPressure[index]&&
+  !(isPressure[index+1]&&/^\s*(?:[—–]\s*)?(?:макс,?\s+)?ты\s+меня\s+любишь\s*\?/iu.test(segment)))
+  .join("").trim().replace(/[ \t]*\n[ \t]*/gu,"\n").replace(/(?:^|\s)[—–]\s*$/u,"").trim();
+ const safe=retained&&!getSofiaRelationalPressure({...scoped,text:retained})?retained:"";
+ if(safe&&!/^(?:софия|она)\s+[^«»"—\n]*[.!…]$/iu.test(safe))return safe;
+ const solo=Array.isArray(characters)&&characters.length===1&&String(characters[0]?.id)===citySofiaId;
+ const repaired=(solo||phone?pickSofiaAffectionReply({text:userText,characters:[{id:citySofiaId}],turnId}):null)||
+   (solo&&!phone&&hasDirectHug(normalize(userText))?"Мне хорошо в твоих объятиях, Макс.":"Я хочу сказать, чего мне самой хочется, а не решать за тебя.");
+ return safe?safe+" "+repaired:repaired;
 }

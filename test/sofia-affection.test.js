@@ -51,7 +51,7 @@ test("the reported compliment gets tenderness and a proof-of-love demand is not 
  const draft="София улыбнулась. — Но я хочу, чтобы ты не просто говорил, а показал мне, что я для тебя самое лучшее.";
  assert.equal(getSofiaRelationalPressure({...turn,text:draft}),true);
  const result=keepSofiaReplyTender({...turn,text:draft});
- assert.equal(result,pickSofiaAffectionReply({characters,text:userText,turnId:3}));
+ assert.equal(result,"София улыбнулась. "+pickSofiaAffectionReply({characters,text:userText,turnId:3}));
  assert.match(result,/спасибо|нежно/iu);
  assert.doesNotMatch(result,/докажи|показал|послуш/iu);
 });
@@ -69,4 +69,32 @@ test("different demands toward Max are caught, but warmth and boundaries are not
  assert.equal(keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia,{id:"alina"}],text:draft}),draft);
  assert.notEqual(keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia,{id:"alina"}],text:"Макс, докажи, что любишь меня."}),"Макс, докажи, что любишь меня.");
  assert.notEqual(keepSofiaReplyTender({characterId:citySofiaId,phone:true,text:draft}),draft);
+});
+
+test("the scene keeps the specific reaction before and after the unwanted demand",()=>{
+ const userText="*обнимаю тебя, оставаясь рядом*";
+ const text="Мне хорошо в твоих объятиях.\n— Докажи, что любишь меня! Мне хочется ещё немного побыть рядом.";
+ const repaired=keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia],userText,text});
+ assert.equal(repaired,"Мне хорошо в твоих объятиях.\nМне хочется ещё немного побыть рядом.");
+ assert.equal(keepSofiaReplyTender({characterId:citySofiaId,characters:[sofia],userText,text:repaired}),repaired);
+});
+
+test("pressure-only answer after a hug acknowledges the hug rather than asking a stock question",()=>{
+ const turn={characterId:citySofiaId,characters:[sofia],text:"Ты меня любишь? Тогда докажи.",userText:"*обнимаю, улыбаясь*"};
+ assert.match(buildSofiaAffectionTurnContext(citySofiaId,turn.userText),/реагируй на объятие/iu);
+ assert.match(keepSofiaReplyTender(turn),/в твоих объятиях/u);
+ for(const userText of ["«обнимаю тебя»","Обнимаю Алину.","Обнимаю тебя?"]){
+  assert.equal(buildSofiaAffectionTurnContext(citySofiaId,userText),"");
+  assert.doesNotMatch(keepSofiaReplyTender({...turn,userText}),/в твоих объятиях/u);
+ }
+ assert.doesNotMatch(keepSofiaReplyTender({...turn,characters:[sofia,{id:"alina"}],text:"Макс, докажи, что любишь меня."}),/в твоих объятиях/u);
+ assert.doesNotMatch(keepSofiaReplyTender({...turn,phone:true}),/в твоих объятиях/u);
+});
+
+test("preserves safe boundaries and topic-specific information in the phone pipeline",()=>{
+ const text="Нет, сегодня я не готова. Я добралась в клуб в десять. **Макс, замолчи!** Дома расскажу, что помню.";
+ const turn={characterId:citySofiaId,phone:true,userText:"Как прошёл вечер?",text};
+ const result=keepSofiaReplyTender(turn);
+ assert.equal(result,"Нет, сегодня я не готова. Я добралась в клуб в десять. Дома расскажу, что помню.");
+ assert.equal(getSofiaRelationalPressure({...turn,text:result}),false);
 });
