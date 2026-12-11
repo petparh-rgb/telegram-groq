@@ -1,3 +1,4 @@
+import {advanceSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
 import {createCityTextRuntime} from "./city-text-runtime.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
 import {appendCityText} from "./city-text-inbox.js";
@@ -8816,11 +8817,13 @@ async function cityResidentCommentTick(){
    const clock=readCityClock(snapshot?.city_clock),now=Date.now();
    if(!clock||clock.paused||cityClockPending(snapshot)||
       !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime()))continue;
-   const [roster,extraPublications,maturePublications,artRows]=await Promise.all([
+   const [roster,extraPublications,maturePublications,artRows,sofiaRelations]=await Promise.all([
      loadScheduledCityResidents(worldId),readCitySocialExtraPublications(db,String(worldId),false),
      readCitySocialExtraPublications(db,String(worldId),true),
      db("city_social_art",{world_id:"eq."+String(worldId),scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
        select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]),
+     db("character_relationships",{character_id:"eq."+citySofiaId,
+       select:"character_id,target_character_id,trust,affection,tension,sexual_attraction",limit:"100"}).catch(()=>[]),
    ]);
    const availableGiftScenes=new Set((Array.isArray(artRows)&&artRows.length<=giftSocialSceneKeys.length?artRows:[])
       .filter(row=>row?.world_id===String(worldId)&&giftSocialSceneKeys.includes(row.scene_key)).map(row=>row.scene_key));
@@ -8833,15 +8836,18 @@ async function cityResidentCommentTick(){
     const cityMs=cityTimeAt(clock,realMs).getTime();
     if(!residentSocialCommentDue(world,String(worldId),cityMs))return;
     const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
-    const value=advanceResidentSocialComments({...params,publicPosts:readCitySocial(params).posts,
+    const publicPosts=readCitySocial(params).posts,maturePosts=readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts;
+    const value=advanceResidentSocialComments({...params,publicPosts,maturePosts,
       newsPosts:readCitySocial({...params,news:true}).posts,
-      maturePosts:readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts,
       skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
-    if(!value)return;
+    const commented=value?{...world,city_social_resident_comments:value}:world;
+    const next=advanceSofiaFeedReactions({...params,world:commented,publicPosts,maturePosts,relations:sofiaRelations});
+    if(next===world)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
-      world_state:{...world,city_social_resident_comments:value},updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+      world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
     });
     if(!Array.isArray(saved))throw new Error("Resident comment write unavailable");
+    if(saved.length===1)worldLife?.invalidateWorldContext?.(String(worldId));
    },{tryOnly:true});
   }
  }catch(error){logSafeError("City resident comments tick failed",error);}
