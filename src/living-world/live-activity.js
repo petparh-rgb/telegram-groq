@@ -1,3 +1,4 @@
+import {readSpokenOutingPlan} from "./spoken-outing.js";
 // Read existing world sources without duplicating conversations or asserting attendance.
 // Public co-presence is narrower than a completed meeting.
 import {getCityLocation,formatCityClock} from "../city-navigation.js";
@@ -123,6 +124,11 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
   if(e.actorId&&!names.has(e.actorId)||e.participantIds?.some(id=>!names.has(id)))continue;
   const text=eventText(e,names);
   if(text)items.push({id:e.id,at:date(e.recordedAt),cityMs:e.cityMs,text:formatCityClock(new Date(e.cityMs))+(e.replayed?" (игровое, перемотка) — ":" (игровое) — ")+text});
+ }
+ const cityMs=cityTimeAt(world?.city_clock,realMs).getTime();
+ for(const [id,name] of names){
+  const plan=readSpokenOutingPlan(world,worldId,id,cityMs);
+  if(plan)items.push({id:"outing-"+plan.id,at:realMs,text:name+": план — «"+plan.location+"», не раньше "+formatCityClock(new Date(plan.opensAt))+" (игровое). Прибытие ещё не подтверждено."});
  }
  const storyIds=new Set((Array.isArray(stories)?stories:[]).filter(s=>s.world_id===worldId&&key(s.id)).map(s=>s.id)),seen=new Set();
  for(const c of (Array.isArray(calls)?calls.slice(0,30):[])){

@@ -4586,6 +4586,7 @@ async function completeStoryPostTurn(story, turn, text, replies, sceneState, pla
     onTiming: timings => console.log("Story post-turn timings", timings),
   });
   if (!saved) throw new Error("Story turn derived relationship updates were not fully persisted");
+  await worldLife.recordDeliveredOutings(story,turn,replies);
   await messagePersistence.markProcessed(turn.id);
 }
 
