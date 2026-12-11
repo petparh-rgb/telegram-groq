@@ -142,6 +142,7 @@ def exercise(p, engine, fixture):
     expect(lines.locator(".story-message").filter(has_text="София берёт ключи")).to_have_count(1)
     assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"sponsor"}).ok
     page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
     page.locator("#phone-tab").tap()
     page.locator("#commerce-toggle").tap()
     page.get_by_role("button", name="Включить игровой режим «Имба»", exact=True).tap()
