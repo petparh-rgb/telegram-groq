@@ -1,3 +1,6 @@
+import {kiraProfileLook} from "./city-character-cutouts.js";
+import {rankCityPhoneContacts} from "./city-phone-contact-order.js";
+import {kiraId} from "./city-executive-assistant.js";
 import {citySofiaAvatarLook} from "./city-character-cutouts.js";
 import {showerAngles} from "./city-shower-scene.js";
 import {cityFriendWardrobe,defaultCityFriendLook} from "./city-friend-wardrobe.js";
@@ -395,6 +398,19 @@ ${cityNightTheme}
 #phone-calls-pane>*+*{margin-top:12px}
 #city-text-inbox .compose textarea{min-width:0}
 .city-text-thread{max-height:min(48dvh,520px);overflow:auto;display:grid;gap:8px;margin:12px 0}
+ .city-chat-list{display:flex;gap:8px;overflow-x:auto;padding:3px 1px 9px;overscroll-behavior-x:contain}
+.city-chat-button{min-width:144px;max-width:205px;text-align:left;display:flex;gap:7px;align-items:center;padding:7px 8px;min-height:44px;background:#231a32;border:1px solid #55436b}
+.city-chat-button[aria-current="true"]{background:#3a2b51;border-color:#a078c8}
+.city-chat-button>div:last-child{min-width:0;flex:1}
+.city-chat-button strong,.city-chat-button small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.city-chat-button small,.city-chat-header small{color:#d7c6e7;font-size:11px}
+.city-chat-button .mini-portrait,.city-chat-header .mini-portrait{height:36px;width:36px;flex:0 0 36px;border-radius:50%;overflow:hidden}
+.city-chat-header{display:flex;align-items:center;gap:10px;padding:8px 11px;background:#271c39;border-radius:12px 12px 0 0}
+.city-chat-header[hidden]{display:none}
+.city-chat-header strong,.city-chat-header small{display:block}
+.city-text-select{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.city-text-select select{max-width:85%;min-width:0}
+.city-chat-day{justify-self:center;color:#e3d3ee;background:#2e233e;border-radius:999px;padding:3px 9px;font-size:11px}
 .city-text-note{margin:0;max-width:90%;padding:8px 11px;background:#28213a;border-radius:12px;overflow-wrap:anywhere;white-space:pre-wrap}
 .city-text-note[data-side="max"]{justify-self:end;background:#40335e}
 .city-text-note small{display:block;color:#cebedc;margin-top:3px}
@@ -467,8 +483,8 @@ ${cityNightTheme}
   <div id="phone-screen-heading" class="phone-screen-heading"><div><p class="atlas-kicker">Связь</p><h1>Телефон Макса</h1></div><button id="phone-reload" class="secondary" type="button" aria-label="Обновить телефон">↻</button></div>
   <nav id="phone-sections" class="phone-sections" aria-label="Разделы телефона"><button id="phone-calls-toggle" type="button" aria-pressed="true" aria-controls="phone-calls-pane">Звонки<small id="phone-section-missed" hidden></small></button><button id="city-text-toggle" type="button" aria-pressed="false" aria-controls="city-text-inbox">Сообщения</button></nav>
   <div id="phone-calls-pane" aria-labelledby="phone-calls-toggle">
-<div id="phone-hero" class="phone-hero"><div id="phone-intro"><p class="muted">Входящие и активные звонки</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="callback-speak" class="secondary" type="button" hidden>Озвучить повод</button><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
-<section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2></div><div id="city-text-body"><label>Переписка с <select id="city-text-peer"></select></label><p id="city-text-status" class="muted" role="status"></p><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
+<div id="phone-hero" class="phone-hero"><div id="phone-intro"><p class="muted">Входящие и активные звонки</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="callback-speak" class="secondary" type="button" hidden>Озвучить повод</button><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><div class="section-head"><h2>Контакты</h2><button id="phone-all-contacts" class="secondary" type="button" aria-pressed="false">Все жители</button></div><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
+<section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2><button id="city-text-new" class="secondary" type="button" aria-pressed="false">Новый чат</button></div><div id="city-text-body"><div id="city-text-chats" class="city-chat-list" aria-label="Недавние чаты"></div><label class="city-text-select">Чат <select id="city-text-peer" aria-label="Собеседник"></select></label><div id="city-text-header" class="city-chat-header" hidden><div id="city-text-avatar"></div><div><strong id="city-text-name"></strong><small>Игровой чат</small></div></div><p id="city-text-status" class="muted" role="status"></p><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
 <div id="city-bank-panel" hidden><div class="section-head"><h2>Игровой банк</h2><button id="city-bank-back" class="secondary" type="button">Назад</button></div><p id="city-bank-status" class="muted" role="status"></p><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><details class="city-diagnostic-settings"><summary>Диагностика города</summary><p id="city-simulation-status" class="muted" role="status" hidden></p></details><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg><small id="phone-missed-count" aria-hidden="true" hidden></small></span>Телефон</button><button id="city-more-toggle" type="button" aria-expanded="false" aria-controls="city-more-panel"><span aria-hidden="true">⋯</span>Ещё</button></nav>
@@ -553,6 +569,7 @@ export const cityMiniWebHtml = cityMiniHtml
   .replace('<title>Memory AI — Город</title>','<meta name="apple-mobile-web-app-capable" content="yes"><title>Memory City</title>');
 
 export const cityMiniScript = `
+const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
   const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthSlots = ${JSON.stringify(cityDepthSlots)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
   const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
@@ -862,10 +879,12 @@ export const cityMiniScript = `
   }
   function pictureForCityCharacter(person,frame,change,location,turned=false,override,unavailable){
 
-    const id=cityCutoutId(person);
+    const kiraHead=frame==="head"&&(person?.characterId||person?.id)===phonePins[1];
+    const kiraProfile=(person?.characterId||person?.id)===phonePins[1]&&override===${JSON.stringify(kiraProfileLook)};
+    const id=kiraHead||kiraProfile?phonePins[1]:cityCutoutId(person);
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function"){unavailable?.();return;}
     const style=sofiaCutoutLook(id,location);
-    const avatar=frame==="head"&&id===sofiaId&&override===undefined;
+    const avatar=frame==="head"&&(id===sofiaId||kiraHead)&&override===undefined;
     const look=avatar?${JSON.stringify(citySofiaAvatarLook)}:override!==undefined?override:(style&&turned?style+"-turn":style)||defaultFriendLook(friendWardrobe,id,location);
     const key=look?id+":"+look:id;
     if(!loadedCharacterCutouts.has(key)){
@@ -884,7 +903,7 @@ export const cityMiniScript = `
     }
     void loadedCharacterCutouts.get(key).then(url=>{
       if(!url||!hasCityIdentity()){
-        if(!url&&avatar&&hasCityIdentity())pictureForCityCharacter(person,frame,change,location,turned,null,unavailable);
+        if(!url&&avatar&&!kiraHead&&hasCityIdentity())pictureForCityCharacter(person,frame,change,location,turned,null,unavailable);
         else unavailable?.();
         return;
       }
@@ -1842,7 +1861,7 @@ export const cityMiniScript = `
       for(const [key,title] of Object.entries(options||{})){
         const option=element("option",title);option.value=key;select.append(option);
       }
-      placeCityCharacterArt(figure,person,"full",options?select.value:undefined);
+      placeCityCharacterArt(figure,person,"full",person.characterId===phonePins[1]?${JSON.stringify(kiraProfileLook)}:options?select.value:undefined);
     }
     byId("profile-name").textContent=person.name;
     byId("profile-quick-gift").hidden=!data?.commerceAvailable;
@@ -1899,7 +1918,7 @@ export const cityMiniScript = `
     const locationId=person?.sharedHomePresence?"home":person?.locationId;
     if(locationId&&!busy)selectLocation(locationId);
   });
-  byId("profile-open-phone").addEventListener("click",()=>{selectPhoneSection("calls");selectTab("phone-tab");});
+  byId("profile-open-phone").addEventListener("click",()=>{phoneFocusId=profileId||"";selectPhoneSection("calls");selectTab("phone-tab");});
   byId("profile-observed-map").addEventListener("click",()=>{
     const person=(data?.characters||[]).find(p=>p.characterId===profileId);
     if(person?.observedLocation?.locationId&&!busy)selectLocation(person.observedLocation.locationId);
@@ -2657,33 +2676,66 @@ export const cityMiniScript = `
   }
   byId("call-refresh").addEventListener("click",loadPhone);
   const phoneLabels={active:"Активный звонок",ringing:"Входящий звонок",held:"На удержании",completed:"Завершён",missed:"Пропущен",declined:"Отклонён",cancelled:"Отменён"};
-  let cityTextData=null, cityTextPending=false, cityTextPeer="";
+  let cityTextData=null, cityTextPending=false, cityTextPeer="", cityTextNew=false, phoneFocusId="", phoneAllContacts=false;
   const cityTextDrafts=new Map();
   const textDraft=byId("city-text-draft"),textPeers=byId("city-text-peer"),textSend=byId("city-text-send");
+  const phonePins=[sofiaId,${JSON.stringify(kiraId)}];
+  const knownPhoneCalls=()=>[...phoneData?.live||[],...phoneData?.recent||[]];
+  const messagePerson=person=>({...((data?.characters||[]).find(p=>p.characterId===person.id)||
+    phoneData?.contacts?.find(p=>p.id===person.id)||{}),id:person.id,name:person.name});
+  const messageTime=at=>Number.isSafeInteger(at)&&Math.abs(at)<=8640000000000000?new Date(at).toISOString().slice(0,16):"";
   function paintCityText(){
     if(!cityTextData)return;
     const people=cityTextData.people??[], threads=cityTextData.threads??[];
-    const ordered=[...threads.map(t=>t.id),...people.map(p=>p.id).filter(id=>!threads.some(t=>t.id===id))];
-    if(!people.some(p=>p.id===cityTextPeer))cityTextPeer=ordered[0]||"";
+    const ranked=rankCityPhoneContacts(people,threads,knownPhoneCalls(),phonePins,cityTextPeer);
+    const ordered=cityTextNew?[...ranked,...people.filter(p=>!ranked.some(x=>x.id===p.id))]:ranked;
+    if(!people.some(p=>p.id===cityTextPeer))cityTextPeer=ordered[0]?.id||"";
     textPeers.replaceChildren();
-    for(const id of ordered){
-      const person=people.find(p=>p.id===id);if(!person)continue;
-      const option=element("option",person.name);option.value=id;textPeers.append(option);
+    for(const person of ordered){
+      const option=element("option",person.name);option.value=person.id;textPeers.append(option);
     }
     textPeers.value=cityTextPeer;
-    textPeers.disabled=cityTextPending||people.length===0;
+    byId("city-text-new").setAttribute("aria-pressed",String(cityTextNew));
+    textPeers.disabled=cityTextPending||!ordered.length;
     textDraft.disabled=textSend.disabled=cityTextPending||!cityTextPeer;
-    textDraft.value=cityTextDrafts.get(cityTextPeer)?.message||"";
-    const view=byId("city-text-thread");view.replaceChildren();
+    if(textDraft.value!==(cityTextDrafts.get(cityTextPeer)?.message||""))textDraft.value=cityTextDrafts.get(cityTextPeer)?.message||"";
+    const list=byId("city-text-chats"), left=list.scrollLeft;
+    list.replaceChildren();
+    for(const person of ranked.slice(0,10)){
+      const message=threads.find(t=>t.id===person.id)?.messages?.at(-1);
+      const button=element("button","","city-chat-button");button.type="button";
+      button.setAttribute("aria-current",String(person.id===cityTextPeer));button.disabled=cityTextPending;
+      const detail=element("div");detail.append(element("strong",person.name),element("small",message?.text||"Начать переписку"));
+      button.append(portraitThumbnail(messagePerson(person)),detail);
+      button.addEventListener("click",()=>{cityTextPeer=person.id;cityTextNew=false;paintCityText();});
+      list.append(button);
+    }
+    list.scrollLeft=left;
+    const peer=people.find(p=>p.id===cityTextPeer);
+    const header=byId("city-text-header");header.hidden=!peer;
+    const avatar=byId("city-text-avatar");
+    if(peer&&avatar.dataset.peer!==peer.id){
+      avatar.dataset.peer=peer.id;avatar.replaceChildren(portraitThumbnail(messagePerson(peer)));
+      byId("city-text-name").textContent=peer.name;
+    }else if(!peer){avatar.dataset.peer="";avatar.replaceChildren();}
+    const view=byId("city-text-thread");
     const messages=threads.find(x=>x.id===cityTextPeer)?.messages??[];
+    const signature=JSON.stringify([cityTextPeer,messages.map(m=>[m.id,m.text,m.at])]);
+    if(view.dataset.signature===signature)return;
+    const stick=view.dataset.peer!==cityTextPeer||!(view.scrollHeight>0)||view.scrollHeight-view.scrollTop-view.clientHeight<70;
+    view.dataset.signature=signature;view.dataset.peer=cityTextPeer;
+    view.replaceChildren();
+    let day="";
     for(const item of messages){
+      const stamp=messageTime(item.at),date=stamp.slice(0,10);
+      if(date&&day!==date){day=date;view.append(element("small",date.slice(8,10)+"."+date.slice(5,7)+"."+date.slice(0,4),"city-chat-day"));}
       const bubble=element("p",item.text,"city-text-note");
       bubble.dataset.side=item.mine?"max":"resident";
-      bubble.append(element("small",item.mine?"Макс":people.find(p=>p.id===cityTextPeer)?.name||"Персонаж"));
+      if(stamp)bubble.append(element("small",stamp.slice(11)+" · Город"));
       view.append(bubble);
     }
-    if(!messages.length)view.append(element("p",people.length?"Пока нет сообщений.":"В городе нет доступных контактов.","muted"));
-    view.scrollTop=view.scrollHeight;
+    if(!messages.length)view.append(element("p",peer?"Пока нет сообщений.":"Начни новый чат или выбери жителя в Городе.","muted"));
+    if(stick)view.scrollTop=view.scrollHeight;
   }
   async function loadCityText(quiet=false){
     if(!hasCityIdentity()||activeTab!=="phone-tab"||byId("city-text-inbox").hidden||cityTextPending)return;
@@ -2718,8 +2770,10 @@ export const cityMiniScript = `
   }
   byId("phone-calls-toggle").addEventListener("click",()=>selectPhoneSection("calls",true));
   byId("city-text-toggle").addEventListener("click",()=>showCityText());
+  byId("city-text-new").addEventListener("click",()=>{cityTextNew=!cityTextNew;paintCityText();if(cityTextNew)textPeers.focus?.();});
+  byId("phone-all-contacts").addEventListener("click",()=>{phoneAllContacts=!phoneAllContacts;renderPhone();});
   byId("phone-reload").addEventListener("click",()=>byId("city-text-inbox").hidden?loadPhone():loadCityText());
-  textPeers.addEventListener("change",()=>{cityTextPeer=textPeers.value;paintCityText();});
+  textPeers.addEventListener("change",()=>{cityTextPeer=textPeers.value;cityTextNew=false;paintCityText();});
   textDraft.addEventListener("input",()=>{
     if(!cityTextPeer)return;
     const previous=cityTextDrafts.get(cityTextPeer);
@@ -2791,12 +2845,16 @@ export const cityMiniScript = `
     }
     live.hidden=focused&&!phoneData.live.some(c=>c.status!=="active");
     if(!phoneData.live.length)live.append(element("p","Нет активных звонков.","muted"));
-    for(const person of phoneData.contacts){
+    const rankedContacts=rankCityPhoneContacts(phoneData.contacts,cityTextData?.threads,knownPhoneCalls(),phonePins,phoneFocusId);
+    const displayedContacts=phoneAllContacts?[...rankedContacts,...phoneData.contacts.filter(p=>!rankedContacts.some(x=>x.id===p.id))]:rankedContacts;
+    const showAll=byId("phone-all-contacts");showAll.textContent=phoneAllContacts?"Только знакомые":"Все жители";
+    showAll.setAttribute("aria-pressed",String(phoneAllContacts));
+    for(const person of displayedContacts){
       const row=element("div","","phone-row"),details=element("div","","phone-info");
       details.append(element("strong",person.name));
       row.append(portraitThumbnail(person),details,actionButton("Позвонить","start",person.id,occupied));if(data?.commerceAvailable)row.append(quickGiftTrigger(person.id));contacts.append(row);
     }
-    if(!phoneData.contacts.length)contacts.append(element("p","Нет контактов.","muted"));
+    if(!displayedContacts.length)contacts.append(element("p","Знакомых пока нет. Открой карточку жителя или выбери «Все жители».","muted"));
     for(const call of phoneData.recent){
       const row=element("div","","phone-row"),details=element("div","","phone-info");
       const date=String(call.startedAt||"").slice(0,16).replace("T"," ");

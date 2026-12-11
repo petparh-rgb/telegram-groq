@@ -1,3 +1,4 @@
+import {kiraId} from "./city-executive-assistant.js";
 import {cityFriendWardrobe} from "./city-friend-wardrobe.js";
 import { readFileSync } from "node:fs";
 import { inspectCityImage } from "./city-image-storage.js";
@@ -43,6 +44,11 @@ for(const look of cityCutoutLooks){
 }
 
 const sofiaAvatar=readCutout("sofia-"+citySofiaAvatarLook+".webp",{alphaRequired:false});
+const kiraAvatar=readCutout("kira-"+citySofiaAvatarLook+".webp",{alphaRequired:false});
+export const kiraProfileLook="kira-profile-v1";
+const kiraProfile=readCutout(kiraProfileLook+".webp",{alphaRequired:false});
+export const isCityPortraitLook=(id,look)=>(look===citySofiaAvatarLook&&(id===sofiaId||id===kiraId))||
+  (id===kiraId&&look===kiraProfileLook);
 
 const friendAssets=new Map();
 export const isCityFriendLook=(id,look)=>Object.hasOwn(cityFriendWardrobe[id]??{},look);
@@ -54,7 +60,8 @@ for(const [id,looks] of Object.entries(cityFriendWardrobe)){
 }
 export const hasCityCharacterCutout=id=>assets.has(id);
 export function cityCharacterCutout(id,look){
-  if(look===citySofiaAvatarLook)return id===sofiaId?sofiaAvatar:null;
+  if(look===kiraProfileLook)return id===kiraId?kiraProfile:null;
+  if(look===citySofiaAvatarLook)return id===sofiaId?sofiaAvatar:id===kiraId?kiraAvatar:null;
   if(isCityFriendLook(id,look))return friendAssets.get(id+":"+look)??null;
   const variant=id===sofiaId?sofiaLooks.get(look):null;
   if(id===sofiaId&&typeof look==="string"&&look.endsWith("-turn"))return variant??null;
