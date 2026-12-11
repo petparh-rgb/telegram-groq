@@ -1,3 +1,4 @@
+import {cityResidentAddresses} from "./city-resident-addresses.js";
 import {advanceSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
 import {createCityTextRuntime} from "./city-text-runtime.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
@@ -8598,13 +8599,14 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
   if (!worldId) return [];
   const rows = await db("city_world_residents", {
     world_id: "eq." + worldId,
-    select: operatorRead ? "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age)" : "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
+    select: operatorRead ? "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,profession)" : "world_id,character_id,profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity,characters(id,name,age,portrait_url,profession,personality,backstory,secrets,relationship,gender,goals,initiative,behavior_rules)",
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
-  return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => ({
-    ...characters, citySchedule: {profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity},
-  })).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
+  return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => {
+    const person={...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}};
+    return {...person,cityAddresses:cityResidentAddresses(String(worldId),person)};
+  }).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 
 async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false}={}) {
@@ -8664,6 +8666,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:away?[]:cityInvitationVenues(person),...(away?{away:true,vacationDueCityAt}:{}),
           sharedHomePresence: showHomePresence && !unavailable && !isLiveResidentInTransit(profileWorld?.world_state,person.id) ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
+          cityAddresses:person.cityAddresses,
           observedLocation:projectWorldLocation(profileWorld,person.id,now,publicPositionUnavailable),
           observedMovement:projectPublicMovement(profileWorld,person.id,now,publicPositionUnavailable),
           locationId:presence?.locationId||null,

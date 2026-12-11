@@ -20,7 +20,7 @@ import {cityCompositionRoom} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityGiftAsset } from "./city-gift-art.js";
 import { cityVenueAsset } from "./city-venue-art.js";
-import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen } from "./city-navigation.js";
+import { CITY_LOCATIONS, getCityLocation, validateCityMove, isSharedHomeLocation, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { sanitizeCityProfile } from "./city-profile.js";
 import { desireEdit, readDesire } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
@@ -657,6 +657,9 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           parentLocationId:c.away!==true&&CITY_LOCATIONS.some(loc=>loc.id===c.parentLocationId&&!loc.private)?c.parentLocationId:null,
           activity:String(c.activity||"").slice(0,120),
           profile:sanitizeCityProfile(c.profile),
+          ...(c.cityAddresses?.characterId===c.characterId?{cityAddresses:{
+            home:c.cityAddresses.home,work:c.cityAddresses.work
+          }}:{}),
           ...(Array.isArray(c.invitationVenues)?{invitationVenues:PLAYER_INVITATION_VENUES.filter(id=>c.invitationVenues.includes(id))}:{}),
           observedLocation:c.away===true?null:sanitizeWorldLocation(c.observedLocation),
           observedMovement:c.away!==true&&sanitizeWorldLocation(c.observedLocation)?.locationId===c.observedMovement?.toId
@@ -668,7 +671,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         livingWorldPlan:state.livingWorldPlan?{sourceCheckpointAt:state.livingWorldPlan.sourceCheckpointAt,residents:state.livingWorldPlan.residents,observed:state.livingWorldPlan.observed,planned:state.livingWorldPlan.planned,atDestination:state.livingWorldPlan.atDestination}:null,
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,links:links.filter(next=>validateCityMove(id,next,cityNow)),description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:{})})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:{})})),
         playerInvitations:typeof playerInvitationAction==="function"&&Array.isArray(state.playerInvitations)?state.playerInvitations:null,
         ...(typeof npcOpening==="function"?{npcOpeningAvailable:true,observationServerMs:Date.now()}:{}),
         initiative:!state.paused && !state.cityTime?.pending && typeof meetState==="function" &&

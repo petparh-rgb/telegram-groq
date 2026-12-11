@@ -1,6 +1,6 @@
 import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
-import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
+import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
 import {isNightClubOpen} from "./night-club.js";
 
@@ -158,7 +158,7 @@ export function personalOuting(character, now, includeUnscheduled = false){
   return {characterId:String(character.id),name:String(character.name),locationId,activity:outingActivities[locationId]};
 }
 
-export function getCityRoutine(character, now = new Date()) {
+function baseCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
@@ -203,6 +203,27 @@ export function getCityRoutine(character, now = new Date()) {
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
 }
 
+export function getCityRoutine(character, now = new Date()) {
+  const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
+  if(!addresses||isNightParkResident(character)||isStripClubStaff(character))return base;
+  // Actual registered shifts retain their hours and venue. Ordinary legacy
+  // work blocks can now use a real workplace room instead of an arbitrary zone.
+  if(base?.locationId&&["Рабочие дела","Работа в зале"].includes(base.activity)){
+    const place=cityPlaceIdentity(addresses.work.locationId);
+    if(place)return {...base,locationId:place.buildingId||place.locationId,scheduledZoneId:place.roomId,workplaceId:addresses.work.id};
+  }
+  const h=now.getUTCHours();
+  if(!addresses.work.scheduled&&!Object.hasOwn(plans,normalize(character.name))&&[1,3,5].includes(now.getUTCDay())&&h>=13&&h<16&&
+     (!base?.locationId||base.activity==="Свободное время")){
+    const place=cityPlaceIdentity(addresses.work.locationId);
+    if(place)return {characterId:String(character.id),name:String(character.name),locationId:place.buildingId||place.locationId,
+      scheduledZoneId:place.roomId,workplaceId:addresses.work.id,activity:"Рабочие дела"};
+  }
+  if(!base?.locationId&&h>=2&&h<8&&addresses.home.locationId==="residential")
+    return {characterId:String(character.id),name:String(character.name),locationId:"residential",activity:"Возвращается в жилой район",homeUnitId:addresses.home.unitId};
+  return base;
+}
+
 export function formatRoutineReplyContext(character, cityTime) {
   const current = getCityRoutine(character, cityTime);
   const upcoming = compactRoutineForecast(character, cityTime.getTime(), getCityRoutine).intervals
@@ -210,6 +231,7 @@ export function formatRoutineReplyContext(character, cityTime) {
     .filter(slot => slot.activity !== current?.activity || slot.optional_location).slice(0, 2);
   return [
     "Текущее время города: " + formatCityClock(cityTime) + ".",
+    character.cityAddresses ? "Твои закреплённые места: "+character.cityAddresses.home.label+"; работа — "+character.cityAddresses.work.label+". Адрес не доказывает текущее присутствие." : "",
     current?.locationId ? "По распорядку сейчас: " + current.activity + " (" + (getCityLocation(current.locationId)?.name || "место не уточнено") + ")." : "",
     ...upcoming.map(slot => "По распорядку с " + formatCityClock(new Date(slot.from)) + ": " + slot.activity + "."),
     "На прямой вопрос о времени, планах или спешке сначала ответь по существу от первого лица. Распорядок подсказывает планы, но сам по себе не подтверждает, где ты сейчас. Если план неизвестен, скажи об этом естественно.",

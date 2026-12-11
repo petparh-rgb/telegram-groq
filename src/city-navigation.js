@@ -163,13 +163,25 @@ export function createCityNavigation({ db, resolveWorldId, runExclusive, now = (
   return { view, viewSnapshot, move };
 }
 
-// Map IDs are stable; a building-level position never proves a room.
+// IDs already on the map are preserved. Outdoor subareas have a zone ID,
+ // not an invented room/building ID. Nightclub corridors keep their root.
+const outdoorCityPlaces=new Set(["residential","park","center","waterfront"]);
 export function cityPlaceIdentity(id) {
   const location=getCityLocation(id);
   if(!location)return null;
-  const parent=getCityLocation(location.parent||(["reception","gymlounge"].includes(location.id)?"gym":null));
+  const parentOf=place=>getCityLocation(place.parent||(["reception","gymlounge"].includes(place.id)?"gym":
+    place.id!=="nightclub"&&isClubRoom(place.id)?"nightclub":null));
+  const parent=parentOf(location);
+  const seen=new Set([location.id]);
+  let root=location;
+  for(let up=parentOf(root);up&&!seen.has(up.id);up=parentOf(root)){
+    seen.add(up.id);root=up;
+  }
+  const buildingId=outdoorCityPlaces.has(root.id)?null:root.id;
   return {locationId:location.id,locationName:location.name,
-    parentLocationId:parent?.id||null,parentLocationName:parent?.name||null};
+    parentLocationId:parent?.id||null,parentLocationName:parent?.name||null,
+    buildingId,roomId:buildingId&&location.id!==buildingId?location.id:null,
+    areaId:buildingId?null:location.id};
 }
 
 export function cityPlaceDisplayName(id) {
