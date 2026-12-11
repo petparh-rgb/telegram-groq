@@ -112,15 +112,15 @@ const miniOptions={
     return change;
   }}:{}),
   ...(commerceFixture ? {phoneAction:async(id,action,callId)=>{
-    if(id!==user||phase!=="missed-call"||action!=="callback"||callId!=="missed-city-fixture")return false;
+    if(id!==user||phase!=="missed-call"||action!=="callback"||callId!=="11111111-4c11-4b11-a111-111111111111")return false;
     phase="returned-call";return true;
   },loadPhone:async()=>({contacts:["quick-gift","missed-call","returned-call"].includes(phase)?[{id:sofia,name:"София"}]:[],
-    live:phase==="returned-call"?[{id:"return-city-fixture",characterId:sofia,name:"София",status:"active",direction:"outgoing",startedAt:now().toISOString()}]:[],
-    dialogue:phase==="returned-call"?{callId:"return-city-fixture",name:"София",callback:true,lastId:"1",
+    live:phase==="returned-call"?[{id:"33333333-4c33-4b33-a333-333333333333",characterId:sofia,name:"София",status:"active",direction:"outgoing",startedAt:now().toISOString()}]:[],
+    dialogue:phase==="returned-call"?{callId:"33333333-4c33-4b33-a333-333333333333",name:"София",callback:true,lastId:"1",
       messages:[{speaker:"character",text:"Макс, спасибо, что перезвонил. Хотелось поблагодарить за букет.",createdAt:now().toISOString()}]}:null,
     recent:["missed-call","returned-call"].includes(phase)?[
-    {id:"missed-city-fixture",characterId:sofia,name:"София",status:"missed",direction:"incoming",startedAt:now().toISOString()},
-    {id:"declined-city-fixture",characterId:anna,name:"Анна",status:"declined",direction:"incoming",startedAt:now().toISOString()},
+    {id:"11111111-4c11-4b11-a111-111111111111",characterId:sofia,name:"София",status:"missed",direction:"incoming",startedAt:now().toISOString()},
+    {id:"22222222-4c22-4b22-a222-222222222222",characterId:anna,name:"Анна",status:"declined",direction:"incoming",startedAt:now().toISOString()},
   ]:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
     const time=now().getTime();
