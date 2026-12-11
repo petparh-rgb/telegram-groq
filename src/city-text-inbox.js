@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {getCityLocation,isStripClubArea} from "./city-navigation.js";
 import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
+import {SOFIA_DRIVER_PROFILE} from "./sofia-romantic-initiative.js";
 import {readOwnNamedPlan} from "./living-world/resident-life-plans.js";
 
 export const MAX_CITY_TEXT_ID="max";
@@ -17,7 +18,7 @@ function residents(roster){
  const m=new Map();
  for(const p of Array.isArray(roster)?roster:[]){
   const id=String(p?.id||""), name=String(p?.name||"").replace(/\s+/gu," ").trim().slice(0,80), age=String(p?.age||"").trim();
-  if(uuid.test(id)&&name&&name.toLowerCase()!=="макс"&&/^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120)m.set(id,{name,gender:String(p.gender||"")});
+  if(uuid.test(id)&&name&&name.toLowerCase()!=="макс"&&/^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120)m.set(id,{name,gender:String(p.gender||""),profileKey:p.citySchedule?.profile_key});
  }
  return m;
 }
@@ -66,8 +67,9 @@ const generic={
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
  other:["Привет, Макс! Я на связи.","Вижу сообщение. Что хотел обсудить?","Твоё сообщение вижу. Давай по порядку."],
 };
-function basicReply(name,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
- const first=name.toLowerCase().split(" ")[0];
+function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
+ const first=person.name.toLowerCase().split(" ")[0];
+ const driver=person.profileKey===SOFIA_DRIVER_PROFILE;
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
  if(/(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/u.test(message)){
@@ -90,9 +92,13 @@ function basicReply(name,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
   return plan.step===1?"Заглянула в торговый центр, это первый вариант. Решение ещё не приняла.":"Посмотрела торговый центр и деловой квартал. Хочу сравнить их, прежде чем решать.";
  }
  if(/^(привет|приветик|здравствуй|добрый (день|вечер)|доброе утро)[\s!.,]*$/u.test(message))
-  return voice==="sofia"?"Привет, Макс 🙂 Как ты?":voice==="roman"?"Привет, Макс. Как дела?":"Привет, Макс! Хорошо, что написал.";
+  return driver?"Привет, Макс. На связи.":voice==="sofia"?"Привет, Макс 🙂 Как ты?":voice==="roman"?"Привет, Макс. Как дела?":"Привет, Макс! Хорошо, что написал.";
  if(/^(спасибо|благодарю)([\s!.,]|$)/u.test(message))
   return voice==="sofia"?"Всегда пожалуйста, Макс.":"Пожалуйста, Макс!";
+ if(driver){
+  if(/шахмат/u.test(message))return "В шахматы играю. Только не спрашивай, сколько раз я уже проиграл один и тот же дебют.";
+  if(/(?:отвез|отвёз|подвез|подвёз|поездк|машин)/u.test(message))return "Макс, напиши время и адрес. Пока ничего не обещаю.";
+ }
  const options=generic[voice];
  return options[parseInt(key(eventKey).slice(0,5),16)%options.length];
 }
@@ -115,7 +121,7 @@ export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=t
  const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey});
  if(next===world)return null;
  return {world:reply?appendCityText({world:next,worldId,roster,cityMs,senderId:p.recipient,recipientId:MAX_CITY_TEXT_ID,
-  text:outcome?.text??basicReply(names.get(p.recipient).name,p.message,eventKey,{world,worldId,actorId:p.recipient,cityMs,realMs}),eventKey:"reply:"+p.nonce,actionRef:outcome?.replyRef}):next,duplicate:false};
+  text:outcome?.text??basicReply(names.get(p.recipient),p.message,eventKey,{world,worldId,actorId:p.recipient,cityMs,realMs}),eventKey:"reply:"+p.nonce,actionRef:outcome?.replyRef}):next,duplicate:false};
 }
 export function formatOwnCityTextContext({world,worldId,roster,actorId,cityMs}){
  if(actorId===MAX_CITY_TEXT_ID)return "";

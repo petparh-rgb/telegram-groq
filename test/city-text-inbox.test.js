@@ -149,3 +149,12 @@ test("asking for a meeting at a given time does not silently pick a different sl
  assert.equal(unavailable.city_player_invitations,undefined);
  assert.match(readCityText({...p,world:unavailable}).threads[0].messages.at(-1).text,/На это время/u);
 });
+
+test("Sofia's driver's voice follows the verified roster role, not the resident name",()=>{
+ const id="83e376f0-848e-45e5-b668-a9474ed1f79b";
+ const plain={id,name:"Михаил",age:36};
+ const args={world:{},worldId:"test-world",cityMs:1000,realMs:1000,payload:{recipient:id,nonce:"0179819b-5b1b-4509-bca6-8b4fc08f99ca",message:"Ты играешь в шахматы?"}};
+ const reply=p=>sendCityText({...args,roster:[p]}).world.city_text_inbox.rows.at(-1).text;
+ assert.match(reply({...plain,citySchedule:{profile_key:"sofia-personal-driver"}}),/В шахматы играю/u);
+ assert.doesNotMatch(reply(plain),/В шахматы играю/u);
+});
