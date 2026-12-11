@@ -22,7 +22,7 @@ import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./
 import {choosePublicRoutineRoom,householdRoomObjective,householdRoomOrigin,householdRoute,validHouseholdRoute} from "./resident-room-route.js";
 import {planOwnedCarRoute,readAssetRegistry,recordConfirmedCarTrip} from "./property-assets.js";
 import {isCarInUse} from "./car-gift-flow.js";
-import {advanceResidentHomeRest,readHomeEgressAnchor} from "./resident-night-rest.js";
+import {advanceResidentHomeRest,readHomeEgressAnchor,readLegacyOwnHomeExit} from "./resident-night-rest.js";
 import {planSofiaGiftCarPickup} from "./sofia-gift-impact.js";
 const ordinary=new Set(["center","residential","park","waterfront","cafe","office","mall","restaurant"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -226,7 +226,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
     }
    }
    if(!allowed(routine?.locationId))continue;
-   const observed=people[id]?.living_world_home_rest?null:readHomeEgressAnchor(people[id],profile.cityAddresses?.home,realMs)||readResidentMovementAnchor({...world,per_character:people},id,new Date(realMs));
+   const observed=people[id]?.living_world_home_rest?null:readHomeEgressAnchor(people[id],profile.cityAddresses?.home,realMs)||readResidentMovementAnchor({...world,per_character:people},id,new Date(realMs))||
+     (participationStoryId===null?readLegacyOwnHomeExit(people[id],profile.cityAddresses?.home,realMs):null);
    const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
    if(household&&!routine.hotelAppointment&&!routine.driverWork){
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);
@@ -296,7 +297,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(sofiaApproach?{sofia_home_approach:sofiaApproach}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,sofia_shower:null,living_world_home_egress:null,living_world_home_rest:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
     ...(sofiaApproach?{sofia_home_approach_day:sofiaApproach.day}:{}),
-    ...(privateExitPath||householdPath?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
+    ...(privateExitPath||householdPath||readLegacyOwnHomeExit(people[id],profiles.get(id)?.cityAddresses?.home,realMs)?{}:{living_world_last_public_position:{locationId:observed.locationId,observedAt:observed.observedAt}})};
    // No private endpoint or path in the public activity journal.
    record(id,"depart",privateExitPath||householdPath?{tripId,restrictedOrigin:true}:{tripId,fromId:observed.locationId,toId,...(ownedCar?{mode:"owned_car"}:{}),...(needKind?{needKind}:{})});
   }
