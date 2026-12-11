@@ -1,3 +1,4 @@
+import {isLiveResidentInTransit} from "./living-world/live-executor.js";
 import {createHash} from "node:crypto";
 import {getCityLocation,isStripClubArea} from "./city-navigation.js";
 import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
@@ -62,7 +63,7 @@ export function parseCityTextSend(body){
  return {recipient:body.recipient.toLowerCase(),nonce:body.nonce.toLowerCase(),message:cleanText(body.message)};
 }
 const generic={
- sofia:["Макс, я тут. Что у тебя?","Прочитала, Макс. Расскажешь чуть подробнее?","Вижу твоё сообщение. Давай поговорим об этом."],
+ sofia:["Я здесь, Макс. Расскажи, что у тебя.","Я с тобой. Не до конца поняла, о чём ты.","Макс, давай чуть подробнее? Хочу тебя понять."],
  alina:["Да, Макс, вижу. Расскажи, что ты имеешь в виду?","Хорошо, прочитала. С чего хочешь начать?"],
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
  other:["Привет, Макс! Я на связи.","Вижу сообщение. Что хотел обсудить?","Твоё сообщение вижу. Давай по порядку."],
@@ -73,12 +74,17 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
  if(/(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/u.test(message)){
+  if(voice==="sofia"&&isLiveResidentInTransit(world,actorId))return "Я в дороге, Макс. Ещё не добралась.";
   const point=cityStamp(realMs)?projectWorldLocation({world_state:world},actorId,new Date(realMs)):null;
   if(point&&realMs-Date.parse(point.observedAt)<=15*60_000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)){
    const name=getCityLocation(point.locationId)?.name;
-   if(name)return voice==="sofia"?"Макс, я недавно была здесь: «"+name+"».":"Моя последняя остановка: «"+name+"».";
+   if(name){
+    if(voice!=="sofia")return "Моя последняя остановка: «"+name+"».";
+    const place={park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",hotel:"в гостинице"}[point.locationId];
+    return place?"Я "+place+", Макс.":"Я тут, в «"+name+"», Макс.";
+   }
   }
-  return "Макс, не хочу путать тебя старой отметкой. Когда будет точка, скажу.";
+  return voice==="sofia"?"Макс, давай чуть позже об этом, хорошо?":"Макс, не хочу путать тебя старой отметкой. Когда будет точка, скажу.";
  }
  const plan=readOwnNamedPlan({world,worldId,actorId,cityMs});
  if(plan?.kind==="tournament_training"&&/трениров|соревнован|подготовк/u.test(message)){

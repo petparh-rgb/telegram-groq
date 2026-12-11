@@ -77,9 +77,9 @@ test("signed City routes persist one Max exchange without exposing private conve
 test("Sofia can mention her own fresh public stop, but not a private or stale location",()=>{
  const payload={...userPayload,message:"Ты где, София?"};
  for(const [person,expected] of [
-  [{public_location_id:"cafe",public_location_at:new Date(cityMs-1000).toISOString()},/Кафе/u],
-  [{public_location_id:"cafe",public_location_at:new Date(cityMs-16*60_000).toISOString()},/старой отметкой/u],
-  [{public_location_id:"cafe",public_location_at:new Date(cityMs-1000).toISOString(),private_zone_id:"clubvip"},/старой отметкой/u],
+  [{public_location_id:"cafe",public_location_at:new Date(cityMs-1000).toISOString()},/в кафе/u],
+  [{public_location_id:"cafe",public_location_at:new Date(cityMs-16*60_000).toISOString()},/давай чуть позже/u],
+  [{public_location_id:"cafe",public_location_at:new Date(cityMs-1000).toISOString(),private_zone_id:"clubvip"},/давай чуть позже/u],
  ]){
   const before={per_character:{[sofia.id]:person}};
   const {world}=sendCityText({...p,world:before,realMs:cityMs,payload});
@@ -87,6 +87,14 @@ test("Sofia can mention her own fresh public stop, but not a private or stale lo
   assert.match(response.text,expected);
   assert.doesNotMatch(response.text,/clubvip/u);
  }
+});
+
+test("Sofia knows she is travelling, without inventing a current location or arrival",()=>{
+ const target=sofia.id;
+ const before={per_character:{[target]:{living_world_trip_id:"trip-demo"}},
+   living_world_execution:{journeys:{[target]:{id:"trip-demo",toId:"residential"}}}};
+ const {world}=sendCityText({...p,world:before,realMs:cityMs,payload:{...userPayload,message:"Ты где?"}});
+ assert.equal(readCityText({...p,world}).threads[0].messages.at(-1).text,"Я в дороге, Макс. Ещё не добралась.");
 });
 
 test("signed, plain text flow requests an actual action and receives a reply in the same thread",async()=>{

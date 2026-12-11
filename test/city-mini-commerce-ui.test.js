@@ -46,7 +46,7 @@ function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=
       return response({ok:true});
     }
     if(path==="/city-phone")return response({contacts:[{id:sofia,name:"София"}],live:[],recent:[],dialogue:null});
-    if(path==="/city-api")return response({currentId:"cafe",clock:"12:00",locations:CITY_LOCATIONS,visitors:[],characters:[]});
+    if(path==="/city-api")return response({currentId:"cafe",commerceAvailable:enabled,clock:"12:00",locations:CITY_LOCATIONS,visitors:[],characters:[]});
     return response(null,404);
   };
   const window={Telegram:{WebApp:{initData:"signed",ready(){},expand(){}}},setInterval:()=>1,clearInterval(){}};
@@ -59,7 +59,7 @@ function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=
     return node.events.click();
   };
   const display=id=>flat(el(id)).map(n=>n.textContent).join(" ");
-  const open=async()=>{click("phone-tab");await flush();if(enabled)click("commerce-toggle");};
+  const open=async()=>{await flush();click(enabled?"city-wallet-open":"phone-tab");await flush();};
   return {el,click,display,open,actions,calls};
 }
 
