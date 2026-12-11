@@ -1797,7 +1797,7 @@ export const cityMiniScript = `
     const panel=byId("profile-invite");
     panel.hidden=false;
     const button=element("button","Написать","secondary");
-    button.addEventListener("click",()=>{selectTab("phone-tab");showCityText(person.characterId);});
+    button.addEventListener("click",()=>showCityText(person.characterId));
     panel.replaceChildren(button);
   }
   function renderCharacterProfile(){
@@ -2688,6 +2688,7 @@ export const cityMiniScript = `
   }
   function showCityText(peer=""){
     if(peer)cityTextPeer=peer;
+    if(activeTab!=="phone-tab"){phoneSection="messages";void selectTab("phone-tab");}
     selectPhoneSection("messages",true);
   }
   byId("phone-calls-toggle").addEventListener("click",()=>selectPhoneSection("calls",true));
