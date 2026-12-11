@@ -1,3 +1,4 @@
+import {chooseSofiaRomanticOpening} from "../sofia-romantic-initiative.js";
 import {randomUUID} from "node:crypto";
 import {getCityLocation,HOTEL_LOBBY_ID,HOTEL_ROOM_ID} from "../city-navigation.js";
 
@@ -160,4 +161,28 @@ export function formatOwnHotelContext({world,worldId,actorId,roster=[]}){
  const other=roster.find(p=>p.id===participants(r).find(id=>id!==actorId));
  const name=String(other?.name||"").replace(/[\r\n]/g," ").trim().slice(0,80);
  return `Твоя подтверждённая частная встреча в гостинице${name?" (второй участник: "+name+")":""}, ${new Date(r.checkedInAt).toISOString()} по игровым часам. ${r.status==="occupied"?"Сейчас ты в номере. ":"Вы уже покинули номер. "}Заселение не подтверждает, что происходило дальше. Это не публичное событие.`;
+}
+
+
+// The location scheduler can handle Sofia's first step without a language
+// provider. Mutual interest ranks whom to ask; it cannot answer for a guest.
+export function sofiaHotelInitiativeDue({world,worldId,cityMs}){
+ if(world?.sofia_mode!=="free_cuckold"||!time(cityMs))return false;
+ const hour=new Date(cityMs).getUTCHours();
+ if(hour<9||hour>=23)return false;
+ const r=forWorld(world,worldId);
+ return r?endStates.has(r.status)&&cityMs>=r.expiresAt+12*60*MIN:world.living_world_hotel_booking==null;
+}
+export function advanceSofiaHotelInitiative({world,worldId,sofiaId,roster,relationships,cityMs,realMs,newId}){
+ if(!sofiaHotelInitiativeDue({world,worldId,cityMs}))return world;
+ const busy=roster.filter(p=>{
+  const s=world.per_character?.[p.id];
+  return !s||blocked(world,p.id)||s.living_world_trip_id||s.hotel_booking_id||world.living_world_execution?.journeys?.[p.id];
+ }).map(p=>p.id);
+ const opening=chooseSofiaRomanticOpening({characters:roster,relationships,occupiedIds:busy,
+  cooldowns:world.private_message_cooldowns,history:world.sofia_private_encounters,now:realMs,cooldownMs:60*MIN});
+ if(opening?.initiator_id!==sofiaId)return world;
+ const context=hotelDecisionContext({world,worldId,opening,roster,cityMs,occupiedIds:busy});
+ return commitHotelDecision({world,worldId,context,proposal:{action:"propose",actor_id:sofiaId,target_id:opening.other_id},
+  roster,cityMs,realMs,newId});
 }

@@ -112,3 +112,21 @@ test("jumping past a booking expires it without inventing a visit",()=>{
  assert.equal(advanced.per_character,accepted.per_character);
  assert.equal(advanced.sofia_private_encounters,undefined);
 });
+
+test("Sofia can quietly send the first invitation without narrative generation; it is not acceptance",async()=>{
+ const {advanceSofiaHotelInitiative}=await import("../src/living-world/hotel-booking.js");
+ const people=roster.map(p=>({...p,initiative:8}));
+ const links=[{character_id:host,target_character_id:guest,sexual_attraction:84},
+  {character_id:guest,target_character_id:host,sexual_attraction:76}];
+ const seed={...initial(),sofia_mode:"free_cuckold"};
+ const args={world:seed,worldId,sofiaId:host,roster:people,relationships:links,cityMs:t,realMs:t,newId:()=>id};
+ const pending=advanceSofiaHotelInitiative(args);
+ assert.equal(pending.living_world_hotel_booking?.hostId,host);
+ assert.equal(pending.living_world_hotel_booking?.status,"pending");
+ assert.equal(pending.per_character,seed.per_character);
+ assert.equal(advanceSofiaHotelInitiative({...args,world:pending}),pending);
+ const closed={...seed,sofia_mode:"mistress_slave"};
+ assert.equal(advanceSofiaHotelInitiative({...args,world:closed}),closed);
+ assert.equal(advanceSofiaHotelInitiative({...args,relationships:links.slice(0,1)}),seed);
+ assert.equal(advanceSofiaHotelInitiative({...args,cityMs:t+5*60*m}),seed);
+});
