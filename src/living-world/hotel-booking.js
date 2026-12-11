@@ -175,12 +175,13 @@ export function sofiaHotelInitiativeDue({world,worldId,cityMs}){
 }
 export function advanceSofiaHotelInitiative({world,worldId,sofiaId,roster,relationships,cityMs,realMs,newId}){
  if(!sofiaHotelInitiativeDue({world,worldId,cityMs}))return world;
+ const prior=forWorld(world,worldId);
  const busy=roster.filter(p=>{
   const s=world.per_character?.[p.id];
-  return !s||blocked(world,p.id)||s.living_world_trip_id||s.hotel_booking_id||world.living_world_execution?.journeys?.[p.id];
+  return !s||prior?.status==="declined"&&prior.guestId===p.id&&cityMs<prior.expiresAt+36*60*MIN||blocked(world,p.id)||s.living_world_trip_id||s.hotel_booking_id||world.living_world_execution?.journeys?.[p.id];
  }).map(p=>p.id);
  const opening=chooseSofiaRomanticOpening({characters:roster,relationships,occupiedIds:busy,
-  cooldowns:world.private_message_cooldowns,history:world.sofia_private_encounters,now:realMs,cooldownMs:60*MIN});
+  cooldowns:world.private_message_cooldowns,history:world.sofia_private_encounters,now:realMs,cooldownMs:60*MIN,preferDriver:true});
  if(opening?.initiator_id!==sofiaId)return world;
  const context=hotelDecisionContext({world,worldId,opening,roster,cityMs,occupiedIds:busy});
  return commitHotelDecision({world,worldId,context,proposal:{action:"propose",actor_id:sofiaId,target_id:opening.other_id},

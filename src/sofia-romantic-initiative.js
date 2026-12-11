@@ -2,13 +2,14 @@ import {normalizeResidentInitiative} from "./city-initiative.js";
 
 const DAY = 86_400_000;
 const MIN_MUTUAL = 65;
+export const SOFIA_DRIVER_PROFILE = "sofia-personal-driver";
 const role = value => String(value || "").trim().toLocaleLowerCase("ru-RU");
 const isAdult = c => c?.id != null && /^\d{1,3}$/.test(String(c.age).trim()) && Number(c.age) >= 18 && Number(c.age) <= 120;
 const pairKey = (a,b) => [a,b].sort().join(":");
 
 // Give the background simulator one opening; never create a meeting or expose
 // raw relationship numbers. Both characters still decide what happens.
-export function chooseSofiaRomanticOpening({characters, relationships, occupiedIds, cooldowns, history, now, cooldownMs}) {
+export function chooseSofiaRomanticOpening({characters, relationships, occupiedIds, cooldowns, history, now, cooldownMs, preferDriver=false}) {
   if (!Number.isFinite(now) || !Number.isFinite(cooldownMs) || !Array.isArray(characters)
     || !Array.isArray(relationships) || history?.at(-1)?.endedAt === null) return null;
   const sofias = characters.filter(c => role(c?.name) === "софия");
@@ -43,8 +44,9 @@ export function chooseSofiaRomanticOpening({characters, relationships, occupiedI
     const mutual = Math.min(outgoing.get(id) ?? 0, incoming.get(id) ?? 0);
     const contactedAt = Date.parse(cooldowns?.[pairKey(actor,id)] ?? "");
     if (mutual < MIN_MUTUAL || Number.isFinite(contactedAt) && now - contactedAt < cooldownMs) return [];
-    return [{id, mutual, recentAt: recent.get(id) ?? 0}];
+    const driver=preferDriver&&mutual>=85&&c.citySchedule?.profile_key===SOFIA_DRIVER_PROFILE;
+    return [{id, rank:mutual+(driver?38:0), recentAt:recent.get(id)??0}];
   });
-  candidates.sort((a,b) => a.recentAt - b.recentAt || b.mutual - a.mutual || a.id.localeCompare(b.id));
+  candidates.sort((a,b) => a.recentAt - b.recentAt || b.rank - a.rank || a.id.localeCompare(b.id));
   return candidates.length ? { initiator_id: actor, other_id: candidates[0].id } : null;
 }
