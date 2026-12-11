@@ -1621,6 +1621,15 @@ const withTelegramPollingLock = createChatLock({
 let worldLife = null;
 const phone = createPhoneSystem({
   confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
+  getCallCityClock: async chatId => {
+    const worldId = await getWorldIdForChat(chatId);
+    if (!worldId) return null;
+    const rows = await db("bot_world_states", {
+      world_id: "eq." + String(worldId),
+      select: "clock:world_state->city_clock", limit: "1",
+    });
+    return rows?.[0]?.clock ?? null;
+  },
   getLearningContext: async (chatId, character, story) => {
     if (!learningLibraryEnabled || chatId == null) return "";
     try {

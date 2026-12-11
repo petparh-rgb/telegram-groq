@@ -1,3 +1,4 @@
+import {cityTimeAt,readCityClock} from "./city-clock.js";
 import {keepSofiaReplyTender} from "./sofia-affection.js";
 import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
 import {focusIdleExpired} from "./city-focus-idle.js";
@@ -281,6 +282,12 @@ const silentMiniCall = ctx => ({...ctx,reply:async()=>({message_id:null}),replyW
 const encounterMarker = id => "[phone_encounter:" + id + "]";
 const encounterMarkerPattern = /(?:^|\n)\[phone_encounter:([0-9a-f]{32})\](?=\n|$)/u;
 
+function asksCurrentCityTime(message) {
+  const text = String(message ?? "").trim().toLowerCase().replace(/ё/gu, "е")
+    .replace(/[?!.,]+$/u, "").replace(/\s+/gu, " ");
+  return /^(?:(?:подскажи|скажи)(?: мне)?(?:, пожалуйста)?[,]? )?(?:сколько(?:(?: сейчас)? времени| сейчас время)|который(?: сейчас)? час|какое сейчас время|который час сейчас|что сейчас на часах)(?: в городе| по часам города)?(?:, пожалуйста)?$/u.test(text);
+}
+
 export function createPhoneSystem({
   bot,
   db,
@@ -290,6 +297,7 @@ export function createPhoneSystem({
   getStory,
   getCharacterMemoryContext,
   confirmSharedHomePresence,
+  getCallCityClock,
   getConfirmedEncounterReply,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
@@ -1293,7 +1301,19 @@ const characters = uniqueCharacters;
       content: message,
     }]);
     let confirmedReply = null;
-    if (getConfirmedEncounterReply) {
+    if (getCallCityClock && asksCurrentCityTime(message)) {
+      try {
+        const clock = readCityClock(await getCallCityClock(ctx.chat.id));
+        if (clock) {
+          const time = cityTimeAt(clock, Date.now()).toISOString().slice(11, 16);
+          confirmedReply = "Сейчас " + time + " по часам Города.";
+        }
+      } catch {
+        console.warn("Phone City clock unavailable");
+      }
+      confirmedReply ??= "Сейчас не могу свериться с часами Города.";
+    }
+    if (!confirmedReply && getConfirmedEncounterReply) {
       try {
         confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows, call.encounterId);
       } catch {
