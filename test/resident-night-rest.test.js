@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {cityResidentAddresses} from "../src/city-resident-addresses.js";
+import {getCityRoutine} from "../src/city-routines.js";
+import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
+import {projectWorldLocation} from "../src/city-world-location.js";
+const worldId="world",night=Date.parse("2026-12-11T03:00:00Z");
+const base={id:"resident",name:"Дмитрий",age:35,profession:"Врач"};
+const person={...base,cityAddresses:cityResidentAddresses(worldId,base)};
+const tick=(world,at,roster=[person])=>advanceLivePublicMovement({world,worldId,roster,realMs:at,cityMs:at,lastSimulatedAt:new Date(night-60000).toISOString(),expandedZones:true});
+const position=(loc,at=night)=>({public_location_id:loc,public_location_at:new Date(at).toISOString()});
+test("night rest is private, requires the residential arrival and has a usable morning route",()=>{
+ const departure=tick({per_character:{resident:position("center")}},night);
+ assert.equal(departure.departures,1);
+ assert.equal(departure.world.per_character.resident.living_world_home_rest,null);
+ const arrival=tick(departure.world,night+6*60000);
+ assert.equal(arrival.arrivals,1);
+ assert.equal(arrival.world.per_character.resident.living_world_home_rest.unitId,person.cityAddresses.home.unitId);
+ assert.equal(projectWorldLocation({world_state:arrival.world},"resident",new Date(night+6*60000)),null);
+ const morning=tick(arrival.world,Date.parse("2026-12-11T08:30:00Z"));
+ assert.equal(morning.departures,1);
+ assert.equal(morning.world.per_character.resident.living_world_home_rest,null);
+ assert.notEqual(morning.world.living_world_execution.journeys.resident.toId,person.cityAddresses.home.unitId);
+});
+test("a confirmed visit in an open club and a night shift both override home rest",()=>{
+ const t=Date.parse("2026-12-11T03:20:00Z");
+ const outing=tick({per_character:{resident:position("clubbar",t)}},t);
+ assert.equal(outing.departures,0);
+ assert.equal(outing.world.per_character.resident.living_world_home_rest,undefined);
+ const shiftBase={...base,citySchedule:{profile_key:"denis_bartender",schedule_days:[4],schedule_start:22,schedule_end:5,schedule_location:"clubbar",schedule_activity:"Работает за баром"}};
+ const shift={...shiftBase,cityAddresses:cityResidentAddresses(worldId,shiftBase)};
+ assert.equal(getCityRoutine(shift,new Date(t)).activity,"Работает за баром");
+ assert.equal(getCityRoutine(shift,new Date(t)).plannedHomeRest,undefined);
+ assert.ok(getCityRoutine(person,new Date(t)).plannedHomeRest);
+});

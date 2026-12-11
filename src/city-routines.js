@@ -71,7 +71,7 @@ function isAdult(character) {
 
 // Registered weekly slots override the built-in forecast only while active.
 // They do not create an observation or claim a visit occurred.
-const registeredLocations = new Set(["nightclub","clubbar","reception","gymweights","cafecounter","restaurant","mallshops","residential","center","cityhall","bank","park","stripclub"]);
+const registeredLocations = new Set(["nightclub","clubbar","reception","gymweights","cafecounter","restaurant","mallshops","residential","center","cityhall","bank","park","stripclub","officework"]);
 const nightParkKeys = new Set(["night-park-lika", "night-park-timur"]);
 export const isNightParkResident = person => nightParkKeys.has(person?.citySchedule?.profile_key);
 const stripClubStaffKeys = new Set(["stripclub-manager", "stripclub-bartender", "stripclub-dancer-nika", "stripclub-dancer-maya"]);
@@ -205,7 +205,14 @@ function baseCityRoutine(character, now = new Date()) {
 
 export function getCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
-  if(!addresses||isNightParkResident(character)||isStripClubStaff(character))return base;
+  if(!addresses)return base;
+  const night=now.getUTCHours()>=23||now.getUTCHours()<6;
+  // A registered night shift or a planned outing wins. Sleep is a private
+  // home objective, not attendance at a public location.
+  if(night&&!base?.locationId)
+    return {characterId:String(character.id),name:String(character.name),locationId:"residential",
+      activity:"Свободное время",plannedHomeRest:true,homeUnitId:addresses.home.unitId};
+  if(isNightParkResident(character)||isStripClubStaff(character))return base;
   // Actual registered shifts retain their hours and venue. Ordinary legacy
   // work blocks can now use a real workplace room instead of an arbitrary zone.
   if(base?.locationId&&["Рабочие дела","Работа в зале"].includes(base.activity)){
@@ -232,7 +239,7 @@ export function formatRoutineReplyContext(character, cityTime) {
   return [
     "Текущее время города: " + formatCityClock(cityTime) + ".",
     character.cityAddresses ? "Твои закреплённые места: "+character.cityAddresses.home.label+"; работа — "+character.cityAddresses.work.label+". Адрес не доказывает текущее присутствие." : "",
-    current?.locationId ? "По распорядку сейчас: " + current.activity + " (" + (getCityLocation(current.locationId)?.name || "место не уточнено") + ")." : "",
+    current?.locationId ? "По распорядку сейчас: " + (current.plannedHomeRest?"Возвращение домой и ночной сон":current.activity) + " (" + (getCityLocation(current.locationId)?.name || "место не уточнено") + ")." : "",
     ...upcoming.map(slot => "По распорядку с " + formatCityClock(new Date(slot.from)) + ": " + slot.activity + "."),
     "На прямой вопрос о времени, планах или спешке сначала ответь по существу от первого лица. Распорядок подсказывает планы, но сам по себе не подтверждает, где ты сейчас. Если план неизвестен, скажи об этом естественно.",
   ].filter(Boolean).join(" ");
@@ -242,7 +249,7 @@ export function formatRoutineReplyContext(character, cityTime) {
  // A finer forecast chooses one public zone per hour, never a private room.
 export function getCityZoneRoutine(character,now=new Date()){
   const routine=getCityRoutine(character,now);
-  if(!routine?.locationId)return routine;
+  if(!routine?.locationId||routine.plannedHomeRest)return routine;
   if(routine.scheduledZoneId)return {...routine,parentLocationId:routine.locationId,locationId:routine.scheduledZoneId};
   if (isNightParkResident(character)) return routine; // Find them at the main park, not a random subarea.
   let candidates=(CITY_ZONE_GROUPS[routine.locationId]||[]).filter(z=>!z.private).map(z=>z.id);

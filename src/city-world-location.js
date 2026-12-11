@@ -21,7 +21,7 @@ export function isPublicMovementLocation(id){
 }
 // An explicit private/home/travel marker cannot coexist with confirmed public presence.
 export function hasNonpublicPositionMarker(person){
- return Boolean(person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id||person?.living_world_vacation_id);
+ return Boolean(person?.living_world_home_rest||person?.living_world_home_egress||person?.private_zone_id||person?.shared_home_at||person?.living_world_trip_id||person?.living_world_vacation_id);
 }
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;

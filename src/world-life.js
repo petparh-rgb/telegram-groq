@@ -1770,6 +1770,7 @@ export function createWorldLifeSystem({
         friendsContext,
         appointmentMemory,
         neighborhoodContext,
+        characterState?.living_world_home_rest?"Твоё подтверждённое состояние: ночной отдых дома. Не выдумывай визиты, встречи или номер комнаты.":"",
         birthdayContext,
         personalPlanContext,
         projectFundingContext,
