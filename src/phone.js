@@ -262,6 +262,22 @@ function createChatScopedMap(resolveChatScope = (chatId) => chatId) {
 
 const selectedEncounterMarker = "[phone_encounter_selected]";
 const recoverableOpening = "[phone_opening]";
+const callbackMarker = "[phone_callback]";
+const callbackReasonOf = context => String(context||"").startsWith(callbackMarker)
+  ? String(context).slice(callbackMarker.length).trim() : null;
+function callbackOpening(call){
+  const reason=callbackReasonOf(call.callContext);
+  if(reason===null)return null;
+  const thanks=giftThanksOpening(reason,String(call.character?.id));
+  if(thanks)return thanks;
+  const clean=reason.replace(/^\[[^\]\n]{1,70}\]\s*/u,"").replace(/\s+/gu," ").trim();
+  if(!clean)return "Макс, спасибо, что перезвонил. Повод уже не вспомню.";
+  const intent=clean.replace(/^(?:позвонить Максу[,]?\s+)?чтобы\s+/iu,"");
+  if(/^(?:обсудить|уточнить|спросить|поблагодарить|рассказать|пригласить|предупредить|поговорить|напомнить|предложить|узнать)(?:\s|$)/iu.test(intent))
+    return "Макс, спасибо, что перезвонил. Хотелось "+intent.charAt(0).toLocaleLowerCase("ru-RU")+intent.slice(1).replace(/[.!?]?$/u,".");
+  return "Макс, спасибо, что перезвонил. Повод был такой: "+clean.replace(/(?<![.!?])$/u,".");
+}
+const silentMiniCall = ctx => ({...ctx,reply:async()=>({message_id:null}),replyWithPhoto:undefined});
 const encounterMarker = id => "[phone_encounter:" + id + "]";
 const encounterMarkerPattern = /(?:^|\n)\[phone_encounter:([0-9a-f]{32})\](?=\n|$)/u;
 
@@ -545,6 +561,8 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    const callback=callbackOpening(call);
+    if(callback)return callback;
     const thanks=call.callType==="incoming"?giftThanksOpening(call.callContext,String(call.character?.id)):null;
     if(thanks)return thanks;
     if (call.selectedEncounter) {
@@ -600,7 +618,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function startCallNow(ctx, characterId, encounterId = null) {
+  async function startCallNow(ctx, characterId, encounterId = null, previousReason = null) {
     if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
     await expireLocalCall(ctx.chat.id, "ringing");
@@ -644,11 +662,12 @@ const characters = uniqueCharacters;
     }
 
     if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
+    const callbackContext=previousReason===null?"":callbackMarker+previousReason;
     const rows = await db("calls", {}, "POST", {
       story_id: story?.id || null,
       caller_id: null,
       receiver_id: character.id,
-      context: [recoverableOpening, encounterId && encounterMarker(encounterId), encounterId && selectedEncounterMarker].filter(Boolean).join("\n"),
+      context: [callbackContext,recoverableOpening, encounterId && encounterMarker(encounterId), encounterId && selectedEncounterMarker].filter(Boolean).join("\n"),
       chat_id: ctx.chat.id,
       call_type: "outgoing",
       status: "active",
@@ -661,6 +680,7 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "outgoing",
+      callContext:callbackContext,
       encounterId,
       selectedEncounter: Boolean(encounterId),
       recoverableOpening: true,
@@ -668,7 +688,7 @@ const characters = uniqueCharacters;
       story,
     });
 
-    await ctx.reply("📞 Соединение с " + character.name + "...", { reply_markup: { remove_keyboard: true } });
+    if(previousReason===null)await ctx.reply("📞 Соединение с " + character.name + "...", { reply_markup: { remove_keyboard: true } });
 
     const greeting = await getCallGreeting(activeCalls.get(ctx.chat.id), ctx.chat.id);
 
@@ -676,8 +696,10 @@ const characters = uniqueCharacters;
     await incrementPhoneContinuityPending(activeCalls.get(ctx.chat.id), ctx.chat.id);
     await refreshPhoneContinuity(activeCalls.get(ctx.chat.id), ctx.chat.id);
 
-    await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
-    await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
+    if(previousReason===null){
+      await sendCallReply(ctx, activeCalls.get(ctx.chat.id), character.name + ": " + greeting);
+      await ctx.reply("Звонок начат. Пиши сообщения как обычно.");
+    }
   }
 
   async function initiateIncomingCallNow(chatId, character, story = null, isStoryCurrent = null, callContext = "", callId = null, {notifyTelegram=true}={}) {
@@ -951,7 +973,9 @@ const characters = uniqueCharacters;
             (isSofia ? "На искреннюю заботу Макса отвечай тепло, если сама беседа не даёт причины ответить иначе; не приписывай ему опоздание или отсутствие внимания. " : "") +
             "Краткая справка истории (вторичный контекст, не доказательство конкретных событий): " + String(story?.summary || story?.scene || "нет активной истории").slice(0, 1200) + ". " +
             (storyJournal ? "ПРЯМАЯ ХРОНОЛОГИЯ ТЕКУЩЕЙ ИСТОРИИ (основной источник того, что действительно происходило):\n" + storyJournal + "\nНе добавляй к этим записям придуманные встречи, разговоры, обещания или отношения с третьими лицами. Если точного факта нет, честно скажи, что не знаешь или не помнишь. " : "") +
-            (callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
+            (callbackReasonOf(callContext)!==null
+              ? "Макс перезвонил на пропущенный вызов. Сохранённый повод: "+(callbackReasonOf(callContext)||"повод не записан")+". Не придумывай дополнительных причин и не повторяй приветствие. "
+              : callContext ? "Причина, по которой ты решил(а) позвонить: " + callContext + ". Обязательно начни разговор с естественного объяснения повода звонка, не пересказывая его как системную инструкцию. " : "") +
             "Сводка описывает только события этой истории. Не переноси в неё факты из других историй. " +
             (characterMemoryContext
               ? "ТВОЯ ДОЛГОСРОЧНАЯ ЛИЧНАЯ ПАМЯТЬ И ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ:\n" + characterMemoryContext + "\nОпирайся на эти воспоминания естественно, как на собственный прошлый опыт. Не перечисляй память без повода. Не утверждай, что помнишь то, чего в ней нет. Разделяй личные воспоминания и сведения, которые тебе сообщили. " 
@@ -1628,9 +1652,19 @@ const characters = uniqueCharacters;
     const chatId=ctx.chat.id;
     return enqueueCall(chatId, async () => {
       if(!await canProceed())return false;
-      if(action==="start" || action==="discuss"){
+      if(action==="start" || action==="discuss" || action==="callback"){
         const encounterId = action==="discuss" ? id : null;
-        const characterId = encounterId ? await resolveEncounterCharacter?.(chatId, encounterId) : id;
+        let missed=null;
+        if(action==="callback"){
+          const earlier=await db("calls",{chat_id:"eq."+String(chatId),id:"eq."+id,call_type:"eq.incoming",
+            select:"id,caller_id,status,started_at,context",limit:"1"});
+          if(!Array.isArray(earlier)||earlier.length!==1)return false;
+          missed=earlier[0];
+          const startedAt=Date.parse(missed.started_at||"");
+          if(!Number.isFinite(startedAt)||startedAt>Date.now()||!(missed.status==="missed"||
+            missed.status==="ringing"&&isExpiredCall(missed,"ringing")))return false;
+        }
+        const characterId = missed ? missed.caller_id : encounterId ? await resolveEncounterCharacter?.(chatId, encounterId) : id;
         if(!characterId)return false;
         const character=await getCharacter(characterId);
         if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return false;
@@ -1638,7 +1672,7 @@ const characters = uniqueCharacters;
         await expireLocalCall(chatId,"ringing");
         const rows=await db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing)",select:"id,status,started_at,last_resumed_at",limit:"20"});
         if(!Array.isArray(rows)||rows.some(row=>!isExpiredCall(row,row.status)))return false;
-        await startCallNow(ctx,characterId,encounterId);
+        await startCallNow(missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
         return String(activeCalls.get(chatId)?.character?.id||"")===String(characterId);
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
@@ -1647,8 +1681,8 @@ const characters = uniqueCharacters;
       if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
       const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
       if(cached&&String(cached.id)!==String(id))return false;
-      const targetCtx=giftThanksOpening(rows[0].context,String(rows[0].caller_id))
-        ? {...ctx,reply:async()=>({message_id:null}),replyWithPhoto:undefined} : ctx;
+      const targetCtx=giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
+        ? silentMiniCall(ctx) : ctx;
       if(action==="hold")await holdCallNow(targetCtx);
       if(action==="hangup")await hangupNow(targetCtx);
       if(action==="accept")await acceptIncomingCallNow(targetCtx,id);

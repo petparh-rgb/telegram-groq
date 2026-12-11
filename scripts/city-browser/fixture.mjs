@@ -111,7 +111,17 @@ const miniOptions={
     if(change?.changed)socialWorld={...socialWorld,[comment?"city_social_comments":"city_social_likes"]:change.value};
     return change;
   }}:{}),
-  ...(commerceFixture ? {loadPhone:async()=>({contacts:phase==="quick-gift"?[{id:sofia,name:"София"}]:[],live:[],recent:[],blocked:false}),commercePhone:async(id,request)=>{
+  ...(commerceFixture ? {phoneAction:async(id,action,callId)=>{
+    if(id!==user||phase!=="missed-call"||action!=="callback"||callId!=="missed-city-fixture")return false;
+    phase="returned-call";return true;
+  },loadPhone:async()=>({contacts:["quick-gift","missed-call","returned-call"].includes(phase)?[{id:sofia,name:"София"}]:[],
+    live:phase==="returned-call"?[{id:"return-city-fixture",characterId:sofia,name:"София",status:"active",direction:"outgoing",startedAt:now().toISOString()}]:[],
+    dialogue:phase==="returned-call"?{callId:"return-city-fixture",name:"София",callback:true,lastId:"1",
+      messages:[{speaker:"character",text:"Макс, спасибо, что перезвонил. Хотелось поблагодарить за букет.",createdAt:now().toISOString()}]}:null,
+    recent:["missed-call","returned-call"].includes(phase)?[
+    {id:"missed-city-fixture",characterId:sofia,name:"София",status:"missed",direction:"incoming",startedAt:now().toISOString()},
+    {id:"declined-city-fixture",characterId:anna,name:"Анна",status:"declined",direction:"incoming",startedAt:now().toISOString()},
+  ]:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
     const time=now().getTime();
     if(phase==="home-keys"&&!commerceWorld.living_world_city_inventory?.assets?.some(a=>a.kind==="car")){
@@ -209,7 +219,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}

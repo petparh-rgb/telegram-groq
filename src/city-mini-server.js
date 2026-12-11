@@ -373,7 +373,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           recent:state.recent.slice(0,30).filter(c=>meetingId.test(String(c.id||""))).map(projectCall),
           dialogue:state.dialogue&&meetingId.test(String(state.dialogue.callId||""))?{
             callId:state.dialogue.callId,name:String(state.dialogue.name||"Персонаж").slice(0,80),
-            handoff:Boolean(state.dialogue.handoff),lastId:state.dialogue.lastId?String(state.dialogue.lastId):null,
+            handoff:Boolean(state.dialogue.handoff),callback:Boolean(state.dialogue.callback),lastId:state.dialogue.lastId?String(state.dialogue.lastId):null,
             messages:(state.dialogue.messages||[]).slice(-60).filter(m=>["user","character"].includes(m.speaker)).map(m=>({speaker:m.speaker,text:String(m.text||"").slice(0,16000),createdAt:m.createdAt}))
           }:null});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
@@ -399,7 +399,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     }
     if(path==="/city-phone-action"){
       const action=request.headers["x-phone-action"],id=request.headers["x-phone-id"];
-      if(!["start","hold","hangup","accept","decline","resume","discuss"].includes(action)||typeof id!=="string"||!(action==="discuss"?/^[0-9a-f]{32}$/u:meetingId).test(id)){
+      if(!["start","hold","hangup","accept","decline","resume","discuss","callback"].includes(action)||typeof id!=="string"||!(action==="discuss"?/^[0-9a-f]{32}$/u:meetingId).test(id)){
         json(400,{error:"invalid_phone_action"});return true;
       }
       if(typeof phoneAction!=="function"){json(503,{error:"unavailable"});return true;}

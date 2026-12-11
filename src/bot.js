@@ -8932,14 +8932,17 @@ async function loadMiniPhone(chatId, recover = true) {
       if(!Array.isArray(messages))throw new Error("Invalid phone transcript");
       const call=normalize(active),worldId=call.characterId===citySofiaId?await getWorldIdForChat(chatId):null;
       const reactions=worldId?projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"call",call.id,citySofiaId):[];
-      dialogue={callId:call.id,name:call.name,handoff,lastId:messages[0]?.id?String(messages[0].id):null,messages:mergeGiftConversationLines(
+      dialogue={callId:call.id,name:call.name,handoff,callback:String(active.context||"").startsWith("[phone_callback]"),lastId:messages[0]?.id?String(messages[0].id):null,messages:mergeGiftConversationLines(
         messages.reverse().map(m=>({speaker:m.speaker_type,text:m.content,createdAt:m.created_at})),
         reactions.map(r=>({...r,speaker:"character"})))};
     }
-    const missedThanks=live.filter(row=>row.status==="ringing"&&isMiniPhoneCallExpired(row,"ringing")&&giftThanksOpening(row.context,String(row.caller_id)))
-      .map(row=>({...row,status:"missed"}));
+    // A genuinely expired incoming call is missed even if the worker has
+    // not yet persisted its terminal status. Reading the journal sends nothing.
+    const recentIds=new Set(recent.map(row=>String(row.id)));
+    const timedOut=live.filter(row=>row.call_type==="incoming"&&row.status==="ringing"&&
+      isMiniPhoneCallExpired(row,"ringing")&&!recentIds.has(String(row.id))).map(row=>({...row,status:"missed"}));
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
-      live:available.map(normalize),recent:[...recent,...missedThanks].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,30).map(normalize),dialogue};
+      live:available.map(normalize),recent:[...recent,...timedOut].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,30).map(normalize),dialogue};
   });
   if (recover && state.dialogue && !state.dialogue.handoff && !state.dialogue.messages.length &&
       await phone.recoverActiveGreeting(chatId, state.dialogue.callId)) {

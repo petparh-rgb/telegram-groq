@@ -164,6 +164,28 @@ def exercise(p, engine, fixture):
     expect(page.locator("#commerce-content")).to_contain_text("Спонсор развития города")
     expect(page.locator("#commerce-content")).to_contain_text("Узнаваемость Макса: 18 / 100")
     expect(page.locator("#commerce-content")).to_contain_text("Поддержка проекта")
+    assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"missed-call"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
+    alert = page.locator("#city-missed-call")
+    expect(alert).to_have_text("Пропущенный звонок · София")
+    expect(page.locator("#phone-missed-count")).to_have_text("1")
+    expect(page.locator("#phone-panel")).to_be_hidden()
+    alert.tap()
+    expect(page.locator("#phone-recent")).to_contain_text("Пропущен")
+    expect(page.locator("#phone-recent")).to_contain_text("София")
+    expect(page.locator("#phone-missed-count")).to_be_hidden()
+    with page.expect_response(lambda r:r.url.endswith("/city-phone") and r.ok):
+        page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#city-missed-call")).to_be_hidden()
+    expect(page.locator("#phone-missed-count")).to_be_hidden()
+    page.locator("#phone-tab").tap()
+    row = page.locator("#phone-recent .phone-row").filter(has_text="София")
+    expect(page.locator("#phone-recent .phone-row").filter(has_text="Анна").get_by_role("button", name="Перезвонить")).to_have_count(0)
+    with page.expect_response(lambda r:r.url.endswith("/city-phone-action") and r.request.method=="POST") as response:
+        row.get_by_role("button",name="Перезвонить",exact=True).tap()
+    assert response.value.ok, response.value.text()
+    expect(page.locator("#dialogue-messages")).to_contain_text("поблагодарить за букет")
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")
