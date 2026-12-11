@@ -173,7 +173,7 @@ export function sofiaHotelInitiativeDue({world,worldId,cityMs}){
  const r=forWorld(world,worldId);
  return r?endStates.has(r.status)&&cityMs>=r.expiresAt+12*60*MIN:world.living_world_hotel_booking==null;
 }
-export function advanceSofiaHotelInitiative({world,worldId,sofiaId,roster,relationships,cityMs,realMs,newId}){
+export function advanceSofiaHotelInitiative({world,worldId,sofiaId,roster,relationships,cityMs,realMs,newId,driverMinutes=0}){
  if(!sofiaHotelInitiativeDue({world,worldId,cityMs}))return world;
  const prior=forWorld(world,worldId);
  const busy=roster.filter(p=>{
@@ -181,9 +181,21 @@ export function advanceSofiaHotelInitiative({world,worldId,sofiaId,roster,relati
   return !s||prior?.status==="declined"&&prior.guestId===p.id&&cityMs<prior.expiresAt+36*60*MIN||blocked(world,p.id)||s.living_world_trip_id||s.hotel_booking_id||world.living_world_execution?.journeys?.[p.id];
  }).map(p=>p.id);
  const opening=chooseSofiaRomanticOpening({characters:roster,relationships,occupiedIds:busy,
-  cooldowns:world.private_message_cooldowns,history:world.sofia_private_encounters,now:realMs,cooldownMs:60*MIN,preferDriver:true});
+  cooldowns:world.private_message_cooldowns,history:world.sofia_private_encounters,now:realMs,cooldownMs:60*MIN,preferDriver:true,driverMinutes});
  if(opening?.initiator_id!==sofiaId)return world;
  const context=hotelDecisionContext({world,worldId,opening,roster,cityMs,occupiedIds:busy});
  return commitHotelDecision({world,worldId,context,proposal:{action:"propose",actor_id:sofiaId,target_id:opening.other_id},
   roster,cityMs,realMs,newId});
+}
+
+
+export function projectSofiaHotelVisit({world,worldId,sofiaId,roster,cityMs}){
+ const r=forWorld(world,worldId);
+ if(!r||!time(cityMs)||!participants(r).includes(sofiaId)||!["occupied","checked_out"].includes(r.status)||r.checkedInAt>cityMs)return [];
+ const other=roster.find(p=>adult(p)&&p.id===participants(r).find(id=>id!==sofiaId));
+ const name=String(other?.name||"").replace(/[\r\n]+/g," ").trim().slice(0,80);
+ if(!name)return [];
+ const at=new Date(r.checkedInAt).toISOString();
+ return [{kind:"sofia_private_encounter",locationName:"Гостиница · Номер",partnerCount:1,partners:[name],
+  intimacyConfirmed:false,closed:r.status==="checked_out",startsAt:at,endsAt:null,lastSeenAt:at}];
 }

@@ -267,6 +267,7 @@ export function projectSofiaPrivateEncounters(history) {
       inMaxPresence: event.inMaxPresence === true,
       locationName: zoneName(event.zoneId),
       partnerCount: event.participants.length,
+      partners:event.participants.map(p=>String(p?.name||"").replace(/[\r\n]+/g," ").trim().slice(0,80)).filter(Boolean).slice(0,6),
       startsAt: event.startedAt,
       endsAt: event.endedAt,
       lastSeenAt: event.lastSeenAt,

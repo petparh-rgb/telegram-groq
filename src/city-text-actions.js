@@ -1,7 +1,7 @@
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
-import {appendCityText,isLatestCityText} from "./city-text-inbox.js";
+import {appendCityText,isLatestCityText,isLatestCityTextRef} from "./city-text-inbox.js";
 import {getCityLocation} from "./city-navigation.js";
 import {changeCityPlayerInvitation,projectCityPlayerInvitations} from "./city-player-invitations.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
@@ -56,8 +56,17 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  canAct=canAct&&!cityClockPending(world)&&!readCityClock(world.city_clock)?.paused;
  const all=projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.characterId===actor);
  const pending=all.find(r=>r.direction==="to_max"&&r.status==="pending");
- const project=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending"&&
-  isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"project:"+r.id}));
+ if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){
+  const request=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending");
+  if(request)return {world,replyRef:"project:"+request.id,
+   text:"Хочу попросить тебя о "+projectCreditText(request.amount)+" игровых кредитах на проект «"+request.title+"». "+request.purpose};
+  if(pending)return {world,text:"Зову тебя встретиться. Место: "+getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам."};
+  return {world,text:"Ничего не прошу, Макс. Просто на связи."};
+ }
+
+ const project=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending"&&(
+  isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"project:"+r.id})||
+  isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:"project:"+r.id})));
  if(project&&(yes.test(t)||no.test(t))){
   if(!canAct)return {world,text:"Сейчас не могу провести операцию. Деньги не списаны."};
   const approve=yes.test(t);

@@ -108,3 +108,16 @@ test("resident asks with the price; a yes in that thread debits once; a no debit
  assert.equal(respond(accepted.world,roman,"Да").duplicate,true);
  assert.match(readCityText({...settings,world:accepted.world}).threads.find(x=>x.id===roman).messages.at(-1).text,/выделено 40 000/u);
 });
+
+test("a resident repeats the exact funding request when asked; a later yes retains that verified quote",()=>{
+ const settings={...base,roster:characters,financeEnabled:true,cityMs:time+10,realMs:time+10};
+ const snapshot=projectInvitationMessages({...settings,world});
+ const ask=message=>({recipient:roman,message,nonce:"10000000-0000-4000-8000-000000000005"});
+ const say=(from,payload)=>sendCityText({...settings,world:from,payload,resolveReply:p=>resolveCityTextAction({...settings,world:from,payload:p})}).world;
+ const repeated=say(snapshot,ask("Что ты хочешь?"));
+ const thread=readCityText({...settings,world:repeated}).threads.find(x=>x.id===roman);
+ assert.match(thread.messages.at(-1).text,/40 000 игровых кредитах/u);
+ assert.equal(thread.messages.at(-1).actionRef,undefined);
+ const granted=say(repeated,{...ask("Да"),nonce:"10000000-0000-4000-8000-000000000006"});
+ assert.equal(readProjectFunding({...settings,world:granted}).find(x=>x.requesterId===roman).status,"funded");
+});

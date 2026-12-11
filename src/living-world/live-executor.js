@@ -1,3 +1,4 @@
+import {driverWorkObjective} from "./sofia-driver-contact.js";
 import {hotelRoomOccupant,hotelRouteObjective} from "./hotel-booking.js";
 import {readLifePlanFreeTimeVisit} from "./resident-life-plans.js";
 import {adjustCityVenueRoutine} from "../city-venue-life.js";
@@ -79,12 +80,14 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    return routine;
   }
   if(expandedZones)routine=choosePublicRoutineRoom(routine,people[profile.id],realMs);
-  if(routine?.locationId&&routine.activity!=="Свободное время")return routine;
+  const driverWork=expandedZones&&scope===null&&driverWorkObjective({world,roster,actorId:profile.id,cityMs:at});
+  if(routine?.locationId&&routine.activity!=="Свободное время"&&!driverWork)return routine;
   if(appointment&&allowed(appointment.locationId))return {locationId:appointment.locationId,activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true};
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
   const hotel=scope===null&&hotelRouteObjective(world,worldId,profile.id,at);
   if(hotel&&allowed(hotel.locationId))return hotel;
+  if(driverWork&&allowed(driverWork.locationId))return driverWork;
   if(routine?.plannedHomeRest){
    const current=people[profile.id]?.public_location_id,at=Date.parse(people[profile.id]?.public_location_at||"");
    const nightlife=(isClubRoom(current)&&isNightClubOpen(date))||(isStripClubArea(current)&&isStripClubOpen(date));
@@ -225,7 +228,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(!allowed(routine?.locationId))continue;
    const observed=people[id]?.living_world_home_rest?null:readHomeEgressAnchor(people[id],profile.cityAddresses?.home,realMs)||readResidentMovementAnchor({...world,per_character:people},id,new Date(realMs));
    const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
-   if(household&&!routine.hotelAppointment){
+   if(household&&!routine.hotelAppointment&&!routine.driverWork){
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);
     if(origin){
      const path=householdRoute(origin.locationId,household.locationId,cityMs);
@@ -240,7 +243,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      const origin=readPrivateExitOrigin(people[id],profile,realMs);
      const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
      // Keep the existing private-egress authority separate from social plans.
-     if(path.length>1&&(!routine.meetingId||routine.playerAppointment||routine.hotelAppointment)&&!routine.needKind)candidates.push({id,observed:origin,privateExitPath:path,priority:routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+     if(path.length>1&&(!routine.meetingId||routine.playerAppointment||routine.hotelAppointment||routine.driverWork)&&!routine.needKind)candidates.push({id,observed:origin,privateExitPath:path,priority:routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
     }
     continue;
    }
