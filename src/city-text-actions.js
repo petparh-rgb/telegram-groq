@@ -1,3 +1,4 @@
+import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from "./living-world/security-assignment.js";
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
@@ -82,7 +83,8 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  const apply=(action,preferredStartsAt=null)=>{
   if(!canAct)return {world,text:"Сейчас не могу подтвердить встречу. Попробуем чуть позже?"};
   const r=changeCityPlayerInvitation({action,world,roster,cityMs,relations,preferredStartsAt});
-  if(!r.ok)return {world,text:r.message};
+  if(!r.ok)return {world,text:actor===citySofiaId&&r.message==="Обстоятельства изменились, это время уже недоступно."
+    ?"В это время уже не получится, Макс. Давай выберем другое?":r.message};
   let text=r.message;
   if(r.item.status==="accepted")text="Договорились. Место: "+getCityLocation(r.item.locationId).name+". "+timestamp(r.item.startsAt)+" по времени города.";
   if(r.item.status==="declined")text=action.action==="decline"?"Хорошо, тогда в другой раз.":r.message;

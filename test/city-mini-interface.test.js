@@ -422,6 +422,13 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("phone-contacts").children.length,1);
   assert.equal(elements.get("phone-contacts-section").hidden,false);
   assert.equal(elements.get("phone-recent-section").hidden,false);
+  assert.equal(elements.get("phone-calls-pane").hidden,false);
+  assert.equal(elements.get("city-text-inbox").hidden,true);
+  elements.get("city-text-toggle").events.click();await flush();
+  assert.equal(elements.get("phone-calls-pane").hidden,true);
+  assert.equal(elements.get("city-text-inbox").hidden,false);
+  elements.get("phone-calls-toggle").events.click();await flush();
+  assert.equal(elements.get("city-text-inbox").hidden,true);
   const contact=elements.get("phone-contacts").children[0];
   await contact.children.find(el=>el.tag==="button").events.click();
   await flush();
@@ -447,7 +454,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   await callButton("Удержать").events.click();await flush();
   assert.equal(elements.get("call-header").hidden,true);
   assert.equal(elements.get("call-dock").hidden,true);
-  assert.equal(elements.get("screen-header").hidden,false);
+  assert.equal(elements.get("phone-screen-heading").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,false);
   assert.equal(elements.get("phone-recent-section").hidden,false);
   await callButton("Продолжить").events.click();await flush();
@@ -456,7 +463,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("phone-recent-section").hidden,true);
   await callButton("Завершить").events.click();await flush();
   assert.equal(elements.get("call-dock").hidden,true);
-  assert.equal(elements.get("screen-header").hidden,false);
+  assert.equal(elements.get("phone-screen-heading").hidden,false);
   assert.equal(elements.get("phone-contacts-section").hidden,false);
   assert.equal(elements.get("phone-recent-section").hidden,false);
   meetingReady=true;
