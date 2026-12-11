@@ -404,16 +404,35 @@ ${cityNightTheme}
 .city-missed-call{border-color:#a83252;color:#ffe5ed;background:#4b2134;text-align:left;overflow-wrap:anywhere}
 #city-missed-call:not([hidden]){width:100%;margin-bottom:10px}
 #city-location-missed-call:not([hidden]){max-width:100%;margin-top:5px}
+/* Keep the most-used screens within one tap, including on narrow iPhones. */
+.bottom{grid-template-columns:repeat(5,minmax(0,1fr));width:min(calc(100% - 14px),560px)}
+.bottom button{min-height:48px;font-size:clamp(9px,2.6vw,12px);touch-action:manipulation}
+.bottom #city-more-toggle[aria-expanded="true"]{background:#49346a;border-color:#9672ca}
+.city-quick-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+.city-quick-menu button{min-height:44px;padding:8px 7px;line-height:1.15;touch-action:manipulation;font-size:clamp(13px,3.8vw,15px)}
+.city-quick-menu #calendar[aria-selected="true"]{border-color:#a780de}
+.city-diagnostic-settings{margin:12px 0;color:var(--muted)}
+.city-diagnostic-settings summary{min-height:38px;cursor:pointer}
+#city-more-scrim{position:fixed;inset:0;z-index:6;width:100%;height:100%;padding:0;border:0;border-radius:0;background:#090710b8}
+#city-more-panel{position:fixed;z-index:7;left:50%;transform:translateX(-50%);bottom:calc(68px + env(safe-area-inset-bottom,0px));width:min(calc(100% - 20px),540px);max-height:58dvh;overflow:auto;box-sizing:border-box;padding:12px;background:#1e172c;border:1px solid #8162ae;border-radius:18px;box-shadow:0 12px 48px #080611a8}
+#city-more-panel .section-head{margin:0 0 8px}
+#city-more-panel>button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin-top:6px;padding:8px 12px;text-align:left;background:#2c2140}
+#city-more-panel>button[aria-selected="true"]{background:#4f3177}
+@media(min-width:620px){.city-quick-menu{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style></head>
 <body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в «Город»</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <button id="city-missed-call" class="city-missed-call" type="button" aria-live="polite" hidden></button>
-<p id="city-simulation-status" class="muted" role="status" hidden></p>
+
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
-<div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Memory City / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled>Открыть локацию на весь экран</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
-<button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
-<button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">🚘 Машина</button>
+<div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Memory City / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled aria-label="Открыть локацию на весь экран">Войти в локацию</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
+<nav class="city-quick-menu" aria-label="Быстрые действия города">
+  <button id="calendar" type="button" class="secondary" aria-selected="false">События</button>
+  <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Лента</button>
+  <button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
+  <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">Машина</button>
+</nav>
 <section id="city-car-panel" hidden aria-label="Машина Макса">
   <p id="city-car-state" role="status"></p>
   <progress id="city-car-progress" max="100" value="0" aria-label="Ход поездки" hidden></progress>
@@ -434,7 +453,7 @@ ${cityNightTheme}
   <p id="sofia-city-nearby"></p>
 </section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p class="muted">1 реальный час = 4 игровых часа.</p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
-<nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button><button id="calendar" aria-selected="false">События</button><button id="open-city-social" aria-haspopup="dialog">Лента</button></nav>
+<nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button></nav>
 
 <div id="places-section" class="atlas-block"><div class="section-head"><h2 id="places-title">Ближайшие локации</h2><span class="atlas-section-index" id="city-places-count"></span></div><div class="catalog" id="place-cards"></div></div>
 
@@ -451,8 +470,14 @@ ${cityNightTheme}
 <div id="phone-hero" class="phone-hero"><div id="phone-intro"><p class="muted">Входящие и активные звонки</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="callback-speak" class="secondary" type="button" hidden>Озвучить повод</button><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><h2>Контакты</h2><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2></div><div id="city-text-body"><label>Переписка с <select id="city-text-peer"></select></label><p id="city-text-status" class="muted" role="status"></p><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
 <div id="city-bank-panel" hidden><div class="section-head"><h2>Игровой банк</h2><button id="city-bank-back" class="secondary" type="button">Назад</button></div><p id="city-bank-status" class="muted" role="status"></p><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section></div>
-<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
-<nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg><small id="phone-missed-count" aria-hidden="true" hidden></small></span>Телефон</button><button id="journal" aria-selected="false"><span>▤</span>Журнал</button><button id="settings-tab" aria-selected="false"><span>⚙</span>Настройки</button></nav>
+<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><details class="city-diagnostic-settings"><summary>Диагностика города</summary><p id="city-simulation-status" class="muted" role="status" hidden></p></details><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
+<nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg><small id="phone-missed-count" aria-hidden="true" hidden></small></span>Телефон</button><button id="city-more-toggle" type="button" aria-expanded="false" aria-controls="city-more-panel"><span aria-hidden="true">⋯</span>Ещё</button></nav>
+<button id="city-more-scrim" type="button" aria-label="Закрыть дополнительное меню" hidden></button>
+<nav id="city-more-panel" aria-label="Разделы города" hidden>
+  <div class="section-head"><h2>Ещё</h2><button id="city-more-close" class="secondary" type="button" aria-label="Закрыть меню">Закрыть</button></div>
+  <button id="journal" type="button" aria-selected="false"><span aria-hidden="true">▤</span><strong>Журнал</strong></button>
+  <button id="settings-tab" type="button" aria-selected="false"><span aria-hidden="true">⚙</span><strong>Настройки</strong></button>
+</nav>
 </main>
 <dialog id="city-social-dialog" aria-labelledby="city-social-title">
   <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p class="muted">Посты от жителей игрового города</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
@@ -4240,8 +4265,19 @@ export const cityMiniScript = `
   byId("city-social-mature").addEventListener("click",()=>{
     socialAuthor="";socialMature=!socialMature;loadCitySocial();
   });
+  const moreToggle=byId("city-more-toggle"),morePanel=byId("city-more-panel"),moreScrim=byId("city-more-scrim");
+  function setMoreMenu(open,restoreFocus=false){
+    morePanel.hidden=moreScrim.hidden=!open;
+    moreToggle.setAttribute("aria-expanded",String(open));
+    if(open)byId("city-more-close").focus?.();
+    else if(restoreFocus)moreToggle.focus?.();
+  }
+  moreToggle.addEventListener("click",()=>setMoreMenu(morePanel.hidden));
+  for(const id of ["city-more-close","city-more-scrim"])byId(id).addEventListener("click",()=>setMoreMenu(false,true));
+  document.addEventListener?.("keydown",event=>{if(event.key==="Escape"&&!morePanel.hidden){setMoreMenu(false,true);event.preventDefault();}});
   function selectTab(id,refreshMap=true){
     const previous=activeTab;
+    setMoreMenu(false);
     activeTab=id;
     if(id!=="phone-tab")renderMissedCalls();
     syncStoryFullscreen(id==="stories-tab"?transcriptData:null);
@@ -4254,6 +4290,7 @@ export const cityMiniScript = `
     syncPhoneScreen();
     byId("calendar").setAttribute("aria-selected",String(id==="calendar"));
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id==="bank-tab"?bankBack:id)));
+    moreToggle.setAttribute("aria-selected",String(id==="settings-tab"||id==="journal"||id==="bank-tab"&&bankBack==="settings-tab"));
     for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["phone-tab","phone-panel"],["bank-tab","city-bank-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","bank-tab":"Игровой банк","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];

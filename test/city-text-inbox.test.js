@@ -92,9 +92,28 @@ test("Sofia can mention her own fresh public stop, but not a private or stale lo
 test("Sofia knows she is travelling, without inventing a current location or arrival",()=>{
  const target=sofia.id;
  const before={per_character:{[target]:{living_world_trip_id:"trip-demo"}},
-   living_world_execution:{journeys:{[target]:{id:"trip-demo",toId:"residential"}}}};
+   living_world_execution:{journeys:{[target]:{id:"trip-demo",toId:"residential",departRealMs:cityMs-1000}}}};
  const {world}=sendCityText({...p,world:before,realMs:cityMs,payload:{...userPayload,message:"Ты где?"}});
  assert.equal(readCityText({...p,world}).threads[0].messages.at(-1).text,"Я в дороге, Макс. Ещё не добралась.");
+});
+
+test("other residents report a live ride or a public stop, never a private or stale one",()=>{
+ const mayor={id:"10000000-0000-4000-8000-000000000009",name:"Андрей Ветров",age:42};
+ const driver={id:"83e376f0-848e-45e5-b668-a9474ed1f79b",name:"Михаил Корнев",age:36,citySchedule:{profile_key:"sofia-personal-driver"}};
+ for(const [person,expected] of [[roman,/Я пока в дороге/u],[mayor,/Я ещё в дороге/u],[driver,/Макс, я ещё в пути/u]]){
+  const passengers=[...roster.filter(x=>x.id!==person.id),person];
+  const trip={id:"trip-demo",toId:"residential",departRealMs:cityMs-1000};
+  const get=state=>{
+   const args={...p,roster:passengers,world:state,realMs:cityMs,payload:{...userPayload,recipient:person.id,message:"Ты где?"}};
+   return readCityText({...args,world:sendCityText(args).world}).threads[0].messages.at(-1).text;
+  };
+  const underway={per_character:{[person.id]:{living_world_trip_id:trip.id}},living_world_execution:{journeys:{[person.id]:trip}}};
+  assert.match(get(underway),expected);
+  assert.match(get({...underway,living_world_execution:{journeys:{[person.id]:{...trip,departRealMs:cityMs-46*60_000}}}}),/не могу точно/u);
+  const position={public_location_id:"bank",public_location_at:new Date(cityMs-1000).toISOString()};
+  assert.equal(get({per_character:{[person.id]:position}}),"Я в банке, Макс.");
+  assert.match(get({per_character:{[person.id]:{...position,private_zone_id:"hotelroom"}}}),/не могу точно/u);
+ }
 });
 
 test("signed, plain text flow requests an actual action and receives a reply in the same thread",async()=>{
