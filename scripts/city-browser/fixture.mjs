@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer as createHttpsServer } from "node:https";
 import { createCityNavigation, cityView } from "../../src/city-navigation.js";
-import { cityCharacterCutout } from "../../src/city-character-cutouts.js";
+import { cityCharacterCutout, citySofiaAvatarLook } from "../../src/city-character-cutouts.js";
 import { createCityMiniHandler } from "../../src/city-mini-server.js";
 import { createHealthServer } from "../../src/health-server.js";
 import { changeCitySocialLike,readCitySocial,submitCitySocialComment } from "../../src/city-social.js";
@@ -193,7 +193,7 @@ const miniOptions={
     return result;
   }} : {}),
   hasCharacterCutout:id=>(webFixture&&friends.includes(id))||((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia),
-  loadCharacterCutout:async(chatId,id,look)=>webFixture&&friends.includes(id)&&chatId===user?cityCharacterCutout(id,look):(((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia))&&chatId===user?(sofiaFixture??{
+  loadCharacterCutout:async(chatId,id,look)=>chatId===user&&id===sofia&&look===citySofiaAvatarLook?cityCharacterCutout(id,look):webFixture&&friends.includes(id)&&chatId===user?cityCharacterCutout(id,look):(((webFixture||socialFixture)&&[sofia,anna,art].includes(id))||(process.env.CITY_GYM_FIXTURE==="1"&&id===sofia))&&chatId===user?(sofiaFixture??{
     bytes:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII=","base64"),contentType:"image/png",
   }):null,
   createResident:async(chatId,payload)=>{

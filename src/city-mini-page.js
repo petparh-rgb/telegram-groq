@@ -1,3 +1,4 @@
+import {citySofiaAvatarLook} from "./city-character-cutouts.js";
 import {showerAngles} from "./city-shower-scene.js";
 import {cityFriendWardrobe,defaultCityFriendLook} from "./city-friend-wardrobe.js";
 import {defaultSofiaOutfit} from "./city-sofia-outfit-context.js";
@@ -821,7 +822,8 @@ export const cityMiniScript = `
     const id=cityCutoutId(person);
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function"){unavailable?.();return;}
     const style=sofiaCutoutLook(id,location);
-    const look=override!==undefined?override:(style&&turned?style+"-turn":style)||defaultFriendLook(friendWardrobe,id,location);
+    const avatar=frame==="head"&&id===sofiaId&&override===undefined;
+    const look=avatar?${JSON.stringify(citySofiaAvatarLook)}:override!==undefined?override:(style&&turned?style+"-turn":style)||defaultFriendLook(friendWardrobe,id,location);
     const key=look?id+":"+look:id;
     if(!loadedCharacterCutouts.has(key)){
       if(loadedCharacterCutouts.size>=132){unavailable?.();return;}
@@ -838,7 +840,11 @@ export const cityMiniScript = `
       void request.then(url=>{if(!url&&loadedCharacterCutouts.get(key)===request)loadedCharacterCutouts.delete(key);});
     }
     void loadedCharacterCutouts.get(key).then(url=>{
-      if(!url||!hasCityIdentity()){unavailable?.();return;}
+      if(!url||!hasCityIdentity()){
+        if(!url&&avatar&&hasCityIdentity())pictureForCityCharacter(person,frame,change,location,turned,null,unavailable);
+        else unavailable?.();
+        return;
+      }
       const img=element("img",null,"city-cutout"+(frame==="head"?" city-cutout-head":""));
       img.alt="";img.decoding="async";img.src=url;
       change(img);
