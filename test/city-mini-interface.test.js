@@ -65,7 +65,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
 
     if(path==="/city-clock-skip"){
       assert.equal(options.headers["X-City-Clock-Revision"],"0");
-      cityTime={rate:4,revision:1,pending:true};
+      cityTime={...cityTime,revision:1,pending:true};
       return {ok:true,status:200};
     }
     if(path==="/city-move"){
@@ -503,6 +503,14 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   lastSimulatedAt="2026-12-05T12:00:00Z";
   elements.get("refresh").events.click();await flush();
   assert.match(elements.get("city-simulation-status").textContent,/12:00 UTC/);
+  assert.equal(elements.get("city-clock-label").textContent,"12:00 · ×4");
+  assert.equal(elements.get("city-clock-rate").textContent,"1 реальный час = 4 игровых часа.");
+  for(const rate of [8,10,12]){
+    cityTime={...cityTime,rate};
+    elements.get("refresh").events.click();await flush();
+    assert.equal(elements.get("city-clock-label").textContent,"12:00 · ×"+rate);
+    assert.equal(elements.get("city-clock-rate").textContent,"1 реальный час = "+rate+" игровых часов.");
+  }
   await elements.get("clock-skip-6").events.click();
   assert.equal(elements.get("clock-skip-6").disabled,true);
   assert.match(elements.get("city-simulation-status").textContent,/обрабатывает/);
@@ -510,7 +518,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
 
   elements.get("calendar").events.click();await flush();
   const previousCalendarReads=requests.filter(path=>path==="/city-calendar").length;
-  cityTime={rate:4,revision:1,pending:false};
+  cityTime={rate:12,revision:1,pending:false};
   lastSimulatedAt="2026-12-05T12:30:00Z";
   clockPoll();await flush();
   assert.equal(clockPoll,null);
@@ -518,6 +526,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(requests.filter(path=>path==="/city-clock-skip").length,1);
   assert.match(elements.get("city-simulation-status").textContent,/12:30 UTC/);
   assert.equal(elements.get("clock-skip-status").textContent,"Перемотка обработана.");
+  assert.equal(elements.get("city-clock-rate").textContent,"1 реальный час = 12 игровых часов.");
 
   elements.get("map-tab").events.click();
   const carPanel = elements.get("city-car-panel");
