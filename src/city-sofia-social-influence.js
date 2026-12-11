@@ -15,6 +15,7 @@ const topics=Object.freeze({
 });
 export const sofiaPublishedPhotoId=({worldId,entry,copy,actorId=citySofiaId})=>copy.draft?
  digest(worldId,actorId,"special",entry.scene):
+ copy.editorial?digest(worldId,actorId,"wardrobe-note",entry.scene):
  copy.mature?digest(worldId,actorId,"night-photo",entry.scene):digest(worldId,entry.arrivalId,actorId);
 
 // Only public engagement on Sofia's real published photos can inform her

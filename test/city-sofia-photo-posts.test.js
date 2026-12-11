@@ -81,7 +81,7 @@ test("approved media inventory uses bounded metadata queries and rejects another
   if(table==="city_social_art")return [{world_id:worldId,scene_key:"bookshop",published_at_city:new Date(start+H).toISOString()},
     {world_id:"elsewhere",scene_key:"late-piano"}];
   return [{world_id:worldId,look:"wardrobe-v2-sport-black"},
-    {world_id:worldId,look:"wardrobe-v2-home-satin-black-lace"}];
+    {world_id:"elsewhere",look:"wardrobe-v2-home-satin-black-lace"}];
  },worldId);
  assert.deepEqual([...assets.entries()],[["bookshop",start+H],["sofia-photo-workout",null]]);
 });
@@ -139,4 +139,33 @@ test("visible engagement can change Sofia's subsequent editorial choice, but nev
  assert.equal(ordinary.city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-11");
  const noPark={...warm,living_world_execution:{journal:[sources[0]]}};
  assert.equal(advanceSofiaPhotoPosts({...params(noPark,{cityMs:at,realMs:at}),assets}).city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-11");
+});
+
+test("all 25 approved wardrobe looks can supply a purposeful post without exposing a home visit",async()=>{
+ const {citySofiaWardrobe}=await import("../src/city-sofia-wardrobe.js");
+ const {sofiaPhotoCopy}=await import("../src/city-sofia-photo-posts.js");
+ const assets=await rosterSofiaPhotoAssets(async(table,query)=>{
+  assert.doesNotMatch(query.select,/data_base64/u);
+  return table==="city_sofia_wardrobe"?citySofiaWardrobe.map(([id])=>({world_id:worldId,look:"wardrobe-"+id})):[];
+ },worldId);
+ assert.equal(assets.size,25);
+ assert.equal(new Set([...assets.keys()].map(k=>sofiaPhotoCopy(k).look)).size,25);
+
+ let world=advanceSofiaPhotoPosts({...params(),assets});
+ assert.equal(world.city_sofia_photo_posts.posts.length,1);
+ assert.equal(world.city_sofia_photo_posts.posts[0].scene,"sofia-photo-reading");
+ assert.equal(world.city_sofia_photo_posts.posts[0].arrivalId,null);
+ const cover=readCitySocial(params(world)).posts.find(x=>x.scene==="sofia-photo-reading");
+ assert.ok(cover);
+ assert.ok(readCitySocial(params(world,{cityMs:start+H,realMs:start+H})).posts.some(x=>x.id===cover.id));
+ assert.doesNotMatch(cover.text,/сейчас дома|сегодня была|спальня/u);
+
+ const late=Date.UTC(2026,11,13,22);
+ world=advanceSofiaPhotoPosts({...params(world,{realMs:late,cityMs:late}),assets});
+ world=advanceSofiaPhotoPosts({...params(world,{realMs:late+H,cityMs:late+H}),assets});
+ const evening=readCitySocial(params(world,{realMs:late+H,cityMs:late+H,mature:true})).posts;
+ assert.ok(evening.some(x=>x.scene==="sofia-photo-cherry-note"));
+ assert.equal(isCitySocialScene("sofia-photo-cherry-note",false),false);
+ assert.ok(!readCitySocial(params(world,{realMs:late+H,cityMs:late+H})).posts.some(x=>x.scene==="sofia-photo-cherry-note"));
+ assert.equal(new Set(world.city_sofia_photo_posts.posts.map(x=>x.scene)).size,world.city_sofia_photo_posts.posts.length);
 });
