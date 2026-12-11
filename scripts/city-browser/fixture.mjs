@@ -1,3 +1,5 @@
+import {readCitySocialArt} from "../../src/city-social-art.js";
+import {advanceSofiaPhotoPosts} from "../../src/city-sofia-photo-posts.js";
 import {projectInvitationMessages,resolveCityTextAction} from "../../src/city-text-actions.js";
 import {parseCityFavorAction,readCityFavors,changeCityFavor} from "../../src/living-world/resident-favors.js";
 import {appendCityText,readCityText,sendCityText} from "../../src/city-text-inbox.js";
@@ -79,6 +81,7 @@ const socialAt=Date.parse("2026-12-09T23:15:00Z");
 let socialWorld={living_world_execution:{journal:[
   {type:"arrive",id:"lw-2",worldId:world,actorId:anna,locationId:"cafe",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
   {type:"arrive",id:"lw-3",worldId:world,actorId:anna,locationId:"homebedroom",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
+  {type:"arrive",id:"lw-4",worldId:world,actorId:sofia,locationId:"gymweights",recordedAt:new Date(socialAt-2000000).toISOString(),cityMs:socialAt-3600000},
 ]}};
 if(socialFixture){
  const firstNight=socialAt-55*60_000;
@@ -88,6 +91,8 @@ if(socialFixture){
  if(night)socialWorld={...socialWorld,city_social_resident_comments:night};
  const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],
    cityMs:socialAt,realMs:socialAt,includeDiscussionTopics:true};
+ socialWorld=advanceSofiaPhotoPosts({...params,assets:new Map([["sofia-location-gym",null]])});
+ params.world=socialWorld;
  socialWorld={...socialWorld,city_social_resident_comments:advanceResidentSocialComments({...params,
    publicPosts:readCitySocial(params).posts,newsPosts:readCitySocial({...params,news:true}).posts})};
 }
@@ -143,7 +148,8 @@ const miniOptions={
       return {ok:false};
     },
   }:{}),
-  ...(socialFixture?{citySocialArt:async(id)=>id===user?{bytes:loanIllustration,contentType:"image/webp"}:null,citySocial:async(id,mature,action,news)=>{
+  ...(socialFixture?{citySocialArt:async(id,scene,mature)=>id!==user?null:scene==="sofia-location-gym"
+    ?readCitySocialArt(async()=>[],world,scene,mature):{bytes:loanIllustration,contentType:"image/webp"},citySocial:async(id,mature,action,news)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30},{id:art,name:"Артём",age:30,gender:"мужской"}],
       cityMs:socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};

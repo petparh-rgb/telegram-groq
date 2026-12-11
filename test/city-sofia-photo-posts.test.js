@@ -14,7 +14,7 @@ const start=Date.parse("2026-12-13T04:00:00Z");
 const roster=[{id:citySofiaId,name:"София",age:28}];
 const params=(world={},overrides={})=>({world,worldId,roster,realMs:start,cityMs:start,...overrides});
 const assetMap=new Map([["bookshop",start+8*24*H],["park-bench",start+8*24*H],["late-piano",start+8*24*H],
- ["sofia-photo-workout",null],["sofia-photo-red",null],["sofia-photo-denim",null]]);
+ ["sofia-location-gym",null],["sofia-photo-red",null],["sofia-location-park",null]]);
 const advance=(world={},overrides={})=>advanceSofiaPhotoPosts({...params(world,overrides),assets:assetMap});
 const event=(id,locationId,when,extra={})=>({id:"lw-"+id,type:"arrive",worldId,actorId:citySofiaId,
  locationId,recordedAt:new Date(when-35*60_000).toISOString(),cityMs:when-1*H,description:"Не показывать приватные имена",...extra});
@@ -49,7 +49,7 @@ test("photo publication selects an approved match only after a real public arriv
  const old=readCitySocial(params(before,{realMs:at,cityMs:at})).posts.find(p=>p.characterId===citySofiaId&&p.title==="У зала");
  const current=advance(before,{realMs:at,cityMs:at});
  const posts=readCitySocial(params(current,{realMs:at,cityMs:at})).posts;
- const photo=posts.find(p=>p.scene==="sofia-photo-workout");
+ const photo=posts.find(p=>p.scene==="sofia-location-gym");
  assert.equal(current.city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-2");
  assert.ok(photo);
  assert.ok(old, "the arrival already had a generic post");
@@ -83,7 +83,11 @@ test("approved media inventory uses bounded metadata queries and rejects another
   return [{world_id:worldId,look:"wardrobe-v2-sport-black"},
     {world_id:"elsewhere",look:"wardrobe-v2-home-satin-black-lace"}];
  },worldId);
- assert.deepEqual([...assets.entries()],[["bookshop",start+H],["sofia-photo-workout",null]]);
+ assert.equal(assets.get("bookshop"),start+H);
+ assert.equal(assets.has("late-piano"),false);
+ assert.equal(assets.has("sofia-photo-workout"),false);
+ assert.equal(assets.has("sofia-location-gym"),true);
+ assert.equal(assets.has("sofia-location-park"),true);
 });
 
 test("signed browser feed links the right approved photo; the artwork request is still private",async()=>{
@@ -95,16 +99,11 @@ test("signed browser feed links the right approved photo; the artwork request is
  const at=start+16*H;
  const world=advance({...startWorld,living_world_execution:{journal:[event(2,"gymweights",at)]}},{realMs:at,cityMs:at});
  const feed=mature=>readCitySocial(params(world,{realMs:at,cityMs:at,mature}));
- const bytes=readFileSync(new URL("../data/city-character-cutouts/sofia-gym.webp",import.meta.url));
+ const bytes=readFileSync(new URL("../data/city-social-location/gym.webp",import.meta.url));
  const handler=createCityMiniHandler({botToken:token,allowedUsers:new Set([123]),citySocial:async(user,mature)=>feed(mature),
   citySocialArt:async(user,scene,mature)=>{
    if(!feed(mature).posts.some(post=>post.scene===scene))return null;
-   return readCitySocialArt(async(table,q)=>{
-    assert.equal(table,"city_sofia_wardrobe");
-    assert.equal(q.world_id,"eq."+worldId);
-    assert.equal(q.look,"eq.wardrobe-v2-sport-black");
-    return [{data_base64:bytes.toString("base64")}];
-   },worldId,scene,mature);
+   return readCitySocialArt(async()=>assert.fail("scene art does not query the wardrobe"),worldId,scene,mature);
   }});
  const server=createHealthServer(()=>({ready:true}),handler);
  server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -112,7 +111,7 @@ test("signed browser feed links the right approved photo; the artwork request is
  try{
   const headers={"X-Telegram-Init-Data":unsigned.toString(),"X-City-Social-Mode":"public"};
   const res=await fetch(url+"/city-social",{headers});assert.equal(res.status,200);
-  const scene=(await res.json()).feed.posts.find(p=>p.scene==="sofia-photo-workout").scene;
+  const scene=(await res.json()).feed.posts.find(p=>p.scene==="sofia-location-gym").scene;
   const art=await fetch(url+"/city-social-art",{headers:{...headers,"X-City-Social-Scene":scene}});assert.equal(art.status,200);
   assert.deepEqual(Buffer.from(await art.arrayBuffer()),bytes);
   assert.equal((await fetch(url+"/city-social-art",{headers:{"X-City-Social-Mode":"public","X-City-Social-Scene":scene}})).status,401);
@@ -123,7 +122,7 @@ test("signed browser feed links the right approved photo; the artwork request is
 test("visible engagement can change Sofia's subsequent editorial choice, but never invents a visit",async()=>{
  const {formatSofiaPhotoInterest}=await import("../src/city-sofia-social-influence.js");
  const {readSofiaPublicPhotoTopics}=await import("../src/city-sofia-photo-posts.js");
- const assets=new Map([["park-bench",start+8*24*H],["sofia-photo-workout",null],["sofia-photo-denim",null]]);
+ const assets=new Map([["park-bench",start+8*24*H],["sofia-location-gym",null],["sofia-location-park",null]]);
  const initial=advanceSofiaPhotoPosts({...params(),assets});
  const post=readCitySocial(params(initial)).posts.find(p=>p.scene==="park-bench");
  const at=start+16*H, sources=[event(11,"gymweights",at),event(10,"park",at-2*H)];
@@ -141,39 +140,30 @@ test("visible engagement can change Sofia's subsequent editorial choice, but nev
  assert.equal(advanceSofiaPhotoPosts({...params(noPark,{cityMs:at,realMs:at}),assets}).city_sofia_photo_posts.posts.at(-1).arrivalId,"lw-11");
 });
 
-test("all 25 approved wardrobe looks can supply a purposeful post without exposing a home visit",async()=>{
+test("old wardrobe discussions survive without displaying studio art; fresh publishing requires location photos",async()=>{
  const {citySofiaWardrobe}=await import("../src/city-sofia-wardrobe.js");
- const {sofiaPhotoCopy}=await import("../src/city-sofia-photo-posts.js");
  const assets=await rosterSofiaPhotoAssets(async(table,query)=>{
+  assert.equal(table,"city_social_art");
   assert.doesNotMatch(query.select,/data_base64/u);
-  return table==="city_sofia_wardrobe"?citySofiaWardrobe.map(([id])=>({world_id:worldId,look:"wardrobe-"+id})):[];
+  return [];
  },worldId);
- assert.equal(assets.size,25);
- assert.equal(new Set([...assets.keys()].map(k=>sofiaPhotoCopy(k).look)).size,25);
-
- let world=advanceSofiaPhotoPosts({...params(),assets});
- assert.equal(world.city_sofia_photo_posts.posts.length,1);
- assert.equal(world.city_sofia_photo_posts.posts[0].scene,"sofia-photo-reading");
- assert.equal(world.city_sofia_photo_posts.posts[0].arrivalId,null);
- const cover=readCitySocial(params(world)).posts.find(x=>x.scene==="sofia-photo-reading");
- assert.ok(cover);
- assert.ok(readCitySocial(params(world,{cityMs:start+H,realMs:start+H})).posts.some(x=>x.id===cover.id));
- assert.doesNotMatch(cover.text,/сейчас дома|сегодня была|спальня/u);
-
- const late=Date.UTC(2026,11,13,22);
- world=advanceSofiaPhotoPosts({...params(world,{realMs:late,cityMs:late}),assets});
- world=advanceSofiaPhotoPosts({...params(world,{realMs:late+H,cityMs:late+H}),assets});
- const evening=readCitySocial(params(world,{realMs:late+H,cityMs:late+H,mature:true})).posts;
- assert.ok(evening.some(x=>x.scene==="sofia-photo-cherry-note"));
- assert.equal(isCitySocialScene("sofia-photo-cherry-note",false),false);
- assert.ok(!readCitySocial(params(world,{realMs:late+H,cityMs:late+H})).posts.some(x=>x.scene==="sofia-photo-cherry-note"));
- assert.equal(new Set(world.city_sofia_photo_posts.posts.map(x=>x.scene)).size,world.city_sofia_photo_posts.posts.length);
+ assert.equal(assets.size,4);
+ assert.equal(citySofiaWardrobe.length,25);
+ const empty={};
+ assert.equal(advanceSofiaPhotoPosts({...params(empty),assets}),empty);
+ const legacy={city_sofia_photo_posts:{version:1,worldId,startedAt:start,checkedAt:start,
+  posts:[{scene:"sofia-photo-reading",at:start,realAt:start,arrivalId:null}]}};
+ const post=readCitySocial(params(legacy)).posts.find(x=>x.title==="Плед не обязателен");
+ assert.ok(post);
+ assert.equal(post.scene,undefined);
+ assert.ok(changeCitySocialLike(params(legacy),{id:post.id,liked:true}).value.ids.includes(post.id));
+ assert.equal(await readCitySocialArt(async()=>assert.fail("never read wardrobe blobs"),worldId,"sofia-photo-reading",false),null);
 });
 
-test("the four new editorial assets are separate, scoped, and not recycled on future ticks",async()=>{
+test("editorial locations cannot turn into unverified visits and cannot be reused",async()=>{
  const names=["sofia-editorial-gallery-blue","sofia-editorial-flowers-suede","sofia-editorial-park-riding","sofia-editorial-terrace-velvet"];
  const assets=await rosterSofiaPhotoAssets(async(table,query)=>{
-  if(table!=="city_social_art")return [];
+  assert.equal(table,"city_social_art");
   for(const name of names)assert.ok(query.scene_key.includes(name));
   return names.map(scene_key=>({world_id:worldId,scene_key,published_at_city:null}));
  },worldId);
@@ -183,10 +173,22 @@ test("the four new editorial assets are separate, scoped, and not recycled on fu
   const when=at+i*24*H;
   world=advanceSofiaPhotoPosts({...params(world,{cityMs:when,realMs:when}),assets});
  }
- const entries=world.city_sofia_photo_posts.posts;
- assert.equal(entries.length,4);
- assert.deepEqual(new Set(entries.map(entry=>entry.scene)),new Set(names));
- assert.equal(entries.find(entry=>entry.scene===names[3]).arrivalId,null);
- for(const name of names)assert.equal(isCitySocialScene(name,name===names[3]),true);
+ assert.deepEqual(world.city_sofia_photo_posts.posts.map(({scene,arrivalId})=>[scene,arrivalId]),[["sofia-location-park","lw-89"]]);
  assert.equal(isCitySocialScene(names[3],false),false);
+});
+
+test("each contextual photo has a distinct file and is picked only for a matching venue",async()=>{
+ const assets=await rosterSofiaPhotoAssets(async()=>[],worldId);
+ const at=Date.UTC(2026,11,13,22);
+ const bytes=new Set();
+ for(const [suffix,venue] of [["cafe","cafecounter"],["gym","gymweights"],["park","parkmain"],["restaurant","resthall"]]){
+  const world=advanceSofiaPhotoPosts({...params({living_world_execution:{journal:[event(91,venue,at)]}},{realMs:at,cityMs:at}),assets});
+  const entry=world.city_sofia_photo_posts.posts[0];
+  assert.equal(entry.scene,"sofia-location-"+suffix);
+  assert.equal(entry.arrivalId,"lw-91");
+  const art=await readCitySocialArt(async()=>assert.fail("no asset lookup"),worldId,entry.scene,false);
+  assert.equal(art.contentType,"image/webp");
+  bytes.add(art.bytes.toString("base64"));
+ }
+ assert.equal(bytes.size,4);
 });

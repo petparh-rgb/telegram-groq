@@ -18,7 +18,7 @@ import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
 import {giftSocialSceneKeys} from "./city-social-gifts.js";
 import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-art.js";
-import {isSofiaPhotoWardrobeScene} from "./city-sofia-photo-posts.js";
+import {isSofiaPhotoWardrobeScene,isSofiaLocationPhoto} from "./city-sofia-photo-posts.js";
 import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
 import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
@@ -9711,7 +9711,7 @@ const cityMiniHandler = createCityMiniHandler({
     if(!pollingReady||!ALLOWED_USERS.has(Number(chatId)))return null;
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)return null;
-    if(giftSocialSceneKeys.includes(scene)||isSofiaPhotoWardrobeScene(scene)){
+    if(giftSocialSceneKeys.includes(scene)||isSofiaPhotoWardrobeScene(scene)||isSofiaLocationPhoto(scene)){
       if(mature===true&&giftSocialSceneKeys.includes(scene))return null;
       const feed=await runMiniCitySocial(chatId,mature===true);
       if(!feed?.posts.some(post=>post.scene===scene))return null;

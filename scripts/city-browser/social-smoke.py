@@ -74,7 +74,11 @@ def exercise(p, engine, fixture):
     dialog.get_by_role("button", name="Посты Софии", exact=True).tap()
     expect(anna).to_have_count(0)
     expect(posts.first).to_contain_text("София")
-    expect(posts.first.get_by_alt_text(re.compile("София в сюжете поста:"))).to_be_visible()
+    gym = posts.filter(has_text="Перед первым подходом")
+    gym_photo = gym.get_by_alt_text("София в сюжете поста: Перед первым подходом")
+    expect(gym_photo).to_be_visible()
+    assert gym_photo.evaluate("(img) => img.naturalWidth >= 1000 && img.naturalWidth > img.naturalHeight")
+    assert gym_photo.bounding_box()["width"] <= page.viewport_size["width"]
     dialog.get_by_role("button", name="Показать 18+", exact=True).tap()
     expect(posts.first).to_contain_text("18+ · Ночная редакция")
     expect(posts.filter(has_text="Одна нота").get_by_alt_text(re.compile("София в сюжете поста:"))).to_be_visible()
