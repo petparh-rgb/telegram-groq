@@ -14,10 +14,10 @@ const groups = {
   home: "room", residential: "street", park: "open", center: "street",
   cafe: "room", office: "hall", mall: "hall", gym: "hall", reception: "hall",
   gymlounge: "room", restaurant: "room", waterfront: "open", cityhall: "hall",
-  bank: "hall", stripclub: "night", nightclub: "night",
+  bank: "hall", hotel: "hall", stripclub: "night", nightclub: "night",
 };
 const overrides = {
-  homehall:"hall", homebedroom:"room", homebathroom:"narrow", homebalcony:"street",
+  homehall:"hall", hotelroom:"room", homebedroom:"room", homebathroom:"narrow", homebalcony:"street",
   resparking:"street", ressquare:"open", parksport:"open", parkrestroom:"narrow",
   centersquare:"open", centerparking:"street", cafepatio:"open", cafecounter:"hall",
   cafeprivateroom:"room", caferestroom:"narrow", officerestroom:"narrow",

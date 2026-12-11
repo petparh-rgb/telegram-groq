@@ -30,7 +30,7 @@ const dispose=group=>{
 
 test("every 3D-enabled City location and room has bounded true-volume geometry",()=>{
   const locations=CITY_LOCATIONS.filter(l=>!STRIP_CLUB_ROOM_IDS.includes(l.id));
-  assert.equal(locations.length,85);
+  assert.equal(locations.length,87);
   for(const location of locations){
     const venue=createCityVenue3D(THREE,location);
     venue.group.updateMatrixWorld(true);

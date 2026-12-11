@@ -13,6 +13,6 @@ export function cityResidentStyle(location){
   if(family==="home")return "home";
   if(["gym","reception","gymlounge"].includes(family))return "sport";
   if(["restaurant","nightclub","stripclub"].includes(family)||family.startsWith("club"))return "evening";
-  if(["office","cityhall","bank"].includes(family))return "formal";
+  if(["office","cityhall","bank","hotel"].includes(family))return "formal";
   return "default";
 }
