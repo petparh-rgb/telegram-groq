@@ -5,7 +5,7 @@ import {once} from "node:events";
 import {cityView} from "../../src/city-navigation.js";
 import {createCityMiniHandler} from "../../src/city-mini-server.js";
 import {createHealthServer} from "../../src/health-server.js";
-import {cityInvitationVenues,changeCityPlayerInvitation,proposeCityPlayerInvitation,projectCityPlayerInvitations} from "../../src/city-player-invitations.js";
+import {cityInvitationVenues,proposeCityPlayerInvitation,projectCityPlayerInvitations} from "../../src/city-player-invitations.js";
 
 const token=randomBytes(24).toString("hex"),user=123;
 const sofia="12345678-1234-1234-1234-123456789abc",anna="22345678-1234-1234-1234-123456789abc";
@@ -19,6 +19,7 @@ const handler=createCityMiniHandler({
  botToken:token,allowedUsers:new Set([user]),
  loadState:async()=>({view:cityView({location_id:"residential"},new Date(cityMs)),paused:false,visitors:[],cityNow:new Date(cityMs),
   characters:roster.map(c=>({name:c.name,characterId:c.id,invitationVenues:cityInvitationVenues(c)})),playerInvitations:projectCityPlayerInvitations(world,roster,cityMs)}),
+ playerInvitationAction:async()=>({ok:false,message:"Use text for appointment decisions"}),
  cityText:async(_,payload)=>{
   world=projectInvitationMessages(args());
   if(payload){
