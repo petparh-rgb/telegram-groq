@@ -1,3 +1,4 @@
+import {advanceSecurityAssignment} from "./security-assignment.js";
 // A deterministic operational slice. The caller supplies a single saved
 // clock and persists the returned state atomically. No provider, I/O, or
 // permission to invent attendance. Historical replay must supply its own
@@ -13,7 +14,7 @@ const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
 const planRows=w=>w.living_world_public_appointment_outcomes?.items??[];
 
 export function advanceCityOperationalWindow({worldId,world,roster,fromCityMs,toCityMs,lastSimulatedAt,
-  beforeStep,afterStep,allowedActorIds=null,expandedZones=false,privateEgress=false,ownedCarsEnabled=false}={}){
+  beforeStep,afterStep,allowedActorIds=null,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,collectSecurity=false}={}){
  const no={world,cursor:fromCityMs,steps:0,departures:0,arrivals:0,cancellations:0,observations:0};
  if(!worldId||!world||!Array.isArray(roster)||roster.length>100||!time(fromCityMs)||!time(toCityMs)||
    toCityMs<=fromCityMs||toCityMs-fromCityMs>maxSpan||(toCityMs-fromCityMs)%CITY_OPERATION_STEP_MS||
@@ -32,6 +33,7 @@ export function advanceCityOperationalWindow({worldId,world,roster,fromCityMs,to
   const moved=advanceLivePublicMovement({...opts,lastSimulatedAt,allowedActorIds,expandedZones,privateEgress,ownedCarsEnabled});
   const present=observePublicPlanPresence({...opts,world:moved.world});
   current=advancePublicAppointmentLifecycle({...opts,world:present.world,characters:roster});
+  if(collectSecurity)current=advanceSecurityAssignment({...opts,world:current,collectOnly:true});
   departures+=moved.departures;arrivals+=moved.arrivals;cancellations+=moved.cancellations;observations+=present.observations;steps++;
   if(typeof afterStep==="function")afterStep(current,{realMs,cityMs});
  }

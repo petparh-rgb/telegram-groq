@@ -590,6 +590,7 @@ export function createWorldLifeSystem({
               if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
                 !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
+                !isDeepStrictEqual(written.living_world_security_assignment,committed.living_world_security_assignment)||
                 !isDeepStrictEqual(written.living_world_public_appointment_outcomes,committed.living_world_public_appointment_outcomes)||
                 written.living_world_execution?.revision!==committed.living_world_execution?.revision)
                 throw Error("City skipped movement commit not confirmed");
