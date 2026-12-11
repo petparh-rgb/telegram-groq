@@ -1,3 +1,4 @@
+import {appendCityText} from "../city-text-inbox.js";
 import {createHash} from "node:crypto";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {financeRoster} from "./finance-player.js";
@@ -76,7 +77,7 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
    items.push({id,projectKey,scopeId,requesterId:def.id,amount:def.amount,createdAt:cityMs,expiresAt,
     status:"pending",decidedAt:null,receiptId:null});
  }
- return items.length===rows.length?world:{...world,living_world_project_funding:outputLedger(worldId,items)};
+ return items.length===rows.length?world:appendProjectFundingMessages({world:{...world,living_world_project_funding:outputLedger(worldId,items)},worldId,roster:characters,cityMs});
 }
 export function readProjectFunding({world,worldId,cityMs}={}){
  if(!stamp(cityMs))return [];
@@ -148,11 +149,27 @@ export function formatProjectFundingContext({world,worldId,actorId,cityMs}={}){
  if(!own.length&&!status.projects)return "";
  const lines=own.slice(-3).map(r=>
    r.status==="funded"?"Макс выделил целевой игровой бюджет на проект «"+r.title+"». Помни, зачем он помог. Это не личный перевод, не выполнение проекта и не изменение чувств.":
-   r.status==="pending"?(r.role==="Владелец ресторана"?"В этом городском проекте ты выступаешь как владелец ресторана. ":"")+"Ты отправил(а) Максу игровую заявку: «"+r.title+"». "+r.purpose+" Если уместно, можешь кратко сказать о ней и направить в «Экономика города → Проекты». Деньги ещё не выделены; не дави.":
+   r.status==="pending"?(r.role==="Владелец ресторана"?"В этом городском проекте ты выступаешь как владелец ресторана. ":"")+"Ты отправил(а) Максу игровую заявку: «"+r.title+"». "+r.purpose+" Если уместно, можешь кратко сказать о ней и предложить ответить здесь в переписке. Деньги ещё не выделены; не дави.":
    r.status==="declined"?"Заявку «"+r.title+"» Макс отклонил. Не попрошайничай повторно и не выдумывай причину.":"Заявка на проект «"+r.title+"» истекла без оплаты.");
  const signals=readSponsorshipSignals({world,worldId,actorId,cityMs});
  if(signals.loyalty)lines.push("Подтверждённая поддержка повысила твою готовность доверять Максу и сотрудничать; это не обязанность и не романтический интерес.");
  if(status.projects)lines.push("В городе известно, что Макс — "+status.title.toLocaleLowerCase("ru-RU")+
     ". Учитывай репутацию только когда это уместно. Не выдумывай размер его капитала, частные взносы или влияние на чувства.");
  return lines.join(" ");
+}
+
+
+const creditText=amount=>new Intl.NumberFormat("ru-RU").format(amount).replace(/\u00a0|\u202f/gu," ");
+export const projectCreditText=creditText;
+export function appendProjectFundingMessages({world,worldId,roster,cityMs}){
+ const rows=readRows(world,worldId)||[];
+ const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.status==="pending");
+ let next=world;
+ for(const grant of pending){
+  const at=rows.find(r=>r.id===grant.id)?.createdAt;
+  next=appendCityText({world:next,worldId,roster,senderId:grant.requesterId,recipientId:"max",
+   eventKey:"project:"+grant.id,cityMs:at,text:"Макс, нужна твоя помощь. Проект: «"+grant.title+"». "+grant.purpose+
+    " Нужно "+creditText(grant.amount)+" игровых кредитов. Сможешь выделить эту сумму? Ответь «да» или «нет»."});
+ }
+ return next;
 }

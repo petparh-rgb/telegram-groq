@@ -72,7 +72,7 @@ function commit(items,item,message){
  return {ok:true,ledger:{version:1,items:[...other.filter(r=>r.id!==trim),item]},item,message};
 }
 
-export function changeCityPlayerInvitation({action,world,roster=[],relations=[],cityMs,routine=getCityZoneRoutine,newId=randomUUID,occupiedIds=[]}={}){
+export function changeCityPlayerInvitation({action,world,roster=[],relations=[],cityMs,routine=getCityZoneRoutine,newId=randomUUID,occupiedIds=[],preferredStartsAt=null}={}){
  const ctx={roster,world,cityMs,routine};
  const parsed=parseCityPlayerInvitation(action),all=ledgerItems(world?.city_player_invitations);
  if(!time(cityMs)||!all||!parsed||!Array.isArray(roster))return fail("Приглашения пока недоступны.");
@@ -88,9 +88,12 @@ export function changeCityPlayerInvitation({action,world,roster=[],relations=[],
   const trust=bounded(relation?.trust,50),affection=bounded(relation?.affection,0);
   const hostile=trust<15||bounded(relation?.tension,0)>=85&&!strongBond(trust,affection);
   const base={id:newId(),characterId:parsed.characterId,locationId:parsed.locationId,direction:"from_max",createdAt:cityMs,status:"accepted"};
-  const row=!hostile&&firstSlot(base,resident,items,ctx);
+  if(preferredStartsAt!==null&&(!time(preferredStartsAt)||preferredStartsAt<cityMs+10*M||preferredStartsAt>cityMs+18*H))
+   return fail("На это время пока нельзя назначить встречу. Предложи время в ближайшие 18 игровых часов.");
+  const preferred=preferredStartsAt===null?null:{...base,startsAt:preferredStartsAt,endsAt:preferredStartsAt+120*M};
+  const row=!hostile&&(preferred?compatible(preferred,resident,items,ctx)&&preferred:firstSlot(base,resident,items,ctx));
   if(row)return commit(items,row,"Приглашение принято. Встреча появится в списке; деньги не списаны.");
-  return commit(items,{...base,status:"declined",startsAt:cityMs+40*M,endsAt:cityMs+160*M},hostile?"Персонаж не хочет встречаться сейчас.":"У персонажа нет подходящего времени.");
+  return commit(items,{...base,status:"declined",startsAt:cityMs+40*M,endsAt:cityMs+160*M},hostile?"Персонаж не хочет встречаться сейчас.":preferred?"В это время не получится. Предложи другое?":"У персонажа нет подходящего времени.");
  }
  const row=items.find(r=>r.id===parsed.id);
  const resident=row&&roster.find(c=>canSchedule(c)&&String(c.id)===row.characterId);

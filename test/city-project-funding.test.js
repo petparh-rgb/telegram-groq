@@ -81,3 +81,30 @@ test("the public project changes Max's recognition and respect, and produces one
  assert.doesNotMatch(feed.posts[0].text,/650\s?000|100005000/u);
  assert.match(formatProjectFundingContext({...core,actorId:roman}),/спонсор развития города/u);
 });
+
+import {readCityText,sendCityText,appendCityText} from "../src/city-text-inbox.js";
+import {projectInvitationMessages,resolveCityTextAction} from "../src/city-text-actions.js";
+test("resident asks with the price; a yes in that thread debits once; a no debits nothing",()=>{
+ const settings={...base,roster:characters,financeEnabled:true,cityMs:time+10,realMs:time+10};
+ const snapshot=projectInvitationMessages({...settings,world});
+ const grant=rows.find(r=>r.requesterId===roman);
+ const msgs=readCityText({...settings,world:snapshot});
+ assert.match(msgs.threads.find(x=>x.id===roman).messages.at(-1).text,/40 000 игровых кредитов/u);
+ const nonce="10000000-0000-4000-8000-000000000005";
+ function respond(snapshot,recipient,message){
+  const payload={recipient,message,nonce};
+  return sendCityText({...settings,world:snapshot,payload,resolveReply:p=>resolveCityTextAction({...settings,world:snapshot,payload:p})});
+ }
+ const rejected=respond(snapshot,roman,"Нет");
+ assert.equal(readProjectFunding({...settings,world:rejected.world}).find(r=>r.id===grant.id).status,"declined");
+ assert.equal(rejected.world.living_world_city_economy,snapshot.living_world_city_economy);
+ const loose=respond(snapshot,sofia,"Да");
+ assert.equal(loose.world.living_world_city_economy,snapshot.living_world_city_economy);
+ const later=appendCityText({...settings,world:snapshot,senderId:roman,recipientId:"max",text:"Привет!",eventKey:"new-message"});
+ assert.equal(respond(later,roman,"Да").world.living_world_city_economy,snapshot.living_world_city_economy);
+ const accepted=respond(snapshot,roman,"Да");
+ assert.equal(readProjectFunding({...settings,world:accepted.world}).find(r=>r.id===grant.id).status,"funded");
+ assert.equal(readCommercePhone({...base,world:accepted.world,realMs:time+10}).wallet.balance,100005000-grant.amount);
+ assert.equal(respond(accepted.world,roman,"Да").duplicate,true);
+ assert.match(readCityText({...settings,world:accepted.world}).threads.find(x=>x.id===roman).messages.at(-1).text,/выделено 40 000/u);
+});

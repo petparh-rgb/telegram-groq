@@ -88,3 +88,64 @@ test("Sofia can mention her own fresh public stop, but not a private or stale lo
   assert.doesNotMatch(response.text,/clubvip/u);
  }
 });
+
+test("signed, plain text flow requests an actual action and receives a reply in the same thread",async()=>{
+ const token="test-city-text-action",account=71;
+ const auth=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),query_id:"test",user:JSON.stringify({id:account})});
+ auth.set("hash",createHmac("sha256",createHmac("sha256","WebAppData").update(token).digest())
+  .update([...auth].map(([k,v])=>k+"="+v).join("\n")).digest("hex"));
+ const headers={"X-Telegram-Init-Data":auth.toString(),"Content-Type":"application/json"};
+ let row={world_id:worldId,world_state:privateWorld(),updated_at:new Date(cityMs-1000).toISOString()};
+ const cityText=createCityTextRuntime({now:()=>cityMs,withChatLock:async(_,f)=>f(),isAuthorized:id=>id===account,
+  resolveWorldId:async()=>worldId,loadRoster:async()=>roster,
+  db:async(_table,query,method,body)=>{if(method==="PATCH"){assert.equal(query.updated_at,"eq."+row.updated_at);row={...row,...body};}return [row];}});
+ const server=createHealthServer(()=>({ready:true}),createCityMiniHandler({botToken:token,allowedUsers:new Set([account]),cityText}));
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const root="http://127.0.0.1:"+server.address().port;
+ try{
+  const send=message=>fetch(root+"/city-text-send",{method:"POST",headers,body:JSON.stringify({recipient:roman.id,message,nonce})});
+  const response=await send("Роман, пригласи Софию в кафе после тренировки");
+  assert.equal(response.status,200);
+  const result=await response.json();
+  assert.equal(row.world_state.city_resident_favors.items[0].guestId,sofia.id);
+  assert.equal(row.world_state.city_resident_favors.items[0].afterTraining,true);
+  assert.match(result.threads[0].messages.at(-1).text,/Вижу просьбу/u);
+  assert.equal((await send("Роман, пригласи Софию в кафе после тренировки")).status,200);
+  assert.equal(row.world_state.city_resident_favors.items.length,1);
+  assert.equal(result.threads.length,1);
+  assert.doesNotMatch(cityMiniHtml,/Поручения жителям|city-favors-panel/u);
+  assert.doesNotMatch(cityMiniScript,/\/city-favor-action/u);
+ } finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
+
+import {projectInvitationMessages,resolveCityTextAction} from "../src/city-text-actions.js";
+test("resident offers in private chat and only an answer in the matching thread changes its status",()=>{
+ const offerId="10000000-0000-4000-8000-000000000022";
+ const item={id:offerId,characterId:sofia.id,locationId:"cafe",direction:"to_max",status:"pending",
+  createdAt:cityMs-1000,startsAt:cityMs+3600000,endsAt:cityMs+3*3600000};
+ const seed={...privateWorld(),city_player_invitations:{version:1,items:[item]}};
+ const world=projectInvitationMessages({...p,world:seed});
+ const visible=readCityText({...p,world});
+ assert.match(visible.threads.find(x=>x.id===sofia.id).messages[0].text,/увидимся.*Кафе/u);
+ assert.equal(visible.threads.some(x=>x.id===roman.id),false);
+ const run=(recipient,message)=>sendCityText({...p,world,payload:{recipient,message,nonce},
+  resolveReply:payload=>resolveCityTextAction({...p,world,payload})}).world;
+ assert.equal(run(roman.id,"да").city_player_invitations.items[0].status,"pending");
+ assert.equal(run(sofia.id,"нет").city_player_invitations.items[0].status,"declined");
+ const accepted=run(sofia.id,"Да, давай");
+ assert.equal(accepted.city_player_invitations.items[0].status,"accepted");
+ assert.match(readCityText({...p,world:accepted}).threads[0].messages.at(-1).text,/Договорились/u);
+});
+
+test("asking for a meeting at a given time does not silently pick a different slot",()=>{
+ const world=privateWorld();
+ const send=message=>sendCityText({...p,world,payload:{...userPayload,message},
+  resolveReply:payload=>resolveCityTextAction({...p,world,payload})}).world;
+ const proposed=send("Давай встретимся в кафе в 16:30");
+ const decision=proposed.city_player_invitations?.items[0];
+ assert.equal(decision?.status,"accepted");
+ assert.equal(decision.startsAt,cityMs+270*60000);
+ const unavailable=send("Давай встретимся в кафе в 06:30");
+ assert.equal(unavailable.city_player_invitations,undefined);
+ assert.match(readCityText({...p,world:unavailable}).threads[0].messages.at(-1).text,/На это время/u);
+});

@@ -40,3 +40,20 @@ test("decline or insufficient funds leaves both ledgers unchanged",()=>{
  assert.equal(resolveFamilyRequest({...args,decision:"pay",playerId:"s"}).ok,false);
  assert.equal(resolveFamilyRequest({...args,decision:"pay",cityMs:t+49*H,realMs:t+49*H}).ok,false);
 });
+
+test("owner-authorized billions credit preserves the prior wealth ledger and validates exact balance",async()=>{
+ const {MAX_OWNER_WEALTH,readEconomyAccounts}=await import("../src/living-world/city-economy.js");
+ const {createHash}=await import("node:crypto");
+ const worldId="billions-test", playerId="max", at=Date.UTC(2026,11,11);
+ const characters=[{id:playerId,name:"Макс",age:30}];
+ const seed=enableMaxImba({worldId,playerId,characters,realMs:at,cityMs:at,sequence:1});
+ assert.ok(seed.ok);
+ const a=seed.state.accounts[0];
+ const amount=MAX_OWNER_WEALTH-a.balance,eventKey="worldlife:"+worldId+":max-owner-wealth:"+playerId;
+ const id=createHash("sha256").update(JSON.stringify([worldId,playerId,eventKey])).digest("hex").slice(0,32);
+ const updated={...a,balance:MAX_OWNER_WEALTH,ownerWealthGrant:amount,playerSequence:2,lastRealAt:at+1,journal:[...a.journal,
+  {id,eventKey,kind:"capital",category:"owner_wealth",amount,balanceAfter:MAX_OWNER_WEALTH,realAt:at+1,cityAt:at+1}]};
+ const previous={...seed.state,accounts:[updated]};
+ assert.equal(readPlayerWallet({previous,worldId,characters,playerId,realMs:at+1}).balance,MAX_OWNER_WEALTH);
+ assert.equal(readEconomyAccounts({...previous,accounts:[{...updated,ownerWealthGrant:amount+1}]},worldId,at+1),null);
+});
