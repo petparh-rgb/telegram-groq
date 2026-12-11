@@ -637,7 +637,7 @@ export function createWorldLifeSystem({
           if(afterPhotos!==afterGiftSocial&&!isDeepStrictEqual(saved[0]?.world_state?.city_sofia_photo_posts,
              afterPhotos.city_sofia_photo_posts))throw Error("Sofia photo publication not confirmed");
           if(friendships.changed&&["sofia_friendship_outcomes","living_world_public_invitations","public_group_plans"]
-              .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],friendships.world[key])))throw Error("Resident friendship update not confirmed");
+              .some(key=>!isDeepStrictEqual(saved[0]?.world_state?.[key],afterFavors[key])))throw Error("Resident friendship update not confirmed");
           if(afterGifts!==state&&saved[0]?.world_state?.living_world_phone_revision!==afterGifts.living_world_phone_revision)throw Error("Gift resolution not confirmed");
           if(afterBirthday!==state&&saved[0]?.world_state?.city_sofia_birthday_party?.planId!==afterBirthday.city_sofia_birthday_party?.planId)throw Error("Sofia birthday plan not confirmed");
           if(afterVacation!==afterBirthday&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_vacations,afterVacation.living_world_vacations))throw Error("Vacation transition not confirmed");
