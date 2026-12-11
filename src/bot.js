@@ -9700,6 +9700,8 @@ const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadSchedule
   resolveWorldId:getWorldIdForChat,withChatLock,isAuthorized:chatId=>pollingReady&&ALLOWED_USERS.has(Number(chatId)),
   invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId),
   financeEnabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
+  loadAssistantCalls:chatId=>db("calls",{chat_id:"eq."+chatId,call_type:"eq.incoming",status:"eq.missed",
+    select:"caller_id,call_type,status",order:"started_at.desc,id.desc",limit:"12"}),
   loadActionContext:async chatId=>{
     const blocked=Boolean(await miniStoryBlockReason(chatId)||await getStoredActiveStoryId(chatId));
     if(blocked)return {canAct:false};

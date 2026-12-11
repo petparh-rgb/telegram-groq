@@ -185,3 +185,30 @@ test("Sofia's driver's voice follows the verified roster role, not the resident 
  assert.match(reply({...plain,citySchedule:{profile_key:"sofia-personal-driver"}}),/В шахматы играю/u);
  assert.doesNotMatch(reply(plain),/В шахматы играю/u);
 });
+
+test("Kira appears in the City inbox and reports only verified work data without taking actions",async()=>{
+ const {kiraId}=await import("../src/city-executive-assistant.js");
+ const {projectInvitationMessages,resolveCityTextAction}=await import("../src/city-text-actions.js");
+ const {readCityText,sendCityText}=await import("../src/city-text-inbox.js");
+ const worldId="world-kira",cityMs=1800000000000;
+ const known="00000000-0000-4000-8000-000000000001";
+ const roster=[{id:kiraId,name:"Кира Левина",age:29,citySchedule:{profile_key:"max-executive-assistant"}},
+   {id:known,name:"Алина",age:27}];
+ const scope={worldId,roster,cityMs,realMs:cityMs,financeEnabled:true};
+ const base={};
+ const initial=projectInvitationMessages({...scope,world:base});
+ const again=projectInvitationMessages({...scope,world:initial});
+ assert.deepEqual(initial,again);
+ assert.match(readCityText({...scope,world:initial}).threads[0].messages[0].text,/это Кира/);
+ const main={...scope,world:initial};
+ const ask=(message)=>sendCityText({...main,payload:{recipient:kiraId,nonce:"00000000-0000-4000-8000-000000000002",message},resolveReply:p=>
+   resolveCityTextAction({...main,payload:p,assistantCalls:[{caller_id:known,call_type:"incoming",status:"missed"},
+   {caller_id:"foreign",call_type:"incoming",status:"missed"},{caller_id:kiraId,call_type:"incoming",status:"completed"}]})});
+ assert.match(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/Алина/);
+ assert.doesNotMatch(ask("Кто мне звонил?").world.city_text_inbox.rows.at(-1).text,/foreign|Кира/);
+ assert.match(ask("Что в календаре?").world.city_text_inbox.rows.at(-1).text,/встреч и открытых приглашений/);
+ const reply=ask("Какие просьбы о финансировании?");
+ assert.match(reply.world.city_text_inbox.rows.at(-1).text,/Открытых просьб/);
+ assert.deepEqual({...reply.world,city_text_inbox:undefined},{...initial,city_text_inbox:undefined});
+ assert.equal(resolveCityTextAction({...main,roster:[{...roster[0],citySchedule:{}},roster[1]],payload:{recipient:kiraId,message:"Кто звонил?"}}),null);
+});
