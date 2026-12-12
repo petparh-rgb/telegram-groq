@@ -113,7 +113,7 @@ function editorialLeads(characters,cityMs){
  const topicsForWeek=week%2===0?["mayor_program","banking"]:["banking","mayor_review"];
  const leads=topicsForWeek.map(topic=>({id:"desk-"+topic+"-"+week,at,topic}));
  for(const actor of characters.filter(isBusinessOwner).slice(0,8))
-  leads.unshift({id:"desk-owner-"+actor.id+"-"+week,at,topic:week%2===0?"business_owner":"business_review",guestId:actor.id});
+  leads.unshift({id:"desk-owner-"+actor.id+"-"+week,at,topic:week%2===1?"business_owner":"business_review",guestId:actor.id});
  return leads;
 }
 function receipts(world,worldId,cityMs,characters){
