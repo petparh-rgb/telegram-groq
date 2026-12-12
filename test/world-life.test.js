@@ -1196,7 +1196,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
   let requestedWorldRoster = [];
   let requests = 0, prompt = "", providerPrompt = "";
   let row = {
-    world_id: "world", last_simulated_at: initialCheckpoint,
+    world_id: "world", last_simulated_at: initialCheckpoint, updated_at:initialCheckpoint,
     world_state: {
       ...(learning ? {learning_library_v1:appendLearningExample(readLearningLibrary(null,"world"),analyzeLearningExample(
         "— Давай немного поговорим. Если тебе удобно, встретимся в условном месте у старого маяка."
@@ -1290,6 +1290,7 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
           [m.sender_character_id,m.recipient_character_id].some(id=>filter.includes(".eq."+id))));
       }
       if (table === "bot_world_states") {
+        if (method === "PATCH" && params.updated_at && params.updated_at !== "eq."+row.updated_at) return [];
         if (method === "PATCH") row = { ...row, ...structuredClone(body) };
         return [structuredClone(row)];
       }
