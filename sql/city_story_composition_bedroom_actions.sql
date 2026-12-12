@@ -1,0 +1,10 @@
+-- Extend the art key allowlist; keep all old artwork and access rules.
+alter table public.city_story_compositions
+ drop constraint city_story_compositions_composition_key_check,
+ add constraint city_story_compositions_composition_key_check
+ check (composition_key in (
+  'homebedroom-sofia-seated','homebedroom-sofia-artem','homebedroom-sofia-artem-vlad',
+  'homebedroom-sofia-cherry','homebedroom-sofia-plaid','homebedroom-sofia-black',
+  'homebedroom-sofia-artem-kiss','homebedroom-sofia-artem-bed-lean','homebedroom-sofia-artem-kneel',
+  'homebathroom-sofia-shower-front','homebathroom-sofia-shower-side','homebathroom-sofia-shower-back'
+ ));

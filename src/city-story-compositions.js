@@ -5,12 +5,21 @@ import {inspectCityImage} from "./city-image-storage.js";
 export const seatedSofiaBedroom = "homebedroom-sofia-seated";
 
 export const sofiaArtemBedroom = "homebedroom-sofia-artem";
+export const sofiaArtemKissBedroom = "homebedroom-sofia-artem-kiss";
+export const sofiaArtemLeanBedroom = "homebedroom-sofia-artem-bed-lean";
+export const sofiaArtemKneelBedroom = "homebedroom-sofia-artem-kneel";
+export const bedroomActionCompositions=Object.freeze({
+ [sofiaArtemKissBedroom]:"София и Артём обнимаются и целуются",
+ [sofiaArtemLeanBedroom]:"Артём наклоняется к Софии у кровати",
+ [sofiaArtemKneelBedroom]:"София опустилась на колени перед Артёмом",
+});
 export const sofiaArtemVladBedroom = "homebedroom-sofia-artem-vlad";
 export const cityVladId = "a06945e9-f483-4c2b-afdc-de9aff345243";
 export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
   [seatedSofiaBedroom]: Object.freeze([citySofiaId]),
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
+  ...Object.fromEntries(Object.keys(bedroomActionCompositions).map(key=>[key,Object.freeze([citySofiaId,cityArtemId])])),
   [sofiaArtemVladBedroom]: Object.freeze([citySofiaId,cityArtemId,cityVladId]),
 });
 

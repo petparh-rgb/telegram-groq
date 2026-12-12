@@ -248,6 +248,12 @@ def exercise(driver, engine, fixture):
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София на кровати и Артём в кресле в спальне")
     if os.getenv("CITY_PAIR_VISUAL_SCREENSHOT"):
         stage.screenshot(path=os.environ["CITY_PAIR_VISUAL_SCREENSHOT"])
+    web.locator("#story-draft").fill("София и Артём целуются.")
+    with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200):
+        web.locator("#story-send").tap()
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem-kiss")
+    expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София и Артём обнимаются и целуются")
+
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
 
