@@ -2,7 +2,8 @@ import {appendResidentInvitationMessages} from "./resident-invitation-messages.j
 // Canonical public appointments are keyed by world, meeting and participant IDs.
 // Timing, choices and observed attendance are intentionally independent of prose generation.
 import {getCityLocation} from "../city-navigation.js";
-import {groupPlanId,normalizePublicGroupPlan,readPublicGroupPlans} from "../city-group-plans.js";
+import {playerMeetingReservations} from "../city-player-invitations.js";
+import {groupPlanId,normalizePublicGroupPlan,readPublicGroupPlans,publicPlansOverlap} from "../city-group-plans.js";
 import {advancePublicInvitations,isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
 import {readCityClock,cityClockPending} from "../city-clock.js";
@@ -29,8 +30,9 @@ export function publicAppointmentDecision(world,row,cityMs){
  const start=date(row?.plan?.starts_at),created=date(row?.createdAt);
  if(row?.status!=="pending"||!Number.isFinite(created)||!Number.isFinite(start)||created+30*M>cityMs||cityMs>=start)return null;
  const guest=world.per_character?.[row.guestId],host=world.per_character?.[row.hostId];
+ const busy=Array.isArray(row.plan?.participant_ids)&&playerMeetingReservations(world,cityMs).some(slot=>publicPlansOverlap(slot,row.plan));
  return {invitation_id:row.id,actor_id:row.guestId,
-  decision:guest?.living_world_vacation_id||host?.living_world_vacation_id||avoid.test(String(guest?.current_mood||""))?"decline":"accept"};
+  decision:busy||guest?.living_world_vacation_id||host?.living_world_vacation_id||avoid.test(String(guest?.current_mood||""))?"decline":"accept"};
 }
 
 function readOutcomes(world,worldId,cityMs){
@@ -94,7 +96,7 @@ export function advancePublicAppointmentLifecycle({world,worldId,characters,real
   !away.some(id=>id===row.hostId||id===row.guestId)&&!rows.some(other=>other?.id!==row.id&&samePair(row,other)&&
     (date(other.createdAt)>=date(row.createdAt)||["pending","expired"].includes(other.status)&&date(other.plan?.starts_at)>=start-3*D)));
  if(!responses.length&&!expiredPending&&!retry)return out;
- const step=(proposals=[])=>advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,
+ const step=(proposals=[])=>advancePublicInvitations({world,
   proposals,responses,characters,now:new Date(cityMs),occupiedIds:[]});
  let result=step(),replacement=null;
  if(retry&&result.valid){

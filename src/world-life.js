@@ -22,6 +22,7 @@ import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue,publicAppoint
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes,sofiaFriendInboxDue} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
 import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
+import {playerMeetingReservations} from "./city-player-invitations.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
 import { getSofiaBackgroundLearning } from "./learning-library.js";
@@ -1481,12 +1482,12 @@ export function createWorldLifeSystem({
           for(let t=Math.ceil((cityNow+3*3600000)/1800000)*1800000;t+3600000<=cityNow+24*3600000&&!romanticProposals.length;t+=1800000){
             for(const [location_id,activity] of [["cafe","coffee"],["park","walk"],["restaurant","meal"]]){
               const proposal={host_id,guest_id,location_id,activity,starts_at:new Date(t).toISOString(),ends_at:new Date(t+3600000).toISOString()};
-              if(mergePublicGroupPlans(existing,[{...proposal,participant_ids:[host_id,guest_id]}],simulationCharacters,at,{occupiedIds}).length===existing.length+1){romanticProposals.push(proposal);break;}
+              if(mergePublicGroupPlans(existing,[{...proposal,participant_ids:[host_id,guest_id]}],simulationCharacters,at,{occupiedIds,reserved:playerMeetingReservations(storedPreviousState,cityNow)}).length===existing.length+1){romanticProposals.push(proposal);break;}
             }
           }
         }
       }
-      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...romanticProposals,...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
+      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({world:storedPreviousState,proposals:[...romanticProposals,...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
         friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations.filter(p=>p?.activity!=="interview"):[])],responses:Array.isArray(parsed.public_invitation_responses)?parsed.public_invitation_responses.filter(a=>!storedPreviousState.living_world_public_invitations?.items?.some?.(r=>r?.id===a?.invitation_id&&r?.plan?.activity==="interview")):[],characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
@@ -1513,7 +1514,7 @@ export function createWorldLifeSystem({
               ...(travellingIds.has(id)||homeTransitionIds.has(id)||routedIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
-        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds}),
+        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds,reserved:playerMeetingReservations(storedPreviousState,cityNow)}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolveRecordedMeetings({worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,
             events:[...savedEventRows,...currentEvents,...priorMeetings],

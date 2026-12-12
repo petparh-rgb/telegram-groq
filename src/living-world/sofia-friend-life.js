@@ -93,7 +93,7 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
      (timestamp(other.createdAt)>=timestamp(row.createdAt)||
       ["pending","expired"].includes(other.status)&&timestamp(other.plan?.starts_at)>=start-3*D)))?.row:null;
   const followup=allowPropose&&!retry?chooseSofiaFeedFollowup({world,worldId,friends,cityMs,blocked}):null;
-  const args={characters,now,invitationLedger:world.living_world_public_invitations,
+  const args={world,characters,now,invitationLedger:world.living_world_public_invitations,
     plans:world.public_group_plans,friendOutcomes:nextOutcomes,occupiedIds:blocked};
   const fromFeed=followup?proposeSofiaFriendOuting({...args,feedFollowup:followup}):[];
   // A real conversation in Sofia's public comments can take the place
@@ -103,7 +103,7 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
   if(proposals.length||responses.length||sofiaFriendInboxDue(world,cityMs)&&rows.some(r=>r.status==="pending"&&timestamp(r.plan?.starts_at)<=cityMs)){
    // Observe outcomes before pruning ended agreements; mutations only move
    // proposals or responses through the existing canonical plan ledger.
-   const result=advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,
+   const result=advancePublicInvitations({world,
     proposals,responses,characters,now,occupiedIds:[]});
    if(result.valid&&!isDeepStrictEqual(result.ledger,world.living_world_public_invitations)){
     patch={...patch,living_world_public_invitations:result.ledger,public_group_plans:result.plans};

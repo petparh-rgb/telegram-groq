@@ -54,9 +54,16 @@ const no=/^(?:нет|не смогу|не получится|не буду|не 
 const cancel=/^(?:отмени|отменяю|давай отменим) (?:просьбу|поручение|встречу|приглашение)[\s!.]*$/u;
 const civicDetails=/^(?:нужны (?:детали|подробности)|(?:дай|пришли) (?:детали|подробности|смету)|расскажи подробнее|почему срочно)[\s!?.]*$/u;
 const partialAmount=/^(?:выдели|выделю|частично)\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3}){1,2})(?:\s+(?:игровых\s+)?кредитов)?[.!\s]*$/u;
+// Use the same intent for routing and execution, including the example we
+// give when the date was supplied without a time.
+const meetingRequest=/(?:^|\P{L})(?:давай\s+(?:встретимся|увидимся|сходим|поужинаем)|пойдем|(?:пригласи|позови)\s+меня)(?=\P{L}|$)/u;
+const shortMeetingRequest=/^давай\s+(?:в|на)\s+(?:кафе|ресторан|парк|набережную|тц|торговый центр|ночной клуб)(?:\s+(?:завтра|сегодня))?(?:\s+в\s+\d[\d:.]*)?[\s!?.]*$/u;
+const asksToMeet=t=>meetingRequest.test(t)||shortMeetingRequest.test(t);
+const negation=/(?:^|\P{L})(?:не|нет|отмена|передумал[аи]?)(?=\P{L}|$)/u;
+
 export function isCityActionMessage(message){
  const t=normalize(message);
- return partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
+ return partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||asksToMeet(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается/u.test(t);
 }
 
 export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,requireReplyTarget=false}){
@@ -152,6 +159,7 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   return {world,text:"Уточни, какую встречу ты хочешь отменить."};
  }
  const place=destination(t);
+ if(negation.test(t)&&(asksToMeet(t)||/пригласи|позови/u.test(t)))return {world,text:"Хорошо, новую встречу не назначаю."};
  const submit=(kind,extra={})=>{
   if(!canAct)return {world,text:"Сейчас не могу взять просьбу. Напиши чуть позже."};
   const input=parseCityFavorAction({action:"submit",nonce:payload.nonce,actorId:actor,kind,...extra});
@@ -172,13 +180,16 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  }
  if(/как (?:там в|обстановка)|узнай.*обстановк/u.test(t)&&["cafe","restaurant"].includes(place))return submit("venue",{place});
  if(/как продвигается|расскажи о своем плане/u.test(t))return submit("progress");
- if(/давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем|(?:пригласи|позови)\s+меня/u.test(t)){
+ if(asksToMeet(t)){
   if(!place||place==="gym")return {world,text:"Где хочешь встретиться? Например, в кафе, ресторане или парке."};
-  const when=/(?:^|\s)в\s+(\d{1,2})(?::([0-5]\d))?(?:\s|[.,!?]|$)/u.exec(t);
-  if(!when&&/завтра|сегодня вечером|послезавтра/u.test(t))return {world,text:"Во сколько? Напиши, например, «Давай в кафе завтра в 10:30»."};
+  // Never turn a malformed, partial or ambiguous time into an automatic slot.
+  const when=/(?:^|\s)в\s+(\d{1,2})(?::([0-5]\d))?(?=\s|[.,!?](?:\s|$)|$)/u.exec(t);
+  const rest=when?t.replace(when[0],""):t;
+  if(/\d|послезавтра/u.test(rest)||when&&+when[1]>23||/сегодня/u.test(t)&&/завтра/u.test(t))
+   return {world,text:"Уточни одно время на сегодня или завтра, например «в 18:30»."};
+  if(!when&&/завтра|сегодня вечером/u.test(t))return {world,text:"Во сколько? Напиши, например, «Давай в кафе завтра в 10:30»."};
   let start=null;
   if(when){
-   if(+when[1]>23||/послезавтра/u.test(t))return {world,text:"Напиши время в формате 18:30 на сегодня или завтра."};
    const day=Math.floor(cityMs/86400000)+(t.includes("завтра")?1:0);
    start=day*86400000+(+when[1]*60+(when[2]?+when[2]:0))*60000;
   }

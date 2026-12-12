@@ -1,3 +1,4 @@
+import {playerMeetingReservations} from "../city-player-invitations.js";
 import {projectCityBirthdays} from "../city-calendar.js";
 import {groupPlanId,mergePublicGroupPlans} from "../city-group-plans.js";
 import {resolveSofiaFriends} from "./sofia-friends.js";
@@ -31,7 +32,7 @@ export function advanceSofiaBirthdayParty({world,roster,cityMs}={}){
    for(const guests of [friends,...friends.map(f=>[f])]){
      const plan={participant_ids:[birthday.characterId,...guests.map(f=>f.friendId)].sort(),location_id:"restaurant",activity:"meal",
        starts_at:new Date(startsAt).toISOString(),ends_at:new Date(end).toISOString()};
-     const plans=mergePublicGroupPlans(before,[plan],roster,now);
+     const plans=mergePublicGroupPlans(before,[plan],roster,now,{reserved:playerMeetingReservations(world,cityMs)});
      if(plans.length!==before.length+1)continue;
      return {...world,public_group_plans:plans,city_sofia_birthday_party:{date,planId:groupPlanId(plan),plan}};
    }

@@ -47,6 +47,14 @@ function compatible(row,resident,all,{roster,world,cityMs,routine}){
  if(all.some(r=>r.id!==row.id&&r.status==="accepted"&&overlap(row,r)))return false; // Max cannot be in two places
  return !readPublicGroupPlans(world?.public_group_plans,roster,new Date(cityMs)).some(p=>p.participant_ids.includes(row.characterId)&&overlap(row,{startsAt:Date.parse(p.starts_at),endsAt:Date.parse(p.ends_at)}));
 }
+// Only accepted appointments reserve time. Keep these out of the public
+// calendar and its size limit: Max is never a participant in an NPC plan.
+export function playerMeetingReservations(world,cityMs){
+ return (ledgerItems(world?.city_player_invitations)??[]).filter(r=>
+  r.status==="accepted"&&r.createdAt<=cityMs&&cityMs<r.endsAt
+ ).map(r=>({participant_ids:[r.characterId],starts_at:new Date(r.startsAt).toISOString(),ends_at:new Date(r.endsAt).toISOString()}));
+}
+
 function firstSlot(base,resident,all,ctx){
  const earliest=Math.ceil((ctx.cityMs+40*M)/(15*M))*15*M;
  for(let startsAt=earliest;startsAt<=ctx.cityMs+18*H;startsAt+=15*M){

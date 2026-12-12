@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {changeCityPlayerInvitation} from "../src/city-player-invitations.js";
+import {advancePublicInvitations} from "../src/living-world/public-invitations-bridge.js";
+import {advancePublicAppointmentLifecycle} from "../src/living-world/public-appointment-lifecycle.js";
+import {isCityActionMessage,resolveCityTextAction} from "../src/city-text-actions.js";
+
+const H=3600000,now=Date.parse("2026-12-21T14:00:00Z");
+const iso=ms=>new Date(ms).toISOString();
+const a="5cd10d42-9b81-401b-91f1-ac6c96bdaf64",b="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
+const roster=[{id:a,name:"Алина",age:27},{id:b,name:"Артём",age:30}];
+const scope={worldId:"calendar",roster,realMs:now,cityMs:now,world:{}};
+const slot=now+4*H;
+const book=world=>changeCityPlayerInvitation({...scope,world,preferredStartsAt:slot,
+ action:{action:"invite",characterId:a,locationId:"park"}});
+const propose=(world,start=slot,host=b)=>advancePublicInvitations({world,characters:roster,now:new Date(now),proposals:[
+ {host_id:host,guest_id:host===a?b:a,location_id:"cafe",activity:"coffee",starts_at:iso(start),ends_at:iso(start+H)}
+]});
+
+test("player meetings reserve either participant for NPC proposals, with open interval ends",()=>{
+ const booking=book({});
+ assert.equal(booking.item.status,"accepted");
+ const world={city_player_invitations:booking.ledger};
+ for(const host of [a,b]){
+  assert.equal(propose(world,slot,host).ledger.items.length,0);
+  assert.equal(propose(world,slot+1.5*H,host).ledger.items.length,0);
+  assert.equal(propose(world,slot+2*H,host).ledger.items.length,1);
+ }
+ const cancelled=changeCityPlayerInvitation({...scope,world,action:{action:"cancel",id:booking.item.id}});
+ assert.equal(propose({city_player_invitations:cancelled.ledger}).ledger.items.length,1);
+});
+
+test("acceptance rechecks time against player bookings made after the proposal in both directions",()=>{
+ const {ledger,plans}=propose({});
+ const pending={living_world_public_invitations:ledger,public_group_plans:plans};
+ const world={...pending,city_player_invitations:book(pending).ledger};
+ const at=now+H/2;
+ const decide=world=>advancePublicInvitations({world,characters:roster,now:new Date(at),
+  responses:[{actor_id:a,invitation_id:ledger.items[0].id,decision:"accept"}]});
+ assert.equal(decide(world).plans.length,0);
+ const next=advancePublicAppointmentLifecycle({...scope,world,characters:roster,realMs:at,cityMs:at});
+ assert.equal(next.city_player_invitations.items[0].status,"accepted");
+ assert.equal(next.public_group_plans.length,0);
+ assert.equal(next.living_world_public_invitations.items[0].status,"declined");
+ const accepted=decide(pending);
+ assert.equal(accepted.plans.length,1);
+ assert.equal(book({public_group_plans:accepted.plans}).item.status,"declined");
+});
+
+const send=(message,cityMs=now)=>resolveCityTextAction({...scope,cityMs,realMs:cityMs,payload:{recipient:a,message}});
+test("an invitation hint routes back to the same action and honours the exact time",()=>{
+ const at=now+6*H;
+ const example=send("Давай встретимся в кафе завтра",at).text.match(/«([^»]+)»/u)[1];
+ assert.equal(isCityActionMessage(example),true);
+ assert.equal(send(example,at).world.city_player_invitations.items[0].status,"declined","work still blocks a weekday");
+ const row=send(example,Date.parse("2026-12-25T20:00:00Z")).world.city_player_invitations.items[0];
+ assert.equal(row.status,"accepted");
+ assert.equal(row.startsAt,Date.parse("2026-12-26T10:30:00Z"));
+ assert.equal(send("Пойдём в кафе").world.city_player_invitations.items[0].status,"accepted");
+});
+test("negative or ambiguous invitations never silently pick another time",()=>{
+ for(const phrase of ["Не пойдем в кафе","Давай не пойдём в кафе","Не позови меня в кафе",
+   ...["в 18:75","в 18:7","в 18.75","в 27","в 18:30 или в 19:00","сегодня или завтра в 18:00","18:30"].map(t=>"Давай встретимся в кафе "+t)]){
+  assert.equal(send(phrase)?.world,scope.world,phrase);
+ }
+});
