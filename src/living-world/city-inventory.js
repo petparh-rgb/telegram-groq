@@ -82,7 +82,7 @@ export function recordPurchaseDelta({previous,economyBefore,economyAfter,worldId
    // Services are receipts, not physical possessions. Online orders must
    // contain deliverable goods to create a parcel.
    if(!lines.some(x=>goods.has(x.sku)))continue;
-   if(isOnlineStore(t.locationId)){
+   if(isOnlineStore(t.locationId)&&t.instantGift!==true){
     if(state.orders.length>=MAX||state.orders.some(o=>o.receiptId===t.id)||!time(t.cityAt+6*H))return fail("order_limit_or_duplicate");
     state.orders.push({id:orderId(worldId,t.id),receiptId:t.id,buyerId:beneficiary,payerId:a.actorId,storeId:t.locationId,lines,paidAt:t.cityAt,readyAt:t.cityAt+6*H,status:"paid",receivedAt:null});
    }else if(!addItems(state,t.id,beneficiary,lines,t.cityAt))return fail("inventory_limit_or_duplicate");

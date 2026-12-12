@@ -1,3 +1,4 @@
+import {askedCityMoneyChoice,replyToCityMoneyQuestion,readCityMoneyRequests} from "./living-world/city-chat-money.js";
 import {isKira,kiraId,kiraTextReply} from "./city-executive-assistant.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from "./living-world/security-assignment.js";
@@ -60,6 +61,15 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  const ownAssistant=kiraTextReply({world,worldId,roster,cityMs,payload,financeEnabled});
  if(ownAssistant)return ownAssistant;
  const actor=payload.recipient,t=normalize(payload.message);
+ const choice=financeEnabled&&askedCityMoneyChoice(t);
+ if(choice&&!cityClockPending(world)){
+  const reply=replyToCityMoneyQuestion({world,worldId,roster,cityMs,actorId:actor,kind:choice,nonce:payload.nonce});
+  if(reply)return reply;
+ }
+ const currentMoney=financeEnabled&&readCityMoneyRequests({world,worldId,roster,cityMs}).find(r=>r.status==="pending"&&r.recipientId===actor&&
+   isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:"money:"+r.id}));
+ if(currentMoney&&(yes.test(t)||no.test(t)))return {world,text:yes.test(t)?
+  "Сумма и кнопка подтверждения уже в этой переписке. Пока деньги не списаны.":"Хорошо. Можешь закрыть просьбу кнопкой «Отказать».",replyRef:"money:"+currentMoney.id};
  canAct=canAct&&!cityClockPending(world)&&!readCityClock(world.city_clock)?.paused;
  const security=resolveSecurityChat({world,worldId,roster,cityMs,realMs,payload,canAct,financeEnabled});
  if(security)return security;

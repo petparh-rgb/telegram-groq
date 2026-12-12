@@ -99,6 +99,7 @@ if(socialFixture){
    publicPosts:readCitySocial(params).posts,newsPosts:readCitySocial({...params,news:true}).posts})};
 }
 
+import {readCityMoneyRequests} from "../../src/living-world/city-chat-money.js";
 let textFixtureWorld=null,favorFixtureWorld={};
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
@@ -124,16 +125,21 @@ const miniOptions={
       }
       return readCityText(args);
     }
-    const args={worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],cityMs:now().getTime()};
+    const args={worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}],cityMs:now().getTime(),financeEnabled:phase==="city-text"};
     textFixtureWorld??=appendCityText({...args,world:{},senderId:anna,recipientId:sofia,
       text:"Только личное сообщение между жителями",eventKey:"npc:test"});
+    if(phase==="city-text"){
+     textFixtureWorld={...textFixtureWorld,...commerceWorld,city_text_inbox:textFixtureWorld.city_text_inbox??commerceWorld.city_text_inbox};
+     if(commerceWorld.city_text_inbox?.rows?.some(x=>x.text.startsWith("Перевод: ")||x.text.startsWith("Подарок: ")))textFixtureWorld.city_text_inbox=commerceWorld.city_text_inbox;
+    }
     if(payload){
       const sent=sendCityText({...args,world:textFixtureWorld,payload,
         resolveReply:p=>resolveCityTextAction({...args,world:textFixtureWorld,payload:p})});
       if(!sent)return null;
       textFixtureWorld=sent.world;
+      if(phase==="city-text")commerceWorld=sent.world;
     }
-    return readCityText({...args,world:textFixtureWorld});
+    return {...readCityText({...args,world:textFixtureWorld}),moneyRequests:readCityMoneyRequests({...args,world:textFixtureWorld})};
   }}:{}),
   ...(npcFixture?{
     npcOpening:async(uid,room,since)=>{
@@ -191,7 +197,7 @@ const miniOptions={
     }
     const sponsors=[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}];
     const args={world:commerceWorld,worldId:world,characters:phase==="sponsor"?sponsors:
-      ["quick-gift","collect-order","home-keys"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
+      ["quick-gift","collect-order","home-keys","city-text"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
       realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const liveGift=["collect-order","home-keys"].includes(phase)&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
