@@ -84,3 +84,48 @@ test("an ordinary approach still needs a different known room and Sofia to be fr
  assert.equal(plan(homeConversationPresence,revise("homebathroom","Ненадолго зашла в туалет")),null);
  assert.equal(plan(homeConversationPresence,revise(undefined,"Читает книгу")),null);
 });
+
+test("a background checkpoint keeps fresh room evidence private, without renewing it after a move",async t=>{
+ const {createWorldLifeSystem}=await import("../src/world-life.js");
+ const at=Date.parse("2026-12-21T14:00:00Z");
+ t.mock.method(Date,"now",()=>at);
+ const day=Math.floor(at/86400000),arrival=stamp(at-min);
+ const checkpoint=async (person,report={})=>{
+  const errors=[];
+  let row={world_id:worldId,last_simulated_at:stamp(at-180*min),world_state:{per_character:{[id]:person}}};
+  const worker=createWorldLifeSystem({
+   db:async(table,query,method,body)=>{
+    if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
+    if(table==="bot_world_accounts")return [{world_id:worldId}];
+    if(table==="bot_world_states"){
+     if(method==="PATCH")row={...row,...structuredClone(body)};
+     return [structuredClone(row)];
+    }
+    return [];
+   },
+   loadWorldCharacters:async()=>[profile],withChatLock:async(_,f)=>f(),
+   logger:{log(){},warn(){},error(...e){errors.push(e);}},
+   groq:{chat:{completions:{create:async input=>{
+    assert.doesNotMatch(JSON.stringify(input.messages),/city_npc_home_arrival|sofia_home_approach_day|sofia_shower/u);
+    return {choices:[{message:{content:JSON.stringify({events:[],per_character:report})}}]};
+   }}}},
+  });
+  await worker.tick();
+  assert.deepEqual(errors,[]);
+  assert.equal(row.last_simulated_at,stamp(at));
+  return row.world_state.per_character[id];
+ };
+ const person={private_zone_id:"homekitchen",private_zone_at:arrival,sofia_home_approach_day:day,
+  city_npc_home_arrival:{locationId:"homekitchen",intent:"sofia_home_approach",at:arrival,playerAt:stamp(at-5*min)}};
+ const preserved=await checkpoint(person);
+ assert.deepEqual(preserved.city_npc_home_arrival,person.city_npc_home_arrival);
+ assert.equal(preserved.sofia_home_approach_day,day);
+ const moved=await checkpoint(person,{[id]:{public_location_id:"park"}});
+ assert.equal(moved.city_npc_home_arrival,undefined);
+ assert.equal(moved.sofia_home_approach_day,day);
+ const shower={...state.per_character[id],private_zone_at:stamp(at-7*min),
+  sofia_shower:{clockRevision:null,startedCityMs:at-7*min,arrivedAt:stamp(at-7*min)}};
+ assert.deepEqual((await checkpoint(shower)).sofia_shower,shower.sofia_shower);
+ const expired={...shower,sofia_shower:{...shower.sofia_shower,startedCityMs:at-45*min}};
+ assert.equal((await checkpoint(expired)).sofia_shower,undefined);
+});

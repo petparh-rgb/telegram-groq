@@ -34,18 +34,18 @@ export function normalizePublicGroupPlan(raw,characters,now=new Date(),{checkSch
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   return validatePlan(raw,roster,now.getTime(),false,null,checkSchedule);
 }
-const overlaps=(a,b)=>a.starts_at<b.ends_at&&b.starts_at<a.ends_at&&a.participant_ids.some(id=>b.participant_ids.includes(id));
+export const publicPlansOverlap=(a,b)=>a.starts_at<b.ends_at&&b.starts_at<a.ends_at&&a.participant_ids.some(id=>b.participant_ids.includes(id));
 
 export function readPublicGroupPlans(raw,characters,now=new Date(),allowEndedSince=null){
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   const output=[];
   for(const item of Array.isArray(raw)?raw.slice(0,12):[]){
     const plan=validatePlan(item,roster,now.getTime(),true,allowEndedSince);
-    if(plan&&!output.some(old=>overlaps(old,plan)))output.push(plan);
+    if(plan&&!output.some(old=>publicPlansOverlap(old,plan)))output.push(plan);
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
 }
-export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(),{occupiedIds=[]}={}){
+export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(),{occupiedIds=[],reserved=[]}={}){
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   const output=readPublicGroupPlans(previous,characters,now);
   // Preserve valid existing agreements; only newly proposed plans are blocked.
@@ -56,7 +56,7 @@ export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(
   for(const item of Array.isArray(proposed)?proposed.slice(0,12):[]){
     if(output.length>=8||added>=3)break;
     const plan=validatePlan(item,roster,now.getTime());
-    if(!plan||plan.participant_ids.some(id=>occupied.has(id))||output.some(old=>overlaps(old,plan)))continue;
+    if(!plan||plan.participant_ids.some(id=>occupied.has(id))||reserved.some(slot=>publicPlansOverlap(slot,plan))||output.some(old=>publicPlansOverlap(old,plan)))continue;
     output.push(plan);added++;
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));

@@ -1,24 +1,25 @@
 // Ordinary public dialogue attached to an already observed group agreement.
 // No additional model call. Only a scoped, bounded transcript is persisted.
-import {attendanceKey,dialogueKey,dialoguePrefix,meetingEventSaved} from "./public-meeting-events.js";
+import {activityKey,attendanceKey,dialogueKey,dialoguePrefix,meetingEventSaved,recordedActivity} from "./public-meeting-events.js";
 import {groupPlanId} from "../city-group-plans.js";
 import {findCharacterIdentityConflicts} from "../story-output-guard.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?Date.parse(v):NaN;
 const sorted=ids=>JSON.stringify([...ids].sort());
 const norm=s=>s.normalize("NFKC").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu," ").trim();
-export function buildPublicMeetingDialogueRows({proposals,plans,evidence,characters,occupiedIds=[],worldId,storyId=null,cityStart,cityEnd,realAt,previousEvents=[]}={}){
+export function buildPublicMeetingDialogueRows({proposals,plans,evidence,characters,occupiedIds=[],worldId,storyId=null,cityStart,cityEnd,realAt,previousEvents=[],effectOccupiedIds=occupiedIds}={}){
  if(!key(worldId)||(storyId!==null&&!key(storyId))||!Array.isArray(plans)||!Array.isArray(evidence)||!Array.isArray(characters)||!Array.isArray(occupiedIds)||typeof realAt!=="function"||!Number.isFinite(cityStart)||!Number.isFinite(cityEnd)||cityStart>cityEnd)return [];
  const roster=new Map(characters.filter(c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name??"").trim()&&String(c.name).trim().toLocaleLowerCase("ru-RU")!=="макс").map(c=>[String(c.id),String(c.name).trim().slice(0,80)]));
  const blocked=new Set(occupiedIds.map(String)),out=[];
  const items=Array.isArray(proposals)?proposals.slice(0,8):[];
  const prior=new Set((Array.isArray(previousEvents)?previousEvents:[]).filter(e=>e?.world_id==null||e.world_id===worldId).map(e=>e?.event_key));
+ const recorded=[...prior].filter(k=>typeof k==="string"&&k.startsWith("lw-public-dialogue:"+worldId+":")).length;
  for(const plan of plans.slice(0,12)){
-  if(out.length>=2)break;
+  if(recorded+out.length>=2)break;
   const ids=plan?.participant_ids;
   if(!Array.isArray(ids)||ids.length<2||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!roster.has(id)||blocked.has(id)))continue;
   const id=groupPlanId(plan),eventKey=dialogueKey(worldId,id);
-  if(prior.has(eventKey)||prior.has(attendanceKey(worldId,id)))continue;
+  if(prior.has(eventKey)||prior.has(attendanceKey(worldId,id))||prior.has(activityKey(worldId,id)))continue;
   const proofs=evidence.filter(e=>e?.plan_id===id&&e.location_id===plan.location_id&&Array.isArray(e.participant_ids)&&sorted(e.participant_ids)===sorted(ids));
   const candidates=items.filter(p=>p?.plan_id===id);
   if(proofs.length!==1||candidates.length!==1)continue;
@@ -44,15 +45,46 @@ export function buildPublicMeetingDialogueRows({proposals,plans,evidence,charact
   if(description.length>700)continue;
   const real=priorObservation?new Date(proofs[0].recorded_at):realAt(occurred);
   if(!(real instanceof Date)||!Number.isFinite(real.getTime()))continue;
-  out.push({world_id:worldId,source_story_id:storyId,event_key:eventKey,event_type:"offscreen",occurred_at:real.toISOString(),description,participant_ids:[...ids],known_by:[...ids],importance:2});
+  const city_meeting={version:1,plan_id:id,city_ms:occurred,observed_city_at:proofs[0].observed_city_at,
+   ...dialogueSnapshot(p,ids,ids.some(actor=>effectOccupiedIds.includes(actor)))};
+  out.push({world_id:worldId,source_story_id:storyId,event_key:eventKey,city_meeting,event_type:"offscreen",occurred_at:real.toISOString(),description,participant_ids:[...ids],known_by:[...ids],importance:2});
  }
  return out;
 }
 
-// Consequences are accepted only from a new, exactly confirmed dialogue row.
-// A duplicate INSERT returning no row cannot authorize another change.
+// Store only bounded, participant-scoped enums and numbers in the same
+// INSERT as the conversation. Never put private effects in diary prose.
 const moods={calm:"Спокойное настроение",cheerful:"Хорошее настроение",thoughtful:"Задумчивое настроение",concerned:"Обеспокоенность"};
 const goals={follow_up:"Вернуться к обсуждённому вопросу",finish_errand:"Завершить текущие дела",rest:"Немного отдохнуть",keep_contact:"Поддерживать общение"};
+const pairIn=(e,ids)=>ids.includes(e?.actor_id)&&ids.includes(e?.target_id)&&e.actor_id!==e.target_id;
+const validDelta=e=>["trust","affection","tension"].every(f=>Number.isInteger(e[f])&&Math.abs(e[f])<=2)&&
+ (e.trust!==0||e.affection!==0||e.tension!==0);
+function dialogueSnapshot(proposal,ids,away){
+ const rows=(field,limit)=>Array.isArray(proposal[field])?proposal[field].slice(0,limit):[];
+ const impressions=rows("impressions",12);
+ return {
+  impressions:impressions.filter(e=>pairIn(e,ids)&&["positive","negative"].includes(e.impression)&&
+    impressions.filter(other=>other?.actor_id===e.actor_id&&other.target_id===e.target_id).length===1)
+   .map(({actor_id,target_id,impression})=>({actor_id,target_id,impression})),
+  personal_effects:away?[]:rows("personal_effects",8).filter(e=>ids.includes(e?.actor_id)).map(({actor_id,mood,goal})=>({
+   actor_id,...(typeof mood==="string"&&Object.hasOwn(moods,mood)?{mood}:{}),
+   ...(typeof goal==="string"&&Object.hasOwn(goals,goal)?{goal}:{})
+  })).filter(e=>e.mood||e.goal),
+  relationship_effects:away?[]:rows("relationship_effects",12).filter(e=>pairIn(e,ids)&&validDelta(e))
+    .map(({actor_id,target_id,trust,affection,tension})=>({actor_id,target_id,trust,affection,tension})),
+ };
+}
+
+export function persistedDialogueEffects({worldId,plans,evidence,rows}){
+ const savedRows=[];
+ for(const plan of plans){
+  const eventKey=dialogueKey(worldId,groupPlanId(plan));
+  const matches=rows.filter(e=>e.event_key===eventKey);
+  if(matches.length===1&&matches[0].city_meeting&&recordedActivity(matches[0],worldId,plan,evidence))savedRows.push(matches[0]);
+ }
+ return {dialogueRows:savedRows,savedRows,proposals:savedRows.map(r=>r.city_meeting)};
+}
+
 export function readPublicDialogueConsequences({proposals,dialogueRows,savedRows,occupiedIds=[]}={}){
  const result={personal:{},relationships:[]};
  if(!Array.isArray(proposals)||!Array.isArray(dialogueRows)||!Array.isArray(savedRows)||!Array.isArray(occupiedIds))return result;
@@ -78,10 +110,9 @@ export function readPublicDialogueConsequences({proposals,dialogueRows,savedRows
   for(const entry of Array.isArray(p.relationship_effects)?p.relationship_effects.slice(0,12):[]){
    const actor=entry?.actor_id,target=entry?.target_id;
    if(actor===target||!ids.includes(actor)||!ids.includes(target))continue;
-   const fields=["trust","affection","tension"];
-   if(fields.some(f=>!Number.isInteger(entry[f])||Math.abs(entry[f])>2)||!fields.some(f=>entry[f]!==0))continue;
+   if(!validDelta(entry))continue;
    const pair=JSON.stringify([actor,target]);
-   pairs.set(pair,pairs.has(pair)?null:{character_id:actor,target_character_id:target,trust:entry.trust,affection:entry.affection,tension:entry.tension,sexual_attraction:0,reason:"Последствие подтверждённого публичного разговора"});
+   pairs.set(pair,pairs.has(pair)?null:{sourceEventKey:row.event_key,character_id:actor,target_character_id:target,trust:entry.trust,affection:entry.affection,tension:entry.tension,sexual_attraction:0,reason:"Последствие подтверждённого публичного разговора"});
   }
  }
  result.personal=Object.fromEntries([...personal].filter(([,p])=>p!==null));

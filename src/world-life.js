@@ -21,7 +21,8 @@ import {advanceProjectFunding,formatProjectFundingContext} from "./living-world/
 import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue,publicAppointmentTravelDue,formatPublicAppointmentMemory} from "./living-world/public-appointment-lifecycle.js";
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes,sofiaFriendInboxDue} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
-import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
+import {readSofiaHomeConversationOrigin,retainHomeVisit} from "./living-world/sofia-home-approach.js";
+import {dueCityPlayerMeetings,playerMeetingReservations} from "./city-player-invitations.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
 import { getSofiaBackgroundLearning } from "./learning-library.js";
@@ -53,8 +54,8 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
-import {attendanceRows,filterMeetingEvents,meetingEventSaved,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
-import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
+import {attendanceRows,bindMeetingActivities,filterMeetingEvents,meetingEventSaved,persistedActivityChanges,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
+import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences,persistedDialogueEffects} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {readLifePlanHints,advanceLifePlans,advanceNamedLifePlans,formatOwnLifePlanContext} from "./living-world/resident-life-plans.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
@@ -269,7 +270,7 @@ function clampText(value, max = 700) {
 }
 
 function normalizeEventKey(event) {
-  const participants = [...new Set((event?.participant_ids || []).map(String))].sort();
+  const participants = [...new Set((Array.isArray(event?.participant_ids)?event.participant_ids:[]).map(String))].sort();
   const description = String(event?.description || "")
     .toLocaleLowerCase("ru-RU")
     .replace(/ё/g, "е")
@@ -342,6 +343,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
 
   const privateMessages = (Array.isArray(result.private_messages) ? result.private_messages : [])
     .slice(0, 3)
+    .filter(message=>message&&typeof message==="object"&&!Array.isArray(message)&&typeof message.message_text==="string")
     .map((message) => ({
       sender_character_id: String(message.sender_character_id || ""),
       recipient_character_id: String(message.recipient_character_id || ""),
@@ -430,6 +432,9 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     knowledge_transfers: knowledgeTransfers,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
+      .filter(change=>change&&typeof change==="object"&&!Array.isArray(change)&&
+        ["trust","affection","tension","sexual_attraction"].every(k=>change[k]==null||
+          (typeof change[k]==="number"||typeof change[k]==="string")&&Number.isInteger(Number(change[k]))))
       .map((change) => ({
         character_id: String(change.character_id || ""),
         target_character_id: String(change.target_character_id || ""),
@@ -687,7 +692,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          const travelDue=runnable&&(outingDue||driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
+          const travelDue=runnable&&(outingDue||driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||dueCityPlayerMeetings(operationalState,window.cityEnd).length>0||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
           if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!travelDue&&!walletDue)return false;
           let afterHotelInitiative=afterPhotos;
           if(hotelInitiativeDue&&roster.some(p=>p.id===citySofiaId)){
@@ -922,6 +927,7 @@ export function createWorldLifeSystem({
       const routedIds=new Set(oldPublicPlans.filter(plan=>invitationFlowEnabled&&isAgreedPublicPlan(storedPreviousState,plan,cityNow)&&
         Date.parse(plan.starts_at)-30*60000<=cityNow&&cityNow<Date.parse(plan.ends_at))
         .flatMap(plan=>plan.participant_ids));
+      for(const row of dueCityPlayerMeetings(storedPreviousState,cityNow))routedIds.add(row.characterId);
       const readMaxPosition = async () => {
         try {
           const positions = await db("bot_city_positions", {
@@ -1331,6 +1337,7 @@ export function createWorldLifeSystem({
         const actualLocation=getCityLocation(privatePosition.private_zone_id||publicPosition.public_location_id);
         return {
           ...publicPosition,...privatePosition,
+          ...retainHomeVisit(previous,privatePosition,{cityMs:cityNow,realMs:now,clockRevision:cityWindow.clock?.revision??null}),
           ...(preserveMorning?{
             location:actualLocation?.name||(previous?.shared_home_at||homeReported?"Дом":"Местоположение не подтверждено"),
             shared_home_at:actualLocation?null:previous?.shared_home_at||(homeReported?simulatedAt:null),
@@ -1389,15 +1396,23 @@ export function createWorldLifeSystem({
       contextCache.delete(worldId);
       const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({
         proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),
-        evidence:meetingEvidence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,
+        evidence:meetingEvidence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,effectOccupiedIds:occupiedIds,
         worldId:String(worldId),storyId:storyless?null:String(storyId),cityStart:cityLast,cityEnd:cityNow,
         previousEvents:priorMeetings,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)
       }):[];
       const eventCityMs=e=>cityWindow.clock?eventCityTime(cityWindow,Date.parse(e.occurred_at)).getTime():Date.parse(e.occurred_at);
-      if(invitationFlowEnabled)simulation.events=filterMeetingEvents({
-        events:simulation.events,plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
-        cityNow,cityAt:e=>cityNow-e.hours_ago*3600000,meetingRows:[...priorMeetings,...dialogueRows]
-      });
+      if(invitationFlowEnabled){
+        const proposed=simulation.events;
+        simulation.events=filterMeetingEvents({
+          events:proposed,plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
+          cityNow,cityAt:e=>cityNow-e.hours_ago*3600000,meetingRows:[...priorMeetings,...dialogueRows]
+        });
+        // A dropped proposal has no event identity. Another event involving
+        // the same pair cannot safely authorize its unscoped delta.
+        const rejected=proposed.filter(e=>!simulation.events.includes(e));
+        simulation.relationship_changes=simulation.relationship_changes.filter(c=>!rejected.some(e=>
+          e.participant_ids.includes(c.character_id)&&e.participant_ids.includes(c.target_character_id)));
+      }
       const eventRows = [
         ...simulation.events.map((event, index) => ({
           world_id: String(worldId),
@@ -1424,11 +1439,17 @@ export function createWorldLifeSystem({
         })),
       ];
       const currentEvents=recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"));
+      if(invitationFlowEnabled)bindMeetingActivities({
+        worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
+        cityNow,events:simulation.events,rows:eventRows,changes:simulation.relationship_changes,occupiedIds
+      });
       eventRows.push(...dialogueRows);
       if(invitationFlowEnabled)eventRows.push(...attendanceRows({
         worldId:String(worldId),storyId,plans:oldPublicPlans,evidence:meetingEvidence,characters:simulationCharacters,
         cityNow,events:[...eventRows,...currentEvents,...priorMeetings],cityAt:eventCityMs
       }));
+      // PostgREST bulk inserts require identical keys in every object.
+      if(eventRows.some(row=>row.city_meeting))for(const row of eventRows)row.city_meeting??=null;
       let savedEventRows=[];
       if (eventRows.length) {
         savedEventRows=await db(
@@ -1444,7 +1465,12 @@ export function createWorldLifeSystem({
       // On retry the stable key is read from the ledger, without reapplying effects.
       if(eventRows.some(e=>e.event_key.startsWith("lw-public-")&&!meetingEventSaved(e,savedEventRows)))
         throw new Error("Public meeting event was not confirmed");
-      const dialogueEffects=readPublicDialogueConsequences({proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,occupiedIds});
+      const savedMeetings={
+        worldId:String(worldId),plans:oldPublicPlans,evidence:meetingEvidence,rows:[...savedEventRows,...priorMeetings]
+      };
+      const confirmedDialogues=persistedDialogueEffects(savedMeetings);
+      const activityEffects=persistedActivityChanges({...savedMeetings,occupiedIds});
+      const dialogueEffects=readPublicDialogueConsequences({...confirmedDialogues,occupiedIds});
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
         storedPreviousState.private_message_cooldowns || {},
@@ -1481,12 +1507,12 @@ export function createWorldLifeSystem({
           for(let t=Math.ceil((cityNow+3*3600000)/1800000)*1800000;t+3600000<=cityNow+24*3600000&&!romanticProposals.length;t+=1800000){
             for(const [location_id,activity] of [["cafe","coffee"],["park","walk"],["restaurant","meal"]]){
               const proposal={host_id,guest_id,location_id,activity,starts_at:new Date(t).toISOString(),ends_at:new Date(t+3600000).toISOString()};
-              if(mergePublicGroupPlans(existing,[{...proposal,participant_ids:[host_id,guest_id]}],simulationCharacters,at,{occupiedIds}).length===existing.length+1){romanticProposals.push(proposal);break;}
+              if(mergePublicGroupPlans(existing,[{...proposal,participant_ids:[host_id,guest_id]}],simulationCharacters,at,{occupiedIds,reserved:playerMeetingReservations(storedPreviousState,cityNow)}).length===existing.length+1){romanticProposals.push(proposal);break;}
             }
           }
         }
       }
-      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...romanticProposals,...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
+      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({world:storedPreviousState,proposals:[...romanticProposals,...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
         friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations.filter(p=>p?.activity!=="interview"):[])],responses:Array.isArray(parsed.public_invitation_responses)?parsed.public_invitation_responses.filter(a=>!storedPreviousState.living_world_public_invitations?.items?.some?.(r=>r?.id===a?.invitation_id&&r?.plan?.activity==="interview")):[],characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
@@ -1513,7 +1539,7 @@ export function createWorldLifeSystem({
               ...(travellingIds.has(id)||homeTransitionIds.has(id)||routedIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
-        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds}),
+        public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds,reserved:playerMeetingReservations(storedPreviousState,cityNow)}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
           resolveRecordedMeetings({worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,
             events:[...savedEventRows,...currentEvents,...priorMeetings],
@@ -1536,10 +1562,15 @@ export function createWorldLifeSystem({
       // new cycle. Only events from this exact run (including partial retries)
       // can ground its directional relationship updates.
       const currentRunEvents=[
-        ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-attendance:")),
+        ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-")),
         ...currentEvents
       ];
-      for (const change of filterCurrentRelationshipChanges([...simulation.relationship_changes,...dialogueEffects.relationships],currentRunEvents)) {
+      // Recovered conversations may authorize only their own original
+      // effects, never a new relationship proposal from the retry.
+      const currentChanges=filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents);
+      const changes=filterCurrentRelationshipChanges([...dialogueEffects.relationships,...activityEffects,...currentChanges],
+        [...currentRunEvents,...savedMeetings.rows]);
+      for (const change of changes) {
         await withRelationshipLock(
           withChatLock,
           "pair",
@@ -1552,7 +1583,7 @@ export function createWorldLifeSystem({
             limit: "1",
           });
           const row = rows[0];
-          const changeKey = runKey + ":relationship:" + change.character_id + ":" + change.target_character_id;
+          const changeKey = change.sourceEventKey ?? (runKey + ":relationship:" + change.character_id + ":" + change.target_character_id);
           const marker = "[" + changeKey + "]";
           if (!row) {
             // Do not discard a valid background relationship change merely
@@ -1648,11 +1679,11 @@ export function createWorldLifeSystem({
           eventCityAt:at=>cityWindow.clock?eventCityTime(cityWindow,at).getTime():at,
           conditionsEnabled:process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
         }));
-        nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
-        nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
+        nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:confirmedDialogues.savedRows,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),realMs:now});
+        nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,...confirmedDialogues,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
         nextState.living_world_resident_life_plans=advanceNamedLifePlans({world:nextState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow,realMs:now,occupiedIds});
-        nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
+        nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:[...savedEventRows.filter(row=>!row.event_key?.startsWith("lw-public-dialogue:")),...confirmedDialogues.savedRows],proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?storyCharacters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
         const contact = simulation.incoming_call;
@@ -1820,7 +1851,7 @@ export function createWorldLifeSystem({
           if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
           if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&(isCityNewYearParty(new Date(cityMs))||activeHolidayEvents(new Date(cityMs)).length))return true;
-          return maxInterviewDeskDue(world,String(worldId),cityMs)||cityInterviewsWorkDue(world,String(worldId),cityMs)||publicAppointmentWorkDue(world,String(worldId),cityMs)||
+          return dueCityPlayerMeetings(world,cityMs).length>0||maxInterviewDeskDue(world,String(worldId),cityMs)||cityInterviewsWorkDue(world,String(worldId),cityMs)||publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));
         };

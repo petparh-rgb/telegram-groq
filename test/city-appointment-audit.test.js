@@ -100,7 +100,7 @@ async function meetingWorker(t,{
   occurred_at:proof.observed_city_at,turns:[{speaker_id:plan.participant_ids[0],text:"Начнём с разминки?"},{speaker_id:plan.participant_ids[1],text:"Да, а потом по одному подходу."}]}]:[]};
  if(configure)configure(output,world,proof);
  let row={world_id:worldId,last_simulated_at:iso(split?base+450_000:last),world_state:world};
- const events=[],errors=[],logs=[];
+ const events=[],errors=[],logs=[],relationships=[];
  const db=async(table,q,verb="GET",body)=>{
   if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
   if(table==="bot_world_accounts")return [{world_id:worldId}];
@@ -109,6 +109,12 @@ async function meetingWorker(t,{
    if(verb==="PATCH"&&failCheckpoint){failCheckpoint=false;return [];}
    if(verb==="PATCH")row={...row,...rehydrate(body)};
    return [rehydrate(row)];
+  }
+  if(table==="character_relationships"){
+   if(verb==="POST")relationships.push({id:"pair-"+relationships.length,...rehydrate(body)});
+   if(verb==="PATCH")Object.assign(relationships.find(r=>"eq."+r.id===q.id),body);
+   return rehydrate(relationships.filter(r=>(!q.character_id||q.character_id==="eq."+r.character_id)&&
+    (!q.target_character_id||q.target_character_id==="eq."+r.target_character_id)));
   }
   if(table==="bot_world_events"){
    if(verb==="POST"){
@@ -128,7 +134,7 @@ async function meetingWorker(t,{
    logs.push(messages.at(-1).content.split(String.fromCharCode(10)).find(l=>l.includes("ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ")));
    return {choices:[{message:{content:JSON.stringify(output)}}]};
   }}}}});
- return {worker,events,errors,logs,output,plan,get state(){return row.world_state;},
+ return {worker,events,errors,logs,output,plan,relationships,get state(){return row.world_state;},
   restart(delay=2*H){row=rehydrate(row);now=real+delay;return worker();}};
 }
 
@@ -336,4 +342,151 @@ test("every retained accepted meeting remains eligible for verified attendance i
  const rows=attendanceRows({worldId,storyId:null,plans:retained,evidence,characters:people,cityNow:now,events:[]});
  assert.equal(rows.length,7);
  assert.equal(new Set(rows.map(r=>r.event_key)).size,7);
+});
+
+for(const [fault,settled] of [["failCheckpoint",false],["failCheckpoint",true],["loseReceipt",true]])
+test("persisted conversation determines memories after "+fault+(settled?" while settled":" while travelling"),async t=>{
+ const fixture=await meetingWorker(t,{[fault]:true,configure(output,world){
+  if(settled){
+   world.living_world_execution.journeys={};
+   for(const id of [peer,citySofiaId])world.per_character[id]={public_location_id:"park",public_location_at:iso(base+19*60_000)};
+  }
+  const pair={actor_id:peer,target_id:citySofiaId};
+  Object.assign(output.public_meeting_dialogues[0],{
+   impressions:[{...pair,impression:"positive",extra:"не записывать"},{...pair,target_id:outsider,impression:"negative"}],
+   personal_effects:[{actor_id:peer,mood:"cheerful",note:"не записывать"}],
+   relationship_effects:[{...pair,affection:2,trust:0,tension:0}]
+  });
+ }});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ const first=rehydrate(fixture.events[0]);
+ assert.doesNotMatch(JSON.stringify(first.city_meeting),/не записывать|Начнём/);
+ assert.equal(first.city_meeting.impressions.length,1);
+ assert.equal(fixture.state.public_group_plan_results,undefined);
+ if(settled&&fault==="failCheckpoint"){
+  assert.equal(fixture.relationships[0].affection,2);
+  assert.ok(fixture.relationships[0].history.includes(first.event_key));
+ }
+ const proposal=fixture.output.public_meeting_dialogues[0];
+ proposal.impressions[0].impression="negative";
+ proposal.personal_effects[0].mood="concerned";
+ proposal.relationship_effects[0].affection=-2;
+ proposal.turns[0].text="Забудем тот разговор?";
+ await fixture.restart(1000).tick();
+ assert.deepEqual(fixture.events,[first]);
+ const after=fixture.state;
+ assert.equal(after.public_group_plan_results[0].status,"completed");
+ assert.equal(after.living_world_social_experience.items.length,1);
+ assert.deepEqual(after.living_world_emotional_memory.items,[{worldId,eventKey:first.event_key,actorId:peer,
+  targetId:citySofiaId,impression:"positive",at:Date.parse(first.occurred_at)}]);
+ if(!settled){
+  assert.equal(after.per_character[peer].current_activity,"В пути");
+  assert.equal(fixture.relationships.length,0);
+ }else{
+  assert.equal(after.per_character[peer].current_mood,"Хорошее настроение");
+  assert.equal(fixture.relationships.length,1);
+  assert.equal(fixture.relationships[0].affection,2);
+ }
+});
+
+for(const count of [39,40,41])test("a confirmed activity survives "+count+" newer events and a different retry response",async t=>{
+ const fixture=await meetingWorker(t,{failCheckpoint:true,configure(output,world,proof){
+  const description="Обсудили беговую дорожку";
+  output.public_meeting_dialogues=[];
+  output.events=[{description,participant_ids:proof.participant_ids,known_by:proof.participant_ids,
+   status:"occurred",hours_ago:5.5,location_id:"gym"}];
+  output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+ }});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ const first=rehydrate(fixture.events[0]);
+ assert.equal(first.city_meeting.plan_id,groupPlanId(fixture.plan));
+ for(let i=0;i<count;i++)fixture.events.push({world_id:worldId,event_key:"unrelated-"+i,description:"Обычный день",
+  participant_ids:[outsider],known_by:[outsider],event_type:"offscreen",occurred_at:iso(base+19*60_000)});
+ fixture.output.events=[];
+ fixture.output.group_plan_results=[];
+ await fixture.restart(1000).tick();
+ assert.equal(fixture.state.public_group_plan_results[0]?.status,"completed");
+ assert.deepEqual(fixture.events.filter(e=>e.known_by.includes(peer)),[first]);
+});
+
+test("invalid optional entries never discard an otherwise verified public dialogue",async t=>{
+ const fixture=await meetingWorker(t,{configure(output){
+  output.private_messages=[null,[],{}];
+  output.relationship_changes=[null,[],{}];
+  output.knowledge_transfers=[null,[],{}];
+ }});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.events.length,1);
+ assert.match(fixture.events[0].description,/Начнём с разминки/);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
+ assert.deepEqual(fixture.relationships,[]);
+});
+
+test("a rejected ordinary event cannot borrow the real dialogue to change relationships",async t=>{
+ const fixture=await meetingWorker(t,{configure(output,world,proof){
+  const description="Обсудили беговую дорожку в парке";
+  output.events=[{description,participant_ids:proof.participant_ids,known_by:proof.participant_ids,
+   status:"occurred",hours_ago:5.5,location_id:"park"}];
+  output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+  output.relationship_changes=[{character_id:peer,target_character_id:citySofiaId,affection:5,reason:description}];
+ }});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.events.length,1);
+ assert.match(fixture.events[0].description,/Начнём с разминки/);
+ assert.deepEqual(fixture.relationships,[]);
+});
+
+for(const fault of ["loseReceipt","failCheckpoint"])test("an ordinary activity recovers its own relationship delta once after "+fault,async t=>{
+ const fixture=await meetingWorker(t,{[fault]:true,configure(output,world,proof){
+  world.living_world_execution.journeys={};
+  for(const id of [peer,citySofiaId])world.per_character[id]={public_location_id:"park",public_location_at:iso(base+19*60_000)};
+  const description="Вместе разобрали упражнение";
+  output.public_meeting_dialogues=[];
+  output.events=[{description,participant_ids:proof.participant_ids,known_by:proof.participant_ids,
+   status:"occurred",hours_ago:5.5,location_id:"gym"}];
+  output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+  output.relationship_changes=[{character_id:peer,target_character_id:citySofiaId,affection:2,reason:"private reason"}];
+ }});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ const first=rehydrate(fixture.events[0]);
+ assert.doesNotMatch(JSON.stringify(first.city_meeting),/private reason/);
+ fixture.output.events=[];
+ fixture.output.group_plan_results=[];
+ fixture.output.relationship_changes[0].affection=-2;
+ await fixture.restart(1000).tick();
+ assert.deepEqual(fixture.events,[first]);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
+ assert.equal(fixture.relationships.length,1);
+ assert.equal(fixture.relationships[0].affection,2);
+ assert.ok(fixture.relationships[0].history.includes(first.event_key));
+});
+
+test("activity changes ignore other worlds, third parties, repeated pairs and malformed deltas",async()=>{
+ const {activityKey,persistedActivityChanges}=await import("../src/living-world/public-meeting-events.js");
+ const world=run(agreement(),true),plan=world.living_world_public_invitations.items[0].plan;
+ const evidence=readConfirmedPlanPresence({world,worldId,plans:[plan],realMs:base+15*60_000,cityMs:start+3*H});
+ const [proof]=evidence;
+ const effect={character_id:peer,target_character_id:citySofiaId,affection:2,trust:0,tension:0,sexual_attraction:0,
+  history:"не записывать",reason:"закрыто",trust_manual:true};
+ const record={world_id:worldId,event_key:activityKey(worldId,proof.plan_id),description:"Закончили упражнение.",
+  participant_ids:plan.participant_ids,known_by:plan.participant_ids,event_type:"offscreen",occurred_at:iso(base+1000)};
+ const read=(effects,patch={},occupiedIds=[])=>persistedActivityChanges({worldId,plans:[plan],evidence,occupiedIds,rows:[{...record,
+  city_meeting:{version:1,plan_id:proof.plan_id,city_ms:Date.parse(proof.observed_city_at),
+   observed_city_at:proof.observed_city_at,activity_relationships:effects},...patch}]});
+ const result=read([effect]);
+ assert.equal(result.length,1);
+ assert.equal(result[0].sourceEventKey,record.event_key);
+ assert.doesNotMatch(JSON.stringify(result),/закрыто|не записывать|manual/);
+ for(const changes of [[null],[effect,effect],[{...effect,character_id:outsider}],[{...effect,trust:1.5}],[{...effect,affection:-6}]]){
+  assert.deepEqual(read(changes),[]);
+ }
+ for(const patch of [{world_id:"elsewhere"},{known_by:[peer,outsider]},{city_meeting:null}]){
+  assert.deepEqual(read([effect],patch),[]);
+ }
+ assert.deepEqual(read([effect],{},[peer]),[]);
 });

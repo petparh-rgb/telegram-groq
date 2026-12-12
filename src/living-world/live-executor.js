@@ -14,6 +14,7 @@ import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
 import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
+import {observeWaitingPlayerGuest} from "../city-meetings.js";
 import {cityPlayerMeetingAt} from "../city-player-invitations.js";
 import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
@@ -61,7 +62,7 @@ function readCancelledPublicOrigin(worldId,actorId,person,journal,realMs,cityMs,
     !["context_changed","route_unavailable"].includes(cancelled.reason))return null;
  return {locationId:anchor.locationId,observedAt:anchor.observedAt,recoveredOrigin:true};
 }
-export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,onlyAppointmentDepart=false,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
+export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,onlyAppointmentDepart=false,confirmPlayerWaiting=false,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
  const no={changed:false,world,departures:0,arrivals:0,cancellations:0};
  if(!enabled||!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(cityMs)||!time(realMs)||cityClockPending(world)||readCityClock(world.city_clock)?.paused||world.pending_incoming_call)return no;
  // Scoped ticks must neither cancel nor advance another actor's trip.
@@ -137,7 +138,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   return expandedZones?adjustCityVenueRoutine({world,worldId,roster,routine:ordinaryRoutine,character:profile,realMs,cityMs:at}):ordinaryRoutine;
  };
  const nowIso=new Date(realMs).toISOString(),delta={departures:0,arrivals:0,cancellations:0};
- let restChanged=false;
+ let restChanged=false,afterWaiting=world;
  function record(actorId,type,details){
   const rev=++e.revision;
   const event={id:"lw-"+rev,worldId,actorId,type,cityMs,recordedAt:nowIso,revision:rev,knownBy:[actorId],...details};
@@ -242,8 +243,14 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  if(participationStoryId===null){
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||e.journeys[id]||!people[id]||hotelRoomOccupant(world,id))continue;
+   const routine=meetingRoutine(profile,cityMs);
+   if(confirmPlayerWaiting&&routine?.playerAppointment&&people[id].public_location_id===routine.locationId&&
+      !processedActors.has(id)&&!(people[id].living_world_vacation_rest_until>cityMs)){
+    afterWaiting=observeWaitingPlayerGuest({world:afterWaiting,worldId,characterId:id,
+     locationId:routine.locationId,invitationId:routine.meetingId,realMs});
+   }
    const update=advanceResidentHomeRest({person:people[id],home:profile.cityAddresses?.home,world,worldId,actorId:id,
-    routine:meetingRoutine(profile,cityMs),realMs,cityMs});
+    routine,realMs,cityMs});
    if(update!==people[id]){people[id]=update;restChanged=true;}
   }
  }
@@ -354,12 +361,12 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(delta.departures)e.lastDispatchCheckpoint=checkpointIso;
  }
  if(!restChanged&&!Object.values(delta).some(Boolean)){
-  const settled=settleSpokenOutings(world,worldId,cityMs);
+  const settled=settleSpokenOutings(afterWaiting,worldId,cityMs);
   return settled===world?no:{...no,changed:true,world:settled};
  }
  e.lastCommittedAt=nowIso;
  const evicted=old.journal.slice(0,Math.max(0,old.journal.length+(e.revision-old.revision)-MAX_JOURNAL));
- const retained=evicted.length?retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,evicted}):world;
+ const retained=evicted.length?retainEngagedResidentPosts({world:afterWaiting,worldId,roster,realMs,cityMs,evicted}):afterWaiting;
  const moved={...retained,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
  return {changed:true,world:settleSpokenOutings(moved,worldId,cityMs),...delta};
 }

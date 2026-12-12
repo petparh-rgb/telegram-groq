@@ -1,8 +1,10 @@
+import {isDeepStrictEqual} from "node:util";
 import {groupPlanId,resolvePublicGroupPlans} from "../city-group-plans.js";
 import {getCityLocation} from "../city-navigation.js";
 
 const sameIds=(a,b)=>Array.isArray(a)&&a.length===b.length&&b.every(id=>a.includes(id));
 export const dialogueKey=(worldId,id)=>"lw-public-dialogue:"+worldId+":"+id;
+export const activityKey=(worldId,id)=>"lw-public-activity:"+worldId+":"+id;
 export const attendanceKey=(worldId,id)=>"lw-public-attendance:"+worldId+":"+id;
 
 export const dialoguePrefix="Разговор на согласованной публичной встрече: ";
@@ -12,6 +14,7 @@ export function meetingEventSaved(row,savedRows){
  const [saved]=matches;
  return matches.length===1&&saved.world_id===row.world_id&&saved.source_story_id===row.source_story_id&&
   saved.event_type==="offscreen"&&saved.description===row.description&&
+  isDeepStrictEqual(saved.city_meeting??null,row.city_meeting??null)&&
   Date.parse(saved.occurred_at)===Date.parse(row.occurred_at)&&
   sameIds(saved.participant_ids,row.participant_ids)&&sameIds(saved.known_by,row.participant_ids);
 }
@@ -24,16 +27,93 @@ export async function readMeetingEvents(db,worldId,plans,evidence,cityNow){
   if(plan.activity==="interview"||Date.parse(plan.ends_at)>cityNow)continue;
   const id=groupPlanId(plan);
   if(!evidence?.some(p=>p.plan_id===id))continue;
+  keys.add(activityKey(worldId,id));
   keys.add(dialogueKey(worldId,id));
   keys.add(attendanceKey(worldId,id));
  }
  if(!keys.size)return [];
- const rows=await db("bot_world_events",{
-  world_id:"eq."+worldId,event_key:"in.("+[...keys].map(k=>JSON.stringify(k)).join(",")+")",
-  select:"world_id,event_key,event_type,participant_ids,known_by,description,occurred_at",
-  limit:String(keys.size)
- });
- return rows.filter(row=>row.world_id===worldId&&keys.has(row.event_key));
+ const all=[...keys],rows=[];
+ // Keep PostgREST query strings bounded even across a long clock skip.
+ for(let i=0;i<all.length;i+=36){
+  const batch=all.slice(i,i+36);
+  const found=await db("bot_world_events",{
+   world_id:"eq."+worldId,event_key:"in.("+batch.map(k=>JSON.stringify(k)).join(",")+")",
+   select:"world_id,source_story_id,event_key,event_type,participant_ids,known_by,description,occurred_at,city_meeting",
+   limit:String(batch.length)
+  });
+  rows.push(...found.filter(row=>row.world_id===worldId&&batch.includes(row.event_key)));
+ }
+ return rows;
+}
+
+// Ordinary events have a separate set of numerical changes from dialogue.
+// Validate on write and recovery. No provider-authored reasons or role flags
+// are needed to replay the original change.
+const deltaFields=["trust","affection","tension","sexual_attraction"];
+function activityChanges(changes,ids){
+ const proposals=Array.isArray(changes)?changes.slice(0,20):[];
+ const result=[];
+ for(const change of proposals){
+  const {character_id:a,target_character_id:b}=change??{};
+  if(a===b||!ids.includes(a)||!ids.includes(b)||
+     proposals.filter(c=>c?.character_id===a&&c.target_character_id===b).length!==1||
+     !deltaFields.every(k=>Number.isInteger(change[k])&&Math.abs(change[k])<=5)||
+     !deltaFields.some(k=>change[k]!==0))continue;
+  result.push({character_id:a,target_character_id:b,...Object.fromEntries(deltaFields.map(k=>[k,change[k]]))});
+ }
+ return result;
+}
+
+// Persist an ordinary, verified result under the agreement identity. Indexes
+// in a new model reply can change and the recent-event window can roll over.
+export function bindMeetingActivities({worldId,plans,decisions,evidence,cityNow,events,rows,changes=[],occupiedIds=[]}){
+ const timed=events.map(e=>({...e,occurred_at:new Date(cityNow-e.hours_ago*3600000).toISOString()}));
+ const results=resolvePublicGroupPlans(plans,decisions,timed,new Date(cityNow),{presenceEvidence:evidence});
+ for(const result of results){
+  if(result.status!=="completed"||result.activity==="interview")continue;
+  const decision=decisions.find(d=>d?.plan_id===result.plan_id);
+  const index=timed.findIndex(e=>e.description===decision.event_description.trim()&&sameIds(e.participant_ids,result.participant_ids));
+  if(index<0)continue;
+  const proof=evidence.find(e=>e.plan_id===result.plan_id);
+  rows[index].event_key=activityKey(worldId,result.plan_id);
+  const effects=activityChanges(changes,result.participant_ids).filter(({character_id:a,target_character_id:b})=>
+    !occupiedIds.includes(a)&&!occupiedIds.includes(b)&&
+    events.filter(e=>e.participant_ids.includes(a)&&e.participant_ids.includes(b)).length===1);
+  rows[index].city_meeting={version:1,plan_id:result.plan_id,city_ms:Date.parse(timed[index].occurred_at),
+   observed_city_at:proof.observed_city_at,...(effects.length?{activity_relationships:effects}:{})};
+ }
+}
+
+// The evidence is read again on retry. Do not trust a key alone, a row from
+// another world, or a new interpretation from the next generation.
+export function recordedActivity(row,worldId,plan,evidence){
+ const id=groupPlanId(plan);
+ const proof=evidence?.find(p=>p.plan_id===id);
+ if(!proof||!row||row.world_id!==worldId||row.event_type!=="offscreen"||!Number.isFinite(Date.parse(row.occurred_at))||
+    !sameIds(row.participant_ids,plan.participant_ids)||!sameIds(row.known_by,plan.participant_ids)||
+    typeof row.description!=="string"||!row.description.trim())return false;
+ const dialogue=row.event_key===dialogueKey(worldId,id)&&row.description.startsWith(dialoguePrefix);
+ const meta=row.city_meeting;
+ if(meta==null)return dialogue; // Older conversations had no recoverable effects.
+ return (dialogue||row.event_key===activityKey(worldId,id))&&meta.version===1&&meta.plan_id===id&&
+  proof.location_id===plan.location_id&&sameIds(proof.participant_ids,plan.participant_ids)&&
+  meta.observed_city_at===proof.observed_city_at&&Date.parse(proof.observed_city_at)>=Date.parse(plan.starts_at)&&
+  Number.isSafeInteger(meta.city_ms)&&meta.city_ms>=Date.parse(proof.observed_city_at)&&meta.city_ms<Date.parse(plan.ends_at);
+}
+
+export function persistedActivityChanges({worldId,plans,evidence,rows,occupiedIds=[]}){
+ const relationships=[];
+ for(const plan of plans){
+  if(plan.activity==="interview")continue;
+  const id=groupPlanId(plan),key=activityKey(worldId,id);
+  const matches=rows.filter(e=>e.event_key===key||e.event_key===dialogueKey(worldId,id));
+  if(matches.length!==1||matches[0].event_key!==key||!recordedActivity(matches[0],worldId,plan,evidence))continue;
+  for(const change of activityChanges(matches[0].city_meeting.activity_relationships,plan.participant_ids)){
+   if(occupiedIds.includes(change.character_id)||occupiedIds.includes(change.target_character_id))continue;
+   relationships.push({...change,sourceEventKey:key,reason:"Последствие подтверждённой совместной встречи"});
+  }
+ }
+ return relationships;
 }
 
 // Ordinary provider events must not bypass the proof required of a structured
@@ -67,7 +147,7 @@ export function attendanceRows({worldId,storyId,plans,evidence,characters,cityNo
   const id=groupPlanId(plan),proof=evidence.find(p=>p.plan_id===id);
   if(!proof||!Number.isFinite(Date.parse(proof.recorded_at)))continue;
   const ids=plan.participant_ids,eventKey=attendanceKey(worldId,id);
-  if(events.some(e=>e.event_key===dialogueKey(worldId,id)||e.event_key===eventKey||
+  if(events.some(e=>e.event_key===dialogueKey(worldId,id)||e.event_key===activityKey(worldId,id)||e.event_key===eventKey||
     e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-")&&sameIds(e.participant_ids,ids)&&sameIds(e.known_by,ids)&&
     cityAt(e)>=Date.parse(proof.observed_city_at)&&cityAt(e)<Date.parse(plan.ends_at)))continue;
   const names=ids.map(id=>String(characters.find(c=>String(c.id)===id)?.name||"Житель").replace(/[\r\n]/gu," ").slice(0,60));
@@ -88,12 +168,8 @@ export function resolveRecordedMeetings({worldId,plans,decisions,events,evidence
  const results=resolvePublicGroupPlans(plans,decisions,ordinary,new Date(cityNow),{presenceEvidence:evidence});
  for(const result of results){
   if(result.activity==="interview"||!evidence?.some(p=>p.plan_id===result.plan_id))continue;
-  const rows=events.filter(e=>e.event_key===dialogueKey(worldId,result.plan_id));
-  const [row]=rows;
-  if(rows.length===1&&Number.isFinite(Date.parse(row.occurred_at))&&row.world_id===worldId&&row.event_type==="offscreen"&&
-     sameIds(row.participant_ids,result.participant_ids)&&sameIds(row.known_by,result.participant_ids)&&
-     typeof row.description==="string"&&row.description.startsWith(dialoguePrefix))
-   result.status="completed";
+  const rows=events.filter(e=>e.event_key===dialogueKey(worldId,result.plan_id)||e.event_key===activityKey(worldId,result.plan_id));
+  if(rows.length===1&&recordedActivity(rows[0],worldId,result,evidence))result.status="completed";
  }
  return results;
 }

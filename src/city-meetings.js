@@ -1,3 +1,7 @@
+import {cityClockPending,readCityClock,cityTimeAt} from "./city-clock.js";
+import {cityPlayerMeetingAt} from "./city-player-invitations.js";
+import {projectWorldLocation} from "./city-world-location.js";
+import {isResidentOriginPosition} from "./living-world/resident-origins.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
 import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
@@ -52,6 +56,56 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
  const presence={characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
  const quietActivity=projectQuietPresenceActivity(presence,person);
  return quietActivity?{...presence,quietActivity}:presence;
+}
+
+// A two-hour map observation is not proof of attendance. Require a live
+// position in the appointment's travel window, on the current clock anchor.
+function playerArrivalEvidence({world,worldId,characterId,locationId,invitationId,realMs}){
+ const clock=readCityClock(world?.city_clock);
+ if(!Number.isSafeInteger(realMs)||realMs<0||world?.city_clock!=null&&!clock||clock?.paused||
+    cityClockPending(world)||world?.pending_incoming_call||world?.living_world_execution?.journeys?.[characterId])return null;
+ const cityMs=cityTimeAt(clock,realMs).getTime();
+ const item=cityPlayerMeetingAt(world,characterId,cityMs);
+ if(!item||item.id!==invitationId||item.locationId!==locationId||cityMs<item.startsAt)return null;
+ const position=projectWorldLocation({world_state:world},characterId,new Date(realMs));
+ if(position?.locationId!==locationId||isResidentOriginPosition(world,worldId,characterId,position))return null;
+ const at=Date.parse(position.observedAt);
+ if(clock&&at<clock.realAnchorMs)return null;
+ const observedCity=cityTimeAt(clock,at).getTime();
+ if(observedCity<item.createdAt||observedCity<item.startsAt-30*60000||observedCity>=item.endsAt)return null;
+ const journal=world?.living_world_execution?.journal;
+ if(journal!=null&&(!Array.isArray(journal)||journal.length>128))return null;
+ for(const e of journal??[]){
+  if(e?.actorId!==characterId||e.worldId!==worldId||!["arrive","depart","cancel_journey"].includes(e.type))continue;
+  const moved=Date.parse(e.recordedAt);
+  if(!Number.isFinite(moved)||moved>at)return null;
+  if(moved===at&&(e.type!=="arrive"||e.locationId!==locationId||e.replayed))return null;
+ }
+ const wait=item.waiting;
+ const renewed=clock&&wait&&wait.worldId===worldId&&wait.invitationId===invitationId&&
+   wait.characterId===characterId&&wait.locationId===locationId&&wait.arrivedAt===at&&wait.revision===clock.revision&&
+   Number.isSafeInteger(wait.checkedAt)&&wait.checkedAt>=at&&wait.checkedAt<=realMs&&
+   cityTimeAt(clock,wait.checkedAt).getTime()>=item.startsAt;
+ const checkedAt=renewed?wait.checkedAt:at;
+ if(realMs-checkedAt>15*60000)return null;
+ return {position,checkedAt};
+}
+
+export function confirmedCityPlayerArrival(args){
+ return playerArrivalEvidence(args)?.position??null;
+}
+
+// The live executor chose to wait here. A fresh observation is required
+// even when the guest was already at the venue and needed no trip. Never
+// change the original map timestamp or promote an expired observation.
+export function observeWaitingPlayerGuest({world,worldId,characterId,locationId,invitationId,realMs}){
+ const proof=playerArrivalEvidence({world,worldId,characterId,locationId,invitationId,realMs});
+ if(!proof||!world.city_clock||realMs-proof.checkedAt<10*60000)return world;
+ const waiting={worldId,invitationId,characterId,locationId,revision:world.city_clock.revision,
+  arrivedAt:Date.parse(proof.position.observedAt),checkedAt:realMs};
+ const ledger=world.city_player_invitations;
+ const items=ledger.items.map(item=>item.id===invitationId?{...item,waiting}:item);
+ return {...world,city_player_invitations:{...ledger,items}};
 }
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {

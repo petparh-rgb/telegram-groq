@@ -1448,3 +1448,25 @@ test("the ordinary City phone carries Дарья's interview and transcript with
  assert.deepEqual(h.sentMessages,[]);
  assert.deepEqual(h.replies.filter(x=>x.message||x.photo),[]);
 });
+
+test("cached call expiration uses the newest 100 lines once and respects a later resume",async t=>{
+  const base=Date.now(),hour=3600000;
+  let now=base;
+  t.mock.method(Date,"now",()=>now);
+  const completed=[];
+  const {phone,tables}=makeHarness({calls:[{
+    chat_id:123,id:"live",call_type:"outgoing",receiver_id:"char-1",status:"active",started_at:new Date(base).toISOString(),
+  }],orderCallMessages:true,onCallCompleted:async event=>completed.push(event)});
+  for(let i=0;i<110;i++)tables.call_messages.push({call_id:"live",id:i,content:String(i)});
+  assert.equal(await phone.isCallActive(123),true);
+  now+=25*hour;
+  tables.calls[0].last_resumed_at=new Date(now-hour).toISOString();
+  assert.equal(await phone.isCallActive(123),true);
+  assert.equal(completed.length,0);
+  now+=24*hour;
+  assert.equal(await phone.isCallActive(123),false);
+  assert.equal(await phone.getActiveCallForStory(123),null);
+  assert.equal(tables.calls[0].status,"completed");
+  assert.equal(completed.length,1);
+  assert.deepEqual(completed[0].transcript.map(t=>t.content),Array.from({length:100},(_,i)=>String(i+10)));
+});

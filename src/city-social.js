@@ -3,7 +3,7 @@ import {sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 import {readSofiaPhotoPosts,sofiaPhotoCopy,sofiaPhotoFeedScene} from "./city-sofia-photo-posts.js";
 import {readCityVenueIncidentWitnessPosts} from "./city-venue-life.js";
 import {readResidentSocialComments} from "./city-resident-comments.js";
-import {addCitySocialComments,changeCitySocialComment} from "./city-social-comments.js";
+import {addCitySocialComments,changeCitySocialComment,citySocialCommentRows} from "./city-social-comments.js";
 import {readCityNews} from "./city-news.js";
 import {createHash} from "node:crypto";
 import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
@@ -43,28 +43,65 @@ function retainedResidentPosts(world,worldId){
 }
 function engagedPublicIds(world,worldId){
  const ids=new Set(likesOf(world));
- for(const field of ["city_social_comments","city_social_resident_comments"]){
-  const ledger=world?.[field];
-  if(ledger?.version!==1||ledger.worldId!==worldId||!Array.isArray(ledger.items)||ledger.items.length>384)continue;
-  for(const row of ledger.items)if(row?.mode==="public"&&token.test(row.postId))ids.add(row.postId);
- }
+ const ledger=world?.city_social_resident_comments;
+ const resident=ledger?.version===1&&ledger.worldId===worldId&&Array.isArray(ledger.items)&&ledger.items.length<=192?ledger.items:[];
+ const player=citySocialCommentRows(world?.city_social_comments,worldId)??[];
+ for(const row of [...resident,...player])if(row?.mode==="public"&&token.test(row.postId))ids.add(row.postId);
  return ids;
 }
 
-// Copy only the already visible public projection of an engaged post before
-// its movement evidence rolls out. Comments remain in the original ledgers.
+function socialAuthors(roster){
+ const authors=new Map();
+ for(const c of roster){
+  const id=String(c?.id||""),name=clean(c?.name);
+  if(!uuid.test(id)||!name||name.toLocaleLowerCase("ru-RU")==="макс"||
+      !/^\d{1,3}$/u.test(String(c.age??"").trim())||Number(c.age)<18||Number(c.age)>120)continue;
+  const isSofia=name.toLocaleLowerCase("ru-RU")==="софия";
+  authors.set(id,{id,name,role:isSofia?"Автор • Стиль и город":clean(c.profession,70),creator:isSofia});
+ }
+ const sofias=[...authors.values()].filter(a=>a.creator);
+ const sofia=sofias.length===1?sofias[0]:null;
+ return {authors,sofia};
+}
+
+// Projection precedes the feed's cooldown and page limit. Both the live feed
+// and journal eviction use this same safe, public-only representation.
+function publicArrivalPosts({world,worldId,authors,sofia,realMs,cityMs,photoArrivals,engaged}){
+ const journal=world?.living_world_execution?.journal;
+ const arrivals=(Array.isArray(journal)?journal.slice(-128):[]).filter(row=>{
+  if(!row||row.type!=="arrive"||row.worldId!==worldId||typeof row.id!=="string"||!/^lw-\d+$/u.test(row.id)||
+       !authors.has(row.actorId)||!stamp(row.cityMs)||row.cityMs>cityMs)return false;
+  const recorded=Date.parse(row.recordedAt||"");
+  return Number.isFinite(recorded)&&recorded<=realMs-DELAY&&(realMs-recorded<=7*DAY||engaged.has(digest(worldId,row.id,row.actorId)));
+ }).sort((a,b)=>b.cityMs-a.cityMs);
+ const drives=readAssetRegistry(world?.living_world_city_inventory,worldId,cityMs,realMs)?.trips??[];
+ const known=new Set(),posts=[];
+ for(const row of arrivals){
+  if(known.has(row.id)||row.actorId===sofia?.id&&photoArrivals.has(row.id))continue;
+  const confirmedDrive=row.mode==="owned_car"&&drives.some(t=>t.ownerId===row.actorId&&t.source==="worldlife:"+worldId+":own-drive:"+row.tripId&&t.toId===row.locationId&&t.arriveCityAt===row.cityMs&&t.realAt===Date.parse(row.recordedAt));
+  const topic=confirmedDrive?"drive":Object.hasOwn(aliases,row.locationId)?aliases[row.locationId]:row.locationId;
+  const copy=confirmedDrive?["Поездка по городу","Сегодня за рулём своей машины. Хорошо было прокатиться."]:
+   residentSocialCopy(topic,authors.get(row.actorId),row.id);
+  if(!copy)continue;
+  known.add(row.id);
+  // Never copy raw movement text, private paths, live coordinates or names.
+  posts.push({id:digest(worldId,row.id,row.actorId),characterId:row.actorId,at:row.cityMs,
+   title:copy[0],text:copy[1],discussionTopic:topic});
+ }
+ return posts;
+}
+
 export function retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,evicted=[]}={}){
+ if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return world;
  const engaged=engagedPublicIds(world,worldId);
  const source=new Set(evicted.filter(e=>e?.type==="arrive"&&e.worldId===worldId&&uuid.test(e.actorId)&&
    /^lw-\d+$/u.test(e.id)).map(e=>digest(worldId,e.id,e.actorId)).filter(id=>engaged.has(id)));
  if(!source.size)return world;
  const previous=retainedResidentPosts(world,worldId);
  const saved=new Set(previous.map(p=>p.id));
- const fresh=readCitySocial({world,worldId,roster,realMs,cityMs,includeDiscussionTopics:true}).posts.filter(p=>
-   source.has(p.id)&&!saved.has(p.id)&&!p.scene&&!p.giftArt).map(p=>({
-     id:p.id,characterId:p.characterId,at:p.at,title:p.title.replace(/^Из архива: /u,""),text:p.text,
-     ...(p.discussionTopic?{discussionTopic:p.discussionTopic}:{}),
-   }));
+ const photoArrivals=new Set(readSofiaPhotoPosts(world,worldId,cityMs,false).posts.map(p=>p.arrivalId));
+ const fresh=publicArrivalPosts({world,worldId,...socialAuthors(roster),realMs,cityMs,photoArrivals,engaged})
+  .filter(p=>source.has(p.id)&&!saved.has(p.id));
  if(!fresh.length)return world;
  const items=[...previous,...fresh].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(-MAX_RETAINED_POSTS);
  return {...world,city_social_retained_posts:{version:1,worldId,items}};
@@ -85,16 +122,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    return reply?{...p,comments:[{id:reply.id,author:"София",text:reply.text},...(p.comments??[])]}:p;
   })};
  }
- const authors=new Map();
- for(const c of roster){
-  const id=String(c?.id||""),name=clean(c?.name);
-  if(!uuid.test(id)||!name||name.toLocaleLowerCase("ru-RU")==="макс"||
-      !/^\d{1,3}$/u.test(String(c.age??"").trim())||Number(c.age)<18||Number(c.age)>120)continue;
-  const isSofia=name.toLocaleLowerCase("ru-RU")==="софия";
-  authors.set(id,{id,name,role:isSofia?"Автор • Стиль и город":clean(c.profession,70),creator:isSofia});
- }
- const sofias=[...authors.values()].filter(a=>a.creator);
- const sofia=sofias.length===1?sofias[0]:null;
+ const {authors,sofia}=socialAuthors(roster);
  const posts=[];
  const photoArrivals=new Set();
  const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null,discussionTopic=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(discussionTopic?{discussionTopic}:{}),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
@@ -125,6 +153,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    push(digest(worldId,sofia.id,"special",entry.scene),sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene,null,({"bookshop":"book","park-bench":"park"})[entry.scene]);
   }
  }
+ const engaged=mature===true?new Set():engagedPublicIds(world,worldId);
  if(mature!==true){
   if(sofia)for(const r of editorial)if(r.mode==="repost"){
    push(r.id,sofia.id,r.at,"София поделилась интервью Макса",r.text,false,null,null,"interview-max");
@@ -140,56 +169,32 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const [title,text]=giftSocialCopy(p.sku,author);
    push(p.id,p.authorId,p.at,title,p.creditMax?(p.sku==="gift_coast_voucher"?"Эту поездку мне подарил Макс. ":"Смотрите, что мне Макс подарил. ")+text:text,false,media.scene,media.giftArt,"gift");
   }
-  const known=new Set(), recent=new Map();
-  const journal=world?.living_world_execution?.journal;
-  const arrivals=(Array.isArray(journal)?journal.slice(-128):[]).filter(row=>{
-   if(!row||row.type!=="arrive"||row.worldId!==worldId||typeof row.id!=="string"||!/^lw-\d+$/u.test(row.id)||
-       !authors.has(row.actorId)||!stamp(row.cityMs)||row.cityMs>cityMs)return false;
-   const recorded=Date.parse(row.recordedAt||"");
-   return Number.isFinite(recorded)&&recorded<=realMs-DELAY&&realMs-recorded<=7*DAY;
-  }).sort((a,b)=>b.cityMs-a.cityMs);
-  const drives=readAssetRegistry(world?.living_world_city_inventory,worldId,cityMs,realMs)?.trips??[];
-  for(const row of arrivals){
-   const confirmedDrive=row.mode==="owned_car"&&drives.some(t=>t.ownerId===row.actorId&&t.source==="worldlife:"+worldId+":own-drive:"+row.tripId&&t.toId===row.locationId&&t.arriveCityAt===row.cityMs&&t.realAt===Date.parse(row.recordedAt));
-   if(confirmedDrive){
-    const last=recent.get(row.actorId);
-    if(last!==undefined&&last-row.cityMs<6*H)continue;
-    known.add(row.id);recent.set(row.actorId,row.cityMs);
-    push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,cityMs-row.cityMs>7*DAY?"Из архива: Поездка по городу":"Поездка по городу","Сегодня за рулём своей машины. Хорошо было прокатиться.",false,null,null,"drive");
-    if(known.size>=24)break;
+  const recent=new Map(),restorable=new Map(retainedResidentPosts(world,worldId).map(p=>[p.id,p]));
+  const arrivals=publicArrivalPosts({world,worldId,authors,sofia,realMs,cityMs,photoArrivals,engaged});
+  const publish=p=>push(p.id,p.characterId,p.at,cityMs-p.at>7*DAY?"Из архива: "+p.title:p.title,p.text,false,null,null,p.discussionTopic);
+  let count=0;
+  for(const p of arrivals){
+   const last=recent.get(p.characterId);
+   if(count>=24||last!==undefined&&last-p.at<6*H){
+    if(engaged.has(p.id))restorable.set(p.id,p);
     continue;
    }
-   const topic=Object.hasOwn(aliases,row.locationId)?aliases[row.locationId]:row.locationId;
-   if(known.has(row.id)||row.actorId===sofia?.id&&photoArrivals.has(row.id))continue;
-   const copy=residentSocialCopy(topic,authors.get(row.actorId),row.id);
-   if(!copy)continue;
-   // The resident's post contains no original journal text, private route,
-   // exact arrival location, companion names, or live coordinates.
-   const last=recent.get(row.actorId);
-   if(last!==undefined&&last-row.cityMs<6*H)continue;
-   known.add(row.id);recent.set(row.actorId,row.cityMs);
-   const [title,text]=copy;
-   // Moving game time forward does not erase the feed. Keep original
-   // dates and label older material instead of announcing a fresh arrival.
-   const displayTitle=cityMs-row.cityMs>7*DAY?"Из архива: "+title:title;
-   push(digest(worldId,row.id,row.actorId),row.actorId,row.cityMs,displayTitle,text,false,null,null,topic);
-   if(known.size>=24)break;
+   recent.set(p.characterId,p.at);
+   publish(p);count++;
   }
- }
- const restored=new Set();
- if(mature!==true){
   const liveIds=new Set(posts.map(p=>p.id));
-  const engaged=engagedPublicIds(world,worldId);
-  for(const p of retainedResidentPosts(world,worldId).filter(p=>
-    p.at<=cityMs&&authors.has(p.characterId)&&engaged.has(p.id)&&!liveIds.has(p.id)).slice(-8)){
-   if(restored.has(p.id))continue;
-   restored.add(p.id);
-   push(p.id,p.characterId,p.at,cityMs-p.at>7*DAY?"Из архива: "+p.title:p.title,p.text,false,null,null,p.discussionTopic);
+  const history=[...restorable.values()].filter(p=>
+    p.at<=cityMs&&authors.has(p.characterId)&&engaged.has(p.id)&&!liveIds.has(p.id));
+  for(const p of history.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,8)){
+   publish(p);
   }
  }
  const sorted=posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
  const featured=new Set(sorted.filter(p=>p.characterId===sofia?.id).slice(0,8).map(p=>p.id));
- const pinned=new Set([...featured,...restored]);
+ // The final page also contains photos, gifts and editorial posts. Pin
+ // discussions here even when the arrival survived its own 24-post cap.
+ const discussed=sorted.filter(p=>!featured.has(p.id)&&engaged.has(p.id)).slice(0,8).map(p=>p.id);
+ const pinned=new Set([...featured,...discussed]);
  const publicWindow=new Set([...pinned,...sorted.filter(p=>!pinned.has(p.id)).slice(0,32-pinned.size).map(p=>p.id)]);
  return {
   creatorId:sofia?.id??null,mature:mature===true,
