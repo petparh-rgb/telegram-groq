@@ -56,7 +56,7 @@ test("bedroom framing moves through the four new poses and ignores dialogue alon
  await step("Кладу голову на грудь Софии.",artemOnSofiaChestBedroom,"assistant",cityArtemId);
  await step("Макс предложил, чтобы София положила голову на грудь Артёма.",artemOnSofiaChestBedroom);
  await step("Артём отстраняется от Софии.",null);
- for(const text of ["София и Артём целуются у окна?","София не положила голову на грудь Артёма.","Артём коснулся рукой груди Софии.","Я положу голову на грудь Артёма.","София и Влад садятся на краю кровати.","Вчера София и Артём сели на краю кровати."]){
+ for(const text of ["София и Артём целуются у окна?","София не положила голову на грудь Артёма.","София положит голову на грудь Артёма.","Макс говорит, что София положила голову на грудь Артёма.","Артём коснулся рукой груди Софии.","Я положу голову на грудь Артёма.","София и Влад садятся на краю кровати.","Вчера София и Артём сели на краю кровати."]){
   assert.equal(detectBedroomMoment(max(text)),null,text);
  }
  assert.equal(detectBedroomMoment(npc(citySofiaId,"Прижимаюсь щекой к груди Артёма.")),sofiaOnArtemChestBedroom);

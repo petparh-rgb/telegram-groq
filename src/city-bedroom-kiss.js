@@ -4,7 +4,7 @@ import {cityArtemId,sofiaArtemKissBedroom,sofiaArtemLeanBedroom,sofiaArtemKneelB
 const sofia=/(?:^|[^а-я])софи(?:я|ю|и|ей|е)(?=$|[^а-я])/u;
 const artem=/(?:^|[^а-я])артем(?:а|у|ом|е)?(?=$|[^а-я])/u;
 const kiss=/(?:^|[^а-я])(?:целую|целуемся|целуется|целуются|целует|поцеловала?|поцеловал(?:ась|ся)|поцеловались|целуясь|целоваться начали|слились в поцелуе)(?=$|[^а-я])/u;
-const notEnacted=/(?:^|[^а-я])(?:не|если|хочешь|хочу|может|можно|давай|будет|бы|представь|вспомни|вспомнила|вспомнил|вспоминаю|вчера|тогда|прошл[а-я]*|собира[а-я]*|попрос[а-я]*|предлож[а-я]*|пиш[а-я]*|опис[а-я]*|говор[а-я]*|рассказ[а-я]*)(?=$|[^а-я])/u;
+const notEnacted=/(?:^|[^а-я])(?:не|если|хочешь|хочу|может|можно|давай|будет|бы|представь|вспомни|вспомнила|вспомнил|вспоминаю|вчера|тогда|прошл[а-я]*|собира[а-я]*|попрос[а-я]*|предлож[а-я]*|полож(?:у|ит|ишь|ите|ат|им)|прижм[а-я]*|ляж[а-я]*|сяд[а-я]*|представля[а-я]*)(?=$|[^а-я])/u;
 export function isBedroomKissCast(ids){
  return Array.isArray(ids)&&ids.length===2&&ids.includes(citySofiaId)&&ids.includes(cityArtemId);
 }
@@ -42,7 +42,7 @@ export function detectBedroomMoment(row){
  const actor=row?.character_id;
  if(row?.role==="user"?actor!=null:row?.role!=="assistant"||![citySofiaId,cityArtemId].includes(actor))return null;
  for(const part of text.replace(/«[^»]*»|“[^”]*”|"[^"]*"/gu," ").split(/[.!…\n;]+/u).reverse()){
-  if(notEnacted.test(part))continue;
+  if(notEnacted.test(part)||/(?:пиш[а-я]*|опис[а-я]*|говор[а-я]*|сказ[а-я]*|рассказ[а-я]*)[, ]+что(?:$|[^а-я])/u.test(part))continue;
   const hasSofia=sofia.test(part),hasArtem=artem.test(part),both=hasSofia&&hasArtem;
   const own=/(?:^|[^а-я])(?:я|целую|целуемся|ложусь|опускаюсь|встаю|стою|кладу|опускаю|устраиваюсь|прижимаюсь|лежу|сажусь)(?=$|[^а-я])/u.test(part);
   const ownWithPeer=row.role==="assistant"&&own&&(actor===citySofiaId?hasArtem:hasSofia);
