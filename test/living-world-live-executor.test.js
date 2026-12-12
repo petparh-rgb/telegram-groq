@@ -130,3 +130,50 @@ test("available residents can depart while another resident is still in transit"
   assert.deepEqual(second.world.living_world_execution.journeys.a, first.world.living_world_execution.journeys.a);
   assert.equal(isLiveResidentInTransit(second.world, "b"), true);
 });
+
+test("a real in-flight public edge settles after its work window ends at ×12",()=>{
+ const departure=Date.parse("2026-12-21T16:00:00Z");
+ const real=Date.parse("2026-12-21T06:05:00Z");
+ const city_clock={rate:12,revision:0,realAnchorMs:real,cityAnchorMs:departure};
+ const person={id:"0129819b-5b1b-4509-bca6-8b4fc08f99ca",name:"Тестовый сотрудник",age:32,citySchedule:{profile_key:"audit-worker",schedule_days:[1],schedule_start:16,schedule_end:17,schedule_location:"officework",schedule_activity:"Рабочие дела"}};
+ const roster=[person];
+ const observedAt=new Date(real).toISOString();
+ const world={city_clock,per_character:{[person.id]:{public_location_id:"cafe",public_location_at:observedAt}}};
+ const args={worldId:"w",roster,expandedZones:true,privateEgress:true,lastSimulatedAt:observedAt};
+ const started=advanceLivePublicMovement({...args,world,cityMs:departure,realMs:real});
+ assert.equal(started.departures,1);
+ const intended=started.world.living_world_execution.journeys[person.id].toId;
+ const landed=advanceLivePublicMovement({...args,world:started.world,cityMs:departure+60*m,realMs:real+5*m});
+ assert.equal(landed.cancellations,0);
+ assert.equal(landed.arrivals,1);
+ assert.equal(landed.world.per_character[person.id].public_location_id,intended);
+ assert.equal(landed.world.living_world_presence,undefined);
+});
+
+test("a persisted cancellation can route again from an aged verified public anchor without claiming current presence",()=>{
+ const input=seed(),d=advanceLivePublicMovement(input);
+ const changed=new Date(t+5*m).toISOString();
+ const cancelled=advanceLivePublicMovement({...input,world:d.world,cityMs:t+10*m,realMs:t+10*m,lastSimulatedAt:changed});
+ assert.equal(cancelled.arrivals,0);
+ assert.equal(cancelled.world.per_character.a.public_location_id,null);
+ const future=t+7*24*3600000,checkpoint=new Date(future).toISOString();
+ const next={...input,world:structuredClone(cancelled.world),cityMs:future,realMs:future,lastSimulatedAt:checkpoint};
+ const recovered=advanceLivePublicMovement(next);
+ assert.equal(recovered.departures,1);
+ assert.equal(recovered.world.per_character.a.public_location_id,null,"recovery is not observation");
+ assert.equal(recovered.world.living_world_execution.journeys.a.recoveredOrigin,true);
+ assert.equal(recovered.world.living_world_execution.journal.at(-1).fromId,undefined,"do not project stale origin");
+ const arrived=advanceLivePublicMovement({...next,world:recovered.world,realMs:future+m,cityMs:future+5*m});
+ assert.equal(arrived.arrivals,1);
+ assert.equal(arrived.world.per_character.a.public_location_id,"center");
+ assert.equal(arrived.world.per_character.a.public_movement,null);
+ for(const replacement of ["missing-proof","private-origin","later-private","future-proof","wrong-world"]){
+  const w=structuredClone(cancelled.world),journal=w.living_world_execution.journal;
+  if(replacement==="missing-proof")journal.shift();
+  if(replacement==="private-origin")journal[0].restrictedOrigin=true;
+  if(replacement==="later-private")w.per_character.a.private_zone_id="homehall";
+  if(replacement==="future-proof")journal[0].recordedAt=new Date(future+1000).toISOString();
+  if(replacement==="wrong-world")journal[0].worldId="other";
+  assert.equal(advanceLivePublicMovement({...next,world:w}).departures,0,replacement);
+ }
+});
