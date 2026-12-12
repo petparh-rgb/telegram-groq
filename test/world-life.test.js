@@ -1422,6 +1422,41 @@ test("at ×12 an acknowledged manual jump cannot keep postponing narrative behin
   assert.ok(Object.hasOwn(f.readRow().world_state.living_world_resident_needs,"alina"));
 });
 
+test("large City retries an old replay backlog with a compact factual prompt, once during old backoff",async t=>{
+  const f=publicWorldSchedulerFixture(t,{manualSkip:true,seedFriendInvite:true,crowded:true,retry:true,storyless:true});
+  const w=f.readRow().world_state;
+  w.city_clock.rate=12;
+  w.city_clock.realAnchorMs=f.noon-10*60_000;
+  w.city_clock_operational_revision=1;
+  w.city_clock_checkpoint_ms=f.noon-7*86400_000;
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  assert.match(f.prompt(),/Ответ только короткий JSON/);
+  assert.ok(f.prompt().length<6000);
+  assert.doesNotMatch(f.prompt(),/Житель 64/);
+  assert.equal(f.readRow().world_state.city_clock_processed_revision,1);
+  assert.equal(f.events.length,1);
+  assert.equal(f.readRow().world_state.per_character.alina.public_location_id,"cafe");
+  assert.deepEqual(f.logErrors,[]);
+});
+
+test("a failed compact City cycle respects its own persisted retry window",async t=>{
+  const f=publicWorldSchedulerFixture(t,{manualSkip:true,seedFriendInvite:true,crowded:true,retry:true,firstProviderFailure:true});
+  const w=f.readRow().world_state;
+  w.city_clock.rate=12;
+  w.city_clock.realAnchorMs=f.noon-10*60_000;
+  w.city_clock_operational_revision=1;
+  w.city_clock_checkpoint_ms=f.noon-7*86400_000;
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  assert.equal(f.readRow().world_state.simulation_retry_profile,"compact-v1");
+  assert.equal(f.readRow().world_state.city_clock_processed_revision,0);
+  f.advance(1);
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  assert.equal(f.events.length,0);
+});
+
 test("a legacy forward skip keeps its narrative checkpoint but allows actual departures and arrivals", async t => {
   const f = publicWorldSchedulerFixture(t, { manualSkip: true, firstProviderFailure: true });
   const original = f.readRow().world_state;
