@@ -60,7 +60,7 @@ const pairIn=(e,ids)=>ids.includes(e?.actor_id)&&ids.includes(e?.target_id)&&e.a
 const validDelta=e=>["trust","affection","tension"].every(f=>Number.isInteger(e[f])&&Math.abs(e[f])<=2)&&
  (e.trust!==0||e.affection!==0||e.tension!==0);
 function dialogueSnapshot(proposal,ids,away){
- const rows=(key,limit)=>Array.isArray(proposal[key])?proposal[key].slice(0,limit):[];
+ const rows=(field,limit)=>Array.isArray(proposal[field])?proposal[field].slice(0,limit):[];
  const impressions=rows("impressions",12);
  return {
   impressions:impressions.filter(e=>pairIn(e,ids)&&["positive","negative"].includes(e.impression)&&
@@ -78,8 +78,8 @@ function dialogueSnapshot(proposal,ids,away){
 export function persistedDialogueEffects({worldId,plans,evidence,rows}){
  const savedRows=[];
  for(const plan of plans){
-  const key=dialogueKey(worldId,groupPlanId(plan));
-  const matches=rows.filter(e=>e.event_key===key);
+  const eventKey=dialogueKey(worldId,groupPlanId(plan));
+  const matches=rows.filter(e=>e.event_key===eventKey);
   if(matches.length===1&&matches[0].city_meeting&&recordedActivity(matches[0],worldId,plan,evidence))savedRows.push(matches[0]);
  }
  return {dialogueRows:savedRows,savedRows,proposals:savedRows.map(r=>r.city_meeting)};

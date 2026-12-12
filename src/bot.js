@@ -1105,6 +1105,7 @@ async function runMiniCityCar(chatId, action, revision, destinationId) {
     return cityCar.handle(worldId, action, revision, destinationId, chatId);
   });
 }
+let worldLife = null;
 const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat,
   loadActivity:async(chatId,worldId)=>withChatLock(chatId,async()=>{
     const [stateRows,roster,calls]=await Promise.all([
@@ -1638,11 +1639,9 @@ const sharedWorldChatLock = createChatLock({ db, onTiming: timing => {
     console.info("Shared chat lock timing", timing);
   }
 } });
-const withChatLock = (chatId, task, options) => sharedWorldChatLock(
-  getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
-  task,
-  options
-);
+function withChatLock(chatId, task, options) {
+  return sharedWorldChatLock(getSharedWorldChatId(chatId, getSharedWorldScopeOptions()), task, options);
+}
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
 // its lease expires; per-chat locks continue to coordinate story operations.
@@ -1654,7 +1653,6 @@ const withTelegramPollingLock = createChatLock({
   retryDelayMs: 5_000,
   acquireTimeoutMs: 24 * 60 * 60 * 1000,
 });
-let worldLife = null;
 const phone = createPhoneSystem({
   confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
   getCallCityClock: async chatId => {
