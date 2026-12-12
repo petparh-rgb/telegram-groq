@@ -1443,10 +1443,10 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
       const worldId = await getWorldIdForChat(chatId);
       if (!worldId) throw new Error("Missing city world scope");
       return sharedWorldChatLock("city:" + worldId, async () => {
-        const recoverMeeting=async activeStoryId=>{
-          if(!invitationId||!activeStoryId)return null;
+        const recoverMeeting=async (activeStoryId,id=invitationId)=>{
+          if(!id||!activeStoryId)return null;
           const state=await readCityClockState(worldId);
-          const storyId=readActiveCityPlayerMeeting(state?.world_state,{invitationId,characterId,locationId:expectedLocationId,activeStoryId});
+          const storyId=readActiveCityPlayerMeeting(state?.world_state,{invitationId:id,characterId,locationId:expectedLocationId,activeStoryId});
           return storyId?{opened:true,storyId,message:"Встреча уже открыта."}:null;
         };
         if (await cityCar.isOccupied(worldId) || wizards.has(chatId) || await phone.isCallActive(chatId)) {
@@ -1475,13 +1475,14 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const homePresence = isSharedHomeLocation(view.location.id) && character &&
           !isLiveResidentInTransit(clockRow?.world_state, character.id)
           ? sharedHomePresence(clockRow, character, now) : null;
-        let invitation=null;
-        if(invitationId){
-          invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>r.id===invitationId&&r.status==="accepted"&&r.characterId===characterId&&r.locationId===view.location.id&&r.startsAt<=cityNow.getTime());
-          if(!invitation||visitor?.presenceSource!=="observed"||!confirmedCityPlayerArrival({
-            world:clockRow.world_state,worldId:String(worldId),characterId,locationId:view.location.id,invitationId,realMs:now.getTime(),
-          }))return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
-        }
+        // A tap on a resident and the calendar's Join button must both
+        // consume the same due invitation, with the same arrival evidence.
+        const invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>
+          r.due&&r.characterId===characterId&&r.locationId===view.location.id&&(!invitationId||r.id===invitationId));
+        if((invitationId||invitation)&&(!invitation||visitor?.presenceSource!=="observed"||!confirmedCityPlayerArrival({
+          world:clockRow.world_state,worldId:String(worldId),characterId,locationId:view.location.id,
+          invitationId:invitation.id,realMs:now.getTime(),
+        })))return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
           if(miniApp&&view.location.id===expectedLocationId&&character&&!visitor){
@@ -1500,17 +1501,20 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           if(position?.location_id!==view.location.id||!position.updated_at||!clockRow.updated_at)return unavailable;
           let story;
           try{
-            const row=await db("rpc/city_open_player_meeting",{},"POST",{
+            const row=await withChatLock("world-state:"+String(worldId),()=>db("rpc/city_open_player_meeting",{},"POST",{
               p_world:String(worldId),p_chat:String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),
               p_invitation:invitation.id,p_character:characterId,p_room:view.location.id,
               p_player_at:position.updated_at,p_world_at:clockRow.updated_at,p_real_ms:now.getTime(),p_city_ms:cityNow.getTime(),
               p_title:meeting.title,p_adult:adultFields.adult_mode,
               p_scene:"Локация: "+view.location.name+". Макс и "+invitation.name+" пришли на заранее согласованную встречу. Ни слова, ни действия Макса не предрешены. Чек не оплачен. Начни с естественного приветствия и учти их знакомство и память.",
-            });
+            }));
             story=Array.isArray(row)?row[0]:row;
           }catch(error){
-            const recovered=await recoverMeeting(await getStoredActiveStoryId(chatId));
-            if(recovered)return recovered;
+            const recovered=await recoverMeeting(await getStoredActiveStoryId(chatId),invitation.id);
+            if(recovered){
+              worldLife?.invalidateWorldContext(worldId);
+              return recovered;
+            }
             throw error;
           }
           if(!story?.id||String(story.world_id)!==String(worldId))return unavailable;

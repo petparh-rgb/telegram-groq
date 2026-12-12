@@ -20,6 +20,12 @@ begin
  select active_story_id into sid from public.bot_chat_state where chat_id='111';
  if (select count(*) from public.stories)<>1 or (select count(*) from public.story_characters)<>1
  or (select count(*) from public.story_generation_modes where mode='individual')<>1
+ or (select count(*) from public.bot_world_events)<>1
+ or not exists(select from public.bot_world_events where source_story_id=sid::uuid and event_type='city_meeting'
+   and event_key='city-player-meeting:11111111-1111-4111-8111-111111111111:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+   and participant_ids='["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]'::jsonb and participant_ids=known_by
+   and description like '%Алина%Кафе%' and occurred_at='2026-12-10 14:00:00+00')
+ or state#>>'{city_player_invitations,items,0,metAt}' is distinct from '1796911200000'
  or state#>>'{city_player_invitations,items,0,status}' is distinct from 'met'
  or state#>>'{city_player_invitations,items,0,storyId}' is distinct from sid
  or state#>>'{city_clock,paused}' is distinct from 'true'
@@ -29,5 +35,15 @@ begin
  update public.bot_chat_state set active_story_id=null where chat_id='111';
  if public.test_open_meeting('111',snap) is not null or (select count(*) from public.stories)<>1
  then raise exception 'reopened consumed invitation'; end if;
+ -- A stale world backup is insufficient to reopen the invitation, even
+ -- after the story was deleted. The scoped event remains the receipt.
+ delete from public.stories where id=sid::uuid;
+ update public.bot_world_states set world_state=jsonb_set(
+   jsonb_set(state,'{city_player_invitations,items,0}',
+    (state#>'{city_player_invitations,items,0}')-'storyId'-'metAt'||'{"status":"accepted"}'::jsonb),
+   '{city_clock,paused}','false');
+ if public.test_open_meeting('111',snap) is not null or exists(select from public.stories)
+   or (select count(*) from public.bot_world_events where source_story_id is null)<>1
+   then raise exception 'lost receipt after stale restore'; end if;
 end $$;
 SQL
