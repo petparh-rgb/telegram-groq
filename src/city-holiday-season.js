@@ -94,7 +94,7 @@ export function cityHolidayNews(now,roster=[]){
   const found=roster.filter(p=>p?.citySchedule?.profile_key==="city-mayor"&&String(p.name??"").trim());
   const byline=found.length===1?"Мэр · "+String(found[0].name).trim().slice(0,70):"Мэрия";
   news.unshift({key:"holiday-"+season.year+"-club-gallery",at:Date.UTC(season.year+1,0,1),title:"Новогодняя ночь в клубе",
-   text:"От первых гостей до салюта над городом. Постановочные кадры новогодней ночи.",discussionTopic:"holiday",gallery:["club-arrival","club-bar","club-before","club-music","club-midnight","club-terrace"]});
+   text:"От первых гостей до салюта над городом. Постановочные кадры новогодней ночи.",discussionTopic:"holiday",gallery:["club-arrival","club-tree","club-bar","club-before","club-music","club-midnight","club-terrace","club-lounge","club-karaoke","club-water"]});
   news.unshift({key:"holiday-"+season.year+"-mayor",at:Date.UTC(season.year+1,0,1),title:"Новогоднее обращение мэра",
    text:"Дорогие жители! С Новым годом! Спасибо тем, кто в эту ночь на смене, и всем, кто делает наш город своим домом. Пусть в новом году будет больше поводов собираться вместе. Берегите друг друга и хороших вам праздников!",discussionTopic:"holiday",illustration:"mayor",byline});
  }

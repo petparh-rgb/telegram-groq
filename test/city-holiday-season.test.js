@@ -104,7 +104,7 @@ test("year-specific mayor greeting and illustrated club gallery appear at midnig
  assert.equal(after.filter(x=>x.title===speech.title).length,1);
  assert.equal(news(at+H).find(x=>x.title===speech.title).id,speech.id);
  const gallery=after.find(x=>x.title==="Новогодняя ночь в клубе");
- assert.deepEqual(gallery.gallery,["club-arrival","club-bar","club-before","club-music","club-midnight","club-terrace"]);
+ assert.deepEqual(gallery.gallery,["club-arrival","club-tree","club-bar","club-before","club-music","club-midnight","club-terrace","club-lounge","club-karaoke","club-water"]);
  for(const key of gallery.gallery)assert.ok(cityHolidayClubAsset(cityHolidayClubArt[key].src).length>1024);
 });
 
@@ -136,5 +136,5 @@ test("every frame in the public holiday carousel has a distinct image and captio
   assert.ok(!seen.has(art.src));
   seen.add(art.src);
  }
- assert.equal(seen.size,6);
+ assert.equal(seen.size,10);
 });

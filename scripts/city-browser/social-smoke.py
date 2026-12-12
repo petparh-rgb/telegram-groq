@@ -56,8 +56,8 @@ def exercise(p, engine, fixture):
     if os.getenv("CITY_HOLIDAY_FIXTURE") == "1":
         party = posts.filter(has=page.get_by_role("heading", name="Новогодняя ночь в клубе", exact=True))
         gallery = party.get_by_role("region", name="Фотогалерея: Новогодняя ночь в клубе")
-        expect(gallery.locator("figure")).to_have_count(6)
-        expect(party.get_by_text("6 кадров · листайте вправо")).to_be_visible()
+        expect(gallery.locator("figure")).to_have_count(10)
+        expect(party.get_by_text("10 кадров · листайте вправо")).to_be_visible()
         assert gallery.bounding_box()["width"] <= page.viewport_size["width"]
         first, last = gallery.locator("img").first, gallery.locator("img").last
         first.scroll_into_view_if_needed()
@@ -65,10 +65,10 @@ def exercise(p, engine, fixture):
         last.scroll_into_view_if_needed()
         last.evaluate("(img) => img.decode()")
         assert gallery.evaluate("(el) => el.scrollLeft > 0")
-        expect(gallery.locator("figcaption").last).to_have_text("Салют с балкона")
+        expect(gallery.locator("figcaption").last).to_have_text("Последний кадр ночи")
         assert not issues, issues
         browser.close()
-        print(f"{engine}: six holiday gallery photos and horizontal scroll passed")
+        print(f"{engine}: ten holiday gallery photos and horizontal scroll passed")
         return
     shore = posts.filter(has_text="Набережная")
     shore.get_by_role("button", name="Комментарии (1)", exact=True).tap()

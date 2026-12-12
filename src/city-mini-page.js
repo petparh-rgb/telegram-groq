@@ -4333,7 +4333,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
-      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,8):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
+      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,12):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
       const gallery=newsArt.length>1?element("div","","city-news-gallery"):article;
       if(gallery!==article){
         gallery.tabIndex=0;
