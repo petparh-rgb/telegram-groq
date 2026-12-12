@@ -1,3 +1,4 @@
+import {appendResidentInvitationMessages} from "./resident-invitation-messages.js";
 import {appendCityText} from "../city-text-inbox.js";
 import {chooseSofiaFeedFollowup,recordSofiaFeedOuting,readSofiaFeedOutings} from "./sofia-feed-outings.js";
 import {isDeepStrictEqual} from "node:util";
@@ -115,6 +116,12 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
       :"В этот раз не получится. Спасибо, что позвала.";
      const message=appendCityText({world:prior,worldId,roster:characters,senderId:reply.guestId,recipientId:reply.hostId,text,
        eventKey:"sofia-friend-response:"+reply.id,cityMs});
+     if(message!==prior)patch.city_text_inbox=message.city_text_inbox;
+    }
+    if(proposals.length&&!resent.length&&!fromFeed.length){
+     const prior={...world,...patch};
+     const message=appendResidentInvitationMessages({world:prior,worldId,roster:characters,cityMs,
+       before:world.living_world_public_invitations,after:result.ledger,includeResponses:false});
      if(message!==prior)patch.city_text_inbox=message.city_text_inbox;
     }
     if(resent.length){

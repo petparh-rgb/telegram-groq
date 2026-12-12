@@ -128,7 +128,7 @@ test("Sofia follows up an actual public photo conversation in private, then reme
  for(const items of [[parent],[{...parent,mode:"mature"},{...reply,mode:"mature"}],[{...parent,actorId:stranger},reply],[parent,{...reply,at:t+H}]]){
    const unlinked=advance({...startWorld,city_social_resident_comments:{...startWorld.city_social_resident_comments,items}},t);
    assert.equal(unlinked.city_sofia_feed_outings,undefined);
-   assert.equal(unlinked.city_text_inbox,undefined);
+   assert.doesNotMatch(JSON.stringify(unlinked.city_text_inbox??{}),/про книги за кофе/u);
  }
 });
 

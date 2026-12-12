@@ -1,3 +1,4 @@
+import {appendResidentInvitationMessages} from "./resident-invitation-messages.js";
 // Canonical public appointments are keyed by world, meeting and participant IDs.
 // Timing, choices and observed attendance are intentionally independent of prose generation.
 import {getCityLocation} from "../city-navigation.js";
@@ -115,7 +116,8 @@ export function advancePublicAppointmentLifecycle({world,worldId,characters,real
  const source=replacement&&readSofiaFeedOutings(world,worldId);
  if(Array.isArray(source)&&source.some(a=>a.planId===retry.row.id))out.city_sofia_feed_outings={...world.city_sofia_feed_outings,
   items:source.map(a=>a.planId===retry.row.id?{...a,planId:replacement.id}:a)};
- return out;
+ return appendResidentInvitationMessages({world:out,worldId,roster:characters,cityMs,
+   before:world.living_world_public_invitations,after:result.ledger});
 }
 
 export function formatPublicAppointmentMemory({world,worldId,actorId,characters=[],realMs,cityMs}={}){
