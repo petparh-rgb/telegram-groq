@@ -16,3 +16,15 @@ test("only a fresh, never-activated NPC opening can start from an empty slot",()
   assert.equal(isFreshNpcOpening(null,fresh,base+2000),false);
   assert.equal(isFreshNpcOpening(state,{},base+2000),false);
 });
+
+test("closing an NPC opening keeps the archived transcript read-only across restart",()=>{
+ const t=Date.parse("2026-12-10T10:00:00Z");
+ const opening={story_id:"opening-story",created_at:new Date(t+1000).toISOString()};
+ const openSlot={active_story_id:null,updated_at:new Date(t).toISOString()};
+ assert.equal(isFreshNpcOpening(openSlot,opening,t+1500),true);
+ const archived=JSON.parse(JSON.stringify({active_story_id:null,updated_at:new Date(t+2200).toISOString()}));
+ const reloadedOpening=JSON.parse(JSON.stringify(opening));
+ // This is still within the five-minute offer window, but the activated
+ // story has since been closed. A stale browser CTA must be refused.
+ assert.equal(isFreshNpcOpening(archived,reloadedOpening,t+2400),false);
+});
