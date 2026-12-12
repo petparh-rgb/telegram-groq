@@ -61,9 +61,9 @@ def exercise(p, engine, fixture):
         assert gallery.bounding_box()["width"] <= page.viewport_size["width"]
         first, last = gallery.locator("img").first, gallery.locator("img").last
         first.scroll_into_view_if_needed()
-        first.evaluate("(img) => img.decode()")
+        expect(first).not_to_have_js_property("naturalWidth", 0)
         last.scroll_into_view_if_needed()
-        last.evaluate("(img) => img.decode()")
+        expect(last).not_to_have_js_property("naturalWidth", 0)
         assert gallery.evaluate("(el) => el.scrollLeft > 0")
         expect(gallery.locator("figcaption").last).to_have_text("Последний кадр ночи")
         assert not issues, issues
