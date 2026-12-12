@@ -60,7 +60,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
   ...rows.filter(r=>r.sender===MAX_CITY_TEXT_ID&&prune.has(r.id)).map(r=>r.id+key(r.id,r.text))
  ].slice(-RETIRED);
  const row={id,sender:senderId,recipient:recipientId,text,at:cityMs,
-  ...(typeof actionRef==="string"&&/^(?:project|security|money|interview):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),
+  ...(typeof actionRef==="string"&&/^(?:project|security|money|interview|appointment):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),
   ...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})};
  return {...world,city_text_inbox:{version:1,worldId,rows:[...kept,row],
   ...(introductions.length?{introductions}:{}),...(retired.length?{retired}:{})}};

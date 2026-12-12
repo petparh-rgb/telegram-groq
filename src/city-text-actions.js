@@ -114,11 +114,18 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  if(security)return security;
  const all=projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.characterId===actor);
  const pending=all.find(r=>r.direction==="to_max"&&r.status==="pending");
- if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){
+ const appointmentRef=pending&&"appointment:"+pending.id.replaceAll("-","").toLowerCase();
+ const latestOffer=pending&&(isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"appointment:"+pending.id})||
+   isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:appointmentRef}));
+ const reminder=()=>({world,replyRef:appointmentRef,text:"Зову тебя встретиться. Место: "+
+   getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам. Получится?"});
+ if(latestOffer&&/^(?:а )?(?:во сколько|куда(?: ты)? зовешь|(?:где|когда|во сколько) встретимся)[\s?!.,]*$/u.test(t))return reminder();
+ if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что (?:ты )?хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){
+  if(latestOffer)return reminder();
   const request=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending");
   if(request)return {world,replyRef:"project:"+request.id,
    text:"Хочу попросить тебя о "+projectCreditText(request.amount)+" игровых кредитах на проект «"+request.title+"». "+request.purpose};
-  if(pending)return {world,text:"Зову тебя встретиться. Место: "+getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам."};
+  if(pending)return reminder();
   return null;
  }
 
@@ -145,7 +152,7 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   if(r.item.status==="cancelled")text="Хорошо, встречу отменяем.";
   return {world:{...world,city_player_invitations:r.ledger},text};
  };
- if((yes.test(t)||no.test(t))&&pending&&isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"appointment:"+pending.id}))
+ if((yes.test(t)||no.test(t))&&latestOffer)
   return apply({action:yes.test(t)?"accept":"decline",id:pending.id});
  if(cancel.test(t)){
   if(/просьбу|поручение/u.test(t)){

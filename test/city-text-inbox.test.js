@@ -248,3 +248,28 @@ test("Kira's greeting never comes back after thread rotation, including an older
   assert.equal(projectInvitationMessages({...scope,world:cleared}).city_text_inbox.rows.length,0);
  }
 });
+
+test("the guest can confirm or decline their own reminder, but a stale reply cannot accept a booking",async()=>{
+ const item={id:"10000000-0000-4000-8000-000000000022",characterId:sofia.id,locationId:"cafe",direction:"to_max",
+  status:"pending",createdAt:cityMs-1000,startsAt:cityMs+6*3600000,endsAt:cityMs+8*3600000};
+ for(const [message,answer,status] of [["Да","latest","accepted"],["Нет","latest","declined"],["Да","old","pending"],["Да","later","pending"]]){
+  let row={world_id:worldId,world_state:{city_player_invitations:{version:1,items:[item]}},updated_at:new Date(cityMs-1000).toISOString()};
+  const text=createCityTextRuntime({now:()=>cityMs,withChatLock:async(_,f)=>f(),isAuthorized:()=>true,
+    resolveWorldId:async()=>worldId,loadRoster:async()=>roster,
+    db:async(_,query,method,body)=>{if(method==="PATCH")row={...row,...body};return [structuredClone(row)];}});
+  const initial=(await text(123)).threads[0].messages.at(-1);
+  const reminder=(await text(123,{...userPayload,message:answer==="latest"?"Что хотела?":"Что ты хотела?",replyTo:initial.id})).threads[0].messages.at(-1);
+  assert.match(reminder.text,/Зову тебя встретиться.*Кафе/);
+  let replyTo=answer==="old"?initial.id:reminder.id;
+  if(answer==="later"){
+   const after=await text(123,{...userPayload,message:"Как прошёл день?",nonce:foreign,replyTo});
+   replyTo=after.threads[0].messages.at(-1).id;
+  }
+  const decision={...userPayload,message,nonce:"10000000-0000-4000-8000-000000000023",replyTo};
+  await text(123,decision);
+  assert.equal(row.world_state.city_player_invitations.items[0].status,status);
+  const before=structuredClone(row);
+  await text(123,decision);
+  assert.deepEqual(row,before);
+ }
+});

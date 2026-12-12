@@ -29,6 +29,9 @@ try:
         page.locator("#city-text-toggle").click()
         page.locator("#city-text-peer").select_option(label="София")
         expect(page.locator("#city-text-thread")).to_contain_text("Макс, увидимся?")
+        page.locator("#city-text-draft").fill("Во сколько встретимся?")
+        page.locator("#city-text-send").click()
+        expect(page.locator("#city-text-thread")).to_contain_text("Зову тебя встретиться")
         page.locator("#city-text-draft").fill("Да, давай")
         page.locator("#city-text-send").click()
         expect(page.locator("#city-text-thread")).to_contain_text("Договорились")
@@ -49,7 +52,8 @@ try:
         expect(page.locator("#player-invitations-list")).to_contain_text("Макс → Анна")
         expect(page.locator("#player-invitations-list")).to_contain_text("Кафе · Запланирована")
         state = page.request.get(settings["url"] + "/fixture-state", headers={"x-fixture-token": settings["token"]}).json()
-        assert [x["message"] for x in state["calls"]] == ["Да, давай", "Давай встретимся в кафе"]
+        assert [x["message"] for x in state["calls"]] == ["Во сколько встретимся?", "Да, давай", "Давай встретимся в кафе"]
+        assert state["calls"][0]["replyTo"] != state["calls"][1]["replyTo"]
         assert set(state["world"]) == {"city_player_invitations", "city_text_inbox"}
         assert not page_errors, page_errors
         browser.close()

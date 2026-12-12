@@ -23,7 +23,7 @@ const handler=createCityMiniHandler({
  cityText:async(_,payload)=>{
   world=projectInvitationMessages(args());
   if(payload){
-   const sent=sendCityText({...args(),payload,resolveReply:p=>resolveCityTextAction({...args(),payload:p})});
+   const sent=sendCityText({...args(),payload,resolveReply:p=>resolveCityTextAction({...args(),payload:p,requireReplyTarget:true})});
    if(!sent)return null;
    if(!sent.duplicate)calls.push(payload);
    world=sent.world;
