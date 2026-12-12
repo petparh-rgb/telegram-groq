@@ -37,7 +37,7 @@ function mention(text,roster,actor){
 
 export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,financeEnabled=false}){
  let next=advanceSecurityAssignment({world,worldId,roster,cityMs,realMs});
- if(isKira(roster))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
+ if(isKira(roster)&&!next.city_text_inbox?.rows?.some(r=>r.sender===kiraId&&r.recipient==="max"))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
    eventKey:"kira-introduction:v1",cityMs,text:"Макс, это Кира. Напиши, если нужно сверить наши рабочие встречи или просьбы по проектам."});
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
@@ -52,15 +52,44 @@ export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,fi
 const yes=/^(?:да|помогу|поддержу|согласен|согласна|с удовольствием|давай|буду|смогу|подходит|я приду|конечно)(?:[\s!.,]+(?:давай|согласен|согласна|я приду|подходит|буду))?[\s!.]*$/u;
 const no=/^(?:нет|не смогу|не получится|не буду|не приду|отказываюсь|нет[, ]+спасибо|давай в другой раз)[\s!.]*$/u;
 const cancel=/^(?:отмени|отменяю|давай отменим) (?:просьбу|поручение|встречу|приглашение)[\s!.]*$/u;
+const civicDetails=/^(?:нужны (?:детали|подробности)|(?:дай|пришли) (?:детали|подробности|смету)|расскажи подробнее|почему срочно)[\s!?.]*$/u;
+const partialAmount=/^(?:выдели|выделю|частично)\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3}){1,2})(?:\s+(?:игровых\s+)?кредитов)?[.!\s]*$/u;
 export function isCityActionMessage(message){
  const t=normalize(message);
- return isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
+ return partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
 export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,requireReplyTarget=false}){
+ const actor=payload.recipient,t=normalize(payload.message),partial=partialAmount.exec(t);
+ if(financeEnabled&&isKira(roster,actor)&&(partial||civicDetails.test(t)||yes.test(t)||no.test(t))){
+  const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.institutionId&&r.requesterId===actor&&r.status==="pending");
+  const current=pending.find(r=>isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:"project:"+r.id})||
+    isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"project:"+r.id}));
+  const linked=!requireReplyTarget||matchesCityTextReplyTarget({world,worldId,actor,replyTo:payload.replyTo});
+  if(civicDetails.test(t)){
+   const r=(linked?current:null)??pending.at(-1);
+   if(!r)return {world,text:"Не вижу, какую именно заявку ты имеешь в виду. Ответь на сообщение нужного учреждения."};
+   return {world,replyRef:"project:"+r.id,text:r.institution+": "+r.purpose+" Нужно "+projectCreditText(r.amount)+" игровых кредитов. " +
+    "Текущий бюджет учреждения: "+projectCreditText(r.institutionBudget)+". Срочность: "+r.urgency+". "+r.impactIfDelayed+
+    " При частичной оплате или отказе учреждение будет искать другие источники. Ответь «да», «нет» или «выдели [сумма]»."};
+  }
+  if(pending.length&&(!current||!linked))return {world,text:"Нужна актуальная заявка. Напиши «нужны детали» или спроси «какие заявки». Ничего не списано."};
+  if(current){
+   if(!canAct||cityClockPending(world)||readCityClock(world.city_clock)?.paused)
+    return {world,text:"Сейчас не могу провести операцию. Деньги не списаны.",replyRef:"project:"+current.id};
+   const amount=partial?Number(partial[1].replace(/\s/gu,"")):undefined;
+   if(partial&&amount>=current.amount)return {world,replyRef:"project:"+current.id,text:"Для полной суммы напиши «да». Частичный взнос должен быть меньше запрошенной суммы."};
+   const decision=partial?"partial":yes.test(t)?"fund":"decline";
+   const result=applyCommercePhoneAction({world,worldId,characters:roster,cityMs,realMs,request:{action:"fund_project",
+     revision:world.living_world_phone_revision??0,payload:{requestId:current.id,decision,...(partial?{amount}:{})}}});
+   if(!result.ok)return {world,replyRef:"project:"+current.id,text:"Заявку пока нельзя провести. Ничего не списано."};
+   const hint=decision==="decline"?"Отказ записала. "+current.institution+" будет искать другое финансирование. Ничего не списано.":
+    "Подтверждён взнос "+projectCreditText(amount??current.amount)+" игровых кредитов. "+(partial?"На остаток учреждение ищет софинансирование.":"Бюджет работ собран. Открытие отмечу отдельно, когда проект завершится.");
+   return {world:result.world,text:hint};
+  }
+ }
  const ownAssistant=kiraTextReply({world,worldId,roster,cityMs,payload,financeEnabled});
  if(ownAssistant)return ownAssistant;
- const actor=payload.recipient,t=normalize(payload.message);
  // A short confirmation is valid only for the prompt the player actually saw.
  if(requireReplyTarget&&(yes.test(t)||no.test(t))&&
     !matchesCityTextReplyTarget({world,worldId,actor,replyTo:payload.replyTo}))return null;

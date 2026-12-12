@@ -179,7 +179,13 @@ def exercise(p, engine, fixture):
     expect(wardrobe.locator("option[value^='wardrobe-v2-']")).to_have_count(25)
     expect(wardrobe.locator("optgroup[label='Дом'] option[value='wardrobe-v2-home-satin-black-lace']")).to_have_count(1)
     wide = viewport["width"] > viewport["height"] and viewport["height"] <= 520
-    floor = .86 if wide else .72
+    # The current bank plate uses an architectural floor rather than a fixed
+    # percentage of the screen. Check the screen-space contact after cropping.
+    expect(window).to_have_attribute("data-architectural-plate", "bank")
+    dims = background.evaluate("img => [img.naturalWidth, img.naturalHeight]")
+    art_height = dims[1] * max(viewport["width"] / dims[0], viewport["height"] / dims[1])
+    y_offset = (viewport["height"] - art_height) / 2
+    floor = min(y_offset + art_height * .795, viewport["height"] - 41) / viewport["height"]
     assert abs(feet(original) / viewport["height"] - floor) < .02, (original, viewport)
     actions_box = page.locator(".city-location-lower").bounding_box()
     if wide:
