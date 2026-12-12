@@ -3760,11 +3760,22 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   window.addEventListener?.("online",wakeStoryRead);
   window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();});
   const storyDisplayChoices=new Map();
+  const preferStoryChat=/(?:^|[?&])view=chat(?:&|$)/.test(window.location?.search||"");
   function fitStoryViewport(){
     const node=byId("story-transcript"),v=window.visualViewport;
     if(!node.hasAttribute?.("data-full")||!v||!node.style?.setProperty)return;
     const {width,height,offsetLeft,offsetTop}=v;
     if(![width,height,offsetLeft,offsetTop].every(Number.isFinite)||width<=0||height<=0)return;
+    // A mobile viewport can remain panned after the keyboard or a browser zoom.
+    // Do not trap the composer and fullscreen exit below the visible screen.
+    const editing=document.activeElement===byId("story-draft")||document.activeElement===byId("story-send");
+    const keyboardOpen=editing&&document.documentElement.clientHeight-height>=100&&Math.abs((v.scale??1)-1)<.05;
+    const displaced=Math.abs(offsetTop)>Math.max(80,height*.2)||Math.abs(offsetLeft)>24;
+    if(window.matchMedia?.("(pointer: coarse)")?.matches&&!keyboardOpen&&displaced){
+      if(transcriptId)storyDisplayChoices.set(transcriptId,false);
+      setStoryFullscreen(false);
+      return;
+    }
     for(const [name,value] of [["width",width],["height",height],["left",Math.max(0,offsetLeft)],["top",Math.max(0,offsetTop)]]){
       node.style.setProperty("--story-view-"+name,Math.floor(value)+"px");
     }
@@ -3778,17 +3789,18 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   function setStoryFullscreen(on){
     const node=byId("story-transcript"),root=document.documentElement;
     const wasOpen=node.hasAttribute?.("data-full")===true;
-    if(on){node.setAttribute("data-full","");root?.setAttribute?.("data-city-full-story","");fitStoryViewport();}
+    if(on){node.setAttribute("data-full","");root?.setAttribute?.("data-city-full-story","");}
     else{node.removeAttribute("data-full");root?.removeAttribute?.("data-city-full-story");if(wasOpen)showStoryConversation(true);}
     const toggle=byId("story-full-toggle");
     toggle.setAttribute("aria-pressed",String(on));
     toggle.textContent=on?"Выйти из полного экрана":"Во весь экран";
     byId("story-full-chat-toggle").hidden=!on;
+    if(on)fitStoryViewport();
   }
   function syncStoryFullscreen(story){
     const offered=Boolean(story?.stage?.id);
     const toggle=byId("story-full-toggle");toggle.hidden=!offered;
-    const on=offered&&activeTab==="stories-tab"&&(storyDisplayChoices.get(story.id)??story.active===true);
+    const on=offered&&activeTab==="stories-tab"&&(storyDisplayChoices.get(story.id)??(!preferStoryChat&&story.active===true));
     setStoryFullscreen(Boolean(on));
   }
   byId("story-full-toggle").addEventListener("click",()=>{

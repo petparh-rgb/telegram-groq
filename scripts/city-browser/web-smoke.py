@@ -137,8 +137,21 @@ def exercise(driver, engine, fixture):
     web.locator("#story-full-chat-toggle").tap()
     expect(web.locator("#story-conversation")).to_be_hidden()
     expect(web.locator("#story-draft")).to_have_value("Черновик остаётся")
-    web.locator("#story-full-toggle").tap()
+    # Safari may retain a panned viewport after dismissal of the keyboard.
+    # Recover the same live scene in normal document flow, keeping the draft.
+    web.evaluate("""() => {
+      document.activeElement?.blur();
+      const viewport=window.visualViewport;
+      const previous=Object.getOwnPropertyDescriptor(window,"visualViewport");
+      Object.defineProperty(window,"visualViewport",{configurable:true,value:{
+        width:320,height:710,offsetLeft:28,offsetTop:300,scale:1.15
+      }});
+      viewport.dispatchEvent(new Event("scroll"));
+      if(previous)Object.defineProperty(window,"visualViewport",previous);
+      else delete window.visualViewport;
+    }""")
     expect(transcript).not_to_have_attribute("data-full","")
+    expect(web.locator("#story-full-toggle")).to_have_text("Во весь экран")
     expect(web.locator("#story-conversation")).to_be_visible()
     expect(web.locator("#story-draft")).to_have_value("Черновик остаётся")
     expect(stage).to_have_attribute("data-composition","home-sofia")
@@ -309,6 +322,15 @@ def exercise(driver, engine, fixture):
     expect(selector).to_be_hidden()
     expect(stage).to_have_attribute("data-layout","residential-single")
 
+    web.goto(origin+"/city-web?view=chat",wait_until="domcontentloaded")
+    web.locator("#stories-tab").tap()
+    web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
+    expect(web.locator("#story-transcript")).not_to_have_attribute("data-full","")
+    expect(web.locator("#story-draft")).to_be_visible()
+    web.locator("#story-full-toggle").tap()
+    expect(web.locator("#story-transcript")).to_have_attribute("data-full","")
+
+    web.locator("#story-full-toggle").tap()
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
     expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
