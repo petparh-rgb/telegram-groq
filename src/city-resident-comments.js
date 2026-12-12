@@ -15,7 +15,7 @@ function people(roster){
  for(const p of roster??[]){
    const key=String(p?.id??""),name=String(p?.name??"").replace(/\s+/gu," ").trim().slice(0,80),age=String(p?.age??"");
    if(actorPattern.test(key)&&name&&name.toLowerCase()!=="макс"&&/^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120)
-     residents.set(key,{name,gender:String(p?.gender??"").trim()});
+     residents.set(key,{name,gender:String(p?.gender??"").trim(),profession:String(p?.profession??""),profileKey:String(p?.citySchedule?.profile_key??"")});
  }
  return residents;
 }
@@ -76,7 +76,7 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      if(!cue)return [];
      const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
      const interview=mode==="news"&&post.discussionTopic?.startsWith("interview-");
-     const max=cue.bold?5:mode==="mature"||interview?3:2;
+     const max=cue.bold||interview?5:mode==="mature"?3:2;
      const minGap=cue.bold?H:3*H;
      const eligible=post.at===null?mode==="news"&&!prior.length:
        cityTime(post.at)&&cityMs-post.at>=20*60_000&&cityMs-post.at<=72*H&&
