@@ -10,6 +10,12 @@ const hex=value=>typeof value==="string"&&/^[a-f0-9]{32}$/u.test(value);
 const stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=8_640_000_000_000_000;
 const digest=(...bits)=>createHash("sha256").update(JSON.stringify(bits)).digest("hex").slice(0,32);
 const projects=Object.freeze({
+  civic_school:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:2400000,title:"Школа: Ремонт учебных кабинетов",purpose:"Ремонт учебных кабинетов. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Школа». Ремонт учебных кабинетов. Запрашиваемая сумма:"},
+  civic_university:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:4500000,title:"Университет: Оборудование учебной лаборатории",purpose:"Оборудование учебной лаборатории. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Университет». Оборудование учебной лаборатории. Запрашиваемая сумма:"},
+  civic_kindergarten:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:1200000,title:"Детский сад: Обновление игровой площадки",purpose:"Обновление игровой площадки. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Детский сад». Обновление игровой площадки. Запрашиваемая сумма:"},
+  civic_hospital:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:6800000,title:"Городская больница: Закупка медицинского оборудования",purpose:"Закупка медицинского оборудования. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Городская больница». Закупка медицинского оборудования. Запрашиваемая сумма:"},
+  civic_clinic:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:3100000,title:"Поликлиника: Обновление диагностического кабинета",purpose:"Обновление диагностического кабинета. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Поликлиника». Обновление диагностического кабинета. Запрашиваемая сумма:"},
+  civic_utilities:{id:"18061db0-feb5-47f2-8b84-e87becd1593b",category:"civic",institution:true,amount:5200000,title:"Коммунальные службы: Ремонт городской инфраструктуры",purpose:"Ремонт городской инфраструктуры. Целевая заявка учреждения через секретаря.",ask:"Макс, поступила заявка от учреждения «Коммунальные службы». Ремонт городской инфраструктуры. Запрашиваемая сумма:"},
   roman_training:{
     id:"b8b7189f-29d0-4f06-8a43-d91912128f5f",plan:"tournament_training",category:"personal",amount:40_000,
     title:"Подготовка Романа к соревнованиям",purpose:"Дополнительные тренировки и стартовый взнос.",
@@ -88,6 +94,7 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
  const items=[...rows];
  for(const [projectKey,def] of Object.entries(projects)){
    if(def.locations||items.length>=MAX||!definitionEligible(def,characters,world))continue;
+   if(def.institution&&items.some(r=>projects[r.projectKey]?.institution&&r.createdAt>cityMs-2*D))continue;
    const plan=def.plan?readOwnNamedPlan({world,worldId,actorId:def.id,cityMs}):null;
    if(def.plan&&(!plan||plan.kind!==def.plan||plan.step>=3||cityMs>=plan.dueAt))continue;
    const scopeId=plan?.id||"canonical", id=idFor(worldId,projectKey,scopeId);
@@ -166,12 +173,12 @@ export function readSponsorshipSignals({world,worldId,actorId,cityMs}={}){
 
 export function readPublicProjectFundingNews({world,worldId,cityMs}={}){
  if(!stamp(cityMs))return [];
- return (readRows(world,worldId)||[]).filter(r=>r.status==="funded"&&r.decidedAt<=cityMs&&
+ return (readRows(world,worldId)||[]).filter(r=>(r.status==="funded"||r.status==="declined"&&projects[r.projectKey].institution)&&r.decidedAt<=cityMs&&
    cityMs-r.decidedAt<=14*D&&projects[r.projectKey].category!=="personal")
   .sort((a,b)=>b.decidedAt-a.decidedAt).slice(0,5).map(r=>{
     const d=projects[r.projectKey];
-    return {key:"grant-"+r.id,at:r.decidedAt,title:"Макс поддержал проект: "+d.title,
-      text:"Подтверждён целевой игровой взнос. "+d.purpose+" Деньги выделены, но работы ещё не подтверждены.",
+    return {key:"grant-"+r.id,at:r.decidedAt,title:(r.status==="declined"?"Макс отклонил заявку: ":"Макс поддержал проект: ")+d.title,
+      text:r.status==="declined"?"Финансирование Максом не одобрено. Учреждению предстоит искать другие источники. "+d.purpose:"Подтверждён целевой игровой взнос. "+d.purpose+" Деньги выделены, но работы ещё не подтверждены.",
       discussionTopic:d.topic||(d.category==="civic"?"cityhall":r.projectKey==="cafe_terrace"?"cafe":"restaurant")};
   });
 }
