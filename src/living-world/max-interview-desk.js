@@ -37,6 +37,11 @@ function venueTopic(world,worldId,cityMs){
   {sourceId:"city-investment-profile",subject:null,leadAt:null};
 }
 function write(world,row){return {...world,[field]:row}}
+function archivePublished(prior,row){
+ const archive=Array.isArray(prior.archive)?prior.archive:[];
+ const {archive:ignored,...published}=prior;
+ return {...row,archive:[...archive.filter(item=>item.id!==published.id),published].slice(-50)};
+}
 const workHours=ms=>{const d=new Date(ms);return d.getUTCDay()>0&&d.getUTCDay()<6&&d.getUTCHours()>=10&&d.getUTCHours()<18};
 function nextPublishedLead(world,worldId,row,cityMs){
  if(row?.status!=="published"||cityMs-row.updatedAt<7*D)return null;
@@ -56,9 +61,10 @@ export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
  const fresh=nextPublishedLead(world,worldId,prior,cityMs);
  if(!actor||prior===false||prior&&prior.actorId!==actor.id||(!due(prior,cityMs)&&!fresh)||
     world.per_character?.[actor.id]?.living_world_vacation_id)return world;
- const row=prior&&!fresh?{...prior,attempts:prior.attempts+1,status:"offered",updatedAt:cityMs}:
+ let row=prior&&!fresh?{...prior,attempts:prior.attempts+1,status:"offered",updatedAt:cityMs}:
   {version:1,worldId,actorId:actor.id,...(fresh??venueTopic(world,worldId,cityMs)),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
  if(!prior||fresh)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
+ if(fresh)row=archivePublished(prior,row);
  const topic=row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
  const text=prior&&!fresh?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
   "Макс, это Дарья Лебедева, городские новости. "+topic+" Согласен на короткое письменное интервью? Ответы опубликую только после твоего подтверждения.";
@@ -113,7 +119,9 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
 }
 export function readMaxInterviewNews({world,worldId,roster,cityMs}={}){
  const row=read(world,worldId),actor=owner(roster);
- if(!row||row.status!=="published"||actor?.id!==row.actorId||!time(cityMs)||row.updatedAt>cityMs||cityMs-row.updatedAt>7*D)return [];
- return [{key:"interview:"+row.id,at:row.updatedAt,title:"Интервью с Максом: как он выбирает городские проекты",
-  text:preview(row.pairs),discussionTopic:"interview-max",byline:actor.name,illustration:"darya-interview"}];
+ if(!row||actor?.id!==row.actorId||!time(cityMs))return [];
+ const archive=Array.isArray(row.archive)?row.archive.slice(-50):[];
+ return [...archive,row].filter(item=>item&&item.status==="published"&&item.actorId===actor.id&&read({[field]:item},worldId)&&item.updatedAt<=cityMs)
+  .sort((a,b)=>b.updatedAt-a.updatedAt).map(item=>({key:"interview:"+item.id,at:item.updatedAt,title:item.subject?"Интервью с Максом: "+item.subject:"Интервью с Максом: как он выбирает городские проекты",
+  text:preview(item.pairs),discussionTopic:"interview-max",byline:actor.name,illustration:"darya-interview"}));
 }
