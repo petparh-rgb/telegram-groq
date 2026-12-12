@@ -112,3 +112,18 @@ test("Sofia takes her shower and uses the bathroom via actual private travel, th
   assert.deepEqual(householdRoute("residential","homebathroom",cityMs),[]);
  }
 });
+
+test("Sofia can finish an already departed common-room edge on the first ×12 poll after morning ends",()=>{
+ const departure=at("09:00"),real=at("06:00");
+ const clock={rate:12,revision:0,realAnchorMs:real,cityAnchorMs:departure};
+ const input={...base,roster:[adult],cityMs:departure,realMs:real,lastSimulatedAt:new Date(real).toISOString(),
+  world:{city_clock:clock,per_character:{s:{private_zone_id:"homebalcony",private_zone_at:new Date(real).toISOString()}}}};
+ const outbound=advanceLivePublicMovement(input);
+ assert.equal(outbound.departures,1);
+ assert.equal(outbound.world.living_world_execution.journeys.s.toId,"homehall");
+ const late=advanceLivePublicMovement({...input,world:outbound.world,cityMs:departure+60*M,realMs:real+5*M});
+ assert.equal(late.arrivals,1);
+ assert.equal(late.world.per_character.s.private_zone_id,"homehall");
+ assert.equal(late.world.per_character.s.public_location_id,null);
+ assert.doesNotMatch(JSON.stringify(late.world.living_world_execution.journal),/home(?:hall|balcony)|locationId|householdPath/);
+});
