@@ -88,7 +88,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   }
   if(expandedZones)routine=choosePublicRoutineRoom(routine,people[profile.id],realMs);
   const driverWork=expandedZones&&scope===null&&driverWorkObjective({world,roster,actorId:profile.id,cityMs:at});
-  if(routine?.locationId&&routine.activity!=="Свободное время"&&!driverWork)return routine;
+  if(routine?.locationId&&routine.activity!=="Свободное время"&&!routine.plannedHomeRest&&!driverWork)return routine;
   if(appointment&&allowed(appointment.locationId))return {locationId:appointment.locationId,activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true};
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
