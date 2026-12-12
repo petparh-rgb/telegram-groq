@@ -38,23 +38,29 @@ function venueTopic(world,worldId,cityMs){
 }
 function write(world,row){return {...world,[field]:row}}
 const workHours=ms=>{const d=new Date(ms);return d.getUTCDay()>0&&d.getUTCDay()<6&&d.getUTCHours()>=10&&d.getUTCHours()<18};
+function nextPublishedLead(world,worldId,row,cityMs){
+ if(row?.status!=="published"||cityMs-row.updatedAt<7*D)return null;
+ const lead=venueTopic(world,worldId,cityMs);
+ return lead.sourceId!==row.sourceId&&lead.leadAt>row.updatedAt?lead:null;
+}
 function due(row,cityMs){
  return row===null||row&&((row.status==="declined"&&row.attempts<3&&cityMs-row.updatedAt>=D)||
    (row.status==="offered"&&row.attempts<3&&cityMs-row.updatedAt>=3*D));
 }
 export function maxInterviewDeskDue(world,worldId,cityMs){
- return workHours(cityMs)&&Boolean(due(read(world,worldId),cityMs));
+ return workHours(cityMs)&&Boolean(due(read(world,worldId),cityMs)||nextPublishedLead(world,worldId,read(world,worldId),cityMs));
 }
 export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
  if(!worldId||!world||!time(cityMs)||!workHours(cityMs)||cityClockPending(world)||readCityClock(world.city_clock)?.paused||world.pending_incoming_call)return world;
  const actor=owner(roster),prior=read(world,worldId);
- if(!actor||prior===false||prior&&prior.actorId!==actor.id||!due(prior,cityMs)||
+ const fresh=nextPublishedLead(world,worldId,prior,cityMs);
+ if(!actor||prior===false||prior&&prior.actorId!==actor.id||(!due(prior,cityMs)&&!fresh)||
     world.per_character?.[actor.id]?.living_world_vacation_id)return world;
- const row=prior?{...prior,attempts:prior.attempts+1,status:"offered",updatedAt:cityMs}:
-  {version:1,worldId,actorId:actor.id,...venueTopic(world,worldId,cityMs),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
- if(!prior)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
+ const row=prior&&!fresh?{...prior,attempts:prior.attempts+1,status:"offered",updatedAt:cityMs}:
+  {version:1,worldId,actorId:actor.id,...(fresh??venueTopic(world,worldId,cityMs)),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
+ if(!prior||fresh)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
  const topic=row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
- const text=prior?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
+ const text=prior&&!fresh?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
   "Макс, это Дарья Лебедева, городские новости. "+topic+" Согласен на короткое письменное интервью? Ответы опубликую только после твоего подтверждения.";
  const sent=appendCityText({world,worldId,roster,senderId:actor.id,recipientId:"max",eventKey:"desk-interview:"+row.id+":"+row.attempts,cityMs,text,actionRef:refFor(row)});
  return sent===world?world:write(sent,row);
