@@ -2,6 +2,7 @@ import {projectSofiaHotelVisit} from "./living-world/hotel-booking.js";
 import {projectInvitationMessages} from "./city-text-actions.js";
 import {cityResidentAddresses} from "./city-resident-addresses.js";
 import {advanceSofiaFeedReactions} from "./living-world/sofia-feed-reactions.js";
+import {createCityTextDialogue} from "./city-text-dialogue.js";
 import {createCityTextRuntime} from "./city-text-runtime.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
 import {appendCityText} from "./city-text-inbox.js";
@@ -9701,8 +9702,20 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
   if(!worldId)return null;
   return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,requestedComposition,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
+const cityTextDialogue=createCityTextDialogue({
+  loadProfile:async(worldId,actorId)=>{
+    const rows=await db("city_world_residents",{world_id:"eq."+worldId,character_id:"eq."+actorId,
+      select:"world_id,character_id,characters(id,profession,personality,gender,goals)",limit:"2"});
+    const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+    return row?.world_id===worldId&&row.character_id===actorId&&String(row.characters?.id)===actorId?row.characters:null;
+  },
+  complete:messages=>groq.chat.completions.create({model:"qwen/qwen3.8-27b",messages,
+    temperature:0.72,max_tokens:300,providerTimeoutMs:9200,providerAttemptTimeoutMs:5200,
+    skipAiHorde:true,skipSenseNovaLengthRetry:true}),
+});
 const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadScheduledCityResidents(worldId,{operatorRead:true}),
   resolveWorldId:getWorldIdForChat,withChatLock,isAuthorized:chatId=>pollingReady&&ALLOWED_USERS.has(Number(chatId)),
+  generateDialogue:process.env.CITY_TEXT_DIALOGUE_ENABLED==="false"?undefined:cityTextDialogue,
   invalidateWorldContext:worldId=>worldLife?.invalidateWorldContext?.(worldId),
   financeEnabled:()=>process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true",
   loadActionContext:async chatId=>{

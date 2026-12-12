@@ -80,7 +80,7 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   if(request)return {world,replyRef:"project:"+request.id,
    text:"Хочу попросить тебя о "+projectCreditText(request.amount)+" игровых кредитах на проект «"+request.title+"». "+request.purpose};
   if(pending)return {world,text:"Зову тебя встретиться. Место: "+getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам."};
-  return {world,text:"Ничего не прошу, Макс. Просто на связи."};
+  return null;
  }
 
  const project=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending"&&(
