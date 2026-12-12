@@ -12,7 +12,7 @@ export function readCityClock(raw) {
       !validTime(raw.realAnchorMs) || !validTime(raw.cityAnchorMs) ||
       !validRevision(raw.revision) || (raw.paused!==undefined&&typeof raw.paused!=="boolean")) return null;
   return {realAnchorMs:raw.realAnchorMs,cityAnchorMs:raw.cityAnchorMs,
-    rate:raw.rate,revision:raw.revision,...(raw.paused===true?{paused:true}:{})};
+    rate:raw.rate,revision:raw.revision,...(raw.paused===true?{paused:true,...(raw.manualPause===true?{manualPause:true}:{})}:{})};
 }
 export function createCityClock(realNow, cityNow = realNow) {
   if (!validTime(realNow) || !validTime(cityNow)) throw new TypeError("Invalid clock anchor");
@@ -88,11 +88,11 @@ export function setCityClockPaused(clock,realNow,paused){
  if(!c||!validTime(realNow)||realNow<c.realAnchorMs||typeof paused!=="boolean")return null;
  if(Boolean(c.paused)===paused)return c;
  const next={...c,realAnchorMs:realNow,cityAnchorMs:cityTimeAt(c,realNow).getTime()};
- if(paused)next.paused=true;else delete next.paused;
+ if(paused)next.paused=true;else {delete next.paused;delete next.manualPause;}
  return next;
 }
-export function cityFocusRequired({activeStory=false,activeCall=false,transition=false}={}){
- return Boolean(activeStory||activeCall||transition);
+export function cityFocusRequired({activeStory=false,activeCall=false,transition=false,manualPause=false}={}){
+ return manualPause===true||Boolean(activeStory||activeCall||transition);
 }
 
 // Change only the pace from the exact current instant. A rate change is not a

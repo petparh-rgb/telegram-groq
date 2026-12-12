@@ -2581,12 +2581,12 @@ async function readCityFocus(chatId,{ignoreStories=false}={}){
 async function syncCityFocus(chatId,transition=false){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("City focus world unavailable");
-  const paused=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
+  const focus=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
   for(let retry=0;retry<3;retry++){
     const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at,last_simulated_at",limit:"1"});
     if(!Array.isArray(rows)||rows.length>1)throw new Error("City focus state unavailable");
     if(!rows.length){
-      const now=Date.now(),clock=setCityClockPaused(createCityClock(now),now,paused);
+      const now=Date.now(),clock=setCityClockPaused(createCityClock(now),now,focus);
       try{await db("bot_world_states",{},"POST",{world_id:String(worldId),world_state:{city_clock:clock,city_clock_checkpoint_ms:now,city_clock_processed_revision:0},last_simulated_at:new Date(now).toISOString(),updated_at:new Date(now).toISOString()});}catch(error){if(retry===2)throw error;}
       continue;
     }
@@ -2595,6 +2595,7 @@ async function syncCityFocus(chatId,transition=false){
     const existing=readCityClock(world.city_clock);
     if(!existing&&world.city_clock!=null)throw new Error("Invalid city clock");
     const clock=existing??createCityClock(now);
+    const paused=cityFocusRequired({activeStory:focus,manualPause:clock.manualPause});
     if(existing&&Boolean(clock.paused)===paused)return;
     const next=setCityClockPaused(clock,now,paused);
     if(!next)throw new Error("Invalid city focus transition");

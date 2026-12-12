@@ -61,3 +61,16 @@ test("rate switching re-anchors without a jump or revision, then keeps twelve-ti
  assert.equal(cityTimeAt(slower,real+180_000).getTime(),before+720_000);
  assert.equal(setCityClockRate(original,real,13),null);
 });
+
+test("the focus reconciler must not resume a manually frozen City",async()=>{
+ const {cityFocusRequired,setCityClockPaused,setCityClockRate}=await import("../src/city-clock.js");
+ const paused={...setCityClockPaused(createCityClock(t),t+H,true),manualPause:true};
+ const persisted=readCityClock(JSON.parse(JSON.stringify(paused)));
+ const shouldPause=cityFocusRequired({activeStory:false,activeCall:false,transition:false,manualPause:persisted.manualPause});
+ assert.equal(shouldPause,true);
+ const reconciled=setCityClockPaused(persisted,t+2*H,shouldPause);
+ const adjusted=setCityClockRate(reconciled,t+3*H,12);
+ assert.equal(adjusted.manualPause,true);
+ assert.equal(cityTimeAt(adjusted,t+5*H).getTime(),t+4*H);
+ assert.equal(cityFocusRequired({activeStory:false}),false);
+});

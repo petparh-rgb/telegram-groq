@@ -864,9 +864,13 @@ export function createWorldLifeSystem({
 
       const travellingIds = new Set(simulationCharacters.map(character => String(character.id))
         .filter(id => isLiveResidentInTransit(storedPreviousState,id)||residentIsVacationing(storedPreviousState,id)||storedPerCharacter[id]?.living_world_vacation_rest_until>cityNow));
+      // The public executor alone wakes a sleeping resident and resolves a
+      // confirmed home exit. A narrative tick cannot drop or replace either.
+      const homeTransitionIds = new Set(Object.keys(storedPerCharacter).filter(id=>
+        storedPerCharacter[id]?.living_world_home_rest||storedPerCharacter[id]?.living_world_home_egress));
       const occupiedIds = [...new Set([
         ...(hasActiveStory ? storyCharacters.map(character => String(character.id)) : []),
-        ...travellingIds,
+        ...travellingIds,...homeTransitionIds,
       ])];
       const priorityResidentIds = prioritizeWorldResidents(simulationCharacters, storedPerCharacter, occupiedIds);
       const occupiedSet = new Set(occupiedIds);
@@ -1423,7 +1427,9 @@ export function createWorldLifeSystem({
               // A new global checkpoint must not refresh an omitted character's location.
               ...positionFor(id),
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
-              ...(travellingIds.has(id) ? storedPerCharacter[id] : {}),
+              ...(Object.hasOwn(storedPerCharacter[id]??{},"living_world_last_move_at")?
+                {living_world_last_move_at:storedPerCharacter[id].living_world_last_move_at}:{}),
+              ...(travellingIds.has(id)||homeTransitionIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
         public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds}),

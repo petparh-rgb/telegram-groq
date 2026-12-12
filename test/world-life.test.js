@@ -1341,6 +1341,26 @@ function publicWorldSchedulerFixture(t, { due = true, retry = false, paused = fa
     readRow: () => row, prompt: () => prompt, providerPrompt: () => providerPrompt, requestCount: () => requests, retryCount: () => retryCount, advance: minutes => { time += minutes * minute; } };
 }
 
+test("a narrative commit retains definitive actor route and rest records",async t=>{
+  const f=publicWorldSchedulerFixture(t,{});
+  const w=f.readRow().world_state;
+  const at=new Date(f.noon).toISOString();
+  const alina=w.per_character.alina;
+  alina.living_world_last_public_position={locationId:"cafe",observedAt:at};
+  alina.living_world_last_move_at=at;
+  alina.living_world_historical_public_at=at;
+  alina.living_world_home_egress={unitId:"flat-aaaaaaaaaaaa",entranceId:"residential",leftAt:at};
+  w.per_character.roman={location:"Дома",living_world_home_rest:{unitId:"flat-bbbbbbbbbbbb",sinceCityMs:f.noon,at}};
+  await f.system.tick();
+  assert.equal(f.requestCount(),1);
+  const p=f.readRow().world_state.per_character;
+  assert.deepEqual(p.alina.living_world_last_public_position,alina.living_world_last_public_position);
+  assert.equal(p.alina.living_world_last_move_at,at);
+  assert.equal(p.alina.living_world_historical_public_at,at);
+  assert.deepEqual(p.alina.living_world_home_egress,alina.living_world_home_egress);
+  assert.deepEqual(p.roman.living_world_home_rest,w.per_character.roman.living_world_home_rest);
+});
+
 test("a due idle-world generation is not displaced by a ready routine departure", async t => {
   const f = publicWorldSchedulerFixture(t);
   const before = f.readRow();
