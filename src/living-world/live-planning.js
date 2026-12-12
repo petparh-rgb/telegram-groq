@@ -4,7 +4,7 @@
 // not a second authority over movement.
 import {createDecisionState,applyWorldDecision} from "./decision-engine.js";
 import {planResidentDay} from "./resident-planner.js";
-import {projectWorldLocation,normalizePublicLocation,readResidentMovementAnchor} from "../city-world-location.js";
+import {projectWorldLocation,normalizePublicLocation,readResidentMovementAnchor,isHistoricalReplayPosition} from "../city-world-location.js";
 import {readCityClock,cityClockPending} from "../city-clock.js";
 import {getCityRoutine} from "../city-routines.js";
 import {hasLegacyOwnHome,readHomeEgressAnchor} from "./resident-night-rest.js";
@@ -28,7 +28,7 @@ export function buildLivePlanningCheckpoint({worldId,world,roster,occupiedIds=[]
    profiles.set(id,profile);
    const routine=getCityRoutine(profile,new Date(cityMs));
    const nonpublic=routine?.locationId==="home";
-   const position=blocked.has(id)||nonpublic?null:projectWorldLocation({world_state:world},id,new Date(realMs))||readResidentMovementAnchor(world,id,new Date(realMs));
+   const position=blocked.has(id)||nonpublic||isHistoricalReplayPosition(world.per_character?.[id])?null:projectWorldLocation({world_state:world},id,new Date(realMs))||readResidentMovementAnchor(world,id,new Date(realMs));
    if(position)observed.set(id,position);
    const person=world.per_character?.[id],home=p.cityAddresses?.home;
    if(hasLegacyOwnHome(person,home)||readHomeEgressAnchor(person,home,realMs)||
