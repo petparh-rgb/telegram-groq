@@ -167,3 +167,54 @@ test("a forwarded clock cannot evict a resident's already discussed post or leak
  assert.doesNotMatch(JSON.stringify(readCityText({world:after,worldId,roster:team,cityMs:later})),/Личный черновик/);
  assert.equal(advanceSkippedCityMovement({...args,world:after}).changed,false);
 });
+
+test("an engaged arrival remains accessible across author throttling and journal eviction",async()=>{
+ const {submitCitySocialComment,retainEngagedResidentPosts}=await import("../src/city-social.js");
+ const first=event(41,guest,"cafe");
+ const params={worldId,roster,realMs,cityMs,world:{living_world_execution:{journal:[first]}}};
+ const posts=()=>readCitySocial(params).posts.filter(p=>p.characterId===guest);
+ const [original]=posts();
+ const action={id:original.id,nonce:"10000000-0000-4000-8000-000000000001",text:"Какой кофе?"};
+ params.world.city_social_comments=submitCitySocialComment(params,action).value;
+ const newer=event(42,guest,"park",{cityMs:cityMs-3600000});
+ params.world.living_world_execution.journal.push(newer);
+ assert.equal(posts().length,2);
+ const saved=retainEngagedResidentPosts({...params,evicted:[first]});
+ assert.doesNotMatch(JSON.stringify(saved.city_social_retained_posts),/тайные имена|lw-41|recordedAt/);
+ assert.equal(retainEngagedResidentPosts({...params,world:saved,evicted:[first]}),saved);
+ params.world={...structuredClone(saved),living_world_execution:{journal:[newer]}};
+ assert.deepEqual(posts().find(p=>p.id===original.id).comments.map(r=>r.text),[action.text]);
+ assert.equal(submitCitySocialComment(params,action).changed,false);
+ assert.equal(readCitySocial({...params,worldId:"foreign"}).posts.some(p=>p.id===original.id),false);
+ assert.equal(readCitySocial({...params,mature:true}).posts.some(p=>p.id===original.id),false);
+});
+
+test("comments rotate across two full pages, with per-post limits and scoped retry validation",async()=>{
+ const {changeCitySocialComment,addCitySocialComments}=await import("../src/city-social-comments.js");
+ const posts=Array.from({length:49},(_,i)=>({id:i.toString(16).padStart(32,"0")}));
+ const world={},scope={world,worldId,mode:"public",posts};
+ const send=(i,j,text="Мнение "+j)=>changeCitySocialComment(scope,{
+  id:posts[i].id,nonce:"10000000-0000-4000-8000-"+String(j).padStart(12,"0"),text});
+ for(let i=0;i<48;i++){
+  for(let j=0;j<16;j++){
+   const result=send(i,j);
+   assert.equal(result?.changed,true);
+   world.city_social_comments=result.value;
+   assert.ok(result.value.items.length<=384);
+  }
+  assert.equal(send(i,16),null);
+ }
+ const rows=()=>addCitySocialComments(posts,world,worldId,"public");
+ assert.equal(rows()[0].comments.length,16);
+ assert.equal(send(0,0).changed,false);
+ assert.equal(send(0,0,"Другой текст"),null);
+ scope.posts=posts.slice(1);
+ world.city_social_comments=send(48,0).value;
+ assert.equal(world.city_social_comments.archive.length,384);
+ assert.equal(rows()[48].comments.length,1);
+ assert.equal(rows()[1].comments.length,16);
+ scope.posts=posts;
+ assert.equal(send(0,0).changed,false);
+ assert.equal(send(0,0,"Подмена"),null);
+ assert.ok(addCitySocialComments(posts,world,worldId,"news").every(p=>!p.comments));
+});

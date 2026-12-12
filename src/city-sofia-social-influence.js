@@ -1,3 +1,4 @@
+import {citySocialCommentRows} from "./city-social-comments.js";
 import {createHash} from "node:crypto";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 
@@ -25,7 +26,7 @@ export function readSofiaPhotoInterest({world,worldId,photos,cityMs}={}){
  if(typeof worldId!=="string"||!worldId||!stamp(cityMs)||!Array.isArray(photos))return [];
  const npc=world?.city_social_resident_comments,user=world?.city_social_comments,likes=world?.city_social_likes;
  const rows=(ledger,limit)=>ledger?.version===1&&ledger.worldId===worldId&&Array.isArray(ledger.items)&&ledger.items.length<=limit?ledger.items:[];
- const npcRows=rows(npc,192),userRows=rows(user,384);
+ const npcRows=rows(npc,192),userRows=citySocialCommentRows(user,worldId)??[];
  const liked=new Set(likes?.version===1&&Array.isArray(likes.ids)&&likes.ids.length<=160?likes.ids.filter(id=>typeof id==="string"&&tone.test(id)):[]);
  return photos.filter(p=>p&&tone.test(p.id)&&Object.hasOwn(topics,p.topic)&&stamp(p.at)&&p.at<=cityMs&&cityMs-p.at<=96*H).slice(-16).map(p=>{
    const readers=new Set(npcRows.filter(c=>c?.mode==="public"&&c.postId===p.id&&!c.replyTo&&uuid.test(c.actorId||"")&&c.actorId!==citySofiaId&&stamp(c.at)&&c.at>=p.at&&c.at<=cityMs).map(c=>c.actorId));
