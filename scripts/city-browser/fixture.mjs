@@ -15,7 +15,7 @@ import { createHealthServer } from "../../src/health-server.js";
 import { changeCitySocialLike,readCitySocial,submitCitySocialComment } from "../../src/city-social.js";
 import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
 import {projectLiveGiftReactions} from "../../src/living-world/live-gift.js";
-import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
+import { seatedSofiaBedroom, soloBedroomOutfits, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
 
 const token=randomBytes(24).toString("hex");
 const user=123;
@@ -236,7 +236,7 @@ const miniOptions={
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
   storyMessage:async(uid,id,lastId,message,resumeId,outfitView,sceneOutfitView)=>{
     if(webFixture&&message==="Во что ты одета?"){
-      return {ok:outfitView?.locationId==="homebedroom"&&outfitView.key===seatedSofiaBedroom&&sceneOutfitView?.locationId==="homebedroom"&&sceneOutfitView.composition===seatedSofiaBedroom&&sceneOutfitView.people.length===0,message:"Наряд комнаты проверен."};
+      return {ok:outfitView?.locationId==="homebedroom"&&Object.hasOwn(soloBedroomOutfits,outfitView.key)&&sceneOutfitView?.locationId==="homebedroom"&&sceneOutfitView.composition===outfitView.key&&sceneOutfitView.people.length===0,message:"Наряд комнаты проверен."};
     }
     if(!npcFixture)return {ok:true,message:"Реплика принята."};
     const f=[...npcStories.values()].find(x=>x.id===id);
@@ -252,7 +252,7 @@ const miniOptions={
       if(phase==="street-story")return room==="residential"?hallFixture:null;
       if(!isBedroom())return room==="homehall"?hallFixture:null;
       if(room!=="homebedroom")return null;
-      if(requested===seatedSofiaBedroom&&phase==="bedroom_composed")return composedBedroom;
+      if(Object.hasOwn(soloBedroomOutfits,requested)&&phase==="bedroom_composed")return {...composedBedroom,composition:requested};
       if(requested===sofiaArtemBedroom&&phase==="bedroom_pair")return {...composedBedroom,composition:sofiaArtemBedroom,
         bytes:process.env.CITY_PAIR_VISUAL_COMPOSITION?readFileSync(process.env.CITY_PAIR_VISUAL_COMPOSITION):composedBedroom.bytes};
       if(requested===sofiaArtemVladBedroom&&phase==="bedroom_trio")return {...composedBedroom,composition:sofiaArtemVladBedroom};
