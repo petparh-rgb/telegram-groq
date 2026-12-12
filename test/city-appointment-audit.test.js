@@ -84,35 +84,41 @@ test("decline survives the replay without inventing attendance",()=>{
  assert.equal(w.living_world_presence?.events?.filter(e=>e.type==="public_co_presence").length??0,0);
 });
 
-test("the world worker stores a story-free talk once, then both participants recall it after a cold start",async t=>{
+async function meetingWorker(t,{
+ world=run(agreement(),true),split=false,configure,failCheckpoint=false,loseReceipt=false,
+ plan=world.living_world_public_invitations.items[0].plan,real=base+20*60_000,last=base
+}={}){
  const {createWorldLifeSystem}=await import("../src/world-life.js");
- const world=run(agreement(),true);
- const plan=agreement().public_group_plans[0];
- const real=base+15*60_000;
+ if(split)world.city_clock_checkpoint_ms=start+30*60_000;
  let now=real;
  t.mock.method(Date,"now",()=>now);
  const env=process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED;
  process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED="true";
  t.after(()=>{if(env===undefined)delete process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED;else process.env.LIVING_WORLD_SOCIAL_INVITATIONS_ENABLED=env;});
  const proof=readConfirmedPlanPresence({world,worldId,plans:[plan],realMs:real,cityMs:start+3*H})[0];
- const output={events:[],per_character:{},public_meeting_dialogues:[{plan_id:proof.plan_id,
-  occurred_at:proof.observed_city_at,turns:[{speaker_id:citySofiaId,text:"Начнём с разминки?"},{speaker_id:peer,text:"Да, а потом по одному подходу."}]}]};
- let row={world_id:worldId,last_simulated_at:iso(base),world_state:world};
+ const output={events:[],per_character:{},public_meeting_dialogues:proof?[{plan_id:proof.plan_id,
+  occurred_at:proof.observed_city_at,turns:[{speaker_id:plan.participant_ids[0],text:"Начнём с разминки?"},{speaker_id:plan.participant_ids[1],text:"Да, а потом по одному подходу."}]}]:[]};
+ if(configure)configure(output,world,proof);
+ let row={world_id:worldId,last_simulated_at:iso(split?base+450_000:last),world_state:world};
  const events=[],errors=[],logs=[];
  const db=async(table,q,verb="GET",body)=>{
   if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
   if(table==="bot_world_accounts")return [{world_id:worldId}];
   if(table==="stories")return [];
   if(table==="bot_world_states"){
+   if(verb==="PATCH"&&failCheckpoint){failCheckpoint=false;return [];}
    if(verb==="PATCH")row={...row,...rehydrate(body)};
    return [rehydrate(row)];
   }
   if(table==="bot_world_events"){
    if(verb==="POST"){
     const fresh=body.filter(e=>!events.some(old=>old.event_key===e.event_key));
-    events.push(...rehydrate(fresh));return rehydrate(fresh);
+    events.push(...rehydrate(fresh));
+    if(loseReceipt){loseReceipt=false;return [];}
+    return rehydrate(fresh);
    }
-   return rehydrate(events);
+   if(q.event_key)return rehydrate(events.filter(e=>q.event_key.includes(JSON.stringify(e.event_key))));
+   return rehydrate(events.slice(-Number(q.limit)));
   }
   return [];
  };
@@ -122,19 +128,67 @@ test("the world worker stores a story-free talk once, then both participants rec
    logs.push(messages.at(-1).content.split(String.fromCharCode(10)).find(l=>l.includes("ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ")));
    return {choices:[{message:{content:JSON.stringify(output)}}]};
   }}}}});
+ return {worker,events,errors,logs,output,plan,get state(){return row.world_state;},
+  restart(delay=2*H){row=rehydrate(row);now=real+delay;return worker();}};
+}
+
+test("the world worker stores a story-free talk once, then both participants recall it after a cold start",async t=>{
+ const fixture=await meetingWorker(t);
+ const {worker,events,errors,logs}=fixture;
  await worker().tick();
  assert.deepEqual(errors,[]);
  assert.equal(events.length,1,JSON.stringify(logs));
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
  assert.equal(events[0].source_story_id,null);
  assert.equal(events[0].event_type,"offscreen");
  assert.deepEqual([...events[0].known_by].sort(),[citySofiaId,peer].sort());
  // Fresh worker instance and state serialization represent a cold start.
- row=rehydrate(row);now=real+2*H;
- const restarted=worker();
+ const restarted=fixture.restart();
  for(const actor of [citySofiaId,peer])assert.match(await restarted.getCharacterContext(worldId,actor,"разминки"),/Начнём с разминки/);
  assert.doesNotMatch(await restarted.getCharacterContext(worldId,outsider,"разминки"),/Начнём с разминки/);
  await restarted.tick();
  assert.equal(events.length,1);
+});
+
+test("a meeting spanning two narrative windows keeps the observed conversation",async t=>{
+ const fixture=await meetingWorker(t,{world:run(agreement(),false),split:true});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.events.length,1);
+ assert.match(fixture.events[0].description,/Начнём с разминки/);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
+});
+
+test("without a dialogue, the diary keeps only observed attendance",async t=>{
+ const fixture=await meetingWorker(t,{configure(output){output.public_meeting_dialogues=[];}});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.events.length,1);
+ const [fact]=fixture.events;
+ assert.match(fact.description,/одновременно/);
+ assert.doesNotMatch(fact.description,/разминки|Контрольная фраза/);
+ assert.deepEqual(fact.known_by,fixture.plan.participant_ids);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"unconfirmed");
+ const restarted=fixture.restart();
+ for(const actor of fixture.plan.participant_ids)
+  assert.ok((await restarted.getCharacterContext(worldId,actor)).includes(fact.description));
+ assert.ok(!(await restarted.getCharacterContext(worldId,outsider)).includes(fact.description));
+ await restarted.tick();
+ assert.equal(fixture.events.length,1);
+});
+
+test("a provider cannot turn a missed appointment into a diary entry through ordinary events",async t=>{
+ const fixture=await meetingWorker(t,{configure(output,world,proof){
+  delete world.living_world_presence;
+  world.living_world_public_appointment_outcomes.items[0].status="unconfirmed";
+  const description="Обсудили забег в зале";
+  output.events=[{description,participant_ids:proof.participant_ids,known_by:proof.participant_ids,status:"occurred",hours_ago:5.5}];
+  output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+ }});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.deepEqual(fixture.events,[]);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"unconfirmed");
 });
 
 test("the ordinary friend scheduler actually writes private invitation and response exactly once",async()=>{
@@ -152,3 +206,116 @@ test("the ordinary friend scheduler actually writes private invitation and respo
  assert.equal(repeat.city_text_inbox.rows[1].sender,inv.guestId);
  assert.deepEqual(readCityText({world:repeat,worldId,roster,cityMs:at}).threads,[]);
 });
+
+test("two ordinary residents can agree and actually meet in the exact public room at ×4",async t=>{
+ const {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS}=await import("../src/living-world/live-appointment-tick.js");
+ const {appendResidentInvitationMessages}=await import("../src/living-world/resident-invitation-messages.js");
+ const at=start-4*H;
+ const {ledger}=advancePublicInvitations({now:new Date(at),characters:roster,proposals:[{
+  ...proposal,host_id:outsider,guest_id:peer,activity:"coffee",location_id:"cafepatio"
+ }]});
+ assert.equal(ledger.items[0]?.status,"pending");
+ let world=appendResidentInvitationMessages({world:{living_world_public_invitations:ledger,
+   city_clock:{rate:4,revision:0,realAnchorMs:at,cityAnchorMs:at}},worldId,roster,cityMs:at,after:ledger});
+ const step=realMs=>advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimulatedAt:iso(at),expandedZones:true,privateEgress:true});
+ world=step(at+H/8);
+ assert.equal(world.living_world_public_invitations.items[0].status,"accepted");
+ assert.equal(world.city_text_inbox.rows.length,2);
+ const from=at+(base-at)/4;
+ world.per_character=Object.fromEntries([peer,outsider].map(id=>[id,{public_location_id:"center",public_location_at:iso(from)}]));
+ for(let ms=from;ms<=at+5*H/4;ms+=CITY_APPOINTMENT_POLL_MS)world=step(ms);
+ for(const id of [peer,outsider])assert.ok(world.living_world_execution.journal.some(e=>e.actorId===id&&e.type==="arrive"&&e.locationId==="cafepatio"));
+ assert.equal(world.living_world_public_appointment_outcomes.items[0].status,"met");
+ const fixture=await meetingWorker(t,{world,real:at+6*H/4,last:at,configure(output){
+  output.public_meeting_dialogues[0].turns[0].text="Здесь тихо, возьмём кофе?";
+  output.public_meeting_dialogues[0].turns[1].text="Да, мне капучино.";
+ }});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.events.length,1);
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
+ const restarted=fixture.restart();
+ for(const actor of [peer,outsider])assert.match(await restarted.getCharacterContext(worldId,actor),/возьмём кофе/);
+ assert.doesNotMatch(await restarted.getCharacterContext(worldId,citySofiaId),/возьмём кофе/);
+});
+
+for(const fault of ["failCheckpoint","loseReceipt"])test("retry recovers the original meeting beyond recent history: "+fault,async t=>{
+ const fixture=await meetingWorker(t,{[fault]:true});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ assert.equal(fixture.state.public_group_plan_results,undefined);
+ const [first]=fixture.events;
+ for(let i=0;i<41;i++)fixture.events.push({world_id:worldId,event_key:"unrelated-"+i,description:"Обычный день",
+  participant_ids:[outsider],known_by:[outsider],event_type:"offscreen",occurred_at:iso(base+19*60_000)});
+ fixture.output.public_meeting_dialogues=[];
+ const restarted=fixture.restart(1000);
+ await restarted.tick();
+ assert.equal(fixture.state.public_group_plan_results[0].status,"completed");
+ assert.deepEqual(fixture.events.filter(e=>e.known_by.includes(peer)),[first]);
+ assert.match(await restarted.getCharacterContext(worldId,peer),/Начнём с разминки/);
+ assert.doesNotMatch(await restarted.getCharacterContext(worldId,outsider),/Начнём с разминки/);
+});
+
+test("a narrative checkpoint cannot manufacture both arrivals during an active plan",async t=>{
+ const world=agreement();
+ const real=base+6*60_000;
+ world.city_clock_checkpoint_ms=base-H;
+ const fixture=await meetingWorker(t,{world,real,configure(output){
+  output.per_character=Object.fromEntries([peer,citySofiaId].map(id=>[id,{public_location_id:"gym",location:"Зал"}]));
+ }});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.errors,[]);
+ assert.equal(fixture.state.city_clock_checkpoint_ms,base+72*60_000);
+ assert.equal(fixture.state.per_character[peer].public_location_id,"center");
+ assert.equal(fixture.state.per_character[citySofiaId].shared_home_at,iso(base));
+ assert.deepEqual(fixture.events,[]);
+});
+
+test("a manual pause prevents both narration and diary writes",async t=>{
+ const world=run(agreement(),true);
+ world.city_clock={...world.city_clock,paused:true,manualPause:true};
+ const before=rehydrate(world);
+ const fixture=await meetingWorker(t,{world});
+ await fixture.worker().tick();
+ assert.deepEqual(fixture.events,[]);
+ assert.deepEqual(fixture.state,before);
+ assert.deepEqual(fixture.errors,[]);
+});
+
+test("a stale calendar entry cannot override a refusal or a late acceptance",()=>{
+ for(const late of [false,true]){
+  const world=agreement(late?"accept":"decline");
+  world.public_group_plans=agreement().public_group_plans;
+  if(late)world.living_world_public_invitations.items[0].resolvedAt=iso(start);
+  const next=run(world,true);
+  assert.equal(next.living_world_presence?.events?.length??0,0);
+  assert.equal(next.living_world_public_appointment_outcomes?.items?.length??0,0);
+ }
+});
+
+for(const variant of ["valid","wrong room","duplicate dialogue","wrong participants","too early"]){
+ test("ordinary meeting event and structured dialogue share an attendance check: "+variant,async t=>{
+  const description="Обсудили беговую дорожку";
+  const fixture=await meetingWorker(t,{configure(output,world,proof){
+   if(variant!=="duplicate dialogue")output.public_meeting_dialogues=[];
+   const ids=variant==="wrong participants"?[peer,outsider]:proof.participant_ids;
+   output.events=[
+    {description,participant_ids:ids,known_by:ids,status:"occurred",hours_ago:variant==="too early"?6.5:5.5,
+     location_id:variant==="wrong room"?"park":"gym"},
+    {description:"Заказал кофе",participant_ids:[outsider],known_by:[outsider],status:"occurred",hours_ago:1}
+   ];
+   output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+  }});
+  await fixture.worker().tick();
+  assert.deepEqual(fixture.errors,[]);
+  assert.equal(fixture.events.length,2);
+  assert.equal(fixture.events.filter(e=>e.description==="Заказал кофе").length,1);
+  const event=fixture.events.find(e=>e.known_by.includes(peer));
+  assert.deepEqual(event.known_by,fixture.plan.participant_ids);
+  if(variant==="valid")assert.equal(event.description,description);
+  else if(variant==="duplicate dialogue")assert.match(event.description,/Начнём с разминки/);
+  else assert.match(event.description,/одновременно/);
+  assert.equal(fixture.state.public_group_plan_results[0].status,
+   ["valid","duplicate dialogue"].includes(variant)?"completed":"unconfirmed");
+ });
+}

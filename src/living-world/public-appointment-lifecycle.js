@@ -3,7 +3,7 @@ import {appendResidentInvitationMessages} from "./resident-invitation-messages.j
 // Timing, choices and observed attendance are intentionally independent of prose generation.
 import {getCityLocation} from "../city-navigation.js";
 import {groupPlanId,normalizePublicGroupPlan,readPublicGroupPlans} from "../city-group-plans.js";
-import {advancePublicInvitations} from "./public-invitations-bridge.js";
+import {advancePublicInvitations,isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
 import {readCityClock,cityClockPending} from "../city-clock.js";
 import {readSofiaFeedOutings} from "./sofia-feed-outings.js";
@@ -53,11 +53,12 @@ export function publicAppointmentWorkDue(world,worldId,cityMs){
  if(!prior)return false;
  const seen=new Set(prior.map(x=>x.planId));
  return rowsOf(world).some(r=>r?.status==="pending"&&(publicAppointmentDecision(world,r,cityMs)||date(r.plan?.starts_at)<=cityMs)||
-  r?.status==="accepted"&&date(r.plan?.ends_at)<=cityMs&&cityMs-date(r.plan?.ends_at)<=7*D&&!seen.has(r.id));
+  r?.status==="accepted"&&!seen.has(r.id)&&date(r.plan?.ends_at)<=cityMs&&cityMs-date(r.plan.ends_at)<=7*D&&
+    isAgreedPublicPlan(world,r.plan,cityMs));
 }
 
 export function publicAppointmentTravelDue(world,characters,cityMs){
- return readPublicGroupPlans(world?.public_group_plans,characters,new Date(cityMs)).some(p=>date(p.starts_at)-30*M<=cityMs&&cityMs<date(p.ends_at));
+ return readPublicGroupPlans(world?.public_group_plans,characters,new Date(cityMs)).some(p=>date(p.starts_at)-30*M<=cityMs&&cityMs<date(p.ends_at)&&isAgreedPublicPlan(world,p,cityMs));
 }
 
 export function advancePublicAppointmentLifecycle({world,worldId,characters,realMs,cityMs,allowReoffer=true}={}){
@@ -80,7 +81,7 @@ export function advancePublicAppointmentLifecycle({world,worldId,characters,real
    }
   }
   if(["pending","expired"].includes(row.status)&&plan.activity!=="interview"&&start<=cityMs&&cityMs-start<=36*H)elapsed.push({row,plan,start});
-  if(row.status!=="accepted"||end>cityMs||cityMs-end>7*D||found.has(row.id))continue;
+  if(row.status!=="accepted"||!isAgreedPublicPlan(world,plan,cityMs)||end>cityMs||cityMs-end>7*D||found.has(row.id))continue;
   const confirmed=readConfirmedPlanPresence({worldId,world,plans:[plan],realMs,cityMs})[0];
   fresh.push({planId:row.id,hostId:row.hostId,guestId:row.guestId,locationId:plan.location_id,
     status:confirmed?"met":"unconfirmed",at:end,recordedAt:realMs});
@@ -127,7 +128,7 @@ export function formatPublicAppointmentMemory({world,worldId,actorId,characters=
   const peerId=a.hostId===actorId?a.guestId:a.hostId,place=getCityLocation(a.locationId).name;
   const peer=(Array.isArray(characters)?characters:[]).find(c=>String(c?.id)===peerId)?.name;
   const who=String(peer||"Собеседник").replace(/[\r\n]+/gu," ").slice(0,55);
-  return a.status==="met"?who+": совместное присутствие в «"+place+"» подтверждено; содержание разговора неизвестно."
+  return a.status==="met"?who+": совместное присутствие в «"+place+"» подтверждено. О разговоре суди только по отдельной записи."
     :who+": время встречи в «"+place+"» прошло, совместное присутствие не подтверждено; причина неизвестна.";
  }).join("\n");
 }

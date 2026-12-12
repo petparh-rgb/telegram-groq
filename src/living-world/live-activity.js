@@ -2,6 +2,7 @@ import {readSpokenOutingPlan} from "./spoken-outing.js";
 // Read existing world sources without duplicating conversations or asserting attendance.
 // Public co-presence is narrower than a completed meeting.
 import {getCityLocation,formatCityClock} from "../city-navigation.js";
+import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {projectCityPlayerInvitations} from "../city-player-invitations.js";
 import {projectWorldLocation,normalizePublicLocation,isPublicMovementLocation} from "../city-world-location.js";
@@ -20,11 +21,12 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
  const no={changed:false,world,observations:0};
  if(!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(realMs)||!time(cityMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  const clock=readCityClock(world.city_clock),old=world.living_world_presence;
+ if(clock?.paused)return no;
  if(old!=null&&(old.version!==1||!Array.isArray(old.events)||old.events.length>128))return no;
  const events=(old?.events||[]).filter(e=>inScope(e,worldId)).slice(-128);
  const seen=new Set(events.map(e=>e.id)),fresh=[];
  for(const p of readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))){
-  if(cityMs<date(p.starts_at)||cityMs>=date(p.ends_at)||!ordinary.has(p.location_id))continue;
+  if(!isAgreedPublicPlan(world,p,cityMs)||cityMs<date(p.starts_at)||cityMs>=date(p.ends_at)||!ordinary.has(p.location_id))continue;
   const id="presence-"+groupPlanId(p);
   if(seen.has(id))continue;
   const positions=p.participant_ids.map(actorId=>projectWorldLocation({world_state:world},actorId,new Date(realMs),isLiveResidentInTransit(world,actorId)));
@@ -87,7 +89,7 @@ function eventText(e,names,actorId=null){
  if(e.type==="arrive"&&key(e.actorId)&&ordinary.has(e.locationId)&&Array.isArray(e.knownBy)&&e.knownBy.length===1&&e.knownBy[0]===e.actorId)
   return who(e.actorId)+": прибытие в «"+getCityLocation(e.locationId).name+"».";
  if(e.type==="public_co_presence"&&ordinary.has(e.locationId)&&Array.isArray(e.participantIds)&&e.participantIds.length>=2&&e.participantIds.length<=4&&new Set(e.participantIds).size===e.participantIds.length&&e.participantIds.every(key)&&Array.isArray(e.knownBy)&&e.knownBy.length===e.participantIds.length&&e.participantIds.every(id=>e.knownBy.includes(id)))
-  return (actorId?"Ты и другие участники":"Участники: "+e.participantIds.map(who).join(", "))+": подтверждённое совместное присутствие в «"+getCityLocation(e.locationId).name+"»; разговор или завершение встречи не подтверждены.";
+  return (actorId?"Ты и другие участники":"Участники: "+e.participantIds.map(who).join(", "))+": подтверждённое совместное присутствие в «"+getCityLocation(e.locationId).name+"». Эта отметка сама по себе не подтверждает разговор или завершение встречи.";
  return null;
 }
 export function readOwnPublicActivity({worldId,world,actorId,realMs=Date.now()}){
@@ -105,7 +107,7 @@ export function projectUpcomingCityAppointments({worldId,world,roster,realMs=Dat
  const future=[];
  for(const p of readPublicGroupPlans(world?.public_group_plans,roster,now)){
    const id=groupPlanId(p);
-   if(!ordinary.has(p.location_id)||alreadySeen.has("presence-"+id))continue;
+   if(!isAgreedPublicPlan(world,p,cityMs)||!ordinary.has(p.location_id)||alreadySeen.has("presence-"+id))continue;
    const people=named(p.participant_ids),start=date(p.starts_at);
    if(people&&Number.isFinite(start)&&start>=cityMs)future.push({id:"plan-"+id,start,where:p.location_id,people});
  }
@@ -145,7 +147,7 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
 
 // Read committed evidence for the specific agreement, not a forecast or a
 // current-location claim. Only participants are entitled to the event.
-export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occupiedIds=[]}={}){
+export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occupiedIds=[],includeRecordedAt=false}={}){
  if(!key(worldId)||!time(realMs)||!time(cityMs)||!Array.isArray(plans)||!Array.isArray(occupiedIds))return [];
  const occupied=new Set(occupiedIds.map(String));
  const events=scopedEvents(world,worldId,realMs);
@@ -153,10 +155,10 @@ export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occ
  for(const plan of plans.slice(0,12)){
   if(!Array.isArray(plan?.participant_ids)||plan.participant_ids.length<2||plan.participant_ids.length>4||new Set(plan.participant_ids).size!==plan.participant_ids.length||!plan.participant_ids.every(key)||plan.participant_ids.some(id=>occupied.has(id))||!ordinary.has(plan.location_id))continue;
   const start=date(plan.starts_at),end=date(plan.ends_at);
-  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)continue;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||!isAgreedPublicPlan(world,plan,cityMs))continue;
   const planId=groupPlanId(plan),ids=JSON.stringify([...plan.participant_ids].sort());
   const event=events.find(e=>e.id==="presence-"+planId&&e.type==="public_co_presence"&&e.locationId===plan.location_id&&e.cityMs>=start&&e.cityMs<end&&e.cityMs<=cityMs&&Array.isArray(e.participantIds)&&JSON.stringify([...e.participantIds].sort())===ids&&Array.isArray(e.knownBy)&&JSON.stringify([...e.knownBy].sort())===ids);
-  if(event)result.push({plan_id:planId,participant_ids:[...plan.participant_ids],location_id:plan.location_id,observed_city_at:new Date(event.cityMs).toISOString()});
+  if(event)result.push({plan_id:planId,participant_ids:[...plan.participant_ids],location_id:plan.location_id,observed_city_at:new Date(event.cityMs).toISOString(),...(includeRecordedAt?{recorded_at:event.recordedAt}:{})});
  }
  return result;
 }

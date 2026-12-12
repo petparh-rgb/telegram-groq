@@ -39,9 +39,9 @@ import { formatCharacterIdentityRules } from "./character-mentions.js";
 import { findCharacterIdentityConflicts } from "./story-output-guard.js";
 import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relationship-controls.js";
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, readExplicitPublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
-import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
+import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, mergePublicPlanResults } from "./city-group-plans.js";
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
-import {advancePublicInvitations,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
+import {advancePublicInvitations,isAgreedPublicPlan,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import {isCityNewYearParty} from "./night-club.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
@@ -49,6 +49,7 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
+import {attendanceRows,filterMeetingEvents,meetingEventSaved,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {readLifePlanHints,advanceLifePlans,advanceNamedLifePlans,formatOwnLifePlanContext} from "./living-world/resident-life-plans.js";
@@ -304,6 +305,8 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
       ));
       return {
         description,
+        ...(event.location_id!=null?{location_id:event.location_id}:{}),
+        ...(event.plan_id!=null?{plan_id:event.plan_id}:{}),
         participant_ids: participantIds,
         known_by: knownBy,
         importance: Math.max(1, Math.min(5, Math.round(Number(event.importance) || 2))),
@@ -900,7 +903,17 @@ export function createWorldLifeSystem({
       // that ended earlier. Keep active-story actors protected; any live
       // mood/relationship changes still use the full occupation guard.
       const dialogueOccupiedIds=hasActiveStory?storyCharacters.map(person=>String(person.id)):[];
-      const confirmedMeetingPresence=invitationFlowEnabled?readConfirmedPlanPresence({worldId:String(worldId),world:storedPreviousState,plans:oldPublicPlans,realMs:now,cityMs:cityNow,occupiedIds:dialogueOccupiedIds}):null;
+      const meetingEvidence=invitationFlowEnabled?readConfirmedPlanPresence({
+        worldId:String(worldId),world:storedPreviousState,plans:oldPublicPlans,realMs:now,cityMs:cityNow,
+        occupiedIds:dialogueOccupiedIds,includeRecordedAt:true
+      }):null;
+      const confirmedMeetingPresence=meetingEvidence?.map(({recorded_at,...proof})=>proof)??null;
+      const priorMeetings=await readMeetingEvents(db,String(worldId),oldPublicPlans,meetingEvidence,cityNow);
+      // During a scheduled approach and the meeting itself only the movement
+      // executor can supply a position. A shared AI checkpoint is not arrival.
+      const routedIds=new Set(oldPublicPlans.filter(plan=>invitationFlowEnabled&&isAgreedPublicPlan(storedPreviousState,plan,cityNow)&&
+        Date.parse(plan.starts_at)-30*60000<=cityNow&&cityNow<Date.parse(plan.ends_at))
+        .flatMap(plan=>plan.participant_ids));
       const readMaxPosition = async () => {
         try {
           const positions = await db("bot_city_positions", {
@@ -1029,7 +1042,7 @@ export function createWorldLifeSystem({
               "Разнообразь обычные перемещения: учитывай предыдущую подтверждённую позицию, профессию, свободное время и личные привычки. Планируй естественные остановки — кафе, покупки, прогулку, тренировку, дела в центре — только если они уместны. Не заставляй всех ходить по одинаковому маршруту. Сохраняй работу, сон, отдых и ранее согласованные планы. Не меняй место без причины; учитывай связность карты и прошедшее игровое время. Подсказки расписания не являются доказательством посещения.",
               "Для совершеннолетних персонажей можешь вернуть character_desire: объект ID → целое число 0–100, характеризующее текущее общее сексуальное желание, не отношение к конкретному человеку. Это только числовой показатель состояния, а не повод создавать сексуальную сцену или считать согласие данным. Оставляй показатель без изменений, если нет оснований. Не возвращай его для Макса или занятых активной историей персонажей.",
               "Учитывай географию публичных локаций и реальные промежутки времени. Соседние публичные места: "+PUBLIC_CITY_LOCATIONS.map(l=>l.id+" → "+l.links.filter(id=>id!=="home").join(",")).join("; ")+". Переход через несколько мест возможен, если прошло достаточно времени. Не выдумывай остановки, знакомства или встречи на промежуточных точках. Не перемещай Макса без его действий.",
-              "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
+              "Для публичного совместного плана, время окончания которого уже прошло, верни group_plan_results: plan_id из входного списка, status completed (состоялся), cancelled (отменён) или unconfirmed (неизвестно). Для public_meeting_dialogues результат определяется по сохранённому разговору. Не дублируй его в events. В остальных случаях для completed обязательно отдельное конкретное событие в events с точно такими же участниками, временем в пределах плана и дословным event_description в результате. Не подтверждай встречу только по расписанию. Не создавай события ради подтверждения; отменённый или неподтверждённый план сам по себе не меняет отношения. Не повторяй прошедшие события. Не возвращай результаты будущих планов.",
               invitationFlowEnabled
                 ? "Новые публичные встречи начинаются только с приглашения. Верни public_invitations (максимум 2): host_id, guest_id (два разных взрослых жителя, не Макс), location_id ("+SOCIAL_PLACES.join(", ")+"), activity (coffee, walk, meal, shopping), starts_at, ends_at (UTC ISO Z), начало через 3–24 часа, длительность 30–120 минут. Не назначай на работу, тренировку или существующую встречу. На уже сохранённые приглашения можешь вернуть public_invitation_responses: invitation_id, actor_id (только ID гостя), decision accept или decline. Гость самостоятельно решает, возможен отказ. Не отвечай на новое приглашение в том же цикле. Не создавай события или изменения отношений только из приглашения или принятия. Поле public_group_plans оставь пустым. Старые согласованные планы сохраняются. Оба новых списка могут быть пустыми."
                 : "Предлагай не более 3 новых публичных совместных планов на следующие 24 часа, только если персонажи действительно договорились в рамках симуляции. Формат public_group_plans: participant_ids (2–4 взрослых персонажа из состава), location_id ("+SOCIAL_PLACES.join(", ")+"), activity (coffee, walk, meal, shopping), starts_at и ends_at (UTC ISO 8601 с Z), продолжительность 30–120 минут. Не назначай планы на время работы, тренировки, уже существующих планов. Не добавляй Макса. Только публичные, нейтральные планы, без секретов или частных встреч. Не считай план событием, которое уже произошло: прошедшие договорённости могут не состояться. Действительно состоявшиеся встречи отражай в events, а изменения отношений — только по произошедшим событиям. Не дублируй сохранённые планы. Пустой список допустим.",
@@ -1061,7 +1074,7 @@ export function createWorldLifeSystem({
               "Не заставляй персонажей звонить Максу без причины. Входящий звонок допустим только при сильном естественном поводе; не чаще одного раза за 12 часов.",
               "Если персонаж хочет позвонить, укажи incoming_call с его ID и конкретной причиной. Иначе incoming_call должен быть null.",
               "Ночной клуб открыт по игровому UTC с 22:00 до 06:00. Вечернее расписание является возможностью, а не обязательством. Посещения, выпивка и сон происходят независимо от Макса; не связывай употребление алкоголя с согласием, интимными действиями или автоматическими изменениями отношений. Для реально состоявшегося нейтрального события употребления напитков в клубе или завершённого сна можешь вернуть club_operations: [{character_id, event_index, type: drink или sleep, location_id, drinks: целое 1–3 только для drink}]. event_index — индекс соответствующего события в events, начиная с нуля. Не добавляй операции без подтверждающего события. Сон, а не течение времени, сбрасывает условное игровое опьянение. Не меняй Макса или занятых историей персонажей.",
-              ...(invitationFlowEnabled?["Для завершившейся подтверждённой публичной встречи можешь дополнительно вернуть public_meeting_dialogues: [{plan_id,occurred_at (игровой UTC ISO Z),turns:[{speaker_id,text}]}]. Максимум два коротких обычных разговора, 2–6 чередующихся реплик, до 220 символов на реплику, каждый участник говорит хотя бы один раз. Не включай Макса, третьих лиц, интимные подробности, частные сведения или выдуманные действия. Время строго после подтверждённого присутствия и до окончания встречи. Не повторяй этот разговор в events. Если данных мало, оставь список пустым."]:[]),
+              ...(invitationFlowEnabled?["Для завершившейся подтверждённой публичной встречи можешь дополнительно вернуть public_meeting_dialogues: [{plan_id,occurred_at (игровой UTC ISO Z),turns:[{speaker_id,text}]}]. Максимум два коротких обычных разговора, 2–6 чередующихся реплик, до 220 символов на реплику, каждый участник говорит хотя бы один раз. Не включай Макса, третьих лиц, интимные подробности, частные сведения или выдуманные действия. Время от observed_city_at включительно до окончания встречи. Если наблюдение было в прошлом цикле, используй точное observed_city_at. Не повторяй этот разговор в events. Если данных мало, оставь список пустым."]:[]),
               ...(invitationFlowEnabled?["В объекте public_meeting_dialogues допускаются необязательные последствия фактического разговора: personal_effects [{actor_id,mood (calm, cheerful, thoughtful, concerned),goal (follow_up, finish_errand, rest, keep_contact)}], relationship_effects [{actor_id,target_id,trust,affection,tension}]. Только участники данного разговора, отдельные направленные изменения, целые дельты от -2 до 2. Не меняй показатели автоматически по факту присутствия. Если оснований нет, оставь оба списка пустыми. Не дублируй изменения в relationship_changes."]:[]),
               ...(invitationFlowEnabled?["Для public_meeting_dialogues допускается необязательное поле impressions: [{actor_id,target_id,impression (positive или negative)}]. Оцени только впечатление конкретного участника от конкретного собеседника по содержанию сохранённого разговора. Впечатления могут различаться; нейтральное общение оставляй без отметки. Не выводи оценку из самого факта встречи и не меняй базовый характер или ручные настройки."]:[]),
               "Верни только валидный JSON без Markdown:",
@@ -1294,7 +1307,7 @@ export function createWorldLifeSystem({
         const preserveMorning=id===morningSofiaId&&!explicitMorningScene;
         const preservePublicRoom=process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
           isOrdinaryPublicRoomChange(previous?.public_location_id,update?.public_location_id);
-        const options = { occupied: occupiedSet.has(id)||preserveMorning||preservePublicRoom };
+        const options = { occupied: occupiedSet.has(id)||routedIds.has(id)||preserveMorning||preservePublicRoom };
         const publicPosition=mergeResidentPublicPosition(previous,update,simulatedAt,options);
         const privatePosition=mergeResidentPrivatePosition(previous,update,simulatedAt,options);
         const actualLocation=getCityLocation(privatePosition.private_zone_id||publicPosition.public_location_id);
@@ -1356,6 +1369,17 @@ export function createWorldLifeSystem({
       const previousSimulationAt = stateRow.last_simulated_at || stateRow.created_at || new Date(Number.isFinite(lastAt) ? lastAt : now).toISOString();
       const runKey = buildWorldSimulationRunKey(worldId, storyId, previousSimulationAt);
       contextCache.delete(worldId);
+      const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({
+        proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),
+        evidence:meetingEvidence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,
+        worldId:String(worldId),storyId:storyless?null:String(storyId),cityStart:cityLast,cityEnd:cityNow,
+        previousEvents:priorMeetings,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)
+      }):[];
+      const eventCityMs=e=>cityWindow.clock?eventCityTime(cityWindow,Date.parse(e.occurred_at)).getTime():Date.parse(e.occurred_at);
+      if(invitationFlowEnabled)simulation.events=filterMeetingEvents({
+        events:simulation.events,plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
+        cityNow,cityAt:e=>cityNow-e.hours_ago*3600000,meetingRows:[...priorMeetings,...dialogueRows]
+      });
       const eventRows = [
         ...simulation.events.map((event, index) => ({
           world_id: String(worldId),
@@ -1381,8 +1405,12 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),storyId:storyless?null:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
+      const currentEvents=recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"));
       eventRows.push(...dialogueRows);
+      if(invitationFlowEnabled)eventRows.push(...attendanceRows({
+        worldId:String(worldId),storyId,plans:oldPublicPlans,evidence:meetingEvidence,characters:simulationCharacters,
+        cityNow,events:[...eventRows,...currentEvents,...priorMeetings],cityAt:eventCityMs
+      }));
       let savedEventRows=[];
       if (eventRows.length) {
         savedEventRows=await db(
@@ -1394,6 +1422,10 @@ export function createWorldLifeSystem({
         );
       }
 
+      // A missing meeting receipt must not advance the narrative checkpoint.
+      // On retry the stable key is read from the ledger, without reapplying effects.
+      if(eventRows.some(e=>e.event_key.startsWith("lw-public-")&&!meetingEventSaved(e,savedEventRows)))
+        throw new Error("Public meeting event was not confirmed");
       const dialogueEffects=readPublicDialogueConsequences({proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,occupiedIds});
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
@@ -1443,15 +1475,14 @@ export function createWorldLifeSystem({
               last_contact_at: previousState.per_character?.[id]?.last_contact_at || null,
               ...(Object.hasOwn(storedPerCharacter[id]??{},"living_world_last_move_at")?
                 {living_world_last_move_at:storedPerCharacter[id].living_world_last_move_at}:{}),
-              ...(travellingIds.has(id)||homeTransitionIds.has(id) ? storedPerCharacter[id] : {}),
+              ...(travellingIds.has(id)||homeTransitionIds.has(id)||routedIds.has(id) ? storedPerCharacter[id] : {}),
             }])
         ),
         public_group_plans:publicInvitationUpdate?publicInvitationUpdate.plans:mergePublicGroupPlans(storedPreviousState.public_group_plans,Array.isArray(parsed.public_group_plans)?parsed.public_group_plans.filter(p=>p?.activity!=="interview"):[],simulationCharacters,new Date(cityNow),{occupiedIds}),
         public_group_plan_results:mergePublicPlanResults(storedPreviousState.public_group_plan_results,
-          resolvePublicGroupPlans(oldPublicPlans,parsed.group_plan_results,[
-            ...eventRows.filter(e=>e.event_type==="offscreen"),
-            ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
-          ].map(e=>cityWindow.clock?{...e,occurred_at:eventCityTime(cityWindow,Date.parse(e.occurred_at)).toISOString()}:e),new Date(cityNow),{presenceEvidence:confirmedMeetingPresence}),simulationCharacters,new Date(cityNow)),
+          resolveRecordedMeetings({worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,
+            events:[...savedEventRows,...currentEvents,...priorMeetings],
+            cityNow,cityAt:eventCityMs,evidence:meetingEvidence}),simulationCharacters,new Date(cityNow)),
         chance_encounter_cooldowns:chances.cooldowns,
         private_message_cooldowns: privateMessageWindow.cooldowns,
         last_contact_at: previousState.last_contact_at || null,
@@ -1470,8 +1501,8 @@ export function createWorldLifeSystem({
       // new cycle. Only events from this exact run (including partial retries)
       // can ground its directional relationship updates.
       const currentRunEvents=[
-        ...eventRows.filter(e=>e.event_type==="offscreen"),
-        ...recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"))
+        ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-attendance:")),
+        ...currentEvents
       ];
       for (const change of filterCurrentRelationshipChanges([...simulation.relationship_changes,...dialogueEffects.relationships],currentRunEvents)) {
         await withRelationshipLock(
@@ -1754,7 +1785,6 @@ export function createWorldLifeSystem({
           if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
           if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&isCityNewYearParty(new Date(cityMs)))return true;
-          if(clock.rate<=4)return false;
           return publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));
@@ -2017,7 +2047,7 @@ export function createWorldLifeSystem({
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,

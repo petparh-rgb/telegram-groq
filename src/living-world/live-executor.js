@@ -14,6 +14,7 @@ import {planResidentDay} from "./resident-planner.js";
 import {recordLeisureArrival} from "./resident-leisure-habits.js";
 import {applyNeedsRoutine} from "./needs-routine.js";
 import {cityPlayerMeetingAt} from "../city-player-invitations.js";
+import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
 import {getCityLocation,isSharedHomeLocation,isStripClubArea,isStripClubOpen} from "../city-navigation.js";
@@ -64,7 +65,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  }
  // Only committed, schedule-validated public agreements can override optional
  // routine movement. This is a route objective, not attendance.
- const agreements=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs));
+ const agreements=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
+  .filter(plan=>isAgreedPublicPlan(world,plan,cityMs));
  const meetingFor=(id,at)=>agreements.find(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)-30*60000<=at&&at<Date.parse(p.ends_at));
  const meetingRoutine=(profile,at)=>{
   const date=new Date(at);
