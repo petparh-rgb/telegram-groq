@@ -1466,7 +1466,24 @@ export function createWorldLifeSystem({
         );
       }
 
-      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
+      // A romantic opening is an invitation opportunity, never attendance or consent.
+      const romanticProposals=[];
+      if(invitationFlowEnabled&&sofiaOpening){
+        const {initiator_id:host_id,other_id:guest_id}=sofiaOpening;
+        const rows=storedPreviousState.living_world_public_invitations?.items??[];
+        const recent=Array.isArray(rows)&&rows.some(r=>[r.hostId,r.guestId].includes(host_id)&&[r.hostId,r.guestId].includes(guest_id)&&(r.status==="pending"||Date.parse(r.createdAt)>cityNow-24*3600000));
+        if(!recent){
+          const at=new Date(cityNow);
+          const existing=mergePublicGroupPlans(storedPreviousState.public_group_plans,[],simulationCharacters,at,{occupiedIds});
+          for(let t=Math.ceil((cityNow+3*3600000)/1800000)*1800000;t+3600000<=cityNow+24*3600000&&!romanticProposals.length;t+=1800000){
+            for(const [location_id,activity] of [["cafe","coffee"],["park","walk"],["restaurant","meal"]]){
+              const proposal={host_id,guest_id,location_id,activity,starts_at:new Date(t).toISOString(),ends_at:new Date(t+3600000).toISOString()};
+              if(mergePublicGroupPlans(existing,[{...proposal,participant_ids:[host_id,guest_id]}],simulationCharacters,at,{occupiedIds}).length===existing.length+1){romanticProposals.push(proposal);break;}
+            }
+          }
+        }
+      }
+      const publicInvitationUpdate=invitationFlowEnabled?advancePublicInvitations({ledger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,proposals:[...romanticProposals,...proposeSofiaFriendOuting({characters:simulationCharacters,now:new Date(cityNow),invitationLedger:storedPreviousState.living_world_public_invitations,plans:storedPreviousState.public_group_plans,occupiedIds,
         friendOutcomes:readSofiaFriendOutcomes({world:storedPreviousState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow})}),...(Array.isArray(parsed.public_invitations)?parsed.public_invitations.filter(p=>p?.activity!=="interview"):[])],responses:Array.isArray(parsed.public_invitation_responses)?parsed.public_invitation_responses.filter(a=>!storedPreviousState.living_world_public_invitations?.items?.some?.(r=>r?.id===a?.invitation_id&&r?.plan?.activity==="interview")):[],characters:simulationCharacters,now:new Date(cityNow),occupiedIds}):null;
       const nextState = {
         ...previousState,
