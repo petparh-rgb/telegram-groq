@@ -209,19 +209,25 @@ def exercise(driver, engine, fixture):
         expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
 
     reopen_bedroom("bedroom_composed")
-    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
+    wardrobe=web.locator("#story-bedroom-outfit")
+    expect(wardrobe).to_be_visible()
+    for suffix in ["plaid","black","seated","cherry"]:
+        key="homebedroom-sofia-"+suffix
+        wardrobe.select_option(key)
+        expect(stage).to_have_attribute("data-framing",key)
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-cherry")
     expect(stage.locator(".story-stage-person")).to_have_count(0)
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София в домашней одежде сидит на кровати")
     web.locator("#story-draft").fill("Во что ты одета?")
     with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200) as outfit_response:
         web.locator("#story-send").tap()
     assert outfit_response.value.request.post_data_json["sofiaOutfitView"] == {
-        "locationId": "homebedroom", "key": "homebedroom-sofia-seated"
+        "locationId": "homebedroom", "key": "homebedroom-sofia-cherry"
     }
     assert outfit_response.value.request.post_data_json["sceneOutfitView"] == {
-        "locationId": "homebedroom", "composition": "homebedroom-sofia-seated", "people": []
+        "locationId": "homebedroom", "composition": "homebedroom-sofia-cherry", "people": []
     }
-    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-cherry")
 
     initial_view=web.viewport_size
     for width,height in [(initial_view["width"],initial_view["height"]),(1200,780),(1200,410)]:

@@ -71,3 +71,24 @@ test("Sofia can identify the black satin outfit only after the stage reports tha
  const unknown=await resolveCitySceneOutfits({...options,hasLook:async()=>false});
  assert.equal(unknown[0].outfitId,null);
 });
+
+test("solo bedroom wardrobe maps all four painted pictures to distinct verified clothes",async()=>{
+ const labels={
+  seated:/белый трикотажный топ/,
+  cherry:/вишнёвый сатиновый топ и шорты/,
+  plaid:/клетчатая рубашка/,
+  black:/чёрная атласная пижама/,
+ };
+ const ids=new Set();
+ for(const [suffix,pattern] of Object.entries(labels)){
+  const composition="homebedroom-sofia-"+suffix;
+  const args={location:getCityLocation("homebedroom"),characters:[characters[0]],
+   view:{locationId:"homebedroom",composition,people:[]},hasComposition:async k=>k===composition};
+  const facts=await resolveCitySceneOutfits(args);
+  assert.match(replyToCitySceneOutfitQuestion(facts,citySofiaId,"Во что ты одета?"),pattern);
+  ids.add(facts[0].outfitId);
+  assert.equal(await resolveCitySceneOutfits({...args,characters}),null);
+  assert.equal(await resolveCitySceneOutfits({...args,hasComposition:()=>false}),null);
+ }
+ assert.equal(ids.size,4);
+});

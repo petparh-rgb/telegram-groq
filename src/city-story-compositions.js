@@ -4,12 +4,19 @@ import {inspectCityImage} from "./city-image-storage.js";
 
 export const seatedSofiaBedroom = "homebedroom-sofia-seated";
 
+export const soloBedroomOutfits=Object.freeze({
+ [seatedSofiaBedroom]:Object.freeze({title:"Белый трикотаж",key:"wardrobe-v2-home-knit-reading",label:"Белый домашний трикотажный комплект: топ с длинными рукавами и брюки"}),
+ "homebedroom-sofia-cherry":Object.freeze({title:"Вишнёвый атлас",key:"wardrobe-v2-home-satin-cherry",label:"Вишнёвый сатиновый топ и шорты в тон"}),
+ "homebedroom-sofia-plaid":Object.freeze({title:"Клетчатая пижама",key:"wardrobe-v2-home-plaid",label:"Тёмно-синяя клетчатая рубашка, светлый топ и тёмные шорты"}),
+ "homebedroom-sofia-black":Object.freeze({title:"Чёрная атласная пижама",key:"wardrobe-v2-home-satin-pajamas",label:"Чёрная атласная пижама: рубашка со светлым кантом и длинные брюки"}),
+});
+
 export const sofiaArtemBedroom = "homebedroom-sofia-artem";
 export const sofiaArtemVladBedroom = "homebedroom-sofia-artem-vlad";
 export const cityVladId = "a06945e9-f483-4c2b-afdc-de9aff345243";
 export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
-  [seatedSofiaBedroom]: Object.freeze([citySofiaId]),
+  ...Object.fromEntries(Object.keys(soloBedroomOutfits).map(key=>[key,Object.freeze([citySofiaId])])),
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
   [sofiaArtemVladBedroom]: Object.freeze([citySofiaId,cityArtemId,cityVladId]),
 });

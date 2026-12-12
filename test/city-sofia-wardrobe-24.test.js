@@ -42,5 +42,5 @@ test("the black satin look is separate from the cherry set and available in a so
   const black=citySofiaWardrobe.find(([id])=>id==="v2-home-satin-black-lace");
   assert.deepEqual(black,["v2-home-satin-black-lace","Чёрный атласный топ и шорты с цветочным кружевом","Дом"]);
   assert.ok(citySofiaWardrobe.some(([id])=>id==="v2-home-satin-cherry"));
-  assert.match(cityMiniScript,/story\.active===true&&place\.id==="homebedroom"&&!\(selectedSofiaLook&&people\.length===1&&people\[0\]\.characterId===sofiaId\)/u);
+  assert.match(cityMiniScript,/if\(selectedSofiaLook\)return null; \/\/ Preserve a look explicitly chosen/u);
 });

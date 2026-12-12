@@ -1,9 +1,9 @@
 import {citySofiaId,citySofiaWardrobe,citySofiaGymLacesLook} from "./city-sofia-wardrobe.js";
-import {bedroomStoryCompositions} from "./city-story-compositions.js";
+import {bedroomStoryCompositions,soloBedroomOutfits} from "./city-story-compositions.js";
 import {getCityLocation} from "./city-navigation.js";
 
 const keyToDescription=new Map(citySofiaWardrobe.map(([id,label])=>["wardrobe-"+id,label]));
-const bedroom="Белый домашний трикотажный комплект: топ с длинными рукавами и брюки";
+const bedroom=soloBedroomOutfits["homebedroom-sofia-seated"].label;
 const currentQuestion=/^(?:(?:софия|зай|милая|принцесса)[, ]+)?(?:(?:в (?:чем|чём)|во что) (?:ты )?(?:сейчас )?одет[аы]|(?:в (?:чем|чём)|во что) ты сейчас|что (?:на тебе|ты надела)(?: сейчас)?|(?:какой|что за) (?:на тебе )?наряд(?: у тебя| на тебе)?)[?!.… ]*$/iu;
 const normalize=str=>String(str||"").normalize("NFC").trim();
 
@@ -39,7 +39,9 @@ export async function resolveCitySofiaSceneOutfit({location,view,participantIds=
  const requested=parseCitySofiaOutfitView(view);
  if(requested?.locationId===location.id){
    if(requested.key==="not-visible")return null;
-   if(requested.key===composition&&await hasComposition?.(composition))return bedroom;
+   if(composition&&Object.hasOwn(bedroomStoryCompositions,requested.key)&&
+      sameCast(bedroomStoryCompositions[requested.key],cast)&&await hasComposition?.(requested.key))
+     return soloBedroomOutfits[requested.key]?.label??bedroom;
    const look=requested.key;
    if(look===citySofiaGymLacesLook){
      if(location.id==="gym"&&await hasLook?.(look))return keyToDescription.get("wardrobe-v2-sport-black");
