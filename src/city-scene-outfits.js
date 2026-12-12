@@ -1,3 +1,4 @@
+import {sofiaLivingLook} from "./city-sofia-living-looks.js";
 import {isShowerAngle,postShowerLabel,postShowerOutfitKey} from "./city-shower-scene.js";
 import {getCityLocation} from "./city-navigation.js";
 import {citySofiaId,citySofiaOutfitDescription} from "./city-sofia-wardrobe.js";
@@ -72,6 +73,8 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
       if(id===citySofiaId&&isShowerAngle(key)){
         canonicalKey=postShowerOutfitKey;
         label=postShowerLabel;
+      }else if(id===citySofiaId&&sofiaLivingLook(key)){
+        [canonicalKey,label]=sofiaLivingLook(key);
       }else if(id===citySofiaId){
         canonicalKey="wardrobe-v2-home-knit-reading";
         label=await resolveCitySofiaSceneOutfit({location,

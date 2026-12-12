@@ -1,3 +1,4 @@
+import {sofiaLivingLook,sofiaLivingRoom} from "./city-sofia-living-looks.js";
 import {isShowerAngle,showerRoom} from "./city-shower-scene.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {inspectCityImage} from "./city-image-storage.js";
@@ -32,11 +33,11 @@ export const bedroomStoryCompositions = Object.freeze({
 });
 
 export function cityCompositionRoom(key) {
-  return isShowerAngle(key)?showerRoom:
+  return isShowerAngle(key)?showerRoom:sofiaLivingLook(key)?sofiaLivingRoom:
     typeof key==="string"&&Object.hasOwn(bedroomStoryCompositions,key)?"homebedroom":null;
 }
 export function cityCompositionCast(key){
-  return isShowerAngle(key)?[citySofiaId]:cityCompositionRoom(key)?bedroomStoryCompositions[key]:null;
+  return isShowerAngle(key)||sofiaLivingLook(key)?[citySofiaId]:cityCompositionRoom(key)?bedroomStoryCompositions[key]:null;
 }
 
 export async function readCityStoryComposition(db,worldId,composition=seatedSofiaBedroom){
