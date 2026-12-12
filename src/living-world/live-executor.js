@@ -1,3 +1,4 @@
+import {retainEngagedResidentPosts} from "../city-social.js";
 import {spokenOutingObjective,settleSpokenOutings} from "./spoken-outing.js";
 import {driverWorkObjective} from "./sofia-driver-contact.js";
 import {hotelRoomOccupant,hotelRouteObjective} from "./hotel-booking.js";
@@ -320,7 +321,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   return settled===world?no:{...no,changed:true,world:settled};
  }
  e.lastCommittedAt=nowIso;
- const moved={...world,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
+ const evicted=old.journal.slice(0,Math.max(0,old.journal.length+(e.revision-old.revision)-MAX_JOURNAL));
+ const retained=evicted.length?retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,evicted}):world;
+ const moved={...retained,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
  return {changed:true,world:settleSpokenOutings(moved,worldId,cityMs),...delta};
 }
 export function isLiveResidentInTransit(world,id){

@@ -32,6 +32,42 @@ function likesOf(world){
  return value?.version===1&&Array.isArray(value.ids)&&value.ids.length<=MAX_LIKES&&value.ids.every(id=>typeof id==="string"&&token.test(id))
   ? [...new Set(value.ids)] : [];
 }
+const MAX_RETAINED_POSTS=64;
+function retainedResidentPosts(world,worldId){
+ const raw=world?.city_social_retained_posts;
+ if(raw?.version!==1||raw.worldId!==worldId||!Array.isArray(raw.items)||raw.items.length>MAX_RETAINED_POSTS)return [];
+ return raw.items.filter(p=>token.test(p?.id)&&uuid.test(p.characterId)&&stamp(p.at)&&
+   typeof p.title==="string"&&p.title.length<=120&&typeof p.text==="string"&&p.text.length<=800&&
+   (p.discussionTopic==null||/^[a-z-]{1,32}$/u.test(p.discussionTopic)));
+}
+function engagedPublicIds(world,worldId){
+ const ids=new Set(likesOf(world));
+ for(const field of ["city_social_comments","city_social_resident_comments"]){
+  const ledger=world?.[field];
+  if(ledger?.version!==1||ledger.worldId!==worldId||!Array.isArray(ledger.items)||ledger.items.length>384)continue;
+  for(const row of ledger.items)if(row?.mode==="public"&&token.test(row.postId))ids.add(row.postId);
+ }
+ return ids;
+}
+
+// Copy only the already visible public projection of an engaged post before
+// its movement evidence rolls out. Comments remain in the original ledgers.
+export function retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,evicted=[]}={}){
+ const engaged=engagedPublicIds(world,worldId);
+ const source=new Set(evicted.filter(e=>e?.type==="arrive"&&e.worldId===worldId&&uuid.test(e.actorId)&&
+   /^lw-\d+$/u.test(e.id)).map(e=>digest(worldId,e.id,e.actorId)).filter(id=>engaged.has(id)));
+ if(!source.size)return world;
+ const previous=retainedResidentPosts(world,worldId);
+ const saved=new Set(previous.map(p=>p.id));
+ const fresh=readCitySocial({world,worldId,roster,realMs,cityMs,includeDiscussionTopics:true}).posts.filter(p=>
+   source.has(p.id)&&!saved.has(p.id)&&!p.scene&&!p.giftArt).map(p=>({
+     id:p.id,characterId:p.characterId,at:p.at,title:p.title.replace(/^Из архива: /u,""),text:p.text,
+     ...(p.discussionTopic?{discussionTopic:p.discussionTopic}:{}),
+   }));
+ if(!fresh.length)return world;
+ const items=[...previous,...fresh].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(-MAX_RETAINED_POSTS);
+ return {...world,city_social_retained_posts:{version:1,worldId,items}};
+}
 export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes,includeDiscussionTopics=false}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
@@ -131,9 +167,21 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    if(known.size>=24)break;
   }
  }
+ const restored=new Set();
+ if(mature!==true){
+  const liveIds=new Set(posts.map(p=>p.id));
+  const engaged=engagedPublicIds(world,worldId);
+  for(const p of retainedResidentPosts(world,worldId).filter(p=>
+    p.at<=cityMs&&authors.has(p.characterId)&&engaged.has(p.id)&&!liveIds.has(p.id)).slice(-8)){
+   if(restored.has(p.id))continue;
+   restored.add(p.id);
+   push(p.id,p.characterId,p.at,cityMs-p.at>7*DAY?"Из архива: "+p.title:p.title,p.text,false,null,null,p.discussionTopic);
+  }
+ }
  const sorted=posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
  const featured=new Set(sorted.filter(p=>p.characterId===sofia?.id).slice(0,8).map(p=>p.id));
- const publicWindow=new Set([...featured,...sorted.filter(p=>!featured.has(p.id)).slice(0,32-featured.size).map(p=>p.id)]);
+ const pinned=new Set([...featured,...restored]);
+ const publicWindow=new Set([...pinned,...sorted.filter(p=>!pinned.has(p.id)).slice(0,32-pinned.size).map(p=>p.id)]);
  return {
   creatorId:sofia?.id??null,mature:mature===true,
   authors:[...authors.values()].filter(a=>a.id===sofia?.id||posts.some(p=>p.characterId===a.id))
