@@ -1,3 +1,4 @@
+import {cityCompositionRoom} from "./city-story-compositions.js";
 import {cityHolidayCalendar} from "./city-holiday-season.js";
 import {projectSofiaHotelVisit} from "./living-world/hotel-booking.js";
 import {projectInvitationMessages} from "./city-text-actions.js";
@@ -4712,7 +4713,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         },
         hasComposition:async key=>{
           const positions=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
-          if(positions?.length!==1||positions[0].world_id!==worldId||positions[0].location_id!==(isShowerAngle(key)?showerRoom:"homebedroom"))return false;
+          if(positions?.length!==1||positions[0].world_id!==worldId||positions[0].location_id!==cityCompositionRoom(key))return false;
           if(isShowerAngle(key)&&!await readPostShowerSceneAvailability({db,worldId}))return false;
           const rows=await db("city_story_compositions",{world_id:"eq."+worldId,composition_key:"eq."+key,select:"composition_key",limit:"1"});
           return Array.isArray(rows)&&rows.length===1&&rows[0].composition_key===key;

@@ -1,3 +1,4 @@
+import {sofiaLivingLook} from "./city-sofia-living-looks.js";
 import {citySofiaId,citySofiaWardrobe,citySofiaGymLacesLook} from "./city-sofia-wardrobe.js";
 import {bedroomStoryCompositions} from "./city-story-compositions.js";
 import {getCityLocation} from "./city-navigation.js";
@@ -23,7 +24,7 @@ export function parseCitySofiaOutfitView(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==2||
     typeof raw.locationId!=="string"||!getCityLocation(raw.locationId)||typeof raw.key!=="string")return null;
  const key=raw.key;
- if(!keyToDescription.has(key)&&key!=="not-visible"&&key!==citySofiaGymLacesLook&&!Object.hasOwn(bedroomStoryCompositions,key))return null;
+ if(!keyToDescription.has(key)&&key!=="not-visible"&&key!==citySofiaGymLacesLook&&!Object.hasOwn(bedroomStoryCompositions,key)&&!sofiaLivingLook(key))return null;
  return {locationId:raw.locationId,key};
 }
 
@@ -42,6 +43,8 @@ export async function resolveCitySofiaSceneOutfit({location,view,participantIds=
    if(composition&&Object.hasOwn(bedroomStoryCompositions,requested.key)&&
       sameCast(bedroomStoryCompositions[requested.key],cast)&&await hasComposition?.(requested.key))return bedroom;
    const look=requested.key;
+   const living=sofiaLivingLook(look);
+   if(living&&location.id==="homeliving"&&cast.size===1&&await hasComposition?.(look))return living[1];
    if(look===citySofiaGymLacesLook){
      if(location.id==="gym"&&await hasLook?.(look))return keyToDescription.get("wardrobe-v2-sport-black");
    }else if(keyToDescription.has(look)&&await hasLook?.(look))return keyToDescription.get(look);
