@@ -57,6 +57,22 @@ const topics=Object.freeze({
   followAnswer:"Это разные этапы. Решение о деньгах не заменяет отчёт о том, что сделано и можно проверить на месте.",
   report:"Дарья расспросила мэра о том, как выбирать приоритеты и проверять исполнение, не объявляя новых проектов.",
  },
+ mayor_review:{
+  role:"city-mayor", title:"Интервью с мэром: контроль исполнения обещаний", topic:"interview-city", illustration:"darya-interview",
+  ask:"Если объявленный срок работ сорван, что вы считаете правильным сообщить жителям?",
+  answer:"Причину задержки, новый обоснованный срок и то, что уже сделано. Не стоит выдавать план за результат.",
+  followUp:"Как жители могут участвовать в проверке результата?",
+  followAnswer:"Полезно сравнить опубликованные обязательства с фактическим состоянием объекта и передать конкретные замечания.",
+  report:"Дарья обсудила с мэром принципы контроля сроков и обратной связи, не утверждая, что конкретные работы завершены.",
+ },
+ business_review:{
+  role:"listed-business-owner", title:"Интервью: ответственность перед клиентами", topic:"interview-business", illustration:"darya-interview",
+  ask:"Что компания должна делать, если не смогла выполнить публичное обещание?",
+  answer:"Объяснить причины, предложить реалистичный план исправления и не скрывать задержку.",
+  followUp:"Что важнее для доверия клиентов: новое обещание или проверяемый результат?",
+  followAnswer:"Проверяемый результат. Обещание имеет смысл, когда понятно, как оценить его выполнение.",
+  report:"Дарья обсудила с руководителем ответственность перед клиентами и способы проверки обещаний.",
+ },
  park_funding:{
   role:"city-mayor", title:"Интервью: что известно об освещении парка", topic:"interview-city", illustration:"darya-park",
   ask:"Что уже подтверждено по освещению аллей: выделение средств или сами работы?",
@@ -94,10 +110,10 @@ function sources(world,worldId,cityMs){
 // proposal is not evidence that the official or proprietor said anything.
 function editorialLeads(characters,cityMs){
  const week=Math.floor(cityMs/(7*D)),at=week*7*D;
- const topicsForWeek=week%2===0?["mayor_program","banking"]:["banking","mayor_program"];
+ const topicsForWeek=week%2===0?["mayor_program","banking"]:["banking","mayor_review"];
  const leads=topicsForWeek.map(topic=>({id:"desk-"+topic+"-"+week,at,topic}));
  for(const actor of characters.filter(isBusinessOwner).slice(0,8))
-  leads.unshift({id:"desk-owner-"+actor.id+"-"+week,at,topic:"business_owner",guestId:actor.id});
+  leads.unshift({id:"desk-owner-"+actor.id+"-"+week,at,topic:week%2===1?"business_owner":"business_review",guestId:actor.id});
  return leads;
 }
 function receipts(world,worldId,cityMs,characters){
@@ -221,7 +237,7 @@ export function readCityInterviewNews({world,worldId,roster,cityMs}={}){
  }).sort((a,b)=>b.turns.at(-1).cityAt-a.turns.at(-1).cityAt).slice(0,4).map(r=>{
   const topic=topics[r.topic];
   const guest=guestFor(r.topic,roster,r.guestId);
-  const title=r.topic==="business_owner"?"Интервью: "+name(guest)+" об ответственности бизнеса":topic.title;
+  const title=["business_owner","business_review"].includes(r.topic)?"Интервью: "+name(guest)+(r.topic==="business_review"?" об ответственности перед клиентами":" об ответственности бизнеса"):topic.title;
   const transcript=r.turns.map((t,i)=>(i%2===0?"Дарья":name(guest))+": "+t.text)
    .reduce((a,t,i)=>a+(i===0?"":i%2===0?"\n\n":"\n")+t,"");
   return {key:"interview:"+r.planId,at:r.turns.at(-1).cityAt+20*M,title,

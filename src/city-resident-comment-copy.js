@@ -108,7 +108,7 @@ export function socialCommentCue(post,mode){
   let key=topic;
   if(/^Макс поддержал проект:/u.test(title))key=/алле|парк/iu.test(title)?"parkFunds":"venueFunds";
   if(/закрыло террасу/u.test(title))key=/ограничение уже снято/u.test(text)?"reopened":"wind";
-  return Object.hasOwn(civic,key)?{lines:civic[key]}:null;
+  return Object.hasOwn(civic,key)?{lines:civic[key],topic:key}:null;
  }
  if(mode==="mature"){
   if(post.mature!==true||!post.scene)return null;
@@ -129,6 +129,15 @@ export function socialCommentCue(post,mode){
  return Object.hasOwn(general,topic)?{lines:general[topic]}:null;
 }
 export function residentCommentLines(cue,p){
+ if(cue.topic?.startsWith("interview-")){
+  const role=String(p.profession??"")+" "+String(p.profileKey??"");
+  const lines=[];
+  if(/банк|финанс|bank|finance/iu.test(role))lines.push("Какие документы или отчёты помогут проверить сказанное в интервью?");
+  if(/владел|предприним|бизнес|owner|business/iu.test(role))lines.push("Интересно, кто отвечает за исполнение обещаний и как будут оценивать результат.");
+  if(/журналист|journalist/iu.test(role))lines.push("Для продолжения материала полезно собрать вопросы читателей и проверить ответы.");
+  if(/мэр|администрац|mayor/iu.test(role))lines.push("Какие из поднятых вопросов требуют отдельного обсуждения с жителями?");
+  if(lines.length)return lines;
+ }
  if(!cue.photo)return cue.lines;
  if(!male(p))return cue.photo.friend;
  return knowsBolderVoice(p)?cue.photo.direct:cue.photo.bold;
