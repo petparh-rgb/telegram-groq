@@ -43,7 +43,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
  // Rebuilding a view must not inject an old offer after newer conversation.
  if(projection&&(pairRows.some(r=>r.at>=cityMs)||(rows.length===LIMIT&&Math.min(...rows.map(r=>r.at))>=cityMs)))return world;
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money|interview):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);

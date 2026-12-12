@@ -4386,7 +4386,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         paintCitySocial();
       });
       reactions.append(like,commentButton);
-      article.append(element("p",p.text),reactions);
+      const body=element("p",p.text);
+      if(socialNews&&p.byline&&/^Интервью/u.test(p.title))body.style.whiteSpace="pre-wrap";
+      article.append(body,reactions);
       if(openSocialComments.has(p.id)){
         const thread=element("div","","city-social-comments");
         for(const c of comments){

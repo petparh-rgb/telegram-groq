@@ -62,7 +62,8 @@ test("only a grounded two-turn interview after consent and travel becomes a news
  const report=news(finished,start+30*M)[0];
  assert.equal(report.byline,host.name);
  assert.match(report.text,/ветра.+Основной зал/u);
- assert.ok(!report.text.includes(record.turns[0].text));
+ assert.ok(report.text.includes("Дарья: "+record.turns[0].text));
+ assert.ok(report.text.includes(guest.name+": "+record.turns[1].text));
  const social=readCitySocial({...args(finished,start+30*M),roster,news:true});
  assert.equal(social.posts.find(p=>p.title===report.title)?.byline,host.name);
  assert.equal(when(finished,start+D),finished,"do not repeat source");
@@ -90,4 +91,27 @@ test("cancelled, missed and interrupted interviews never turn into articles",()=
  const missed=when(left,end+M);
  assert.equal(missed.living_world_city_interviews.items[0].status,"missed");
  assert.deepEqual(news(missed,end+D),[]);
+});
+
+test("the desk interviews a registered business owner, asks a follow-up, and publishes only both recorded exchanges",()=>{
+ const owner={...guest,name:"Олег",profession:"Владелец крупной компании",citySchedule:{...guest.citySchedule,profile_key:"large-company-owner"}};
+ const cast=[host,owner,outsider];
+ const pending=when({},t,{characters:cast});
+ const plan=pending.living_world_public_invitations.items[0].plan;
+ const start=Date.parse(plan.starts_at);
+ assert.equal(pending.living_world_city_interviews.items[0].topic,"business_owner");
+ const accepted=advancePublicAppointmentLifecycle({...args(pending,t+31*M),characters:cast});
+ const positioned={...accepted,per_character:{[host.id]:atVenue("cafe",start),[owner.id]:atVenue("cafe",start)}};
+ const observed=observePublicPlanPresence({...args(positioned,start),roster:cast});
+ let next=observed.world;
+ for(let i=0;i<4;i++){
+  next=when(next,start+i*M,{characters:cast});
+  const turns=next.living_world_city_interviews.items[0].turns;
+  assert.equal(turns.length,i+1);
+  if(i<3)assert.deepEqual(readCityInterviewNews({world:next,worldId,roster:cast,cityMs:start+40*M}),[]);
+ }
+ const news=readCityInterviewNews({world:next,worldId,roster:cast,cityMs:start+40*M});
+ assert.match(news[0].title,/Олег/);
+ assert.equal(news[0].text.split("Дарья:").length,3);
+ assert.equal(news[0].text.split("Олег:").length,3);
 });

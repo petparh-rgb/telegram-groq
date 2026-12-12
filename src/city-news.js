@@ -1,3 +1,4 @@
+import {readMaxInterviewNews} from "./living-world/max-interview-desk.js";
 import {cityHolidayNews} from "./city-holiday-season.js";
 import {readCityInterviewNews} from "./living-world/city-interviews.js";
 import {readPublicProjectFundingNews} from "./living-world/project-funding.js";
@@ -26,7 +27,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
   posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{}),...(illustration?{illustration}:{}),...(gallery?{gallery}:{})});
  };
  for(const entry of cityHolidayNews(new Date(cityMs),roster))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
- for(const entry of readCityInterviewNews({world,worldId,roster,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline);
+ for(const entry of [...readMaxInterviewNews({world,worldId,roster,cityMs}),...readCityInterviewNews({world,worldId,roster,cityMs})])
+  push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");
