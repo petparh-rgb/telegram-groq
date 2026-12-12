@@ -53,7 +53,7 @@ import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
-import {cityInvitationVenues, changeCityPlayerInvitation, markCityPlayerMeetingMet, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
+import {cityInvitationVenues, changeCityPlayerInvitation, readActiveCityPlayerMeeting, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
 import {pickArrivalOpening,cityOpeningRoom} from "./city-npc-arrival.js";
 import { chooseCityInitiative, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
 import { createCityJournal } from "./city-journal.js";
@@ -1118,7 +1118,7 @@ const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForCha
   })
 });
 async function readCityClockState(worldId){
-  const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,last_simulated_at",limit:"1"});
+  const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,last_simulated_at,updated_at",limit:"1"});
   if(!Array.isArray(rows))throw new Error("Invalid city clock state");
   return rows[0]||null;
 }
@@ -1440,9 +1440,18 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
       const worldId = await getWorldIdForChat(chatId);
       if (!worldId) throw new Error("Missing city world scope");
       return sharedWorldChatLock("city:" + worldId, async () => {
-        if (await cityCar.isOccupied(worldId) || wizards.has(chatId) || await getStoredActiveStoryId(chatId) || await phone.isCallActive(chatId)) {
+        const recoverMeeting=async activeStoryId=>{
+          if(!invitationId||!activeStoryId)return null;
+          const state=await readCityClockState(worldId);
+          const storyId=readActiveCityPlayerMeeting(state?.world_state,{invitationId,characterId,locationId:expectedLocationId,activeStoryId});
+          return storyId?{opened:true,storyId,message:"Встреча уже открыта."}:null;
+        };
+        if (await cityCar.isOccupied(worldId) || wizards.has(chatId) || await phone.isCallActive(chatId)) {
           return { opened: false, message: "Сначала заверши активную историю, звонок или настройку. Текущий разговор не изменён." };
         }
+        const activeStoryId=await getStoredActiveStoryId(chatId);
+        if(activeStoryId)return await recoverMeeting(activeStoryId)??
+          {opened:false,message:"Сначала заверши активную историю. Текущий разговор не изменён."};
         const view = await cityNavigation.view(chatId);
         const roster = await loadScheduledCityResidents(worldId);
         const character = roster.find(person=>String(person.id)===String(characterId));
@@ -1478,10 +1487,36 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           }
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
+        const adultFields=newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId));
+        if(invitation){
+          const unavailable={opened:false,message:"Подтверждение встречи изменилось. Обнови карту и попробуй снова."};
+          const positions=await db("bot_city_positions",{world_id:"eq."+String(worldId),select:"location_id,updated_at",limit:"2"});
+          const position=Array.isArray(positions)&&positions.length===1?positions[0]:null;
+          if(position?.location_id!==view.location.id||!position.updated_at||!clockRow.updated_at)return unavailable;
+          let story;
+          try{
+            const row=await db("rpc/city_open_player_meeting",{},"POST",{
+              p_world:String(worldId),p_chat:String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),
+              p_invitation:invitation.id,p_character:characterId,p_room:view.location.id,
+              p_player_at:position.updated_at,p_world_at:clockRow.updated_at,p_real_ms:now.getTime(),p_city_ms:cityNow.getTime(),
+              p_title:meeting.title,p_adult:adultFields.adult_mode,
+              p_scene:"Локация: "+view.location.name+". Макс и "+invitation.name+" пришли на заранее согласованную встречу. Ни слова, ни действия Макса не предрешены. Чек не оплачен. Начни с естественного приветствия и учти их знакомство и память.",
+            });
+            story=Array.isArray(row)?row[0]:row;
+          }catch(error){
+            const recovered=await recoverMeeting(await getStoredActiveStoryId(chatId));
+            if(recovered)return recovered;
+            throw error;
+          }
+          if(!story?.id||String(story.world_id)!==String(worldId))return unavailable;
+          worldLife?.invalidateWorldContext(worldId);
+          activeStories.set(chatId,{...story,characters:[character],summary:"",generation_mode:"individual"});
+          await bootstrapCreatedStoryParticipation(chatId,story,[character]).catch(error=>logSafeError("City meeting participation bootstrap unavailable",error));
+          return {opened:true,storyId:String(story.id),message:"Встреча началась."};
+        }
         const story = await insert("stories", {
-          title: meeting.title, scene: invitation? "Локация: "+view.location.name+". Макс и "+invitation.name+" пришли на заранее согласованную встречу. Ни слова, ни действия Макса не предрешены. Чек не оплачен. Начни с естественного приветствия и учти их знакомство и память." : meeting.scene,
-          ...newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId)),
-          chat_id: String(chatId), world_id: worldId,
+          title: meeting.title, scene: meeting.scene,
+          ...adultFields, chat_id: String(chatId), world_id: worldId,
         });
         if (!story?.id) throw new Error("City story insert was not confirmed");
         const links = await db("story_characters", {}, "POST", [{
@@ -1492,19 +1527,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         await setStoredActiveStory(chatId, story.id);
         await bootstrapCreatedStoryParticipation(chatId,story,[character]);
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
-        if(invitation){
-          try{
-            await withChatLock("world-state:"+String(worldId),async()=>{
-              const latest=await readCityClockState(worldId),world=latest?.world_state;
-              const ledger=markCityPlayerMeetingMet({world,id:invitation.id,characterId,locationId:view.location.id,cityMs:cityNow.getTime()});
-              if(ledger){
-                const saved=await db("bot_world_states",{world_id:"eq."+String(worldId)},"PATCH",{world_state:{...world,city_player_invitations:ledger},updated_at:new Date().toISOString()});
-                if(!saved?.[0]?.world_state?.city_player_invitations?.items?.some(r=>r.id===invitation.id&&r.status==="met"))throw new Error("Meeting record unconfirmed");
-              }
-            });
-          }catch(error){logSafeError("City meeting record failed",error);}
-        }
-        return { opened: true, storyId:String(story.id), message: invitation?"Встреча началась.":offerId !== null
+        return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
           : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
@@ -8959,7 +8982,7 @@ async function runMiniCityPlayerInvitation(chatId,action){
   if(action.action==="join"){
     const [row,roster]=await Promise.all([readCityClockState(worldId),loadScheduledCityResidents(worldId)]);
     const cityMs=cityTimeAt(row?.world_state?.city_clock,Date.now()).getTime();
-    const item=projectCityPlayerInvitations(row?.world_state,roster,cityMs).find(r=>r.id===action.id&&r.status==="accepted"&&r.startsAt<=cityMs);
+    const item=projectCityPlayerInvitations(row?.world_state,roster,cityMs).find(r=>r.id===action.id&&["accepted","met"].includes(r.status)&&r.startsAt<=cityMs);
     if(!item)return {ok:false,message:"Встреча ещё не началась или недоступна."};
     const result=await openCityMeeting(chatId,item.locationId,item.characterId,null,{miniApp:true,invitationId:item.id});
     return {ok:result.opened,message:result.message,storyId:result.storyId};
