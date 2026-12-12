@@ -606,6 +606,12 @@ export function createWorldLifeSystem({
             }
           }
           const generationReady=worldGenerationReady(state,row,window,realMs);
+          // Public work has the first two ticks after a manual jump. Once its
+          // replay is acknowledged, reserve a tick for the outstanding story.
+          // In-transit residents stay occupied in the generator's snapshot.
+          const narrativeOverdue=generationReady&&window.clock&&!cityClockPending(state)&&
+            cityClockNarrativePending(state)&&realMs-window.clock.realAnchorMs>=2*SIMULATION_INTERVAL_MS;
+          if(narrativeOverdue)return false;
           const retryAt=Date.parse(state.simulation_retry_after||"");
           // During a confirmed provider backoff, transition real City mechanics
           // under this lock. The narrative checkpoint stays pending for retry.
@@ -700,7 +706,7 @@ export function createWorldLifeSystem({
             realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterInterviews;
           const afterSecurity=securityDue?advanceSecurityAssignment({world:afterFavors,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterFavors;
           // Never advance the AI checkpoint here; outstanding journeys still use it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterWallets===afterFunding&&afterInterviews===afterWallets&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady&&!outingDue;
+          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterWallets===afterFunding&&afterInterviews===afterWallets&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady&&!outingDue&&!deferForGeneration;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterSecurity,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
