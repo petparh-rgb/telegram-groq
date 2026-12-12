@@ -71,3 +71,37 @@ test("resident wallets spend and earn independently from confirmed arrivals, not
  const bogus=sim({...world,per_character:{...world.per_character,[citySofiaId]:{...world.per_character[citySofiaId],private_zone_id:"x"}}});
  assert.equal(bogus.living_world_city_economy.accounts.find(a=>a.actorId===citySofiaId).spent,0);
 });
+
+test("a paid request, its bank receipt and a delivered gift survive repeated time skips and reload",async()=>{
+ const {createCityClock,skipCityClock}=await import("../src/city-clock.js");
+ const {advanceSkippedCityMovement}=await import("../src/living-world/clock-movement-replay.js");
+ const payload={recipient:citySofiaId,message:"Тебе нужны деньги?",nonce:"b7a6457b-17e5-4e8f-aad5-49f836669572"};
+ const initial={...base,world:{}};
+ const sent=sendCityText({...initial,payload,resolveReply:p=>resolveCityTextAction({...initial,payload:p})});
+ const [req]=readCityMoneyRequests({...base,world:sent.world});
+ const done=op(sent.world,"chat_transfer",{amount:req.amount,recipientId:citySofiaId,requestId:req.id});
+ assert.ok(done.ok,done.reason);
+ const gift=op(done.world,"chat_gift",{recipientId:citySofiaId,sku:"flowers_order",amount:1250},cityMs+20);
+ assert.ok(gift.ok,gift.reason);
+ const acceptedAt=cityMs+100;
+ let world={...gift.world,city_clock:createCityClock(acceptedAt)};
+ for(let i=0;i<2;i++){
+  const realMs=acceptedAt+i*1000;
+  const jump={...world,city_clock:skipCityClock(world.city_clock,realMs,12,i)};
+  const result=advanceSkippedCityMovement({world:jump,worldId,roster,realMs,lastSimulatedAt:new Date(acceptedAt).toISOString(),expandedZones:true});
+  assert.equal(result.steps,144);
+  world=JSON.parse(JSON.stringify(result.world));
+ }
+ const after={...base,world,cityMs:world.city_clock.cityAnchorMs,realMs:acceptedAt+3000};
+ assert.deepEqual(world.living_world_city_economy,gift.world.living_world_city_economy);
+ assert.deepEqual(world.living_world_city_inventory,gift.world.living_world_city_inventory);
+ assert.equal(readCityMoneyRequests(after)[0].status,"paid");
+ assert.equal(readCommercePhone(after).wallet.balance,5000-req.amount-1250);
+ const thread=readCityText(after).threads.find(t=>t.id===citySofiaId);
+ assert.equal(thread.messages.filter(m=>m.text.startsWith("Перевод:")).length,1);
+ assert.equal(thread.messages.filter(m=>m.text.startsWith("Подарок:")).length,1);
+ const duplicate=applyCommercePhoneAction({...after,request:{action:"chat_transfer",revision:world.living_world_phone_revision,
+  payload:{recipientId:citySofiaId,requestId:req.id,amount:req.amount}}});
+ assert.equal(duplicate.ok,false);
+ assert.equal(duplicate.reason,"request_unavailable");
+});

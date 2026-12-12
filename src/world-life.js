@@ -66,7 +66,7 @@ import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
 import {advanceCityVacations,formatOwnVacationContext,residentIsVacationing,hasVacationWork} from "./living-world/vacation-flow.js";
 import {advanceGiftSocialPosts,hasGiftSocialWork} from "./city-social-gifts.js";
-import { advancePlayerGifts } from "./living-world/car-gift-flow.js";
+import { advancePlayerGifts,playerGiftWorkDue } from "./living-world/car-gift-flow.js";
 import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
 import {financeRoster} from "./living-world/finance-player.js";
 import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
@@ -606,6 +606,8 @@ export function createWorldLifeSystem({
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
                 !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
                 !isDeepStrictEqual(written.living_world_security_assignment,committed.living_world_security_assignment)||
+                !isDeepStrictEqual(written.city_resident_favors,committed.city_resident_favors)||
+                !isDeepStrictEqual(written.city_text_inbox,committed.city_text_inbox)||
                 !isDeepStrictEqual(written.living_world_public_appointment_outcomes,committed.living_world_public_appointment_outcomes)||
                 written.living_world_execution?.revision!==committed.living_world_execution?.revision)
                 throw Error("City skipped movement commit not confirmed");
@@ -646,6 +648,7 @@ export function createWorldLifeSystem({
           const photoDue=sofiaPhotoWorkDue(operationalState,String(worldId),realMs);
           const favorDue=residentFavorWorkDue(operationalState,String(worldId),window.cityEnd);
           const runnable=!cityClockPending(operationalState);
+          const giftDue=economyOn&&runnable&&playerGiftWorkDue(operationalState,window.cityEnd,realMs);
           const friendInboxDue=runnable&&sofiaFriendInboxDue(operationalState,window.cityEnd);
           const hotelWorkDue=runnable&&hotelBookingWorkDue(operationalState,String(worldId),window.cityEnd);
           const hotelInitiativeDue=runnable&&process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
@@ -655,7 +658,7 @@ export function createWorldLifeSystem({
           const walletDue=economyOn&&runnable&&(state.living_world_city_economy==null||
             (state.living_world_wallet_arrival_cursor??0)!==(state.living_world_execution?.revision??0));
           const publicWorkDue=runnable&&(outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
-          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!walletDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
+          if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!giftDue&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!walletDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
             ? {...operationalState,per_character:{}} : operationalState,roster,realMs,cityMs:window.cityEnd,
@@ -671,7 +674,7 @@ export function createWorldLifeSystem({
           const afterBirthday=advanceSofiaBirthdayParty({world:origins.changed?origins.world:operationalState,roster,cityMs:window.cityEnd});
           const afterVacation=economyOn?advanceCityVacations({world:afterBirthday,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterBirthday;
           // Completed stories do not pause gifts.
-          const afterGifts=economyOn&&!deferForGeneration?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
+          const afterGifts=giftDue?advancePlayerGifts({world:afterVacation,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs}):afterVacation;
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;

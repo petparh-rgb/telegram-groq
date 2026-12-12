@@ -122,13 +122,13 @@ function candidateInvitation(r,world,roster,cityMs){
  }
  return null;
 }
-export function advanceResidentFavors({world,worldId,roster,cityMs,realMs,appendText}){
+export function advanceResidentFavors({world,worldId,roster,cityMs,realMs,appendText,replay=false}){
  if(!Array.isArray(roster)||!stamp(realMs)||!residentFavorWorkDue(world,worldId,cityMs)||world.pending_incoming_call||
    cityClockPending(world)||readCityClock(world.city_clock)?.paused||typeof appendText!=="function")return world;
  const rows=readRows(world,worldId),people=new Map(roster.filter(isAdult).map(c=>[c.id,c]));
  let next=world,changed=false;
  const out=rows.map(r=>{
-  if(!live.has(r.status)||cityMs<r.updatedAt+15*M)return r;
+  if(!live.has(r.status)||cityMs<r.updatedAt+15*M||(replay&&r.status==="pending"))return r;
   const actor=people.get(r.actorId),guest=people.get(r.guestId);
   const post=(status,report,patch={})=>{
    const updated={...r,...patch,status,report,updatedAt:cityMs};
@@ -159,6 +159,7 @@ export function advanceResidentFavors({world,worldId,roster,cityMs,realMs,append
   }
   if(r.status==="accepted"&&r.kind==="venue"){
    if(!confirmedArrival(next,worldId,r.actorId,new Set([r.place,...(r.place==="cafe"?["cafehall","cafewindow","cafepatio"]:["resthall","restterrace"])]),r.updatedAt,cityMs,realMs))return r;
+   if(replay)return post("reported","Я заходил туда. Как там сейчас, не скажу.");
    const venue=readCityVenueCondition({world:next,worldId,roster,locationId:r.place,realMs,cityMs});
    return post("reported",venue?.notice||"Добраться получилось. "+(venue?.crowdLabel?venue.crowdLabel+".":"Насколько сейчас людно, не скажу."));
   }
