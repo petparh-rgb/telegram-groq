@@ -25,7 +25,7 @@ function read(world,worldId){
  if(raw.version!==1||raw.worldId!==worldId||!Array.isArray(raw.items)||raw.items.length>MAX||
     raw.items.some(r=>!r||!idPattern.test(r.id)||!idPattern.test(r.postId)||!actorPattern.test(r.actorId)||
       !modes.includes(r.mode)||!cityTime(r.at)||typeof r.text!=="string"||!r.text||r.text.length>160||
-      (r.replyTo!==undefined&&(!idPattern.test(r.replyTo)||r.mode==="news"))))return null;
+      (r.replyTo!==undefined&&(!idPattern.test(r.replyTo)))))return null;
  return raw.items;
 }
 export function residentSocialCommentDue(world,worldId,cityMs){
@@ -43,7 +43,7 @@ export function readResidentSocialComments(posts,{world,worldId,roster,mode,city
    const added=[];
    for(const parent of thread.filter(r=>!r.replyTo)){
      added.push({id:parent.id,author:authors.get(parent.actorId).name,text:parent.text});
-     for(const r of thread.filter(r=>r.replyTo===parent.id&&p.characterId===r.actorId&&isSofia(authors.get(r.actorId)))){
+     for(const r of thread.filter(r=>r.replyTo===parent.id&&(mode==="news"?r.actorId!==parent.actorId:p.characterId===r.actorId&&isSofia(authors.get(r.actorId))))){
        added.push({id:r.id,author:authors.get(r.actorId).name,text:r.text,replyTo:parent.id});
      }
    }
@@ -90,6 +90,26 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      chosen.add(actor.id);
      break;
    }
+ }
+ // Civic replies are delayed, bounded, and grounded in an existing comment.
+ for(const post of newsPosts??[]){
+   if(!idPattern.test(post?.id)||!post.discussionTopic?.startsWith("interview-")||!cityTime(post.at)||cityMs-post.at>72*H)continue;
+   const thread=rows.filter(r=>lane(r,"news",post));
+   if(thread.filter(r=>r.replyTo).length>=2)continue;
+   const parent=thread.find(r=>!r.replyTo&&r.at<=cityMs-H&&!thread.some(x=>x.replyTo===r.id));
+   if(!parent)continue;
+   const lines=/срок|результат|отч[её]т|документ/iu.test(parent.text)?
+     ["Согласен, к этому вопросу стоит вернуться после публикации результатов.","Можно попросить редакцию уточнить, где проверять эту информацию."]:
+     ["Этот вопрос стоит передать Дарье для следующего интервью.","Интересно было бы услышать ответ на этот вопрос в следующем материале."];
+   const options=uniqueLines(lines,post,"news");
+   if(!options.length)continue;
+   const candidate=[...authors].filter(([id,p])=>id!==parent.actorId&&id!==post.characterId&&p.name!==post.byline&&!excluded.has(id)&&!chosen.has(id)&&!thread.some(r=>r.actorId===id)&&!rows.some(r=>r.actorId===id&&r.at>cityMs-2*H))
+    .sort(([a],[b])=>digest(post.id,a,parent.id).localeCompare(digest(post.id,b,parent.id)))[0];
+   if(!candidate)continue;
+   const [id]=candidate;
+   rows.push({id:digest(worldId,"news",post.id,id,parent.id),postId:post.id,mode:"news",actorId:id,replyTo:parent.id,text:choose(options,digest(post.id,id,parent.id)),at:cityMs});
+   chosen.add(id);
+   break;
  }
  // The author participates at most once in a thread, with a delayed,
  // post-scoped response. A quiet profile, no interest or being away all win.
