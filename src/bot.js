@@ -1155,8 +1155,7 @@ async function runMiniClockSkip(chatId,hours,revision){
     }
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)return false;
-    const stories=await db("stories",{chat_id:"eq."+String(chatId),select:"id",order:"created_at.desc",limit:"1"});
-    if(!Array.isArray(stories)||!stories.length)return false;
+    // The world owns the clock, including before the first story exists.
     const accepted=await withChatLock("world-state:"+String(worldId),async()=>{
       const row=await readCityClockState(worldId),state=row?.world_state;
       if(!state||cityClockPending(state))return false;

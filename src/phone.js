@@ -355,27 +355,22 @@ export function createPhoneSystem({
     const call = calls.get(chatId);
     if (!call || !isExpiredCall(call, status)) return;
 
-    await db("calls", { id: `eq.${call.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
-      status: status === "ringing" ? "missed" : "completed",
-      ended_at: new Date().toISOString(),
-    });
-    if (typeof onCallCompleted === "function") {
-      const transcript = status === "active"
-        ? await db("call_messages", {
-            call_id: `eq.${call.id}`,
-            select: "speaker_type,character_id,content,created_at",
-            order: "created_at.asc",
-            limit: "100",
-          })
-        : [];
-      await onCallCompleted({
-        chatId,
-        call,
-        transcript,
-        status: status === "ringing" ? "missed" : "completed",
-      });
+    // A cached active call may have been held or resumed elsewhere. Use the
+    // persisted timestamp and the same conditional close as a cold restore.
+    if (status === "active") {
+      const current = await restoreCall(chatId, status, call.id, call);
+      if (calls.get(chatId) !== call) return;
+      if (current) calls.set(chatId, current);
+      else calls.delete(chatId);
+      return;
     }
+    const saved = await db("calls", { id: `eq.${call.id}`, chat_id: `eq.${String(chatId)}`, status: "eq.ringing" }, "PATCH", {
+      status: "missed", ended_at: new Date().toISOString(),
+    });
     calls.delete(chatId);
+    if (saved?.length === 1 && saved[0]?.status === "missed" && typeof onCallCompleted === "function") {
+      await onCallCompleted({chatId, call, transcript: [], status: "missed"});
+    }
   }
 
   async function publishPersistedCallCompletion(chatId,row,cached=null){
@@ -390,7 +385,7 @@ export function createPhoneSystem({
     }catch{console.warn("Completed call retained its transcript; completion event synchronization failed");}
   }
 
-  async function restoreCall(chatId, status, callId = null) {
+  async function restoreCall(chatId, status, callId = null, cached = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
       status: `eq.${status}`,
@@ -411,7 +406,7 @@ export function createPhoneSystem({
         status: terminal,
         ended_at: new Date().toISOString(),
       });
-      if(terminal==="completed"&&written?.length===1&&written[0]?.status==="completed")await publishPersistedCallCompletion(chatId,row);
+      if(terminal==="completed"&&written?.length===1&&written[0]?.status==="completed")await publishPersistedCallCompletion(chatId,row,cached);
       return null;
     }
 
@@ -1624,6 +1619,7 @@ const characters = uniqueCharacters;
     return true;
   }
   async function isCallActive(chatId) {
+    await expireLocalCall(chatId, "active");
     if (activeCalls.has(chatId)) return true;
     const restored = await restoreCall(chatId, "active");
     if (restored) activeCalls.set(chatId, restored);
