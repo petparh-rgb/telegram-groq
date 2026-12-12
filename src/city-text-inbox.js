@@ -69,12 +69,17 @@ const generic={
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
  other:["Я на связи, Макс. Что случилось?","Расскажи чуть подробнее, Макс.","О чём именно ты, Макс?"],
 };
+// Keep location questions on the verified-data path in production.
+export function isCityTextLocationQuestion(text){
+ return /(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/iu.test(text);
+}
+
 function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const first=person.name.toLowerCase().split(" ")[0];
  const driver=person.profileKey===SOFIA_DRIVER_PROFILE;
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
- if(/(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/u.test(message)){
+ if(isCityTextLocationQuestion(message)){
   const trip=world?.living_world_execution?.journeys?.[actorId], clock=readCityClock(world?.city_clock);
   if(cityStamp(realMs)&&cityStamp(trip?.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60_000&&
      (!clock||trip.clockRevision===clock.revision)&&isLiveResidentInTransit(world,actorId)){
@@ -127,13 +132,33 @@ export function isLatestCityTextRef({world,worldId,senderId,recipientId,ref}){
  const last=ledger(world,worldId)?.findLast(r=>paired(r,senderId,recipientId));
  return last?.sender===senderId&&last.recipient===recipientId&&last.actionRef===ref;
 }
-export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=true,resolveReply}={}){
+export function inspectCityTextTurn({world,worldId,roster,payload}){
+ const p=parseCityTextSend(payload),rows=ledger(world,worldId);
+ if(!p||!rows||!residents(roster).has(p.recipient))return "invalid";
+ const existing=rows.find(r=>r.id===key(worldId,MAX_CITY_TEXT_ID,p.recipient,"max-message:"+p.nonce));
+ if(!existing)return "new";
+ if(existing.text!==p.message)return "invalid";
+ if(rows.some(r=>r.id===key(worldId,p.recipient,MAX_CITY_TEXT_ID,"reply:"+p.nonce)))return "complete";
+ return rows.findLast(r=>paired(r,p.recipient,MAX_CITY_TEXT_ID))?.id===existing.id?"pending":"superseded";
+}
+export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=true,resolveReply,fillMissingReply=false}={}){
  const p=parseCityTextSend(payload);
  const names=residents(roster), rows=ledger(world,worldId);
  if(!p||!rows||!names.has(p.recipient)||!cityStamp(cityMs))return null;
  const eventKey="max-message:"+p.nonce;
  const existing=rows.find(r=>r.id===key(worldId,MAX_CITY_TEXT_ID,p.recipient,eventKey));
- if(existing)return existing.text===p.message?{world,duplicate:true}:null;
+ if(existing){
+  if(existing.text!==p.message)return null;
+  if(fillMissingReply&&inspectCityTextTurn({world,worldId,roster,payload:p})==="pending"){
+   const outcome=typeof resolveReply==="function"?resolveReply(p):null;
+   if(outcome?.text){
+    const filled=appendCityText({world,worldId,roster,cityMs,senderId:p.recipient,recipientId:MAX_CITY_TEXT_ID,
+      text:outcome.text,eventKey:"reply:"+p.nonce});
+    if(filled!==world)return {world:filled,duplicate:false};
+   }
+  }
+  return {world,duplicate:true};
+ }
  const outcome=typeof resolveReply==="function"?resolveReply(p):null;
  const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey});
  if(next===world)return null;

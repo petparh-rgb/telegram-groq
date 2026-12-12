@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {citySofiaId} from "../src/city-sofia-wardrobe.js";
+import {createCityTextDialogue,cityTextDialogueInput,readGeneratedCityText} from "../src/city-text-dialogue.js";
+import {appendCityText} from "../src/city-text-inbox.js";
+import {createCityTextRuntime} from "../src/city-text-runtime.js";
+const artem="0129819b-5b1b-4509-bca6-8b4fc08f99ca", worldId="chat-test";
+const roster=[{id:citySofiaId,name:"София",age:28},{id:artem,name:"Артём",age:30}];
+const cityMs=Date.parse("2026-12-09T12:00Z");
+const payload={recipient:citySofiaId,message:"Я испёк сырники на завтрак.",nonce:"b7a6457b-17e5-4e8f-aad5-49f836669572"};
+const args={worldId,roster,cityMs,realMs:cityMs,payload};
+const completion=text=>({choices:[{finish_reason:"stop",message:{content:JSON.stringify({text})}}]});
+
+test("dialogue uses only this peer's recent direct chat, validated public facts, and a distinct Sofia voice",()=>{
+ let world=appendCityText({...args,world:{},senderId:artem,recipientId:"max",eventKey:"private:1",text:"Артём: не раскрывать пароль."});
+ world=appendCityText({...args,world,senderId:citySofiaId,recipientId:"max",eventKey:"own:1",text:"Я как раз хотела утром кофе."});
+ world=appendCityText({...args,world,senderId:artem,recipientId:citySofiaId,eventKey:"private:2",text:"Это приват между жителями."});
+ const added={...world,per_character:{[citySofiaId]:{public_location_id:"cafepatio",public_location_at:new Date(cityMs).toISOString(),private_zone_id:"secret-room"}}};
+ const input=cityTextDialogueInput({...args,world:added,profile:{personality:"Тепло шутит.",secrets:"Личные заметки"}});
+ const data=JSON.parse(input.messages[1].content);
+ assert.match(input.messages[0].content,/жена Макса/);
+ assert.equal(data.персонаж.характер,"Тепло шутит.");
+ assert.deepEqual(data.недавняяПереписка,[{автор:"София",текст:"Я как раз хотела утром кофе."}]);
+ assert.equal(data.публичноеМестоПодтверждено,null);
+ assert.doesNotMatch(input.messages[1].content,/пароль|приват|Личные заметки|secret-room/);
+ assert.equal(readGeneratedCityText(completion("О, к моему кофе! Оставишь мне два?"),input),"О, к моему кофе! Оставишь мне два?");
+ for(const text of ["Я как раз хотела утром кофе.","Черновик реплики Софии полностью соответствует правилам.",
+  "Макс: Это я покупаю машину.","Деньги поступили.","<think>Сейчас подумаю.</think>"]){
+  assert.equal(readGeneratedCityText(completion(text),input),null,text);
+ }
+});
+
+const fake=({complete,profile=async()=>null,timeoutMs,world={}}={})=>{
+ let row={world_id:worldId,world_state:world,updated_at:new Date(cityMs-1000).toISOString()}, locked=false, calls=0;
+ const generateDialogue=createCityTextDialogue({complete:async messages=>{
+  assert.equal(locked,false,"the provider must not block transactional City writes");calls++;
+  return complete(messages,calls);
+ },loadProfile:profile,timeoutMs});
+ const runtime=createCityTextRuntime({db:async(_table,q,method,body)=>{
+  if(method==="PATCH"){
+   assert.equal(q.updated_at,"eq."+row.updated_at);
+   row={...row,...structuredClone(body)};
+  }
+  return [structuredClone(row)];
+ },loadRoster:async()=>roster,resolveWorldId:async()=>worldId,withChatLock:async(_,action)=>{
+  assert.equal(locked,false);locked=true;try{return await action();}finally{locked=false;}
+ },isAuthorized:x=>x==="authorized",generateDialogue,financeEnabled:()=>true,now:()=>cityMs});
+ return {send:p=>runtime("authorized",p),read:()=>row.world_state,calls:()=>calls};
+};
+
+test("provider downtime saves Max's turn without a fake answer, and retry fills once without another copy",async()=>{
+ const x=fake({complete:(_m,index)=>index===1?Promise.reject(Error("down")):completion("Сырники? Мне уже хочется домой к тебе.")});
+ const first=await x.send(payload);
+ assert.equal(first.replyDelayed,true);
+ assert.deepEqual(first.threads[0].messages.map(m=>m.text),[payload.message]);
+ const second=await x.send(payload);
+ assert.equal(second.replyDelayed,undefined);
+ assert.deepEqual(second.threads[0].messages.map(m=>m.text),[payload.message,"Сырники? Мне уже хочется домой к тебе."]);
+ const third=await x.send(payload);
+ assert.equal(third.threads[0].messages.length,2);
+ assert.equal(x.calls(),2);
+});
+
+test("location and money requests use committed facts, not a fictional provider reply",async()=>{
+ const x=fake({complete:()=>{throw Error("must not reach model");},world:{per_character:{
+  [citySofiaId]:{public_location_id:"cafe",public_location_at:new Date(cityMs).toISOString()}}}});
+ const location=await x.send({...payload,message:"Ты где?"});
+ assert.equal(location.threads[0].messages.at(-1).text,"Я в кафе, Макс.");
+ const finance=await x.send({...payload,nonce:"4a4997df-0737-4e88-9a9d-b8044abb55ef",message:"Тебе нужны деньги?"});
+ assert.equal(finance.moneyRequests[0].kind,"cash");
+ assert.equal(finance.moneyRequests[0].status,"pending");
+ assert.equal(x.read().living_world_city_economy,undefined);
+ assert.equal(x.calls(),0);
+});
+
+test("timed out generation leaves conversation unlocked and can be retried",async()=>{
+ const x=fake({complete:()=>new Promise(()=>{}),timeoutMs:8});
+ const first=await x.send(payload);
+ assert.equal(first.replyDelayed,true);
+ assert.equal(first.threads[0].messages.length,1);
+});

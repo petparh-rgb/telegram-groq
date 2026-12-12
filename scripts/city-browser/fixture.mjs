@@ -1,3 +1,5 @@
+import {createCityTextDialogue} from "../../src/city-text-dialogue.js";
+import {createCityTextRuntime} from "../../src/city-text-runtime.js";
 import {readCitySocialArt} from "../../src/city-social-art.js";
 import {advanceSofiaPhotoPosts} from "../../src/city-sofia-photo-posts.js";
 import {projectInvitationMessages,resolveCityTextAction} from "../../src/city-text-actions.js";
@@ -101,6 +103,25 @@ if(socialFixture){
 
 import {readCityMoneyRequests} from "../../src/living-world/city-chat-money.js";
 let textFixtureWorld=null,favorFixtureWorld={};
+const naturalRoster=[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30}];
+let naturalRow={world_id:world,updated_at:"2026-12-09T12:00:00Z",world_state:{}},naturalCalls=0;
+const naturalChat=createCityTextRuntime({
+ db:async(_table,query,method,body)=>{
+  if(method==="PATCH"){
+   if(query.updated_at!=="eq."+naturalRow.updated_at)return [];
+   naturalRow={...naturalRow,...structuredClone(body)};
+  }
+  return [structuredClone(naturalRow)];
+ },
+ resolveWorldId:async()=>world,loadRoster:async()=>naturalRoster,withChatLock:async(_,action)=>action(),
+ isAuthorized:id=>id===user,now:()=>now().getTime(),
+ generateDialogue:createCityTextDialogue({complete:async messages=>{
+  const data=JSON.parse(messages[1].content);naturalCalls++;
+  if(naturalCalls===2)throw Error("provider unavailable");
+  const text=data.новоеСообщениеМакса.includes("сырники")?"Сырники? Оставь два, я как раз поставлю кофе.":"Хорошо, тогда насыплю корицу прямо в чашку.";
+  return {choices:[{finish_reason:"stop",message:{content:JSON.stringify({text})}}]};
+ }}),
+});
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
   ...(commerceFixture?{cityFavors:async(id,payload)=>{
@@ -114,6 +135,7 @@ const miniOptions={
     return {ok:true,...readCityFavors({...args,world:favorFixtureWorld})};
   },cityText:async(id,payload)=>{
     if(id!==user)return null;
+    if(phase==="natural-text")return naturalChat(id,payload);
     if(phase==="sponsor"){
       const args={world:commerceWorld,worldId:world,roster:[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}],
        cityMs:now().getTime(),realMs:now().getTime()+(commerceWorld.living_world_phone_revision??0),financeEnabled:true};
@@ -280,7 +302,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
