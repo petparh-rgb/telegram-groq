@@ -9802,7 +9802,7 @@ const cityMiniHandler = createCityMiniHandler({
       // baseline routine distinct; suppress overlapping leisure rows.
       const remaining=scheduled.filter(p=>!group.some(g=>g.characterId===p.characterId&&g.startsAt<p.endsAt&&p.startsAt<g.endsAt&&p.activity==="Свободное время"));
       return [...group,...remaining].sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"))
-        .concat(results,cityHolidayCalendar(now),projectCityBirthdays(roster,now,clockRow?.world_state?.city_birthdays),
+        .concat(results,cityHolidayCalendar(now,roster),projectCityBirthdays(roster,now,clockRow?.world_state?.city_birthdays),
           [...projectSofiaPrivateEncounters(clockRow?.world_state?.sofia_private_encounters),
            ...projectSofiaHotelVisit({world:clockRow?.world_state,worldId:String(worldId),sofiaId:citySofiaId,roster,cityMs:now.getTime()})]
            .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)));

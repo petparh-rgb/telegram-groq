@@ -1,4 +1,4 @@
-import {eligibleNightClubVisitor} from "./night-club.js";
+import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,eligibleNightClubVisitor} from "./night-club.js";
 import {getCityLocation} from "./city-navigation.js";
 
 const H=3600000,DAY=24*H;
@@ -72,9 +72,15 @@ export function cityHolidayBanner(now){
   ...(event?{text:event.title+" · "+getCityLocation(event.locationId).name+" · "+hh(event.startsAt)+"–"+hh(event.endsAt)}:{text:"Праздничная программа на сегодня завершена."})};
 }
 const hh=at=>new Date(at).toISOString().slice(11,16);
-export function cityHolidayCalendar(now){
- return cityHolidayProgram(now,{lookAhead:DAY}).map(e=>({kind:"holiday",name:"Новогодняя программа",activity:e.title,
+export function cityHolidayCalendar(now,roster=[]){
+ const rows=cityHolidayProgram(now,{lookAhead:DAY}).map(e=>({kind:"holiday",name:"Новогодняя программа",activity:e.title,
   locationName:getCityLocation(e.locationId).name,startsAt:new Date(e.startsAt).toISOString(),endsAt:new Date(e.endsAt).toISOString()}));
+ const slot=cityNewYearFriendsWindow(now);
+ if(slot&&now.getTime()<slot.endsAt&&CITY_NEW_YEAR_FRIENDS.every(id=>roster.some(p=>String(p.id)===id&&eligibleNightClubVisitor(p))))rows.push({
+  kind:"holiday",name:"София, Алина, Артём и Роман",activity:"Новогодняя встреча · запланировано",
+  locationName:"Ночной клуб · лаунж",startsAt:new Date(slot.startsAt).toISOString(),endsAt:new Date(slot.endsAt).toISOString(),
+ });
+ return rows;
 }
 export function cityHolidayNews(now,roster=[]){
  const season=cityHolidaySeason(now);

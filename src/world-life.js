@@ -44,7 +44,7 @@ import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,isAgreedPublicPlan,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
-import {isCityNewYearParty} from "./night-club.js";
+import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,isCityNewYearParty,allowNewYearPrivateScene} from "./night-club.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
@@ -1010,6 +1010,12 @@ export function createWorldLifeSystem({
         ...(sofiaFlirtContext?[sofiaFlirtContext]:[]),
         ...(sofiaLearning ? [sofiaLearning] : []),
       ].join("\n");
+      const holidayFriends=cityNewYearFriendsWindow(new Date(cityNow));
+      const holidayContext=holidayFriends&&holidayFriends.startsAt<=cityNow&&cityLast<holidayFriends.endsAt&&
+        CITY_NEW_YEAR_FRIENDS.every(id=>simulationCharacterIds.has(id)) ? [
+          "НОВОГОДНИЙ ПЛАН, НЕ СОБЫТИЕ: София, Алина, Артём и Роман встречают Новый год в лаунже клуба (clublounge). ID участников: "+CITY_NEW_YEAR_FRIENDS.join(", ")+".",
+          "Считай присутствие только по подтверждённому прибытию каждого. Можно поговорить, потанцевать, пошутить или пофлиртовать, если интерес взаимный. Алкоголь влияет только на настроение и поведение. При опьянении не начинай и не описывай интим; позднее он возможен только при трезвости и явно выраженном согласии каждого. Не добавляй Макса, встречу или последствия без подтверждения.",
+        ]:[];
       const simulationMessages = [
           {
             role: "system",
@@ -1018,6 +1024,7 @@ export function createWorldLifeSystem({
               ...(storyless?["Город работает без истории. В каждый совершившийся элемент events обязательно добавь status: \"occurred\". Предложение, отмена, предположение и совпадение расписаний нельзя записывать в events. Своё приглашение можно записать отдельно как личное сообщение или предложение, не как состоявшуюся встречу."]:[]),
               "Продвинь текущий интервал. Состоявшаяся нейтральная встреча вне активной сцены: одно конкретное событие events с точным составом и только его осведомлёнными участниками. Предложение или совпадение расписаний не подтверждают встречу. Максу не приписывай действий, не меняй его позицию и не трогай занятых жителей.",
               "София может начать романтическое общение с другими взрослыми, если это следует из её инициативы, доступности и взаимного согласия. Частная встреча не публична: передай её как sofia_private_scene с точными zone_id, participant_ids, кратким неграфическим summary, consent и intimacy: ongoing, finished или none. Для новой встречи подтверди одну разрешённую комнату в per_character.private_zone_id каждого участника. Для прежней встречи, завершившейся до этого снимка, используй её точный прежний состав и зону. Не выдумывай согласие из влечения или присутствия. В общей комнате с Максом действует только включённый режим наблюдения.",
+              ...holidayContext,
               formatCharacterIdentityRules(simulationCharacters, "Макс"),
               relationshipSettingsContext,
 
@@ -1291,9 +1298,10 @@ export function createWorldLifeSystem({
       const simulatedAt = new Date(now).toISOString();
       const cityAt = new Date(cityNow).toISOString();
       const reportedScene = parsed.sofia_private_scene;
-      const scene = reportedScene && typeof reportedScene === "object"
-        ? { ...reportedScene, sofia_lesson: undefined }
-        : null;
+      const scene = reportedScene && typeof reportedScene === "object" && allowNewYearPrivateScene(reportedScene,{
+        prior:storedPreviousState.club_intoxication,characters:simulationCharacters,operations:parsed.club_operations,
+        events:simulation.events,cityStart:cityLast,cityEnd:cityNow,
+      }) ? { ...reportedScene, sofia_lesson: undefined } : null;
       // Routine forecasts cannot put Sofia in an exact room. Keep the
       // checkpoint's committed location until the executor actually arrives.
       // Explicit consenting private encounters still use their original path.
