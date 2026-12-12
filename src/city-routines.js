@@ -208,6 +208,10 @@ function baseCityRoutine(character, now = new Date()) {
   return { characterId: String(character.id), name: String(character.name), locationId, activity };
 }
 
+// Calendar forecasts and both appointment systems sample the same routine
+// boundaries, including Sofia's half-hour transitions.
+export const nextCityRoutineBoundary = (at, end) => Math.min(end, (Math.floor(at / 900000) + 1) * 900000);
+
 export function getCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
   if(!addresses)return base;

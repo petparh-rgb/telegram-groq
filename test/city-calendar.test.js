@@ -49,3 +49,18 @@ test("birthday calendar shows only declared residents' dates without a fabricate
   assert.deepEqual(projectCityBirthdays(people,new Date("2026-12-13T00:00:00Z"),declared),[]);
   assert.equal(projectCityBirthdays(people,new Date("2027-12-10T18:00:00Z"),declared)[0].startsAt,"2027-12-12T00:00:00.000Z");
 });
+
+test("Sofia's calendar matches the actual routine at every half hour of the week",async()=>{
+ const {getCityRoutine}=await import("../src/city-routines.js");
+ const start=Date.parse("2026-12-07T00:00:00Z");
+ const dayMs=86400000;
+ for(let day=0;day<7;day++){
+  const midnight=start+day*dayMs;
+  const plans=buildCityCalendar([sofia],new Date(midnight));
+  for(let at=midnight;at<midnight+dayMs;at+=30*60000){
+   const routine=getCityRoutine(sofia,new Date(at));
+   const row=plans.find(p=>Date.parse(p.startsAt)<=at&&at<Date.parse(p.endsAt));
+   assert.equal(row?.activity,routine?.locationId&&routine.locationId!=="home"?routine.activity:undefined,new Date(at).toISOString());
+  }
+ }
+});

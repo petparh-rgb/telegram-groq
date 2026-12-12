@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { getCityLocation } from "./city-navigation.js";
-import { getCityZoneRoutine } from "./city-routines.js";
+import { getCityZoneRoutine, nextCityRoutineBoundary } from "./city-routines.js";
 import { isCityPublicAppointmentOpen } from "./city-public-meeting-hours.js";
 
 const HOUR=3600000, DAY=24*HOUR;
@@ -23,7 +23,7 @@ function validatePlan(raw,roster,now,allowStarted=false,allowEndedSince=null,che
   // Do not schedule social meetings during known work or training. Sample
   // each routine boundary as well as the actual start of the proposed plan.
   if(checkSchedule)for(const id of ids){
-    for(let time=start;time<end;time=Math.min(end,(Math.floor(time/(15*60000))+1)*15*60000)){
+    for(let time=start;time<end;time=nextCityRoutineBoundary(time,end)){
       const routine=getCityZoneRoutine(roster.get(id),new Date(time));
       if(routine?.locationId&&routine.activity!=="Свободное время")return null;
     }
