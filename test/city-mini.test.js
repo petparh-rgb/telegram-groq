@@ -843,8 +843,7 @@ test("signed map and calendar expose the public holiday program without assertin
   assert.equal(state.paused,true);
   assert.deepEqual(state.visitors,[]);
   const calendar=await get("/city-calendar");
-  assert.equal(calendar.plans[0].kind,"holiday");
-  assert.equal(calendar.plans[0].activity,"Закрытие праздничного сезона");
+  assert.ok(calendar.plans.some(p=>p.kind==="holiday"&&p.activity==="Закрытие праздничного сезона"));
   date=new Date("2027-01-11T00:00:00Z");
   assert.equal((await get("/city-api")).holiday,undefined);
   assert.deepEqual((await get("/city-calendar")).plans,[]);

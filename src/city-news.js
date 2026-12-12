@@ -21,15 +21,15 @@ const publicPlaces=new Set(["park","waterfront","cafe","cafehall","cafewindow","
 // journal, companion names, story archive, private rooms or raw prose.
 export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  const posts=[];
- const push=(key,at,[title,text],discussionTopic,byline)=>{
+ const push=(key,at,[title,text],discussionTopic,byline,illustration,gallery)=>{
   const postId=id(worldId,"news",key);
-  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{})});
+  posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{}),...(illustration?{illustration}:{}),...(gallery?{gallery}:{})});
  };
- for(const entry of cityHolidayNews(new Date(cityMs)))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
+ for(const entry of cityHolidayNews(new Date(cityMs),roster))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
  for(const entry of readCityInterviewNews({world,worldId,roster,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
-   push(event.key,event.at,[event.title,event.text],event.discussionTopic);
+   push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){
   if(posts.length>=8)break;
   if(p.status==="completed"&&publicPlaces.has(p.location_id)&&Object.hasOwn(topics,p.activity)&&
