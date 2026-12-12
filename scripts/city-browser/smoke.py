@@ -173,14 +173,19 @@ def exercise(p, engine, fixture):
     feet = lambda box: box["y"] + box["height"] * 178 / 188
     original = figure.bounding_box()
     assert original["height"] > 60
-    expect(window).to_have_attribute("data-sofia-clear-floor", "bank")
     wardrobe = page.locator("#city-sofia-look")
     expect(wardrobe).to_have_count(1)
     expect(wardrobe.locator("optgroup")).to_have_count(6)
     expect(wardrobe.locator("option[value^='wardrobe-v2-']")).to_have_count(25)
     expect(wardrobe.locator("optgroup[label='Дом'] option[value='wardrobe-v2-home-satin-black-lace']")).to_have_count(1)
     wide = viewport["width"] > viewport["height"] and viewport["height"] <= 520
-    assert abs(feet(original) / viewport["height"] - (.785 if wide else .67)) < .02, (original, viewport)
+    floor = .86 if wide else .72
+    assert abs(feet(original) / viewport["height"] - floor) < .02, (original, viewport)
+    actions_box = page.locator(".city-location-lower").bounding_box()
+    if wide:
+        assert actions_box["x"] + actions_box["width"] < original["x"], (actions_box, original)
+    else:
+        assert actions_box["y"] > original["y"] + original["height"], (actions_box, original)
 
     state("second")
     page.locator("#city-location-refresh").tap()
@@ -189,18 +194,17 @@ def exercise(p, engine, fixture):
     expect(quiet).to_be_hidden()
     expect(venue_condition).to_be_hidden()
     expect(background).to_have_attribute("src", src)
-    # The tested solo-Sofia calibration must not reposition another resident.
-    assert window.get_attribute("data-sofia-clear-floor") is None
-    assert abs(feet(figure.bounding_box()) / viewport["height"] - .67) < .02
+    # The same calibrated floor is used for any resident in the same room.
+    assert abs(feet(figure.bounding_box()) / viewport["height"] - floor) < .02
     state("reject_meet")
     page.locator("#city-location-refresh").tap()
     expect(cast.get_by_role("button", name="Поговорить: София")).to_be_visible()
     expect(window).to_have_attribute("data-location-depth", "hall")
-    assert window.get_attribute("data-sofia-clear-floor") is None
-    scales = cast.locator(".city-cast-sprite").evaluate_all(
-        "(nodes) => nodes.map(n => [parseFloat(n.style.getPropertyValue('--sprite-depth-scale')), parseFloat(n.style.getPropertyValue('--sprite-depth-offset'))])"
-    )
-    assert len(scales) == 2 and scales[1][0] < scales[0][0] and scales[1][1] < scales[0][1], scales
+    # Adding someone to the same floor does not resize Sofia or move her feet.
+    group_sofia = cast.get_by_role("button", name="Поговорить: София").locator("svg").bounding_box()
+    group_anna = cast.get_by_role("button", name="Поговорить: Анна").locator("svg").bounding_box()
+    assert abs(original["height"] - group_sofia["height"]) < 1, (original, group_sofia)
+    assert abs(feet(group_sofia) - feet(group_anna)) < 2, (group_sofia, group_anna)
     with page.expect_response(lambda r: r.url.endswith("/city-meet") and r.status == 409):
         cast.get_by_role("button", name="Поговорить: Анна").tap()
     expect(page.locator("#city-location-meet-note")).to_have_text("Собеседник уже не в этой комнате.")
@@ -221,7 +225,7 @@ def exercise(p, engine, fixture):
     else:
         assert len(motions) == 1 and motions[0]["name"] == "Поговорить: Анна", motions
         assert {actor["title"]: actor["moving"] for actor in motions[0]["actors"]} == {"Поговорить: Анна": True, "Поговорить: София": False}, motions
-        assert "scale(1.26)" in motions[0]["final"]
+        assert "scale(1.22)" in motions[0]["final"]
         assert motions[0]["stepAnimations"] == ["city-cast-step-left","city-cast-step-right"], motions
 
     state("room-hop")
