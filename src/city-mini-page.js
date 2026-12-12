@@ -357,6 +357,7 @@ ${cityNightTheme}
 .city-social-head,.city-social-byline{justify-content:space-between}
 .city-news-gallery{display:grid;grid-auto-flow:column;grid-auto-columns: min(94%,560px);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
 .city-news-gallery figure{scroll-snap-align:start;min-width:0}
+.city-news-gallery figcaption,.city-news-gallery-hint{padding:5px 0;font-size:.86em;opacity:.85}
 .city-max-comment-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px}
 .city-social-head h2,.city-social-feature h3{margin:0}
 .city-social-head p{margin:4px 0}
@@ -4332,13 +4333,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
-      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,2):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
+      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,8):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
       const gallery=newsArt.length>1?element("div","","city-news-gallery"):article;
-      if(gallery!==article)article.append(gallery);
+      if(gallery!==article){
+        gallery.tabIndex=0;
+        gallery.setAttribute("role","region");gallery.setAttribute("aria-label","Фотогалерея: "+p.title);
+        article.append(element("p",newsArt.length+" кадров · листайте вправо","city-news-gallery-hint"),gallery);
+      }
       for(const art of newsArt){
         const picture=element("figure","","city-social-look"),img=element("img");
         img.alt=art.alt;img.loading="lazy";img.decoding="async";img.src=art.src;
-        picture.append(img);gallery.append(picture);
+        picture.append(img);
+        if(gallery!==article&&art.caption)picture.append(element("figcaption",art.caption));
+        gallery.append(picture);
       }
       if(!p.mature&&illustratedGiftSkus.has(p.giftArt)){
         const photo=element("figure","","commerce-gift-thumb city-social-gift-photo");

@@ -51,3 +51,7 @@ jobs:
           python scripts/city-browser/npc-opening-smoke.py ${{ matrix.browser }}
           python scripts/city-browser/invitation-smoke.py --browser ${{ matrix.browser }}
           python scripts/city-browser/social-smoke.py ${{ matrix.browser }}
+      - name: New Year photo gallery on mobile
+        run: python scripts/city-browser/social-smoke.py ${{ matrix.browser }}
+        env:
+          CITY_HOLIDAY_FIXTURE: "1"

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {cityHolidaySeason,cityHolidayCalendar,cityHolidayBanner,activeHolidayOuting,cityHolidayNews,cityHolidayOuting} from "../src/city-holiday-season.js";
+import {cityHolidayClubArt,cityHolidayClubAsset} from "../src/city-holiday-club-art.js";
 import {getCityLocation} from "../src/city-navigation.js";
 import {readCitySocial} from "../src/city-social.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
@@ -103,7 +104,7 @@ test("year-specific mayor greeting and illustrated club gallery appear at midnig
  assert.equal(after.filter(x=>x.title===speech.title).length,1);
  assert.equal(news(at+H).find(x=>x.title===speech.title).id,speech.id);
  const gallery=after.find(x=>x.title==="Новогодняя ночь в клубе");
- assert.deepEqual(gallery.gallery,["club-before","club-midnight"]);
+ assert.deepEqual(gallery.gallery,["club-arrival","club-bar","club-before","club-music","club-midnight","club-terrace"]);
  for(const key of gallery.gallery)assert.ok(cityHolidayClubAsset(cityHolidayClubArt[key].src).length>1024);
 });
 
@@ -122,4 +123,18 @@ test("optional arrivals cover cinema, restaurant, gym and the two night destinat
   assert.equal(world.per_character[person.id].public_location_id,zone);
   assert.ok(world.living_world_execution.journal.some(e=>e.type==="arrive"&&e.locationId===zone));
  }
+});
+
+test("every frame in the public holiday carousel has a distinct image and caption",()=>{
+ const gallery=cityHolidayNews(date("2027-01-01T00:00:00.000Z")).find(row=>Array.isArray(row.gallery));
+ const images=gallery.gallery.map(id=>cityHolidayClubArt[id]);
+ const seen=new Set();
+ for(const art of images){
+  assert.ok(art.caption&&art.alt);
+  const bytes=cityHolidayClubAsset(art.src);
+  assert.equal(bytes.toString("ascii",8,12),"WEBP");
+  assert.ok(!seen.has(art.src));
+  seen.add(art.src);
+ }
+ assert.equal(seen.size,6);
 });
