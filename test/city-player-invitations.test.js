@@ -96,3 +96,17 @@ test("a close but tense relationship can start with a quiet public invitation",(
  assert.equal(invite({relations:close}).item.status,"accepted");
  assert.equal(proposeCityPlayerInvitation({...args,relations:[{character_id:sofia,trust:55,affection:20,tension:98}]}),null);
 });
+
+test("a lost response resumes only the exact still-active, already-consumed invitation",async()=>{
+ const {readActiveCityPlayerMeeting}=await import("../src/city-player-invitations.js");
+ const invitationId="10a2504c-91c3-4788-a870-0e61e44ef945",characterId="294ac6e1-b708-4b1f-ad0b-d8d67ed2607c",activeStoryId="905acaa3-c71e-4982-be27-0f305bad7840";
+ const scope={invitationId,characterId,locationId:"cafe",activeStoryId};
+ const row={id:invitationId,characterId,locationId:"cafe",status:"met",direction:"from_max",createdAt:0,startsAt:2400000,endsAt:9600000,storyId:activeStoryId};
+ const world={city_player_invitations:{version:1,items:[row]}};
+ assert.equal(readActiveCityPlayerMeeting(world,scope),activeStoryId);
+ assert.equal(readActiveCityPlayerMeeting(world,{...scope,activeStoryId:null}),null);
+ assert.equal(readActiveCityPlayerMeeting(world,{...scope,locationId:"park"}),null);
+ assert.equal(readActiveCityPlayerMeeting(world,{...scope,characterId:activeStoryId}),null);
+ assert.equal(readActiveCityPlayerMeeting(world,{...scope,invitationId:activeStoryId}),null);
+ assert.equal(readActiveCityPlayerMeeting({city_player_invitations:{version:1,items:[{...row,status:"accepted"}]}},scope),null);
+});

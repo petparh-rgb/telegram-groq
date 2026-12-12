@@ -38,3 +38,10 @@ jobs:
           createdb city_npc_fixture
           PGDATABASE=city_npc_fixture psql -v ON_ERROR_STOP=1 -f test/sql/city-npc-openings-fixture.sql
           PGDATABASE=city_npc_fixture psql -v ON_ERROR_STOP=1 -f sql/city_npc_openings.sql -f test/sql/city-npc-openings.test.sql
+      - name: Test atomic player meeting with two concurrent database sessions
+        run: |
+          createdb city_meeting_fixture
+          export PGDATABASE=city_meeting_fixture
+          psql -v ON_ERROR_STOP=1 -f test/sql/city-npc-openings-fixture.sql -f test/sql/city-player-meeting-atomic-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f sql/city_player_meeting_atomic.sql -f test/sql/city-player-meeting-atomic.test.sql
+          bash test/sql/city-player-meeting-atomic-concurrency.sh

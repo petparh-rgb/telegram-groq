@@ -159,3 +159,13 @@ export function markCityPlayerMeetingMet({world,id,characterId,locationId,cityMs
  if(!row||row.id!==id||row.locationId!==locationId||row.startsAt>cityMs)return null;
  return {version:1,items:ledgerItems(world.city_player_invitations).map(r=>r.id===id?{...r,status:"met"}:r)};
 }
+
+
+// Only a currently active scene recorded for this exact invitation can be
+// returned after a lost response. Historical or unrelated scenes stay closed.
+export function readActiveCityPlayerMeeting(world,{invitationId,characterId,locationId,activeStoryId}={}){
+ if(!uuid.test(String(activeStoryId??"")))return null;
+ const row=ledgerItems(world?.city_player_invitations)?.find(r=>r.id===invitationId&&r.status==="met"&&
+  r.characterId===characterId&&r.locationId===locationId&&r.storyId===String(activeStoryId));
+ return row?.storyId??null;
+}
