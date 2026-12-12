@@ -8,7 +8,15 @@ export const sofiaArtemBedroom = "homebedroom-sofia-artem";
 export const sofiaArtemKissBedroom = "homebedroom-sofia-artem-kiss";
 export const sofiaArtemLeanBedroom = "homebedroom-sofia-artem-bed-lean";
 export const sofiaArtemKneelBedroom = "homebedroom-sofia-artem-kneel";
+export const sofiaArtemBedEdgeBedroom = "homebedroom-sofia-artem-bed-edge";
+export const sofiaArtemWindowKissBedroom = "homebedroom-sofia-artem-window-kiss";
+export const sofiaOnArtemChestBedroom = "homebedroom-sofia-artem-sofia-rests";
+export const artemOnSofiaChestBedroom = "homebedroom-sofia-artem-artem-rests";
 export const bedroomActionCompositions=Object.freeze({
+ [sofiaArtemBedEdgeBedroom]:"София и Артём касаются лбами на краю кровати",
+ [sofiaArtemWindowKissBedroom]:"София и Артём целуются у окна",
+ [sofiaOnArtemChestBedroom]:"София положила голову на грудь Артёма",
+ [artemOnSofiaChestBedroom]:"Артём положил голову на грудь Софии",
  [sofiaArtemKissBedroom]:"София и Артём обнимаются и целуются",
  [sofiaArtemLeanBedroom]:"Артём наклоняется к Софии у кровати",
  [sofiaArtemKneelBedroom]:"София опустилась на колени перед Артёмом",

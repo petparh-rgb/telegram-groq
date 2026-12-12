@@ -254,6 +254,18 @@ def exercise(driver, engine, fixture):
     expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem-kiss")
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София и Артём обнимаются и целуются")
 
+    for text,key in [
+        ("София и Артём садятся рядом на краю кровати.", "bed-edge"),
+        ("София и Артём целуются у окна.", "window-kiss"),
+        ("София положила голову на грудь Артёма.", "sofia-rests"),
+        ("Артём положил голову на грудь Софии.", "artem-rests"),
+        ("Артём отстраняется от Софии.", ""),
+    ]:
+        web.locator("#story-draft").fill(text)
+        with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200):
+            web.locator("#story-send").tap()
+        expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem"+("-"+key if key else ""))
+
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
 
