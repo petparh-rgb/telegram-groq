@@ -22,7 +22,7 @@ import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue,publicAppoint
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes,sofiaFriendInboxDue} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
 import {readSofiaHomeConversationOrigin,retainHomeVisit} from "./living-world/sofia-home-approach.js";
-import {playerMeetingReservations} from "./city-player-invitations.js";
+import {dueCityPlayerMeetings,playerMeetingReservations} from "./city-player-invitations.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
 import { getSofiaBackgroundLearning } from "./learning-library.js";
@@ -688,7 +688,7 @@ export function createWorldLifeSystem({
           const afterGiftSocial=economyOn?advanceGiftSocialPosts({world:afterGifts,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterGifts;
           const afterPhotos=photoDue&&hasSofiaPhotoAuthor(roster)?advanceSofiaPhotoPosts({world:afterGiftSocial,worldId:String(worldId),roster,
             assets:await rosterSofiaPhotoAssets(db,String(worldId)).catch(()=>null),realMs,cityMs:window.cityEnd}):afterGiftSocial;
-          const travelDue=runnable&&(outingDue||driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
+          const travelDue=runnable&&(outingDue||driverWorkObjective({world:operationalState,roster,actorId:citySofiaId,cityMs:window.cityEnd})||dueCityPlayerMeetings(operationalState,window.cityEnd).length>0||publicAppointmentTravelDue(operationalState,roster,window.cityEnd)||roster.some(p=>hotelRouteObjective(operationalState,String(worldId),p.id,window.cityEnd)));
           if(deferForGeneration&&afterPhotos===state&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!travelDue&&!walletDue)return false;
           let afterHotelInitiative=afterPhotos;
           if(hotelInitiativeDue&&roster.some(p=>p.id===citySofiaId)){
@@ -923,6 +923,7 @@ export function createWorldLifeSystem({
       const routedIds=new Set(oldPublicPlans.filter(plan=>invitationFlowEnabled&&isAgreedPublicPlan(storedPreviousState,plan,cityNow)&&
         Date.parse(plan.starts_at)-30*60000<=cityNow&&cityNow<Date.parse(plan.ends_at))
         .flatMap(plan=>plan.participant_ids));
+      for(const row of dueCityPlayerMeetings(storedPreviousState,cityNow))routedIds.add(row.characterId);
       const readMaxPosition = async () => {
         try {
           const positions = await db("bot_city_positions", {
@@ -1836,7 +1837,7 @@ export function createWorldLifeSystem({
           if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
           if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&(isCityNewYearParty(new Date(cityMs))||activeHolidayEvents(new Date(cityMs)).length))return true;
-          return maxInterviewDeskDue(world,String(worldId),cityMs)||cityInterviewsWorkDue(world,String(worldId),cityMs)||publicAppointmentWorkDue(world,String(worldId),cityMs)||
+          return dueCityPlayerMeetings(world,cityMs).length>0||maxInterviewDeskDue(world,String(worldId),cityMs)||cityInterviewsWorkDue(world,String(worldId),cityMs)||publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));
         };

@@ -1,5 +1,6 @@
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./max-interview-desk.js";
 import {advanceCityInterviews,cityInterviewsWorkDue} from "./city-interviews.js";
+import {dueCityPlayerMeetings} from "../city-player-invitations.js";
 import {advanceNewYearToast} from "./new-year-toast.js";
 import {cityHolidayOuting} from "../city-holiday-season.js";
 import {cityClockPending,cityTimeAt,readCityClock} from "../city-clock.js";
@@ -24,7 +25,8 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
  const party=expandedZones&&isCityNewYearParty(new Date(cityMs));
  const due=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
   .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs&&isAgreedPublicPlan(world,p,cityMs));
- const actors=[...new Set([...due.flatMap(p=>p.participant_ids),...(expandedZones?roster.filter(p=>party?eligibleNightClubVisitor(p):cityHolidayOuting(p,new Date(cityMs))).map(p=>String(p.id)):[])])];
+ const playerGuests=dueCityPlayerMeetings(world,cityMs).map(r=>r.characterId);
+ const actors=[...new Set([...playerGuests,...due.flatMap(p=>p.participant_ids),...(expandedZones?roster.filter(p=>party?eligibleNightClubVisitor(p):cityHolidayOuting(p,new Date(cityMs))).map(p=>String(p.id)):[])])];
  if(!actors.length&&!publicAppointmentWorkDue(world,worldId,cityMs)&&!cityInterviewsWorkDue(world,worldId,cityMs)&&!maxInterviewDeskDue(world,worldId,cityMs))return world;
  // Responses can create an accepted plan; movement uses the already committed
  // plans only, and the next short pass can route the newly accepted plan.

@@ -158,9 +158,13 @@ export function projectCityPlayerInvitations(world,roster,cityMs){
   startsAt:r.startsAt,endsAt:r.endsAt,
  })).sort((a,b)=>(b.status==="pending")-(a.status==="pending")||(b.status==="accepted")-(a.status==="accepted")||b.startsAt-a.startsAt);
 }
+export function dueCityPlayerMeetings(world,cityMs){
+ if(!time(cityMs))return [];
+ return (ledgerItems(world?.city_player_invitations)||[]).filter(r=>r.createdAt<=cityMs&&r.status==="accepted"&&
+  r.startsAt-30*M<=cityMs&&r.endsAt>cityMs&&isCityPublicAppointmentOpen(r.locationId,r.startsAt,r.endsAt));
+}
 export function cityPlayerMeetingAt(world,characterId,cityMs){
- if(!time(cityMs))return null;
- return (ledgerItems(world?.city_player_invitations)||[]).find(r=>r.characterId===characterId&&r.createdAt<=cityMs&&r.status==="accepted"&&r.startsAt-30*M<=cityMs&&r.endsAt>cityMs&&isCityPublicAppointmentOpen(r.locationId,r.startsAt,r.endsAt))||null;
+ return dueCityPlayerMeetings(world,cityMs).find(r=>r.characterId===characterId)||null;
 }
 export function markCityPlayerMeetingMet({world,id,characterId,locationId,cityMs}){
  const row=cityPlayerMeetingAt(world,characterId,cityMs);

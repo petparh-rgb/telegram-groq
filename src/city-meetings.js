@@ -1,3 +1,7 @@
+import {cityClockPending,readCityClock,cityTimeAt} from "./city-clock.js";
+import {cityPlayerMeetingAt} from "./city-player-invitations.js";
+import {projectWorldLocation} from "./city-world-location.js";
+import {isResidentOriginPosition} from "./living-world/resident-origins.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
 import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
@@ -52,6 +56,31 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
  const presence={characterId:String(character.id),name:character.name,locationId:location.id,activity:"Находится здесь",presenceSource:"local_confirmed"};
  const quietActivity=projectQuietPresenceActivity(presence,person);
  return quietActivity?{...presence,quietActivity}:presence;
+}
+
+// A two-hour map observation is not proof of attendance. Require a live
+// position in the appointment's travel window, on the current clock anchor.
+export function confirmedCityPlayerArrival({world,worldId,characterId,locationId,invitationId,realMs}){
+ const clock=readCityClock(world?.city_clock);
+ if(!Number.isSafeInteger(realMs)||realMs<0||world?.city_clock!=null&&!clock||clock?.paused||
+    cityClockPending(world)||world?.pending_incoming_call)return null;
+ const cityMs=cityTimeAt(clock,realMs).getTime();
+ const item=cityPlayerMeetingAt(world,characterId,cityMs);
+ if(!item||item.id!==invitationId||item.locationId!==locationId||cityMs<item.startsAt)return null;
+ const position=projectWorldLocation({world_state:world},characterId,new Date(realMs));
+ if(position?.locationId!==locationId||isResidentOriginPosition(world,worldId,characterId,position))return null;
+ const at=Date.parse(position.observedAt);
+ if(realMs-at>15*60000||clock&&at<clock.realAnchorMs)return null;
+ const observedCity=cityTimeAt(clock,at).getTime();
+ if(observedCity<item.createdAt||observedCity<item.startsAt-30*60000||observedCity>=item.endsAt)return null;
+ const journal=world?.living_world_execution?.journal;
+ if(journal!=null&&(!Array.isArray(journal)||journal.length>128))return null;
+ for(const e of journal??[]){
+  if(e?.actorId!==characterId||e.worldId!==worldId||!["arrive","depart","cancel_journey"].includes(e.type))continue;
+  const moved=Date.parse(e.recordedAt);
+  if(!Number.isFinite(moved)||moved>at||moved===at&&(e.type!=="arrive"||e.locationId!==locationId))return null;
+ }
+ return position;
 }
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {

@@ -64,3 +64,42 @@ test("negative or ambiguous invitations never silently pick another time",()=>{
   assert.equal(send(phrase)?.world,scope.world,phrase);
  }
 });
+
+import {confirmedCityPlayerArrival} from "../src/city-meetings.js";
+import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
+import {createCityClock} from "../src/city-clock.js";
+
+test("the fast appointment worker actually routes a player guest without deciding that they met",()=>{
+ const booking=book({});
+ const clock=createCityClock(now);
+ const from=now+(slot-now-H/2)/clock.rate,at=now+(slot-now)/clock.rate;
+ let world={city_player_invitations:booking.ledger,city_clock:clock,
+  per_character:{[a]:{public_location_id:"center",public_location_at:iso(from)}}};
+ const step=realMs=>advanceLiveAppointmentTick({...scope,world,realMs,lastSimulatedAt:iso(now),expandedZones:true,privateEgress:true});
+ const check=realMs=>confirmedCityPlayerArrival({world,worldId:scope.worldId,characterId:a,locationId:"park",invitationId:booking.item.id,realMs});
+ assert.equal(step(from-1),world);
+ for(let t=from;t<=at;t+=CITY_APPOINTMENT_POLL_MS)world=step(t);
+ assert.ok(world.living_world_execution?.journal.some(e=>e.actorId===a&&e.type==="arrive"&&e.locationId==="park"));
+ assert.equal(world.city_player_invitations.items[0].status,"accepted");
+ assert.equal(check(at-1),null);
+ assert.equal(check(at)?.locationId,"park");
+ assert.equal(check(at+16*60000),null);
+});
+test("meeting confirmation rejects stale, historical, pre-booking, conflicting and paused observations",()=>{
+ const booking=book({});
+ const check=(age,extra={},person={})=>{
+  const world={city_player_invitations:booking.ledger,...extra,per_character:{
+   [a]:{public_location_id:"park",public_location_at:iso(slot-age),...person}}};
+  return confirmedCityPlayerArrival({world,worldId:scope.worldId,characterId:a,locationId:"park",invitationId:booking.item.id,realMs:slot});
+ };
+ assert.equal(check(60000)?.locationId,"park");
+ assert.equal(check(110*60000),null);
+ assert.equal(check(-1),null);
+ assert.equal(check(60000,{}, {living_world_historical_public_at:iso(slot-60000)}),null);
+ assert.equal(check(60000,{}, {private_zone_id:"homekitchen"}),null);
+ assert.equal(check(60000,{city_clock:createCityClock(slot)}),null);
+ assert.equal(check(10*60000,{city_clock:createCityClock(slot-H,slot-4*H)}),null);
+ assert.equal(check(0,{city_clock:{...createCityClock(slot),paused:true,manualPause:true}}),null);
+ assert.equal(check(60000,{living_world_execution:{journal:[{
+  worldId:scope.worldId,actorId:a,type:"depart",recordedAt:iso(slot-1000)}]}}),null);
+});

@@ -56,7 +56,7 @@ import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
-import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
+import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence, confirmedCityPlayerArrival } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, readActiveCityPlayerMeeting, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
 import {pickArrivalOpening,cityOpeningRoom} from "./city-npc-arrival.js";
 import { chooseCityInitiative, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
@@ -1478,7 +1478,9 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         let invitation=null;
         if(invitationId){
           invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>r.id===invitationId&&r.status==="accepted"&&r.characterId===characterId&&r.locationId===view.location.id&&r.startsAt<=cityNow.getTime());
-          if(!invitation||visitor?.presenceSource!=="observed")return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
+          if(!invitation||visitor?.presenceSource!=="observed"||!confirmedCityPlayerArrival({
+            world:clockRow.world_state,worldId:String(worldId),characterId,locationId:view.location.id,invitationId,realMs:now.getTime(),
+          }))return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
         }
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
