@@ -42,6 +42,7 @@ import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
 import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
+import {isCityNewYearParty} from "./night-club.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
@@ -1672,8 +1673,10 @@ export function createWorldLifeSystem({
           select:"world_id,world_state,last_simulated_at,updated_at",limit:"1"});
         const due=r=>{
           const world=r?.world_state,clock=readCityClock(world?.city_clock);
-          if(!clock||clock.rate<=4||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
+          if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
+          if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&isCityNewYearParty(new Date(cityMs)))return true;
+          if(clock.rate<=4)return false;
           return publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));

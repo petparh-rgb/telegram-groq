@@ -1,4 +1,5 @@
 import {cityClockPending,cityTimeAt,readCityClock} from "../city-clock.js";
+import {eligibleNightClubVisitor,isCityNewYearParty} from "../night-club.js";
 import {readPublicGroupPlans} from "../city-group-plans.js";
 import {advanceLivePublicMovement} from "./live-executor.js";
 import {observePublicPlanPresence} from "./live-activity.js";
@@ -11,12 +12,14 @@ export const CITY_APPOINTMENT_POLL_MS=20_000;
 const LEAD_MS=30*60_000;
 export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimulatedAt,expandedZones,privateEgress}={}){
  const clock=readCityClock(world?.city_clock);
- if(!clock||clock.rate<=4||clock.paused||cityClockPending(world)||world.pending_incoming_call||
+ if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call||
     !Number.isSafeInteger(realMs)||realMs<clock.realAnchorMs||!Array.isArray(roster))return world;
  const cityMs=cityTimeAt(clock,realMs).getTime(),args={worldId,roster,realMs,cityMs};
+ const party=expandedZones&&isCityNewYearParty(new Date(cityMs));
+ if(clock.rate<=4&&!party)return world;
  const due=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
   .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs);
- const actors=[...new Set(due.flatMap(p=>p.participant_ids))];
+ const actors=[...new Set([...due.flatMap(p=>p.participant_ids),...(party?roster.filter(eligibleNightClubVisitor).map(p=>String(p.id)):[])])];
  if(!actors.length&&!publicAppointmentWorkDue(world,worldId,cityMs))return world;
  // Responses can create an accepted plan; movement uses the already committed
  // plans only, and the next short pass can route the newly accepted plan.

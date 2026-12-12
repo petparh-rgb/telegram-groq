@@ -16,7 +16,7 @@ import {cityPlayerMeetingAt} from "../city-player-invitations.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
 import {getCityLocation,isSharedHomeLocation,isStripClubArea,isStripClubOpen} from "../city-navigation.js";
-import {isClubRoom,isNightClubOpen} from "../night-club.js";
+import {isCityNewYearParty,isClubRoom,isNightClubOpen} from "../night-club.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
@@ -29,11 +29,11 @@ const ordinary=new Set(["center","residential","park","waterfront","cafe","offic
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
-const MAX_PENDING=6,MAX_JOURNAL=128,MAX_REAL_TRIP=45*60000;
+const MAX_PENDING=6,MAX_HOLIDAY_PENDING=18,MAX_JOURNAL=128,MAX_REAL_TRIP=45*60000;
 const initial=()=>({version:1,revision:0,departures:0,arrivals:0,cancellations:0,lastDispatchCheckpoint:null,journeys:{},journal:[]});
 function validExecution(e){
  return e?.version===1&&[e.revision,e.departures,e.arrivals,e.cancellations].every(n=>Number.isSafeInteger(n)&&n>=0)&&
- e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_PENDING&&
+ e.journeys&&typeof e.journeys==="object"&&!Array.isArray(e.journeys)&&Object.keys(e.journeys).length<=MAX_HOLIDAY_PENDING&&
  Array.isArray(e.journal)&&e.journal.length<=MAX_JOURNAL;
 }
 export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,lastSimulatedAt,allowDepart=true,onlyAppointmentDepart=false,enabled=true,expandedZones=false,privateEgress=false,ownedCarsEnabled=false,allowedActorIds=null,participationStoryId=null,homeConversationPresence=null}){
@@ -72,6 +72,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   // Travel to the district using ordinary public edges; the final protected
   // house entry is a separate authorized journey, never a public destination.
   if(routine?.locationId==="home"&&household)routine={locationId:"residential",activity:"Возвращается домой"};
+  // This is a shared calendar destination, not a confirmed encounter.
+  if(routine?.cityHoliday==="new-year")return routine;
   const appointment=cityPlayerMeetingAt(world,profile.id,at);
   if(isStripClubStaff(profile))return routine;
   if(isNightParkResident(profile)){
@@ -208,12 +210,13 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(update!==people[id]){people[id]=update;restChanged=true;}
   }
  }
- if(allowDepart&&Object.keys(e.journeys).length<MAX_PENDING){
+ const tripLimit=expandedZones&&isCityNewYearParty(new Date(cityMs))?MAX_HOLIDAY_PENDING:MAX_PENDING;
+ if(allowDepart&&Object.keys(e.journeys).length<tripLimit){
   const candidates=[];
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||processedActors.has(id)||hotelRoomOccupant(world,id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
-   if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId)continue;
+   if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId&&!routine?.cityHoliday)continue;
    if(people[id]?.living_world_trip_id||people[id]?.living_world_home_rest)continue;
    if(expandedZones&&id===citySofiaId&&!participationStoryId){
     if(!routine?.meetingId&&isSofiaAvailableAfterApproach(people[id],realMs))continue;
@@ -301,7 +304,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const spokenFirst=new Set(candidates.filter(({id})=>spokenOutingObjective(world,worldId,id,cityMs)).map(({id})=>id));
   const appointmentFirst=new Set(candidates.filter(({id})=>meetingRoutine(profiles.get(id),cityMs)?.meetingId).map(({id})=>id));
   candidates.sort((a,b)=>Number(appointmentFirst.has(b.id))-Number(appointmentFirst.has(a.id))||Number(spokenFirst.has(b.id))-Number(spokenFirst.has(a.id))||a.priority-b.priority||a.id.localeCompare(b.id));
-  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar,sofiaApproach} of candidates.slice(0,MAX_PENDING-Object.keys(e.journeys).length)){
+  for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar,sofiaApproach} of candidates.slice(0,tripLimit-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(sofiaApproach?{sofia_home_approach:sofiaApproach}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{})};
    people[id]={...people[id],location:"В пути",current_activity:ownedCar?"Едет на своей машине":"В пути",public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false,sofia_shower:null,living_world_home_egress:null,living_world_home_rest:null,living_world_trip_id:tripId,living_world_last_move_at:nowIso,
@@ -336,7 +339,7 @@ export function projectOwnedCarTraffic({world,worldId,cityMs,realMs}={}){
  const inventory=world?.living_world_city_inventory;
  if(!worldId||!time(cityMs)||!time(realMs)||!readAssetRegistry(inventory,worldId,cityMs,realMs))return [];
  const traffic=[];
- for(const [actorId,trip] of Object.entries(world.living_world_execution?.journeys??{}).slice(0,MAX_PENDING)){
+ for(const [actorId,trip] of Object.entries(world.living_world_execution?.journeys??{}).slice(0,MAX_HOLIDAY_PENDING)){
   if(!trip?.ownedCar||!isLiveResidentInTransit(world,actorId)||!time(trip.departCityMs)||!time(trip.departRealMs)||
     trip.departCityMs>cityMs||trip.departRealMs>realMs||realMs-trip.departRealMs>MAX_REAL_TRIP)continue;
   const route=planOwnedCarRoute(inventory,{actorId,assetId:trip.ownedCar.assetId,fromId:trip.fromId,toId:trip.toId,cityMs:trip.departCityMs});

@@ -2,7 +2,7 @@ import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
 import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
-import {isNightClubOpen} from "./night-club.js";
+import {CITY_NEW_YEAR_ACTIVITY,eligibleNightClubVisitor,isCityNewYearParty,isClubRoom,isNightClubOpen} from "./night-club.js";
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
 // Public co-location is a meeting opportunity, never proof of a conversation.
@@ -81,6 +81,8 @@ export function isNightParkWindow(now) {
   return hour >= 22 || hour < 6;
 }
 export function residentPublicLocationAllowed(person, locationId, now) {
+  if(isCityNewYearParty(now)&&eligibleNightClubVisitor(person)&&isClubRoom(locationId))
+    return Boolean(getCityLocation(locationId)&&!getCityLocation(locationId).private);
   if (isStripClubArea(locationId) && !isStripClubOpen(now)) return false;
   if (isStripClubStaff(person)) {
     const place = getCityLocation(locationId);
@@ -162,6 +164,9 @@ function baseCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  if(isCityNewYearParty(now)&&eligibleNightClubVisitor(character))
+    return {characterId:String(character.id),name:String(character.name),locationId:"nightclub",scheduledZoneId:"clubdance",
+      activity:CITY_NEW_YEAR_ACTIVITY,cityHoliday:"new-year"};
   if (isStripClubStaff(character)) return registeredRoutine(character, now);
   if (isSofiaHomeMorning(character, now)) {
     return { characterId: String(character.id), name: String(character.name), locationId: "home", activity: "Дома по расписанию" };
