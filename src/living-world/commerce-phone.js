@@ -1,3 +1,6 @@
+import {createHash} from "node:crypto";
+import {appendCityMoneyReceipt,findCityMoneyRequest,closeCityMoneyRequest} from "./city-chat-money.js";
+import {appendCityText} from "../city-text-inbox.js";
 import {advanceProjectFunding,readProjectFunding,resolveProjectFunding,readMaxSponsorStatus,readSponsorshipSignals} from "./project-funding.js";
 // Unified, authenticated game-phone domain adapter. Pure reducers; caller
 // owns world locks, compare-and-set persistence and trusted city position.
@@ -11,7 +14,7 @@ import {promiseFamilyPayment,advanceFinancialMemory} from "./financial-psycholog
 import {readTransportInbox,applyTransportAction,transportPositions} from "./shared-transport.js";
 import {transportRoute} from "./transport-route.js";
 import {readResidenceView,applyResidenceAction} from "./private-residences.js";
-import {CITY_CATALOG,ONLINE_STORES,catalogPurchaseAllowed} from "./city-catalog.js";
+import {CITY_CATALOG,ONLINE_STORES,catalogPurchaseAllowed,cityInstantGiftStore} from "./city-catalog.js";
 import {cityEntryAllowed} from "./city-conditions.js";
 import {applyCarGift} from "./property-assets.js";
 import {handCarKeysInStory,isCarInUse,residentAtGiftLocation,residentAtHomeKeyHandoff} from "./car-gift-flow.js";
@@ -21,6 +24,7 @@ const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
+ chat_transfer:["recipientId","amount","requestId"], chat_gift:["recipientId","sku","amount","requestId"], chat_decline:["recipientId","requestId"],
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
@@ -33,6 +37,13 @@ export function parseCommercePhoneAction(body){
  if(!noExtra(body,["action","revision","payload"])||!Object.hasOwn(fields,body.action)||!integer(body.revision)||!noExtra(body.payload,fields[body.action]))return null;
  const p=body.payload;
  switch(body.action){
+ case "chat_transfer":
+ case "chat_gift":
+ case "chat_decline":
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(p.recipientId||"")||
+     (p.requestId!==undefined&&!hex(p.requestId))||
+     (body.action==="chat_decline"?!hex(p.requestId):!integer(p.amount)||p.amount<1)||
+     (body.action==="chat_gift"&&!cityInstantGiftStore(p.sku)))return null;break;
  case "imba":break;
  case "transfer":if(!key(p.recipientId)||!integer(p.amount)||p.amount<1)return null;break;
  case "buy":if(!key(p.storeId)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>12||!p.lines.every(x=>noExtra(x,["sku","quantity"])&&key(x.sku)&&Number.isInteger(x.quantity)&&x.quantity>=1&&x.quantity<=5)||p.assetId!==undefined&&!hex(p.assetId))return null;break;
@@ -90,6 +101,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   vacations:projectVacationForOwner({...s,world}),
   rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),
   contacts:s.characters.filter(c=>String(c.id)!==s.playerId&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120).map(c=>({id:String(c.id),name:String(c.name??"").slice(0,80),canReceiveKeys:residentAtGiftLocation(world,c,confirmedLocationId,realMs),canHandKeysAtHome:residentAtHomeKeyHandoff(world,c,confirmedLocationId,realMs)})),
+  instantGifts:Object.values(CITY_CATALOG).filter(c=>cityInstantGiftStore(c.id)).map(c=>({id:c.id,name:c.name,price:c.price,kind:c.kind})),
   catalog:Object.values(CITY_CATALOG).map(c=>({id:c.id,name:c.name,price:c.price,locations:c.locations,kind:c.kind,
     availableAt:c.locations.filter(location=>catalogPurchaseAllowed(c.id,location,cityMs,{adult:true})&&
       (ONLINE_STORES.includes(location)||location===confirmedLocationId&&(!conditionsEnabled||cityEntryAllowed(worldId,location,cityMs))))})),onlineStores:ONLINE_STORES,
@@ -105,9 +117,42 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  const economy=world.living_world_city_economy,commerce=world.living_world_city_inventory,requests=world.living_world_family_requests;
  const wallet=readPlayerWallet({...s,previous:economy});
  if(!wallet)return fail("invalid_ledger");
- const common={...s,actorId,sequence:wallet.nextSequence,conditionsEnabled,source},next={...world};
- let r,reactionGiftId;
+ const common={...s,actorId,sequence:wallet.nextSequence,conditionsEnabled,source};
+ let next={...world},r,reactionGiftId;
  switch(a.action){
+ case "chat_transfer":
+ case "chat_gift":
+ case "chat_decline":{
+  if(!s.characters.some(c=>String(c.id)===p.recipientId&&c.id!==s.playerId&&/^\d{1,3}$/u.test(String(c.age))&&c.age>=18&&c.age<=120))return fail("participant_unavailable");
+  const pending=p.requestId?findCityMoneyRequest({world,worldId,actorId:p.recipientId,id:p.requestId,cityMs}):null;
+  if(p.requestId&&!pending)return fail("request_unavailable");
+  if(a.action==="chat_decline"){
+   next=closeCityMoneyRequest({world:next,worldId,request:pending,cityMs});
+   if(!next)return fail("request_unavailable");
+   const noted=appendCityText({world:next,worldId,roster:s.characters,senderId:"max",recipientId:p.recipientId,cityMs,eventKey:"money-decline:"+pending.id,text:"Не в этот раз."});
+   const response=appendCityText({world:noted,worldId,roster:s.characters,senderId:p.recipientId,recipientId:"max",cityMs,eventKey:"money-decline-reply:"+pending.id,text:"Хорошо, Макс. Спасибо, что ответил."});
+   if(noted===next||response===noted)return fail("participant_unavailable");
+   next=response;r={ok:true};break;
+  }
+  if(pending&&(pending.amount!==p.amount||pending.kind!==(a.action==="chat_gift"?"gift":"cash")||pending.sku!==p.sku))return fail("price_or_availability_changed");
+  if(a.action==="chat_gift"){
+   const storeId=cityInstantGiftStore(p.sku);
+   if(!storeId||p.amount!==CITY_CATALOG[p.sku]?.price)return fail("price_or_availability_changed");
+   const requestId=pending?.id??createHash("sha256").update(source).digest("hex").slice(0,32);
+   r=applyPlayerCommerceCart({...common,previous:economy,commerce,storeId,lines:[{sku:p.sku,quantity:1}],
+     beneficiaryId:p.recipientId,requestId,instantGift:true});
+   if(r.ok)next.living_world_city_inventory=r.commerce;
+  }else r=applyPlayerTransfer({...common,previous:economy,recipientId:p.recipientId,amount:p.amount});
+  if(!r.ok)break;
+  next.living_world_city_economy=r.state;
+  if(pending){
+   next=closeCityMoneyRequest({world:next,worldId,request:pending,cityMs,receiptId:r.receipt.id});
+   if(!next)return fail("request_unavailable");
+  }
+  const noted=appendCityMoneyReceipt({world:next,worldId,roster:s.characters,recipientId:p.recipientId,cityMs,receipt:r.receipt,sku:p.sku});
+  if(!noted)return fail("participant_unavailable");
+  next=noted;break;
+ }
  case "imba":r=enableMaxImba({...common,previous:economy});if(r.ok)next.living_world_city_economy=r.state;break;
  case "transfer":r=applyPlayerTransfer({...common,previous:economy,recipientId:p.recipientId,amount:p.amount});if(r.ok)next.living_world_city_economy=r.state;break;
  case "buy":

@@ -394,12 +394,16 @@ ${cityNightTheme}
 .phone-screen-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:8px 0 14px}
 .phone-screen-heading h1{font-size:clamp(24px,6vw,36px);margin:0}
 .phone-screen-heading p{margin:0 0 4px}
-.phone-sections{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:1px solid #523d70;border-radius:16px;background:#1a1428;padding:5px;margin:0 0 14px}
+.phone-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:1px solid #523d70;border-radius:16px;background:#1a1428;padding:5px;margin:0 0 14px}
 .phone-sections button{min-height:44px;background:transparent;border-color:transparent;color:#ddd0ee;box-shadow:none}
 .phone-sections button[aria-pressed="true"]{color:#fff;background:#4f3177;border-color:#9468ca}
 .phone-sections small{margin-left:7px;background:#fcd5a5;color:#35243c;padding:1px 5px;border-radius:40px}
 #phone-calls-pane>*+*{margin-top:12px}
 #city-text-inbox .compose textarea{min-width:0}
+.city-chat-money-tools{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.city-chat-money-tools button,.city-chat-money-card button{min-height:42px}
+.city-chat-money-card{border:1px solid #6d527f;border-radius:12px;padding:8px;margin:6px 0}
+.city-chat-money-card .commerce-field{width:100%;margin:5px 0}
 .city-text-thread{max-height:min(48dvh,520px);overflow:auto;display:grid;gap:8px;margin:12px 0}
  .city-chat-list{display:flex;gap:8px;overflow-x:auto;padding:3px 1px 9px;overscroll-behavior-x:contain}
 .city-chat-button{min-width:144px;max-width:205px;text-align:left;display:flex;gap:7px;align-items:center;padding:7px 8px;min-height:44px;background:#231a32;border:1px solid #55436b}
@@ -484,10 +488,10 @@ ${cityNightTheme}
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" class="phone-screen" hidden>
   <div id="phone-screen-heading" class="phone-screen-heading"><div><p class="atlas-kicker">Связь</p><h1>Телефон Макса</h1></div><button id="phone-reload" class="secondary" type="button" aria-label="Обновить телефон">↻</button></div>
-  <nav id="phone-sections" class="phone-sections" aria-label="Разделы телефона"><button id="phone-calls-toggle" type="button" aria-pressed="true" aria-controls="phone-calls-pane">Звонки<small id="phone-section-missed" hidden></small></button><button id="city-text-toggle" type="button" aria-pressed="false" aria-controls="city-text-inbox">Сообщения</button></nav>
+  <nav id="phone-sections" class="phone-sections" aria-label="Разделы телефона"><button id="phone-calls-toggle" type="button" aria-pressed="true" aria-controls="phone-calls-pane">Звонки<small id="phone-section-missed" hidden></small></button><button id="city-text-toggle" type="button" aria-pressed="false" aria-controls="city-text-inbox">Сообщения</button><button id="phone-bank-open" type="button" class="secondary" hidden>Банк</button><button id="phone-shop-open" type="button" class="secondary" hidden>Магазин</button></nav>
   <div id="phone-calls-pane" aria-labelledby="phone-calls-toggle">
 <div id="phone-hero" class="phone-hero"><div id="phone-intro"><p class="muted">Входящие и активные звонки</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="callback-speak" class="secondary" type="button" hidden>Озвучить повод</button><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><div class="section-head"><h2>Контакты</h2><button id="phone-all-contacts" class="secondary" type="button" aria-pressed="false">Все жители</button></div><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
-<section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2><button id="city-text-new" class="secondary" type="button" aria-pressed="false">Новый чат</button></div><div id="city-text-body"><div id="city-text-chats" class="city-chat-list" aria-label="Недавние чаты"></div><label class="city-text-select">Чат <select id="city-text-peer" aria-label="Собеседник"></select></label><div id="city-text-header" class="city-chat-header" hidden><div id="city-text-avatar"></div><div><strong id="city-text-name"></strong><small>Игровой чат</small></div></div><p id="city-text-status" class="muted" role="status"></p><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
+<section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2><button id="city-text-new" class="secondary" type="button" aria-pressed="false">Новый чат</button></div><div id="city-text-body"><div id="city-text-chats" class="city-chat-list" aria-label="Недавние чаты"></div><label class="city-text-select">Чат <select id="city-text-peer" aria-label="Собеседник"></select></label><div id="city-text-header" class="city-chat-header" hidden><div id="city-text-avatar"></div><div><strong id="city-text-name"></strong><small>Игровой чат</small></div></div><p id="city-text-status" class="muted" role="status"></p><div id="city-chat-money-tools" class="city-chat-money-tools" hidden><button id="city-chat-transfer-open" class="secondary" type="button">Перевести деньги</button><button id="city-chat-gift-open" class="secondary" type="button">Купить и подарить</button></div><div id="city-chat-money-requests"></div><div id="city-chat-money-form" class="city-chat-money-card" hidden></div><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
 <div id="city-bank-panel" hidden><div class="section-head"><h2>Игровой банк</h2><button id="city-bank-back" class="secondary" type="button">Назад</button></div><p id="city-bank-status" class="muted" role="status"></p><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section></div>
 <div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><details class="city-diagnostic-settings"><summary>Диагностика города</summary><p id="city-simulation-status" class="muted" role="status" hidden></p></details><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg><small id="phone-missed-count" aria-hidden="true" hidden></small></span>Телефон</button><button id="city-more-toggle" type="button" aria-expanded="false" aria-controls="city-more-panel"><span aria-hidden="true">⋯</span>Ещё</button></nav>
@@ -2690,6 +2694,85 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const messagePerson=person=>({...((data?.characters||[]).find(p=>p.characterId===person.id)||
     phoneData?.contacts?.find(p=>p.id===person.id)||{}),id:person.id,name:person.name});
   const messageTime=at=>Number.isSafeInteger(at)&&Math.abs(at)<=8640000000000000?new Date(at).toISOString().slice(0,16):"";
+  let chatMoneyMode="",chatMoneyPosting=false,chatMoneyPendingLoad=false,chatMoneyDraft="";
+  function paintChatMoney(peer){
+    const tools=byId("city-chat-money-tools"),requests=byId("city-chat-money-requests"),form=byId("city-chat-money-form");
+    const allowed=Boolean(peer&&data?.commerceAvailable);
+    tools.hidden=!allowed;
+    requests.replaceChildren();form.hidden=!allowed||!chatMoneyMode;form.replaceChildren();
+    if(!allowed)return;
+    const locked=chatMoneyPosting||chatMoneyPendingLoad||commerceBusy||cityTextPending;
+    const request=(cityTextData?.moneyRequests||[]).find(x=>x.recipientId===peer.id&&x.status==="pending");
+    if(request){
+      const gift=request.kind==="gift";
+      const payload={recipientId:peer.id,requestId:request.id,amount:request.amount,...(gift?{sku:request.sku}:{})};
+      const card=commerceRow(gift?request.title||"Просьба о подарке":"Просьба о переводе",commerceCredit(request.amount)+(request.purpose?" · "+request.purpose:""),request.sku);
+      card.classList.add("city-chat-money-card");
+      card.append(commerceButton((gift?"Купить и подарить":"Перевести")+" · "+commerceCredit(request.amount),
+        ()=>void runChatMoney(gift?"chat_gift":"chat_transfer",payload),locked),
+        commerceButton("Отказать",()=>void runChatMoney("chat_decline",{recipientId:peer.id,requestId:request.id}),locked));
+      requests.append(card);
+    }
+    byId("city-chat-transfer-open").disabled=byId("city-chat-gift-open").disabled=locked;
+    if(form.hidden)return;
+    const close=commerceButton("Свернуть",()=>{chatMoneyMode="";chatMoneyDraft="";paintChatMoney(peer);},locked);
+    if(!commerceState){form.append(element("p","Загружаем кошелёк…","muted"),close);return;}
+    if(chatMoneyMode==="cash"){
+      const amount=commerceNumber(0,commerceState.wallet.balance,"Сумма перевода в чате");amount.min="1";amount.value=chatMoneyDraft;amount.disabled=locked;
+      amount.addEventListener("input",()=>{chatMoneyDraft=amount.value;});
+      form.append(commerceField("Сумма, ₵",amount),commerceButton("Перевести",()=>{
+        const n=Number(amount.value);
+        if(!Number.isSafeInteger(n)||n<1||n>commerceState.wallet.balance){
+          byId("city-text-status").textContent="Укажи целую сумму в пределах баланса.";return;
+        }
+        void runChatMoney("chat_transfer",{recipientId:peer.id,amount:n});
+      },locked),close);
+    }else{
+      const items=commerceList(commerceState.instantGifts);
+      const select=commerceOptions(items.map(p=>[p.id,p.name+" · "+commerceCredit(p.price)]),"Подарок в магазине");
+      if(items.some(p=>p.id===chatMoneyDraft))select.value=chatMoneyDraft;
+      select.disabled=locked;
+      select.addEventListener("change",()=>{chatMoneyDraft=select.value;paintChatMoney(peer);});
+      const product=items.find(p=>p.id===select.value);
+      form.append(commerceField("Подарок для «"+peer.name+"»",select));
+      if(product){
+        if(illustratedGiftSkus.has(product.id))form.append(commerceRow(product.name,commerceCredit(product.price),product.id));
+        form.append(commerceButton("Купить и подарить · "+commerceCredit(product.price),()=>void runChatMoney("chat_gift",
+          {recipientId:peer.id,sku:product.id,amount:product.price}),locked||product.price>commerceState.wallet.balance));
+      }
+      form.append(close);
+    }
+  }
+  async function beginChatMoney(mode){
+    chatMoneyMode=mode;chatMoneyDraft="";
+    chatMoneyPendingLoad=true;paintCityText();
+    const available=await loadCommerce();
+    chatMoneyPendingLoad=false;
+    if(!available){byId("city-text-status").textContent="Не удалось загрузить игровой кошелёк.";chatMoneyMode="";}
+    paintCityText();
+  }
+  async function runChatMoney(action,payload){
+    if(chatMoneyPosting||commerceBusy||cityTextPending||activeTab!=="phone-tab"||cityTextPeer!==payload.recipientId||!hasCityIdentity())return;
+    chatMoneyPosting=true;paintCityText();
+    let note="Результат не подтверждён. Проверь переписку и баланс перед повтором.";
+    try{
+      if(!await loadCommerce({force:true}))throw Error("balance unavailable");
+      if(activeTab!=="phone-tab"||cityTextPeer!==payload.recipientId)throw Error("peer changed");
+      commerceBusy=true;
+      const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
+        body:JSON.stringify({action,revision:commerceState.revision,payload}),cache:"no-store"});
+      const result=await response.json();
+      if(response.ok&&result.ok){
+        chatMoneyDraft="";chatMoneyMode="";note=action==="chat_decline"?"Просьба закрыта.":action==="chat_gift"?"Подарок получен.":"Деньги зачислены.";
+      }else if(response.status===409)note=commerceFailures[result.reason]||"Не удалось выполнить операцию. Проверь условия.";
+    }catch{}
+    finally{
+      commerceBusy=false;chatMoneyPosting=false;
+      await loadCityText(true);
+      byId("city-text-status").textContent=note;paintCityText();
+      void loadCommerce();
+    }
+  }
   function paintCityText(){
     if(!cityTextData)return;
     const people=cityTextData.people??[], threads=cityTextData.threads??[];
@@ -2724,6 +2807,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       avatar.dataset.peer=peer.id;avatar.replaceChildren(portraitThumbnail(messagePerson(peer)));
       byId("city-text-name").textContent=peer.name;
     }else if(!peer){avatar.dataset.peer="";avatar.replaceChildren();}
+    paintChatMoney(peer);
     const view=byId("city-text-thread");
     const messages=threads.find(x=>x.id===cityTextPeer)?.messages??[];
     const signature=JSON.stringify([cityTextPeer,messages.map(m=>[m.id,m.text,m.at])]);
@@ -2758,6 +2842,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const showCalls=focused||phoneData?.live.some(c=>c.status==="ringing")||phoneSection==="calls";
     byId("phone-screen-heading").hidden=focused;
     byId("phone-sections").hidden=focused;
+    for(const id of ["phone-bank-open","phone-shop-open"])byId(id).hidden=!data?.commerceAvailable;
     byId("phone-calls-pane").hidden=!showCalls;
     byId("city-text-inbox").hidden=showCalls;
     byId("phone-calls-toggle").setAttribute("aria-pressed",String(Boolean(showCalls)));
@@ -2776,6 +2861,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   byId("phone-calls-toggle").addEventListener("click",()=>selectPhoneSection("calls",true));
   byId("city-text-toggle").addEventListener("click",()=>showCityText());
+  byId("phone-bank-open").addEventListener("click",()=>void openCityBank());
+  byId("phone-shop-open").addEventListener("click",()=>{showCityText();void beginChatMoney("gift");});
+  byId("city-chat-transfer-open").addEventListener("click",()=>void beginChatMoney("cash"));
+  byId("city-chat-gift-open").addEventListener("click",()=>void beginChatMoney("gift"));
   byId("city-text-new").addEventListener("click",()=>{cityTextNew=!cityTextNew;paintCityText();if(cityTextNew)textPeers.focus?.();});
   byId("phone-all-contacts").addEventListener("click",()=>{phoneAllContacts=!phoneAllContacts;renderPhone();});
   byId("phone-reload").addEventListener("click",()=>byId("city-text-inbox").hidden?loadPhone():loadCityText());
@@ -3262,7 +3351,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           if(!Number.isSafeInteger(sum)||sum<1||sum>s.wallet.balance||!contacts.some(c=>c.id===recipient.value)){
             byId("commerce-status").textContent="Укажи получателя и целую сумму в пределах баланса.";return;
           }
-          quoteCommerce("transfer",{recipientId:recipient.value,amount:sum},"Перевести "+commerceCredit(sum)+"? Получатель: "+commerceContact(recipient.value)+".");
+          quoteCommerce(Array.isArray(s.instantGifts)&&/^[a-f0-9-]{36}$/u.test(recipient.value)?"chat_transfer":"transfer",{recipientId:recipient.value,amount:sum},"Перевести "+commerceCredit(sum)+"? Получатель: "+commerceContact(recipient.value)+".");
         },disabled));panel.append(row);
       }
       panel.append(element("h3","Последние операции"));
@@ -3455,7 +3544,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   function openCityBank(){
     if(data?.commerceAvailable!==true&&!commerceState)return;
-    bankBack=activeTab==="settings-tab"?"settings-tab":"map-tab";
+    bankBack=["settings-tab","phone-tab"].includes(activeTab)?activeTab:"map-tab";
     commerceView="bank";commerceOpen=true;commerceOperation=null;
     return selectTab("bank-tab");
   }

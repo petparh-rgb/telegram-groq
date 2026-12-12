@@ -90,3 +90,14 @@ export function catalogPurchaseAllowed(sku,locationId,cityMs,{adult=false}={}){
 export function readStoreCatalog(locationId,{adult=false}={}){
  return Object.values(CITY_CATALOG).filter(item=>item.locations.includes(locationId)&&(!item.adultOnly||adult===true));
 }
+
+// The phone gift counter is a distinct, immediate fulfillment channel.
+// Legacy online baskets still keep their own delivery status and prices.
+export function cityInstantGiftStore(sku){
+ const item=Object.hasOwn(CITY_CATALOG,sku)?CITY_CATALOG[sku]:null;
+ if(!item||item.adultOnly||sku===CITY_COAST_VOUCHER)return null;
+ if(item.kind==="goods"&&item.locations.includes("online_market"))return "online_market";
+ if(item.kind==="asset"&&item.locations.includes("online_auto"))return "online_auto";
+ if(item.kind==="asset"&&item.locations.includes("online_property"))return "online_property";
+ return null;
+}

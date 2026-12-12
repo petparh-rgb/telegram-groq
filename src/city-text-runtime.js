@@ -1,9 +1,14 @@
+import {readCityMoneyRequests} from "./living-world/city-chat-money.js";
 import {isDeepStrictEqual} from "node:util";
 import {isCityActionMessage,projectInvitationMessages,resolveCityTextAction} from "./city-text-actions.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
 import {readCityText,sendCityText} from "./city-text-inbox.js";
 
 export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock,isAuthorized,invalidateWorldContext,loadActionContext,financeEnabled=()=>false,now=Date.now}){
+ const view=(current,world)=>{
+   const data=readCityText({...current,world});
+   return data&&current.financeEnabled?{...data,moneyRequests:readCityMoneyRequests({...current,world})}:data;
+ };
  const snapshot=async worldId=>{
    const rows=await db("bot_world_states",{world_id:"eq."+worldId,select:"world_id,world_state,updated_at",limit:"1"});
    return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===worldId&&rows[0].world_state&&rows[0].updated_at?rows[0]:null;
@@ -18,7 +23,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    const row=await snapshot(worldId);
    if(!row||String(await resolveWorldId(chatId)||"")!==worldId)return null;
    const current=scope(row);
-   return readCityText({...current,world:projectInvitationMessages(current)});
+   return view(current,projectInvitationMessages(current));
   }
   return withChatLock("world-state:"+worldId,async()=>{
    if(!isAuthorized(chatId)||String(await resolveWorldId(chatId)||"")!==worldId)return null;
@@ -37,12 +42,12 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
     });
     if(!Array.isArray(updated)||updated.length!==1||
        updated[0].world_state?.city_text_inbox?.rows?.at(-1)?.id!==sent.world.city_text_inbox.rows.at(-1)?.id)return null;
-    for(const field of ["living_world_project_funding","living_world_security_assignment","living_world_finance_player_id","living_world_city_economy","living_world_phone_revision","city_player_invitations","city_resident_favors"]){
+    for(const field of ["living_world_project_funding","living_world_security_assignment","living_world_finance_player_id","living_world_city_economy","living_world_phone_revision","living_world_chat_money_requests","city_player_invitations","city_resident_favors"]){
      if(!isDeepStrictEqual(updated[0].world_state?.[field],sent.world[field]))return null;
     }
     invalidateWorldContext?.(worldId);
    }
-   return readCityText({...current,world:sent.world});
+   return view(current,sent.world);
   });
  };
 }

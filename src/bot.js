@@ -9651,7 +9651,8 @@ const runMiniCommercePhone = createCityCommerceRuntime({
     const giftOffer=action?.action==="item"&&action?.payload?.kind==="offer_gift";
     const receiveOrder=action?.action==="item"&&action?.payload?.kind==="receive";
     const liveKeys=action?.action==="car_gift"&&action?.payload?.kind==="offer"&&action.payload.conversationType==="story"&&Boolean(action.payload.conversationId);
-    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder||liveKeys})))return true;
+    const textMoney=action?.action?.startsWith("chat_");
+    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder||liveKeys||textMoney})))return true;
     return Boolean(await miniStoryBlockReason(chatId,{allowActiveCall:giftOffer}));
   },
   withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>

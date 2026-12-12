@@ -49,6 +49,8 @@ export function createCityCommerceRuntime({
       if (!Array.isArray(saved)||saved.length!==1||String(committed?.world_id)!==worldId||
           committed.world_state?.living_world_phone_revision!==result.revision||
           committed.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id||
+          action.action.startsWith("chat_")&&["living_world_city_economy","living_world_city_inventory","living_world_chat_money_requests","city_text_inbox"].some(key=>
+            !isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
           action.action==="fund_project"&&(!isDeepStrictEqual(committed.world_state?.living_world_project_funding,result.world.living_world_project_funding)||
             !isDeepStrictEqual(committed.world_state?.living_world_city_economy,result.world.living_world_city_economy))) {
         return {ok:false,reason:"write_not_confirmed"};
