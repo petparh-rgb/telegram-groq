@@ -705,7 +705,15 @@ export function createWorldLifeSystem({
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterSecurity,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
             enabled:process.env.LIVING_WORLD_OPERATOR_TELEMETRY_ENABLED==="true"});
-          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),last_simulated_at:"eq."+row.last_simulated_at},"PATCH",{world_state:committedWorld,updated_at:new Date(realMs).toISOString()});
+          const observedUpdate=Date.parse(row.updated_at||"");
+          if(!Number.isFinite(observedUpdate))return false;
+          const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),
+            last_simulated_at:"eq."+row.last_simulated_at,updated_at:"eq."+row.updated_at},"PATCH",{
+            world_state:committedWorld,updated_at:new Date(Math.max(realMs,observedUpdate+1)).toISOString(),
+          });
+          // A neighbouring worker or the player may have posted a newer
+          // transfer. Drop this stale snapshot instead of replacing its ledger.
+          if(Array.isArray(saved)&&!saved.length)return true;
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if((afterHotel!==result.world||afterHotelInitiative!==afterPhotos)&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
           if(afterDriver!==afterHotel&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_sofia_driver_contact,afterDriver.living_world_sofia_driver_contact))throw Error("Driver contact commit not confirmed");
