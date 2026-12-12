@@ -1405,6 +1405,23 @@ test("provider retry backoff leaves routine movement running in an idle world", 
   assert.equal(f.readRow().last_simulated_at, f.initialCheckpoint);
 });
 
+test("at ×12 an acknowledged manual jump cannot keep postponing narrative behind public work", async t => {
+  const f=publicWorldSchedulerFixture(t,{manualSkip:true,seedFriendInvite:true});
+  const w=f.readRow().world_state;
+  w.city_clock.rate=12;
+  w.city_clock.realAnchorMs=f.noon-10*60_000;
+  w.city_clock_operational_revision=w.city_clock.revision;
+  // A pending invitation has public work eligible before narrative.
+  assert.equal(w.living_world_public_invitations.items[0].status,"pending");
+  assert.equal(cityClockNarrativePending(w),true);
+  await f.system.tick();
+  assert.deepEqual(f.logErrors,[]);
+  assert.equal(f.requestCount(),1);
+  assert.equal(f.readRow().world_state.city_clock_processed_revision,1);
+  assert.equal(f.events.length,1);
+  assert.ok(Object.hasOwn(f.readRow().world_state.living_world_resident_needs,"alina"));
+});
+
 test("a legacy forward skip keeps its narrative checkpoint but allows actual departures and arrivals", async t => {
   const f = publicWorldSchedulerFixture(t, { manualSkip: true, firstProviderFailure: true });
   const original = f.readRow().world_state;
