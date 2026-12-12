@@ -79,6 +79,7 @@ test("Sofia stays tender in romance until an actual cue changes the tone",()=>{
   assert.match(tone,/с Максом по умолчанию отвечай нежно/);
   assert.match(tone,/реплику или поступок Макса либо другого участника/);
   assert.match(tone,/возвращается к теплу, смягчись/);
-  assert.match(tone,/не переноси дерзость с другого участника на Макса/);
+  assert.match(tone,/покладистость/iu);
+  assert.match(tone,/оставляй выбором, а не поручением/);
  }
 });

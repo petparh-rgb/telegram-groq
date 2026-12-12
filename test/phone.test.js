@@ -863,7 +863,7 @@ test("Sofia's Mistress-mode phone voice preserves the open-relationship agreemen
   const context = buildSofiaPhoneDynamicContext("София", "mistress_slave");
   assert.match(context, /ГОСПОЖА \/ РАБ/);
   assert.match(context, /спокойную уверенность/);
-  assert.match(context, /свободных отношений/);
+  assert.match(context, /свободных отношени[яй]/iu);
   assert.match(context, /Макс занимает роль куколда/);
   assert.match(context, /Артём, Влад, Дмитрий и Илья/);
   assert.match(context, /Не пиши за Макса/);
@@ -936,7 +936,8 @@ test("phone replies refresh global relationship settings on every turn", async (
 
 test("Sofia's two role styles are exclusive while the open-relationship agreement persists", () => {
   const mistress = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
-  assert.match(mistress, /Только с Максом ты — властная госпожа/);
+  assert.match(mistress, /покладистость/iu);
+  assert.doesNotMatch(mistress, /ты — властная госпожа/iu);
   assert.match(mistress, /Макс занимает роль куколда/);
   assert.match(mistress, /Артём, Влад, Дмитрий и Илья/);
 

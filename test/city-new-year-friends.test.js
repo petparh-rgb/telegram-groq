@@ -43,3 +43,30 @@ test("calendar shows the named plan but never marks it as attended",()=>{
  assert.ok(!cityHolidayCalendar(now,roster.slice(0,3)).some(x=>x.locationName==="Ночной клуб · лаунж"));
  assert.ok(!cityHolidayCalendar(new Date("2027-01-01T01:00:00Z"),roster).some(x=>x.locationName==="Ночной клуб · лаунж"));
 });
+
+test("only a toast after actual lounge arrival rolls once, not the schedule or forecasts",async()=>{
+ const {advanceNewYearToast,readOwnNewYearToast,newYearFlirtRoll,NEW_YEAR_FLIRT_CHANCE}=await import("../src/living-world/new-year-toast.js");
+ const cityMs=Date.UTC(2027,0,1),realMs=cityMs,at=new Date(realMs).toISOString();
+ const [sofia,alina,artem,roman]=CITY_NEW_YEAR_FRIENDS;
+ const vector=Array.from({length:1000},(_,i)=>"world-"+i);
+ const count=vector.filter(id=>newYearFlirtRoll(id,cityMs)<NEW_YEAR_FLIRT_CHANCE).length;
+ assert.ok(count>=760&&count<=840,count);
+ for(const shouldFlirt of [true,false]){
+  const worldId=vector.find(id=>(newYearFlirtRoll(id,cityMs)<NEW_YEAR_FLIRT_CHANCE)===shouldFlirt);
+  const scope={worldId,roster,cityMs,realMs};
+  const planned={per_character:Object.fromEntries(CITY_NEW_YEAR_FRIENDS.map(id=>[id,{public_location_id:"clublounge",public_location_at:at}]))};
+  assert.equal(advanceNewYearToast({...scope,world:planned}),planned);
+  const journal=[sofia,alina,artem].map(actorId=>({worldId,actorId,cityMs,locationId:"clublounge",type:"arrive",recordedAt:at}));
+  const world={...planned,living_world_execution:{journal}};
+  const absent={...world,living_world_execution:{journal:[...journal,{worldId,actorId:artem,type:"depart"}]}};
+  assert.equal(advanceNewYearToast({...scope,world:absent}),absent);
+  const next=advanceNewYearToast({...scope,world});
+  assert.equal(next.living_world_new_year_toast.targetId,shouldFlirt?artem:null);
+  assert.equal(advanceNewYearToast({...scope,world:next}),next);
+  assert.equal(readOwnNewYearToast({...scope,world:next,actorId:alina}).length,1);
+  assert.equal(readOwnNewYearToast({...scope,world:next,actorId:sofia}).length,shouldFlirt?2:1);
+  for(const actorId of ["max",roman]){
+   assert.deepEqual(readOwnNewYearToast({...scope,world:next,actorId}),[]);
+  }
+ }
+});

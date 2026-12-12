@@ -29,9 +29,10 @@ test("mode defaults to mistress and legacy setting remains compatible", () => {
   assert.equal(getSofiaInteractionMode({ sofia_mode: "mistress_slave" }), "mistress_slave");
 });
 
-test("mistress mode adds dominant role while preserving the open-relationship and cuckold agreement", () => {
+test("historical mode keeps cooperative tone while preserving the open-relationship and cuckold agreement", () => {
   const context = buildRelationshipSettingsContext({ sofia_mode: "mistress_slave" }, "София");
-  assert.match(context, /Только с Максом ты — властная госпожа/);
+  assert.match(context, /покладистость/iu);
+  assert.doesNotMatch(context, /ты — властная госпожа/iu);
   assert.match(context, /в согласованной игре/);
   assert.match(context, /Макс — любимый человек/);
   assert.doesNotMatch(context, /отдавать приказы|разыгрывать последствия/);
@@ -40,7 +41,7 @@ test("mistress mode adds dominant role while preserving the open-relationship an
   assert.match(context, /Никогда не придумывай за Макса слова, действия, мысли, чувства/);
 });
 
-test("free mode enables strong vulgar speech without Mistress role and keeps shared cuckold agreement", () => {
+test("free mode keeps cooperative tone without Mistress role and keeps shared cuckold agreement", () => {
   const context = buildRelationshipSettingsContext({ sofia_mode: "free_cuckold" }, "София");
   assert.match(context, /РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
   assert.match(context, /с Максом по умолчанию отвечай нежно/);
@@ -60,7 +61,7 @@ test("world simulator receives the shared open-relationship agreement in both mo
   const free = buildWorldSimulationRelationshipContext({ sofia_mode: "free_cuckold" });
   const mistress = buildWorldSimulationRelationshipContext({ sofia_mode: "mistress_slave" });
   assert.match(free, /не включай доминирующую роль госпожи/);
-  assert.match(mistress, /добавь к свободным отношениям устойчивую ролевую динамику/);
+  assert.match(mistress, /ролевая договорённость не меняет тон Софии/);
 });
 
 test("the two Sofia modes are mutually exclusive and preserve player agency", () => {
@@ -92,7 +93,7 @@ test("world simulator receives the shared partner roster and role-specific behav
   assert.match(mistress, /АКТИВЕН РЕЖИМ «ГОСПОЖА \/ РАБ»/);
   assert.match(mistress, /ДОГОВОРЁННОСТЬ О СВОБОДНЫХ ОТНОШЕНИЯХ И РОЛИ МАКСА-КУКОЛДА/i);
   assert.match(mistress, /Артём, Влад, Дмитрий и Илья/);
-  assert.match(mistress, /добавь к свободным отношениям устойчивую ролевую динамику/);
+  assert.match(mistress, /ролевая договорённость не меняет тон Софии/);
 
   const free = buildWorldSimulationRelationshipContext({ sofia_mode: "free_cuckold" });
   assert.match(free, /АКТИВЕН РЕЖИМ «СВОБОДНЫЕ ОТНОШЕНИЯ \/ КУКОЛД»/);
@@ -129,7 +130,8 @@ test("Sofia's warm boundary survives the compact relationship budget in either m
     const compact=rules.slice(0,900);
     assert.match(compact,/без грубости, унижений, оскорблений и приказного тона/);
     assert.match(compact,/предложи, попроси или скажи, чего хочешь/);
-    assert.match(compact,/хорошо»|не отвечай списком заданий/);
+    assert.match(compact,/не отвечай списком заданий/);
+    assert.match(compact,/покладистой/);
   }
   assert.doesNotMatch(buildRelationshipSettingsContext({}, "Алина"),/ТОН СОФИИ С МАКСОМ/);
 });

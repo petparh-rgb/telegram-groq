@@ -81,3 +81,17 @@ test("timed out generation leaves conversation unlocked and can be retried",asyn
  assert.equal(first.replyDelayed,true);
  assert.equal(first.threads[0].messages.length,1);
 });
+
+test("Sofia's direct chat rewrites a general order instead of storing a commanding reply",async()=>{
+ const x=fake({complete:(messages,index)=>{
+  assert.match(messages[0].content,/покладистость/iu);
+  return completion(index===1?"Макс, сходи за шампанским.":"Хочешь шампанского? Могу сама за ним сходить.");
+ }});
+ const result=await x.send({...payload,message:"Как отметим праздник?"});
+ assert.equal(x.calls(),2);
+ assert.equal(result.threads[0].messages.at(-1).text,"Хочешь шампанского? Могу сама за ним сходить.");
+ const repeated=fake({complete:()=>completion("Ничего не знаю. Принеси мне ключи.")});
+ const delayed=await repeated.send(payload);
+ assert.equal(delayed.replyDelayed,true);
+ assert.equal(delayed.threads[0].messages.length,1);
+});

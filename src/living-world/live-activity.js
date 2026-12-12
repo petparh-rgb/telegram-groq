@@ -1,3 +1,4 @@
+import {readOwnNewYearToast} from "./new-year-toast.js";
 import {readSpokenOutingPlan} from "./spoken-outing.js";
 // Read existing world sources without duplicating conversations or asserting attendance.
 // Public co-presence is narrower than a completed meeting.
@@ -94,8 +95,10 @@ function eventText(e,names,actorId=null){
 }
 export function readOwnPublicActivity({worldId,world,actorId,realMs=Date.now()}){
  if(!key(worldId)||!key(actorId)||!time(realMs))return [];
- return scopedEvents(world,worldId,realMs).filter(e=>Array.isArray(e.knownBy)&&e.knownBy.includes(actorId)&&(e.actorId===actorId||e.type==="public_co_presence"&&e.participantIds?.includes(actorId)))
- .sort((a,b)=>date(b.recordedAt)-date(a.recordedAt)||b.cityMs-a.cityMs).map(e=>{const text=eventText(e,null,actorId);return text?{id:e.id,cityMs:e.cityMs,text}:null;}).filter(Boolean).slice(0,8).reverse();
+ const movement=scopedEvents(world,worldId,realMs).filter(e=>Array.isArray(e.knownBy)&&e.knownBy.includes(actorId)&&(e.actorId===actorId||e.type==="public_co_presence"&&e.participantIds?.includes(actorId)))
+ .sort((a,b)=>date(b.recordedAt)-date(a.recordedAt)||b.cityMs-a.cityMs).map(e=>{const text=eventText(e,null,actorId);return text?{id:e.id,cityMs:e.cityMs,text}:null;}).filter(Boolean);
+ const celebration=readOwnNewYearToast({world,worldId,actorId,realMs});
+ return [...celebration,...movement.slice(0,8-celebration.length)].sort((a,b)=>a.cityMs-b.cityMs);
 }
 // A short, separate label in Events is a plan, never an arrival. Date shown
 // is the scheduled city time; no private room or conversation is exposed.

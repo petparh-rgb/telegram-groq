@@ -80,6 +80,12 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
  assert.equal(next.per_character.max.public_location_id,"center");
  assert.equal(next.per_character.minor.public_location_id,"center");
  assert.equal(next.living_world_presence,undefined,"party co-location is not a recorded private scene or group-plan outcome");
+ const toast=next.living_world_new_year_toast;
+ assert.deepEqual(toast?.participantIds,CITY_NEW_YEAR_FRIENDS);
+ assert.equal(toast.midnight,opening+120*M);
+ assert.equal(next.club_intoxication,undefined,"a toast is not proof of alcohol");
+ assert.equal(next.sofia_private_encounters,undefined);
+ assert.equal(tick(next,opening+11*M).living_world_new_year_toast,toast,"no second roll");
  const frozen={...seed,city_clock:{...seed.city_clock,paused:true}};
  assert.equal(tick(frozen,opening+2*M),frozen);
  assert.equal(tick(next,opening+40*M),next,"06:00: the party no longer starts journeys");
@@ -91,5 +97,8 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
   lastSimulatedAt:iso(opening),expandedZones:true,privateEgress:true});
  assert.equal(replay.changed,true);
  assert.equal(replay.world.city_clock_operational_revision,1);
+ assert.equal(replay.world.living_world_new_year_toast?.targetId,toast.targetId);
+ assert.equal(replay.world.living_world_new_year_toast?.replayed,true);
+ assert.equal(replay.world.living_world_new_year_toast?.recordedAt,iso(opening));
  for(const {id,name} of guests)assert.equal(replay.world.per_character[id].public_location_id,CITY_NEW_YEAR_FRIENDS.includes(id)?"clublounge":"clubdance",name+" also reaches the party during a replay");
 });
