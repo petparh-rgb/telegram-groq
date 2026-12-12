@@ -131,3 +131,21 @@ test("six persisted jumps process all 72 hours without repeating the meeting",as
  assert.equal(world.city_clock_operational_revision,6);
  assert.ok(world.living_world_execution.journal.every(e=>Date.parse(e.recordedAt)<=start+5000));
 });
+
+test("pause and speed changes preserve a previously accepted replay window",async()=>{
+ const {setCityClockPaused,setCityClockRate,cityTimeAt}=await import("../src/city-clock.js");
+ const {advanceSkippedCityMovement}=await import("../src/living-world/clock-movement-replay.js");
+ const initial=seed(),jump=skipCityClock(initial.city_clock,start,6,0);
+ const frozen=setCityClockPaused(jump,start+1200,true);
+ const rate=setCityClockRate(frozen,start+2400,12);
+ const resumed=setCityClockPaused(rate,start+6000,false);
+ const realMs=start+8000;
+ const run=city_clock=>advanceSkippedCityMovement({world:{...initial,city_clock},worldId,roster,lastSimulatedAt:iso(start),
+  realMs,expandedZones:true,privateEgress:true});
+ const baseline=run(jump),after=run(resumed);
+ assert.equal(run(frozen).changed,false);
+ assert.equal(after.steps,72);
+ assert.deepEqual(after.world.living_world_presence,baseline.world.living_world_presence);
+ assert.equal(after.world.city_clock.rate,12);
+ assert.equal(cityTimeAt(after.world.city_clock,realMs).getTime(),jump.cityAnchorMs+1200*4+2000*12);
+});

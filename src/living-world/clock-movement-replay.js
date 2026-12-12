@@ -1,20 +1,19 @@
 // One atomic rules-only pass across an explicitly requested forward jump.
 // The temporary clock is used for simulation only; none of its synthetic
 // real timestamps may be committed as real observations.
-import {CITY_SKIP_HOURS,cityClockPending,readCityClock} from "../city-clock.js";
+import {cityClockPending,readCityClock,readCitySkipReplay} from "../city-clock.js";
 import {advanceCityOperationalWindow} from "./operational-window.js";
 
-const H=3600000;
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
 const date=s=>typeof s==="string"?Date.parse(s):NaN;
 
 export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimulatedAt,expandedZones=false,privateEgress=false}={}){
  const no={changed:false,world};
- const clock=readCityClock(world?.city_clock),from=world?.city_clock?.skippedFromCityMs;
+ const clock=readCityClock(world?.city_clock),replay=readCitySkipReplay(world?.city_clock);
  if(!worldId||!Array.isArray(roster)||roster.length>100||!time(realMs)||!clock||clock.paused||!cityClockPending(world)||
-   world.pending_incoming_call||!time(from)||!CITY_SKIP_HOURS.includes((clock.cityAnchorMs-from)/H)||
+   world.pending_incoming_call||!replay||
    clock.realAnchorMs>realMs)return no;
- const requested=clock.realAnchorMs,to=clock.cityAnchorMs;
+ const {fromCityMs:from,toCityMs:to,realMs:requested,rate}=replay;
  const previous=world.living_world_execution;
  const priorRevision=previous?.revision??0;
  // Do not simulate a purchase, private hotel check-in, occupied private
@@ -34,7 +33,7 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
  }
  const allowedActorIds=roster.map(p=>String(p?.id??"")).filter(id=>id&&!reserved.has(id));
  if(new Set(allowedActorIds).size!==allowedActorIds.length)return no;
- const temp={...world,city_clock:{...clock,cityAnchorMs:from,revision:clock.revision-1},
+ const temp={...world,city_clock:{...clock,rate,realAnchorMs:requested,cityAnchorMs:from,revision:clock.revision-1},
    city_clock_operational_revision:clock.revision-1};
  // Make a single temporal authority inside the isolated simulation.
  const r=advanceCityOperationalWindow({worldId,world:temp,roster,fromCityMs:from,toCityMs:to,
