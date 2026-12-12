@@ -1,3 +1,4 @@
+import {isStoryReviewCommentary} from "./story-reply-review.js";
 import { resolveCharacterMentions } from "./character-mentions.js";
 
 export function hasCorruptedUnicode(value) {
@@ -345,6 +346,7 @@ export function getStoryOutputViolation(answer, {
   playerName = "Макс",
   userInstruction = "",
 } = {}) {
+  if (isStoryReviewCommentary(answer)) return { type: "review_commentary" };
   const absentMentions = findAbsentCharacterPresence(answer, scene, characters);
   const identityConflicts = findCharacterIdentityConflicts(answer, characters, playerName);
   const unknownSpeakers = findUnknownSpeakerLabels(answer, characters, playerName, [scene, userInstruction].join("\n"));
