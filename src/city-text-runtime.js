@@ -39,7 +39,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    const before=scope(row),status=inspectCityTextTurn({...before,payload});
    if(status==="invalid")return null;
    // This is a pure preflight; official actions are rerun under the write lock.
-   if(status==="pending"||(status==="new"&&!resolveCityTextAction({...before,payload,canAct:false}))){
+   if(status==="pending"||(status==="new"&&!resolveCityTextAction({...before,payload,canAct:false,requireReplyTarget:true}))){
     const key=JSON.stringify([worldId,payload.recipient,payload.nonce,payload.message]);
     let job=pendingProse.get(key);
     if(!job&&pendingProse.size<8){
@@ -58,7 +58,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    if(status==="invalid")return null;
    if(status==="complete"||status==="superseded")return view(current,current.world);
    const context=status==="new"&&isCityActionMessage(payload.message)&&loadActionContext?await loadActionContext(chatId).catch(()=>({canAct:false})):{};
-   const official=status==="new"?resolveCityTextAction({...current,...context,payload}):null;
+   const official=status==="new"?resolveCityTextAction({...current,...context,payload,requireReplyTarget:true}):null;
    const retry=status==="pending";
    const recentKey=prose&&cityTextDialogueInput({...current,payload,retry})?.contextKey;
    const usable=prose&&prose.contextKey===recentKey?prose:null;

@@ -5,7 +5,7 @@ import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from ".
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
-import {appendCityText,isLatestCityText,isLatestCityTextRef} from "./city-text-inbox.js";
+import {appendCityText,isLatestCityText,isLatestCityTextRef,matchesCityTextReplyTarget} from "./city-text-inbox.js";
 import {getCityLocation} from "./city-navigation.js";
 import {changeCityPlayerInvitation,projectCityPlayerInvitations} from "./city-player-invitations.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
@@ -43,7 +43,7 @@ export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,fi
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
   if(!record)continue;
   next=appendCityText({world:next,worldId,roster,senderId:offer.characterId,recipientId:"max",
-   eventKey:"appointment:"+offer.id,cityMs:record.createdAt,
+   eventKey:"appointment:"+offer.id,cityMs:record.createdAt,projection:true,
    text:"Макс, увидимся? Место: "+offer.locationName+". "+timestamp(offer.startsAt)+" по времени города. Получится?"});
  }
  return financeEnabled?appendProjectFundingMessages({world:next,worldId,roster,cityMs}):next;
@@ -57,10 +57,13 @@ export function isCityActionMessage(message){
  return isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
-export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false}){
+export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,requireReplyTarget=false}){
  const ownAssistant=kiraTextReply({world,worldId,roster,cityMs,payload,financeEnabled});
  if(ownAssistant)return ownAssistant;
  const actor=payload.recipient,t=normalize(payload.message);
+ // A short confirmation is valid only for the prompt the player actually saw.
+ if(requireReplyTarget&&(yes.test(t)||no.test(t))&&
+    !matchesCityTextReplyTarget({world,worldId,actor,replyTo:payload.replyTo}))return null;
  const choice=financeEnabled&&askedCityMoneyChoice(t);
  if(choice&&!cityClockPending(world)){
   const reply=replyToCityMoneyQuestion({world,worldId,roster,cityMs,actorId:actor,kind:choice,nonce:payload.nonce});

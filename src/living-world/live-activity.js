@@ -152,7 +152,7 @@ export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occ
  const occupied=new Set(occupiedIds.map(String));
  const events=scopedEvents(world,worldId,realMs);
  const result=[];
- for(const plan of plans.slice(0,12)){
+ for(const plan of plans.slice(0,60)){
   if(!Array.isArray(plan?.participant_ids)||plan.participant_ids.length<2||plan.participant_ids.length>4||new Set(plan.participant_ids).size!==plan.participant_ids.length||!plan.participant_ids.every(key)||plan.participant_ids.some(id=>occupied.has(id))||!ordinary.has(plan.location_id))continue;
   const start=date(plan.starts_at),end=date(plan.ends_at);
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||!isAgreedPublicPlan(world,plan,cityMs))continue;

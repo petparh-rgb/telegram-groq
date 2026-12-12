@@ -319,3 +319,21 @@ for(const variant of ["valid","wrong room","duplicate dialogue","wrong participa
    ["valid","duplicate dialogue"].includes(variant)?"completed":"unconfirmed");
  });
 }
+
+test("every retained accepted meeting remains eligible for verified attendance in a long checkpoint",async()=>{
+ const {readRecentlyAcceptedPublicPlans}=await import("../src/living-world/public-invitations-bridge.js");
+ const {attendanceRows}=await import("../src/living-world/public-meeting-events.js");
+ const people=Array.from({length:14},(_,i)=>({id:"audit-resident-"+i,name:"Житель "+i,age:30}));
+ const plans=Array.from({length:7},(_,i)=>({participant_ids:[people[2*i].id,people[2*i+1].id],location_id:"park",activity:"walk",
+  starts_at:iso(start+i*60_000),ends_at:iso(start+i*60_000+H)}));
+ const items=plans.map(plan=>({id:groupPlanId(plan),hostId:plan.participant_ids[0],guestId:plan.participant_ids[1],
+  plan,status:"accepted",createdAt:iso(start-2*H),resolvedAt:iso(start-H)}));
+ const ledger={version:1,items};
+ const now=start+2*H;
+ const retained=readRecentlyAcceptedPublicPlans(ledger,people,new Date(now),start-H);
+ assert.equal(retained.length,7);
+ const evidence=retained.map(plan=>({plan_id:groupPlanId(plan),observed_city_at:plan.starts_at,recorded_at:iso(now-1000)}));
+ const rows=attendanceRows({worldId,storyId:null,plans:retained,evidence,characters:people,cityNow:now,events:[]});
+ assert.equal(rows.length,7);
+ assert.equal(new Set(rows.map(r=>r.event_key)).size,7);
+});

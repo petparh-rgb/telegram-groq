@@ -56,7 +56,7 @@ export function readRecentlyAcceptedPublicPlans(ledger,characters,now,after){
  return (readLedger(ledger,characters,at)||[]).filter(row=>row.status==="accepted"&&
    Date.parse(row.plan.ends_at)<=at&&Date.parse(row.plan.ends_at)>after&&
    Date.parse(row.resolvedAt)<Date.parse(row.plan.starts_at))
-  .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at)).slice(0,6);
+  .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at));
 }
 export function advancePublicInvitations({ledger,plans,proposals,responses,characters,now=new Date(),occupiedIds=[]}={}){
  const at=now.getTime();

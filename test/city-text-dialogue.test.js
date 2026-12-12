@@ -45,7 +45,7 @@ const fake=({complete,profile=async()=>null,timeoutMs,world={}}={})=>{
  },loadRoster:async()=>roster,resolveWorldId:async()=>worldId,withChatLock:async(_,action)=>{
   assert.equal(locked,false);locked=true;try{return await action();}finally{locked=false;}
  },isAuthorized:x=>x==="authorized",generateDialogue,financeEnabled:()=>true,now:()=>cityMs});
- return {send:p=>runtime("authorized",p),read:()=>row.world_state,calls:()=>calls};
+ return {send:p=>runtime("authorized",p),get:()=>runtime("authorized"),read:()=>row.world_state,calls:()=>calls};
 };
 
 test("provider downtime saves Max's turn without a fake answer, and retry fills once without another copy",async()=>{
@@ -53,7 +53,9 @@ test("provider downtime saves Max's turn without a fake answer, and retry fills 
  const first=await x.send(payload);
  assert.equal(first.replyDelayed,true);
  assert.deepEqual(first.threads[0].messages.map(m=>m.text),[payload.message]);
- const second=await x.send(payload);
+ const afterReload=await x.get();
+ assert.deepEqual(afterReload.pendingReplies[payload.recipient],{message:payload.message,nonce:payload.nonce});
+ const second=await x.send({...afterReload.pendingReplies[payload.recipient],recipient:payload.recipient});
  assert.equal(second.replyDelayed,undefined);
  assert.deepEqual(second.threads[0].messages.map(m=>m.text),[payload.message,"Сырники? Мне уже хочется домой к тебе."]);
  const third=await x.send(payload);

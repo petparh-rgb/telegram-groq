@@ -149,3 +149,28 @@ test("confirmed visits trigger distinct requests at a bounded pace without creat
  assert.equal(readCommercePhone({...context,world:paid.world,cityMs:time+1,realMs:time+1}).wallet.balance,100005000-grant.amount);
  assert.equal(applyCommercePhoneAction({...context,world:paid.world,cityMs:time+2,realMs:time+2,request:quote(grant,"fund",2)}).ok,false);
 });
+
+test("chat confirmations bind to the visible prompt and old requests stay out of newer conversations",async()=>{
+ const {createCityTextRuntime}=await import("../src/city-text-runtime.js");
+ const cityMs=time+100;
+ const ctx={...base,roster:characters,financeEnabled:true,cityMs,realMs:cityMs};
+ let row={world_id:ctx.worldId,world_state:projectInvitationMessages({...ctx,world}),updated_at:new Date(cityMs-100).toISOString()};
+ const run=createCityTextRuntime({now:()=>cityMs,loadRoster:async()=>characters,resolveWorldId:async()=>ctx.worldId,
+  isAuthorized:()=>true,financeEnabled:()=>true,withChatLock:async(_,action)=>action(),
+  db:async(_table,_query,method,body)=>{if(method==="PATCH")row={...row,...body};return [structuredClone(row)];}});
+ const latest=out=>out.threads.find(t=>t.id===roman).messages.at(-1);
+ const original=latest(await run(123));
+ const say=(n,message,replyTo)=>run(123,{recipient:roman,message,nonce:"10000000-0000-4000-8000-"+String(n).padStart(12,"0"),replyTo});
+ const initialFunds=row.world_state.living_world_city_economy;
+ for(let n=0;n<28;n++)row.world_state=appendCityText({...ctx,world:row.world_state,senderId:n%2?roman:"max",
+  recipientId:n%2?"max":roman,eventKey:"later:"+n,text:"Кофейный разговор "+n});
+ const rendered=latest(await run(123));
+ assert.match(rendered.text,/Кофейный разговор 27/u);
+ await say(30,"Да",rendered.id);
+ await say(31,"Да",original.id);
+ assert.deepEqual(row.world_state.living_world_city_economy,initialFunds);
+ const refreshed=latest(await say(32,"Что ты хочешь?",null));
+ assert.match(refreshed.text,/40 000 игровых кредитах/u);
+ assert.match(latest(await say(33,"Да",refreshed.id)).text,/выделено 40 000/u);
+ assert.equal(readProjectFunding({...ctx,world:row.world_state}).find(r=>r.requesterId===roman).status,"funded");
+});

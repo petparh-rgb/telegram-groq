@@ -31,7 +31,7 @@ function ledger(world,worldId){
     !raw.rows.every(r=>r&&/^[a-f0-9]{32}$/u.test(r.id)&&identity(r.sender)&&identity(r.recipient)&&r.sender!==r.recipient&&validText(r.text)&&cityStamp(r.at)))return null;
  return raw.rows;
 }
-export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs,actionRef}={}){
+export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs,actionRef,projection=false,pendingNonce}={}){
  text=cleanText(text);
  if(!world||typeof worldId!=="string"||!worldId||!identity(senderId)||!identity(recipientId)||
     senderId===recipientId||!token.test(eventKey||"")||!validText(text)||!cityStamp(cityMs))return world;
@@ -40,12 +40,15 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
  const id=key(worldId,senderId,recipientId,eventKey);
  if(rows.some(r=>r.id===id))return world;
  const pairRows=rows.filter(r=>paired(r,senderId,recipientId));
+ // Rebuilding a view must not inject an old offer after newer conversation.
+ if(projection&&(pairRows.some(r=>r.at>=cityMs)||(rows.length===LIMIT&&Math.min(...rows.map(r=>r.at))>=cityMs)))return world;
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{})}].slice(-LIMIT)}};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);
  if(!rows||!cityStamp(cityMs)||!(viewerId===MAX_CITY_TEXT_ID||known.has(viewerId)))return null;
+ const pendingReplies={};
  const people=viewerId===MAX_CITY_TEXT_ID?[...known].map(([id,{name}])=>({id,name})):null, threads=new Map();
  for(const r of rows){
   const out=r.sender===viewerId;
@@ -55,13 +58,20 @@ export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cit
   if(!threads.has(id))threads.set(id,{id,name,messages:[]});
   threads.get(id).messages.push({id:r.id,mine:out,text:r.text,at:r.at});
  }
- return {people,threads:[...threads.values()].map(t=>({...t,messages:t.messages.slice(-THREAD)})).sort((a,b)=>b.messages.at(-1).at-a.messages.at(-1).at)};
+ if(viewerId===MAX_CITY_TEXT_ID)for(const peer of threads.keys()){
+  const last=rows.findLast(r=>r.at<=cityMs&&paired(r,peer,viewerId));
+  if(last?.sender===viewerId&&typeof last.pendingNonce==="string"&&uuid.test(last.pendingNonce)&&
+     last.id===key(worldId,viewerId,peer,"max-message:"+last.pendingNonce))
+   pendingReplies[peer]={message:last.text,nonce:last.pendingNonce};
+ }
+ return {people,...(Object.keys(pendingReplies).length?{pendingReplies}:{}),threads:[...threads.values()].map(t=>({...t,messages:t.messages.slice(-THREAD)})).sort((a,b)=>b.messages.at(-1).at-a.messages.at(-1).at)};
 }
 export function parseCityTextSend(body){
- if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).sort().join()!=="message,nonce,recipient"||
+ if(!body||typeof body!=="object"||Array.isArray(body)||!["message,nonce,recipient","message,nonce,recipient,replyTo"].includes(Object.keys(body).sort().join())||
+    (Object.hasOwn(body,"replyTo")&&body.replyTo!==null&&(typeof body.replyTo!=="string"||!/^[a-f0-9]{32}$/u.test(body.replyTo)))||
     typeof body.recipient!=="string"||!uuid.test(body.recipient)||typeof body.nonce!=="string"||!uuid.test(body.nonce)||
     typeof body.message!=="string"||body.message.length>1200||!validText(cleanText(body.message)))return null;
- return {recipient:body.recipient.toLowerCase(),nonce:body.nonce.toLowerCase(),message:cleanText(body.message)};
+ return {recipient:body.recipient.toLowerCase(),nonce:body.nonce.toLowerCase(),message:cleanText(body.message),...(Object.hasOwn(body,"replyTo")?{replyTo:body.replyTo}:{})};
 }
 const generic={
  sofia:["Я здесь, Макс. Расскажи, что у тебя.","Я с тобой. Не до конца поняла, о чём ты.","Макс, давай чуть подробнее? Хочу тебя понять."],
@@ -124,6 +134,11 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const options=generic[voice];
  return options[parseInt(key(eventKey).slice(0,5),16)%options.length];
 }
+export function matchesCityTextReplyTarget({world,worldId,actor,replyTo}){
+ if(typeof replyTo!=="string")return false;
+ const last=ledger(world,worldId)?.findLast(r=>paired(r,actor,MAX_CITY_TEXT_ID));
+ return last?.sender===actor&&last.id===replyTo;
+}
 export function isLatestCityText({world,worldId,senderId,recipientId,eventKey}){
  const last=ledger(world,worldId)?.findLast(r=>paired(r,senderId,recipientId));
  return last?.id===key(worldId,senderId,recipientId,eventKey);
@@ -160,7 +175,7 @@ export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=t
   return {world,duplicate:true};
  }
  const outcome=typeof resolveReply==="function"?resolveReply(p):null;
- const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey});
+ const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey,pendingNonce:reply?null:p.nonce});
  if(next===world)return null;
  return {world:reply?appendCityText({world:next,worldId,roster,cityMs,senderId:p.recipient,recipientId:MAX_CITY_TEXT_ID,
   text:outcome?.text??basicReply(names.get(p.recipient),p.message,eventKey,{world,worldId,actorId:p.recipient,cityMs,realMs}),eventKey:"reply:"+p.nonce,actionRef:outcome?.replyRef}):next,duplicate:false};

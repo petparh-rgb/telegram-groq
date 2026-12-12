@@ -206,7 +206,7 @@ export function appendProjectFundingMessages({world,worldId,roster,cityMs}){
     "Макс, нужна твоя помощь. Проект: «"+grant.title+"». "+grant.purpose+
     " Нужно "+creditText(grant.amount)+" игровых кредитов. Сможешь выделить эту сумму? Ответь «да» или «нет».";
   next=appendCityText({world:next,worldId,roster,senderId:grant.requesterId,recipientId:"max",
-   eventKey:"project:"+grant.id,cityMs:row?.createdAt,text});
+   eventKey:"project:"+grant.id,cityMs:row?.createdAt,projection:true,text});
  }
  return next;
 }
