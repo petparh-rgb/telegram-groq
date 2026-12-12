@@ -7,7 +7,7 @@ import {SOFIA_DRIVER_PROFILE} from "./sofia-romantic-initiative.js";
 import {readOwnNamedPlan} from "./living-world/resident-life-plans.js";
 
 export const MAX_CITY_TEXT_ID="max";
-const LIMIT=240, THREAD=28;
+const LIMIT=240, THREAD=28, RETIRED=512, INTRODUCTIONS=100;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const token=/^[a-z0-9:_-]{1,160}$/iu;
 const key=(...v)=>createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0,32);
@@ -28,22 +28,42 @@ function ledger(world,worldId){
  const raw=world?.city_text_inbox;
  if(raw==null)return [];
  if(raw.version!==1||raw.worldId!==worldId||!Array.isArray(raw.rows)||raw.rows.length>LIMIT||
+    (raw.introductions!==undefined&&(!Array.isArray(raw.introductions)||raw.introductions.length>INTRODUCTIONS||!raw.introductions.every(v=>typeof v==="string"&&/^[a-f0-9]{32}$/u.test(v))))||
+    (raw.retired!==undefined&&(!Array.isArray(raw.retired)||raw.retired.length>RETIRED||!raw.retired.every(v=>typeof v==="string"&&/^[a-f0-9]{64}$/u.test(v))))||
     !raw.rows.every(r=>r&&/^[a-f0-9]{32}$/u.test(r.id)&&identity(r.sender)&&identity(r.recipient)&&r.sender!==r.recipient&&validText(r.text)&&cityStamp(r.at)))return null;
  return raw.rows;
 }
-export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs,actionRef,projection=false,pendingNonce}={}){
+export function appendCityText({world,worldId,roster,senderId,recipientId,text,eventKey,cityMs,actionRef,projection=false,pendingNonce,introduction=false}={}){
  text=cleanText(text);
  if(!world||typeof worldId!=="string"||!worldId||!identity(senderId)||!identity(recipientId)||
     senderId===recipientId||!token.test(eventKey||"")||!validText(text)||!cityStamp(cityMs))return world;
  const known=residents(roster), rows=ledger(world,worldId);
  if(!rows||[senderId,recipientId].some(id=>id!==MAX_CITY_TEXT_ID&&!known.has(id)))return world;
  const id=key(worldId,senderId,recipientId,eventKey);
- if(rows.some(r=>r.id===id))return world;
  const pairRows=rows.filter(r=>paired(r,senderId,recipientId));
+ let introductions=world.city_text_inbox?.introductions??[];
+ if(introduction){
+  if(introductions.includes(id))return world;
+  introductions=[...introductions,id].slice(-INTRODUCTIONS);
+  // An existing conversation also counts for ledgers saved before this flag.
+  if(pairRows.length)return {...world,city_text_inbox:{...world.city_text_inbox,introductions}};
+ }
+ if(rows.some(r=>r.id===id))return world;
  // Rebuilding a view must not inject an old offer after newer conversation.
  if(projection&&(pairRows.some(r=>r.at>=cityMs)||(rows.length===LIMIT&&Math.min(...rows.map(r=>r.at))>=cityMs)))return world;
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money|interview):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
+ const kept=rows.filter(r=>!prune.has(r.id));
+ if(kept.length===LIMIT)prune.add(kept.shift().id);
+ // Keep only scoped digests for evicted player turns. The visible thread is
+ // deliberately shorter than the duplicate-detection window.
+ const retired=[...(world.city_text_inbox?.retired??[]),
+  ...rows.filter(r=>r.sender===MAX_CITY_TEXT_ID&&prune.has(r.id)).map(r=>r.id+key(r.id,r.text))
+ ].slice(-RETIRED);
+ const row={id,sender:senderId,recipient:recipientId,text,at:cityMs,
+  ...(typeof actionRef==="string"&&/^(?:project|security|money|interview):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),
+  ...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...kept,row],
+  ...(introductions.length?{introductions}:{}),...(retired.length?{retired}:{})}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);
@@ -147,11 +167,17 @@ export function isLatestCityTextRef({world,worldId,senderId,recipientId,ref}){
  const last=ledger(world,worldId)?.findLast(r=>paired(r,senderId,recipientId));
  return last?.sender===senderId&&last.recipient===recipientId&&last.actionRef===ref;
 }
+function retiredTurn(world,id,text){
+ const receipt=world?.city_text_inbox?.retired?.find(value=>value.startsWith(id));
+ if(!receipt)return "new";
+ return receipt===id+key(id,text)?"superseded":"invalid";
+}
 export function inspectCityTextTurn({world,worldId,roster,payload}){
  const p=parseCityTextSend(payload),rows=ledger(world,worldId);
  if(!p||!rows||!residents(roster).has(p.recipient))return "invalid";
- const existing=rows.find(r=>r.id===key(worldId,MAX_CITY_TEXT_ID,p.recipient,"max-message:"+p.nonce));
- if(!existing)return "new";
+ const id=key(worldId,MAX_CITY_TEXT_ID,p.recipient,"max-message:"+p.nonce);
+ const existing=rows.find(r=>r.id===id);
+ if(!existing)return retiredTurn(world,id,p.message);
  if(existing.text!==p.message)return "invalid";
  if(rows.some(r=>r.id===key(worldId,p.recipient,MAX_CITY_TEXT_ID,"reply:"+p.nonce)))return "complete";
  return rows.findLast(r=>paired(r,p.recipient,MAX_CITY_TEXT_ID))?.id===existing.id?"pending":"superseded";
@@ -161,7 +187,8 @@ export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=t
  const names=residents(roster), rows=ledger(world,worldId);
  if(!p||!rows||!names.has(p.recipient)||!cityStamp(cityMs))return null;
  const eventKey="max-message:"+p.nonce;
- const existing=rows.find(r=>r.id===key(worldId,MAX_CITY_TEXT_ID,p.recipient,eventKey));
+ const id=key(worldId,MAX_CITY_TEXT_ID,p.recipient,eventKey);
+ const existing=rows.find(r=>r.id===id);
  if(existing){
   if(existing.text!==p.message)return null;
   if(fillMissingReply&&inspectCityTextTurn({world,worldId,roster,payload:p})==="pending"){
@@ -174,6 +201,8 @@ export function sendCityText({world,worldId,roster,cityMs,realMs,payload,reply=t
   }
   return {world,duplicate:true};
  }
+ const status=retiredTurn(world,id,p.message);
+ if(status!=="new")return status==="superseded"?{world,duplicate:true}:null;
  const outcome=typeof resolveReply==="function"?resolveReply(p):null;
  const next=appendCityText({world:outcome?.world??world,worldId,roster,cityMs,senderId:MAX_CITY_TEXT_ID,recipientId:p.recipient,text:p.message,eventKey,pendingNonce:reply?null:p.nonce});
  if(next===world)return null;

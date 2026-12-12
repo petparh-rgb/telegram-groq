@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
-import {appendCityText,formatOwnCityTextContext,readCityText,sendCityText} from "../src/city-text-inbox.js";
+import {appendCityText,formatOwnCityTextContext,inspectCityTextTurn,readCityText,sendCityText} from "../src/city-text-inbox.js";
 import {createCityTextRuntime} from "../src/city-text-runtime.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -211,4 +211,40 @@ test("Kira appears in the City inbox and reports only verified work data without
  assert.match(reply.world.city_text_inbox.rows.at(-1).text,/Открытых просьб/);
  assert.deepEqual({...reply.world,city_text_inbox:undefined},{...initial,city_text_inbox:undefined});
  assert.equal(resolveCityTextAction({...main,roster:[{...roster[0],citySchedule:{}},roster[1]],payload:{recipient:kiraId,message:"Кто звонил?"}}),null);
+});
+
+test("evicting a turn keeps only a bounded receipt and cannot repeat an action after restart",()=>{
+ const payload={...userPayload,message:"Забронируй старую встречу"};
+ let world=sendCityText({...p,world:{},payload}).world;
+ for(let i=0;i<14;i++){
+  world=sendCityText({...p,world,cityMs:cityMs+i+1,payload:{...payload,message:"Новое сообщение "+i,
+   nonce:nonce.slice(0,-4)+String(i+10).padStart(4,"0")}}).world;
+ }
+ world=JSON.parse(JSON.stringify(world));
+ assert.equal(world.city_text_inbox.rows.length,28);
+ assert.ok(!JSON.stringify(world).includes(payload.message));
+ assert.equal(inspectCityTextTurn({...p,world,payload}),"superseded");
+ const retry=payload=>sendCityText({...p,world,payload,resolveReply:()=>assert.fail("cannot repeat the action")});
+ assert.equal(retry(payload).duplicate,true);
+ assert.equal(retry({...payload,message:"Другое сообщение"}),null);
+ assert.equal(inspectCityTextTurn({...p,world,payload:{...payload,recipient:roman.id}}),"new");
+ assert.doesNotMatch(JSON.stringify(readCityText({...p,world,cityMs:cityMs+100})),/retired|introductions/u);
+});
+
+test("Kira's greeting never comes back after thread rotation, including an older ledger",async()=>{
+ const {kiraId,kiraProfile}=await import("../src/city-executive-assistant.js");
+ const scope={...p,roster:[{id:kiraId,name:"Кира",age:28,citySchedule:{profile_key:kiraProfile}}]};
+ let world=projectInvitationMessages({...scope,world:{}});
+ const first=world.city_text_inbox.rows[0].id;
+ for(let i=1;i<=28;i++)world=appendCityText({...scope,world,senderId:kiraId,recipientId:"max",
+  text:"Обновление "+i,cityMs:cityMs+i,eventKey:"notice:"+i});
+ assert.equal(world.city_text_inbox.rows.some(r=>r.id===first),false);
+ const legacy=structuredClone(world);
+ delete legacy.city_text_inbox.introductions;
+ for(const saved of [world,legacy]){
+  const projected=projectInvitationMessages({...scope,world:saved,cityMs:cityMs+100});
+  assert.deepEqual(projected.city_text_inbox.rows,world.city_text_inbox.rows);
+  const cleared={...projected,city_text_inbox:{...projected.city_text_inbox,rows:[]}};
+  assert.equal(projectInvitationMessages({...scope,world:cleared}).city_text_inbox.rows.length,0);
+ }
 });

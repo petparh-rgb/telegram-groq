@@ -37,8 +37,8 @@ function mention(text,roster,actor){
 
 export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,financeEnabled=false}){
  let next=advanceSecurityAssignment({world,worldId,roster,cityMs,realMs});
- if(isKira(roster)&&!next.city_text_inbox?.rows?.some(r=>r.sender===kiraId&&r.recipient==="max"))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
-   eventKey:"kira-introduction:v1",cityMs,text:"Макс, это Кира. Напиши, если нужно сверить наши рабочие встречи или просьбы по проектам."});
+ if(isKira(roster))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
+   eventKey:"kira-introduction:v1",introduction:true,cityMs,text:"Макс, это Кира. Напиши, если нужно сверить наши рабочие встречи или просьбы по проектам."});
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
   if(!record)continue;
