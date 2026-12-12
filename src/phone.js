@@ -376,6 +376,18 @@ export function createPhoneSystem({
     calls.delete(chatId);
   }
 
+  async function publishPersistedCallCompletion(chatId,row,cached=null){
+    if(typeof onCallCompleted!=="function")return;
+    try{
+      const cachedCall=cached?.id===row.id?cached:null;
+      const character=cachedCall?.character??await getCharacter(row.call_type==="incoming"?row.caller_id:row.receiver_id);
+      const story=row.story_id&&(cachedCall?.story?.id===row.story_id?cachedCall.story:getStory?await getStory(row.story_id,chatId):null);
+      const transcript=await db("call_messages",{call_id:"eq."+row.id,select:"speaker_type,character_id,content,created_at",order:"created_at.desc,id.desc",limit:"100"});
+      if(!Array.isArray(transcript))return;
+      await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at},transcript:transcript.reverse(),status:"completed"});
+    }catch{console.warn("Completed call retained its transcript; completion event synchronization failed");}
+  }
+
   async function restoreCall(chatId, status, callId = null) {
     const params = {
       chat_id: `eq.${String(chatId)}`,
@@ -392,10 +404,12 @@ export function createPhoneSystem({
     if (!row) return null;
 
     if (isExpiredCall({ startedAt: row.started_at, lastResumedAt: row.last_resumed_at }, status)) {
-      await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}` }, "PATCH", {
-        status: status === "ringing" ? "missed" : "completed",
+      const terminal=status==="ringing"?"missed":"completed";
+      const written=await db("calls", { id: `eq.${row.id}`, chat_id: `eq.${String(chatId)}`, status: `eq.${status}` }, "PATCH", {
+        status: terminal,
         ended_at: new Date().toISOString(),
       });
+      if(terminal==="completed"&&written?.length===1&&written[0]?.status==="completed")await publishPersistedCallCompletion(chatId,row);
       return null;
     }
 
@@ -411,9 +425,9 @@ export function createPhoneSystem({
       });
       return null;
     }
-    const story = row.story_id && getStory
-      ? await getStory(row.story_id, chatId)
-      : await getActiveStory(chatId);
+    // A saved standalone call has no story. A reboot must not attach it
+    // to whichever story happens to be active now.
+    const story = row.story_id && getStory ? await getStory(row.story_id, chatId) : null;
     let characterMemoryContext = "";
     try {
       characterMemoryContext = getCharacterMemoryContext
@@ -1437,6 +1451,20 @@ const characters = uniqueCharacters;
     await showHeldCallsNow(ctx);
   }
 
+  async function expireStoredIncomingForResume(chatId){
+    const rows=await db("calls",{chat_id:"eq."+String(chatId),status:"eq.ringing",
+      select:"id,started_at",order:"started_at.desc,id.desc",limit:"50"});
+    if(!Array.isArray(rows))return;
+    const now=Date.now();
+    for(const row of rows){
+      const started=Date.parse(row?.started_at||"");
+      if(!row?.id||!Number.isFinite(started)||started>now||!isPhoneCallExpired(row,"ringing",now))continue;
+      await db("calls",{id:"eq."+row.id,chat_id:"eq."+String(chatId),status:"eq.ringing"},"PATCH",{
+        status:"missed",ended_at:new Date(now).toISOString(),
+      });
+    }
+  }
+
   async function resumeHeldCallNow(ctx, callId) {
     if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
@@ -1450,8 +1478,10 @@ const characters = uniqueCharacters;
       return;
     }
 
+    await expireLocalCall(ctx.chat.id, "ringing");
     let ringing = ringingCalls.get(ctx.chat.id);
     if (!ringing) {
+      await expireStoredIncomingForResume(ctx.chat.id);
       ringing = await restoreCall(ctx.chat.id, "ringing");
       if (ringing) ringingCalls.set(ctx.chat.id, ringing);
     }
@@ -1583,16 +1613,8 @@ const characters = uniqueCharacters;
     if(!Array.isArray(saved)||saved.length!==1||saved[0]?.status!=="completed")return false;
     const cached=activeCalls.get(chatId);
     if(cached?.id===row.id)activeCalls.delete(chatId);
-    // Keep every original message. Reuse the usual completion callback,
-    // without generating a greeting, summary or new dialogue.
-    try{
-      if(typeof onCallCompleted==="function"){
-        const character=cached?.id===row.id?cached.character:await getCharacter(row.call_type==="incoming"?row.caller_id:row.receiver_id);
-        const story=cached?.id===row.id?cached.story:row.story_id&&getStory?await getStory(row.story_id,chatId):null;
-        const transcript=await db("call_messages",{call_id:"eq."+row.id,select:"speaker_type,character_id,content,created_at",order:"created_at.desc,id.desc",limit:"100"});
-        await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at},transcript:transcript.reverse(),status:"completed"});
-      }
-    }catch{console.warn("Idle call closed; completion event synchronization failed");}
+    // Keep every original message. No greeting, summary or new dialogue.
+    await publishPersistedCallCompletion(chatId,row,cached);
     return true;
   }
   async function isCallActive(chatId) {

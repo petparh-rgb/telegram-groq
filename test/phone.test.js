@@ -25,6 +25,7 @@ function makeHarness({
   failOpeningWrite = false,
   getSofiaMode = async () => "mistress_slave",
   sharedTables = null,
+  onCallCompleted,
   chatId = 123,
   normalizeChatId = (value) => String(value),
   withChatLock = null,
@@ -140,6 +141,7 @@ function makeHarness({
     getSpontaneousEncounterReply,
     resolveEncounterCharacter,
     getSofiaMode,
+    onCallCompleted,
     withChatLock,
     resolveChatScope: normalizeChatId,
   });
@@ -1370,4 +1372,53 @@ test("the City phone answers the repeated Артём question from verified past
   assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
   allowDelivery=false;
   assert.equal(await lookup(),null);
+});
+
+test("held call resumes despite an unanswered ringing call that already expired",async t=>{
+ const {phone,tables,ctx}=makeHarness({providerFails:true});
+ await phone.startCall(ctx,"char-1");
+ const held=tables.calls[0];
+ await phone.holdCall(ctx);
+ assert.equal(held.status,"held");
+ assert.equal(await phone.initiateIncomingCall(123,{id:"char-1",name:"Алина",age:24},null,null,"позвонить позже",null,{notifyTelegram:false}),true);
+ const later=Date.now()+3*60_000;
+ t.mock.method(Date,"now",()=>later);
+ assert.equal(await phone.runMiniAction(ctx,"resume",held.id),true);
+ assert.equal(tables.calls[1].status,"missed");
+ assert.equal(tables.calls[0].status,"active");
+});
+
+test("cold expiry keeps the call transcript and emits one normal completion with its original story",async()=>{
+ const call={id:"old-thread",chat_id:123,story_id:"story-1",caller_id:null,receiver_id:"char-1",
+  call_type:"outgoing",status:"active",started_at:new Date(Date.now()-25*3600000).toISOString()};
+ const sharedTables={calls:[call],call_messages:[{id:"reply",call_id:call.id,speaker_type:"character",
+  content:"Проект уже в работе.",created_at:call.started_at}],messages:[]};
+ const completed=[];
+ const options={sharedTables,onCallCompleted:evt=>completed.push(evt)};
+ await makeHarness(options).phone.isCallActive(123);
+ await makeHarness(options).phone.isCallActive(123);
+ assert.equal(call.status,"completed");
+ assert.equal(completed.length,1);
+ assert.equal(completed[0].call.story.id,call.story_id);
+ assert.equal(completed[0].status,"completed");
+ assert.equal(completed[0].transcript[0].content,"Проект уже в работе.");
+ assert.equal(sharedTables.call_messages.length,1);
+});
+
+test("restarting a standalone city call does not attach it to a different active story",async()=>{
+ const call={id:"standalone-city",chat_id:123,story_id:null,caller_id:null,receiver_id:"char-1",
+  call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+ const {phone,requests}=makeHarness({calls:[call],story:{id:"later-story",title:"Другая сцена",scene:"Спальня"}});
+ assert.equal(await phone.getActiveCallStoryId(123),null);
+ assert.equal(await phone.isCallActive(123),true);
+ assert.deepEqual(requests,[]);
+});
+
+test("several missed incoming calls do not block resuming a held call after restart",async()=>{
+ const started_at=new Date(Date.now()-3*60_000).toISOString();
+ const calls=[{id:"saved-held",chat_id:123,receiver_id:"char-1",call_type:"outgoing",status:"held",started_at},
+  ...["missed-one","missed-two"].map(id=>({id,chat_id:123,caller_id:"char-1",call_type:"incoming",status:"ringing",started_at}))];
+ const {phone,ctx,tables}=makeHarness({calls});
+ assert.equal(await phone.runMiniAction(ctx,"resume","saved-held"),true);
+ assert.deepEqual(tables.calls.map(row=>row.status),["active","missed","missed"]);
 });
