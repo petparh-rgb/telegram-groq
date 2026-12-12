@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {appendCityMoneyReceipt,findCityMoneyRequest,closeCityMoneyRequest} from "./city-chat-money.js";
 import {appendCityText} from "../city-text-inbox.js";
-import {advanceProjectFunding,readProjectFunding,resolveProjectFunding,readMaxSponsorStatus,readSponsorshipSignals} from "./project-funding.js";
+import {advanceProjectFunding,readCivicInstitutions,readProjectFunding,resolveProjectFunding,readMaxSponsorStatus,readSponsorshipSignals} from "./project-funding.js";
 // Unified, authenticated game-phone domain adapter. Pure reducers; caller
 // owns world locks, compare-and-set persistence and trusted city position.
 import {canRespondLiveToItem,conversationGiftEvidence,projectLiveGiftReactions,validGiftConversation} from "./live-gift.js";
@@ -25,7 +25,7 @@ const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
  chat_transfer:["recipientId","amount","requestId"], chat_gift:["recipientId","sku","amount","requestId"], chat_decline:["recipientId","requestId"],
- imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision"], promise:["requestId"],
+ imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision","amount"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
  car_gift:["kind","assetId","giftId","recipientId","conversationType","conversationId"],
@@ -48,7 +48,8 @@ export function parseCommercePhoneAction(body){
  case "transfer":if(!key(p.recipientId)||!integer(p.amount)||p.amount<1)return null;break;
  case "buy":if(!key(p.storeId)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>12||!p.lines.every(x=>noExtra(x,["sku","quantity"])&&key(x.sku)&&Number.isInteger(x.quantity)&&x.quantity>=1&&x.quantity<=5)||p.assetId!==undefined&&!hex(p.assetId))return null;break;
  case "pay_request":if(!hex(p.requestId)||!["pay","decline"].includes(p.decision))return null;break;
- case "fund_project":if(!hex(p.requestId)||!["fund","decline"].includes(p.decision))return null;break;
+ case "fund_project":if(!hex(p.requestId)||!["fund","decline","partial"].includes(p.decision)||
+   (p.decision==="partial"?(!integer(p.amount)||p.amount<1):p.amount!==undefined))return null;break;
  case "promise":if(!hex(p.requestId))return null;break;
  case "family_card":if(typeof p.enabled!=="boolean"||![p.dailyLimit,p.monthlyAllowance,p.expectedBankRevision].every(integer))return null;break;
  case "item":
@@ -94,6 +95,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  if(!wallet||!inventory||!residence)return null;
  return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
+  civicInstitutions:readCivicInstitutions({world,worldId,cityMs}),
   projectFunding:readProjectFunding({world,worldId,cityMs}).map(request=>({...request,
     loyalty:readSponsorshipSignals({world,worldId,actorId:request.requesterId,cityMs}).loyalty})),
   sponsorship:{...readMaxSponsorStatus({world,worldId,cityMs}),...readSponsorshipSignals({world,worldId,cityMs})},
@@ -163,7 +165,7 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   r=resolveFamilyRequest({...common,requests,previous:economy,commerce,world,requestId:p.requestId,decision:p.decision});
   if(r.ok){next.living_world_city_economy=r.state;next.living_world_city_inventory=r.commerce;next.living_world_family_requests=r.requests;}break;
  case "fund_project":
-  r=resolveProjectFunding({...common,world,requestId:p.requestId,decision:p.decision});
+  r=resolveProjectFunding({...common,world,requestId:p.requestId,decision:p.decision,amount:p.amount});
   if(r.ok){next.living_world_city_economy=r.world.living_world_city_economy;next.living_world_project_funding=r.world.living_world_project_funding;}
   break;
  case "promise":r=promiseFamilyPayment({...common,previous:world.living_world_financial_promises,requests,requestId:p.requestId});if(r.ok)next.living_world_financial_promises=r.state;break;

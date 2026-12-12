@@ -33,9 +33,9 @@ export function kiraTextReply({world,worldId,roster,cityMs,payload,financeEnable
   const items=readProjectFunding({world,worldId,cityMs}).filter(p=>names.has(p.requesterId));
   const pending=items.filter(p=>p.status==="pending");
   const wantProgress=/итог|статус|продвига|что с|уже|выделил|оплачен/iu.test(payload.message);
-  const shown=wantProgress?items.filter(p=>p.status==="funded").slice(-4):pending.slice(0,4);
+  const shown=wantProgress?items.filter(p=>p.status==="funded"||p.institutionId&&p.status==="declined").slice(-4):pending.slice(0,4);
   return {world,text:shown.length?(wantProgress?"В банке подтверждено финансирование:":"Макс, вот открытые просьбы:")+"\n"+shown.map(p=>
-   names.get(p.requesterId)+" · "+clean(p.title)+" · "+projectCreditText(p.amount)+" игр. кр."
+   (p.institution||names.get(p.requesterId))+" · "+clean(p.title)+" · "+projectCreditText(wantProgress?(p.maxContribution??p.amount):p.amount)+" игр. кр."+(p.outcomeLabel?" · "+p.outcomeLabel+(p.outcomeText?": "+p.outcomeText:""):p.urgency?" · "+p.urgency:"")
   ).join("\n")+(wantProgress?"\nОплата не означает, что работы уже завершены.":"\nРешение за тобой."):(wantProgress?"Подтверждённых оплат по этим заявкам в списке нет.":"Открытых просьб о финансировании сейчас нет.")};
  }
  return null;

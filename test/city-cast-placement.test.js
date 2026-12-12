@@ -37,3 +37,33 @@ test("the foreground scale uses the plate height and cover crop, not window heig
  assert.ok(wide.standingHeight>=165 && wide.y<=367,wide);
  assert.ok(wide.x-wide.width/2>=844*.475);
 });
+
+test("every bundled interior uses a calibration for the exact artwork",async()=>{
+ const {cityVenueArt,cityVenueAsset}=await import("../src/city-venue-art.js");
+ const {createHash}=await import("node:crypto");
+ const {cityArchitecturalFloorReferences:ref,projectCityArchitecturalFloor:p}=await import("../src/city-cast-placement.js");
+ for(const [id,art] of Object.entries(cityVenueArt)){
+  const r=ref[id];
+  assert.ok(r,id);
+  assert.equal(r.digest,createHash("sha256").update(cityVenueAsset(art.src)).digest("hex"),id);
+  for(const [width,height] of [[320,568],[390,844],[667,375],[844,390],[932,430],[1440,900]]){
+   const fit=p(r,width,height,960,540);
+   assert.ok(fit,id+" "+width+"×"+height);
+   assert.ok(fit.y<=height-40,id);
+   assert.ok(fit.x-fit.width/2>=12-Number.EPSILON*width && fit.x+fit.width/2<=width-12+Number.EPSILON*width,id);
+   assert.ok(fit.standingHeight/height>=.28,id+" "+width+"×"+height);
+  }
+ }
+});
+
+test("clipped landscape contacts recede only along a measured clear aisle",async()=>{
+ const {cityArchitecturalFloorReferences:ref,projectCityArchitecturalFloor:p}=await import("../src/city-cast-placement.js");
+ const room=ref.stripclub,width=844,height=390;
+ const result=p(room,width,height,960,540);
+ const artHeight=width/960*540,dy=(height-artHeight)/2;
+ const visibleFloor=(result.y-dy)/artHeight;
+ assert.ok(visibleFloor>=room.minFloor && visibleFloor<room.floor);
+ assert.ok(Math.abs((result.standingHeight/artHeight)/room.height -
+  (visibleFloor-room.horizon)/(room.floor-room.horizon))<1e-8);
+ assert.equal(p(room,1440,380,960,540),null);
+});

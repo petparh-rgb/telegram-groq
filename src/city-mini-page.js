@@ -232,6 +232,13 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
 @media(orientation:portrait){
  #city-location-window[data-architectural-plate] #city-sofia-wardrobe label{display:none}
  #city-location-window[data-architectural-plate] #city-sofia-wardrobe{padding-block:3px;margin-top:5px}
+ /* Preserve the measured figure height: a long/translated room header
+    scrolls above the cast instead of covering faces or scaling people down. */
+ #city-location-window[data-fit-architectural-header] .city-location-top{max-height:calc(var(--ref-header-max) - max(14px,env(safe-area-inset-top)));overflow:auto;overscroll-behavior:contain;pointer-events:auto}
+ #city-location-window[data-fit-architectural-header] :is(.city-window-header,.city-window-tools){gap:4px}
+ #city-location-window[data-fit-architectural-header] .city-window-header button{font-size:12px;padding-inline:7px;min-height:44px}
+ #city-location-window[data-fit-architectural-header] .city-location-identity{margin-top:5px}
+ #city-location-window[data-fit-architectural-header] #city-full-location-title{font-size:clamp(20px,5.6vw,27px)}
 }
 @media(orientation:portrait) and (max-height:680px){
  #city-location-window .city-location-identity{max-height:24dvh;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
@@ -876,6 +883,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     locationBackground.removeAttribute("src");locationBackground.hidden=true;
     locationShownId=null;verifiedArchitecturalArt=false;
     locationWindow.removeAttribute("data-architectural-plate");
+    locationWindow.removeAttribute("data-fit-architectural-header");
     locationBackground.style?.removeProperty?.("object-position");
   }
   function updateArchitecturalFloor(){
@@ -883,17 +891,25 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const w=locationWindow.clientWidth,h=locationWindow.clientHeight;
     if(!verifiedArchitecturalArt||!ref||!locationWindow.open||locationBackground.hidden||!w||!h)return;
     const projection=projectArchitecturalFloor(ref,w,h,locationBackground.naturalWidth,locationBackground.naturalHeight);
+    locationWindow.removeAttribute("data-fit-architectural-header");
     if(!projection){locationWindow.removeAttribute("data-architectural-plate");return;}
     locationBackground.style?.setProperty("object-position",String((w<=h?ref.portraitFocus:ref.landscapeFocus)*100)+"% center");
     for(const [key,value] of [["x",projection.x],["width",projection.width],["y",projection.y],["base",projection.standingHeight/.948]]){
       locationWindow.style?.setProperty("--ref-"+key,value.toFixed(2)+"px");
     }
     locationWindow.setAttribute("data-architectural-plate",place);
+    if(Number.isFinite(ref.minFloor)&&w<=h){
+      const groupClearance=projection.y - projection.standingHeight*1.16 - 8;
+      locationWindow.style?.setProperty("--ref-header-max",Math.max(72,groupClearance).toFixed(2)+"px");
+      locationWindow.setAttribute("data-fit-architectural-header","");
+    }
+
   }
   locationBackground.addEventListener("load",updateArchitecturalFloor);
   locationBackground.addEventListener("error",()=>{
     if(locationWindow.open)locationBackground.hidden=true;
     locationWindow.removeAttribute("data-architectural-plate");
+    locationWindow.removeAttribute("data-fit-architectural-header");
   });
   async function renderLocationBackground(loc){
     if(locationShownId===loc.id)return;
@@ -3596,6 +3612,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       for(const grant of grants){
         const row=commerceRow(grant.title,commerceContact(grant.requesterId)+(grant.role?" · "+grant.role:"")+" · "+(projectStatuses[grant.status]||"Статус уточняется"));
         row.append(element("small",grant.purpose),element("strong",commerceCredit(grant.amount)));
+        if(grant.institutionId)row.append(element("small",grant.outcomeLabel?
+          grant.outcomeLabel+" · взнос Макса: "+commerceCredit(grant.maxContribution)+(grant.outcomeText?" · "+grant.outcomeText:grant.remainingAmount?" · не хватает "+commerceCredit(grant.remainingAmount):""):
+          "Срочность: "+grant.urgency+" · "+grant.impactIfDelayed));
         if(grant.status==="funded"&&grant.loyalty>0)row.append(element("small","Лояльность получателя за поддержку: +"+grant.loyalty));
         if(grant.status==="pending"){
           row.append(commerceButton("Открыть переписку",()=>showCityText(grant.requesterId),false));
