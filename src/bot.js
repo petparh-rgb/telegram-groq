@@ -104,6 +104,7 @@ import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipConte
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
+import {readStoryReplyReview} from "./story-reply-review.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
 import { validateArchiveBatchResult, FACT_ARCHIVE_BATCH_SIZE, normalizeArchivedFacts, parseFactArchiveResponse, rankRelevantArchivedFacts, selectFactArchiveBatch, buildFactArchiveCursorFilter } from "./fact-archive.js";
 import { createWorldLifeSystem } from "./world-life.js";
@@ -2897,8 +2898,9 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
             "ПРОВЕРКА ПАМЯТИ В ЭТОЙ ЖЕ ПРОВЕРКЕ: каждое утверждение о прошлом (встречи, места, действия, слова, обещания, чувства и события) должно подтверждаться только прямыми источниками в следующем системном сообщении. Контекстные подсказки не доказывают, что событие произошло. Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
-            "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, верни ровно НЕ УВЕРЕНА.",
-            "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного. Иначе верни только исправленный текст."
+            "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, отклони черновик.",
+            "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного.",
+            'Верни только один JSON-объект без комментариев: {"status":"unchanged"} если черновик можно показать без правок; {"status":"edited","text":"только готовая реплика персонажа"} если исправил; {"status":"reject"} если нельзя исправить. Никогда не описывай ход проверки в text.'
           ].join("\n")
         },
         {
@@ -2925,8 +2927,8 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
       temperature: 0,
       max_tokens: 700,
     });
-    const checked = result.choices[0]?.message?.content?.trim() || "";
-    if (!checked || checked === "НЕ УВЕРЕНА" || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
+    const checked = readStoryReplyReview(result.choices[0]?.message?.content, draft);
+    if (!checked || checked.length < 8 || checked.length > Math.max(2200, draft.length * 2)) return "";
     if (hasCorruptedUnicode(checked)) return "";
     const checkedViolation = getStoryOutputViolation(checked, sceneGuardOptions);
     if (checkedViolation) {
