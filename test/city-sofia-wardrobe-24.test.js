@@ -32,10 +32,10 @@ test("the mobile menu lists the 25 complete outfit IDs, grouped, with a separate
   assert.doesNotThrow(()=>new Function(cityMiniScript));
 });
 
-test("furniture-sensitive floor override is limited to Sofia alone and known room artwork",()=>{
-  assert.match(cityMiniScript,/list\.length===1&&list\[0\]\.characterId===sofiaId/);
-  assert.match(cityMiniScript,/locationBackground\.getAttribute\("src"\)===venueArt\.get\(room\)\?\.src/);
-  assert.match(cityMiniHtml,/data-sofia-clear-floor="stripclub"[^}]+75\.5%/);
+test("the wardrobe keeps the approved photos while floor calibration applies to the whole cast",()=>{
+  assert.match(cityMiniScript,/floorCalibrations\[loc\.id\]/);
+  assert.match(cityMiniScript,/standingScale\(person\.characterId,castRatios/);
+  assert.doesNotMatch(cityMiniHtml,/data-sofia-clear-floor/);
 });
 
 test("the black satin look is separate from the cherry set and available in a solo bedroom scene",()=>{

@@ -1,3 +1,4 @@
+import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
 import {cityHolidayClubArt} from "./city-holiday-club-art.js";
 import {cityHolidayArt} from "./city-holiday-art.js";
@@ -10,7 +11,7 @@ import {cityFriendWardrobe,defaultCityFriendLook} from "./city-friend-wardrobe.j
 import {defaultSofiaOutfit} from "./city-sofia-outfit-context.js";
 import {CITY_COAST_VOUCHER} from "./living-world/vacation-config.js";
 import { STRIP_CLUB_ROOM_IDS } from "./city-navigation.js";
-import { cityDepthProfiles, cityDepthSlots, defaultCityDepth } from "./city-depth.js";
+import { cityDepthProfiles, defaultCityDepth } from "./city-depth.js";
 import { cityGiftArt,cityGiftArtCss } from "./city-gift-art.js";
 import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
@@ -211,18 +212,24 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
 #city-location-window{--city-floor:68%;--city-cast-h:min(24vh,175px);--city-cast-h:min(24dvh,175px);--city-depth-base:min(24dvh,175px);--city-depth-unit:min(4dvh,32px);--city-cast-w:min(94%,760px);--city-cast-x:50%}
 .city-cast-layer{position:absolute;z-index:1;top:calc(var(--city-floor) - .948 * var(--city-depth-base) - var(--city-depth-unit));left:var(--city-cast-x);transform:translateX(-50%);display:flex;align-items:flex-start;justify-content:center;justify-content:safe center;gap:clamp(2px,2vw,16px);overflow-x:auto;overflow-y:hidden;width:var(--city-cast-w);padding:0 3px 4px;scrollbar-width:thin}
 .city-cast-layer:empty{pointer-events:none}
-/* The room floor and cast overlay must align even when the cover crop exposes
-   seating or a platform. Only calibrate Sofia alone on these fixed artworks. */
-#city-location-window[data-sofia-clear-floor="stripclub"] .city-cast-layer{--city-floor:75.5%}
-@media(orientation:landscape) and (max-height:520px){
-  #city-location-window[data-sofia-clear-floor] .city-cast-layer{--city-cast-x:53%;--city-floor:78.5%}
-  #city-location-window[data-sofia-clear-floor="stripclub"] .city-cast-layer{--city-cast-x:54%;--city-floor:84.6%}
+.city-cast-layer{padding-top:0;min-height:calc(var(--city-depth-base) * 1.15 + var(--city-depth-unit) + 32px);max-width:var(--city-cast-w)}
+/* In portrait the actions always start below the calibrated contact plane. */
+.city-location-lower{max-height:max(56px,calc(100% - var(--city-floor) - 33px));overflow:auto;overscroll-behavior:contain}
+.city-location-lower>*{pointer-events:auto}
+#city-location-window{--city-cast-x:var(--floor-x,50%);--city-cast-w:min(var(--floor-w,94%),760px);--city-floor:var(--floor-y,68%)}
+.city-cast-layer{--cast-art-scale:var(--floor-scale,1)}
+@media(orientation:portrait){
+ #city-location-window[data-compact-floor] .city-cast-layer{gap:3px}
+ #city-location-window[data-compact-floor] .city-cast-sprite{min-width:0;grid-template-columns:minmax(0,1fr);flex-basis:calc((100% - 9px) / var(--cast-visible-count,1))}
+ #city-location-window[data-compact-floor] .city-cast-name{padding-inline:3px}
 }
-.city-cast-layer{padding-top:0;min-height:calc(var(--city-depth-base) + var(--city-depth-unit) + 32px)}
+@media(orientation:portrait) and (max-height:680px){
+ #city-location-window .city-location-identity{max-height:24dvh;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
+}
 #city-venue-condition{max-width:min(100%,520px);padding:4px 7px;background:#100b1de8;color:#f5e8ff;border-radius:6px;margin-top:5px;font-size:12px}
 #city-quiet-presence{display:flex;flex-wrap:wrap;gap:4px 8px;max-width:min(100%,520px);margin-top:5px;font-size:12px;color:#f5e8ff}
 #city-quiet-presence p{margin:0;padding:2px 6px;border-radius:6px;background:#100b1de8}
-.city-cast-layer .city-cast-sprite{--city-cast-h:calc(var(--city-depth-base) * var(--sprite-depth-scale,1));margin-top:calc(var(--city-depth-unit) + .948 * var(--city-depth-base) - .948 * var(--city-cast-h) + var(--sprite-depth-offset,0px));position:relative;z-index:var(--sprite-depth-z,1)}
+.city-cast-layer .city-cast-sprite{--city-cast-h:calc(var(--city-depth-base) * var(--sprite-depth-scale,1) * var(--cast-art-scale,1));margin-top:calc(var(--city-depth-unit) + .948 * var(--city-depth-base) - .948 * var(--city-cast-h) + var(--sprite-depth-offset,0px));position:relative;z-index:1}
 .city-cast-layer .city-cast-sprite img.city-cutout{filter:brightness(var(--sprite-depth-light,1)) saturate(.95) drop-shadow(0 1px 2px #10091466)}
 .city-cast-layer .city-cast-sprite:has(img.city-cutout):before{height:clamp(4px,1.4dvh,10px);width:60%;left:20%;transform:translateY(-28%);background:radial-gradient(ellipse,#0e0919c4 0%,#1e142572 47%,transparent 75%);filter:blur(1px)}
 #city-location-window[data-location-depth] .city-location-shade{background:linear-gradient(180deg,#0b0615db 0%,transparent 30%,transparent 44%,rgb(8 5 16 / var(--city-ground-shade,.3)) 78%,#080510e8 100%),radial-gradient(ellipse at 50% 46%,transparent 40%,rgb(14 10 21 / var(--city-edge-shade,.12)) 100%)}
@@ -242,12 +249,14 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
 @keyframes city-cast-arrives{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){.city-cast-sprite{animation:city-cast-arrives .22s ease-out both}}
 @media(orientation:landscape) and (max-height:520px){
-  #city-location-window{--city-cast-w:49%;--city-cast-x:26%;--city-cast-h:min(31dvh,118px);--city-depth-base:min(31dvh,118px);--city-depth-unit:min(4dvh,16px)}
-  .city-location-lower{align-self:flex-end;margin-left:auto;margin-right:0;width:49%;max-height:100%;overflow:auto}
-  #city-full-location-actions{max-height:35dvh}
+  #city-location-window{--city-cast-w:var(--floor-land-w,49%);--city-cast-x:var(--floor-land-x,73%);--city-floor:var(--floor-land-y,85%);--city-cast-h:min(30dvh,118px);--city-depth-base:min(30dvh,118px);--city-depth-unit:min(4dvh,16px)}
+  .city-cast-layer{--cast-art-scale:var(--floor-land-scale,1)}
+  #city-location-window .city-location-identity{width:44%;max-height:34dvh;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
+  .city-location-lower{align-self:flex-start;margin-left:0;margin-right:auto;width:44%;max-height:48dvh;overflow:auto}
+  #city-full-location-actions{max-height:42dvh}
 }
 .city-cast-layer[data-approach="true"]{overflow:visible}
-.city-cast-sprite[data-approaching="true"]{position:relative;z-index:10;opacity:1;transform-origin:50% 70%}
+.city-cast-sprite[data-approaching="true"]{position:relative;z-index:10;opacity:1;transform-origin:50% 87%}
 #city-location-meet-note{max-width:max-content;border:1px solid #6b547e;border-radius:11px;background:#120d20ed;color:#fff;padding:6px 9px;margin:0 0 6px}
 .story-nearby-speaker{display:flex;align-items:center;gap:10px;border:1px solid #604b76;border-radius:12px;padding:8px 11px;background:#241833;margin:8px 0}
 .story-nearby-speaker svg,.story-nearby-speaker img.city-cutout{width:37px;height:40px;flex-shrink:0;object-fit:cover;object-position:50% 14%}
@@ -589,7 +598,8 @@ export const cityMiniScript = `
 const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt})}));
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
-  const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthSlots = ${JSON.stringify(cityDepthSlots)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
+  const castRatios=${JSON.stringify(cityCastHeightRatios)},floorCalibrations=${JSON.stringify(cityCastFloorCalibrations)},standingScale=${cityStandingScale.toString()};
+  const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
   const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
   const trioBedroom=${JSON.stringify(sofiaArtemVladBedroom)};
   const livingLooks=${JSON.stringify(sofiaLivingLooks)},livingRoom=${JSON.stringify(sofiaLivingRoom)};
@@ -855,7 +865,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     byId("city-location-symbol-path").setAttribute("d",symbols[loc.id]||symbols[loc.parent]||symbols.center);
     const art=venueArt.get(loc.id);
     const depth=getLocationDepth(loc.id);
-    locationWindow.style?.setProperty("--city-floor",String(art?.floorPercent??depth.floor)+"%");
+    const authored=Object.hasOwn(floorCalibrations,loc.id)?floorCalibrations[loc.id]:null;
+    if(loc.id==="homehall"&&authored)locationWindow.setAttribute("data-compact-floor","");
+    else locationWindow.removeAttribute("data-compact-floor");
+    const floor=authored??[50,94,art?.floorPercent??depth.floor,1,73,49,85,1];
+    ["x","w","y","scale","land-x","land-w","land-y","land-scale"].forEach((key,i)=>
+      locationWindow.style?.setProperty("--floor-"+key,String(floor[i])+(key.endsWith("scale")?"":"%")));
     applyLocationDepth(locationWindow,depth);
     if(art){locationBackground.src=art.src;locationBackground.hidden=false;return;}
     try{
@@ -953,8 +968,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     try{
       const motion=sprite.animate([
         {transform:"translateY(0) scale(1)",offset:0},
-        {transform:"translateY(6px) scale(1.13)",offset:.52},
-        {transform:"translateY(14px) scale(1.26)",offset:1},
+        {transform:"translateY(0px) scale(1.13)",offset:.52},
+        {transform:"translateY(0px) scale(1.22)",offset:1},
       ],{duration:380,easing:"ease-out",fill:"forwards"});
       approachMotion=motion;
       await Promise.race([motion.finished.catch(()=>{}),new Promise(resolve=>{timer=setTimeout(resolve,480);})]);
@@ -1114,12 +1129,6 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(!gymPoseAllowed&&showSofiaGymLaces){showSofiaGymLaces=false;gymPoseVersion++;castNodes.delete(sofiaId);}
     sofiaGymStanding.setAttribute("aria-pressed",String(!showSofiaGymLaces));
     sofiaGymLaces.setAttribute("aria-pressed",String(showSofiaGymLaces));
-    const room=current?.id;
-    const calibrated=list.length===1&&list[0].characterId===sofiaId&&
-      ["stripclub","cityhall","bank","homebathroom"].includes(room)&&
-      locationBackground.getAttribute("src")===venueArt.get(room)?.src;
-    if(calibrated)locationWindow.setAttribute("data-sofia-clear-floor",room);
-    else locationWindow.removeAttribute("data-sofia-clear-floor");
     const sofiaHere=list.some(person=>person.characterId===sofiaId&&cityCutoutId(person));
     sofiaWardrobePanel.hidden=!sofiaHere;
     if(!sofiaHere||castLocation!==current.id){
@@ -1129,7 +1138,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       castLayer.replaceChildren();castNodes.clear();castLocation=current.id;
     }
     const seen=new Set(),nodes=[],depth=getLocationDepth(current.id);
-    for(const person of list){
+    for(const person of [...list].sort((a,b)=>a.characterId.localeCompare(b.characterId))){
       if(seen.has(person.characterId))continue;
       seen.add(person.characterId);
       const sprite=castNodes.get(person.characterId)||makeLocationSprite(person,current);
@@ -1138,14 +1147,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const label="Поговорить: "+person.name;
       if(sprite.name.textContent!==person.name)sprite.name.textContent=person.name;
       if(sprite.button.getAttribute("aria-label")!==label)sprite.button.setAttribute("aria-label",label);
-      const slot=depthSlots[nodes.length%depthSlots.length];
-      sprite.button.style?.setProperty("--sprite-depth-scale",(depth.scale*slot.scale*(showSofiaGymLaces&&gymPoseAllowed&&person.characterId===sofiaId ? .62 : 1)).toFixed(3));
-      sprite.button.style?.setProperty("--sprite-depth-offset",(depth.spread*slot.depth*2).toFixed(1)+"px");
-      sprite.button.style?.setProperty("--sprite-depth-z",String(3+Math.round(slot.depth*2)));
-      sprite.button.style?.setProperty("--sprite-depth-light",(1+Math.min(0,slot.depth)*.11).toFixed(2));
+      const pose=showSofiaGymLaces&&gymPoseAllowed&&person.characterId===sofiaId ? .62 : 1;
+      sprite.button.style?.setProperty("--sprite-depth-scale",standingScale(person.characterId,castRatios,depth.scale*pose).toFixed(3));
       nodes.push(sprite.button);
     }
     for(const id of castNodes.keys())if(!seen.has(id))castNodes.delete(id);
+    castLayer.style?.setProperty("--cast-visible-count",String(Math.max(1,Math.min(nodes.length,4))));
     const currentNodes=Array.from(castLayer.children);
     if(nodes.length!==currentNodes.length||nodes.some((node,i)=>node!==currentNodes[i]))castLayer.replaceChildren(...nodes);
   }
@@ -4027,10 +4034,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     applyLocationDepth(stage,depth);
     stage.style?.setProperty("--story-floor",depth.storyFloor+"%");
     stage.style?.setProperty("--story-scale",String(depth.scale));
-    const slots=people.map((person,index)=>{
-      const slot=element("div","","story-stage-person"),plane=depthSlots[index%depthSlots.length];
-      slot.style?.setProperty("--story-person-scale",String(plane.scale));
-      slot.style?.setProperty("--story-person-offset",String(Math.max(0,-plane.depth)*depth.spread)+"px");
+    const slots=people.map(person=>{
+      const slot=element("div","","story-stage-person");
+      slot.style?.setProperty("--story-person-scale",String(standingScale(person.characterId,castRatios,.90)));
       slot.dataset.characterId=person.characterId;
       slot.setAttribute("role","img");slot.setAttribute("aria-label",person.name+" в полный рост");
       const fallbackFigure=cityCharacterFigure(person,"full");
