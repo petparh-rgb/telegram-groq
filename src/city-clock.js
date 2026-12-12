@@ -7,11 +7,27 @@ export const CITY_SKIP_HOURS = Object.freeze([1, 3, 6, 12]);
 const HOUR = 3600000;
 const validTime = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000;
 const validRevision = n => Number.isSafeInteger(n) && n >= 0;
+function normalizeCitySkipReplay(raw){
+ if(!validTime(raw?.skippedFromCityMs))return null;
+ const stored=raw.skipReplay;
+ const toCityMs=stored?.toCityMs??raw.cityAnchorMs;
+ const realMs=stored?.realMs??raw.realAnchorMs;
+ const rate=stored?.rate??raw.rate;
+ if(!validTime(toCityMs)||!validTime(realMs)||!validCityClockRate(rate)||
+   realMs>raw.realAnchorMs||!CITY_SKIP_HOURS.includes((toCityMs-raw.skippedFromCityMs)/HOUR))return null;
+ return {fromCityMs:raw.skippedFromCityMs,toCityMs,realMs,rate};
+}
+function carryCitySkipReplay(clock){
+ const replay=normalizeCitySkipReplay(clock);
+ if(!replay)return {};
+ const {fromCityMs,...skipReplay}=replay;
+ return {skippedFromCityMs:fromCityMs,skipReplay};
+}
 export function readCityClock(raw) {
   if (!raw || typeof raw !== "object" || !validCityClockRate(raw.rate) ||
       !validTime(raw.realAnchorMs) || !validTime(raw.cityAnchorMs) ||
       !validRevision(raw.revision) || (raw.paused!==undefined&&typeof raw.paused!=="boolean")) return null;
-  return {realAnchorMs:raw.realAnchorMs,cityAnchorMs:raw.cityAnchorMs,
+  return {...carryCitySkipReplay(raw),realAnchorMs:raw.realAnchorMs,cityAnchorMs:raw.cityAnchorMs,
     rate:raw.rate,revision:raw.revision,...(raw.paused===true?{paused:true,...(raw.manualPause===true?{manualPause:true}:{})}:{})};
 }
 export function createCityClock(realNow, cityNow = realNow) {
@@ -36,7 +52,14 @@ export function skipCityClock(clock, realNow, hours, expectedRevision) {
   const skippedFromCityMs=cityTimeAt(c,realNow).getTime();
   const target=skippedFromCityMs+hours*HOUR;
   if(!validTime(target)) return null;
-  return {...c,realAnchorMs:realNow,cityAnchorMs:target,revision:c.revision+1,skippedFromCityMs};
+  return {...c,realAnchorMs:realNow,cityAnchorMs:target,revision:c.revision+1,skippedFromCityMs,
+    skipReplay:{toCityMs:target,realMs:realNow,rate:c.rate}};
+}
+// A speed or focus change can move the live anchor, but must not
+// change the already accepted historical window awaiting route replay.
+export function readCitySkipReplay(raw){
+ const clock=readCityClock(raw);
+ return clock?normalizeCitySkipReplay(clock):null;
 }
 export function elapsedCityHours(lastCityMs, currentCityMs) {
   if (!validTime(lastCityMs) || !validTime(currentCityMs) || currentCityMs<lastCityMs)
