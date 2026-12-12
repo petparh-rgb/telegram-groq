@@ -1,4 +1,4 @@
-import {eligibleNightClubVisitor} from "./night-club.js";
+import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,eligibleNightClubVisitor} from "./night-club.js";
 import {getCityLocation} from "./city-navigation.js";
 
 const H=3600000,DAY=24*H;
@@ -72,9 +72,15 @@ export function cityHolidayBanner(now){
   ...(event?{text:event.title+" · "+getCityLocation(event.locationId).name+" · "+hh(event.startsAt)+"–"+hh(event.endsAt)}:{text:"Праздничная программа на сегодня завершена."})};
 }
 const hh=at=>new Date(at).toISOString().slice(11,16);
-export function cityHolidayCalendar(now){
- return cityHolidayProgram(now,{lookAhead:DAY}).map(e=>({kind:"holiday",name:"Новогодняя программа",activity:e.title,
+export function cityHolidayCalendar(now,roster=[]){
+ const rows=cityHolidayProgram(now,{lookAhead:DAY}).map(e=>({kind:"holiday",name:"Новогодняя программа",activity:e.title,
   locationName:getCityLocation(e.locationId).name,startsAt:new Date(e.startsAt).toISOString(),endsAt:new Date(e.endsAt).toISOString()}));
+ const slot=cityNewYearFriendsWindow(now);
+ if(slot&&now.getTime()<slot.endsAt&&CITY_NEW_YEAR_FRIENDS.every(id=>roster.some(p=>String(p.id)===id&&eligibleNightClubVisitor(p))))rows.push({
+  kind:"holiday",name:"София, Алина, Артём и Роман",activity:"Новогодняя встреча · запланировано",
+  locationName:"Ночной клуб · лаунж",startsAt:new Date(slot.startsAt).toISOString(),endsAt:new Date(slot.endsAt).toISOString(),
+ });
+ return rows;
 }
 export function cityHolidayNews(now,roster=[]){
  const season=cityHolidaySeason(now);
@@ -94,7 +100,7 @@ export function cityHolidayNews(now,roster=[]){
   const found=roster.filter(p=>p?.citySchedule?.profile_key==="city-mayor"&&String(p.name??"").trim());
   const byline=found.length===1?"Мэр · "+String(found[0].name).trim().slice(0,70):"Мэрия";
   news.unshift({key:"holiday-"+season.year+"-club-gallery",at:Date.UTC(season.year+1,0,1),title:"Новогодняя ночь в клубе",
-   text:"Два постановочных кадра праздничного танцпола: перед полуночью и в момент встречи Нового года.",discussionTopic:"holiday",gallery:["club-before","club-midnight"]});
+   text:"От первых гостей до салюта над городом. Постановочные кадры новогодней ночи.",discussionTopic:"holiday",gallery:["club-arrival","club-tree","club-bar","club-before","club-music","club-midnight","club-terrace","club-lounge","club-karaoke","club-water"]});
   news.unshift({key:"holiday-"+season.year+"-mayor",at:Date.UTC(season.year+1,0,1),title:"Новогоднее обращение мэра",
    text:"Дорогие жители! С Новым годом! Спасибо тем, кто в эту ночь на смене, и всем, кто делает наш город своим домом. Пусть в новом году будет больше поводов собираться вместе. Берегите друг друга и хороших вам праздников!",discussionTopic:"holiday",illustration:"mayor",byline});
  }

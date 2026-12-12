@@ -24,6 +24,27 @@ export function cityNewYearParty(cityNow){
   return null;
 }
 
+export const CITY_NEW_YEAR_FRIENDS = Object.freeze([
+  "a68131a1-65b5-4fcc-a948-6ac7bc136c70", // София
+  "5cd10d42-9b81-401b-91f1-ac6c96bdaf64", // Алина
+  "0129819b-5b1b-4509-bca6-8b4fc08f99ca", // Артём
+  "b8b7189f-29d0-4f06-8a43-d91912128f5f", // Роман
+]);
+export const CITY_NEW_YEAR_FRIENDS_ACTIVITY = "Встреча Нового года с друзьями";
+
+export function cityNewYearFriendsWindow(cityNow){
+  const phase=cityNewYearParty(cityNow);
+  if(!phase)return null;
+  const year=cityNow.getUTCFullYear()-(phase==="celebrating"?1:0);
+  return {startsAt:Date.UTC(year,11,31,23,30),endsAt:Date.UTC(year+1,0,1,1),zoneId:"clublounge"};
+}
+
+export function cityNewYearFriendsAt(character,cityNow){
+  const slot=cityNewYearFriendsWindow(cityNow),t=cityNow?.getTime();
+  return slot&&eligibleNightClubVisitor(character)&&CITY_NEW_YEAR_FRIENDS.includes(String(character.id))&&
+    slot.startsAt<=t&&t<slot.endsAt?slot:null;
+}
+
 export function isCityNewYearParty(cityNow){
   const phase=cityNewYearParty(cityNow);
   return phase==="gathering"||phase==="celebrating";
@@ -141,4 +162,20 @@ export function advanceClubIntoxication(previous,characters,operations,events,ci
     if(updated)next[id]=updated;
   }
   return next;
+}
+
+// The holiday can change mood, never consent. Even if a drink and a sleep
+// are both reported in one interval, don't infer capacity or intimacy from it.
+export function allowNewYearPrivateScene(scene,{prior,characters,operations,events,cityStart,cityEnd}={}){
+  if(!scene||!["ongoing","finished"].includes(scene.intimacy))return true;
+  if(!Number.isSafeInteger(cityStart)||!Number.isSafeInteger(cityEnd)||cityStart>cityEnd)return true;
+  const from=new Date(cityStart),to=new Date(cityEnd);
+  const holidayOverlap=isCityNewYearParty(from)||isCityNewYearParty(to)||
+    [from.getUTCFullYear(),to.getUTCFullYear()-1,to.getUTCFullYear()]
+      .some(y=>cityStart<=Date.UTC(y,11,31,22)&&Date.UTC(y,11,31,22)<=cityEnd);
+  if(!holidayOverlap)return true;
+  const drinksOnly=Array.isArray(operations)?operations.filter(op=>op?.type==="drink"):[];
+  const drinking=advanceClubIntoxication(prior,characters,drinksOnly,events,cityStart,cityEnd);
+  return !(Array.isArray(scene.participant_ids)&&scene.participant_ids.some(id=>
+    (readClubIntoxication(drinking[String(id)])?.level??0)>0));
 }

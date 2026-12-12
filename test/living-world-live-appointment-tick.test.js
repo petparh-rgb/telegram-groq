@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
-import {cityNewYearParty} from "../src/night-club.js";
+import {CITY_NEW_YEAR_FRIENDS,cityNewYearParty} from "../src/night-club.js";
 import {advanceSkippedCityMovement} from "../src/living-world/clock-movement-replay.js";
 import {cityResidentAddresses} from "../src/city-resident-addresses.js";
 import {advancePublicInvitations} from "../src/living-world/public-invitations-bridge.js";
@@ -52,10 +52,11 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
  const opening=Date.parse("2026-12-31T22:00:00Z");
  const guests=[
   {id:citySofiaId,name:"София",age:28},
+  ...["Алина","Артём","Роман"].map((name,i)=>({id:CITY_NEW_YEAR_FRIENDS[i+1],name,age:30})),
   {id:"mayor",name:"Мэр",age:45},
   {id:"dancer",name:"Ника",age:27,citySchedule:{profile_key:"stripclub-dancer-nika"}},
   {id:"park",name:"Лика",age:29,citySchedule:{profile_key:"night-park-lika"}},
-  ...Array.from({length:34},(_,i)=>({id:"guest-"+i,name:"Житель "+i,age:30})),
+  ...Array.from({length:31},(_,i)=>({id:"guest-"+i,name:"Житель "+i,age:30})),
  ];
  const partyRoster=[...guests.map(g=>({...g,cityAddresses:cityResidentAddresses(worldId,g)})),
   {id:"max",name:"Макс",age:35},{id:"minor",name:"Подросток",age:17}];
@@ -75,7 +76,7 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
  assert.equal(first.living_world_execution.arrivals,0,"a calendar plan is not attendance");
  let next=first;
  for(let now=opening+CITY_APPOINTMENT_POLL_MS;now<=opening+10*M;now+=CITY_APPOINTMENT_POLL_MS)next=tick(next,now);
- for(const {id,name} of guests)assert.equal(next.per_character[id].public_location_id,"clubdance",name+" actually reached the dance floor by midnight");
+ for(const {id,name} of guests)assert.equal(next.per_character[id].public_location_id,CITY_NEW_YEAR_FRIENDS.includes(id)?"clublounge":"clubdance",name+" reached the assigned room by midnight");
  assert.equal(next.per_character.max.public_location_id,"center");
  assert.equal(next.per_character.minor.public_location_id,"center");
  assert.equal(next.living_world_presence,undefined,"party co-location is not a recorded private scene or group-plan outcome");
@@ -90,5 +91,5 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
   lastSimulatedAt:iso(opening),expandedZones:true,privateEgress:true});
  assert.equal(replay.changed,true);
  assert.equal(replay.world.city_clock_operational_revision,1);
- for(const {id,name} of guests)assert.equal(replay.world.per_character[id].public_location_id,"clubdance",name+" also reaches the party during a replay");
+ for(const {id,name} of guests)assert.equal(replay.world.per_character[id].public_location_id,CITY_NEW_YEAR_FRIENDS.includes(id)?"clublounge":"clubdance",name+" also reaches the party during a replay");
 });

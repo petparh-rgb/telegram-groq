@@ -182,7 +182,7 @@ const miniOptions={
     ?readCitySocialArt(async()=>[],world,scene,mature):{bytes:loanIllustration,contentType:"image/webp"},citySocial:async(id,mature,action,news)=>{
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30},{id:art,name:"Артём",age:30,gender:"мужской"}],
-      cityMs:socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
+      cityMs:news&&process.env.CITY_HOLIDAY_FIXTURE==="1"?Date.parse("2027-01-01T00:02:00Z"):socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
     if(!action)return readCitySocial(params);
     const comment=typeof action.text==="string";
     const change=comment?submitCitySocialComment(params,action):changeCitySocialLike(params,action);

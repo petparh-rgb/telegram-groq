@@ -2,7 +2,7 @@ import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
 import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
-import {CITY_NEW_YEAR_ACTIVITY,eligibleNightClubVisitor,isCityNewYearParty,isClubRoom,isNightClubOpen} from "./night-club.js";
+import {CITY_NEW_YEAR_ACTIVITY,CITY_NEW_YEAR_FRIENDS_ACTIVITY,cityNewYearFriendsAt,eligibleNightClubVisitor,isCityNewYearParty,isClubRoom,isNightClubOpen} from "./night-club.js";
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
 // Public co-location is a meeting opportunity, never proof of a conversation.
@@ -164,6 +164,9 @@ function baseCityRoutine(character, now = new Date()) {
   if (!character?.id || !isAdult(character)) return null;
   const name = normalize(character.name);
   if (!name || name === "макс") return null;
+  const newYearFriends=cityNewYearFriendsAt(character,now);
+  if(newYearFriends)return {characterId:String(character.id),name:String(character.name),locationId:"nightclub",
+    scheduledZoneId:newYearFriends.zoneId,activity:CITY_NEW_YEAR_FRIENDS_ACTIVITY,cityHoliday:"new-year"};
   if(isCityNewYearParty(now)&&eligibleNightClubVisitor(character))
     return {characterId:String(character.id),name:String(character.name),locationId:"nightclub",scheduledZoneId:"clubdance",
       activity:CITY_NEW_YEAR_ACTIVITY,cityHoliday:"new-year"};
