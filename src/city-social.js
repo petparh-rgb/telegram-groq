@@ -153,7 +153,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    push(digest(worldId,sofia.id,"special",entry.scene),sofia.id,entry.at,copy.title,copy.text,copy.mature,entry.scene,null,({"bookshop":"book","park-bench":"park"})[entry.scene]);
   }
  }
- const restored=new Set();
+ const engaged=mature===true?new Set():engagedPublicIds(world,worldId);
  if(mature!==true){
   if(sofia)for(const r of editorial)if(r.mode==="repost"){
    push(r.id,sofia.id,r.at,"София поделилась интервью Макса",r.text,false,null,null,"interview-max");
@@ -169,7 +169,6 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const [title,text]=giftSocialCopy(p.sku,author);
    push(p.id,p.authorId,p.at,title,p.creditMax?(p.sku==="gift_coast_voucher"?"Эту поездку мне подарил Макс. ":"Смотрите, что мне Макс подарил. ")+text:text,false,media.scene,media.giftArt,"gift");
   }
-  const engaged=engagedPublicIds(world,worldId);
   const recent=new Map(),restorable=new Map(retainedResidentPosts(world,worldId).map(p=>[p.id,p]));
   const arrivals=publicArrivalPosts({world,worldId,authors,sofia,realMs,cityMs,photoArrivals,engaged});
   const publish=p=>push(p.id,p.characterId,p.at,cityMs-p.at>7*DAY?"Из архива: "+p.title:p.title,p.text,false,null,null,p.discussionTopic);
@@ -187,13 +186,15 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   const history=[...restorable.values()].filter(p=>
     p.at<=cityMs&&authors.has(p.characterId)&&engaged.has(p.id)&&!liveIds.has(p.id));
   for(const p of history.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)).slice(0,8)){
-   restored.add(p.id);
    publish(p);
   }
  }
  const sorted=posts.sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
  const featured=new Set(sorted.filter(p=>p.characterId===sofia?.id).slice(0,8).map(p=>p.id));
- const pinned=new Set([...featured,...restored]);
+ // The final page also contains photos, gifts and editorial posts. Pin
+ // discussions here even when the arrival survived its own 24-post cap.
+ const discussed=sorted.filter(p=>!featured.has(p.id)&&engaged.has(p.id)).slice(0,8).map(p=>p.id);
+ const pinned=new Set([...featured,...discussed]);
  const publicWindow=new Set([...pinned,...sorted.filter(p=>!pinned.has(p.id)).slice(0,32-pinned.size).map(p=>p.id)]);
  return {
   creatorId:sofia?.id??null,mature:mature===true,

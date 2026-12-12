@@ -5,14 +5,18 @@ import {advancePublicInvitations} from "../src/living-world/public-invitations-b
 import {advancePublicAppointmentLifecycle} from "../src/living-world/public-appointment-lifecycle.js";
 import {isCityActionMessage,resolveCityTextAction} from "../src/city-text-actions.js";
 
+import {confirmedCityPlayerArrival} from "../src/city-meetings.js";
+import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
+import {createCityClock,CITY_CLOCK_RATES} from "../src/city-clock.js";
+
 const H=3600000,now=Date.parse("2026-12-21T14:00:00Z");
 const iso=ms=>new Date(ms).toISOString();
 const a="5cd10d42-9b81-401b-91f1-ac6c96bdaf64",b="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 const roster=[{id:a,name:"Алина",age:27},{id:b,name:"Артём",age:30}];
 const scope={worldId:"calendar",roster,realMs:now,cityMs:now,world:{}};
 const slot=now+4*H;
-const book=world=>changeCityPlayerInvitation({...scope,world,preferredStartsAt:slot,
- action:{action:"invite",characterId:a,locationId:"park"}});
+const book=(world,locationId="park")=>changeCityPlayerInvitation({...scope,world,preferredStartsAt:slot,
+ action:{action:"invite",characterId:a,locationId}});
 const propose=(world,start=slot,host=b)=>advancePublicInvitations({world,characters:roster,now:new Date(now),proposals:[
  {host_id:host,guest_id:host===a?b:a,location_id:"cafe",activity:"coffee",starts_at:iso(start),ends_at:iso(start+H)}
 ]});
@@ -65,25 +69,24 @@ test("negative or ambiguous invitations never silently pick another time",()=>{
  }
 });
 
-import {confirmedCityPlayerArrival} from "../src/city-meetings.js";
-import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
-import {createCityClock} from "../src/city-clock.js";
-
-test("the fast appointment worker actually routes a player guest without deciding that they met",()=>{
- const booking=book({});
- const clock=createCityClock(now);
- const from=now+(slot-now-H/2)/clock.rate,at=now+(slot-now)/clock.rate;
- let world={city_player_invitations:booking.ledger,city_clock:clock,
-  per_character:{[a]:{public_location_id:"center",public_location_at:iso(from)}}};
- const step=realMs=>advanceLiveAppointmentTick({...scope,world,realMs,lastSimulatedAt:iso(now),expandedZones:true,privateEgress:true});
- const check=realMs=>confirmedCityPlayerArrival({world,worldId:scope.worldId,characterId:a,locationId:"park",invitationId:booking.item.id,realMs});
- assert.equal(step(from-1),world);
- for(let t=from;t<=at;t+=CITY_APPOINTMENT_POLL_MS)world=step(t);
- assert.ok(world.living_world_execution?.journal.some(e=>e.actorId===a&&e.type==="arrive"&&e.locationId==="park"));
- assert.equal(world.city_player_invitations.items[0].status,"accepted");
- assert.equal(check(at-1),null);
- assert.equal(check(at)?.locationId,"park");
- assert.equal(check(at+16*60000),null);
+for(const rate of CITY_CLOCK_RATES)test("fast player routes arrive without closing the booking at ×"+rate,()=>{
+ for(const locationId of ["park","cafe","cafewindow","waterfront","restaurant","mall"]){
+  const booking=book({},locationId);
+  assert.equal(booking.item.status,"accepted",locationId);
+  const clock={...createCityClock(now),rate};
+  const from=now+(slot-now-H/2)/clock.rate,at=now+(slot-now)/clock.rate;
+  let world={city_player_invitations:booking.ledger,city_clock:clock,
+   per_character:{[a]:{public_location_id:"center",public_location_at:iso(from)}}};
+  const step=realMs=>advanceLiveAppointmentTick({...scope,world,realMs,lastSimulatedAt:iso(now),expandedZones:true,privateEgress:true});
+  const check=realMs=>confirmedCityPlayerArrival({world,worldId:scope.worldId,characterId:a,locationId,invitationId:booking.item.id,realMs});
+  assert.equal(step(from-1),world);
+  for(let t=from;t<=at;t+=CITY_APPOINTMENT_POLL_MS)world=step(t);
+  assert.ok(world.living_world_execution?.journal.some(e=>e.actorId===a&&e.type==="arrive"&&e.locationId===locationId));
+  assert.equal(world.city_player_invitations.items[0].status,"accepted");
+  assert.equal(check(at-1),null);
+  assert.equal(check(at)?.locationId,locationId);
+  assert.equal(check(at+16*60000),null);
+ }
 });
 test("meeting confirmation rejects stale, historical, pre-booking, conflicting and paused observations",()=>{
  const booking=book({});

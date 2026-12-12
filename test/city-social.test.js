@@ -218,3 +218,24 @@ test("comments rotate across two full pages, with per-post limits and scoped ret
  assert.equal(send(0,0,"Подмена"),null);
  assert.ok(addCitySocialComments(posts,world,worldId,"news").every(p=>!p.comments));
 });
+
+test("the final 32-post window keeps an active discussion alongside newer editorial photos",async()=>{
+ const {submitCitySocialComment}=await import("../src/city-social.js");
+ const residents=Array.from({length:23},(_,i)=>({id:"52345678-1234-4234-8234-"+String(i).padStart(12,"0"),name:"Автор "+i,age:30}));
+ const first=event(101,guest,"cafe");
+ const params={worldId,roster:[...roster,...residents],realMs,cityMs,
+  world:{living_world_execution:{journal:[first]}}};
+ const [original]=readCitySocial(params).posts.filter(p=>p.characterId===guest);
+ const action={id:original.id,nonce:"10000000-0000-4000-8000-000000000001",text:"Какой кофе?"};
+ params.world.city_social_comments=submitCitySocialComment(params,action).value;
+ params.world.living_world_execution.journal.push(...residents.map((p,i)=>event(102+i,p.id,"park",{cityMs:cityMs-3600000+i})));
+ const photos=["gym","cafe","park","restaurant"].map(s=>"sofia-location-"+s)
+  .concat(["cardigan","terrace","linen","workout","denim"].map(s=>"sofia-photo-"+s));
+ params.world.city_sofia_photo_posts={version:1,worldId,startedAt:cityMs-3600000,checkedAt:realMs,
+  posts:photos.map((scene,i)=>({scene,at:cityMs-1000+i,realAt:realMs-100,arrivalId:"lw-"+(200+i)}))};
+ const {posts}=readCitySocial(params);
+ assert.equal(posts.length,32);
+ assert.equal(new Set(posts.map(p=>p.id)).size,32);
+ assert.equal(posts.find(p=>p.id===original.id)?.comments[0].text,action.text);
+ assert.equal(submitCitySocialComment(params,action)?.changed,false);
+});
