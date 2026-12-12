@@ -1,3 +1,4 @@
+import {activeHolidayOuting} from "./city-holiday-season.js";
 import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
 import {advanceResidentWallets} from "./living-world/city-economy.js";
@@ -1784,7 +1785,7 @@ export function createWorldLifeSystem({
           const world=r?.world_state,clock=readCityClock(world?.city_clock);
           if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
-          if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&isCityNewYearParty(new Date(cityMs)))return true;
+          if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&(isCityNewYearParty(new Date(cityMs))||activeHolidayOuting(new Date(cityMs))))return true;
           return publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));

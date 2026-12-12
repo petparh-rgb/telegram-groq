@@ -1,3 +1,4 @@
+import {cityHolidayBanner,activeHolidayOuting} from "./city-holiday-season.js";
 import {cityNewYearParty} from "./night-club.js";
 import {parseCityTextSend} from "./city-text-inbox.js";
 import {parseCityFavorAction} from "./living-world/resident-favors.js";
@@ -562,7 +563,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             partners:(Array.isArray(row.partners)?row.partners:[]).filter(n=>typeof n==="string"&&n.trim()).slice(0,6).map(n=>n.slice(0,80)),
             ...(/^[0-9a-f]{32}$/u.test(row.encounterId || "") ? {encounterId:row.encounterId,intimacyConfirmed:row.intimacyConfirmed === true,inMaxPresence:row.inMaxPresence === true} : {}),
           }));
-          json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:[...rows.filter(row=>row.kind==="birthday").slice(0,20),...rows.filter(row=>!["sofia_private_encounter","birthday"].includes(row.kind))].slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(kind==="birthday"?{kind}:{}),...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
+          json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:[...rows.filter(row=>["birthday","holiday"].includes(row.kind)).slice(0,24),...rows.filter(row=>!["sofia_private_encounter","birthday","holiday"].includes(row.kind))].slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["birthday","holiday"].includes(kind)?{kind}:{}),...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
         } else {
           json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
         }
@@ -611,7 +612,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
       const privateCutouts=new Set(Array.isArray(state.residentCutoutIds)?state.residentCutoutIds.slice(0,100).filter(id=>meetingId.test(String(id||""))):[]);
       const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
-      const party=cityNewYearParty(cityNow);
+      const party=cityNewYearParty(cityNow),holiday=cityHolidayBanner(cityNow),holidayEvent=activeHolidayOuting(cityNow);
       const partyNote=party==="upcoming"?"Сегодня в 22:00 · новогодняя вечеринка":
         party==="gathering"?"Новогодняя вечеринка · встречаем Новый год в полночь":
         party==="celebrating"?"С Новым годом! Праздник в клубе до 06:00":"";
@@ -622,6 +623,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             ...(/^[a-f0-9]{32}$/u.test(state.witnessedEncounter.encounterId || "") ? {encounterId:state.witnessedEncounter.encounterId,observedAt:state.witnessedEncounter.observedAt,
               ...(typeof state.witnessedEncounter.invitation==="string"?{invitation:state.witnessedEncounter.invitation.slice(0,180)}:{})} : {}) } } : {}),
         currentId:state.view.location.id,clock:state.view.clock,paused:Boolean(state.paused),
+        ...(holiday?{holiday}:{}),
         ...(isPublicMovementLocation(state.view.location.id)&&typeof state.venueCondition?.title==="string"&&
           typeof state.venueCondition?.text==="string"?{venueCondition:{title:state.venueCondition.title.slice(0,100),
             text:state.venueCondition.text.slice(0,300)}}:{}),
@@ -677,7 +679,8 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         livingWorldPlan:state.livingWorldPlan?{sourceCheckpointAt:state.livingWorldPlan.sourceCheckpointAt,residents:state.livingWorldPlan.residents,observed:state.livingWorldPlan.observed,planned:state.livingWorldPlan.planned,atDestination:state.livingWorldPlan.atDestination}:null,
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description:partyNote&&(id==="nightclub"||id==="clubdance")?partyNote:description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description:partyNote&&(id==="nightclub"||id==="clubdance")?partyNote:
+          holidayEvent&&(id===holidayEvent.locationId||id===holidayEvent.zoneId)?holidayEvent.title+" · "+description:description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
         playerInvitations:typeof playerInvitationAction==="function"&&Array.isArray(state.playerInvitations)?state.playerInvitations:null,
         ...(typeof npcOpening==="function"?{npcOpeningAvailable:true,observationServerMs:Date.now()}:{}),
         initiative:!state.paused && !state.cityTime?.pending && typeof meetState==="function" &&
