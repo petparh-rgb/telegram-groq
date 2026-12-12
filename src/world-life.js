@@ -54,8 +54,8 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
-import {attendanceRows,filterMeetingEvents,meetingEventSaved,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
-import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences} from "./living-world/public-meeting-dialogue.js";
+import {attendanceRows,bindMeetingActivities,filterMeetingEvents,meetingEventSaved,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
+import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences,persistedDialogueEffects} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {readLifePlanHints,advanceLifePlans,advanceNamedLifePlans,formatOwnLifePlanContext} from "./living-world/resident-life-plans.js";
 import {summarizeLeisureHabits} from "./living-world/resident-leisure-habits.js";
@@ -1391,7 +1391,7 @@ export function createWorldLifeSystem({
       contextCache.delete(worldId);
       const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({
         proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),
-        evidence:meetingEvidence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,
+        evidence:meetingEvidence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,effectOccupiedIds:occupiedIds,
         worldId:String(worldId),storyId:storyless?null:String(storyId),cityStart:cityLast,cityEnd:cityNow,
         previousEvents:priorMeetings,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)
       }):[];
@@ -1426,11 +1426,17 @@ export function createWorldLifeSystem({
         })),
       ];
       const currentEvents=recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"));
+      if(invitationFlowEnabled)bindMeetingActivities({
+        worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
+        cityNow,events:simulation.events,rows:eventRows
+      });
       eventRows.push(...dialogueRows);
       if(invitationFlowEnabled)eventRows.push(...attendanceRows({
         worldId:String(worldId),storyId,plans:oldPublicPlans,evidence:meetingEvidence,characters:simulationCharacters,
         cityNow,events:[...eventRows,...currentEvents,...priorMeetings],cityAt:eventCityMs
       }));
+      // PostgREST bulk inserts require identical keys in every object.
+      if(eventRows.some(row=>row.city_meeting))for(const row of eventRows)row.city_meeting??=null;
       let savedEventRows=[];
       if (eventRows.length) {
         savedEventRows=await db(
@@ -1446,7 +1452,10 @@ export function createWorldLifeSystem({
       // On retry the stable key is read from the ledger, without reapplying effects.
       if(eventRows.some(e=>e.event_key.startsWith("lw-public-")&&!meetingEventSaved(e,savedEventRows)))
         throw new Error("Public meeting event was not confirmed");
-      const dialogueEffects=readPublicDialogueConsequences({proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,occupiedIds});
+      const confirmedDialogues=persistedDialogueEffects({
+        worldId:String(worldId),plans:oldPublicPlans,evidence:meetingEvidence,rows:[...savedEventRows,...priorMeetings]
+      });
+      const dialogueEffects=readPublicDialogueConsequences({...confirmedDialogues,occupiedIds});
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
         storedPreviousState.private_message_cooldowns || {},
@@ -1541,7 +1550,12 @@ export function createWorldLifeSystem({
         ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-attendance:")),
         ...currentEvents
       ];
-      for (const change of filterCurrentRelationshipChanges([...simulation.relationship_changes,...dialogueEffects.relationships],currentRunEvents)) {
+      // Recovered conversations may authorize only their own original
+      // effects, never a new relationship proposal from the retry.
+      const currentChanges=filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents);
+      const changes=filterCurrentRelationshipChanges([...dialogueEffects.relationships,...currentChanges],
+        [...currentRunEvents,...confirmedDialogues.savedRows]);
+      for (const change of changes) {
         await withRelationshipLock(
           withChatLock,
           "pair",
@@ -1554,7 +1568,7 @@ export function createWorldLifeSystem({
             limit: "1",
           });
           const row = rows[0];
-          const changeKey = runKey + ":relationship:" + change.character_id + ":" + change.target_character_id;
+          const changeKey = change.sourceEventKey ?? (runKey + ":relationship:" + change.character_id + ":" + change.target_character_id);
           const marker = "[" + changeKey + "]";
           if (!row) {
             // Do not discard a valid background relationship change merely
@@ -1650,11 +1664,11 @@ export function createWorldLifeSystem({
           eventCityAt:at=>cityWindow.clock?eventCityTime(cityWindow,at).getTime():at,
           conditionsEnabled:process.env.LIVING_WORLD_CITY_CONDITIONS_ENABLED==="true",
         }));
-        nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
-        nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,proposals:parsed.public_meeting_dialogues,dialogueRows,savedRows:savedEventRows,characters:simulationCharacters,occupiedIds,worldId:String(worldId),realMs:now});
+        nextState.living_world_social_experience=advanceSocialExperience({previous:latestState.living_world_social_experience,savedRows:confirmedDialogues.savedRows,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),realMs:now});
+        nextState.living_world_emotional_memory=advanceEmotionalMemory({previous:latestState.living_world_emotional_memory,...confirmedDialogues,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),realMs:now});
         nextState.living_world_resident_life_plans=advanceLifePlans({previous:latestState.living_world_resident_life_plans,characters:simulationCharacters,worldId:String(worldId),cityMs:cityNow,occupiedIds,proposals:parsed.resident_life_plans,progress:parsed.resident_life_progress,savedRows:savedEventRows,runKey,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now});
         nextState.living_world_resident_life_plans=advanceNamedLifePlans({world:nextState,worldId:String(worldId),characters:simulationCharacters,cityMs:cityNow,realMs:now,occupiedIds});
-        nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:savedEventRows,proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
+        nextState.living_world_resident_needs=advanceDailyNeeds({previous:latestState.living_world_resident_needs,characters:simulationCharacters,occupiedIds,cityMs:cityNow,realStart:Math.min(now,Number.isFinite(lastAt)?lastAt:now),realEnd:now,savedRows:[...savedEventRows.filter(row=>!row.event_key?.startsWith("lw-public-dialogue:")),...confirmedDialogues.savedRows],proposals:parsed.resident_need_activities,worldId:String(worldId),runKey});
         nextState.character_desire=advanceDesire(storedPreviousState.character_desire,latestState.character_desire,parsed.character_desire,simulationCharacters,hasActiveStory?storyCharacters.map(c=>String(c.id)):[]);
         nextState.club_intoxication=advanceClubIntoxication(latestState.club_intoxication,simulationCharacters,parsed.club_operations,simulation.events,cityLast,cityNow);
         const contact = simulation.incoming_call;

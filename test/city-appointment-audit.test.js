@@ -100,7 +100,7 @@ async function meetingWorker(t,{
   occurred_at:proof.observed_city_at,turns:[{speaker_id:plan.participant_ids[0],text:"Начнём с разминки?"},{speaker_id:plan.participant_ids[1],text:"Да, а потом по одному подходу."}]}]:[]};
  if(configure)configure(output,world,proof);
  let row={world_id:worldId,last_simulated_at:iso(split?base+450_000:last),world_state:world};
- const events=[],errors=[],logs=[];
+ const events=[],errors=[],logs=[],relationships=[];
  const db=async(table,q,verb="GET",body)=>{
   if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
   if(table==="bot_world_accounts")return [{world_id:worldId}];
@@ -109,6 +109,12 @@ async function meetingWorker(t,{
    if(verb==="PATCH"&&failCheckpoint){failCheckpoint=false;return [];}
    if(verb==="PATCH")row={...row,...rehydrate(body)};
    return [rehydrate(row)];
+  }
+  if(table==="character_relationships"){
+   if(verb==="POST")relationships.push({id:"pair-"+relationships.length,...rehydrate(body)});
+   if(verb==="PATCH")Object.assign(relationships.find(r=>"eq."+r.id===q.id),body);
+   return rehydrate(relationships.filter(r=>(!q.character_id||q.character_id==="eq."+r.character_id)&&
+    (!q.target_character_id||q.target_character_id==="eq."+r.target_character_id)));
   }
   if(table==="bot_world_events"){
    if(verb==="POST"){
@@ -128,7 +134,7 @@ async function meetingWorker(t,{
    logs.push(messages.at(-1).content.split(String.fromCharCode(10)).find(l=>l.includes("ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ")));
    return {choices:[{message:{content:JSON.stringify(output)}}]};
   }}}}});
- return {worker,events,errors,logs,output,plan,get state(){return row.world_state;},
+ return {worker,events,errors,logs,output,plan,relationships,get state(){return row.world_state;},
   restart(delay=2*H){row=rehydrate(row);now=real+delay;return worker();}};
 }
 
@@ -336,4 +342,67 @@ test("every retained accepted meeting remains eligible for verified attendance i
  const rows=attendanceRows({worldId,storyId:null,plans:retained,evidence,characters:people,cityNow:now,events:[]});
  assert.equal(rows.length,7);
  assert.equal(new Set(rows.map(r=>r.event_key)).size,7);
+});
+
+for(const fault of ["failCheckpoint","loseReceipt"])test("the saved conversation alone determines memories after "+fault,async t=>{
+ const fixture=await meetingWorker(t,{[fault]:true,configure(output,world){
+  // One run is already en route to the next venue. The other has settled.
+  if(fault==="loseReceipt"){
+   world.living_world_execution.journeys={};
+   for(const id of [peer,citySofiaId])world.per_character[id]={public_location_id:"park",public_location_at:iso(base+19*60_000)};
+  }
+  const pair={actor_id:peer,target_id:citySofiaId};
+  Object.assign(output.public_meeting_dialogues[0],{
+   impressions:[{...pair,impression:"positive",extra:"не записывать"},{...pair,target_id:outsider,impression:"negative"}],
+   personal_effects:[{actor_id:peer,mood:"cheerful",note:"не записывать"}],
+   relationship_effects:[{...pair,affection:2,trust:0,tension:0}]
+  });
+ }});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ const first=rehydrate(fixture.events[0]);
+ assert.doesNotMatch(JSON.stringify(first.city_meeting),/не записывать|Начнём/);
+ assert.equal(first.city_meeting.impressions.length,1);
+ assert.equal(fixture.state.public_group_plan_results,undefined);
+ const proposal=fixture.output.public_meeting_dialogues[0];
+ proposal.impressions[0].impression="negative";
+ proposal.personal_effects[0].mood="concerned";
+ proposal.relationship_effects[0].affection=-2;
+ proposal.turns[0].text="Забудем тот разговор?";
+ await fixture.restart(1000).tick();
+ assert.deepEqual(fixture.events,[first]);
+ const after=fixture.state;
+ assert.equal(after.public_group_plan_results[0].status,"completed");
+ assert.equal(after.living_world_social_experience.items.length,1);
+ assert.deepEqual(after.living_world_emotional_memory.items,[{worldId,eventKey:first.event_key,actorId:peer,
+  targetId:citySofiaId,impression:"positive",at:Date.parse(first.occurred_at)}]);
+ if(fault==="failCheckpoint"){
+  assert.equal(after.per_character[peer].current_activity,"В пути");
+  assert.equal(fixture.relationships.length,0);
+ }else{
+  assert.equal(after.per_character[peer].current_mood,"Хорошее настроение");
+  assert.equal(fixture.relationships.length,1);
+  assert.equal(fixture.relationships[0].affection,2);
+ }
+});
+
+for(const count of [39,40,41])test("a confirmed activity survives "+count+" newer events and a different retry response",async t=>{
+ const fixture=await meetingWorker(t,{failCheckpoint:true,configure(output,world,proof){
+  const description="Обсудили беговую дорожку";
+  output.public_meeting_dialogues=[];
+  output.events=[{description,participant_ids:proof.participant_ids,known_by:proof.participant_ids,
+   status:"occurred",hours_ago:5.5,location_id:"gym"}];
+  output.group_plan_results=[{plan_id:proof.plan_id,event_description:description,status:"completed"}];
+ }});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ const first=rehydrate(fixture.events[0]);
+ assert.equal(first.city_meeting.plan_id,groupPlanId(fixture.plan));
+ for(let i=0;i<count;i++)fixture.events.push({world_id:worldId,event_key:"unrelated-"+i,description:"Обычный день",
+  participant_ids:[outsider],known_by:[outsider],event_type:"offscreen",occurred_at:iso(base+19*60_000)});
+ fixture.output.events=[];
+ fixture.output.group_plan_results=[];
+ await fixture.restart(1000).tick();
+ assert.equal(fixture.state.public_group_plan_results[0]?.status,"completed");
+ assert.deepEqual(fixture.events.filter(e=>e.known_by.includes(peer)),[first]);
 });

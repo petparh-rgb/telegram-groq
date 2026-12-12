@@ -27,3 +27,19 @@ test("dialogue consequences require an exact newly inserted event and scoped bou
  assert.equal(result.relationships.length,1);assert.equal(result.relationships[0].sexual_attraction,0);assert.equal(result.relationships[0].trust,1);
  for(const patch of [{savedRows:[]},{savedRows:[{...dialogueRows[0],description:"Другой разговор"}]},{occupiedIds:["b"]}])assert.deepEqual(readPublicDialogueConsequences({...input,...patch}),{personal:{},relationships:[]});
 });
+
+test("recovered effects need the exact plan, proof, city time, world and audience",async()=>{
+ const {persistedDialogueEffects}=await import("../src/living-world/public-meeting-dialogue.js");
+ const [saved]=buildPublicMeetingDialogueRows({...args,proposals:[{...proposal,
+  impressions:[{actor_id:"a",target_id:"b",impression:"negative",untrusted:"do not retain"},
+   {actor_id:"a",target_id:"c",impression:"positive"}]}]});
+ const recover=rows=>persistedDialogueEffects({...args,rows}).proposals;
+ assert.deepEqual(recover([saved])[0].impressions,[{actor_id:"a",target_id:"b",impression:"negative"}]);
+ assert.deepEqual(recover([saved,saved]),[]);
+ for(const patch of [{world_id:"elsewhere"},{known_by:["a","c"]},{participant_ids:["a","c"]},{city_meeting:null},
+   {city_meeting:{...saved.city_meeting,city_ms:Date.parse(plan.ends_at)}},
+   {city_meeting:{...saved.city_meeting,observed_city_at:plan.starts_at}},
+   {city_meeting:{...saved.city_meeting,plan_id:"f".repeat(32)}}]){
+   assert.deepEqual(recover([{...saved,...patch}]),[]);
+ }
+});
