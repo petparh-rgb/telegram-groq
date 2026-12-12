@@ -30,6 +30,16 @@ export function readPublicInvitationInbox(ledger,characters,now=new Date()){
  if(!Number.isFinite(at)||!Array.isArray(characters))return [];
  return (readLedger(ledger,characters,at)||[]).filter(r=>r.status==="pending"&&Date.parse(r.plan.starts_at)>at).map(r=>({id:r.id,host_id:r.hostId,guest_id:r.guestId,...r.plan}));
 }
+// Calendar plans expire after their end time. The validated accepted ledger
+// is still the evidence source for a completed meeting awaiting narration.
+export function readRecentlyAcceptedPublicPlans(ledger,characters,now,after){
+ const at=now?.getTime();
+ if(!Number.isFinite(at)||!Number.isFinite(after)||after>at||!Array.isArray(characters))return [];
+ return (readLedger(ledger,characters,at)||[]).filter(row=>row.status==="accepted"&&
+   Date.parse(row.plan.ends_at)<=at&&Date.parse(row.plan.ends_at)>after&&
+   Date.parse(row.resolvedAt)<Date.parse(row.plan.starts_at))
+  .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at)).slice(0,6);
+}
 export function advancePublicInvitations({ledger,plans,proposals,responses,characters,now=new Date(),occupiedIds=[]}={}){
  const at=now.getTime();
  if(!Number.isFinite(at)||!Array.isArray(characters)||!Array.isArray(occupiedIds))return {ledger,plans,valid:false};

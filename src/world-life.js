@@ -1,3 +1,4 @@
+import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
 import {advanceResidentWallets} from "./living-world/city-economy.js";
 import {storeSpokenOutings,parseSpokenOuting,spokenOutingWorkDue,readSpokenOutingPlan} from "./living-world/spoken-outing.js";
@@ -40,7 +41,7 @@ import { buildInitialRelationshipChange, defaultSofiaAttraction } from "./relati
 import { PUBLIC_CITY_LOCATIONS, normalizePublicLocation, readExplicitPublicLocation, mergeResidentPublicPosition, backfillResidentPublicAnchors } from "./city-world-location.js";
 import { SOCIAL_PLACES, readPublicGroupPlans, mergePublicGroupPlans, groupPlanId, resolvePublicGroupPlans, mergePublicPlanResults } from "./city-group-plans.js";
 import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from "./city-routines.js";
-import {advancePublicInvitations,readPublicInvitationInbox,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
+import {advancePublicInvitations,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import {isCityNewYearParty} from "./night-club.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
@@ -885,8 +886,17 @@ export function createWorldLifeSystem({
       const roster = simulationCharacters
         .map(buildWorldSimulationCharacterContext)
         .filter(Boolean);
-      const oldPublicPlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,new Date(cityNow),cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now));
-      const confirmedMeetingPresence=invitationFlowEnabled?readConfirmedPlanPresence({worldId:String(worldId),world:storedPreviousState,plans:oldPublicPlans,realMs:now,cityMs:cityNow,occupiedIds}):null;
+      const planReadTime=new Date(cityNow);
+      const planWindowStart=cityWindow.clock?cityLast:(Number.isFinite(lastAt)?lastAt:now);
+      const retainedPlans=invitationFlowEnabled?readRecentlyAcceptedPublicPlans(
+        storedPreviousState.living_world_public_invitations,simulationCharacters,planReadTime,planWindowStart):[];
+      const visiblePlans=readPublicGroupPlans(storedPreviousState.public_group_plans,simulationCharacters,planReadTime,planWindowStart);
+      const oldPublicPlans=[...new Map([...retainedPlans,...visiblePlans].map(p=>[groupPlanId(p),p])).values()];
+      // A resident already driving elsewhere may still remember a meeting
+      // that ended earlier. Keep active-story actors protected; any live
+      // mood/relationship changes still use the full occupation guard.
+      const dialogueOccupiedIds=hasActiveStory?storyCharacters.map(person=>String(person.id)):[];
+      const confirmedMeetingPresence=invitationFlowEnabled?readConfirmedPlanPresence({worldId:String(worldId),world:storedPreviousState,plans:oldPublicPlans,realMs:now,cityMs:cityNow,occupiedIds:dialogueOccupiedIds}):null;
       const readMaxPosition = async () => {
         try {
           const positions = await db("bot_city_positions", {
@@ -1367,7 +1377,7 @@ export function createWorldLifeSystem({
           importance: transfer.importance,
         })),
       ];
-      const dialogueRows=invitationFlowEnabled&&!storyless?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds,worldId:String(worldId),storyId:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
+      const dialogueRows=invitationFlowEnabled?buildPublicMeetingDialogueRows({proposals:parsed.public_meeting_dialogues,plans:oldPublicPlans.filter(p=>p.activity!=="interview"),evidence:confirmedMeetingPresence,characters:simulationCharacters,occupiedIds:dialogueOccupiedIds,worldId:String(worldId),storyId:storyless?null:String(storyId),cityStart:cityLast,cityEnd:cityNow,previousEvents:recentEventRows,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)}):[];
       eventRows.push(...dialogueRows);
       let savedEventRows=[];
       if (eventRows.length) {
@@ -1532,6 +1542,12 @@ export function createWorldLifeSystem({
           }
         }
         if(readCityClock(latestState.city_clock)?.paused)return;
+        if(publicInvitationUpdate?.valid){
+          const withInvitationMessages=appendResidentInvitationMessages({world:nextState,worldId:String(worldId),
+            roster:simulationCharacters,cityMs:cityNow,before:storedPreviousState.living_world_public_invitations,
+            after:publicInvitationUpdate.ledger});
+          if(withInvitationMessages!==nextState)nextState.city_text_inbox=withInvitationMessages.city_text_inbox;
+        }
         for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
