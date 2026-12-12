@@ -266,6 +266,9 @@ if __name__ == "__main__":
         with sync_playwright() as pw:
             for browser_name in sys.argv[1:] or ["chromium"]:
                 exercise(pw, browser_name, table)
+                if not os.getenv("CITY_TEST_VIEWPORT"):
+                    from incoming_phone_smoke import exercise as ring_exercise
+                    ring_exercise(pw, browser_name, table)
     finally:
         proc.terminate()
         proc.wait(timeout=10)

@@ -1,3 +1,4 @@
+import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
 import {keepSofiaReplyTender} from "./sofia-affection.js";
 import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
@@ -278,7 +279,7 @@ function callbackOpening(call){
     return "Макс, спасибо, что перезвонил. Хотелось "+intent.charAt(0).toLocaleLowerCase("ru-RU")+intent.slice(1).replace(/[.!?]?$/u,".");
   return "Макс, спасибо, что перезвонил. Повод был такой: "+clean.replace(/(?<![.!?])$/u,".");
 }
-const silentMiniCall = ctx => ({...ctx,reply:async()=>({message_id:null}),replyWithPhoto:undefined});
+const silentMiniCall = ctx => ({...ctx,reply:async()=>({message_id:null}),editMessageText:async()=>true,replyWithPhoto:undefined});
 const encounterMarker = id => "[phone_encounter:" + id + "]";
 const encounterMarkerPattern = /(?:^|\n)\[phone_encounter:([0-9a-f]{32})\](?=\n|$)/u;
 
@@ -384,7 +385,7 @@ export function createPhoneSystem({
       const story=row.story_id&&(cachedCall?.story?.id===row.story_id?cachedCall.story:getStory?await getStory(row.story_id,chatId):null);
       const transcript=await db("call_messages",{call_id:"eq."+row.id,select:"speaker_type,character_id,content,created_at",order:"created_at.desc,id.desc",limit:"100"});
       if(!Array.isArray(transcript))return;
-      await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at},transcript:transcript.reverse(),status:"completed"});
+      await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at,callContext:row.context},transcript:transcript.reverse(),status:"completed"});
     }catch{console.warn("Completed call retained its transcript; completion event synchronization failed");}
   }
 
@@ -583,6 +584,8 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    const interview=interviewOpening(call.callContext);
+    if(interview)return interview;
     const callback=callbackOpening(call);
     if(callback)return callback;
     const thanks=call.callType==="incoming"?giftThanksOpening(call.callContext,String(call.character?.id)):null;
@@ -1314,8 +1317,8 @@ const characters = uniqueCharacters;
       speaker_type: "user",
       content: message,
     }]);
-    let confirmedReply = null;
-    if (getCallCityClock && asksCurrentCityTime(message)) {
+    let confirmedReply = replyToInterviewCall(call.callContext,rows,message);
+    if (!confirmedReply && getCallCityClock && asksCurrentCityTime(message)) {
       try {
         const clock = readCityClock(await getCallCityClock(ctx.chat.id));
         if (clock) {
@@ -1724,7 +1727,7 @@ const characters = uniqueCharacters;
       if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
       const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
       if(cached&&String(cached.id)!==String(id))return false;
-      const targetCtx=giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
+      const targetCtx=readInterviewCall(rows[0].context)||giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
         ? silentMiniCall(ctx) : ctx;
       if(action==="hold")await holdCallNow(targetCtx);
       if(action==="hangup")await hangupNow(targetCtx);

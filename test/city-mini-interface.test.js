@@ -88,7 +88,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   let processing = false, finalizing = false, rejectTranscript = false, finishPoll, retryPoll;
   const window={
     Telegram:{WebApp:{initData:"signed",ready(){},expand(){},close(){closed++;}}},
-    setInterval(fn,delay){if(delay===15000)clockPoll=fn;if(delay===30000)castPoll=fn;if(delay===25000)ringPoll=fn;return delay;},
+    setInterval(fn,delay){if(delay===15000)clockPoll=fn;if(delay===30000)castPoll=fn;if(delay===8000)ringPoll=fn;return delay;},
     clearInterval(id){if(id===15000)clockPoll=null;if(id===30000)castPoll=null;},
   };
   vm.runInNewContext(cityMiniScript,{window,document,fetch,setTimeout:(fn,delay)=>{if(delay===4000)finishPoll=fn;if(delay===8000)retryPoll=fn;return 1;},clearTimeout(){},
@@ -414,6 +414,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("map-tab").events.click();await flush();
   ringPoll();await flush();
   assert.equal(elements.get("phone-tab").attrs["data-ringing"],"true");
+  assert.equal(elements.get("city-incoming-call").open,true);
   assert.equal(elements.get("map-panel").hidden,false,"an incoming gift call does not navigate away");
   giftRing=false;
   elements.get("phone-tab").events.click();await flush();

@@ -1423,3 +1423,28 @@ test("several missed incoming calls do not block resuming a held call after rest
  assert.equal(await phone.runMiniAction(ctx,"resume","saved-held"),true);
  assert.deepEqual(tables.calls.map(row=>row.status),["active","missed","missed"]);
 });
+
+test("the ordinary City phone carries Дарья's interview and transcript without Telegram output",async()=>{
+ const journalist={id:"char-1",name:"Дарья Лебедева",age:32};
+ const context="[city_desk:0123456789abcdef0123456789abcdef:1:0] Предложить интервью.";
+ let completion;
+ const h=makeHarness({characters:[journalist],story:null,orderCallMessages:true,providerFails:true,
+  onCallCompleted:async value=>{completion=value;}});
+ const id="call-interview";
+ assert.equal(await h.phone.initiateIncomingCall(123,journalist,null,null,context,id,{notifyTelegram:false}),true);
+ assert.equal(await h.phone.initiateIncomingCall(123,journalist,null,null,context,id,{notifyTelegram:false}),true);
+ assert.equal(h.tables.calls.length,1);
+ assert.equal(await h.phone.runMiniAction(h.ctx,"accept",id),true);
+ assert.match(h.tables.call_messages.at(-1).content,/итоги года/);
+ for(const line of ["Да","Я оплатил освещение парка.","Я поддерживаю Софию.","Финансовый отчёт будет во вторник."]){
+  const last=h.tables.call_messages.at(-1).id;
+  assert.equal(await h.phone.runMiniMessage(h.ctx,id,line,last),true);
+  assert.equal(await h.phone.runMiniMessage(h.ctx,id,line,last),false);
+ }
+ assert.equal(await h.phone.runMiniAction(h.ctx,"hangup",id),true);
+ assert.equal(h.tables.calls[0].status,"completed");
+ assert.match(completion.transcript.at(-1).content,/Без твоего «да» он не выйдет/);
+ assert.equal(completion.call.callContext,context);
+ assert.deepEqual(h.sentMessages,[]);
+ assert.deepEqual(h.replies.filter(x=>x.message||x.photo),[]);
+});
