@@ -117,3 +117,53 @@ test("supplemental release registry carries timestamps, not image payloads or an
  },worldId,false);
  assert.deepEqual(rows,[{scene:"bookshop",at:cityMs}]);
 });
+
+test("a forwarded clock cannot evict a resident's already discussed post or leak their private chat",async()=>{
+ const {appendCityText,readCityText}=await import("../src/city-text-inbox.js");
+ const {createCityClock,skipCityClock}=await import("../src/city-clock.js");
+ const {advanceSkippedCityMovement}=await import("../src/living-world/clock-movement-replay.js");
+ const {advancePublicInvitations}=await import("../src/living-world/public-invitations-bridge.js");
+ const {submitCitySocialComment}=await import("../src/city-social.js");
+ const at=Date.parse("2026-12-21T17:00:00Z");
+ const author="5cd10d42-9b81-401b-91f1-ac6c96bdaf64",host="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
+ const team=[{id:host,name:"София",age:28},{id:author,name:"Алина",age:26}];
+ const initial={city_clock:createCityClock(at),living_world_execution:{version:1,revision:128,departures:127,arrivals:1,cancellations:0,journeys:{},journal:[
+  event(1,author,"cafe",{revision:1,recordedAt:new Date(at-2000000).toISOString(),cityMs:at-3600000}),
+  ...Array.from({length:127},(_,i)=>({type:"depart",revision:i+2})),
+ ]},per_character:Object.fromEntries(team.map(p=>[p.id,{public_location_id:"center",public_location_at:new Date(at).toISOString()}]))};
+ const proposals=advancePublicInvitations({now:new Date(at-3*3600000),characters:team,proposals:[{
+  host_id:host,guest_id:author,location_id:"gym",activity:"workout",starts_at:new Date(at+3600000).toISOString(),ends_at:new Date(at+2*3600000).toISOString()}]});
+ const agreed=advancePublicInvitations({ledger:proposals.ledger,plans:proposals.plans,now:new Date(at-3600000),characters:team,
+  responses:[{invitation_id:proposals.ledger.items[0].id,actor_id:author,decision:"accept"}]});
+ assert.equal(agreed.plans.length,1);
+ let saved={...initial,living_world_public_invitations:agreed.ledger,public_group_plans:agreed.plans};
+ const params={world:saved,worldId,roster:team,realMs:at,cityMs:at};
+ const post=readCitySocial(params).posts.find(p=>p.characterId===author);
+ const action={id:post.id,nonce:"10000000-0000-4000-8000-000000000001",text:"Хорошо поймал свет."};
+ const comment=submitCitySocialComment(params,action);
+ const reaction=changeCitySocialLike(params,{id:post.id,liked:true});
+ saved={...saved,city_social_comments:comment.value,city_social_likes:reaction.value,city_social_resident_comments:{
+  version:1,worldId,items:[{id:"b".repeat(32),postId:post.id,mode:"public",actorId:host,at,text:"Уютное место."}]}};
+ saved=appendCityText({world:saved,worldId,roster:team,cityMs:at,senderId:host,recipientId:author,
+  eventKey:"audit:private",text:"Личный черновик, не для ленты."});
+ const jump={...saved,city_clock:skipCityClock(saved.city_clock,at,3,0)};
+ const args={world:jump,worldId,roster:team,realMs:at,lastSimulatedAt:new Date(at).toISOString(),expandedZones:true,privateEgress:true};
+ const result=advanceSkippedCityMovement(args);
+ assert.equal(result.steps,36);
+ assert.ok(!result.world.living_world_execution.journal.some(e=>e.id==="lw-1"));
+ const after=JSON.parse(JSON.stringify(result.world)),later=at+3*3600000;
+ const feed=readCitySocial({...params,world:after,cityMs:later,realMs:at+10});
+ const matching=feed.posts.filter(p=>p.id===post.id);
+ assert.equal(matching.length,1);
+ assert.equal(matching[0].at,post.at);
+ assert.equal(matching[0].liked,true);
+ assert.deepEqual(matching[0].comments.map(c=>c.text).sort(),["Уютное место.","Хорошо поймал свет."].sort());
+ assert.equal(submitCitySocialComment({...params,world:after,cityMs:later,realMs:at+10},action).changed,false);
+ assert.equal(readCitySocial({...params,world:after,cityMs:later,realMs:at+10,mature:true}).posts.some(p=>p.id===post.id),false);
+ const restoredSource={...after,living_world_execution:initial.living_world_execution};
+ assert.equal(readCitySocial({...params,world:restoredSource,cityMs:later,realMs:at+10}).posts.filter(p=>p.id===post.id).length,1);
+ assert.doesNotMatch(JSON.stringify(feed),/Личный черновик|тайные имена|lw-1/);
+ assert.match(JSON.stringify(readCityText({world:after,worldId,roster:team,viewerId:author,cityMs:later})),/Личный черновик/);
+ assert.doesNotMatch(JSON.stringify(readCityText({world:after,worldId,roster:team,cityMs:later})),/Личный черновик/);
+ assert.equal(advanceSkippedCityMovement({...args,world:after}).changed,false);
+});
