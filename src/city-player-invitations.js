@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {getCityLocation} from "./city-navigation.js";
-import {getCityZoneRoutine,isNightParkResident,isStripClubStaff} from "./city-routines.js";
+import {getCityZoneRoutine,isNightParkResident,isStripClubStaff,nextCityRoutineBoundary} from "./city-routines.js";
 import {readPublicGroupPlans} from "./city-group-plans.js";
 import {isCityPublicAppointmentOpen} from "./city-public-meeting-hours.js";
 import {normalizeResidentInitiative} from "./city-initiative.js";
@@ -19,7 +19,7 @@ function ledgerItems(raw){
  return raw.items;
 }
 const isFree=(resident,start,end,routine)=> {
- for(let at=start;at<end;at=Math.min(end,(Math.floor(at/(15*M))+1)*15*M)){
+ for(let at=start;at<end;at=nextCityRoutineBoundary(at,end)){
   const r=routine(resident,new Date(at));
   if(r?.locationId&&r.activity!=="Свободное время")return false;
  }

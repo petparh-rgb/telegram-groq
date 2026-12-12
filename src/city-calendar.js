@@ -1,4 +1,4 @@
-import { getCityRoutine } from "./city-routines.js";
+import { getCityRoutine, nextCityRoutineBoundary } from "./city-routines.js";
 import { getCityLocation } from "./city-navigation.js";
 
 // A calendar is a forecast, not an archive of events. It must not be used
@@ -15,9 +15,8 @@ export function buildCityCalendar(characters, now = new Date(), storyState = {})
     if (!id || occupied.has(id) || seen.has(id)) continue;
     seen.add(id);
     let current = null;
-    // The existing schedules change only at whole UTC hours.
     const end = start + 24 * 60 * 60 * 1000;
-    for (let t = start; t <= end; t = Math.min(end, Math.floor(t / 3600000 + 1) * 3600000)) {
+    for (let t = start; t <= end; t = nextCityRoutineBoundary(t,end)) {
       const routine = t === end ? null : getCityRoutine(character, new Date(t));
       const location = getCityLocation(routine?.locationId);
       const key = location && location.id !== "home" ? location.id + "|" + routine.activity : "";
