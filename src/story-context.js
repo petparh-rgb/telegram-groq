@@ -1,51 +1,50 @@
-/**
- * The player uses *single-star* or **double-star** spans as authorial plot events.
- * Events may describe Max, another character, or the scene itself.
- */
+/** Asterisk spans are out-of-character instructions, never spoken dialogue. */
 export function parsePlayerTurn(content = "") {
   const text = String(content || "");
   const segments = [];
-  const pattern = /(\*\*|\*)([\s\S]+?)\1/g;
+  const pattern = /(?<![\\*])(\*{1,2})(?!\*)([^*]+?)(?<!\\)\1(?!\*)/gu;
   let cursor = 0;
   let match;
+  const push = (type, value) => {
+    const clean = value.trim();
+    if (clean) segments.push({ type, text: clean });
+  };
   while ((match = pattern.exec(text)) !== null) {
-    const before = text.slice(cursor, match.index).trim();
-    if (before) segments.push({ type: "speech", text: before });
-    const action = String(match[2] || "").trim();
-    if (action) segments.push({ type: "action", text: action });
+    push("speech", text.slice(cursor, match.index));
+    push("direction", match[2]);
     cursor = pattern.lastIndex;
   }
-  const tail = text.slice(cursor).trim();
-  if (tail) segments.push({ type: "speech", text: tail });
-  if (!segments.length && text.trim()) segments.push({ type: "speech", text: text.trim() });
+  push("speech", text.slice(cursor));
   return segments;
 }
 
-export function formatPlayerTurnForContext(content = "") {
-  const segments = parsePlayerTurn(content);
-  if (!segments.length) return "";
-  return segments.map((segment) => segment.type === "action"
-    ? `[АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО]: ${segment.text}`
-    : `[РЕПЛИКА/ТЕКСТ МАКСА]: ${segment.text}`
+export function playerSpeechOnly(content = "") {
+  return parsePlayerTurn(content).filter(({type}) => type === "speech").map(({text}) => text).join("\n");
+}
+
+export function storyPlayerDialogueMessage(content = "", playerName = "Макс") {
+  const spoken = playerSpeechOnly(content);
+  return spoken ? { role: "user", content: `${playerName}: ${spoken}` } : null;
+}
+
+export function formatPlayerTurnForContext(content = "", { includeDirections = false } = {}) {
+  return parsePlayerTurn(content).flatMap(({type,text}) => type === "speech"
+    ? [`[РЕПЛИКА/ТЕКСТ МАКСА]: ${text}`]
+    : includeDirections ? [`[СКРЫТАЯ РЕЖИССУРА — НЕ ПРОИЗНЕСЕНО]: ${text}`] : []
   ).join("\n");
 }
 
 export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ") {
-  const roster = new Map(
-    characters.map((character) => [String(character.id), character])
-  );
-
-  return messages.map((message) => {
+  const roster = new Map(characters.map((character) => [String(character.id), character]));
+  return messages.flatMap((message) => {
     if (message.role === "user") {
-      return `${playerName} [ПОЛЬЗОВАТЕЛЬ]:\n${formatPlayerTurnForContext(message.content)}`;
+      const spoken = formatPlayerTurnForContext(message.content);
+      return spoken ? [`${playerName} [ПОЛЬЗОВАТЕЛЬ]:\n${spoken}`] : [];
     }
-
     const character = roster.get(String(message.character_id));
-    if (character) {
-      return `${character.name} [ID: ${character.id}]: ${message.content}`;
-    }
-
-    return `НЕОПОЗНАННЫЙ УЧАСТНИК [character_id: ${message.character_id ?? "нет"}]: ${message.content}`;
+    return character
+      ? [`${character.name} [ID: ${character.id}]: ${message.content}`]
+      : [`НЕОПОЗНАННЫЙ УЧАСТНИК [character_id: ${message.character_id ?? "нет"}]: ${message.content}`];
   }).join("\n");
 }
 
@@ -135,7 +134,8 @@ export function buildAntiRepetitionContext(messages, characters = [], currentCha
 
   return recent.map((message) => {
     if (message.role === "user") {
-      return `Пользователь: ${String(message.content || "").slice(0, 500)}`;
+      const spoken = playerSpeechOnly(message.content);
+      return spoken ? `Пользователь: ${spoken.slice(0, 500)}` : "";
     }
     const character = roster.get(String(message.character_id));
     const label = character
@@ -145,7 +145,7 @@ export function buildAntiRepetitionContext(messages, characters = [], currentCha
       ? " (ТВОЯ ПРЕДЫДУЩАЯ РЕПЛИКА)"
       : "";
     return `${label}${own}: ${String(message.content || "").slice(0, 700)}`;
-  }).join("\n");
+  }).filter(Boolean).join("\n");
 }
 
 
@@ -382,7 +382,7 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
  */
 export function buildSceneInstructionContext({ scene = "", latestUserMessage = "" } = {}) {
   const premise = String(scene || "").trim();
-  const instruction = formatPlayerTurnForContext(latestUserMessage);
+  const instruction = formatPlayerTurnForContext(latestUserMessage, { includeDirections: true });
   return [
     "ОБЯЗАТЕЛЬНАЯ СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:",
     premise || "Пользователь не задавал отдельную вводную сцену.",
@@ -390,7 +390,8 @@ export function buildSceneInstructionContext({ scene = "", latestUserMessage = "
     "Сценарную вводную можно менять только в той части, которую пользователь явно изменил более поздним сообщением или подтверждённым событием. Остальные условия продолжают действовать.",
     "ПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:",
     instruction || "Отдельное указание на текущий ход не передано.",
-    "АВТОРСКИЕ СОБЫТИЯ В СООБЩЕНИИ ПОЛЬЗОВАТЕЛЯ: любой фрагмент между одиночными *звёздочками* или двойными **звёздочками** — это не цитата, не реплика и не просьба обсудить возможность события. Это прямое авторское указание: описанное событие УЖЕ ПРОИЗОШЛО и является каноном текущей сцены. Оно может описывать действие Макса, действие любого другого персонажа, телесное действие, нелепое/комическое происшествие или изменение обстановки. Не требуй, чтобы Макс сам совершал действие: например, *Артём пукает в компот* означает, что Артём действительно пукает в компот; *Макс пришёл на кухню, пока Артём блевал носом* означает, что Макс застал Артёма именно в таком состоянии. Не смягчай, не отменяй и не заменяй авторское событие более правдоподобным вариантом. Сразу продолжай сцену ПОСЛЕ этого события: персонажи, которые могли его видеть или узнать о нём, реагируют согласно своим характерам, а событие влияет на дальнейшие действия, отношения и память. Не превращай описание в произнесённые слова и не приписывай его Максу как реплику. Обычный текст вне звёздочек остаётся репликой или текстовым указанием; если сообщение смешанное, сохраняй исходный порядок. Если авторское событие описывает прибытие персонажа из библиотеки по имени или @имени (например, *Приезжает Дмитрий* или *приезжает @дмитрий*), этот персонаж автоматически становится участником текущей истории и физически входит в текущую сцену до генерации ответа. Его/её личность, память и отношения загружаются как для полноценного участника; персонаж должен получить возможность отреагировать уже на своё появление. Не создавай новую историю и не считай простое упоминание вне события прибытия появлением. Авторское управление внешними действиями и событиями не означает автоматического назначения персонажам мыслей, чувств или внутреннего согласия.",
-    "Сначала точно выполни смысл последнего сообщения пользователя. Не игнорируй его, не спорь с заданной ситуацией и не подменяй действие пользователя противоположным. Если указание описывает действие или событие, считай его уже совершённым в рамках истории и покажи логичную реакцию персонажа. Не придумывай за пользователя следующий шаг."
+    "РЕЖИССУРА: фрагменты между *одной* или **двумя** звёздочками задают развитие сцены вне диалога. Макс их не произносил. Персонажи не слышат эти указания, не знают намерений автора, не пересказывают команды и не отвечают на них как на реплику. Используй указания, чтобы естественно развить текущий сюжет; персонаж может заметить только конкретное действие, которое действительно проявилось и которое он мог наблюдать или о котором ему рассказали.",
+    "Обычный текст вне звёздочек может быть репликой Макса. В смешанном сообщении учитывай порядок реплик и ремарок, но разделяй их. Если весь ход — ремарка, не выдумывай слов за Макса.",
+    "Отличай явное описание уже совершённого действия от плана, будущего события или пожелания. Если автор прямо установил, что действие уже произошло, считай его уже совершённым; будущий шаг не записывай как факт до его исполнения. Не назначай персонажам внутреннее согласие и не решай следующий шаг Макса."
   ].join("\n");
 }
