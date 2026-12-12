@@ -1739,6 +1739,20 @@ test("an idle city accepts a pending car gift even when a completed story exists
  assert.equal(inventory.assets[0].ownerId,"alina");
 });
 
+test("a due narrative cannot block delivery of an already offered gift",async t=>{
+ const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
+ t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});
+ process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED="true";
+ const f=publicWorldSchedulerFixture(t,{due:true,seedGift:true});
+ assert.equal(f.readRow().world_state.living_world_city_inventory.assetGifts[0].status,"pending");
+ await f.system.tick();
+ const inventory=f.readRow().world_state.living_world_city_inventory;
+ assert.deepEqual(f.logErrors,[]);
+ assert.equal(f.requestCount(),0);
+ assert.equal(inventory.assetGifts[0].status,"accepted");
+ assert.equal(inventory.assets[0].ownerId,"alina");
+});
+
 test("an idle city with a completed story advances vacation without a provider turn, and scopes the real return to Sofia",async t=>{
  const old=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;
  t.after(()=>{if(old===undefined)delete process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED;else process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED=old;});

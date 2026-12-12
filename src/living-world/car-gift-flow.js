@@ -50,6 +50,13 @@ export function handCarKeysInStory(commerce,{world,worldId,actorId,recipient,ass
  accepted.state.assetGifts.at(-1).resolutionKey=conversationGiftEvidence(worldId,conversation,gift.id);
  return {...accepted,giftId:gift.id};
 }
+export function playerGiftWorkDue(world,cityMs,realMs){
+ const inv=world?.living_world_city_inventory;
+ if(!inv)return false;
+ return (Array.isArray(inv.assetGifts)&&inv.assetGifts.some(g=>g?.status==="pending"&&
+   realMs>g.offeredRealAt&&cityMs-g.offeredCityAt>=responseDelay))||
+  (Array.isArray(inv.gifts)&&inv.gifts.some(g=>g?.status==="pending"&&realMs-g.offeredRealAt>=60000));
+}
 /** Only the authoritative, idle city worker can record recipient decisions. */
 export function advancePlayerGifts({world,worldId,characters,cityMs,realMs,occupiedIds=[]}={}){
  const previous=world?.living_world_city_inventory;

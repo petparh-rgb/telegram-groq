@@ -132,3 +132,31 @@ test("date wording is explicit and a general relay records only actual delivery"
   }
  }
 });
+
+test("a forward skip delivers an accepted relay once, with no transfer or new charge",async()=>{
+ const {appendCityText,readCityText}=await import("../src/city-text-inbox.js");
+ const {createCityClock,skipCityClock}=await import("../src/city-clock.js");
+ const {advanceSkippedCityMovement}=await import("../src/living-world/clock-movement-replay.js");
+ const project={version:1,worldId,items:[]};
+ const initial={city_clock:createCityClock(base),living_world_project_funding:project};
+ let accepted;
+ for(let n=100;n<999;n++){
+  const pending=submit(initial,{kind:"relay",guestId:sofia.id,note:"Возьми синюю папку.",place:undefined,afterTraining:undefined},n);
+  const next=advanceResidentFavors({world:pending.world,worldId,roster,cityMs:base+16*M,realMs:base+16*M,appendText:appendCityText});
+  if(next.city_resident_favors.items[0].status==="accepted"){accepted=next;break;}
+ }
+ assert.ok(accepted);
+ const realMs=base+16*M,clock=skipCityClock(createCityClock(realMs),realMs,12,0);
+ const jump={...accepted,city_clock:clock};
+ const args={world:jump,worldId,roster,realMs,lastSimulatedAt:new Date(realMs).toISOString(),expandedZones:true,privateEgress:true};
+ const done=advanceSkippedCityMovement(args);
+ assert.equal(done.steps,144);
+ assert.equal(done.world.city_resident_favors.items[0].status,"reported");
+ assert.equal(done.world.living_world_city_economy,undefined);
+ assert.deepEqual(done.world.living_world_project_funding,project);
+ const reloaded=JSON.parse(JSON.stringify(done.world));
+ const messages=readCityText({world:reloaded,worldId,roster,viewerId:sofia.id,cityMs:clock.cityAnchorMs});
+ assert.equal(messages.threads.flatMap(t=>t.messages).filter(m=>m.text.includes("синюю папку")).length,1);
+ assert.doesNotMatch(JSON.stringify(readCityText({world:reloaded,worldId,roster,cityMs:clock.cityAnchorMs})),/синюю папку/);
+ assert.equal(advanceSkippedCityMovement({...args,world:reloaded}).changed,false);
+});
