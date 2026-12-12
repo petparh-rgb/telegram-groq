@@ -148,7 +148,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
     ? Boolean(household)&&!privateExit&&trip.householdPath.length>=2&&trip.householdPath.length<=3
     : privateExit?privateEgress&&expandedZones&&trip.privateExitPath.length>=2&&trip.privateExitPath.length<=12:allowed(trip?.fromId);
   const valid=key(id)&&key(trip?.id)&&supported&&(ordinaryHousehold||allowed(trip.toId))&&time(trip.departCityMs)&&time(trip.departRealMs)&&
-    trip.legacyCheckpoint===checkpointIso&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
+    (trip.legacyCheckpoint===checkpointIso||(!ordinaryHousehold&&!privateExit&&!trip.ownedCar&&Date.parse(trip.legacyCheckpoint)<=checkpoint))&&trip.clockRevision===clockRevision&&realMs>=trip.departRealMs&&realMs-trip.departRealMs<=MAX_REAL_TRIP&&
     p?.living_world_trip_id===trip.id&&!p.public_location_id&&!p.private_zone_id&&!p.shared_home_at&&profile&&(ordinaryHousehold||allowed(routine?.locationId));
   // An in-flight edge is a real movement, even if an agreement ends. Do not
   // invent a new destination or mark the meeting complete on arrival.
