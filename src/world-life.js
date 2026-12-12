@@ -21,7 +21,7 @@ import {advanceProjectFunding,formatProjectFundingContext} from "./living-world/
 import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue,publicAppointmentTravelDue,formatPublicAppointmentMemory} from "./living-world/public-appointment-lifecycle.js";
 import {advanceSofiaFriendLife,formatSofiaFriendConsequences,readSofiaFriendOutcomes,sofiaFriendInboxDue} from "./living-world/sofia-friend-life.js";
 import {advanceCityVenueIncidents,formatCityVenueIncidentContext} from "./city-venue-life.js";
-import {readSofiaHomeConversationOrigin} from "./living-world/sofia-home-approach.js";
+import {readSofiaHomeConversationOrigin,retainHomeVisit} from "./living-world/sofia-home-approach.js";
 import {playerMeetingReservations} from "./city-player-invitations.js";
 import {proposeSofiaFriendOuting,formatSofiaFriendsContext,formatSofiaFriendsSimulation} from "./living-world/sofia-friends.js";
 import {advanceSofiaBirthdayParty,mayPlanSofiaBirthday,formatSofiaBirthdayContext} from "./living-world/sofia-birthday-party.js";
@@ -1332,6 +1332,7 @@ export function createWorldLifeSystem({
         const actualLocation=getCityLocation(privatePosition.private_zone_id||publicPosition.public_location_id);
         return {
           ...publicPosition,...privatePosition,
+          ...retainHomeVisit(previous,privatePosition,{cityMs:cityNow,realMs:now,clockRevision:cityWindow.clock?.revision??null}),
           ...(preserveMorning?{
             location:actualLocation?.name||(previous?.shared_home_at||homeReported?"Дом":"Местоположение не подтверждено"),
             shared_home_at:actualLocation?null:previous?.shared_home_at||(homeReported?simulatedAt:null),
