@@ -25,28 +25,85 @@ function role(characters,profile){
 }
 
 const topics=Object.freeze({
+ restaurant_funding:{
+  role:"restaurant-owner", title:"Интервью: что изменится на террасе ресторана", topic:"interview-business", illustration:"darya-interview",
+  ask:"Без рекламных обещаний: что уже оплачено и на что уйдут деньги?",
+  answer:"Целевые деньги выделены на столы, навес и освещение. Это ещё не значит, что терраса готова.",
+  followUp:"Когда жители смогут проверить результат, а не только увидеть красивый анонс?",
+  followAnswer:"О готовности можно говорить после работ. Точную дату открытия я пока не назову.",
+  report:"У владельца спросили, на что пойдёт подтверждённое финансирование и объявлена ли дата открытия.",
+ },
+ banking:{
+  role:"city-banker", title:"Интервью с управляющим банком: где проверить перевод", topic:"interview-bank", illustration:"darya-interview",
+  ask:"Житель говорит, что отправил перевод. Чем подтверждение банка отличается от его слова в переписке?",
+  answer:"За подтверждением надо смотреть в сам банк: запись об операции важнее обещания в чате. Пока записи нет, считать перевод совершённым рано.",
+  followUp:"А если человека торопят и просят поверить сообщениям без проверки?",
+  followAnswer:"Я бы сначала проверил получателя, сумму и факт операции в банке. Спешка ничего не подтверждает.",
+  report:"Дарья спросила управляющего городским банком, как жители могут проверить перевод.",
+ },
+ business_owner:{
+  role:"listed-business-owner", title:"Интервью с владельцем компании: что важно городу", topic:"interview-business", illustration:"darya-interview",
+  ask:"Что вы считаете реальным вкладом компании в город, а что пока только обещанием?",
+  answer:"Вклад можно проверить: есть работающие услуги, выполненные работы или оплаченные заказы. О планах честнее говорить отдельно.",
+  followUp:"Как жителю понять, что вы действительно выполнили обещанное?",
+  followAnswer:"Смотреть на то, что изменилось и уже доступно людям. Не только на наши заявления.",
+  report:"Дарья задала владельцу компании вопросы об ответственности за публичные обещания.",
+ },
+ mayor_program:{
+  role:"city-mayor", title:"Интервью с мэром: как проверять городские обещания", topic:"interview-city", illustration:"darya-interview",
+  ask:"Допустим, жители хотят обновить парк и двор, а денег на всё нет. По каким критериям вы выбираете, что делать раньше?",
+  answer:"Я бы начал с безопасности и повседневной пользы. Сначала нужно опубликовать приоритеты, а не обещать всё одновременно.",
+  followUp:"Как отличить в отчёте выделенные деньги от уже сделанных работ?",
+  followAnswer:"Это разные этапы. Решение о деньгах не заменяет отчёт о том, что сделано и можно проверить на месте.",
+  report:"Дарья расспросила мэра о том, как выбирать приоритеты и проверять исполнение, не объявляя новых проектов.",
+ },
  park_funding:{
-  role:"city-mayor", title:"Интервью: что известно об освещении парка", topic:"cityhall",
+  role:"city-mayor", title:"Интервью: что известно об освещении парка", topic:"interview-city", illustration:"darya-park",
   ask:"Что уже подтверждено по освещению аллей: выделение средств или сами работы?",
   answer:"Подтверждён только целевой игровой взнос на освещение аллей. Выполнение работ пока не подтверждено.",
   report:"Участники обсудили целевой игровой взнос на освещение аллей. Выделение средств подтверждено; подтверждения завершённых работ пока нет.",
  },
  cafe_wind:{
-  role:"maria_barista", title:"Интервью: почему кафе закрывало террасу", topic:"cafe",
+  role:"maria_barista", title:"Интервью: почему кафе закрывало террасу", topic:"interview-cafe", illustration:"darya-cafe",
   ask:"Почему обслуживание на террасе прерывалось? Что происходило в основном зале?",
   answer:"Террасу временно закрыли из-за сильных порывов ветра. Основной зал продолжал работать.",
   report:"Террасу временно закрыли из-за сильных порывов ветра. Основной зал тогда продолжал работать.",
  },
 });
 
+const artemRestaurantOwner="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
+const isBusinessOwner=p=>adults(p)&&/^(?:владелец|владелица|собственник|собственница|основатель|основательница|руководитель|генеральный директор)\s+(?:крупной\s+|городской\s+)?(?:компании|сети|холдинга|фирмы|предприятия|ресторана|магазина|агентства|завода)(?:$|[\s.,])/iu.test(String(p.profession??""))&& !/мафи|криминаль|фиктивн/iu.test(String(p.profession??""));
+const guestFor=(topic,characters,expected)=>{
+ const target=topics[topic].role;
+ if(target==="restaurant-owner")return characters.find(p=>p?.id===artemRestaurantOwner&&adults(p))??null;
+ if(target==="listed-business-owner")return characters.find(p=>p?.id===expected&&isBusinessOwner(p))??null;
+ return role(characters,target);
+};
+const topicLines=topic=>[topic.ask,topic.answer,...(topic.followUp?[topic.followUp,topic.followAnswer]:[])];
 function sources(world,worldId,cityMs){
- const park=readPublicProjectFundingNews({world,worldId,cityMs})
-  .filter(e=>e.discussionTopic==="cityhall"&&e.title==="Макс поддержал проект: Освещение аллей городского парка")
-  .map(e=>({id:e.key,at:e.at,topic:"park_funding"}));
+ const projects=readPublicProjectFundingNews({world,worldId,cityMs});
+ const confirmed=projects.flatMap(e=>e.title==="Макс поддержал проект: Освещение аллей городского парка"?
+    [{id:e.key,at:e.at,topic:"park_funding"}]:e.title==="Макс поддержал проект: Обновление террасы ресторана"?
+    [{id:e.key,at:e.at,topic:"restaurant_funding"}]:[]);
  const cafe=readCityVenueIncidentNews({world,worldId,cityMs})
   .filter(e=>e.discussionTopic==="cafe"&&e.title==="Кафе закрыло террасу из-за ветра")
   .map(e=>({id:e.key,at:e.at,topic:"cafe_wind"}));
- return [...park,...cafe].filter(e=>eventKey(e.id)&&stamp(e.at)&&e.at<=cityMs);
+ return [...confirmed,...cafe].filter(e=>eventKey(e.id)&&stamp(e.at)&&e.at<=cityMs);
+}
+// A weekly editorial topic can be proposed even on a quiet news day. A
+// proposal is not evidence that the official or proprietor said anything.
+function editorialLeads(characters,cityMs){
+ const week=Math.floor(cityMs/(7*D)),at=week*7*D;
+ const topicsForWeek=week%2===0?["mayor_program","banking"]:["banking","mayor_program"];
+ const leads=topicsForWeek.map(topic=>({id:"desk-"+topic+"-"+week,at,topic}));
+ for(const actor of characters.filter(isBusinessOwner).slice(0,8))
+  leads.unshift({id:"desk-owner-"+actor.id+"-"+week,at,topic:"business_owner",guestId:actor.id});
+ return leads;
+}
+function receipts(world,worldId,cityMs,characters){
+ // Include the preceding weekly issue so a valid publication does not
+ // disappear right as a new week begins.
+ return [...sources(world,worldId,cityMs),...editorialLeads(characters,cityMs),...editorialLeads(characters,Math.max(0,cityMs-7*D))];
 }
 
 function readLedger(world,worldId){
@@ -58,12 +115,13 @@ function readLedger(world,worldId){
   if(!r||!planKey(r.planId)||!eventKey(r.sourceId)||!Object.hasOwn(topics,r.topic)||!phases.has(r.status)||
      !key(r.hostId)||!key(r.guestId)||r.hostId===r.guestId||plans.has(r.planId)||used.has(r.sourceId)||
      !stamp(r.sourceAt)||!stamp(r.createdCityAt)||r.sourceAt>r.createdCityAt||!stamp(r.endCityAt)||r.createdCityAt>=r.endCityAt||
-     !Array.isArray(r.turns)||r.turns.length>2)return null;
-  if(r.status==="invited"&&r.turns.length!==0||r.status==="asked"&&r.turns.length!==1||
-     r.status==="completed"&&r.turns.length!==2||r.status==="missed"&&r.turns.length>1)return null;
+     !Array.isArray(r.turns)||r.turns.length>topicLines(topics[r.topic]).length)return null;
+   const lines=topicLines(topics[r.topic]);
+  if(r.status==="invited"&&r.turns.length!==0||r.status==="asked"&&(r.turns.length<1||r.turns.length>=lines.length)||
+     r.status==="completed"&&r.turns.length!==lines.length||r.status==="missed"&&r.turns.length>=lines.length)return null;
   for(let i=0;i<r.turns.length;i++){
    const t=r.turns[i],p=r.turns[i-1];
-   if(t?.actorId!==(i===0?r.hostId:r.guestId)||t.text!==(i===0?topics[r.topic].ask:topics[r.topic].answer)||
+   if(t?.actorId!==(i%2===0?r.hostId:r.guestId)||t.text!==lines[i]||
       !stamp(t.realAt)||!stamp(t.cityAt)||t.cityAt<r.createdCityAt||t.cityAt>=r.endCityAt||
       (p&&(t.realAt<=p.realAt||t.cityAt<=p.cityAt)))return null;
   }
@@ -90,9 +148,9 @@ function interviewCandidate({world,worldId,characters,cityMs,items}){
  if(items.some(r=>isUnfinished(r)||cityMs-r.createdCityAt<2*D))return null;
  const journalist=role(characters,"city-journalist");
  if(!journalist||world.per_character?.[journalist.id]?.living_world_vacation_id)return null;
- for(const source of sources(world,worldId,cityMs).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id))){
-  if(cityMs-source.at>5*D||items.some(r=>r.sourceId===source.id))continue;
-  const guest=role(characters,topics[source.topic].role);
+ for(const source of [...sources(world,worldId,cityMs).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)),...editorialLeads(characters,cityMs)]){
+  if((!source.id.startsWith("desk-")&&cityMs-source.at>5*D)||items.some(r=>r.sourceId===source.id))continue;
+  const guest=guestFor(source.topic,characters,source.guestId);
   if(!guest||guest.id===journalist.id||world.per_character?.[guest.id]?.living_world_vacation_id)continue;
   return {source,journalist,guest};
  }
@@ -112,16 +170,17 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
   }
   const topic=topics[r.topic],resolvedAt=date(invitation?.resolvedAt);
   if(invitation?.status!=="accepted"||!Number.isFinite(resolvedAt)||resolvedAt<r.createdCityAt||resolvedAt>=date(invitation.plan.starts_at)||
-     role(characters,"city-journalist")?.id!==r.hostId||role(characters,topic.role)?.id!==r.guestId||
+     role(characters,"city-journalist")?.id!==r.hostId||guestFor(r.topic,characters,r.guestId)?.id!==r.guestId||
      !hasInterviewPresence(world,worldId,r,invitation.plan,realMs,cityMs))return r;
   if(r.status==="invited"){
    changed=true;
    return {...r,status:"asked",turns:[{actorId:r.hostId,text:topic.ask,realAt:realMs,cityAt:cityMs}]};
   }
-  const question=r.turns[0];
-  if(realMs-question.realAt<M||cityMs<=question.cityAt)return r;
+  const prior=r.turns.at(-1),i=r.turns.length,lines=topicLines(topic);
+  if(realMs-prior.realAt<M||cityMs<=prior.cityAt)return r;
   changed=true;
-  return {...r,status:"completed",turns:[question,{actorId:r.guestId,text:topic.answer,realAt:realMs,cityAt:cityMs}]};
+  return {...r,status:i+1===lines.length?"completed":"asked",
+    turns:[...r.turns,{actorId:i%2===0?r.hostId:r.guestId,text:lines[i],realAt:realMs,cityAt:cityMs}]};
  });
 
  const candidate=allowProposals&&interviewCandidate({world,worldId,characters,cityMs,items});
@@ -146,28 +205,33 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
 
 export function cityInterviewsWorkDue(world,worldId,cityMs){
  const items=readLedger(world,worldId);
- return !!items?.some(r=>isUnfinished(r)&&cityMs>=r.endCityAt);
+ return !!items?.some(r=>isUnfinished(r)&&(cityMs>=r.endCityAt||
+   (invitationOf(world,r)?.status==="accepted"&&cityMs>=date(invitationOf(world,r).plan.starts_at))));
 }
 
 export function readCityInterviewNews({world,worldId,roster,cityMs}={}){
  if(!stamp(cityMs)||!Array.isArray(roster))return [];
  const journalist=role(roster,"city-journalist");
  if(!journalist)return [];
- const support=new Map(sources(world,worldId,cityMs).map(x=>[x.id,x]));
+ const support=new Map(receipts(world,worldId,cityMs,roster).map(x=>[x.id,x]));
  return (readLedger(world,worldId)||[]).filter(r=>{
-  if(r.status!=="completed"||r.hostId!==journalist.id||role(roster,topics[r.topic].role)?.id!==r.guestId)return false;
-  const source=support.get(r.sourceId),publicationAt=r.turns[1].cityAt+20*M;
+  if(r.status!=="completed"||r.hostId!==journalist.id||guestFor(r.topic,roster,r.guestId)?.id!==r.guestId)return false;
+  const source=support.get(r.sourceId),publicationAt=r.turns.at(-1).cityAt+20*M;
   return !!source&&source.topic===r.topic&&source.at===r.sourceAt&&publicationAt<=cityMs&&cityMs-publicationAt<=7*D;
- }).sort((a,b)=>b.turns[1].cityAt-a.turns[1].cityAt).slice(0,4).map(r=>{
+ }).sort((a,b)=>b.turns.at(-1).cityAt-a.turns.at(-1).cityAt).slice(0,4).map(r=>{
   const topic=topics[r.topic];
-  return {key:"interview:"+r.planId,at:r.turns[1].cityAt+20*M,title:topic.title,
-   text:topic.report,discussionTopic:topic.topic,byline:name(journalist)};
+  const guest=guestFor(r.topic,roster,r.guestId);
+  const title=r.topic==="business_owner"?"Интервью: "+name(guest)+" об ответственности бизнеса":topic.title;
+  const transcript=r.turns.map((t,i)=>(i%2===0?"Дарья":name(guest))+": "+t.text)
+   .reduce((a,t,i)=>a+(i===0?"":i%2===0?"\n\n":"\n")+t,"");
+  return {key:"interview:"+r.planId,at:r.turns.at(-1).cityAt+20*M,title,
+   text:topic.report+"\n\n"+transcript,discussionTopic:topic.topic,byline:name(journalist),illustration:topic.illustration};
  });
 }
 
 export function formatOwnCityInterviewContext({world,worldId,actorId,cityMs}={}){
  if(!stamp(cityMs)||!key(actorId))return "";
  const entries=(readLedger(world,worldId)||[]).filter(r=>
-  [r.hostId,r.guestId].includes(actorId)&&r.status==="completed"&&r.turns[1].cityAt<=cityMs&&cityMs-r.turns[1].cityAt<=7*D);
+  [r.hostId,r.guestId].includes(actorId)&&r.status==="completed"&&r.turns.at(-1).cityAt<=cityMs&&cityMs-r.turns.at(-1).cityAt<=7*D);
  return entries.slice(-2).map(r=>"Твоё состоявшееся игровое интервью: "+topics[r.topic].title+". Краткий факт: "+topics[r.topic].report).join("\n");
 }

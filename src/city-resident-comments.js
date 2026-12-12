@@ -58,7 +58,7 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
  const pickActor=(post,mode,cue)=>{
    const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
    const nearbyAuthor=isSofia(authors.get(post.characterId));
-   const candidates=[...authors].filter(([id])=>id!==post.characterId&&!excluded.has(id)&&!chosen.has(id)&&
+   const candidates=[...authors].filter(([id,person])=>id!==post.characterId&&person.name!==post.byline&&!excluded.has(id)&&!chosen.has(id)&&
      !prior.some(r=>r.actorId===id)&&!rows.some(r=>r.actorId===id&&r.at>cityMs-2*H))
      .map(([id,person])=>{
        const rank=digest(worldId,post.id,id,"rank");
@@ -75,7 +75,8 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      const cue=socialCommentCue(post,mode);
      if(!cue)return [];
      const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
-     const max=cue.bold?5:mode==="mature"?3:2;
+     const interview=mode==="news"&&post.discussionTopic?.startsWith("interview-");
+     const max=cue.bold?5:mode==="mature"||interview?3:2;
      const minGap=cue.bold?H:3*H;
      const eligible=post.at===null?mode==="news"&&!prior.length:
        cityTime(post.at)&&cityMs-post.at>=20*60_000&&cityMs-post.at<=72*H&&

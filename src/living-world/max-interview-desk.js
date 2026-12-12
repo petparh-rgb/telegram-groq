@@ -1,0 +1,113 @@
+import {createHash} from "node:crypto";
+import {cityClockPending,readCityClock} from "../city-clock.js";
+import {appendCityText,isLatestCityTextRef,matchesCityTextReplyTarget} from "../city-text-inbox.js";
+import {readPublicProjectFundingNews} from "./project-funding.js";
+
+const H=3600000,D=24*H;
+const states=new Set(["offered","declined","question","review","published","quiet"]);
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
+const token=/^[a-z0-9:_-]{1,140}$/iu;
+const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
+const idFor=(...parts)=>createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0,32);
+const clean=s=>String(s??"").replace(/[\x00-\x1f\x7f]+/gu," ").replace(/\s+/gu," ").trim().slice(0,460);
+const affirmative=/^(?:да|согласен|согласна|давай|с удовольствием|конечно|публикуй|можно публиковать|да[, ]+публикуй)[.!\s]*$/iu;
+const negative=/^(?:нет|не согласен|не хочу|не буду|не сейчас|в другой раз|отказываюсь|нет[, ]+спасибо|давай (?:позже|в другой раз))[.!\s]*$/iu;
+const stop=/^(?:не пиши мне об интервью|больше не (?:спрашивай|предлагай интервью)|интервью не нужно|не (?:публикуй|публиковать)|без публикации|отменяю интервью)[.!\s]*$/iu;
+const reopen=/^(?:готов дать интервью|давай интервью|я согласен на интервью|согласен на интервью|можно вернуться к интервью)[.!\s]*$/iu;
+const skip=/^(?:без комментариев|не хочу отвечать|пропущу вопрос|пропустить вопрос)[.!\s]*$/iu;
+const roles=roster=>Array.isArray(roster)?roster.filter(p=>p?.citySchedule?.profile_key==="city-journalist"&&uuid.test(p.id)&&+p.age>=18&&+p.age<=120):[];
+const owner=(roster)=>roles(roster).length===1?roles(roster)[0]:null;
+const refFor=row=>"interview:"+idFor(row.id,row.attempts,row.status,row.pairs.length);
+const field="living_world_max_interview";
+function read(world,worldId){
+ const raw=world?.[field];
+ if(raw==null)return null;
+ if(raw.worldId!==worldId||raw.version!==1||!uuid.test(raw.actorId)||!token.test(raw.sourceId)||!states.has(raw.status)||
+    raw.id!==idFor(worldId,raw.actorId,raw.sourceId,raw.createdAt)||!time(raw.createdAt)||!time(raw.updatedAt)||raw.updatedAt<raw.createdAt||
+    !Number.isInteger(raw.attempts)||raw.attempts<1||raw.attempts>3||!Array.isArray(raw.refusals)||raw.refusals.length>raw.attempts||
+    raw.refusals.some(a=>!time(a)||a<raw.createdAt||a>raw.updatedAt)||!Array.isArray(raw.questions)||raw.questions.length>3||
+    raw.questions.some(q=>!q||q!==clean(q)||!q.endsWith("?"))||!Array.isArray(raw.pairs)||raw.pairs.length>raw.questions.length||
+    raw.pairs.some((p,i)=>p?.question!==raw.questions[i]||!p.answer||p.answer!==clean(p.answer))||
+    (["review","published"].includes(raw.status)&&(!raw.pairs.length||raw.questions.length!==raw.pairs.length)))return false;
+ return raw;
+}
+function venueTopic(world,worldId,cityMs){
+ const lead=readPublicProjectFundingNews({world,worldId,cityMs})[0];
+ return lead?{sourceId:lead.key,subject:lead.title.replace(/^Макс поддержал проект:\s*/u,""),leadAt:lead.at}:
+  {sourceId:"city-investment-profile",subject:null,leadAt:null};
+}
+function write(world,row){return {...world,[field]:row}}
+const workHours=ms=>{const d=new Date(ms);return d.getUTCDay()>0&&d.getUTCDay()<6&&d.getUTCHours()>=10&&d.getUTCHours()<18};
+function due(row,cityMs){
+ return row===null||row&&((row.status==="declined"&&row.attempts<3&&cityMs-row.updatedAt>=D)||
+   (row.status==="offered"&&row.attempts<3&&cityMs-row.updatedAt>=3*D));
+}
+export function maxInterviewDeskDue(world,worldId,cityMs){
+ return workHours(cityMs)&&Boolean(due(read(world,worldId),cityMs));
+}
+export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
+ if(!worldId||!world||!time(cityMs)||!workHours(cityMs)||cityClockPending(world)||readCityClock(world.city_clock)?.paused||world.pending_incoming_call)return world;
+ const actor=owner(roster),prior=read(world,worldId);
+ if(!actor||prior===false||prior&&prior.actorId!==actor.id||!due(prior,cityMs)||
+    world.per_character?.[actor.id]?.living_world_vacation_id)return world;
+ const row=prior?{...prior,attempts:prior.attempts+1,status:"offered",updatedAt:cityMs}:
+  {version:1,worldId,actorId:actor.id,...venueTopic(world,worldId,cityMs),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
+ if(!prior)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
+ const topic=row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
+ const text=prior?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
+  "Макс, это Дарья Лебедева, городские новости. "+topic+" Согласен на короткое письменное интервью? Ответы опубликую только после твоего подтверждения.";
+ const sent=appendCityText({world,worldId,roster,senderId:actor.id,recipientId:"max",eventKey:"desk-interview:"+row.id+":"+row.attempts,cityMs,text,actionRef:refFor(row)});
+ return sent===world?world:write(sent,row);
+}
+function questions(row,cityMs){
+ let opening=null;
+ if(row.refusals.length>1)opening="Ты несколько раз отказывался от интервью. Почему так долго не соглашался и что изменилось сейчас?";
+ else if(row.refusals.length===1)opening=cityMs-row.refusals[0]>=D?
+    "Ты не сразу согласился на интервью. Почему тогда отказался и что изменилось сейчас?":
+    "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
+ return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
+    "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
+   "По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean);
+}
+const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
+const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
+export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,requireReplyTarget=true}={}){
+ const row=read(world,worldId);
+ if(!row||!payload||!time(cityMs)||cityMs<row.updatedAt||payload.recipient!==row.actorId||owner(roster)?.id!==row.actorId||
+  ["published","quiet"].includes(row.status))return null;
+ const msg=String(payload.message??"").trim();
+ const isLatest=isLatestCityTextRef({world,worldId,senderId:row.actorId,recipientId:"max",ref:refFor(row)})&&
+   (!requireReplyTarget||matchesCityTextReplyTarget({world,worldId,actor:row.actorId,replyTo:payload.replyTo}));
+ const outcome=(patch,text)=>{const next={...row,...patch,updatedAt:cityMs};return {world:write(world,next),text,replyRef:refFor(next)}};
+ if(stop.test(msg))return outcome({status:"quiet"},"Поняла. Не публикую и больше не поднимаю это интервью.");
+ if(["offered","declined"].includes(row.status)){
+  if(isLatest&&row.status==="offered"&&negative.test(msg))return outcome({status:"declined",refusals:[...row.refusals,cityMs]},"Хорошо, не настаиваю сейчас. Вернусь к этой теме позже.");
+  if(!(reopen.test(msg)||isLatest&&row.status==="offered"&&affirmative.test(msg)))return null;
+  const prompts=questions(row,cityMs);
+  return outcome({status:"question",questions:prompts,pairs:[]},"Спасибо. Давай начнём. "+prompts[0]);
+ }
+ // A mirror or old prompt cannot confirm publication. Plain answers must
+ // belong to the actual question; after an aside, «Ответ: …» resumes it.
+ if(row.status==="review"){
+  if(/^(?:покажи|пришли) черновик интервью[.!\s]*$/iu.test(msg))
+   return {world,text:"Вот текст интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(row.pairs),replyRef:refFor(row)};
+  if(!(isLatest&&(affirmative.test(msg)||negative.test(msg))))return null;
+  return affirmative.test(msg)?outcome({status:"published"},"Спасибо. Публикую интервью в городских новостях.") :
+    outcome({status:"quiet"},"Поняла, материал останется в переписке.");
+ }
+ if(row.status!=="question"||!isLatest&&!/^ответ:\s*\S/iu.test(msg)||
+    !msg||/^(?:да|нет|привет|ок|хорошо)[.!\s]*$/iu.test(msg))return null;
+ const answer=skip.test(msg)?"Без комментариев.":canonicalAnswer(msg);
+ if(!answer)return null;
+ if(answer.length>190||clean(msg.replace(/^ответ:\s*/iu,"")).length>190)
+  return {world,text:"Можно до 190 знаков? Хочу опубликовать точную цитату, не обрезая ответ.",replyRef:refFor(row)};
+ const pairs=[...row.pairs,{question:row.questions[row.pairs.length],answer}];
+ if(pairs.length<row.questions.length)return outcome({pairs},row.questions[pairs.length]);
+ return outcome({pairs,status:"review"},"Вот текст интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(pairs));
+}
+export function readMaxInterviewNews({world,worldId,roster,cityMs}={}){
+ const row=read(world,worldId),actor=owner(roster);
+ if(!row||row.status!=="published"||actor?.id!==row.actorId||!time(cityMs)||row.updatedAt>cityMs||cityMs-row.updatedAt>7*D)return [];
+ return [{key:"interview:"+row.id,at:row.updatedAt,title:"Интервью с Максом: как он выбирает городские проекты",
+  text:preview(row.pairs),discussionTopic:"interview-max",byline:actor.name,illustration:"darya-interview"}];
+}

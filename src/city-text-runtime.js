@@ -1,3 +1,4 @@
+import {resolveMaxInterviewText} from "./living-world/max-interview-desk.js";
 import {readCityMoneyRequests} from "./living-world/city-chat-money.js";
 import {isDeepStrictEqual} from "node:util";
 import {isCityActionMessage,projectInvitationMessages,resolveCityTextAction} from "./city-text-actions.js";
@@ -39,7 +40,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    const before=scope(row),status=inspectCityTextTurn({...before,payload});
    if(status==="invalid")return null;
    // This is a pure preflight; official actions are rerun under the write lock.
-   if(status==="pending"||(status==="new"&&!resolveCityTextAction({...before,payload,canAct:false,requireReplyTarget:true}))){
+   if(status==="pending"||(status==="new"&&!resolveMaxInterviewText({...before,payload})&&!resolveCityTextAction({...before,payload,canAct:false,requireReplyTarget:true}))){
     const key=JSON.stringify([worldId,payload.recipient,payload.nonce,payload.message]);
     let job=pendingProse.get(key);
     if(!job&&pendingProse.size<8){
@@ -58,7 +59,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    if(status==="invalid")return null;
    if(status==="complete"||status==="superseded")return view(current,current.world);
    const context=status==="new"&&isCityActionMessage(payload.message)&&loadActionContext?await loadActionContext(chatId).catch(()=>({canAct:false})):{};
-   const official=status==="new"?resolveCityTextAction({...current,...context,payload,requireReplyTarget:true}):null;
+   const official=status==="new"?(resolveMaxInterviewText({...current,payload})??resolveCityTextAction({...current,...context,payload,requireReplyTarget:true})):null;
    const retry=status==="pending";
    const recentKey=prose&&cityTextDialogueInput({...current,payload,retry})?.contextKey;
    const usable=prose&&prose.contextKey===recentKey?prose:null;
@@ -74,7 +75,7 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
     });
     if(!Array.isArray(updated)||updated.length!==1||
        updated[0].world_state?.city_text_inbox?.rows?.at(-1)?.id!==sent.world.city_text_inbox.rows.at(-1)?.id)return null;
-    for(const field of ["living_world_project_funding","living_world_security_assignment","living_world_finance_player_id","living_world_city_economy","living_world_phone_revision","living_world_chat_money_requests","city_player_invitations","city_resident_favors"]){
+    for(const field of ["living_world_project_funding","living_world_security_assignment","living_world_finance_player_id","living_world_city_economy","living_world_phone_revision","living_world_chat_money_requests","city_player_invitations","city_resident_favors","living_world_max_interview"]){
      if(!isDeepStrictEqual(updated[0].world_state?.[field],sent.world[field]))return null;
     }
     invalidateWorldContext?.(worldId);
