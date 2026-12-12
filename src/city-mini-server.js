@@ -1,4 +1,5 @@
-import {cityHolidayBanner,activeHolidayOuting} from "./city-holiday-season.js";
+import {cityHolidayClubAsset} from "./city-holiday-club-art.js";
+import {cityHolidayBanner,activeHolidayEvents} from "./city-holiday-season.js";
 import {cityNewYearParty} from "./night-club.js";
 import {parseCityTextSend} from "./city-text-inbox.js";
 import {parseCityFavorAction} from "./living-world/resident-favors.js";
@@ -142,7 +143,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.end(request.method==="HEAD"?undefined:gym);return true;
     }
     // These content-addressed, bundled backgrounds contain no world or character data.
-    const venueArt = cityVenueAsset(path) ?? cityGiftAsset(path);
+    const venueArt = cityVenueAsset(path) ?? cityGiftAsset(path) ?? cityHolidayClubAsset(path);
     if (venueArt) {
       if (!["GET", "HEAD"].includes(request.method)) {
         response.writeHead(405, { ...headers, allow: "GET, HEAD" });
@@ -612,7 +613,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
       const privateCutouts=new Set(Array.isArray(state.residentCutoutIds)?state.residentCutoutIds.slice(0,100).filter(id=>meetingId.test(String(id||""))):[]);
       const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
-      const party=cityNewYearParty(cityNow),holiday=cityHolidayBanner(cityNow),holidayEvent=activeHolidayOuting(cityNow);
+      const party=cityNewYearParty(cityNow),holiday=cityHolidayBanner(cityNow),holidayEvents=activeHolidayEvents(cityNow);
       const partyNote=party==="upcoming"?"Сегодня в 22:00 · новогодняя вечеринка":
         party==="gathering"?"Новогодняя вечеринка · встречаем Новый год в полночь":
         party==="celebrating"?"С Новым годом! Праздник в клубе до 06:00":"";
@@ -680,7 +681,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
         locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description:partyNote&&(id==="nightclub"||id==="clubdance")?partyNote:
-          holidayEvent&&(id===holidayEvent.locationId||id===holidayEvent.zoneId)?holidayEvent.title+" · "+description:description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
+          holidayEvents.some(e=>id===e.locationId||id===e.zoneId)?holidayEvents.find(e=>id===e.locationId||id===e.zoneId).title+(description?" · "+description:""):description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
         playerInvitations:typeof playerInvitationAction==="function"&&Array.isArray(state.playerInvitations)?state.playerInvitations:null,
         ...(typeof npcOpening==="function"?{npcOpeningAvailable:true,observationServerMs:Date.now()}:{}),
         initiative:!state.paused && !state.cityTime?.pending && typeof meetState==="function" &&

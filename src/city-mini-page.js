@@ -1,3 +1,5 @@
+import {cityHolidayClubArt} from "./city-holiday-club-art.js";
+import {cityHolidayArt} from "./city-holiday-art.js";
 import {kiraProfileLook} from "./city-character-cutouts.js";
 import {rankCityPhoneContacts} from "./city-phone-contact-order.js";
 import {kiraId} from "./city-executive-assistant.js";
@@ -353,6 +355,9 @@ ${cityNightTheme}
 #city-social-dialog::backdrop{background:#080b13dc}
 .city-social-head,.city-social-bar,.city-social-byline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .city-social-head,.city-social-byline{justify-content:space-between}
+.city-news-gallery{display:grid;grid-auto-flow:column;grid-auto-columns: min(94%,560px);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.city-news-gallery figure{scroll-snap-align:start;min-width:0}
+.city-max-comment-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px}
 .city-social-head h2,.city-social-feature h3{margin:0}
 .city-social-head p{margin:4px 0}
 .city-social-feature{margin:12px 0;padding:16px;border:1px solid #92536e;border-radius:16px;background:linear-gradient(120deg,#5b273f,#211a35)}
@@ -578,6 +583,7 @@ export const cityMiniWebHtml = cityMiniHtml
 
 export const cityMiniScript = `
 const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
+  const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt})}));
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
   const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthSlots = ${JSON.stringify(cityDepthSlots)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
   const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
@@ -4326,6 +4332,14 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
+      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,2):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
+      const gallery=newsArt.length>1?element("div","","city-news-gallery"):article;
+      if(gallery!==article)article.append(gallery);
+      for(const art of newsArt){
+        const picture=element("figure","","city-social-look"),img=element("img");
+        img.alt=art.alt;img.loading="lazy";img.decoding="async";img.src=art.src;
+        picture.append(img);gallery.append(picture);
+      }
       if(!p.mature&&illustratedGiftSkus.has(p.giftArt)){
         const photo=element("figure","","commerce-gift-thumb city-social-gift-photo");
         photo.dataset.giftArt=p.giftArt;photo.setAttribute("role","img");
@@ -4368,7 +4382,15 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       article.append(element("p",p.text),reactions);
       if(openSocialComments.has(p.id)){
         const thread=element("div","","city-social-comments");
-        for(const c of comments)thread.append(element("p",c.author+": "+c.text,c.replyTo?"social-thread-reply":""));
+        for(const c of comments){
+          const comment=element("p",c.author+": "+c.text,c.replyTo?"social-thread-reply":"");
+          if(c.author==="Макс"&&holidayArt.has("max")){
+            const avatar=element("img","","city-max-comment-avatar");
+            avatar.alt="";avatar.loading="lazy";avatar.src=holidayArt.get("max").src;
+            comment.prepend(avatar);
+          }
+          thread.append(comment);
+        }
         const form=element("form","","city-social-comments"),input=element("textarea");
         const draft=socialDrafts.get(p.id)||{};
         input.maxLength=400;input.required=true;input.disabled=socialBusy;input.value=draft.text||"";

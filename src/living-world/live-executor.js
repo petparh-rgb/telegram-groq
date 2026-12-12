@@ -62,7 +62,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const cars=assetLedger?.rows.filter(a=>a.kind==="car")||[];
  for(const p of roster){
   const id=String(p?.id??"");
-  if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule,cityAddresses:p.cityAddresses});
+  if(key(id)&&id!=="__player__"&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс")profiles.set(id,{id,name:p.name,age:p.age,citySchedule:p.citySchedule,cityAddresses:p.cityAddresses,gender:p.gender});
  }
  // Only committed, schedule-validated public agreements can override optional
  // routine movement. This is a route objective, not attendance.
@@ -97,7 +97,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(driverWork&&allowed(driverWork.locationId))return driverWork;
   const outing=spokenOutingObjective(world,worldId,profile.id,at);
   if(outing&&allowed(outing.locationId))return outing;
+  const winter=expandedZones&&participationStoryId===null&&cityHolidayOuting(profile,date);
   if(routine?.plannedHomeRest){
+   if(winter&&allowed(winter.locationId)&&allowed(winter.scheduledZoneId)&&!people[profile.id]?.living_world_home_rest)return winter;
    const current=people[profile.id]?.public_location_id,at=Date.parse(people[profile.id]?.public_location_at||"");
    const nightlife=(isClubRoom(current)&&isNightClubOpen(date))||(isStripClubArea(current)&&isStripClubOpen(date));
    if(nightlife&&Number.isFinite(at)&&realMs>=at&&realMs-at<30*60000&&allowed(current))
@@ -108,7 +110,6 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(adapted?.needKind==="rest"&&allowed(adapted.locationId))return adapted;
   const projectVisit=expandedZones?readLifePlanFreeTimeVisit({world,worldId,actorId:profile.id,cityMs:at}):null;
   if(projectVisit&&allowed(projectVisit.locationId))return projectVisit;
-  const winter=expandedZones&&participationStoryId===null&&cityHolidayOuting(profile,date);
   const ordinaryRoutine=winter&&allowed(winter.locationId)&&allowed(winter.scheduledZoneId)?winter:
    allowed(adapted?.locationId)?adapted:routine;
   return expandedZones?adjustCityVenueRoutine({world,worldId,roster,routine:ordinaryRoutine,character:profile,realMs,cityMs:at}):ordinaryRoutine;
