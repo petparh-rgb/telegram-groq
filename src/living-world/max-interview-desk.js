@@ -65,7 +65,8 @@ export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
   {version:1,worldId,actorId:actor.id,...(fresh??venueTopic(world,worldId,cityMs)),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
  if(!prior||fresh)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
  if(fresh)row=archivePublished(prior,row);
- const topic=row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
+ const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
+ const topic=winter?"Хочу подвести итоги года: обсудить твою поддержку городских проектов, реальные результаты и планы на следующий год.":row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
  const text=prior&&!fresh?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
   "Макс, это Дарья Лебедева, городские новости. "+topic+" Согласен на короткое письменное интервью? Ответы опубликую только после твоего подтверждения.";
  const sent=appendCityText({world,worldId,roster,senderId:actor.id,recipientId:"max",eventKey:"desk-interview:"+row.id+":"+row.attempts,cityMs,text,actionRef:refFor(row)});
@@ -92,6 +93,8 @@ function questions(row,cityMs,followup){
     "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
  const familyTopics=["Как ты относишься к обсуждениям личной жизни Софии и где проводишь границу между публичностью и частной жизнью?","Если в городе появятся слухи о романтических отношениях Софии с другими мужчинами, как ты будешь отличать факты от домыслов?","Если София работает танцовщицей в стриптиз-клубе, как ты отвечаешь тем, кто считает это противоречием твоему публичному образу?","Как ты относишься к публичным фотографиям, встречам и поездкам Софии с другими мужчинами?"];
  const familyQuestion=familyTopics[parseInt(idFor(row.id).slice(0,8),16)%familyTopics.length];
+ const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
+ if(winter&&!opening)return ["Какие из профинансированных тобой проектов ты считаешь главными итогами года и почему?",familyQuestion,"Какие обязательства перед городом ты готов взять на следующий год?"];
  return [opening,familyQuestion,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
    followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean).slice(0,3);
