@@ -16,8 +16,8 @@ test("living room rotation stays stable, keeps defaults, and visits every view",
    assert.equal(key,chooseSofiaLivingComposition(id,keys));
    counts.set(key,(counts.get(key)||0)+1);
  }
- assert.equal(counts.size,4);
- assert.ok(counts.get(null)>130&&counts.get(null)<198);
+ assert.equal(counts.size,7);
+ assert.ok(counts.get(null)>90&&counts.get(null)<170);
  assert.ok(counts.get(keys[0])+counts.get(keys[1])>36);
  for(const key of keys){
    assert.equal(cityCompositionRoom(key),sofiaLivingRoom);
