@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { getCityLocation } from "./city-navigation.js";
-import { getCityRoutine } from "./city-routines.js";
+import { getCityZoneRoutine } from "./city-routines.js";
 import { isCityPublicAppointmentOpen } from "./city-public-meeting-hours.js";
 
 const HOUR=3600000, DAY=24*HOUR;
 export const SOCIAL_PLACES=Object.freeze(["gym","cafe","cafehall","cafewindow","cafepatio","park","waterfront","restaurant","resthall","restterrace","mall","nightclub","clubvip","stripclub","stripclubvip"]);
 const ACTIVITIES=Object.freeze({coffee:"Встреча за кофе",walk:"Совместная прогулка",meal:"Совместный обед или ужин",shopping:"Совместные покупки",workout:"Совместная тренировка",interview:"Интервью"});
 const allowedActivities=Object.freeze({gym:["workout"],cafe:["coffee","meal","interview"],cafehall:["coffee","meal"],cafewindow:["coffee","meal"],cafepatio:["coffee","meal"],park:["walk"],waterfront:["walk"],restaurant:["meal"],resthall:["meal"],restterrace:["meal"],mall:["shopping","coffee"],nightclub:["coffee"],clubvip:["coffee"],stripclub:["coffee"],stripclubvip:["coffee"]});
+export const isPublicPlanActivity=(location,activity)=>SOCIAL_PLACES.includes(location)&&allowedActivities[location].includes(activity);
 const adult=c=>c?.id!=null&&/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)?Date.parse(v):NaN;
 
@@ -14,7 +15,7 @@ function validatePlan(raw,roster,now,allowStarted=false,allowEndedSince=null,che
   if(!raw||!Array.isArray(raw.participant_ids)||raw.participant_ids.length<2||raw.participant_ids.length>4)return null;
   const ids=[...new Set(raw.participant_ids.filter(id=>typeof id==="string"&&roster.has(id)))].sort();
   if(ids.length!==raw.participant_ids.length)return null;
-  if(!SOCIAL_PLACES.includes(raw.location_id)||!allowedActivities[raw.location_id].includes(raw.activity))return null;
+  if(!isPublicPlanActivity(raw.location_id,raw.activity))return null;
   const start=date(raw.starts_at),end=date(raw.ends_at);
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||end-start<30*60000||end-start>2*HOUR)return null;
   if(!isCityPublicAppointmentOpen(raw.location_id,start,end))return null;
@@ -22,8 +23,8 @@ function validatePlan(raw,roster,now,allowStarted=false,allowEndedSince=null,che
   // Do not schedule social meetings during known work or training. Sample
   // each routine boundary as well as the actual start of the proposed plan.
   if(checkSchedule)for(const id of ids){
-    for(let time=start;time<end;time=Math.min(end,(Math.floor(time/HOUR)+1)*HOUR)){
-      const routine=getCityRoutine(roster.get(id),new Date(time));
+    for(let time=start;time<end;time=Math.min(end,(Math.floor(time/(15*60000))+1)*15*60000)){
+      const routine=getCityZoneRoutine(roster.get(id),new Date(time));
       if(routine?.locationId&&routine.activity!=="Свободное время")return null;
     }
   }

@@ -2836,7 +2836,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     try{
       const response=await cityFetch("/city-text",{headers:{...cityAuthHeaders()},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
-      cityTextData=await response.json();if(!quiet&&!cityTextDelayed.has(cityTextPeer))byId("city-text-status").textContent="";
+      cityTextData=await response.json();
+      cityTextDelayed.clear();for(const [peer,pending] of Object.entries(cityTextData.pendingReplies||{}))cityTextDelayed.set(peer,pending);
+      if(!quiet&&!cityTextDelayed.has(cityTextPeer))byId("city-text-status").textContent="";
     }catch{if(!quiet)byId("city-text-status").textContent="Переписка недоступна. Закрой и открой раздел ещё раз.";}
     finally{cityTextPending=false;paintCityText();}
   }
@@ -2874,16 +2876,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   textDraft.addEventListener("input",()=>{
     if(!cityTextPeer)return;
     const previous=cityTextDrafts.get(cityTextPeer);
-    cityTextDrafts.set(cityTextPeer,{message:textDraft.value,nonce:previous?.message.trim()===textDraft.value.trim()?previous.nonce:null});
+    cityTextDrafts.set(cityTextPeer,{message:textDraft.value,nonce:previous?.message.trim()===textDraft.value.trim()?previous.nonce:null,replyTo:previous?.message.trim()===textDraft.value.trim()?previous.replyTo??null:((previous?.message.trim()?previous.replyTo:cityTextData?.threads?.find(t=>t.id===cityTextPeer)?.messages?.at(-1)?.id)??null)});
   });
   async function sendCityTextTurn(recipient,message,nonce,retry=false){
     if(cityTextPending||!recipient||recipient!==cityTextPeer||!hasCityIdentity()||activeTab!=="phone-tab")return;
-    if(!retry)cityTextDrafts.set(recipient,{message,nonce});
+    const draft=cityTextDrafts.get(recipient);
+    const replyTo=retry?null:draft?.message.trim()===message?draft.replyTo??null:
+      (cityTextData?.threads?.find(t=>t.id===recipient)?.messages?.at(-1)?.id??null);
+    if(!retry)cityTextDrafts.set(recipient,{message,nonce,replyTo});
     cityTextPending=true;paintCityText();
     byId("city-text-status").textContent="Отправлено на обработку…";
     try{
       const response=await cityFetch("/city-text-send",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
-        body:JSON.stringify({recipient,message,nonce}),cache:"no-store"});
+        body:JSON.stringify({recipient,message,nonce,replyTo}),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       cityTextData=await response.json();
       if(!retry)cityTextDrafts.delete(recipient);

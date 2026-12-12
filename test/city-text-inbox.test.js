@@ -149,7 +149,7 @@ import {projectInvitationMessages,resolveCityTextAction} from "../src/city-text-
 test("resident offers in private chat and only an answer in the matching thread changes its status",()=>{
  const offerId="10000000-0000-4000-8000-000000000022";
  const item={id:offerId,characterId:sofia.id,locationId:"cafe",direction:"to_max",status:"pending",
-  createdAt:cityMs-1000,startsAt:cityMs+3600000,endsAt:cityMs+3*3600000};
+  createdAt:cityMs-1000,startsAt:cityMs+6*3600000,endsAt:cityMs+8*3600000};
  const seed={...privateWorld(),city_player_invitations:{version:1,items:[item]}};
  const world=projectInvitationMessages({...p,world:seed});
  const visible=readCityText({...p,world});

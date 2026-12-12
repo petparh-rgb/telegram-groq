@@ -89,7 +89,8 @@ test("no balance, declined quote and settled hotel stay remain separate facts",a
  await no.run(123,payload(quote,10));
  assert.match(recent(await no.run(123,payload("Оплатить 25 000",11))),/Ничего не списано/u);
  assert.equal(no.row.world_state.living_world_city_economy,undefined);
- assert.match(recent(await no.run(123,payload("Нет",12))),/не начинаю/u);
+ const last=(await no.run(123)).threads.find(t=>t.id===guard.id).messages.at(-1);
+ assert.match(recent(await no.run(123,{...payload("Нет",12),replyTo:last.id})),/не начинаю/u);
  const f=fixture();await f.run(123,payload(quote,13));f.tick(now+100);await f.run(123,payload("Оплатить 25 000",14));
  const paid=f.row.world_state[SECURITY_FIELD];
  f.setWorld({...f.row.world_state,living_world_hotel_booking:{version:1,worldId,id:"80000000-0000-4000-8000-000000000050",hostId:sofia.id,guestId:other.id,

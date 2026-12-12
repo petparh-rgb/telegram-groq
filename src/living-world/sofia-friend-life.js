@@ -6,7 +6,7 @@ import {getCityLocation,formatCityClock} from "../city-navigation.js";
 import {cityClockPending,readCityClock,cityTimeAt} from "../city-clock.js";
 import {groupPlanId,normalizePublicGroupPlan} from "../city-group-plans.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
-import {advancePublicInvitations} from "./public-invitations-bridge.js";
+import {advancePublicInvitations,isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {publicAppointmentDecision} from "./public-appointment-lifecycle.js";
 import {proposeSofiaFriendOuting,resolveSofiaFriends,sofiaFriendOptions} from "./sofia-friends.js";
 
@@ -66,7 +66,7 @@ export function advanceSofiaFriendLife({world,worldId,characters,realMs,cityMs,a
    elapsed.push({row,pair,start});
   const response=allowNegotiate&&publicAppointmentDecision(world,row,cityMs);
   if(response)responses.push(response);
-  if(row.status!=="accepted"||end>cityMs||cityMs-end>2*H||byPlan.has(row.id))continue;
+  if(row.status!=="accepted"||!isAgreedPublicPlan(world,plan,cityMs)||end>cityMs||cityMs-end>2*H||byPlan.has(row.id))continue;
   const together=readConfirmedPlanPresence({worldId,world,plans:[plan],realMs,cityMs})[0];
   const base={planId:row.id,hostId:row.hostId,guestId:row.guestId,locationId:plan.location_id,activity:plan.activity,at:end,recordedAt:realMs};
   if(together)fresh.push({...base,status:"met"});
@@ -172,7 +172,7 @@ export function formatSofiaFriendConsequences({world,worldId,characters,actorId,
   const own=outcomes.filter(row=>samePair(f,row)&&(row.status==="met"||row.arrivedId===String(actorId)));
   for(const item of own.slice(-2)){
    const place=getCityLocation(item.locationId).name;
-   lines.push(item.status==="met"?friendName+": вы обе действительно были вместе в локации «"+place+ "» по договорённости."+(origins.has(item.planId)?" Идея встречи возникла после разговора под фото Софии.":"")+" Что именно обсуждали на встрече, не подтверждено.":
+   lines.push(item.status==="met"?friendName+": вы обе действительно были вместе в локации «"+place+ "» по договорённости."+(origins.has(item.planId)?" Идея встречи возникла после разговора под фото Софии.":"")+" Содержание разговора бери только из отдельной записи.":
     "Ты пришла в «"+place+"» по договорённости с "+friendName+", но совместное присутствие не подтверждено. Если уместно, можешь спросить, что случилось; не обвиняй её и не выдумывай причину.");
   }
   const favorite=sofiaFriendOptions(f,own)[0]?.[1];

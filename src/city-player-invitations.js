@@ -19,7 +19,7 @@ function ledgerItems(raw){
  return raw.items;
 }
 const isFree=(resident,start,end,routine)=> {
- for(let at=start;at<end;at=Math.min(end,(Math.floor(at/H)+1)*H)){
+ for(let at=start;at<end;at=Math.min(end,(Math.floor(at/(15*M))+1)*15*M)){
   const r=routine(resident,new Date(at));
   if(r?.locationId&&r.activity!=="Свободное время")return false;
  }

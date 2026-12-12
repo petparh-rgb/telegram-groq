@@ -1,11 +1,13 @@
 import {cityClockPending,cityTimeAt,readCityClock} from "../city-clock.js";
 import {eligibleNightClubVisitor,isCityNewYearParty} from "../night-club.js";
+import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans} from "../city-group-plans.js";
 import {advanceLivePublicMovement} from "./live-executor.js";
 import {observePublicPlanPresence} from "./live-activity.js";
 import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue} from "./public-appointment-lifecycle.js";
 
-// At ×12 the five-real-minute narrative timer skips an entire game hour.
+// Even at ×4 the narrative timer steps over 20 city minutes. A short
+// appointment can require multiple steps just to leave home and arrive.
 // This short, provider-free pass uses actual instants and the existing travel
 // and observation authorities. It does not replay a missed live meeting.
 export const CITY_APPOINTMENT_POLL_MS=20_000;
@@ -16,9 +18,8 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
     !Number.isSafeInteger(realMs)||realMs<clock.realAnchorMs||!Array.isArray(roster))return world;
  const cityMs=cityTimeAt(clock,realMs).getTime(),args={worldId,roster,realMs,cityMs};
  const party=expandedZones&&isCityNewYearParty(new Date(cityMs));
- if(clock.rate<=4&&!party)return world;
  const due=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
-  .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs);
+  .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs&&isAgreedPublicPlan(world,p,cityMs));
  const actors=[...new Set([...due.flatMap(p=>p.participant_ids),...(party?roster.filter(eligibleNightClubVisitor).map(p=>String(p.id)):[])])];
  if(!actors.length&&!publicAppointmentWorkDue(world,worldId,cityMs))return world;
  // Responses can create an accepted plan; movement uses the already committed

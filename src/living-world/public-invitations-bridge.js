@@ -8,6 +8,24 @@ const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v)&&!["__proto__"
 const adult=c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс";
 const status=new Set(["pending","accepted","declined","expired"]);
 const iso=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
+// Group calendars also contain standalone plans (e.g. birthdays). When an
+// invitation exists for this exact plan its decision outranks a stale copy.
+export function isAgreedPublicPlan(world,plan,cityMs){
+ if(!Array.isArray(plan?.participant_ids)||plan.participant_ids.length<2||plan.participant_ids.length>4||
+    !plan.participant_ids.every(key))return false;
+ const ledger=world?.living_world_public_invitations;
+ if(ledger==null)return true;
+ if(ledger.version!==1||!Array.isArray(ledger.items)||ledger.items.length>MAX)return false;
+ const id=groupPlanId(plan),matches=ledger.items.filter(row=>row?.id===id);
+ if(!matches.length)return true;
+ const [row]=matches;
+ return matches.length===1&&row.status==="accepted"&&iso(row.createdAt)&&iso(row.resolvedAt)&&
+  Date.parse(row.createdAt)<=Date.parse(row.resolvedAt)&&Date.parse(row.resolvedAt)<=cityMs&&
+  Date.parse(row.resolvedAt)<Date.parse(plan.starts_at)&&plan.participant_ids.length===2&&
+  row.hostId!==row.guestId&&plan.participant_ids.includes(row.hostId)&&plan.participant_ids.includes(row.guestId)&&
+  Array.isArray(row.plan?.participant_ids)&&row.plan.participant_ids.length===2&&row.plan.participant_ids.every(key)&&groupPlanId(row.plan)===id;
+}
+
 function readLedger(ledger,characters,now){
  if(ledger==null)return [];
  if(ledger.version!==1||!Array.isArray(ledger.items)||ledger.items.length>MAX)return null;
@@ -38,7 +56,7 @@ export function readRecentlyAcceptedPublicPlans(ledger,characters,now,after){
  return (readLedger(ledger,characters,at)||[]).filter(row=>row.status==="accepted"&&
    Date.parse(row.plan.ends_at)<=at&&Date.parse(row.plan.ends_at)>after&&
    Date.parse(row.resolvedAt)<Date.parse(row.plan.starts_at))
-  .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at)).slice(0,6);
+  .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at));
 }
 export function advancePublicInvitations({ledger,plans,proposals,responses,characters,now=new Date(),occupiedIds=[]}={}){
  const at=now.getTime();

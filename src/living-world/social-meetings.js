@@ -1,7 +1,8 @@
 // LW-04: ordinary public meetings. Invitations are not attendance.
 import {getCityLocation} from "../city-navigation.js";
+import {isPublicPlanActivity} from "../city-group-plans.js";
+import {isCityPublicAppointmentOpen} from "../city-public-meeting-hours.js";
 const MIN=60000,HOUR=60*MIN;
-const places=Object.freeze({gym:["workout"],cafe:["coffee","meal","interview"],park:["walk"],waterfront:["walk"],restaurant:["meal"],mall:["shopping","coffee"]});
 const types=new Set(["invite","accept_invitation","decline_invitation","cancel_invitation","confirm_meeting","expire_invitation"]);
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
@@ -23,9 +24,9 @@ export function applySocialDecision(state,p,now){
   let meeting;
   if(p.type==="invite"){
     if(!key(p.guestId)||p.guestId===p.actorId||!ready(state,p.guestId))return fail("guest_unavailable");
-    if(!own(places,p.locationId)||!places[p.locationId].includes(p.activity)||!getCityLocation(p.locationId)||getCityLocation(p.locationId).private)return fail("invalid_meeting_location");
+    if(!isPublicPlanActivity(p.locationId,p.activity)||!getCityLocation(p.locationId)||getCityLocation(p.locationId).private)return fail("invalid_meeting_location");
     if(!time(p.startsAt)||!time(p.endsAt)||p.startsAt<now+5*MIN||p.startsAt>now+24*HOUR||
-      p.endsAt-p.startsAt<30*MIN||p.endsAt-p.startsAt>2*HOUR||p.endsAt>now+24*HOUR)return fail("invalid_meeting_time");
+      p.endsAt-p.startsAt<30*MIN||p.endsAt-p.startsAt>2*HOUR||p.endsAt>now+24*HOUR||!isCityPublicAppointmentOpen(p.locationId,p.startsAt,p.endsAt))return fail("invalid_meeting_time");
     if(own(meetings,p.id))return fail("duplicate_meeting");
     if(Object.keys(meetings).length>=256)return fail("meeting_capacity");
     meeting={id:p.id,hostId:p.actorId,guestId:p.guestId,locationId:p.locationId,activity:p.activity,startsAt:p.startsAt,endsAt:p.endsAt,status:"pending"};
