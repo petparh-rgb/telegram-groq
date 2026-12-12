@@ -92,7 +92,7 @@ import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest, distinctChatStorageKeys } from "./world-scope.js";
 import { resolveWorldIdForChat, resolveAllowedWorldAccounts } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
-import { formatStoryTranscript, formatFallbackStoryMemory, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, formatFallbackStoryMemory, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, playerSpeechOnly, storyPlayerDialogueMessage, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
@@ -2946,9 +2946,9 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
   const sceneGuardOptions = {
     scene: story?.scene || "",
     characters: story?.characters || [],
-    referenceText: [story?.scene || "", currentUserInstruction || "", transcript || ""].join("\n"),
+    referenceText: [story?.scene || "", playerSpeechOnly(currentUserInstruction), transcript || ""].join("\n"),
     playerName,
-    userInstruction: currentUserInstruction,
+    userInstruction: playerSpeechOnly(currentUserInstruction),
   };
   const initialViolation = getStoryOutputViolation(draft, sceneGuardOptions);
   if (initialViolation) {
@@ -2990,6 +2990,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
+            "СКРЫТАЯ РЕЖИССУРА не является репликой Макса или знанием персонажа. Если герой отвечает на неё как на услышанные слова или знает непроявившийся замысел, исправь это. Реакцию на видимое действие сохрани.",
             "ПРОВЕРКА ПАМЯТИ В ЭТОЙ ЖЕ ПРОВЕРКЕ: каждое утверждение о прошлом (встречи, места, действия, слова, обещания, чувства и события) должно подтверждаться только прямыми источниками в следующем системном сообщении. Контекстные подсказки не доказывают, что событие произошло. Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
             "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, отклони черновик.",
             "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного.",
@@ -3011,7 +3012,7 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "\nПОЛЬЗОВАТЕЛЬ/ИГРОК: " + playerName +
             "\nВСЕ ПЕРСОНАЖИ ИСТОРИИ: " + (roster || "не указаны") +
             "\n\nСЦЕНАРНАЯ ВВОДНАЯ:\n" + String(story?.scene || "Не задана.") +
-            "\n\nПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:\n" + String(currentUserInstruction || "Не передано.") +
+            "\n\nПРЯМОЕ УКАЗАНИЕ ПОЛЬЗОВАТЕЛЯ НА ТЕКУЩИЙ ХОД:\n" + (formatPlayerTurnForContext(currentUserInstruction, { includeDirections: true }) || "Не передано.") +
             "\n\nТЕКУЩАЯ СЦЕНА:\n" + String(sceneState || "Снимок сцены не сохранён.") +
             "\n\nПОСЛЕДНЯЯ ХРОНОЛОГИЯ:\n" + String(transcript || "Хронология не передана.") +
             "\n\nЧЕРНОВИК РЕПЛИКИ:\n" + draft
@@ -3079,7 +3080,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
     const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
-    const raw=String(latest?.content||"");
+    const raw=playerSpeechOnly(latest?.content);
     const focus=prepareStoryRecall(raw,asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[],character.id);
     return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story};
   });
@@ -3491,12 +3492,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 
   
     const messages = history.map((m) => {
-    if (m.role === "user") {
-      return {
-        role: "user",
-        content: `${playerName}: ${m.content}`,
-      };
-    }
+    if (m.role === "user") return storyPlayerDialogueMessage(m.content, playerName);
 
     const speaker = story.characters.find(
       (c) => String(c.id) === String(m.character_id)
@@ -3512,7 +3508,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
         ? m.content
         : `${speakerName} сказал(а): ${m.content}`,
     };
-  });
+  }).filter(Boolean);
 
 
     const phaseInstruction = forceContribution
@@ -3571,7 +3567,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
 `;
   const protectedUserSettings = [
     await sofiaVocabularyPromise,
-    buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
+    buildSofiaAffectionTurnContext(character.id,playerSpeechOnly(latestUserInstruction)),
     "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
     relationshipSettingsContext,
     userProfileText ? "ПОЛЬЗОВАТЕЛЬСКИЙ ПРОФИЛЬ, ЗАДАННЫЙ ПОЛЬЗОВАТЕЛЕМ:\n" + userProfileText : "",
@@ -3858,14 +3854,15 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
-  const recallNames=asksForStoryRecall(latestUserInstruction)
+  const spokenInstruction=playerSpeechOnly(latestUserInstruction);
+  const recallNames=asksForStoryRecall(spokenInstruction)
     ? await db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}).catch(()=>[]) : [];
-  const recall=prepareStoryRecall(latestUserInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
+  const recall=prepareStoryRecall(spokenInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
   const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
     getArchivedFactContext(story.id, character.id, recall.query, {
       chatId, characterName: character.name, limit: 10, sourceLimit: 20, includeChatHistory: true, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
-    recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:latestUserInstruction, formatTranscript:formatStoryTranscript})
+    recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:spokenInstruction, formatTranscript:formatStoryTranscript})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
     story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query, story.world_id, chatId)
       .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
@@ -3936,7 +3933,7 @@ ${rejectedText}` : ""}
             role: "system",
             content: [
               ownSofia ? await story._readSofiaVocabulary?.() : "",
-              buildSofiaAffectionTurnContext(character.id,latestUserInstruction),
+              buildSofiaAffectionTurnContext(character.id,playerSpeechOnly(latestUserInstruction)),
               "СОХРАНЁННЫЕ НАСТРОЙКИ ПОЛЬЗОВАТЕЛЯ И ПЕРСОНАЖА — ОБЯЗАТЕЛЬНЫЕ:",
               relationshipSettingsContext,
 `Профиль ${character.name}: возраст ${character.age ?? "не указан"}; пол ${character.gender || "не указан"}; профессия ${character.profession || "не указана"}; внешность ${character.appearance || "не указана"}; характер ${character.personality || "не указан"}; цели ${character.goals || "самостоятельные"}; инициативность ${Number(character.initiative) || 8}/10; поведенческие правила ${character.behavior_rules || "не заданы"}; биография ${character.backstory || "не указана"}; стиль речи ${character.speech_style || "не указан"}; отношения ${character.relationship || "не указаны"}; предпочтения и лояльность ${character.attraction_preferences || "не указаны"}; тайны ${character.secrets || "не указаны"}.\n${getDefaultCharacterPersonaContext(character.name)}`,
@@ -4276,7 +4273,7 @@ ID бери строго из списка.
           role: "user",
           content: `Персонажи: ${JSON.stringify(roster)}
 Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
-Сообщение пользователя: ${userText}
+Сообщение пользователя: ${playerSpeechOnly(userText)}
 Ответы персонажей:
 ${dialogue}`
         }
@@ -4348,7 +4345,7 @@ ID бери только из списка.
           role: "user",
           content: `Имя пользователя: ${playerName}
 Режим 18+: ${story.adult_mode ? "включён" : "выключен"}
-Сообщение пользователя: ${userText}
+Сообщение пользователя: ${playerSpeechOnly(userText)}
 Персонажи и их ответы: ${JSON.stringify(characters)}`
         }
       ],
@@ -4394,7 +4391,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
       characters: story.characters,
       previousState,
       transcript,
-      latestEvent,
+      latestEvent: playerSpeechOnly(latestEvent),
     });
     const result = await groq.chat.completions.create({
       providerTimeoutMs,
@@ -4533,12 +4530,13 @@ async function generateGroupSceneContributions(
 
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId, providerLimits = null) {
   const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
-  const currentSceneReference = [story._verifiedCityPlace, sceneState || "", userText || ""].filter(Boolean).join("\n") || story.scene || "";
+  const spoken = playerSpeechOnly(userText);
+  const currentSceneReference = [story._verifiedCityPlace, sceneState || "", spoken].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
     story.scene || "",
     sceneState || "",
-    userText || "",
+    spoken,
     (story.characters || []).map((character) => character.name || "").join(" "),
   ].join("\n\n");
 
@@ -4560,7 +4558,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
       characters: story.characters || [],
       referenceText,
       playerName,
-      userInstruction: userText,
+      userInstruction: spoken,
     });
     if (violation) {
       console.warn("Group scene rejected by deterministic scene guard", {
@@ -4596,6 +4594,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
           "Другие проверки остаются строгими: отклоняй присвоение чужой прямой речи, мыслей или решений, путаницу имён, тел и ролей, а также реальные нарушения безопасности. Не ослабляй запрет на выдуманные действия и согласие Макса.",
           "Не считай упоминание Макса рядом со словами «отношения», «девушка», «парень», «пара» или «любовь» нарушением само по себе. Проверяй, утверждает ли повествование именно новый неподтверждённый факт, а не воспроизводит известный статус или субъективную реплику персонажа.",
           "Сохранённые глобальные договорённости отношений имеют приоритет при проверке базового статуса пары. Они не подтверждают конкретные новые события, встречи, обещания или интимные действия.",
+          "СКРЫТАЯ РЕЖИССУРА не является репликой Макса. Отклоняй как CHARACTER_ATTRIBUTION, если персонаж отвечает на ремарку как на услышанные слова или выдаёт ещё не проявившийся авторский замысел за знание персонажа.",
           "SCENE_CONSISTENCY применяй ТОЛЬКО при конкретном, явном противоречии между вкладом и подтверждённым состоянием/хронологией: например, персонаж одновременно находится в двух разных местах, предмет одновременно находится у разных людей, уже завершённое событие описано как ещё не произошедшее, либо персонаж знает факт, который по истории ему недоступен. Назови конкретные несовместимые факты. Не считай противоречием: разные мнения и воспоминания персонажей, спор или ложное заявление персонажа, разные действия разных людей, допустимые параллельные действия, эмоциональные интерпретации, новые события текущего хода, отсутствие детали в снимке сцены или неоднозначность формулировки. Не додумывай отсутствующие факты. Если конкретное противоречие нельзя указать по тексту, НЕ используй SCENE_CONSISTENCY.",
           "Ответь строго: ACCEPT либо REJECT:<CODE> | <краткая причина>. CODE выбери только из PLAYER_AGENCY, CHARACTER_ATTRIBUTION, ROLE_CONFUSION, UNSUPPORTED_ACTION, SCENE_CONSISTENCY, SAFETY, OTHER. При REJECT кратко укажи конкретный фрагмент/факты и правило, максимум 180 символов. Не цитируй длинные части сцены и не переписывай её."
         ].join("\n"),
@@ -4604,7 +4603,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
         role: "user",
         content: [
           "ИМЕНА И ID ПЕРСОНАЖЕЙ:\n" + story.characters.map((character) => character.name + " = " + character.id).join("\n"),
-          "ПОСЛЕДНЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + userText,
+          "ПОСЛЕДНИЙ ХОД (режиссуру персонажи не слышат):\n" + formatPlayerTurnForContext(userText, { includeDirections: true }),
           "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._verifiedCityPlace,sceneState || "Нет сохранённого снимка."].filter(Boolean).join("\n"),
           "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
           "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
@@ -4756,11 +4755,12 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       return true;
     }
   }
-  story._sofiaAffectionReply=pickSofiaAffectionReply({text,characters:story.characters,turnId:persistedUserMessage.id});
+  const spoken = playerSpeechOnly(text);
+  story._sofiaAffectionReply=pickSofiaAffectionReply({text:spoken,characters:story.characters,turnId:persistedUserMessage.id});
   // The lookup is optional, scoped to this City turn and reused on fallback.
   let vocabularyPromise;
   story._readSofiaVocabulary=ctx.miniStory ? () => vocabularyPromise ??= loadSofiaVocabularyContext({
-    db,story,chatId:getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions()),currentText:text,
+    db,story,chatId:getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions()),currentText:spoken,
   }).catch(error=>{logSafeError("Optional Sofia vocabulary context unavailable",error);return "";}) : null;
   delete story._verifiedCarGift;
   delete story._verifiedCityPlace;
@@ -4786,7 +4786,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         },
         readDefault:async id=>(await db("city_resident_cutouts",{world_id:"eq."+worldId,character_id:"eq."+id,select:"character_id",limit:"1"}))?.[0]?.character_id===id,
       });
-      if(facts){story._verifiedSceneOutfits=facts;story._outfitQuestion=text;}
+      if(facts){story._verifiedSceneOutfits=facts;story._outfitQuestion=spoken;}
     }catch(error){logSafeError("Optional City cast outfits unavailable",error);}
   }
   if(ctx.miniStory&&story.world_id&&(/^Встреча(?: в городе)? — /u.test(story.title)||story.title==="Разговор дома — София")){
@@ -4828,21 +4828,21 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
               const rows=await db("city_story_compositions",{world_id:"eq."+worldId,composition_key:"eq."+key,select:"composition_key",limit:"1"});
               return Array.isArray(rows)&&rows.length===1&&rows[0].composition_key===key;
             }});
-          story._verifiedSofiaOutfit={context:formatSofiaSceneOutfit(label),directReply:replyToSofiaOutfitQuestion(label,text)};
+          story._verifiedSofiaOutfit={context:formatSofiaSceneOutfit(label),directReply:replyToSofiaOutfitQuestion(label,spoken)};
         }catch(error){logSafeError("Optional City outfit context unavailable",error);}
       }
       if(story.title==="Разговор дома — София"&&story.characters.some(c=>String(c.id)===citySofiaId)){
         const turnAt=Date.parse(persistedUserMessage.created_at||"");
         const world=(await readCityClockState(worldId))?.world_state;
         const car=sofiaAcceptedStoryCar({world,worldId,storyId:String(story.id),sofiaId:citySofiaId,turnAt});
-        const maybeReply=place?.atHome&&place.sharedHomeConfirmed?birthdayCarGiftReply(car,text,turnAt):null;
+        const maybeReply=place?.atHome&&place.sharedHomeConfirmed?birthdayCarGiftReply(car,spoken,turnAt):null;
         let acknowledged=false;
         if(maybeReply){
           const replies=await db("messages",{story_id:"eq."+String(story.id),character_id:"eq."+citySofiaId,role:"eq.assistant",select:"content",created_at:"gt."+new Date(car.acceptedAt).toISOString(),order:"created_at.desc",limit:"12"});
           acknowledged=!Array.isArray(replies)||replies.some(r=>r.content===maybeReply);
         }
         story._verifiedCarGift={context:describeStoryCarGift(car),
-          directReply:replyToConfirmedHomeCorrection(place,car,text)||(acknowledged?null:maybeReply)};
+          directReply:replyToConfirmedHomeCorrection(place,car,spoken)||(acknowledged?null:maybeReply)};
       }
     }catch(error){logSafeError("Optional verified City scene context unavailable",error);}
   }
@@ -4875,7 +4875,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         cityTiming.event("plan_fast", {count:story.characters.length});
       } else {
         const limits = ctx.miniStory ? createCityStageLimits(CITY_PLANNER_BUDGET) : null;
-        groupPlan = await measureCity("plan",()=>createGroupPlan(story, generationText, storySummary, sceneState, ctx.chat.id, limits));
+        groupPlan = await measureCity("plan",()=>createGroupPlan(story, text, storySummary, sceneState, ctx.chat.id, limits));
       }
     } catch (error) {
       logSafeError("Story responder planning failed; using deterministic fallback", error);
@@ -5055,7 +5055,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       groupSceneStage = "normalization";
       const cleanedContributions = generatedContributions.map((item) => ({
         ...item,
-        text: keepSofiaReplyTender({text:cleanReply(item.text),userText:text,characterId:item.character_id,
+        text: keepSofiaReplyTender({text:cleanReply(item.text),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id}),
       }));
       groupSceneStage = "verification";
@@ -5064,7 +5064,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         cleanedContributions,
         story,
         playerName,
-        generationText,
+        text,
         sceneState,
         ctx.chat.id,
         limits
@@ -5073,7 +5073,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
-        const answer = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:text,characterId:item.character_id,
+        const answer = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id});
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
@@ -5373,7 +5373,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       foreignSpeakers,
       character.name
     );
-    const cleanedAnswer = keepSofiaReplyTender({text:cleanReply(isolatedAnswer),userText:text,characterId:character.id,
+    const cleanedAnswer = keepSofiaReplyTender({text:cleanReply(isolatedAnswer),userText:spoken,characterId:character.id,
       characters:story.characters,turnId:persistedUserMessage.id});
     // A provider safety refusal is not an in-character turn. Regenerate it as
     // a safe, story-native boundary or continuation instead of posting meta text.
@@ -5432,7 +5432,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       console.warn("Character reply withheld by final delivery integrity guard", { characterId: String(character.id) });
       continue;
     }
-    const answer = keepSofiaReplyTender({text:finalAnswer,userText:text,characterId:character.id,
+    const answer = keepSofiaReplyTender({text:finalAnswer,userText:spoken,characterId:character.id,
       characters:story.characters,turnId:persistedUserMessage.id});
 
     const savedReply = await saveMessage(
@@ -6100,7 +6100,7 @@ async function inviteCharacterToStory(chatId, story, userText) {
     return null;
   }
 
-  const resolution = resolveCharacterMentions(userText, library);
+  const resolution = resolveCharacterMentions(playerSpeechOnly(userText), library);
   if (resolution.ambiguous.length) {
     return {
       status: "ambiguous",

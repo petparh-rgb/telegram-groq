@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   formatStoryTranscript,
   parsePlayerTurn,
+  playerSpeechOnly,
+  storyPlayerDialogueMessage,
   formatPlayerTurnForContext,
   buildSceneInstructionContext,
   buildAntiRepetitionContext,
@@ -14,82 +16,48 @@ import { buildConversationContinuityRules } from "../src/conversation-continuity
 import { buildCharacterInitiativeRules } from "../src/character-defaults.js";
 
 
-test("single asterisks authoritatively establish events involving any character", () => {
-  const turn = "*Артём пукает в компот*";
+test("both asterisk forms are private directions, in order with spoken dialogue", () => {
+  const turn = "Привет. *София меняет тему.* **Артём открывает окно.** Как дела?";
   assert.deepEqual(parsePlayerTurn(turn), [
-    { type: "action", text: "Артём пукает в компот" },
-  ]);
-  const formatted = formatPlayerTurnForContext(turn);
-  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.match(formatted, /Артём пукает в компот/);
-  assert.doesNotMatch(formatted, /РЕПЛИКА/);
-});
-
-test("authorial events can establish an unusual scene state and another character's condition", () => {
-  const turn = "*Макс пришёл на кухню, пока Артём блевал носом*";
-  const formatted = formatPlayerTurnForContext(turn);
-  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.match(formatted, /Артём блевал носом/);
-  const context = buildSceneInstructionContext({ latestUserMessage: turn });
-  assert.match(context, /УЖЕ ПРОИЗОШЛО/);
-  assert.match(context, /не смягчай, не отменяй и не заменяй авторское событие/i);
-});
-
-test("supports both single-star and double-star event markers in mixed turns", () => {
-  assert.deepEqual(parsePlayerTurn("Смотри. *Артём роняет ложку.* **София смеётся.**"), [
-    { type: "speech", text: "Смотри." },
-    { type: "action", text: "Артём роняет ложку." },
-    { type: "action", text: "София смеётся." },
-  ]);
-});
-
-test("parses bold player spans as completed actions and plain text as dialogue", () => {
-  assert.deepEqual(parsePlayerTurn("Привет. **Макс открывает дверь и входит.** Что случилось?"), [
     { type: "speech", text: "Привет." },
-    { type: "action", text: "Макс открывает дверь и входит." },
-    { type: "speech", text: "Что случилось?" },
+    { type: "direction", text: "София меняет тему." },
+    { type: "direction", text: "Артём открывает окно." },
+    { type: "speech", text: "Как дела?" },
   ]);
+  assert.equal(playerSpeechOnly(turn), "Привет.\nКак дела?");
+  assert.deepEqual(storyPlayerDialogueMessage(turn), { role: "user", content: "Макс: Привет.\nКак дела?" });
 });
 
-
-test("bold player directions can correct another character's ongoing action", () => {
-  const turn = "**Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить.**";
-  assert.deepEqual(parsePlayerTurn(turn), [
-    { type: "action", text: "Артём останавливается и остаётся рядом с Дмитрием вместо того, чтобы уходить." },
-  ]);
-  const formatted = formatPlayerTurnForContext(turn);
-  assert.match(formatted, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  const context = buildSceneInstructionContext({ latestUserMessage: turn });
-  assert.match(context, /действие любого другого персонажа/);
-  assert.match(context, /Артём останавливается и остаётся рядом с Дмитрием/);
-  assert.match(context, /не означает автоматического назначения персонажам мыслей, чувств или внутреннего согласия/);
+test("direction-only turns are not shipped to a character as Max dialogue", () => {
+  for (const turn of ["*Пусть София меняет тему.*", "**Пусть София меняет тему.**"]) {
+    assert.equal(storyPlayerDialogueMessage(turn), null);
+    assert.equal(formatPlayerTurnForContext(turn), "");
+    const formatted = formatPlayerTurnForContext(turn, { includeDirections: true });
+    assert.match(formatted, /СКРЫТАЯ РЕЖИССУРА — НЕ ПРОИЗНЕСЕНО/);
+    assert.doesNotMatch(formatted, /РЕПЛИКА/);
+    const context = buildSceneInstructionContext({ latestUserMessage: turn });
+    assert.match(context, /Пусть София меняет тему/);
+    assert.match(context, /Персонажи не слышат эти указания/);
+    assert.match(context, /будущий шаг не записывай как факт/);
+  }
 });
 
-test("treats a message consisting only of a bold span as an action, not a quote", () => {
-  assert.deepEqual(parsePlayerTurn("**Макс кладёт ключи на стол.**"), [
-    { type: "action", text: "Макс кладёт ключи на стол." },
-  ]);
-  assert.match(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.doesNotMatch(formatPlayerTurnForContext("**Макс кладёт ключи на стол.**"), /РЕПЛИКА/);
+test("directions do not become evidence or old dialogue after the turn", () => {
+  const rows = [
+    { role: "user", content: "Привет. *Смена темы через минуту.*" },
+    { role: "user", content: "**Неизвестный персонаж собирается открыть дверь.**" },
+    { role: "assistant", character_id: "s", content: "Я услышала стук." },
+  ];
+  const transcript = formatStoryTranscript(rows, [{id: "s", name: "София"}], "Макс");
+  assert.match(transcript, /РЕПЛИКА\/ТЕКСТ МАКСА.*Привет/);
+  assert.match(transcript, /Я услышала стук/);
+  assert.doesNotMatch(transcript, /Смена темы|собирается открыть/);
+  assert.doesNotMatch(buildAntiRepetitionContext(rows), /Смена темы|собирается открыть/);
 });
 
-test("scene instructions explicitly treat bold text as a completed plot action", () => {
-  const context = buildSceneInstructionContext({
-    scene: "Квартира.",
-    latestUserMessage: "**Макс резко встаёт и выходит из комнаты.**",
-  });
-  assert.match(context, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.match(context, /описанное событие УЖЕ ПРОИЗОШЛО/i);
-  assert.match(context, /Макс резко встаёт и выходит из комнаты/);
-});
-
-test("story transcripts preserve player action versus dialogue semantics", () => {
-  const transcript = formatStoryTranscript([
-    { role: "user", content: "Привет. **Макс обнимает Софию.**" },
-  ], [], "Макс");
-  assert.match(transcript, /РЕПЛИКА\/ТЕКСТ МАКСА/);
-  assert.match(transcript, /АВТОРСКОЕ СОБЫТИЕ — УЖЕ ПРОИЗОШЛО/);
-  assert.match(transcript, /Макс обнимает Софию/);
+test("unbalanced stars stay literal rather than hiding part of the player's words", () => {
+  assert.equal(playerSpeechOnly("Что это **значит?*"), "Что это **значит?*");
+  assert.equal(playerSpeechOnly("Текст с одиночным * знаком"), "Текст с одиночным * знаком");
 });
 
 test("keeps speaker identity by character ID even when ID types differ", () => {
@@ -399,4 +367,26 @@ test("tight request compaction preserves a direct archived source before general
   assert.match(system.content,/вернула книгу у фонтана/);
   assert.match(system.content,/Говори от себя/);
   assert.match(user.content,/прошлой истории/);
+});
+
+
+test("actual scene provider history no longer prefixes hidden text with Max's name", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const bot = await readFile(new URL("../src/bot.js", import.meta.url), "utf8");
+  const from = bot.indexOf("const messages = history.map((m) => {");
+  const to = bot.indexOf("const phaseInstruction", from);
+  assert.ok(from > 0 && to > from);
+  const history = [
+    {role:"user", content:"*Сменить тему, персонажи об этом не знают.*"},
+    {role:"assistant", character_id:"s", content:"Сегодня шёл снег."},
+    {role:"user", content:"Привет! **София меняет тему.**"},
+  ];
+  const rows = runInNewContext(bot.slice(from,to)+"messages",{
+    history, story:{characters:[{id:"s",name:"София"}]}, character:{id:"s"},
+    playerName:"Макс",storyPlayerDialogueMessage,
+  });
+  assert.equal(JSON.stringify(rows),JSON.stringify([
+    {role:"assistant",content:"Сегодня шёл снег."},{role:"user",content:"Макс: Привет!"},
+  ]));
 });

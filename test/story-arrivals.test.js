@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getAuthorialArrivalSegments, resolveAuthorialArrivals } from "../src/story-arrivals.js";
+import { getAuthorialArrivalSegments, resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "../src/story-arrivals.js";
 
 const dmitry = { id: "dmitry", name: "Дмитрий", age: 30 };
 const artem = { id: "artem", name: "Артём", age: 31 };
@@ -58,4 +58,12 @@ test("ambiguous first names are reported rather than choosing an arbitrary chara
   ]);
   assert.equal(result.characters.length, 0);
   assert.equal(result.ambiguous.length, 1);
+});
+
+
+test("hidden future directions are not treated as spoken invitations or actual arrivals", () => {
+  assert.equal(hasExplicitCharacterInvitationIntent("*Пригласи Дмитрия.*"), false);
+  assert.equal(hasExplicitCharacterInvitationIntent("Позови Софию. *Артём не слышит разговор.*"), true);
+  assert.deepEqual(getAuthorialArrivalSegments("**Пусть Дмитрий приходит позже.**"), []);
+  assert.deepEqual(getAuthorialArrivalSegments("*Дмитрий не приходит.*"), []);
 });

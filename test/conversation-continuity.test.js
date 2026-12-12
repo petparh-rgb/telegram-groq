@@ -28,3 +28,14 @@ test("continuity rules distinguish statements and fantasies from events", () => 
   assert.match(rules, /Фантазия остаётся фантазией/i);
   assert.match(rules, /Не отвечай.*шаблонным подтверждением/i);
 });
+
+
+test("only spoken text can be quoted as Max's last line in a scene", async () => {
+  const { buildStoryFollowUpContext } = await import("../src/conversation-continuity.js");
+  const character = { id: "s", name: "София" };
+  const last = {role:"assistant", character_id:"s", content:"Я услышала стук."};
+  assert.equal(buildStoryFollowUpContext([last,{role:"user",content:"*София меняет тему.*"}],character), "");
+  const mixed = buildStoryFollowUpContext([last,{role:"user",content:"Что случилось? **Это не реплика.**"}],character);
+  assert.match(mixed, /Последняя реплика Макс: «Что случилось\?»/);
+  assert.doesNotMatch(mixed, /Это не реплика/);
+});
