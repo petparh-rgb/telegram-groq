@@ -40,7 +40,7 @@ function write(world,row){return {...world,[field]:row}}
 function archivePublished(prior,row){
  const archive=Array.isArray(prior.archive)?prior.archive:[];
  const {archive:ignored,...published}=prior;
- return {...row,archive:[...archive.filter(item=>item.id!==published.id),published].slice(-50)};
+ return {...row,archive:[...archive.filter(item=>item&&item.id!==published.id),published].slice(-50)};
 }
 const workHours=ms=>{const d=new Date(ms);return d.getUTCDay()>0&&d.getUTCDay()<6&&d.getUTCHours()>=10&&d.getUTCHours()<18};
 function nextPublishedLead(world,worldId,row,cityMs){
@@ -71,7 +71,20 @@ export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
  const sent=appendCityText({world,worldId,roster,senderId:actor.id,recipientId:"max",eventKey:"desk-interview:"+row.id+":"+row.attempts,cityMs,text,actionRef:refFor(row)});
  return sent===world?world:write(sent,row);
 }
-function questions(row,cityMs){
+function readerQuestion(world,worldId,row,cityMs,roster){
+ const prior=Array.isArray(row.archive)?row.archive.at(-1):null;
+ if(!prior||prior.status!=="published"||!read({[field]:prior},worldId))return null;
+ const ledger=world.city_social_resident_comments;
+ if(ledger?.version!==1||ledger.worldId!==worldId||!Array.isArray(ledger.items))return null;
+ const postId=idFor(worldId,"news","interview:"+prior.id);
+ const actors=new Set((roster??[]).map(p=>p.id));
+ const comments=ledger.items.filter(c=>c?.mode==="news"&&c.postId===postId&&!c.replyTo&&actors.has(c.actorId)&&c.actorId!==row.actorId&&time(c.at)&&c.at>=prior.updatedAt&&c.at<=cityMs&&typeof c.text==="string"&&c.text.length<=160);
+ if(comments.some(c=>/двор|район/iu.test(c.text)))return "После прошлого интервью жители интересовались небольшими городскими проектами. Как им предложить свой проект?";
+ if(comments.some(c=>/срок|отч[её]т|документ|провер/iu.test(c.text)))return "После прошлого интервью читатели спрашивали о проверке обещаний. Где они смогут увидеть сроки и отчёт по новому проекту?";
+ if(comments.some(c=>/работ|результат|продолжен/iu.test(c.text)))return "Читатели интересовались результатами после прошлого интервью. Когда стоит вернуться к новому проекту и проверить его на месте?";
+ return null;
+}
+function questions(row,cityMs,followup){
  let opening=null;
  if(row.refusals.length>1)opening="Ты несколько раз отказывался от интервью. Почему так долго не соглашался и что изменилось сейчас?";
  else if(row.refusals.length===1)opening=cityMs-row.refusals[0]>=D?
@@ -79,7 +92,7 @@ function questions(row,cityMs){
     "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
  return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
-   "По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean);
+   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean);
 }
 const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
 const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
@@ -95,7 +108,7 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
  if(["offered","declined"].includes(row.status)){
   if(isLatest&&row.status==="offered"&&negative.test(msg))return outcome({status:"declined",refusals:[...row.refusals,cityMs]},"Хорошо, не настаиваю сейчас. Вернусь к этой теме позже.");
   if(!(reopen.test(msg)||isLatest&&row.status==="offered"&&affirmative.test(msg)))return null;
-  const prompts=questions(row,cityMs);
+  const prompts=questions(row,cityMs,readerQuestion(world,worldId,row,cityMs,roster));
   return outcome({status:"question",questions:prompts,pairs:[]},"Спасибо. Давай начнём. "+prompts[0]);
  }
  // A mirror or old prompt cannot confirm publication. Plain answers must
