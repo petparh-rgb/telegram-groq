@@ -1,3 +1,4 @@
+import {advanceSofiaInterviewReaction,sofiaInterviewReactionDue,selectSofiaInterviewCalls,readSofiaInterviewCall,rememberSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {readInterviewCall} from "./living-world/max-interview-phone.js";
 import {finishMaxInterviewCall,selectMaxInterviewCall} from "./living-world/max-interview-desk.js";
 import {cityCompositionRoom} from "./city-story-compositions.js";
@@ -1856,6 +1857,8 @@ const phone = createPhoneSystem({
   canUsePhone: async chatId => !(await cityCarOccupied(chatId)),
   onCallCompleted: async ({ chatId, call, transcript, status, ctx }) => {
     const editorial=readInterviewCall(call?.callContext);
+    const sofiaEditorial=readSofiaInterviewCall(call?.callContext,call?.character?.id);
+    if(sofiaEditorial&&status==="completed")await saveInterviewPhoneDraft(chatId,call,transcript,status);
     if(editorial&&["completed","declined"].includes(status))await saveInterviewPhoneDraft(chatId,call,transcript,status);
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
@@ -1961,7 +1964,8 @@ async function saveInterviewPhoneDraft(chatId,call,transcript,status="completed"
       const row=await readCityClockState(worldId),clock=readCityClock(row?.world_state?.city_clock);
       if(!row||!clock)return false;
       const now=Math.max(Date.now(),Date.parse(row.updated_at)+1);
-      const next=finishMaxInterviewCall({world:row.world_state,worldId:String(worldId),roster,
+      const finish=readSofiaInterviewCall(call.callContext,call.character.id)?rememberSofiaInterviewCall:finishMaxInterviewCall;
+      const next=finish({world:row.world_state,worldId:String(worldId),roster,
         cityMs:cityTimeAt(clock,now).getTime(),actorId:String(call.character.id),context:call.callContext,transcript,status});
       if(next===row.world_state)return false;
       const written=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{world_state:next,updated_at:new Date(now).toISOString()});
@@ -2000,9 +2004,12 @@ async function tryCityJournalistPhone(chatId,worldId){
   },candidate.context,candidate.id,{notifyTelegram:false});
 }
 
-async function trySofiaGiftThankYou(chatId,worldId){
+async function trySofiaGiftThankYou(chatId,worldId,{interview=false}={}){
   const who=Number(chatId);
-  if(!worldId||!pollingReady||!ALLOWED_USERS.has(who)||process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true")return;
+  if(!worldId||!pollingReady||!ALLOWED_USERS.has(who)||!interview&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true")return false;
+  const world=(await readCityClockState(worldId))?.world_state,now=Date.now();
+  const clock=readCityClock(world?.city_clock),cityMs=clock?cityTimeAt(clock,now).getTime():0;
+  if(!clock||clock.paused||interview&&!world.city_sofia_interview_reactions?.items?.some(r=>r?.mode==="call"&&!r.followup&&r.at<=cityMs&&cityMs-r.at<=8*3600000))return false;
   const owners=await db("bot_worlds",{id:"eq."+String(worldId),select:"owner_chat_id",limit:"1"});
   if(!Array.isArray(owners)||owners.length!==1||Number(owners[0].owner_chat_id)!==who)return;
   async function safeNow(ownRingingId=null){
@@ -2017,19 +2024,23 @@ async function trySofiaGiftThankYou(chatId,worldId){
     return Array.isArray(rows)&&!rows.some(row=>row.id!==ownRingingId&&!isMiniPhoneCallExpired(row,row.status));
   }
   if(!(await safeNow()))return;
-  const world=(await readCityClockState(worldId))?.world_state,now=Date.now();
-  const candidates=selectGiftThanksCalls(world,String(worldId),now,cityTimeAt(readCityClock(world?.city_clock),now).getTime());
+  const roster=interview?await loadScheduledCityResidents(worldId,{operatorRead:true}):null;
+  const select=(state,at)=>{
+    const cityMs=cityTimeAt(readCityClock(state?.city_clock),at).getTime();
+    return interview?selectSofiaInterviewCalls({world:state,worldId:String(worldId),roster,cityMs}):selectGiftThanksCalls(state,String(worldId),at,cityMs);
+  };
+  const candidates=select(world,now);
   if(!candidates.length)return;
   const existing=await db("calls",{id:"in.("+candidates.map(c=>c.id).join(",")+")",select:"id",limit:"5"});
   if(!Array.isArray(existing))return;
   const next=candidates.find(c=>!existing.some(row=>row.id===c.id));
   if(!next)return;
-  const sofia=(await loadScheduledCityResidents(worldId,{operatorRead:true})).find(c=>String(c.id)===citySofiaId);
+  const sofia=(roster??await loadScheduledCityResidents(worldId,{operatorRead:true})).find(c=>String(c.id)===citySofiaId);
   if(!sofia||!isAdult(sofia))return;
-  await phone.initiateIncomingCall(who,sofia,null,async()=>{
+  return phone.initiateIncomingCall(who,sofia,null,async()=>{
     if(!(await safeNow(next.id)))return false;
     const now=Date.now(),state=(await readCityClockState(worldId))?.world_state;
-    return selectGiftThanksCalls(state,String(worldId),now,cityTimeAt(readCityClock(state?.city_clock),now).getTime()).some(c=>c.id===next.id);
+    return select(state,now).some(c=>c.id===next.id);
   },next.context,next.id,{notifyTelegram:false});
 }
 
@@ -2053,6 +2064,7 @@ worldLife = createWorldLifeSystem({
     };
   },
   onIdleContact: async(chatId,worldId)=>{
+    if(await trySofiaGiftThankYou(chatId,worldId,{interview:true}))return;
     if(!await tryCityJournalistPhone(chatId,worldId))await trySofiaGiftThankYou(chatId,worldId);
   },
   onSimulationCommitted: async ({ worldId, world, cityNow }) => {
@@ -8921,14 +8933,16 @@ async function cityResidentCommentTick(){
    const snapshot=(await readCityClockState(worldId))?.world_state;
    const clock=readCityClock(snapshot?.city_clock),now=Date.now();
    if(!clock||clock.paused||cityClockPending(snapshot)||
-      !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime()))continue;
-   const [roster,extraPublications,maturePublications,artRows,sofiaRelations]=await Promise.all([
+      !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime())&&snapshot?.living_world_max_interview?.status!=="published")continue;
+   const [roster,extraPublications,maturePublications,artRows,sofiaRelations,spouseRelations]=await Promise.all([
      loadScheduledCityResidents(worldId),readCitySocialExtraPublications(db,String(worldId),false),
      readCitySocialExtraPublications(db,String(worldId),true),
      db("city_social_art",{world_id:"eq."+String(worldId),scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
        select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]),
      db("character_relationships",{character_id:"eq."+citySofiaId,
        select:"character_id,target_character_id,trust,affection,tension,sexual_attraction",limit:"100"}).catch(()=>[]),
+     db("character_user_relationships",{character_id:"eq."+citySofiaId,telegram_user_id:"eq."+getSharedPlayerTelegramId(),
+       select:"trust,affection,tension",limit:"1"}).catch(()=>[]),
    ]);
    const availableGiftScenes=new Set((Array.isArray(artRows)&&artRows.length<=giftSocialSceneKeys.length?artRows:[])
       .filter(row=>row?.world_id===String(worldId)&&giftSocialSceneKeys.includes(row.scene_key)).map(row=>row.scene_key));
@@ -8939,14 +8953,16 @@ async function cityResidentCommentTick(){
     const previousAt=Date.parse(row?.updated_at);
     if(!clock||clock.paused||cityClockPending(world)||!Number.isFinite(previousAt))return;
     const cityMs=cityTimeAt(clock,realMs).getTime();
-    if(!residentSocialCommentDue(world,String(worldId),cityMs))return;
+    const react=sofiaInterviewReactionDue({world,worldId:String(worldId),roster,cityMs});
+    if(!residentSocialCommentDue(world,String(worldId),cityMs)&&!react)return;
     const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
     const publicPosts=readCitySocial(params).posts,maturePosts=readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts;
     const value=advanceResidentSocialComments({...params,publicPosts,maturePosts,
       newsPosts:readCitySocial({...params,news:true}).posts,
       skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
     const commented=value?{...world,city_social_resident_comments:value}:world;
-    const next=advanceSofiaFeedReactions({...params,world:commented,publicPosts,maturePosts,relations:sofiaRelations});
+    const reacted=advanceSofiaFeedReactions({...params,world:commented,publicPosts,maturePosts,relations:sofiaRelations});
+    const next=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelations?.[0]}):reacted;
     if(next===world)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
       world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
@@ -8954,6 +8970,7 @@ async function cityResidentCommentTick(){
     if(!Array.isArray(saved))throw new Error("Resident comment write unavailable");
     if(saved.length===1)worldLife?.invalidateWorldContext?.(String(worldId));
    },{tryOnly:true});
+   if(snapshot?.living_world_max_interview?.status==="published")await trySofiaGiftThankYou(chatId,worldId,{interview:true});
   }
  }catch(error){logSafeError("City resident comments tick failed",error);}
  finally{cityResidentCommentRunning=false;}
