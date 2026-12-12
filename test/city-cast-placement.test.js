@@ -25,3 +25,15 @@ test("measured floor bands stay inside both viewports and keep the short landsca
  }
  assert.ok(cityCastFloorCalibrations.homehall[0]-cityCastFloorCalibrations.homehall[1]/2>=60);
 });
+
+test("the foreground scale uses the plate height and cover crop, not window height or cast order",async()=>{
+ const {cityArchitecturalFloorReferences:ref,projectCityArchitecturalFloor:p}=await import("../src/city-cast-placement.js");
+ const portrait=p(ref.homehall,390,844,1672,941);
+ assert.ok(portrait.standingHeight>=335 && portrait.standingHeight<=355,portrait);
+ assert.ok(portrait.x-portrait.width/2>=12);
+ assert.ok(portrait.x+portrait.width/2<=378);
+ assert.equal(p(ref.homehall,390,844,0,0),null);
+ const wide=p(ref.cityhall,844,390,960,540);
+ assert.ok(wide.standingHeight>=165 && wide.y<=367,wide);
+ assert.ok(wide.x-wide.width/2>=844*.475);
+});

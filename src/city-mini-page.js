@@ -1,4 +1,4 @@
-import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale} from "./city-cast-placement.js";
+import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale,cityArchitecturalFloorReferences,projectCityArchitecturalFloor} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
 import {cityHolidayClubArt} from "./city-holiday-club-art.js";
 import {cityHolidayArt} from "./city-holiday-art.js";
@@ -223,6 +223,16 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
  #city-location-window[data-compact-floor] .city-cast-sprite{min-width:0;grid-template-columns:minmax(0,1fr);flex-basis:calc((100% - 9px) / var(--cast-visible-count,1))}
  #city-location-window[data-compact-floor] .city-cast-name{padding-inline:3px}
 }
+#city-location-window[data-architectural-plate]{--city-cast-x:var(--ref-x);--city-cast-w:var(--ref-width);--city-floor:var(--ref-y);--city-depth-base:var(--ref-base)}
+#city-location-window[data-architectural-plate] .city-cast-layer{--cast-art-scale:1;gap:3px}
+#city-location-window[data-architectural-plate] .city-cast-sprite{min-width:0;grid-template-columns:minmax(0,1fr);flex-basis:calc((100% - 9px) / var(--cast-visible-count,1))}
+#city-location-window[data-architectural-plate] .city-cast-name{padding-inline:4px;font-size:10px}
+#city-location-window[data-architectural-plate] .city-cast-sprite :is(img.city-cutout,svg){max-width:none;justify-self:center}
+#city-location-window[data-architectural-plate][data-fit-group] .city-cast-layer{overflow:visible}
+@media(orientation:portrait){
+ #city-location-window[data-architectural-plate] #city-sofia-wardrobe label{display:none}
+ #city-location-window[data-architectural-plate] #city-sofia-wardrobe{padding-block:3px;margin-top:5px}
+}
 @media(orientation:portrait) and (max-height:680px){
  #city-location-window .city-location-identity{max-height:24dvh;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
 }
@@ -251,6 +261,7 @@ html[data-story-keyboard] #story-draft{resize:none;max-height:min(65px,18dvh)}
 @media(orientation:landscape) and (max-height:520px){
   #city-location-window{--city-cast-w:var(--floor-land-w,49%);--city-cast-x:var(--floor-land-x,73%);--city-floor:var(--floor-land-y,85%);--city-cast-h:min(30dvh,118px);--city-depth-base:min(30dvh,118px);--city-depth-unit:min(4dvh,16px)}
   .city-cast-layer{--cast-art-scale:var(--floor-land-scale,1)}
+ #city-location-window[data-architectural-plate] .city-cast-layer{--cast-art-scale:1}
   #city-location-window .city-location-identity{width:44%;max-height:34dvh;overflow:auto;pointer-events:auto;overscroll-behavior:contain}
   .city-location-lower{align-self:flex-start;margin-left:0;margin-right:auto;width:44%;max-height:48dvh;overflow:auto}
   #city-full-location-actions{max-height:42dvh}
@@ -598,6 +609,7 @@ export const cityMiniScript = `
 const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt})}));
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
+  const architecturalFloors=${JSON.stringify(cityArchitecturalFloorReferences)},projectArchitecturalFloor=${projectCityArchitecturalFloor.toString()};
   const castRatios=${JSON.stringify(cityCastHeightRatios)},floorCalibrations=${JSON.stringify(cityCastFloorCalibrations)},standingScale=${cityStandingScale.toString()};
   const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
   const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
@@ -843,17 +855,33 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   gymDialog.addEventListener("close",()=>{if(!gymDialog.open&&gymSession)resetGym();});
   const locationBackground=byId("city-location-background");
   const locationActions=byId("city-location-actions");
-  let locationShownId=null,locationAssetUrl=null,locationVersion=0,observationsOpen=false;
+  let locationShownId=null,locationAssetUrl=null,locationVersion=0,observationsOpen=false,verifiedArchitecturalArt=false;
   let mapTarget=null,mapResume=false,mapStepBusy=false,mapStepIssue="";
   const mapStepButton=byId("city-map-step");
   function dropLocationAsset(){
     locationVersion++;
     if(locationAssetUrl!==null){URL.revokeObjectURL(locationAssetUrl);locationAssetUrl=null;}
     locationBackground.removeAttribute("src");locationBackground.hidden=true;
-    locationShownId=null;
+    locationShownId=null;verifiedArchitecturalArt=false;
+    locationWindow.removeAttribute("data-architectural-plate");
+    locationBackground.style?.removeProperty?.("object-position");
   }
+  function updateArchitecturalFloor(){
+    const place=locationShownId,ref=Object.hasOwn(architecturalFloors,place)?architecturalFloors[place]:null;
+    const w=locationWindow.clientWidth,h=locationWindow.clientHeight;
+    if(!verifiedArchitecturalArt||!ref||!locationWindow.open||locationBackground.hidden||!w||!h)return;
+    const projection=projectArchitecturalFloor(ref,w,h,locationBackground.naturalWidth,locationBackground.naturalHeight);
+    if(!projection){locationWindow.removeAttribute("data-architectural-plate");return;}
+    locationBackground.style?.setProperty("object-position",String((w<=h?ref.portraitFocus:ref.landscapeFocus)*100)+"% center");
+    for(const [key,value] of [["x",projection.x],["width",projection.width],["y",projection.y],["base",projection.standingHeight/.948]]){
+      locationWindow.style?.setProperty("--ref-"+key,value.toFixed(2)+"px");
+    }
+    locationWindow.setAttribute("data-architectural-plate",place);
+  }
+  locationBackground.addEventListener("load",updateArchitecturalFloor);
   locationBackground.addEventListener("error",()=>{
     if(locationWindow.open)locationBackground.hidden=true;
+    locationWindow.removeAttribute("data-architectural-plate");
   });
   async function renderLocationBackground(loc){
     if(locationShownId===loc.id)return;
@@ -872,15 +900,28 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     ["x","w","y","scale","land-x","land-w","land-y","land-scale"].forEach((key,i)=>
       locationWindow.style?.setProperty("--floor-"+key,String(floor[i])+(key.endsWith("scale")?"":"%")));
     applyLocationDepth(locationWindow,depth);
-    if(art){locationBackground.src=art.src;locationBackground.hidden=false;return;}
+    const landmark=Object.hasOwn(architecturalFloors,loc.id)?architecturalFloors[loc.id]:null;
+    if(art){
+      verifiedArchitecturalArt=Boolean(landmark&&art.src.endsWith("-"+landmark.digest.slice(0,20)+".webp"));
+      locationBackground.src=art.src;locationBackground.hidden=false;updateArchitecturalFloor();return;
+    }
     try{
       const response=await cityFetch("/city-location-backdrop",{headers:{...cityAuthHeaders(),"X-City-Location":loc.id},cache:"no-store"});
       const stillHere=()=>version===locationVersion&&locationWindow.open&&data?.currentId===loc.id;
       if(!response.ok||!stillHere())return;
       const blob=await response.blob();
       if(!stillHere()||!["image/png","image/jpeg","image/webp"].includes(blob.type)||!blob.size||blob.size>8*1024*1024)return;
+      if(landmark&&globalThis.crypto?.subtle){
+        try{
+          const bytes=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());
+          const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+          if(!stillHere())return;
+          verifiedArchitecturalArt=digest===landmark.digest;
+        }catch{/* An unverified or replaced plate uses the ordinary floor settings. */}
+      }
+      if(!stillHere())return;
       locationAssetUrl=URL.createObjectURL(blob);
-      locationBackground.src=locationAssetUrl;locationBackground.hidden=false;
+      locationBackground.src=locationAssetUrl;locationBackground.hidden=false;updateArchitecturalFloor();
     }catch{ /* The current location is still playable without a catalog image. */ }
   }
   function getLocationDepth(locationId){return Object.prototype.hasOwnProperty.call(locationDepth,locationId)?locationDepth[locationId]:depthFallback;}
@@ -1152,6 +1193,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       nodes.push(sprite.button);
     }
     for(const id of castNodes.keys())if(!seen.has(id))castNodes.delete(id);
+    if(nodes.length<=4)locationWindow.setAttribute("data-fit-group","");
+    else locationWindow.removeAttribute("data-fit-group");
     castLayer.style?.setProperty("--cast-visible-count",String(Math.max(1,Math.min(nodes.length,4))));
     const currentNodes=Array.from(castLayer.children);
     if(nodes.length!==currentNodes.length||nodes.some((node,i)=>node!==currentNodes[i]))castLayer.replaceChildren(...nodes);
@@ -1398,7 +1441,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     for(const [name,value] of [["width",width],["height",height],["left",Math.max(0,offsetLeft)],["top",Math.max(0,offsetTop)]]){
       locationWindow.style.setProperty("--city-view-"+name,Math.floor(value)+"px");
     }
+    updateArchitecturalFloor();
   }
+  window.visualViewport?.addEventListener?.("resize",updateArchitecturalFloor);
+  window.addEventListener?.("resize",updateArchitecturalFloor);
   window.visualViewport?.addEventListener?.("resize",fitLocationViewport);
   window.visualViewport?.addEventListener?.("scroll",fitLocationViewport);
   window.addEventListener?.("resize",fitLocationViewport);
