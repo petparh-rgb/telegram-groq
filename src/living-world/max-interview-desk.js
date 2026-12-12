@@ -95,9 +95,9 @@ function questions(row,cityMs,followup){
  const familyQuestion=familyTopics[parseInt(idFor(row.id).slice(0,8),16)%familyTopics.length];
  const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
  if(winter&&!opening)return ["Какие из профинансированных тобой проектов ты считаешь главными итогами года и почему?",familyQuestion,"Какие обязательства перед городом ты готов взять на следующий год?"];
- return [opening,familyQuestion,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
+ return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
-   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean).slice(0,3);
+   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?",...(opening?[]:[familyQuestion])].filter(Boolean).slice(0,3);
 }
 const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
 const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
