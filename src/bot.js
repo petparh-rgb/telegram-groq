@@ -120,7 +120,7 @@ import { createHealthServer } from "./health-server.js";
 import { createCityMiniHandler } from "./city-mini-server.js";
 import { cityCharacterCutout,hasCityCharacterCutout } from "./city-character-cutouts.js";
 import { citySofiaId,isCitySofiaWardrobeLook,readCitySofiaWardrobe } from "./city-sofia-wardrobe.js";
-import {readCityStoryLocation,readCityStoryStage} from "./city-story-stage.js";
+import {readCityStoryLocation,readCityStoryStage,readCityBedroomMoment} from "./city-story-stage.js";
 import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { mergeGiftConversationLines, projectLiveGiftReactions, validGiftConversation } from "./living-world/live-gift.js";
@@ -9435,7 +9435,9 @@ async function loadMiniStoryTranscript(chatId,id){
           .map(r=>({...r,role:"assistant",name:names.get(citySofiaId)})) : [];
     const postShower=active&&stageLocation?.id===showerRoom&&characters.length===1&&String(characters[0].id)===citySofiaId&&
       await readPostShowerSceneAvailability({db,worldId:String(worldId)});
-    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    const bedroomMoment=active&&stageLocation?.id==="homebedroom"&&characters.length===2&&
+      await readCityBedroomMoment({db,worldId:String(worldId),storyId:id,participantIds:characters.map(c=>String(c.id))});
+    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,bedroomMoment,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at})),giftLines)};
   };

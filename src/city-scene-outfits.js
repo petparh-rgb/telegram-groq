@@ -1,7 +1,7 @@
 import {isShowerAngle,postShowerLabel,postShowerOutfitKey} from "./city-shower-scene.js";
 import {getCityLocation} from "./city-navigation.js";
 import {citySofiaId,citySofiaOutfitDescription} from "./city-sofia-wardrobe.js";
-import {cityCompositionRoom,cityCompositionCast,cityArtemId,sofiaArtemBedroom,sofiaArtemVladBedroom} from "./city-story-compositions.js";
+import {cityCompositionRoom,cityCompositionCast,cityArtemId,sofiaArtemBedroom,sofiaArtemVladBedroom,bedroomActionCompositions} from "./city-story-compositions.js";
 import {cityCharacterCutout,hasCityCharacterCutout,isCityFriendLook} from "./city-character-cutouts.js";
 import {resolveCitySofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
 
@@ -76,7 +76,7 @@ export async function resolveCitySceneOutfits({location,view,characters=[],hasLo
         canonicalKey="wardrobe-v2-home-knit-reading";
         label=await resolveCitySofiaSceneOutfit({location,
           view:{locationId:location.id,key},participantIds:[...cast.keys()],hasComposition:()=>true});
-      }else if(key===sofiaArtemBedroom&&id===cityArtemId){
+      }else if((key===sofiaArtemBedroom||Object.hasOwn(bedroomActionCompositions,key))&&id===cityArtemId){
         canonicalKey="default";
         label=bundled[id];
       }else if(key===sofiaArtemVladBedroom){

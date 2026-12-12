@@ -1,11 +1,20 @@
 import {isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {CITY_LOCATIONS,getCityLocation} from "./city-navigation.js";
 import {permitsNeutralArt} from "./city-scene-selector.js";
-import {readCityStoryComposition,cityCompositionRoom,cityCompositionCast} from "./city-story-compositions.js";
+import {readCityStoryComposition,cityCompositionRoom,cityCompositionCast,bedroomActionCompositions} from "./city-story-compositions.js";
 
-async function readVerifiedRoom(db,worldId){
-  const rows=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id",limit:"2"});
-  return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===String(worldId)?rows[0].location_id:null;
+import {readBedroomMomentCue} from "./city-bedroom-kiss.js";
+
+async function readVerifiedPosition(db,worldId){
+  const rows=await db("bot_city_positions",{world_id:"eq."+worldId,select:"world_id,location_id,updated_at",limit:"2"});
+  return Array.isArray(rows)&&rows.length===1&&String(rows[0].world_id)===String(worldId)?rows[0]:null;
+}
+
+const readVerifiedRoom=async(db,worldId)=>(await readVerifiedPosition(db,worldId))?.location_id??null;
+
+export async function readCityBedroomMoment({db,worldId,storyId,participantIds}){
+ try{return await readBedroomMomentCue({db,worldId,storyId,participantIds,position:await readVerifiedPosition(db,worldId)});}
+ catch{return false;}
 }
 
 export function resolveCityStoryStage(story, verifiedLocationId=null) {
@@ -68,14 +77,16 @@ export async function readCityStoryStage({db,worldId,chatId,storyId,readBackdrop
   const mayCompose=async state=>{
     if(!expectedCast||!state?.active||state.location?.id!==roomId)return false;
     try{
-      const [room,links]=await Promise.all([
-        readVerifiedRoom(db,worldId),
+      const [position,links]=await Promise.all([
+        readVerifiedPosition(db,worldId),
         db("story_characters",{story_id:"eq."+storyId,select:"story_id,character_id",limit:String(expectedCast.length+1)})
       ]);
-      return room===roomId&&Array.isArray(links)&&links.length===expectedCast.length&&
+      return position?.location_id===roomId&&Array.isArray(links)&&links.length===expectedCast.length&&
         links.every(link=>link.story_id===storyId)&&
         expectedCast.every(id=>links.some(link=>link.character_id===id))&&
-        (!isShowerAngle(requestedComposition)||await readPostShowerSceneAvailability({db,worldId}));
+        (!isShowerAngle(requestedComposition)||await readPostShowerSceneAvailability({db,worldId}))&&
+        (!Object.hasOwn(bedroomActionCompositions,requestedComposition)||requestedComposition===await readBedroomMomentCue({
+          db,worldId,storyId,position,participantIds:links.map(link=>link.character_id)}));
     }catch{return false;}
   };
   if(await mayCompose(first)){

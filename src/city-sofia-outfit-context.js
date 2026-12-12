@@ -39,7 +39,8 @@ export async function resolveCitySofiaSceneOutfit({location,view,participantIds=
  const requested=parseCitySofiaOutfitView(view);
  if(requested?.locationId===location.id){
    if(requested.key==="not-visible")return null;
-   if(requested.key===composition&&await hasComposition?.(composition))return bedroom;
+   if(composition&&Object.hasOwn(bedroomStoryCompositions,requested.key)&&
+      sameCast(bedroomStoryCompositions[requested.key],cast)&&await hasComposition?.(requested.key))return bedroom;
    const look=requested.key;
    if(look===citySofiaGymLacesLook){
      if(location.id==="gym"&&await hasLook?.(look))return keyToDescription.get("wardrobe-v2-sport-black");

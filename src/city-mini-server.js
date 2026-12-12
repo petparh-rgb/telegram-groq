@@ -16,7 +16,7 @@ import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.
 import { cityCutoutLooks, isCityPortraitLook, isCityFriendLook } from "./city-character-cutouts.js";
 import {citySofiaId,isCitySofiaWardrobeLook} from "./city-sofia-wardrobe.js";
 import {resolveCityStoryStage} from "./city-story-stage.js";
-import {cityCompositionRoom} from "./city-story-compositions.js";
+import {cityCompositionRoom,bedroomActionCompositions} from "./city-story-compositions.js";
 import { cityGymAsset,cityGym3DAvailable } from "./city-gym-assets.js";
 import { cityGiftAsset } from "./city-gift-art.js";
 import { cityVenueAsset } from "./city-venue-art.js";
@@ -498,7 +498,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         if (story.active) markStoryViewed?.(userId, id);
         const resolvedStage=Object.hasOwn(story,"stageLocationId")?getCityLocation(story.stageLocationId):resolveCityStoryStage(story);
         const stage=typeof loadStoryBackdrop==="function"&&permitsNeutralArt(resolvedStage)&&story.participants?.some(p=>meetingId.test(String(p.characterId||"")))?resolvedStage:null;
-        json(200,{id,...(stage?{stage:{id:stage.id,name:stage.name,parent:stage.parent||null,...(stage.id==="homebathroom"&&story.active&&story.postShower===true?{postShower:true}:{})}}:{}),title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),adultMode:story.adultMode===true,...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
+        json(200,{id,...(stage?{stage:{id:stage.id,name:stage.name,parent:stage.parent||null,...(stage.id==="homebathroom"&&story.active&&story.postShower===true?{postShower:true}:{}),...(stage.id==="homebedroom"&&story.active&&Object.hasOwn(bedroomActionCompositions,story.bedroomMoment)?{bedroomMoment:story.bedroomMoment}:{})}}:{}),title:String(story.title||"История").slice(0,200),scene:String(cityMeetingSceneForDisplay(story.title, story.scene)||"").slice(0,4000),active:Boolean(story.active),adultMode:story.adultMode===true,...(story.processing === true ? { processing: true } : {}),...(story.finalizing === true ? { finalizing: true } : {}),hasOlder:Boolean(story.hasOlder),
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId,p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),

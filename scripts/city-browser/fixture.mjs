@@ -15,7 +15,7 @@ import { createHealthServer } from "../../src/health-server.js";
 import { changeCitySocialLike,readCitySocial,submitCitySocialComment } from "../../src/city-social.js";
 import { applyCommercePhoneAction,readCommercePhone } from "../../src/living-world/commerce-phone.js";
 import {projectLiveGiftReactions} from "../../src/living-world/live-gift.js";
-import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId } from "../../src/city-story-compositions.js";
+import { seatedSofiaBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, cityArtemId, cityVladId, sofiaArtemKissBedroom } from "../../src/city-story-compositions.js";
 
 const token=randomBytes(24).toString("hex");
 const user=123;
@@ -26,6 +26,7 @@ const alina="5cd10d42-9b81-401b-91f1-ac6c96bdaf64";
 const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e";
 const friends=[alina,victoria];
 const extra="62345678-1234-1234-1234-123456789abc";
+let testBedroomMoment=null;
 const homeStory="82345678-1234-1234-1234-123456789abc";
 const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
@@ -227,7 +228,7 @@ const miniOptions={
   }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
   })():id===homeStory&&webFixture?{
-    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",bedroomMoment:phase==="bedroom_pair"?testBedroomMoment:null,stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
     participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
   }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
@@ -235,6 +236,7 @@ const miniOptions={
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
   storyMessage:async(uid,id,lastId,message,resumeId,outfitView,sceneOutfitView)=>{
+    if(webFixture&&phase==="bedroom_pair"&&id===homeStory&&message==="София и Артём целуются.")testBedroomMoment=sofiaArtemKissBedroom;
     if(webFixture&&message==="Во что ты одета?"){
       return {ok:outfitView?.locationId==="homebedroom"&&outfitView.key===seatedSofiaBedroom&&sceneOutfitView?.locationId==="homebedroom"&&sceneOutfitView.composition===seatedSofiaBedroom&&sceneOutfitView.people.length===0,message:"Наряд комнаты проверен."};
     }
@@ -253,6 +255,7 @@ const miniOptions={
       if(!isBedroom())return room==="homehall"?hallFixture:null;
       if(room!=="homebedroom")return null;
       if(requested===seatedSofiaBedroom&&phase==="bedroom_composed")return composedBedroom;
+      if(requested===sofiaArtemKissBedroom&&phase==="bedroom_pair"&&testBedroomMoment===requested)return {...composedBedroom,composition:requested};
       if(requested===sofiaArtemBedroom&&phase==="bedroom_pair")return {...composedBedroom,composition:sofiaArtemBedroom,
         bytes:process.env.CITY_PAIR_VISUAL_COMPOSITION?readFileSync(process.env.CITY_PAIR_VISUAL_COMPOSITION):composedBedroom.bytes};
       if(requested===sofiaArtemVladBedroom&&phase==="bedroom_trio")return {...composedBedroom,composition:sofiaArtemVladBedroom};

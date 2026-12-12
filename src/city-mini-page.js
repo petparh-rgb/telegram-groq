@@ -13,7 +13,7 @@ import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks,citySofiaGymLacesLook } from "./city-sofia-wardrobe.js";
-import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomStoryCompositions } from "./city-story-compositions.js";
+import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomActionCompositions, bedroomStoryCompositions } from "./city-story-compositions.js";
 
 const escapeWardrobeHtml=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const wardrobeGroups=new Map();
@@ -303,6 +303,9 @@ html[data-city-full-story] .bottom{visibility:hidden}
 #story-transcript[data-full] .story-stage{position:absolute;inset:0;z-index:0;height:auto;max-height:none;min-height:0;aspect-ratio:auto;margin:0;border:0;border-radius:0}
 #story-transcript[data-full] .story-stage .story-stage-bg{object-fit:cover}
 .story-stage[data-after-shower]{aspect-ratio:16/9}
+@media(orientation:landscape) and (max-height:600px){
+ #story-transcript[data-full] .story-stage:is([data-framing="homebedroom-sofia-artem-kiss"],[data-framing="homebedroom-sofia-artem-bed-lean"],[data-framing="homebedroom-sofia-artem-kneel"]) .story-stage-bg{inset:79px 0 52px;height:calc(100% - 131px);object-fit:contain;object-position:center}
+}
 #story-transcript[data-full] .story-stage[data-after-shower] .story-stage-bg{object-fit:contain}
 #story-shower-angle{min-height:44px;max-width:100%;margin:4px 0;padding:5px 8px;color:#fff4ea;background:#21182c;border:1px solid #765386;border-radius:9px}
 #story-transcript[data-full] .story-stage:after{display:block;background:linear-gradient(180deg,#100914a8,transparent 24%,transparent 53%,#100914b8)}
@@ -575,6 +578,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
   const trioBedroom=${JSON.stringify(sofiaArtemVladBedroom)};
   const bedroomCasts=${JSON.stringify(bedroomStoryCompositions)};
+  const bedroomMoments=${JSON.stringify(bedroomActionCompositions)};
   const showerViews=${JSON.stringify(showerAngles)};
   const defaultCitySofiaOutfit=${defaultSofiaOutfit.toString()};
   const friendWardrobe=${JSON.stringify(cityFriendWardrobe)};
@@ -3862,7 +3866,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       people.length===1&&people[0].characterId===sofiaId;
     const wantsComposition=newShower?(showerChoice?.storyId===story.id?showerChoice.key:Object.keys(showerViews)[0]):
       story.active===true&&place.id==="homebedroom"&&!(selectedSofiaLook&&people.length===1&&people[0].characterId===sofiaId)
-      ?Object.keys(bedroomCasts).find(key=>bedroomCasts[key].length===people.length&&
+      ?Object.keys(bedroomCasts).sort((a,b)=>Number(b===place.bedroomMoment)-Number(a===place.bedroomMoment)).find(key=>
+        (!Object.hasOwn(bedroomMoments,key)||place.bedroomMoment===key)&&bedroomCasts[key].length===people.length&&
         bedroomCasts[key].every(id=>people.some(person=>person.characterId===id))):null;
     const key=JSON.stringify([story.id,place.id,look,wantsComposition,people.map(p=>[p.characterId,p.name,p.hasCutout])]);
     if(storyStageKey===key)return;
@@ -3932,6 +3937,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     };
     void (async()=>{
       let frame=await fetchBackdrop(wantsComposition);
+      if(Object.hasOwn(bedroomMoments,wantsComposition)&&frame?.composition!==wantsComposition&&live()){
+        if(frame?.src.startsWith("blob:"))URL.revokeObjectURL(frame.src);
+        frame=await fetchBackdrop(pairBedroom);
+      }
       let backgroundReady=await prepareImage(frame);
       // A prepared picture may be unavailable or fail image decoding in this
       // browser. Retry without asking the server for the optional composition.
@@ -3953,7 +3962,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           stage.setAttribute("data-after-shower","");
           showerSelect.value=frame.composition;showerSelect.hidden=false;
         }
-        bg.alt=Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
+        bg.alt=Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":Object.hasOwn(bedroomMoments,frame.composition)?bedroomMoments[frame.composition]:frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
         stage.dataset.framing=frame.composition;
         byId("city-story-stage-place").textContent=place.name;
         stage.hidden=false;showNearbySpeaker(null);
