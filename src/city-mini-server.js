@@ -1,3 +1,4 @@
+import {cityNewYearParty} from "./night-club.js";
 import {parseCityTextSend} from "./city-text-inbox.js";
 import {parseCityFavorAction} from "./living-world/resident-favors.js";
 import {readQuietPresenceActivity} from "./city-quiet-presence.js";
@@ -610,6 +611,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     void Promise.resolve().then(()=>moving?moveState(userId,from,to,{stepOnly:step==="1"}):loadState(userId)).then(state=>{
       const privateCutouts=new Set(Array.isArray(state.residentCutoutIds)?state.residentCutoutIds.slice(0,100).filter(id=>meetingId.test(String(id||""))):[]);
       const cityNow=state.cityNow instanceof Date?state.cityNow:new Date();
+      const party=cityNewYearParty(cityNow);
+      const partyNote=party==="upcoming"?"Сегодня в 22:00 · новогодняя вечеринка":
+        party==="gathering"?"Новогодняя вечеринка · встречаем Новый год в полночь":
+        party==="celebrating"?"С Новым годом! Праздник в клубе до 06:00":"";
       json(moving && !state.view.moved ? 409 : 200,{
         moved: moving && Boolean(state.view.moved),
         ...(state.witnessedEncounter?.locationId === state.view.location.id && typeof state.witnessedEncounter.text === "string"
@@ -672,7 +677,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         livingWorldPlan:state.livingWorldPlan?{sourceCheckpointAt:state.livingWorldPlan.sourceCheckpointAt,residents:state.livingWorldPlan.residents,observed:state.livingWorldPlan.observed,planned:state.livingWorldPlan.planned,atDestination:state.livingWorldPlan.atDestination}:null,
         relationshipMapReady:state.relationshipMapReady===true,
         relationshipEdges:state.relationshipMapReady===true?projectCityRelationshipEdges(state.relationshipEdges,(Array.isArray(state.characters)?state.characters:[]).slice(0,100).filter(c=>meetingId.test(String(c.characterId||"")))):[],
-        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
+        locations:CITY_LOCATIONS.map(({id,name,links,description,parent,private:isPrivate})=>({id,name,parent,...cityPlaceIdentity(id),links:links.filter(next=>validateCityMove(id,next,cityNow)),description:partyNote&&(id==="nightclub"||id==="clubdance")?partyNote:description,private:isPrivate===true,...(id==="stripclub"?{entryOpen:isStripClubOpen(cityNow)}:isNegotiatedCityRoom(id)?{entryOpen:false}:{})})),
         playerInvitations:typeof playerInvitationAction==="function"&&Array.isArray(state.playerInvitations)?state.playerInvitations:null,
         ...(typeof npcOpening==="function"?{npcOpeningAvailable:true,observationServerMs:Date.now()}:{}),
         initiative:!state.paused && !state.cityTime?.pending && typeof meetState==="function" &&

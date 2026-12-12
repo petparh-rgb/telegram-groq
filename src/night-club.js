@@ -14,6 +14,21 @@ export function isNightClubOpen(cityNow){
   return Number.isFinite(hour)&&(hour>=NIGHT_CLUB_OPEN_HOUR||hour<NIGHT_CLUB_CLOSE_HOUR);
 }
 
+export const CITY_NEW_YEAR_ACTIVITY="Новогодняя вечеринка";
+
+export function cityNewYearParty(cityNow){
+  if(!(cityNow instanceof Date)||!Number.isFinite(cityNow.getTime()))return null;
+  const month=cityNow.getUTCMonth(),day=cityNow.getUTCDate(),hour=cityNow.getUTCHours();
+  if(month===11&&day===31)return hour>=22?"gathering":"upcoming";
+  if(month===0&&day===1&&hour<NIGHT_CLUB_CLOSE_HOUR)return "celebrating";
+  return null;
+}
+
+export function isCityNewYearParty(cityNow){
+  const phase=cityNewYearParty(cityNow);
+  return phase==="gathering"||phase==="celebrating";
+}
+
 export function eligibleNightClubVisitor(character){
   const age=String(character?.age??"").trim();
   return /^\d{1,3}$/.test(age)&&Number(age)>=18&&Number(age)<=120&&

@@ -1179,7 +1179,7 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
     cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
-  if (isStripClubStaff(person) && !residentPublicLocationAllowed(person, "stripclub", cityNow)) return null;
+  if (isStripClubStaff(person) && !["stripclub","nightclub"].some(id=>residentPublicLocationAllowed(person,id,cityNow))) return null;
   const lastObserved = projectWorldLocation(row, person.id, now, blocked);
   const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
   const position = row?.world_state?.per_character?.[String(person.id)];
