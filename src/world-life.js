@@ -1158,7 +1158,8 @@ export function createWorldLifeSystem({
       let lastGenerationError = null;
       let lastResponseText = "";
       const backgroundDeadline = createProviderDeadline({ timeoutMs: BACKGROUND_PROVIDER_BUDGET_MS });
-      for (let attempt = 0; attempt < (compactBackground?1:2) && !parsed && !backgroundDeadline.expired(); attempt += 1) {
+      for (let attempt = 0; attempt < 2 && !parsed && !backgroundDeadline.expired(); attempt += 1) {
+        if(compactBackground&&attempt>0)break;
         if (attempt > 0 && !(await canSimulate(chatId))) return;
         if (backgroundDeadline.expired()) break;
         const messages = attempt === 0
