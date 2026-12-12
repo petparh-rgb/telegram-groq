@@ -65,7 +65,8 @@ export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
   {version:1,worldId,actorId:actor.id,...(fresh??venueTopic(world,worldId,cityMs)),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
  if(!prior||fresh)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
  if(fresh)row=archivePublished(prior,row);
- const topic=row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
+ const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
+ const topic=winter?"Хочу подвести итоги года: обсудить твою поддержку городских проектов, реальные результаты, планы на следующий год и публичную жизнь вашей семьи с Софией.":row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
  const text=prior&&!fresh?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
   "Макс, это Дарья Лебедева, городские новости. "+topic+" Согласен на короткое письменное интервью? Ответы опубликую только после твоего подтверждения.";
  const sent=appendCityText({world,worldId,roster,senderId:actor.id,recipientId:"max",eventKey:"desk-interview:"+row.id+":"+row.attempts,cityMs,text,actionRef:refFor(row)});
@@ -90,9 +91,13 @@ function questions(row,cityMs,followup){
  else if(row.refusals.length===1)opening=cityMs-row.refusals[0]>=D?
     "Ты не сразу согласился на интервью. Почему тогда отказался и что изменилось сейчас?":
     "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
+ const familyTopics=["Как публичная карьера Софии влияет на вашу семейную жизнь и твою деятельность в городе?","Как вы с Софией справляетесь с вниманием прессы к вашему браку?","Обсуждаете ли вы с Софией твою поддержку городских проектов и её собственные профессиональные планы?","Как ты относишься к обсуждениям личной жизни Софии и где проводишь границу между публичностью и частной жизнью?","Если в городе появятся слухи о романтических отношениях Софии с другими мужчинами, как ты будешь отличать факты от домыслов?","Если София работает танцовщицей в стриптиз-клубе, как ты отвечаешь тем, кто считает это противоречием твоему публичному образу?","Как ты относишься к публичным фотографиям, встречам и поездкам Софии с другими мужчинами?"];
+ const familyQuestion=familyTopics[parseInt(idFor(row.id).slice(0,8),16)%familyTopics.length];
+ const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
+ if(winter&&!opening)return ["Какие из профинансированных тобой проектов ты считаешь главными итогами года и почему?",familyQuestion,"Какие обязательства перед городом ты готов взять на следующий год?"];
  return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
-   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean);
+   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?",...(opening?[]:[familyQuestion])].filter(Boolean).slice(0,3);
 }
 const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
 const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
@@ -127,7 +132,17 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
  if(answer.length>190||clean(msg.replace(/^ответ:\s*/iu,"")).length>190)
   return {world,text:"Можно до 190 знаков? Хочу опубликовать точную цитату, не обрезая ответ.",replyRef:refFor(row)};
  const pairs=[...row.pairs,{question:row.questions[row.pairs.length],answer}];
- if(pairs.length<row.questions.length)return outcome({pairs},row.questions[pairs.length]);
+ if(pairs.length<row.questions.length){
+  const prompts=[...row.questions];
+  if(/софия|супруг|жен[аы]|стриптиз/iu.test(pairs.at(-1).question)){
+   prompts[pairs.length]=/довер|поддерж|горж|свобод/iu.test(answer)
+    ?"Ты говоришь о поддержке. Есть ли обстоятельства, при которых твоя позиция изменится?"
+    :/Без комментариев|не знаю|не хочу/iu.test(answer)
+    ?"Почему ты предпочитаешь не обсуждать эту тему публично?"
+    :"Как сама София относится к твоей позиции и обсуждали ли вы это между собой?";
+  }
+  return outcome({pairs,questions:prompts},prompts[pairs.length]);
+ }
  return outcome({pairs,status:"review"},"Вот текст интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(pairs));
 }
 export function readMaxInterviewNews({world,worldId,roster,cityMs}={}){
