@@ -4432,6 +4432,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const author=authors.get(p.characterId);
       if(!author&&!socialNews)continue;
       const article=element("article","","city-social-post"),line=element("div","","city-social-byline");
+      article.dataset.postId=p.id;
       const name=socialNews?element("span",p.at===null?"Городской путеводитель":p.byline||"Новости города"):element("button",author.name,"secondary");
       if(!socialNews)name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
       const time=element("time",p.at===null?"":new Date(p.at).toISOString().slice(5,socialNews?10:16).replace("T"," · ")+" · игровое время");
@@ -4495,6 +4496,17 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         paintCitySocial();
       });
       reactions.append(like,commentButton);
+      if(!socialNews&&typeof p.relatedNewsId==="string"&&/^[a-f0-9]{32}$/u.test(p.relatedNewsId)){
+        const original=element("button","Открыть интервью","secondary");
+        original.addEventListener("click",async()=>{
+          socialNews=true;socialMature=false;socialAuthor="";
+          await loadCitySocial();
+          if(!socialNews)return;
+          const source=posts.querySelector('[data-post-id="'+p.relatedNewsId+'"]');
+          if(source)source.scrollIntoView({block:"start"});else socialNotice.textContent="Оригинал этого интервью сейчас не показан в новостях.";
+        });
+        reactions.append(original);
+      }
       const body=element("p",p.text);
       if(socialNews&&p.byline&&/^Интервью/u.test(p.title))body.style.whiteSpace="pre-wrap";
       article.append(body,reactions);

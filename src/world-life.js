@@ -1,3 +1,4 @@
+import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./living-world/max-interview-desk.js";
 import {advanceNewYearToast} from "./living-world/new-year-toast.js";
 import {activeHolidayEvents} from "./city-holiday-season.js";
@@ -2078,10 +2079,11 @@ export function createWorldLifeSystem({
         cached.textRoster??=Promise.resolve().then(()=>loadWorldCharacters(key,{operatorRead:true})).catch(()=>[]);
         sofiaFlirtContext=formatSofiaFeedReactions({world:cached.state,worldId:key,actorId,cityMs:replyCityMs,roster:await cached.textRoster});
       }
+      const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
@@ -2098,6 +2100,7 @@ export function createWorldLifeSystem({
         cityTextContext,
         sofiaSocialContext,
         sofiaFlirtContext,
+        sofiaInterviewMemory,
         vacationContext,
         venueIncidentContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),

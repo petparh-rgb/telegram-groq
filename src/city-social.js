@@ -1,3 +1,4 @@
+import {projectSofiaInterviewSocial} from "./living-world/sofia-interview-reaction.js";
 import {sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 import {readSofiaPhotoPosts,sofiaPhotoCopy,sofiaPhotoFeedScene} from "./city-sofia-photo-posts.js";
 import {readCityVenueIncidentWitnessPosts} from "./city-venue-life.js";
@@ -72,13 +73,17 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
  const liked=new Set(likesOf(world)),mode=news?"news":mature===true?"mature":"public";
+ const editorial=!mature||news?projectSofiaInterviewSocial({world,worldId,roster,cityMs}):[];
  const collect=posts=>{
   const result=readResidentSocialComments(addCitySocialComments(posts,world,worldId,mode),{world,worldId,roster,mode,cityMs});
   return includeDiscussionTopics?result:result.map(({discussionTopic,...post})=>post);
  };
  if(news){
   const feed=readCityNews({world,worldId,roster,cityMs,id:digest,liked});
-  return {...feed,posts:collect(feed.posts)};
+  return {...feed,posts:collect(feed.posts).map(p=>{
+   const reply=editorial.find(r=>r.mode==="comment"&&r.postId===p.id);
+   return reply?{...p,comments:[{id:reply.id,author:"София",text:reply.text},...(p.comments??[])]}:p;
+  })};
  }
  const authors=new Map();
  for(const c of roster){
@@ -121,6 +126,10 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   }
  }
  if(mature!==true){
+  if(sofia)for(const r of editorial)if(r.mode==="repost"){
+   push(r.id,sofia.id,r.at,"София поделилась интервью Макса",r.text,false,null,null,"interview-max");
+   posts.at(-1).relatedNewsId=r.postId;
+  }
   for(const p of readCityVenueIncidentWitnessPosts({world,worldId,cityMs,realMs}))if(authors.has(p.actorId))
    push(p.id,p.actorId,p.at,p.title,p.text,false,null,null,p.discussionTopic);
   for(const p of readGiftSocialPosts({world,worldId,realMs,cityMs})){

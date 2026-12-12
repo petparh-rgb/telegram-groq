@@ -1,3 +1,4 @@
+import {readSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
 import {keepSofiaReplyTender} from "./sofia-affection.js";
@@ -584,6 +585,8 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    const sofiaInterview=readSofiaInterviewCall(call.callContext,call.character?.id);
+    if(sofiaInterview)return sofiaInterview.opening;
     const interview=interviewOpening(call.callContext);
     if(interview)return interview;
     const callback=callbackOpening(call);
@@ -1723,11 +1726,11 @@ const characters = uniqueCharacters;
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
       if(!expected)return false;
-      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,status:"eq."+expected,select:"id,status,caller_id,context,started_at,last_resumed_at",limit:"1"});
+      const rows=await db("calls",{chat_id:"eq."+chatId,id:"eq."+id,status:"eq."+expected,select:"id,status,caller_id,receiver_id,context,started_at,last_resumed_at",limit:"1"});
       if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
       const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
       if(cached&&String(cached.id)!==String(id))return false;
-      const targetCtx=readInterviewCall(rows[0].context)||giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
+      const targetCtx=readInterviewCall(rows[0].context)||readSofiaInterviewCall(rows[0].context,String(rows[0].caller_id||rows[0].receiver_id))||giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
         ? silentMiniCall(ctx) : ctx;
       if(action==="hold")await holdCallNow(targetCtx);
       if(action==="hangup")await hangupNow(targetCtx);
