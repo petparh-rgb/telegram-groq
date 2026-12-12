@@ -344,10 +344,10 @@ test("every retained accepted meeting remains eligible for verified attendance i
  assert.equal(new Set(rows.map(r=>r.event_key)).size,7);
 });
 
-for(const fault of ["failCheckpoint","loseReceipt"])test("the saved conversation alone determines memories after "+fault,async t=>{
+for(const [fault,settled] of [["failCheckpoint",false],["failCheckpoint",true],["loseReceipt",true]])
+test("persisted conversation determines memories after "+fault+(settled?" while settled":" while travelling"),async t=>{
  const fixture=await meetingWorker(t,{[fault]:true,configure(output,world){
-  // One run is already en route to the next venue. The other has settled.
-  if(fault==="loseReceipt"){
+  if(settled){
    world.living_world_execution.journeys={};
    for(const id of [peer,citySofiaId])world.per_character[id]={public_location_id:"park",public_location_at:iso(base+19*60_000)};
   }
@@ -364,6 +364,10 @@ for(const fault of ["failCheckpoint","loseReceipt"])test("the saved conversation
  assert.doesNotMatch(JSON.stringify(first.city_meeting),/не записывать|Начнём/);
  assert.equal(first.city_meeting.impressions.length,1);
  assert.equal(fixture.state.public_group_plan_results,undefined);
+ if(settled&&fault==="failCheckpoint"){
+  assert.equal(fixture.relationships[0].affection,2);
+  assert.ok(fixture.relationships[0].history.includes(first.event_key));
+ }
  const proposal=fixture.output.public_meeting_dialogues[0];
  proposal.impressions[0].impression="negative";
  proposal.personal_effects[0].mood="concerned";
@@ -376,7 +380,7 @@ for(const fault of ["failCheckpoint","loseReceipt"])test("the saved conversation
  assert.equal(after.living_world_social_experience.items.length,1);
  assert.deepEqual(after.living_world_emotional_memory.items,[{worldId,eventKey:first.event_key,actorId:peer,
   targetId:citySofiaId,impression:"positive",at:Date.parse(first.occurred_at)}]);
- if(fault==="failCheckpoint"){
+ if(!settled){
   assert.equal(after.per_character[peer].current_activity,"В пути");
   assert.equal(fixture.relationships.length,0);
  }else{
