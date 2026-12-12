@@ -1,3 +1,5 @@
+import { playerSpeechOnly } from "./story-context.js";
+
 export function buildConversationContinuityRules() {
   return [
     "НЕПРЕРЫВНОСТЬ СМЫСЛА И СОБСТВЕННЫХ СЛОВ:",
@@ -41,7 +43,7 @@ export function buildStoryFollowUpContext(history = [], character = {}, playerNa
   );
   if (!previousOwn?.content) return "";
   return buildFollowUpContinuityContext({
-    latestUserMessage: rows[latestUserIndex].content,
+    latestUserMessage: playerSpeechOnly(rows[latestUserIndex].content),
     previousCharacterMessage: previousOwn.content,
     characterName: character.name || "Персонаж",
   }).replace("Последняя реплика Макса:", "Последняя реплика " + playerName + ":");

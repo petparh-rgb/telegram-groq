@@ -61,7 +61,7 @@ test("the actual mini-story turn uses the bot's declared imports to answer from 
  const errors=[];
  await runInNewContext(`(async()=>{${bot.slice(start,end)}})()`,{
   ...bindings,story,ctx,db,citySofiaId,worldId:"fixture",place:{id:"homebedroom"},
-  text:"Во что ты одета?",logSafeError:(_label,error)=>errors.push(error)
+  spoken:"Во что ты одета?",logSafeError:(_label,error)=>errors.push(error)
  });
  assert.deepEqual(errors.map(x=>x.message),[]);
  assert.match(story._verifiedSofiaOutfit?.context,/топ с длинными рукавами/u);
