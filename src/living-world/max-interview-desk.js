@@ -90,9 +90,10 @@ function questions(row,cityMs,followup){
  else if(row.refusals.length===1)opening=cityMs-row.refusals[0]>=D?
     "Ты не сразу согласился на интервью. Почему тогда отказался и что изменилось сейчас?":
     "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
+ const familyQuestion="София работает танцовщицей в стриптиз-клубе. Если это так, как ты отвечаешь тем, кто считает, что её работа противоречит твоему публичному образу?";
  return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
-   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean);
+   followup??familyQuestion].filter(Boolean);
 }
 const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
 const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
