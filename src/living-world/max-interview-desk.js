@@ -91,9 +91,9 @@ function questions(row,cityMs,followup){
     "Ты не сразу согласился на интервью. Почему тогда отказался и что изменилось сейчас?":
     "В прошлый раз ты отказался от интервью. Что тебя остановило и почему теперь готов поговорить?";
  const familyQuestion="София работает танцовщицей в стриптиз-клубе. Если это так, как ты отвечаешь тем, кто считает, что её работа противоречит твоему публичному образу?";
- return [opening,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
+ return [opening,familyQuestion,row.subject?"По проекту «"+row.subject+"»: за какой результат ты готов отвечать публично?":
     "Когда к тебе приходят за деньгами на городской проект, что для тебя важнее: польза для жителей или уверенность, что работу доведут до конца?",
-   followup??familyQuestion].filter(Boolean);
+   followup??"По какому конкретному признаку жители смогут проверить, что помощь дала результат?"].filter(Boolean).slice(0,3);
 }
 const preview=pairs=>pairs.map(p=>"Дарья: "+p.question+"\nМакс: "+p.answer).join("\n\n");
 const canonicalAnswer=(answer)=>/^ответ:\s*/iu.test(answer)?clean(answer.replace(/^ответ:\s*/iu,"")):clean(answer);
@@ -128,7 +128,17 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
  if(answer.length>190||clean(msg.replace(/^ответ:\s*/iu,"")).length>190)
   return {world,text:"Можно до 190 знаков? Хочу опубликовать точную цитату, не обрезая ответ.",replyRef:refFor(row)};
  const pairs=[...row.pairs,{question:row.questions[row.pairs.length],answer}];
- if(pairs.length<row.questions.length)return outcome({pairs},row.questions[pairs.length]);
+ if(pairs.length<row.questions.length){
+  const prompts=[...row.questions];
+  if(/софия|супруг|жен[аы]|стриптиз/iu.test(pairs.at(-1).question)){
+   prompts[pairs.length]=/довер|поддерж|горж|свобод/iu.test(answer)
+    ?"Ты говоришь о поддержке. Есть ли обстоятельства, при которых твоя позиция изменится?"
+    :/Без комментариев|не знаю|не хочу/iu.test(answer)
+    ?"Почему ты предпочитаешь не обсуждать эту тему публично?"
+    :"Как сама София относится к твоей позиции и обсуждали ли вы это между собой?";
+  }
+  return outcome({pairs,questions:prompts},prompts[pairs.length]);
+ }
  return outcome({pairs,status:"review"},"Вот текст интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(pairs));
 }
 export function readMaxInterviewNews({world,worldId,roster,cityMs}={}){
