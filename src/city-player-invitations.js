@@ -166,6 +166,13 @@ export function dueCityPlayerMeetings(world,cityMs){
 export function cityPlayerMeetingAt(world,characterId,cityMs){
  return dueCityPlayerMeetings(world,cityMs).find(r=>r.characterId===characterId)||null;
 }
+// An autonomous greeting creates a separate story. The same arrival belongs
+// to the booking even if Max has already closed the scheduled conversation.
+export function isPlayerMeetingArrival(world,characterId,locationId,cityMs,arrivalCityMs){
+ return (ledgerItems(world?.city_player_invitations)??[]).some(r=>
+  r.characterId===characterId&&r.locationId===locationId&&["accepted","met"].includes(r.status)&&
+  r.createdAt<=cityMs&&r.startsAt-30*M<=cityMs&&arrivalCityMs<r.endsAt);
+}
 export function markCityPlayerMeetingMet({world,id,characterId,locationId,cityMs}){
  const row=cityPlayerMeetingAt(world,characterId,cityMs);
  if(!row||row.id!==id||row.locationId!==locationId||row.startsAt>cityMs)return null;

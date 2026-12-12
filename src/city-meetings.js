@@ -60,17 +60,17 @@ export function localPrivateMeetingPresence({character,person,locationId,now=new
 
 // A two-hour map observation is not proof of attendance. Require a live
 // position in the appointment's travel window, on the current clock anchor.
-export function confirmedCityPlayerArrival({world,worldId,characterId,locationId,invitationId,realMs}){
+function playerArrivalEvidence({world,worldId,characterId,locationId,invitationId,realMs}){
  const clock=readCityClock(world?.city_clock);
  if(!Number.isSafeInteger(realMs)||realMs<0||world?.city_clock!=null&&!clock||clock?.paused||
-    cityClockPending(world)||world?.pending_incoming_call)return null;
+    cityClockPending(world)||world?.pending_incoming_call||world?.living_world_execution?.journeys?.[characterId])return null;
  const cityMs=cityTimeAt(clock,realMs).getTime();
  const item=cityPlayerMeetingAt(world,characterId,cityMs);
  if(!item||item.id!==invitationId||item.locationId!==locationId||cityMs<item.startsAt)return null;
  const position=projectWorldLocation({world_state:world},characterId,new Date(realMs));
  if(position?.locationId!==locationId||isResidentOriginPosition(world,worldId,characterId,position))return null;
  const at=Date.parse(position.observedAt);
- if(realMs-at>15*60000||clock&&at<clock.realAnchorMs)return null;
+ if(clock&&at<clock.realAnchorMs)return null;
  const observedCity=cityTimeAt(clock,at).getTime();
  if(observedCity<item.createdAt||observedCity<item.startsAt-30*60000||observedCity>=item.endsAt)return null;
  const journal=world?.living_world_execution?.journal;
@@ -78,9 +78,34 @@ export function confirmedCityPlayerArrival({world,worldId,characterId,locationId
  for(const e of journal??[]){
   if(e?.actorId!==characterId||e.worldId!==worldId||!["arrive","depart","cancel_journey"].includes(e.type))continue;
   const moved=Date.parse(e.recordedAt);
-  if(!Number.isFinite(moved)||moved>at||moved===at&&(e.type!=="arrive"||e.locationId!==locationId))return null;
+  if(!Number.isFinite(moved)||moved>at)return null;
+  if(moved===at&&(e.type!=="arrive"||e.locationId!==locationId||e.replayed))return null;
  }
- return position;
+ const wait=item.waiting;
+ const renewed=clock&&wait&&wait.worldId===worldId&&wait.invitationId===invitationId&&
+   wait.characterId===characterId&&wait.locationId===locationId&&wait.arrivedAt===at&&wait.revision===clock.revision&&
+   Number.isSafeInteger(wait.checkedAt)&&wait.checkedAt>=at&&wait.checkedAt<=realMs&&
+   cityTimeAt(clock,wait.checkedAt).getTime()>=item.startsAt;
+ const checkedAt=renewed?wait.checkedAt:at;
+ if(realMs-checkedAt>15*60000)return null;
+ return {position,checkedAt};
+}
+
+export function confirmedCityPlayerArrival(args){
+ return playerArrivalEvidence(args)?.position??null;
+}
+
+// The live executor chose to wait here. A fresh observation is required
+// even when the guest was already at the venue and needed no trip. Never
+// change the original map timestamp or promote an expired observation.
+export function observeWaitingPlayerGuest({world,worldId,characterId,locationId,invitationId,realMs}){
+ const proof=playerArrivalEvidence({world,worldId,characterId,locationId,invitationId,realMs});
+ if(!proof||!world.city_clock||realMs-proof.checkedAt<10*60000)return world;
+ const waiting={worldId,invitationId,characterId,locationId,revision:world.city_clock.revision,
+  arrivedAt:Date.parse(proof.position.observedAt),checkedAt:realMs};
+ const ledger=world.city_player_invitations;
+ const items=ledger.items.map(item=>item.id===invitationId?{...item,waiting}:item);
+ return {...world,city_player_invitations:{...ledger,items}};
 }
 
 export function buildCityMeeting({ character, locationId, expectedLocationId, now = new Date(), initiatedByCharacter = false, presence = undefined, confirmedSharedHome = false, scheduledSharedHome = false }) {

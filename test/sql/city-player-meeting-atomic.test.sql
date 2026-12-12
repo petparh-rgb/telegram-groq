@@ -59,6 +59,44 @@ begin
 end $$;
 reset role;
 
+-- A real arrival at 13:40, checked again at 13:50, is still waiting at
+-- 14:00 (rate x4). Reusing any part of another wait must not open a story.
+begin;
+set local role service_role;
+do $$
+declare
+ state jsonb; waiting jsonb; bad jsonb; result jsonb;
+ actor uuid:='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ w uuid:='11111111-1111-4111-8111-111111111111';
+ path text[]:='{city_player_invitations,items,0,waiting}';
+begin
+ select world_state into state from public.bot_world_states;
+ state:=jsonb_set(state,'{city_clock}','{"rate":4,"revision":0,"realAnchorMs":1796909400000,"cityAnchorMs":1796904000000}');
+ state:=jsonb_set(state,array['per_character',actor::text,'public_location_at'],to_jsonb('2026-12-10T13:40:00Z'::text));
+ state:=jsonb_set(state,'{city_player_invitations,items,0}',(state#>'{city_player_invitations,items,0}')||
+  '{"createdAt":1796904900000,"startsAt":1796906700000,"endsAt":1796913900000}');
+ waiting:=jsonb_build_object('worldId',w,'characterId',actor,'locationId','cafe','revision',0,
+   'invitationId','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','arrivedAt',1796910000000,'checkedAt',1796910600000);
+ for bad in select value from jsonb_array_elements('[
+  {"checkedAt":1796911200001},{"checkedAt":1796910299999},{"checkedAt":null},{"checkedAt":"invalid"},
+  {"worldId":"elsewhere"},{"locationId":"park"},{"arrivedAt":1796910001000},{"revision":1},
+  {"characterId":"elsewhere"},{"invitationId":"elsewhere"}]')
+ loop
+  update public.bot_world_states set world_state=jsonb_set(state,path,waiting||bad);
+  if public.test_open_meeting() is not null then raise exception 'invalid waiting evidence accepted: %',bad; end if;
+ end loop;
+ state:=jsonb_set(state,path,waiting);
+ update public.bot_world_states set world_state=state||jsonb_build_object('living_world_execution',
+   jsonb_build_object('journal',jsonb_build_array(jsonb_build_object('worldId',w,'actorId',actor,
+     'type','depart','recordedAt','2026-12-10T13:55:00Z'))));
+ if public.test_open_meeting() is not null then raise exception 'departure ignored'; end if;
+ update public.bot_world_states set world_state=state;
+ result:=public.test_open_meeting();
+ if result->>'id' is null or (select count(*) from public.bot_world_events)<>1
+  then raise exception 'waiting guest did not open one meeting'; end if;
+end $$;
+rollback;
+
 -- Only the original world and plan may carry the private recovery data.
 begin;
 set local role service_role;

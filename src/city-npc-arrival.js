@@ -4,6 +4,8 @@ import {chooseCityInitiative,cityAllowsLocalConversationInitiative,hasCityInitia
 import {getCityLocation,isStripClubArea} from "./city-navigation.js";
 import {isPublicMovementLocation,projectPublicMovement,projectWorldLocation} from "./city-world-location.js";
 import {readConfirmedPrivatePosition} from "./city-private-position.js";
+import {cityTimeAt} from "./city-clock.js";
+import {isPlayerMeetingArrival} from "./city-player-invitations.js";
 
 const at=v=>typeof v==="string"?Date.parse(v):NaN;
 export const cityOpeningRoom=id=>cityAllowsLocalConversationInitiative(id)||(isPublicMovementLocation(id)&&!isStripClubArea(id));
@@ -39,6 +41,8 @@ export function pickArrivalOpening({worldId,world,position,locationId,visitors,r
   if(!confirmed||confirmed.locationId!==locationId||!Number.isFinite(arrival)||arrival-entered<30000||
      arrival<visibleSince||arrival>at(confirmed.observedAt)||real-arrival>180000||
      (!home&&(!isPublicMovementLocation(arrivalEvidence?.fromId)||arrivalEvidence?.toId!==locationId)))continue;
+  if(!home&&isPlayerMeetingArrival(world,actor,locationId,
+    cityTimeAt(world.city_clock,real).getTime(),cityTimeAt(world.city_clock,arrival).getTime()))continue;
   const deliberate=home&&actor===citySofiaId&&arrivalEvidence?.intent==="sofia_home_approach";
   if(deliberate&&at(arrivalEvidence.playerAt)!==entered)continue;
   const initiated=deliberate

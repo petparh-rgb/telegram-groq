@@ -106,3 +106,71 @@ test("meeting confirmation rejects stale, historical, pre-booking, conflicting a
  assert.equal(check(60000,{living_world_execution:{journal:[{
   worldId:scope.worldId,actorId:a,type:"depart",recordedAt:iso(slot-1000)}]}}),null);
 });
+
+function waitingFixture(rate=4,locationId="cafe"){
+ const booking=book({},locationId),clock={...createCityClock(now),rate};
+ const from=now+(slot-now-H/2)/rate,at=now+(slot-now)/rate,end=at+2*H/rate;
+ const first={city_player_invitations:booking.ledger,city_clock:clock,
+  per_character:{[a]:{public_location_id:"center",public_location_at:iso(from)}}};
+ const step=(world,realMs)=>advanceLiveAppointmentTick({...scope,world,realMs,lastSimulatedAt:iso(now),expandedZones:true,privateEgress:true});
+ const check=(world,realMs)=>confirmedCityPlayerArrival({world,worldId:scope.worldId,characterId:a,locationId,invitationId:booking.item.id,realMs});
+ return {first,step,check,from,at,end,locationId};
+}
+
+test("a live waiting guest stays available for the full booking, without another arrival or automatic meeting",()=>{
+ for(const rate of CITY_CLOCK_RATES)for(const venue of ["cafe","cafewindow","park"]){
+  const {first,step,check,from,at,end}=waitingFixture(rate,venue);
+  let snapshot=first,arrival;
+  for(let t=from;t<end;t+=CITY_APPOINTMENT_POLL_MS){
+   snapshot=step(snapshot,t);
+   if(t<at)continue;
+   arrival??=snapshot.per_character[a].public_location_at;
+   assert.equal(check(snapshot,t)?.locationId,venue,"×"+rate+" at "+iso(t));
+   assert.equal(snapshot.per_character[a].public_location_at,arrival);
+   assert.equal(snapshot.city_player_invitations.items[0].status,"accepted");
+  }
+  assert.equal(check(snapshot,end-1)?.observedAt,arrival);
+  assert.equal(check(snapshot,end),null);
+  assert.equal(snapshot.living_world_execution.journal.filter(e=>e.locationId===venue&&e.type==="arrive").length,1);
+ }
+});
+
+test("waiting cannot revive a stale pin, a stopped poll or an interrupted trip",()=>{
+ const {first,step,check,from,at}=waitingFixture();
+ let w=first;
+ for(let t=from;t<=at;t+=CITY_APPOINTMENT_POLL_MS)w=step(w,t);
+ const later=at+16*60000;
+ assert.equal(check(step(w,later),later),null);
+ const poll=world=>{
+  for(let t=at;t<=later;t+=CITY_APPOINTMENT_POLL_MS)world=step(world,t);
+  return world;
+ };
+ const stale={...w,per_character:{[a]:{public_location_id:"cafe",public_location_at:iso(at-110*60000)}}};
+ assert.equal(check(poll(stale),later),null);
+ const onSite={...first,per_character:{[a]:{public_location_id:"cafe",public_location_at:iso(at-60000)}}};
+ const waitingOnSite=poll(onSite);
+ assert.ok(check(waitingOnSite,later));
+ assert.equal(waitingOnSite.living_world_execution,undefined);
+ assert.equal(waitingOnSite.per_character[a].public_location_at,iso(at-60000));
+ const origin={...onSite,living_world_resident_origins:{version:1,worldId:scope.worldId,initializedAt:iso(at-60000),
+  entries:[{actorId:a,locationId:"cafe",source:"author_initialization"}]}};
+ assert.equal(check(poll(origin),later),null);
+ const valid=poll(w);
+ assert.ok(check(valid,later));
+ const {items}=valid.city_player_invitations;
+ const waiting=items[0].waiting;
+ assert.ok(waiting.checkedAt>waiting.arrivedAt);
+ assert.equal(check(step(valid,waiting.checkedAt+15*60000+1),waiting.checkedAt+15*60000+1),null);
+ for(const patch of [{invitationId:b},{characterId:b},{worldId:"another"},{locationId:"mall"},{revision:1},
+    {arrivedAt:waiting.arrivedAt+1},{checkedAt:later+1},{checkedAt:later-15*60000-1}]){
+  const guest={...items[0],waiting:{...waiting,...patch}};
+  assert.equal(check({...valid,city_player_invitations:{version:1,items:[guest]}},later),null);
+ }
+ for(const type of ["depart","arrive","cancel_journey"]){
+  const moved={type,actorId:a,worldId:scope.worldId,recordedAt:iso(later-1000),locationId:"mall"};
+  assert.equal(check({...valid,living_world_execution:{...valid.living_world_execution,journal:[moved]}},later),null);
+ }
+ assert.equal(check({...valid,city_clock:{...valid.city_clock,paused:true}},later),null);
+ assert.equal(check({...valid,living_world_execution:{...valid.living_world_execution,journeys:{[a]:{id:"trip"}}}},later),null);
+ assert.equal(check({...valid,city_clock:{...valid.city_clock,revision:1},city_clock_processed_revision:1},later),null);
+});

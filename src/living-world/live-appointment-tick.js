@@ -31,7 +31,7 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
  // Responses can create an accepted plan; movement uses the already committed
  // plans only, and the next short pass can route the newly accepted plan.
  const moved=actors.length?advanceLivePublicMovement({...args,world,lastSimulatedAt,expandedZones,privateEgress,
-  allowedActorIds:actors,onlyAppointmentDepart:true}):{world};
+  allowedActorIds:actors,onlyAppointmentDepart:true,confirmPlayerWaiting:true}):{world};
  const {world:observed}=observePublicPlanPresence({...args,world:moved.world});
  const afterToast=advanceNewYearToast({...args,world:observed});
  const afterAppointments=advancePublicAppointmentLifecycle({...args,world:afterToast,characters:roster,allowReoffer:false});

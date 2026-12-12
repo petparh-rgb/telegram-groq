@@ -14,6 +14,7 @@ declare
  active_id text; s uuid; invitation jsonb; person jsonb; clk jsonb; world_next jsonb; story jsonb;
  invite_index integer;
  seen_ms bigint; seen_city bigint; actor_name text; venue text; receipt text;
+ waiting jsonb; checked_ms bigint; journal jsonb;
 begin
  if p_world is null or p_chat is null or p_chat !~ '^[0-9]{1,19}$' or p_invitation is null or p_character is null
     or p_room is null or p_room !~ '^[a-z]{1,32}$' or p_player_at is null or p_world_at is null
@@ -50,6 +51,7 @@ begin
     or person->>'living_world_historical_public_at'=person->>'public_location_at'
     or coalesce(person->>'private_zone_id','')<>''
     or coalesce(person->>'living_world_trip_id','')<>''
+    or w.world_state#>array['living_world_execution','journeys',p_character::text] is not null
     or coalesce(person->>'shared_home_at','')<>''
     or coalesce(person->>'living_world_home_rest','')<>''
     or coalesce(person->>'living_world_home_egress','')<>''
@@ -59,7 +61,7 @@ begin
  -- two-hour map pin or an observation from before a skip cannot close a plan.
  clk:=w.world_state->'city_clock';
  seen_ms:=floor(extract(epoch from (person->>'public_location_at')::timestamptz)*1000);
- if seen_ms>p_real_ms or p_real_ms-seen_ms>900000 then return null; end if;
+ if seen_ms>p_real_ms then return null; end if;
  if clk is null then
   if p_city_ms<>p_real_ms then return null; end if;
   seen_city:=seen_ms;
@@ -74,6 +76,30 @@ begin
  end if;
  if (seen_city>=(invitation->>'createdAt')::bigint and seen_city>=(invitation->>'startsAt')::bigint-1800000)
     is not true then return null; end if;
+
+ -- A live guest can wait longer than a map pin is fresh. Check the original
+ -- arrival and the invitation's last live check against the locked world.
+ if p_real_ms-seen_ms>900000 then
+  waiting:=invitation->'waiting';
+  if clk is null or (waiting @> jsonb_build_object('worldId',p_world,'characterId',p_character,
+      'invitationId',p_invitation,'locationId',p_room,'arrivedAt',seen_ms,'revision',clk->'revision')
+      and jsonb_typeof(waiting->'checkedAt')='number' and waiting->>'checkedAt' ~ '^[0-9]{1,16}$')
+     is not true then return null; end if;
+  checked_ms:=(waiting->>'checkedAt')::bigint;
+  if checked_ms<seen_ms or checked_ms>p_real_ms or p_real_ms-checked_ms>900000
+    or p_city_ms-(p_real_ms-checked_ms)*(clk->>'rate')::int<(invitation->>'startsAt')::bigint then return null; end if;
+ end if;
+ journal:=w.world_state#>'{living_world_execution,journal}';
+ if journal is not null then
+  if jsonb_typeof(journal)<>'array' or jsonb_array_length(journal)>128 then return null; end if;
+  if exists(select from jsonb_array_elements(journal) e
+    where e->>'actorId'=p_character::text and e->>'worldId'=p_world::text
+      and e->>'type' in ('arrive','depart','cancel_journey')
+      and (e->>'recordedAt' is null or (e->>'recordedAt')::timestamptz>(person->>'public_location_at')::timestamptz
+        or ((e->>'recordedAt')::timestamptz=(person->>'public_location_at')::timestamptz
+          and (e->>'type'<>'arrive' or e->>'locationId' is distinct from p_room or e->>'replayed'='true'))))
+  then return null; end if;
+ end if;
 
  -- Only a named public meeting can enter the participant's private memory.
  -- Keep the service API from #657 and never use scene directions as a fact.
