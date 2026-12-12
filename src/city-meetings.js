@@ -1,5 +1,5 @@
 import {cityClockPending,readCityClock,cityTimeAt} from "./city-clock.js";
-import {cityPlayerMeetingAt} from "./city-player-invitations.js";
+import {cityPlayerMeetingAt,projectCityPlayerInvitations} from "./city-player-invitations.js";
 import {projectWorldLocation} from "./city-world-location.js";
 import {isResidentOriginPosition} from "./living-world/resident-origins.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
@@ -93,6 +93,17 @@ function playerArrivalEvidence({world,worldId,characterId,locationId,invitationI
 
 export function confirmedCityPlayerArrival(args){
  return playerArrivalEvidence(args)?.position??null;
+}
+
+// Expose a button decision only in Max's current room. This read never
+// refreshes the wait, and opening still checks the locked server snapshot.
+export function playerInvitationsForMap({world,worldId,roster,locationId,realMs}){
+ const cityMs=cityTimeAt(world?.city_clock,realMs).getTime();
+ return projectCityPlayerInvitations(world,roster,cityMs).map(item=>({
+  ...item,canJoin:item.due&&item.locationId===locationId&&Boolean(confirmedCityPlayerArrival({
+   world,worldId,locationId,realMs,characterId:item.characterId,invitationId:item.id
+  }))
+ }));
 }
 
 // The live executor chose to wait here. A fresh observation is required

@@ -5,7 +5,7 @@ import {advancePublicInvitations} from "../src/living-world/public-invitations-b
 import {advancePublicAppointmentLifecycle} from "../src/living-world/public-appointment-lifecycle.js";
 import {isCityActionMessage,resolveCityTextAction} from "../src/city-text-actions.js";
 
-import {confirmedCityPlayerArrival} from "../src/city-meetings.js";
+import {confirmedCityPlayerArrival,playerInvitationsForMap} from "../src/city-meetings.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
 import {createCityClock,CITY_CLOCK_RATES} from "../src/city-clock.js";
 
@@ -173,4 +173,20 @@ test("waiting cannot revive a stale pin, a stopped poll or an interrupted trip",
  assert.equal(check({...valid,city_clock:{...valid.city_clock,paused:true}},later),null);
  assert.equal(check({...valid,living_world_execution:{...valid.living_world_execution,journeys:{[a]:{id:"trip"}}}},later),null);
  assert.equal(check({...valid,city_clock:{...valid.city_clock,revision:1},city_clock_processed_revision:1},later),null);
+});
+
+test("the map exposes only the current room's verified join action and no private proof",()=>{
+ const {first,step,from,at,locationId}=waitingFixture();
+ const realMs=at+16*60000;
+ let world=first;
+ for(let t=from;t<=realMs;t+=CITY_APPOINTMENT_POLL_MS)world=step(world,t);
+ const original=structuredClone(world);
+ const [row]=playerInvitationsForMap({...scope,world,realMs,locationId});
+ assert.equal(row.canJoin,true);
+ assert.doesNotMatch(JSON.stringify(row),/waiting|checkedAt|arrivedAt|public_location/);
+ for(const args of [{locationId:"park"},{worldId:"wrong"},{realMs:at-1},{realMs:at+30*60000}]){
+  const [unavailable]=playerInvitationsForMap({...scope,world,realMs,locationId,...args});
+  assert.equal(unavailable.canJoin,false);
+ }
+ assert.deepEqual(world,original);
 });

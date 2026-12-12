@@ -1936,7 +1936,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           const button=element("button","Показать место","secondary");button.disabled=Boolean(busy||invitationBusy);
           button.addEventListener("click",()=>selectLocation(row.locationId));actions.append(button);
         }else if(!row.due)card.append(element("p","Время встречи ещё не наступило.","muted"));
-        else if(data.visitors.some(v=>v.characterId===row.characterId&&v.present===true)){
+        else if(row.canJoin===true&&data.visitors.some(v=>v.characterId===row.characterId&&v.present===true)){
           addAction("Начать встречу","join");
         }else card.append(element("p","Ожидаем подтверждения прибытия.","muted"));
       }
