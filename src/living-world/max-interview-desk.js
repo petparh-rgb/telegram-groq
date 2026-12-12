@@ -1,3 +1,6 @@
+import {citySofiaId} from "../city-sofia-wardrobe.js";
+import {isStripClubArea} from "../city-navigation.js";
+import {readInterviewCall,readInterviewCallDraft} from "./max-interview-phone.js";
 import {createHash} from "node:crypto";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {appendCityText,isLatestCityTextRef,matchesCityTextReplyTarget} from "../city-text-inbox.js";
@@ -55,7 +58,7 @@ function due(row,cityMs){
 export function maxInterviewDeskDue(world,worldId,cityMs){
  return workHours(cityMs)&&Boolean(due(read(world,worldId),cityMs)||nextPublishedLead(world,worldId,read(world,worldId),cityMs));
 }
-export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
+export function advanceMaxInterviewDesk({world,worldId,roster,cityMs,phone=false}={}){
  if(!worldId||!world||!time(cityMs)||!workHours(cityMs)||cityClockPending(world)||readCityClock(world.city_clock)?.paused||world.pending_incoming_call)return world;
  const actor=owner(roster),prior=read(world,worldId);
  const fresh=nextPublishedLead(world,worldId,prior,cityMs);
@@ -65,6 +68,7 @@ export function advanceMaxInterviewDesk({world,worldId,roster,cityMs}={}){
   {version:1,worldId,actorId:actor.id,...(fresh??venueTopic(world,worldId,cityMs)),createdAt:cityMs,updatedAt:cityMs,status:"offered",attempts:1,refusals:[],questions:[],pairs:[]};
  if(!prior||fresh)row.id=idFor(worldId,row.actorId,row.sourceId,row.createdAt);
  if(fresh)row=archivePublished(prior,row);
+ if(phone)return write(world,{...row,channel:"phone"});
  const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
  const topic=winter?"Хочу подвести итоги года: обсудить твою поддержку городских проектов, реальные результаты, планы на следующий год и публичную жизнь вашей семьи с Софией.":row.subject?"Хочу поговорить о проекте «"+row.subject+"» и о том, как жители смогут проверить результат.":"Хочу поговорить о том, как ты выбираешь городские проекты, которым готов помочь.";
  const text=prior&&!fresh?(prior.refusals.length?"Макс, вернусь к предложению об интервью. Если сейчас удобнее, можем письменно, прямо здесь.":"Макс, напомню про короткое интервью. Если сейчас не до него, ничего страшного."):
@@ -111,6 +115,7 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
  const outcome=(patch,text)=>{const next={...row,...patch,updatedAt:cityMs};return {world:write(world,next),text,replyRef:refFor(next)}};
  if(stop.test(msg))return outcome({status:"quiet"},"Поняла. Не публикую и больше не поднимаю это интервью.");
  if(["offered","declined"].includes(row.status)){
+  if(row.channel==="phone"&&!reopen.test(msg))return null;
   if(isLatest&&row.status==="offered"&&negative.test(msg))return outcome({status:"declined",refusals:[...row.refusals,cityMs]},"Хорошо, не настаиваю сейчас. Вернусь к этой теме позже.");
   if(!(reopen.test(msg)||isLatest&&row.status==="offered"&&affirmative.test(msg)))return null;
   const prompts=questions(row,cityMs,readerQuestion(world,worldId,row,cityMs,roster));
@@ -144,6 +149,32 @@ export function resolveMaxInterviewText({world,worldId,roster,cityMs,payload,req
   return outcome({pairs,questions:prompts},prompts[pairs.length]);
  }
  return outcome({pairs,status:"review"},"Вот текст интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(pairs));
+}
+export function selectMaxInterviewCall({world,worldId,roster,cityMs}={}){
+ const row=read(world,worldId),actor=owner(roster),clock=readCityClock(world?.city_clock);
+ if(!row||row.status!=="offered"||row.actorId!==actor?.id||!clock||clock.paused||cityClockPending(world)||
+   world.pending_incoming_call||cityMs<row.updatedAt||!workHours(cityMs)||world.per_character?.[actor.id]?.living_world_vacation_id)return null;
+ const hex=idFor(worldId,row.id,row.attempts,"editorial-call");
+ const id=hex.slice(0,8)+"-"+hex.slice(8,12)+"-5"+hex.slice(13,16)+"-a"+hex.slice(17,20)+"-"+hex.slice(20);
+ const winter=new Date(cityMs).getUTCMonth()===11&&new Date(cityMs).getUTCDate()>=25;
+ const sofia=roster.find(person=>person.id===citySofiaId);
+ const verifiedJob=Boolean(sofia&&isStripClubArea(sofia.citySchedule?.schedule_location)&&/танцовщиц/iu.test(sofia.profession??""));
+ return {id,actor,context:"[city_desk:"+row.id+":"+(winter?1:0)+":"+(row.refusals.length?1:0)+":"+(verifiedJob?1:0)+"] Предложить интервью для городских новостей."};
+}
+export function finishMaxInterviewCall({world,worldId,roster,cityMs,actorId,context,transcript,status="completed"}={}){
+ const row=read(world,worldId),marked=readInterviewCall(context);
+ if(!row||!marked||row.id!==marked.interviewId||row.status!=="offered"||row.actorId!==actorId||
+   owner(roster)?.id!==actorId||!time(cityMs)||cityMs<row.updatedAt)return world;
+ if(status==="declined"&&!row.refusals.includes(cityMs)&&row.refusals.length<row.attempts)
+  return write(world,{...row,channel:"phone",status:"declined",refusals:[...row.refusals,cityMs],updatedAt:cityMs});
+ if(status!=="completed")return world;
+ const draft=readInterviewCallDraft(context,transcript);
+ if(!draft)return world;
+ const next={...row,channel:"phone",status:"review",updatedAt:cityMs,questions:draft.pairs.map(p=>p.question),pairs:draft.pairs};
+ const sent=appendCityText({world,worldId,roster,senderId:actorId,recipientId:"max",
+   eventKey:"phone-interview-review:"+row.id,cityMs,actionRef:refFor(next),
+   text:"Вот текст нашего телефонного интервью. Публикуем? Ответь «да» или «нет».\n\n"+preview(next.pairs)});
+ return sent===world?world:write(sent,next);
 }
 export function readMaxInterviewNews({world,worldId,roster,cityMs}={}){
  const row=read(world,worldId),actor=owner(roster);

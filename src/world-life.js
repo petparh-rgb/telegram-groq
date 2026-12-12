@@ -725,7 +725,7 @@ export function createWorldLifeSystem({
           const afterWallets=economyOn&&runnable?advanceLiveMoney({world:afterFunding,worldId:String(worldId),roster,
             cityMs:window.cityEnd,realMs,advanceWallets:advanceResidentWallets}):afterFunding;
           const afterResidentInterviews=advanceCityInterviews({world:afterWallets,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs,allowProposals:!deferForGeneration});
-          const afterInterviews=advanceMaxInterviewDesk({world:afterResidentInterviews,worldId:String(worldId),roster,cityMs:window.cityEnd});
+          const afterInterviews=advanceMaxInterviewDesk({world:afterResidentInterviews,worldId:String(worldId),roster,cityMs:window.cityEnd,phone:true});
           const afterFavors=favorDue?advanceResidentFavors({world:afterInterviews,worldId:String(worldId),roster,
             realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterInterviews;
           const afterSecurity=securityDue?advanceSecurityAssignment({world:afterFavors,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterFavors;

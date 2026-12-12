@@ -34,5 +34,5 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
  const afterToast=advanceNewYearToast({...args,world:observed});
  const afterAppointments=advancePublicAppointmentLifecycle({...args,world:afterToast,characters:roster,allowReoffer:false});
  const afterResidentInterviews=advanceCityInterviews({...args,world:afterAppointments,characters:roster,allowProposals:false});
- return advanceMaxInterviewDesk({...args,world:afterResidentInterviews});
+ return advanceMaxInterviewDesk({...args,world:afterResidentInterviews,phone:true});
 }

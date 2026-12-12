@@ -453,6 +453,13 @@ ${cityNightTheme}
 #city-text-peer{max-width:100%;margin-left:6px}
 
 #phone-missed-count:not([hidden]){display:inline-flex;position:absolute;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;top:-5px;right:-10px;border-radius:20px;background:#a83252;color:#fff;font-size:10px;font-weight:700}
+#city-incoming-call{position:fixed;inset:max(12px,env(safe-area-inset-top,0px)) 0 auto;margin:0 auto;width:min(calc(100% - 24px),390px);max-width:100%;padding:14px;border:1px solid #8e6db0;border-radius:20px;background:#241932;color:#fff;box-shadow:0 12px 32px #000b}
+#city-incoming-call::backdrop{background:#09061066}
+.city-ring-caller{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.city-ring-caller .mini-portrait{width:53px;height:53px;border-radius:50%;overflow:hidden;flex:none}
+.city-ring-caller img{width:100%;height:100%;object-fit:cover}
+.city-ring-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.city-ring-actions button{min-height:44px}
+#city-call-accept{background:#225e42;border-color:#76d4a0}
 .city-missed-call{border-color:#a83252;color:#ffe5ed;background:#4b2134;text-align:left;overflow-wrap:anywhere}
 #city-missed-call:not([hidden]){width:100%;margin-bottom:10px}
 #city-location-missed-call:not([hidden]){max-width:100%;margin-top:5px}
@@ -532,6 +539,11 @@ ${cityNightTheme}
   <button id="settings-tab" type="button" aria-selected="false"><span aria-hidden="true">⚙</span><strong>Настройки</strong></button>
 </nav>
 </main>
+<dialog id="city-incoming-call" aria-labelledby="city-ring-title">
+  <div class="city-ring-caller"><div id="city-ring-avatar"></div><div><small id="city-ring-title">Входящий звонок</small><br><strong id="city-ring-name"></strong></div></div>
+  <div class="city-ring-actions"><button type="button" class="secondary" id="city-call-decline">Отклонить</button><button type="button" id="city-call-accept">Ответить</button></div>
+  <p id="city-ring-status" role="status" hidden></p>
+</dialog>
 <dialog id="city-social-dialog" aria-labelledby="city-social-title">
   <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p class="muted">Посты от жителей игрового города</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
   <div id="city-social-feature" class="city-social-feature" hidden>
@@ -2713,6 +2725,38 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const saved=JSON.parse(window.localStorage.getItem(seenMissedKey)||"[]");
     if(Array.isArray(saved))seenMissedCalls=new Set(saved.filter(id=>typeof id==="string").slice(-120));
   }catch{}
+  const ringDialog=byId("city-incoming-call"),ringStatus=byId("city-ring-status");
+  let displayedRingId=null;
+  function renderIncomingCall(){
+    const call=phoneData?.live.find(c=>c.status==="ringing");
+    if(!call||document.hidden){
+      if(ringDialog.open)ringDialog.close();
+      displayedRingId=null;return;
+    }
+    if(displayedRingId!==call.id){
+      displayedRingId=call.id;
+      const person=phoneData.contacts.find(c=>c.id===call.characterId)||{id:call.characterId,name:call.name};
+      byId("city-ring-avatar").replaceChildren(portraitThumbnail(person));
+      byId("city-ring-name").textContent=call.name;
+    }
+    ringStatus.hidden=!phoneData.blocked&&!phoneNeedsRefresh;
+    ringStatus.textContent=phoneNeedsRefresh?"Связь обновляется…":phoneData.blocked?"Дождись завершения текущего действия.":"";
+    for(const id of ["city-call-accept","city-call-decline"])byId(id).disabled=phoneBusy||phoneNeedsRefresh||phoneData.blocked;
+    if(!ringDialog.open)ringDialog.showModal();
+  }
+  async function answerVisibleCall(action){
+    const id=displayedRingId;
+    if(!id)return;
+    const ok=await performPhone(action,id);
+    if(ok&&action==="accept"){
+      // Close only application dialogs. Answering never submits their forms.
+      for(const dialog of document.querySelectorAll("dialog[open]"))if(dialog!==ringDialog&&dialog.id!=="city-location-window"&&dialog.id!=="city-map-window")dialog.close();
+      selectPhoneSection("calls");await selectTab("phone-tab");
+    }
+  }
+  byId("city-call-accept").addEventListener("click",()=>void answerVisibleCall("accept"));
+  byId("city-call-decline").addEventListener("click",()=>void answerVisibleCall("decline"));
+  ringDialog.addEventListener("cancel",e=>e.preventDefault());
   function renderMissedCalls(){
     const missed=(phoneData?.recent||[]).filter(call=>call?.direction==="incoming"&&call.status==="missed"&&typeof call.id==="string");
     if(activeTab==="phone-tab"&&phoneSection==="calls"&&!document.hidden&&phoneData&&!phoneNeedsRefresh&&!phoneData.live.some(call=>call.status==="active")){
@@ -2997,7 +3041,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const occupied=phoneData.live.some(c=>["active","ringing"].includes(c.status));
     const ringing=phoneData.live.some(c=>c.status==="ringing");
     byId("phone-tab").setAttribute("data-ringing",String(ringing));
-    renderMissedCalls();
+    renderMissedCalls();renderIncomingCall();
     const active=phoneData.live.find(c=>c.status==="active"),focused=Boolean(active);
     byId("phone-contacts-section").hidden=focused;
     byId("phone-recent-section").hidden=focused;
@@ -3135,8 +3179,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       transcriptData?.active&&activeTab==="stories-tab"||phoneData?.live.some(c=>c.status==="active"))return;
     void loadPhone({quiet:true});
   }
-  window.setInterval(checkIncomingCityCall,25_000);
-  document.addEventListener?.("visibilitychange",()=>{renderMissedCalls();checkIncomingCityCall();});
+  window.setInterval(checkIncomingCityCall,8_000);
+  document.addEventListener?.("visibilitychange",()=>{renderMissedCalls();renderIncomingCall();checkIncomingCityCall();});
   async function performPhone(action,id){
     if(phoneBusy||phoneNeedsRefresh||!phoneData||phoneData.blocked||!hasCityIdentity())return;
     phoneBusy=true;renderPhone();byId("phone-status").textContent="Выполняется действие…";
@@ -3146,9 +3190,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const result=await response.json();phoneBusy=false;
       await loadPhone();
       if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Состояние звонка обновлено.":"Действие недоступно. Проверь состояние звонка.";
+      return result.ok===true;
     }catch{
       phoneBusy=false;phoneNeedsRefresh=true;renderPhone();
       byId("phone-status").textContent="Результат не подтверждён. Обнови телефон перед повтором.";
+      if(ringDialog.open){phoneNeedsRefresh=false;void loadPhone({quiet:true});}
+      return false;
     }
   }
   // The commerce screen is lazily loaded and does not participate in phone or story polling.
