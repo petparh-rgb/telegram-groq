@@ -475,6 +475,7 @@ ${cityNightTheme}
   <p id="sofia-city-activity"></p>
   <p id="sofia-city-nearby"></p>
 </section>
+<section id="city-holiday-banner" class="entry" hidden><strong id="city-holiday-title"></strong><p id="city-holiday-text" class="muted"></p></section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p id="city-clock-rate" class="muted"></p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button></nav>
 
@@ -1341,6 +1342,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     renderRoomPicker(data.locations.find(x=>x.id===data.currentId));
   });
   function renderLocationWindow(current){
+    const holiday=data.holiday,holidayBanner=byId("city-holiday-banner");
+    holidayBanner.hidden=typeof holiday?.title!=="string";
+    byId("city-holiday-title").textContent=holiday?.title||"";
+    byId("city-holiday-text").textContent=holiday?.text||"";
     const open=byId("city-location-open"),detail=byId("city-location-panel-open"),observations=byId("city-observations-toggle");
     open.disabled=!current||busy||data.carOccupied;
     detail.hidden=!current||selected!==current.id||data.carOccupied;
@@ -2556,6 +2561,13 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
     }
     panel.append(element("p","UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
+    for(const holiday of calendarPlans.filter(p=>p.kind==="holiday")){
+      const start=calendarTime(holiday.startsAt),end=calendarTime(holiday.endsAt);
+      if(!start||!end)continue;
+      const row=element("div","","entry");
+      row.append(element("strong","❄ "+holiday.activity),element("p",holiday.locationName+" · "+start.slice(8,10)+"."+start.slice(5,7)+" · "+start.slice(11,16)+"–"+end.slice(11,16),"muted"));
+      panel.append(row);
+    }
     const birthdays=calendarPlans.filter(p=>p.kind==="birthday"&&(!calendarPerson||p.name===calendarPerson));
     for(const birthday of birthdays){
       const iso=calendarTime(birthday.startsAt);
@@ -2565,8 +2577,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         element("p",iso.slice(8,10)+"."+iso.slice(5,7)+"."+iso.slice(0,4)+" · игровой день","muted"));
       panel.append(row);
     }
-    const plans=calendarPlans.filter(p=>p.kind!=="birthday"&&(!calendarPerson||p.name===calendarPerson));
-    if(!plans.length){if(!birthdays.length)panel.append(element("p","Нет доступных планов.","entry"));return;}
+    const plans=calendarPlans.filter(p=>!["birthday","holiday"].includes(p.kind)&&(!calendarPerson||p.name===calendarPerson));
+    if(!plans.length){if(!birthdays.length&&!calendarPlans.some(p=>p.kind==="holiday"))panel.append(element("p","Нет доступных планов.","entry"));return;}
     let lastDay="";
     for(const plan of plans){
       const start=calendarTime(plan.startsAt),end=calendarTime(plan.endsAt);

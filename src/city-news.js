@@ -1,3 +1,4 @@
+import {cityHolidayNews} from "./city-holiday-season.js";
 import {readCityInterviewNews} from "./living-world/city-interviews.js";
 import {readPublicProjectFundingNews} from "./living-world/project-funding.js";
 import {readCityVenueIncidentNews} from "./city-venue-life.js";
@@ -24,6 +25,7 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
   const postId=id(worldId,"news",key);
   posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{})});
  };
+ for(const entry of cityHolidayNews(new Date(cityMs)))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
  for(const entry of readCityInterviewNews({world,worldId,roster,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))

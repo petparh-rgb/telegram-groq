@@ -824,3 +824,29 @@ test("the current public venue panel is authenticated and strips internal incide
     assert.equal(closed.venueCondition,undefined);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
+
+test("signed map and calendar expose the public holiday program without asserting attendance",async()=>{
+ const {cityHolidayCalendar}=await import("../src/city-holiday-season.js");
+ let date=new Date("2027-01-10T18:00:00Z");
+ const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,
+  loadState:async()=>({view:cityView({location_id:"centersquare"},date),cityNow:date,paused:true,visitors:[]}),
+  loadCalendar:async()=>cityHolidayCalendar(date)});
+ const server=createHealthServer(()=>({ready:true}),handler).listen(0,"127.0.0.1");
+ await once(server,"listening");
+ const root="http://127.0.0.1:"+server.address().port;
+ const headers={"X-Telegram-Init-Data":signed()};
+ const get=async path=>{const r=await fetch(root+path,{headers});assert.equal(r.status,200);return r.json();};
+ try{
+  const state=await get("/city-api");
+  assert.match(state.holiday.text,/Закрытие праздничного сезона/u);
+  assert.match(state.locations.find(l=>l.id==="centersquare").description,/Закрытие праздничного сезона/u);
+  assert.equal(state.paused,true);
+  assert.deepEqual(state.visitors,[]);
+  const calendar=await get("/city-calendar");
+  assert.equal(calendar.plans[0].kind,"holiday");
+  assert.equal(calendar.plans[0].activity,"Закрытие праздничного сезона");
+  date=new Date("2027-01-11T00:00:00Z");
+  assert.equal((await get("/city-api")).holiday,undefined);
+  assert.deepEqual((await get("/city-calendar")).plans,[]);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});

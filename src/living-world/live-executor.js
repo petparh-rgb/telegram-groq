@@ -1,3 +1,4 @@
+import {cityHolidayOuting} from "../city-holiday-season.js";
 import {retainEngagedResidentPosts} from "../city-social.js";
 import {spokenOutingObjective,settleSpokenOutings} from "./spoken-outing.js";
 import {driverWorkObjective} from "./sofia-driver-contact.js";
@@ -107,7 +108,9 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(adapted?.needKind==="rest"&&allowed(adapted.locationId))return adapted;
   const projectVisit=expandedZones?readLifePlanFreeTimeVisit({world,worldId,actorId:profile.id,cityMs:at}):null;
   if(projectVisit&&allowed(projectVisit.locationId))return projectVisit;
-  const ordinaryRoutine=allowed(adapted?.locationId)?adapted:routine;
+  const winter=expandedZones&&participationStoryId===null&&cityHolidayOuting(profile,date);
+  const ordinaryRoutine=winter&&allowed(winter.locationId)&&allowed(winter.scheduledZoneId)?winter:
+   allowed(adapted?.locationId)?adapted:routine;
   return expandedZones?adjustCityVenueRoutine({world,worldId,roster,routine:ordinaryRoutine,character:profile,realMs,cityMs:at}):ordinaryRoutine;
  };
  const nowIso=new Date(realMs).toISOString(),delta={departures:0,arrivals:0,cancellations:0};
