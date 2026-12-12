@@ -34,3 +34,26 @@ export const cityCastFloorCalibrations = Object.freeze(Object.fromEntries(
 export function cityStandingScale(characterId, ratios, sceneScale=1) {
   return sceneScale*(Object.hasOwn(ratios,characterId)?ratios[characterId]:1.03);
 }
+
+// Coordinates are normalized to the actual plates, not to the screen.
+// height: a person measured against the nearby trim/door (home hall) or
+// reception counter (City Hall), at the projected depth of the contact band.
+export const cityArchitecturalFloorReferences=Object.freeze({
+  homehall:Object.freeze({digest:"3376e628352fc0798c0974c7c5b63749f85b7ab72f22f8f9b2a89eb6ef50883d",left:.56,right:.79,floor:.795,height:.400,portraitFocus:.70,landscapeFocus:.5}),
+  cityhall:Object.freeze({digest:"1f69935f065d7a449f338d7ade5eb807532e42219d08c1e44325514ffb6304ae",left:.54,right:.91,floor:.822,height:.367,portraitFocus:.69,landscapeFocus:.5}),
+});
+
+// object-fit:cover transform for a measured plate, including its crop offset.
+export function projectCityArchitecturalFloor(reference,width,height,imageWidth,imageHeight){
+  if(!reference||![width,height,imageWidth,imageHeight].every(v=>Number.isFinite(v)&&v>0))return null;
+  const wide=width>height&&height<=520,portrait=width<=height;
+  const focus=portrait?reference.portraitFocus:reference.landscapeFocus;
+  const cover=Math.max(width/imageWidth,height/imageHeight),artWidth=imageWidth*cover,artHeight=imageHeight*cover;
+  const dx=(width-artWidth)*focus,dy=(height-artHeight)/2;
+  const left=Math.max(wide?width*.475:12,dx+artWidth*reference.left);
+  const right=Math.min(width-12,dx+artWidth*reference.right);
+  const y=dy+artHeight*reference.floor;
+  const standingHeight=Math.min(artHeight*reference.height,y-(wide?56:height*.24));
+  if(right-left<62||y>=height-40||standingHeight<60)return null;
+  return {x:(left+right)/2,width:right-left,y,standingHeight};
+}
