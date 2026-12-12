@@ -1808,3 +1808,14 @@ test("idle world commits gift photo once even with provider generation due",asyn
  assert.equal(f.requestCount(),1);
  assert.deepEqual(f.logErrors,[]);
 });
+
+test("malformed optional simulator items cannot poison integer relationship writes",()=>{
+ const change={character_id:"s",target_character_id:"a",trust:1};
+ const result=normalizeWorldSimulation({events:[{description:"Поговорили",participant_ids:["s","a"]}],
+  private_messages:[null,{sender_character_id:"s",recipient_character_id:"a",message_text:"Передай привет."}],
+  relationship_changes:[null,[],{...change,trust:1.5},{...change,affection:true},change]},
+  [{id:"s",name:"София",age:28},{id:"a",name:"Анна",age:25}],1,[{participant_ids:"malformed"}]);
+ assert.equal(result.private_messages.length,1);
+ assert.equal(result.relationship_changes.length,1);
+ assert.equal(result.relationship_changes[0].trust,1);
+});

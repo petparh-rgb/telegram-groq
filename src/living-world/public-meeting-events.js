@@ -46,9 +46,27 @@ export async function readMeetingEvents(db,worldId,plans,evidence,cityNow){
  return rows;
 }
 
+// Ordinary events have a separate set of numerical changes from dialogue.
+// Validate on write and recovery. No provider-authored reasons or role flags
+// are needed to replay the original change.
+const deltaFields=["trust","affection","tension","sexual_attraction"];
+function activityChanges(changes,ids){
+ const proposals=Array.isArray(changes)?changes.slice(0,20):[];
+ const result=[];
+ for(const change of proposals){
+  const {character_id:a,target_character_id:b}=change??{};
+  if(a===b||!ids.includes(a)||!ids.includes(b)||
+     proposals.filter(c=>c?.character_id===a&&c.target_character_id===b).length!==1||
+     !deltaFields.every(k=>Number.isInteger(change[k])&&Math.abs(change[k])<=5)||
+     !deltaFields.some(k=>change[k]!==0))continue;
+  result.push({character_id:a,target_character_id:b,...Object.fromEntries(deltaFields.map(k=>[k,change[k]]))});
+ }
+ return result;
+}
+
 // Persist an ordinary, verified result under the agreement identity. Indexes
 // in a new model reply can change and the recent-event window can roll over.
-export function bindMeetingActivities({worldId,plans,decisions,evidence,cityNow,events,rows}){
+export function bindMeetingActivities({worldId,plans,decisions,evidence,cityNow,events,rows,changes=[],occupiedIds=[]}){
  const timed=events.map(e=>({...e,occurred_at:new Date(cityNow-e.hours_ago*3600000).toISOString()}));
  const results=resolvePublicGroupPlans(plans,decisions,timed,new Date(cityNow),{presenceEvidence:evidence});
  for(const result of results){
@@ -58,7 +76,11 @@ export function bindMeetingActivities({worldId,plans,decisions,evidence,cityNow,
   if(index<0)continue;
   const proof=evidence.find(e=>e.plan_id===result.plan_id);
   rows[index].event_key=activityKey(worldId,result.plan_id);
-  rows[index].city_meeting={version:1,plan_id:result.plan_id,city_ms:Date.parse(timed[index].occurred_at),observed_city_at:proof.observed_city_at};
+  const effects=activityChanges(changes,result.participant_ids).filter(({character_id:a,target_character_id:b})=>
+    !occupiedIds.includes(a)&&!occupiedIds.includes(b)&&
+    events.filter(e=>e.participant_ids.includes(a)&&e.participant_ids.includes(b)).length===1);
+  rows[index].city_meeting={version:1,plan_id:result.plan_id,city_ms:Date.parse(timed[index].occurred_at),
+   observed_city_at:proof.observed_city_at,...(effects.length?{activity_relationships:effects}:{})};
  }
 }
 
@@ -77,6 +99,21 @@ export function recordedActivity(row,worldId,plan,evidence){
   proof.location_id===plan.location_id&&sameIds(proof.participant_ids,plan.participant_ids)&&
   meta.observed_city_at===proof.observed_city_at&&Date.parse(proof.observed_city_at)>=Date.parse(plan.starts_at)&&
   Number.isSafeInteger(meta.city_ms)&&meta.city_ms>=Date.parse(proof.observed_city_at)&&meta.city_ms<Date.parse(plan.ends_at);
+}
+
+export function persistedActivityChanges({worldId,plans,evidence,rows,occupiedIds=[]}){
+ const relationships=[];
+ for(const plan of plans){
+  if(plan.activity==="interview")continue;
+  const id=groupPlanId(plan),key=activityKey(worldId,id);
+  const matches=rows.filter(e=>e.event_key===key||e.event_key===dialogueKey(worldId,id));
+  if(matches.length!==1||matches[0].event_key!==key||!recordedActivity(matches[0],worldId,plan,evidence))continue;
+  for(const change of activityChanges(matches[0].city_meeting.activity_relationships,plan.participant_ids)){
+   if(occupiedIds.includes(change.character_id)||occupiedIds.includes(change.target_character_id))continue;
+   relationships.push({...change,sourceEventKey:key,reason:"Последствие подтверждённой совместной встречи"});
+  }
+ }
+ return relationships;
 }
 
 // Ordinary provider events must not bypass the proof required of a structured

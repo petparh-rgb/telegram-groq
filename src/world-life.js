@@ -54,7 +54,7 @@ import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
 import { observePublicPlanPresence,readOwnPublicActivity,readConfirmedPlanPresence } from "./living-world/live-activity.js";
-import {attendanceRows,bindMeetingActivities,filterMeetingEvents,meetingEventSaved,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
+import {attendanceRows,bindMeetingActivities,filterMeetingEvents,meetingEventSaved,persistedActivityChanges,readMeetingEvents,resolveRecordedMeetings} from "./living-world/public-meeting-events.js";
 import {buildPublicMeetingDialogueRows,readPublicDialogueConsequences,persistedDialogueEffects} from "./living-world/public-meeting-dialogue.js";
 import {preserveResidentIntent} from "./living-world/resident-goal-continuity.js";
 import {readLifePlanHints,advanceLifePlans,advanceNamedLifePlans,formatOwnLifePlanContext} from "./living-world/resident-life-plans.js";
@@ -270,7 +270,7 @@ function clampText(value, max = 700) {
 }
 
 function normalizeEventKey(event) {
-  const participants = [...new Set((event?.participant_ids || []).map(String))].sort();
+  const participants = [...new Set((Array.isArray(event?.participant_ids)?event.participant_ids:[]).map(String))].sort();
   const description = String(event?.description || "")
     .toLocaleLowerCase("ru-RU")
     .replace(/ё/g, "е")
@@ -343,6 +343,7 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
 
   const privateMessages = (Array.isArray(result.private_messages) ? result.private_messages : [])
     .slice(0, 3)
+    .filter(message=>message&&typeof message==="object"&&!Array.isArray(message)&&typeof message.message_text==="string")
     .map((message) => ({
       sender_character_id: String(message.sender_character_id || ""),
       recipient_character_id: String(message.recipient_character_id || ""),
@@ -431,6 +432,9 @@ export function normalizeWorldSimulation(result, characters, elapsedHours, previ
     knowledge_transfers: knowledgeTransfers,
     relationship_changes: (Array.isArray(result.relationship_changes) ? result.relationship_changes : [])
       .slice(0, 20)
+      .filter(change=>change&&typeof change==="object"&&!Array.isArray(change)&&
+        ["trust","affection","tension","sexual_attraction"].every(k=>change[k]==null||
+          (typeof change[k]==="number"||typeof change[k]==="string")&&Number.isInteger(Number(change[k]))))
       .map((change) => ({
         character_id: String(change.character_id || ""),
         target_character_id: String(change.target_character_id || ""),
@@ -1397,10 +1401,18 @@ export function createWorldLifeSystem({
         previousEvents:priorMeetings,realAt:at=>cityWindow.clock?eventRealTime(cityWindow,(cityNow-at)/3600000):new Date(at)
       }):[];
       const eventCityMs=e=>cityWindow.clock?eventCityTime(cityWindow,Date.parse(e.occurred_at)).getTime():Date.parse(e.occurred_at);
-      if(invitationFlowEnabled)simulation.events=filterMeetingEvents({
-        events:simulation.events,plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
-        cityNow,cityAt:e=>cityNow-e.hours_ago*3600000,meetingRows:[...priorMeetings,...dialogueRows]
-      });
+      if(invitationFlowEnabled){
+        const proposed=simulation.events;
+        simulation.events=filterMeetingEvents({
+          events:proposed,plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
+          cityNow,cityAt:e=>cityNow-e.hours_ago*3600000,meetingRows:[...priorMeetings,...dialogueRows]
+        });
+        // A dropped proposal has no event identity. Another event involving
+        // the same pair cannot safely authorize its unscoped delta.
+        const rejected=proposed.filter(e=>!simulation.events.includes(e));
+        simulation.relationship_changes=simulation.relationship_changes.filter(c=>!rejected.some(e=>
+          e.participant_ids.includes(c.character_id)&&e.participant_ids.includes(c.target_character_id)));
+      }
       const eventRows = [
         ...simulation.events.map((event, index) => ({
           world_id: String(worldId),
@@ -1429,7 +1441,7 @@ export function createWorldLifeSystem({
       const currentEvents=recentEventRows.filter(e=>e.event_type==="offscreen"&&String(e.event_key||"").startsWith(runKey+":event:"));
       if(invitationFlowEnabled)bindMeetingActivities({
         worldId:String(worldId),plans:oldPublicPlans,decisions:parsed.group_plan_results,evidence:meetingEvidence,
-        cityNow,events:simulation.events,rows:eventRows
+        cityNow,events:simulation.events,rows:eventRows,changes:simulation.relationship_changes,occupiedIds
       });
       eventRows.push(...dialogueRows);
       if(invitationFlowEnabled)eventRows.push(...attendanceRows({
@@ -1453,9 +1465,11 @@ export function createWorldLifeSystem({
       // On retry the stable key is read from the ledger, without reapplying effects.
       if(eventRows.some(e=>e.event_key.startsWith("lw-public-")&&!meetingEventSaved(e,savedEventRows)))
         throw new Error("Public meeting event was not confirmed");
-      const confirmedDialogues=persistedDialogueEffects({
+      const savedMeetings={
         worldId:String(worldId),plans:oldPublicPlans,evidence:meetingEvidence,rows:[...savedEventRows,...priorMeetings]
-      });
+      };
+      const confirmedDialogues=persistedDialogueEffects(savedMeetings);
+      const activityEffects=persistedActivityChanges({...savedMeetings,occupiedIds});
       const dialogueEffects=readPublicDialogueConsequences({...confirmedDialogues,occupiedIds});
       const privateMessageWindow = filterWorldPrivateMessagesByCooldown(
         simulation.private_messages,
@@ -1548,14 +1562,14 @@ export function createWorldLifeSystem({
       // new cycle. Only events from this exact run (including partial retries)
       // can ground its directional relationship updates.
       const currentRunEvents=[
-        ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-attendance:")),
+        ...savedEventRows.filter(e=>e.event_type==="offscreen"&&!e.event_key?.startsWith("lw-public-")),
         ...currentEvents
       ];
       // Recovered conversations may authorize only their own original
       // effects, never a new relationship proposal from the retry.
       const currentChanges=filterCurrentRelationshipChanges(simulation.relationship_changes,currentRunEvents);
-      const changes=filterCurrentRelationshipChanges([...dialogueEffects.relationships,...currentChanges],
-        [...currentRunEvents,...confirmedDialogues.savedRows]);
+      const changes=filterCurrentRelationshipChanges([...dialogueEffects.relationships,...activityEffects,...currentChanges],
+        [...currentRunEvents,...savedMeetings.rows]);
       for (const change of changes) {
         await withRelationshipLock(
           withChatLock,
