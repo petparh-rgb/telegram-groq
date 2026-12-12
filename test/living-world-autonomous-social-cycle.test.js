@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {advancePublicInvitations,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans} from "../src/living-world/public-invitations-bridge.js";
-const characters=[{id:"s",name:"София",age:30},{id:"b",name:"Тест Б",age:31},{id:"c",name:"Тест В",age:35}];
+const characters=[{id:"s",name:"Тест София",age:30},{id:"b",name:"Тест Б",age:31},{id:"c",name:"Тест В",age:35}];
 const proposal={host_id:"s",guest_id:"b",location_id:"cafe",activity:"coffee",starts_at:"2026-12-07T16:00:00.000Z",ends_at:"2026-12-07T17:00:00.000Z"};
 const run=(now,extra)=>advancePublicInvitations({characters,now:new Date(now),plans:[],...extra});
 test("independent residents retain accepted meeting evidence across checkpoints without player participation",()=>{
