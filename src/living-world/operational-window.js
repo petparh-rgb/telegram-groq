@@ -1,3 +1,4 @@
+import {advanceNewYearToast} from "./new-year-toast.js";
 import {appendCityText} from "../city-text-inbox.js";
 import {advanceResidentFavors} from "./resident-favors.js";
 import {advanceSecurityAssignment} from "./security-assignment.js";
@@ -34,7 +35,8 @@ export function advanceCityOperationalWindow({worldId,world,roster,fromCityMs,to
   const opts={worldId,world:current,roster,realMs,cityMs};
   const moved=advanceLivePublicMovement({...opts,lastSimulatedAt,allowedActorIds,expandedZones,privateEgress,ownedCarsEnabled});
   const present=observePublicPlanPresence({...opts,world:moved.world});
-  current=advancePublicAppointmentLifecycle({...opts,world:present.world,characters:roster});
+  const afterToast=advanceNewYearToast({...opts,world:present.world});
+  current=advancePublicAppointmentLifecycle({...opts,world:afterToast,characters:roster});
   if(replayAcceptedFavors)current=advanceResidentFavors({...opts,world:current,appendText:appendCityText,replay:true});
   if(collectSecurity)current=advanceSecurityAssignment({...opts,world:current,collectOnly:true});
   departures+=moved.departures;arrivals+=moved.arrivals;cancellations+=moved.cancellations;observations+=present.observations;steps++;

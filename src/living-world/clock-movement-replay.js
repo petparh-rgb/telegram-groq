@@ -65,6 +65,9 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
    journeys:Object.fromEntries(Object.entries(exec.journeys).map(([id,tr])=>[id,
     {...tr,clockRevision:clock.revision,departRealMs:Math.min(realMs,tr.departRealMs),observedAt:instead(tr.observedAt)}]))};
  }
+ if(markRaw.living_world_new_year_toast!==world.living_world_new_year_toast){
+  state.living_world_new_year_toast={...markRaw.living_world_new_year_toast,recordedAt:commit,replayed:true};
+ }
  if(markRaw.living_world_presence&&markRaw.living_world_presence!==world.living_world_presence){
   const existing=new Set(world.living_world_presence?.events?.map(e=>e.id)??[]);
   state.living_world_presence={...markRaw.living_world_presence,

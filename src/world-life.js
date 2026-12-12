@@ -1,3 +1,4 @@
+import {advanceNewYearToast} from "./living-world/new-year-toast.js";
 import {activeHolidayEvents} from "./city-holiday-season.js";
 import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
@@ -608,6 +609,7 @@ export function createWorldLifeSystem({
               const written=saved?.[0]?.world_state;
               if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
+                !isDeepStrictEqual(written.living_world_new_year_toast,committed.living_world_new_year_toast)||
                 !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
                 !isDeepStrictEqual(written.living_world_security_assignment,committed.living_world_security_assignment)||
                 !isDeepStrictEqual(written.city_resident_favors,committed.city_resident_favors)||
@@ -709,9 +711,10 @@ export function createWorldLifeSystem({
           const afterVenueArrivals=deferForGeneration?afterDriver:
             advanceCityVenueIncidents({world:afterDriver,worldId:String(worldId),roster,realMs,cityMs:window.cityEnd});
           const presence=observePublicPlanPresence({worldId:String(worldId),world:afterVenueArrivals,roster,cityMs:window.cityEnd,realMs});
-          const namedPlans=advanceNamedLifePlans({world:presence.world,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs});
-          const goalChanged=namedPlans!==presence.world.living_world_resident_life_plans;
-          const goalWorld=goalChanged?{...presence.world,living_world_resident_life_plans:namedPlans}:presence.world;
+          const afterToast=advanceNewYearToast({world:presence.world,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs});
+          const namedPlans=advanceNamedLifePlans({world:afterToast,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs});
+          const goalChanged=namedPlans!==afterToast.living_world_resident_life_plans;
+          const goalWorld=goalChanged?{...afterToast,living_world_resident_life_plans:namedPlans}:afterToast;
           const friendships=advanceSofiaFriendLife({world:goalWorld,worldId:String(worldId),characters:roster,
             realMs,cityMs:window.cityEnd,allowNegotiate:!deferForGeneration||friendInboxDue,allowPropose:!deferForGeneration});
           const publicLifecycle=advancePublicAppointmentLifecycle({world:friendships.world,worldId:String(worldId),
@@ -725,7 +728,7 @@ export function createWorldLifeSystem({
             realMs,cityMs:window.cityEnd,appendText:appendResidentFavorText}):afterInterviews;
           const afterSecurity=securityDue?advanceSecurityAssignment({world:afterFavors,worldId:String(worldId),roster,cityMs:window.cityEnd,realMs}):afterFavors;
           // Never advance the AI checkpoint here; outstanding journeys still use it.
-          if(!result.changed&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterWallets===afterFunding&&afterInterviews===afterWallets&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady&&!outingDue&&!deferForGeneration;
+          if(!result.changed&&afterToast===presence.world&&!presence.changed&&!anchors.changed&&!goalChanged&&!friendships.changed&&publicLifecycle===friendships.world&&afterFunding===publicLifecycle&&afterWallets===afterFunding&&afterInterviews===afterWallets&&afterFavors===afterInterviews&&afterSecurity===afterFavors&&afterVenueArrivals===state)return generationReady&&!outingDue&&!deferForGeneration;
           if(!(await canSimulate(chatId))||!(await canExecutePublicMovement(chatId,worldId)))return false;
           const snapshot=capturePublicCheckpoint({worldId:String(worldId),world:afterSecurity,roster,realMs,cityMs:window.cityEnd,lastSimulatedAt:row.last_simulated_at,enabled:process.env.LIVING_WORLD_CHECKPOINTS_ENABLED!=="false"});
           const committedWorld=recordOperatorMovement({worldId:String(worldId),previous:state,world:snapshot.world,realMs,
@@ -742,6 +745,7 @@ export function createWorldLifeSystem({
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if((afterHotel!==result.world||afterHotelInitiative!==afterPhotos)&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
           if(afterDriver!==afterHotel&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_sofia_driver_contact,afterDriver.living_world_sofia_driver_contact))throw Error("Driver contact commit not confirmed");
+          if(afterToast!==presence.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_new_year_toast,afterToast.living_world_new_year_toast))throw Error("New Year toast commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
@@ -1014,7 +1018,7 @@ export function createWorldLifeSystem({
       const holidayContext=holidayFriends&&holidayFriends.startsAt<=cityNow&&cityLast<holidayFriends.endsAt&&
         CITY_NEW_YEAR_FRIENDS.every(id=>simulationCharacterIds.has(id)) ? [
           "НОВОГОДНИЙ ПЛАН, НЕ СОБЫТИЕ: София, Алина, Артём и Роман встречают Новый год в лаунже клуба (clublounge). ID участников: "+CITY_NEW_YEAR_FRIENDS.join(", ")+".",
-          "Считай присутствие только по подтверждённому прибытию каждого. Можно поговорить, потанцевать, пошутить или пофлиртовать, если интерес взаимный. Алкоголь влияет только на настроение и поведение. При опьянении не начинай и не описывай интим; позднее он возможен только при трезвости и явно выраженном согласии каждого. Не добавляй Макса, встречу или последствия без подтверждения.",
+          "Считай присутствие только по подтверждённому прибытию каждого. Можно поговорить, потанцевать или пошутить. Не генерируй новогодний тост или флирт прямо после него самостоятельно: это отдельное игровое событие, которое сохраняется только движком. Алкоголь влияет только на настроение и поведение. При опьянении не начинай и не описывай интим; позднее он возможен только при трезвости и явно выраженном согласии каждого. Не добавляй Макса, встречу или последствия без подтверждения.",
         ]:[];
       const simulationMessages = [
           {
@@ -1592,7 +1596,7 @@ export function createWorldLifeSystem({
             after:publicInvitationUpdate.ledger});
           if(withInvitationMessages!==nextState)nextState.city_text_inbox=withInvitationMessages.city_text_inbox;
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1","living_world_new_year_toast"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;

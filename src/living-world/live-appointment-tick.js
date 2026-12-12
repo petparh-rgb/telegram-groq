@@ -1,3 +1,4 @@
+import {advanceNewYearToast} from "./new-year-toast.js";
 import {cityHolidayOuting} from "../city-holiday-season.js";
 import {cityClockPending,cityTimeAt,readCityClock} from "../city-clock.js";
 import {eligibleNightClubVisitor,isCityNewYearParty} from "../night-club.js";
@@ -28,5 +29,6 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
  const moved=actors.length?advanceLivePublicMovement({...args,world,lastSimulatedAt,expandedZones,privateEgress,
   allowedActorIds:actors,onlyAppointmentDepart:true}):{world};
  const {world:observed}=observePublicPlanPresence({...args,world:moved.world});
- return advancePublicAppointmentLifecycle({...args,world:observed,characters:roster,allowReoffer:false});
+ const afterToast=advanceNewYearToast({...args,world:observed});
+ return advancePublicAppointmentLifecycle({...args,world:afterToast,characters:roster,allowReoffer:false});
 }
