@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
-import {cityArtemId,sofiaArtemKissBedroom,sofiaArtemLeanBedroom,sofiaArtemKneelBedroom} from "../src/city-story-compositions.js";
+import {cityArtemId,sofiaArtemKissBedroom,sofiaArtemLeanBedroom,sofiaArtemKneelBedroom,sofiaArtemBedEdgeBedroom,sofiaArtemWindowKissBedroom,sofiaOnArtemChestBedroom,artemOnSofiaChestBedroom} from "../src/city-story-compositions.js";
 import {detectBedroomMoment,readBedroomMomentCue} from "../src/city-bedroom-kiss.js";
 
 const max=content=>({role:"user",character_id:null,content});
@@ -36,6 +36,31 @@ test("only a saved Max turn or delivered reply in the current bedroom can change
  assert.equal(await withRows([row],{position:{...args.position,location_id:"homehall"}}),false);
  assert.equal(await withRows([{...row,...max("София опустилась на колени перед Артёмом."),mini_story_turn:true},row]),sofiaArtemKneelBedroom);
  assert.equal(await withRows([{...row,...max("Артём отстраняется от Софии."),mini_story_turn:true},row]),null);
+});
+
+test("bedroom framing moves through the four new poses and ignores dialogue alone",async()=>{
+ const worldId="w",storyId="s",roomAt="2026-12-11T12:00:00Z";
+ const args={worldId,storyId,position:{world_id:worldId,location_id:"homebedroom",updated_at:roomAt},
+ participantIds:[citySofiaId,cityArtemId],now:Date.parse("2026-12-11T13:00:00Z")};
+ const rows=[];
+ const step=async(content,cue,role="user",id=null)=>{
+  const at=new Date(Date.parse(roomAt)+(rows.length+1)*60000).toISOString();
+  rows.unshift({role,character_id:id,content,story_id:storyId,created_at:at,mini_story_turn:role==="user",
+   delivered_at:at,mini_reply_to_turn_id:"42"});
+  assert.equal(await readBedroomMomentCue({...args,db:async()=>rows}),cue,content);
+ };
+ await step("София и Артём садятся рядом на краю кровати.",sofiaArtemBedEdgeBedroom);
+ await step("София и Артём целуются у окна.",sofiaArtemWindowKissBedroom);
+ await step("София положила голову на грудь Артёма.",sofiaOnArtemChestBedroom);
+ await step("Мне хорошо с тобой.",sofiaOnArtemChestBedroom,"assistant",cityArtemId);
+ await step("Кладу голову на грудь Софии.",artemOnSofiaChestBedroom,"assistant",cityArtemId);
+ await step("Макс предложил, чтобы София положила голову на грудь Артёма.",artemOnSofiaChestBedroom);
+ await step("Артём отстраняется от Софии.",null);
+ for(const text of ["София и Артём целуются у окна?","София не положила голову на грудь Артёма.","Артём коснулся рукой груди Софии.","Я положу голову на грудь Артёма.","София и Влад садятся на краю кровати.","Вчера София и Артём сели на краю кровати."]){
+  assert.equal(detectBedroomMoment(max(text)),null,text);
+ }
+ assert.equal(detectBedroomMoment(npc(citySofiaId,"Прижимаюсь щекой к груди Артёма.")),sofiaOnArtemChestBedroom);
+ assert.equal(detectBedroomMoment(max("Артём положил голову на грудь Софии.")),artemOnSofiaChestBedroom);
 });
 
 test("the private backdrop independently requires the saved action before reading the frame",async()=>{
