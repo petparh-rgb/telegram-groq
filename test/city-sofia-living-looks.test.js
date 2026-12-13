@@ -14,6 +14,10 @@ test("living room rotation stays stable, keeps defaults, and visits every view",
    const id="00000000-0000-4000-8000-"+i.toString(16).padStart(12,"0");
    const key=chooseSofiaLivingComposition(id,keys);
    assert.equal(key,chooseSofiaLivingComposition(id,keys));
+   const matching=sofiaLivingLooks[key]?.[0]==="home-monochrome";
+   assert.equal(chooseSofiaLivingComposition(id,keys,"stand"),matching?keys[1]:key);
+   assert.equal(chooseSofiaLivingComposition(id,keys,"sit"),matching?keys[0]:key);
+   assert.equal(chooseSofiaLivingComposition(id,keys,"arbitrary"),key);
    counts.set(key,(counts.get(key)||0)+1);
  }
  assert.equal(counts.size,7);

@@ -51,10 +51,10 @@ export async function readCityStoryLocation({db,worldId,chatId,story,active=fals
   }
   if(!active||story.title!=="Разговор дома — София"||opening?.parent!=="home")return opening;
   try {
-    const id=await readVerifiedRoom(db,worldId);
+    const position=await readVerifiedPosition(db,worldId),id=position?.location_id;
     if(id==="home")return opening;
     const room=getCityLocation(id);
-    return room?.parent==="home"&&permitsNeutralArt(room)?room:null;
+    return room?.parent==="home"&&permitsNeutralArt(room)?{...room,positionSince:position.updated_at}:null;
   }catch{return null;}
 }
 

@@ -113,6 +113,9 @@ def exercise(driver, engine, fixture):
     expect(web.locator("#story-send-row")).to_be_hidden()
     stage=web.locator("#city-story-stage")
     expect(stage).to_be_visible()
+    camera=web.locator("#story-camera-mode")
+    expect(camera).to_be_hidden()
+    assert stage.get_attribute("data-camera") is None
     expect(stage.locator("#city-story-stage-place")).to_have_text("Ресторан")
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("src",re.compile("^blob:"))
     expect(stage.locator(".story-stage-person")).to_have_count(4)
@@ -127,6 +130,9 @@ def exercise(driver, engine, fixture):
     transcript=web.locator("#story-transcript")
     expect(transcript).to_have_attribute("data-full","")
     expect(stage).to_be_visible()
+    expect(camera).to_be_visible()
+    expect(camera).to_have_value("auto")
+    expect(stage).to_have_attribute("data-camera","wide")
     extent=stage.evaluate("""el => {
       const r=el.getBoundingClientRect(),v=window.visualViewport;
       return [r.width-v.width,r.height-v.height];
@@ -201,13 +207,101 @@ def exercise(driver, engine, fixture):
         web.locator("#story-send").tap()
     web.evaluate("""() => { delete window.visualViewport;window.dispatchEvent(new Event("resize")); }""")
     expect(web.locator("html")).not_to_have_attribute("data-story-keyboard","")
+    expect(stage).to_have_attribute("data-camera","medium")
+    lens=stage.locator("#city-story-camera")
+    expect(lens).to_have_attribute("style",re.compile(r"scale\(1\.26\)"))
+    hall=stage.locator("#city-story-stage-bg").get_attribute("src")
+    outfit=stage.locator(".story-stage-person img").get_attribute("src")
+
+    def say(text):
+        web.locator("#story-draft").fill(text)
+        with web.expect_response(lambda r:r.url.endswith("/city-story-message") and r.status==200) as response:
+            web.locator("#story-send").tap()
+        expect(web.locator("#story-transcript-messages")).to_contain_text(text)
+        return response.value.request.post_data_json
+
+    camera.select_option("wide")
+    expect(stage).to_have_attribute("data-camera","wide")
+    say("Давно ты здесь?")
+    expect(stage).to_have_attribute("data-camera","wide")
+    camera.select_option("auto")
+    expect(stage).to_have_attribute("data-camera","close")
+    expect(lens).to_have_attribute("style",re.compile(r"scale\(1\.74\)"))
+    web.locator("#story-draft").fill("Сохраняем черновик")
+    with web.expect_response(lambda r:r.url.endswith("/city-story-transcript") and r.status==200):
+        web.locator("#story-transcript-refresh").tap()
+    expect(web.locator("#story-draft")).to_have_value("Сохраняем черновик")
+    expect(stage).to_have_attribute("data-camera","close")
+    say("Тогда пойдём вместе.")
+    expect(stage).to_have_attribute("data-camera","wide")
+    assert stage.locator("#city-story-stage-bg").get_attribute("src")==hall
+    assert stage.locator(".story-stage-person img").get_attribute("src")==outfit
     if os.getenv("CITY_HALL_VISUAL_SCREENSHOT"):
         stage.screenshot(path=os.environ["CITY_HALL_VISUAL_SCREENSHOT"])
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"story-group"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    expect(stage.locator(".story-stage-person")).to_have_count(4)
+    expect(stage).to_be_visible()
+    web.locator("#story-full-toggle").tap()
+    expect(transcript).to_have_attribute("data-full","")
+    web.emulate_media(reduced_motion="reduce")
+    say("Вика, ты с нами?")
+    expect(stage).to_have_attribute("data-camera","speaker")
+    speaker=stage.locator("[data-speaking]")
+    expect(speaker).to_have_text("Виктория")
+    assert lens.evaluate("el=>getComputedStyle(el).transitionDuration")=="0s"
+    cast=stage.locator("#city-story-stage-cast")
+    assert cast.evaluate("el=>el.scrollLeft>0")
+    say("София, а ты?")
+    expect(speaker).to_have_text("София")
+    assert cast.evaluate("el=>el.scrollLeft<2")
+    sheet=web.locator("#story-conversation")
+    assert sheet.evaluate("el=>el.scrollHeight-el.scrollTop-el.clientHeight<3")
+    sheet.evaluate("el=>el.scrollTop=0")
+    say("Мы можем подождать.")
+    assert sheet.evaluate("el=>el.scrollTop<3 && el.scrollHeight>el.clientHeight")
+    initial_view=web.viewport_size
+    for dims in ({"width":844,"height":390},{"width":320,"height":640},initial_view):
+        web.set_viewport_size(dims)
+        web.wait_for_function("""() => {
+          const img=document.querySelector('[data-speaking] img');
+          if(!img?.naturalWidth)return false;
+          const r=img.getBoundingClientRect();
+          const head=r.bottom-.9*Math.min(r.height,r.width*img.naturalHeight/img.naturalWidth);
+          return head>document.querySelector('.story-top').getBoundingClientRect().bottom &&
+            head<document.querySelector('#story-conversation').getBoundingClientRect().top;
+        }""")
+    web.locator("#story-full-toggle").tap()
+    expect(transcript).not_to_have_attribute("data-full","")
+    web.emulate_media(reduced_motion="no-preference")
+    assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"story-living"}).ok
+    web.locator("#story-transcript-refresh").tap()
+    stand="homeliving-sofia-couch-stand"
+    sit="homeliving-sofia-couch-side"
+    expect(stage).to_have_attribute("data-framing",stand)
+    photo=stage.locator("#city-story-stage-bg")
+    original=photo.get_attribute("src")
+    held=[]
+    web.route("**/city-story-backdrop",lambda route:held.append(route))
+    with web.expect_request(lambda r:r.headers.get("x-story-composition")==sit):
+        sent=say("Устраивайся поудобнее.")
+    assert sent["sofiaOutfitView"]["key"]==stand
+    expect(stage).to_be_visible()
+    expect(stage).to_have_attribute("data-framing",stand)
+    assert photo.get_attribute("src")==original
+    held.pop().continue_()
+    expect(stage).to_have_attribute("data-framing",sit)
+    assert photo.get_attribute("src")!=original
+    web.unroute("**/city-story-backdrop")
+    sent=say("А теперь пройдёмся?")
+    assert sent["sceneOutfitView"]=={"locationId":"homeliving","composition":sit,"people":[]}
+    expect(stage).to_have_attribute("data-framing",stand)
     before_src=stage.locator("#city-story-stage-bg").get_attribute("src")
     assert wc.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"bedroom"}).ok
     with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-location")=="homebedroom" and r.status==200):
         web.locator("#story-transcript-refresh").tap()
     expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
+    expect(stage).to_have_attribute("data-camera","wide")
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("src",re.compile("^blob:"))
     assert stage.locator("#city-story-stage-bg").get_attribute("src")!=before_src
     assert stage.get_attribute("data-composition") is None and stage.get_attribute("data-depth") is None
@@ -294,6 +388,7 @@ def exercise(driver, engine, fixture):
     assert stage.get_attribute("data-framing") is None
 
     reopen_bedroom("bedroom_pair")
+    expect(camera).to_be_hidden()
     expect(stage).to_have_attribute("data-framing","homebedroom-sofia-artem")
     expect(stage.locator(".story-stage-person")).to_have_count(0)
     expect(stage.locator("#city-story-stage-bg")).to_have_attribute("alt","София на кровати и Артём в кресле в спальне")
@@ -350,6 +445,7 @@ def exercise(driver, engine, fixture):
     expect(stage).to_have_attribute("data-framing","homebathroom-sofia-shower-front")
     selector=web.get_by_role("combobox",name="Ракурс после душа")
     expect(selector).to_be_visible()
+    expect(camera).to_be_hidden()
     for hand in ("side","back"):
         key="homebathroom-sofia-shower-"+hand
         with web.expect_response(lambda r:r.url.endswith("/city-story-backdrop") and r.request.headers.get("x-story-composition")==key and r.status==200):
