@@ -124,6 +124,16 @@ const naturalChat=createCityTextRuntime({
 });
 const miniOptions={
   botToken:token,allowedUsers:new Set([user]),loadState,
+  loadCalendar:async()=>[
+    {kind:"holiday",name:"Новогодняя программа",activity:"Новогодняя встреча · запланировано",locationName:"Ночной клуб",
+      startsAt:"2026-12-31T23:30:00Z",endsAt:"2027-01-01T01:00:00Z"},
+    {kind:"group_result",status:"presence_confirmed",name:"София",companions:["Михаил Корнев"],activity:"Встреча за кофе",locationName:"Кафе",
+      historical:true,startsAt:"2027-01-01T17:00:00Z",endsAt:"2027-01-01T18:00:00Z",observedAt:"2027-01-01T17:15:00Z"},
+    {kind:"group_result",status:"presence_confirmed",name:"София",companions:["Алина"],activity:"Совместная прогулка",locationName:"Парк",
+      startsAt:"2027-01-02T18:00:00Z",endsAt:"2027-01-02T20:00:00Z",observedAt:"2027-01-02T18:35:00Z"},
+    {kind:"group_result",status:"completed",name:"Анна",companions:["Алина"],activity:"Совместная прогулка",locationName:"Парк",
+      startsAt:"2027-01-02T12:00:00Z",endsAt:"2027-01-02T13:00:00Z"},
+  ],
   ...(commerceFixture?{cityFavors:async(id,payload)=>{
     if(id!==user)return null;
     const args={worldId:world,roster:[{id:anna,name:"Анна",age:30},{id:sofia,name:"София",age:28}],cityMs:now().getTime()};

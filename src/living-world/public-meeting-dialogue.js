@@ -7,26 +7,60 @@ const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?Date.parse(v):NaN;
 const sorted=ids=>JSON.stringify([...ids].sort());
 const norm=s=>s.normalize("NFKC").toLocaleLowerCase("ru-RU").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+const remainingDialogues=(prior,worldId)=>2-[...prior].filter(k=>typeof k==="string"&&k.startsWith(dialogueKey(worldId,""))).length;
+function dialogueProof(plan,id,evidence){
+ const matches=evidence.filter(e=>e?.plan_id===id);
+ const [proof]=matches,at=time(proof?.observed_city_at);
+ return matches.length===1&&proof.location_id===plan.location_id&&Array.isArray(proof.participant_ids)&&
+  sorted(proof.participant_ids)===sorted(plan.participant_ids)&&at>=time(plan.starts_at)&&at<time(plan.ends_at)?proof:null;
+}
+
+// Keep the plan, observation and speaker profiles together when reducing
+// the background prompt. An active plan or an already written fact must
+// not take the place of an ended appointment awaiting its first narration.
+export function compactMeetingContext({worldId,plans,evidence,cityNow,previousEvents}){
+ const done=new Set(previousEvents.filter(e=>e.world_id===worldId).map(e=>e.event_key));
+ const confirmed=[],selected=[],speakers=new Set(),remaining=remainingDialogues(done,worldId);
+ for(const plan of plans){
+  if(confirmed.length>=remaining)break;
+  if(plan.activity==="interview"||time(plan.ends_at)>cityNow)continue;
+  const id=groupPlanId(plan);
+  if([activityKey,dialogueKey,attendanceKey].some(makeKey=>done.has(makeKey(worldId,id))))continue;
+  const proof=dialogueProof(plan,id,evidence??[]);
+  if(!proof||new Set([...speakers,...plan.participant_ids]).size>6)continue;
+  for(const actor of plan.participant_ids)speakers.add(actor);
+  confirmed.push({plan_id:id,participant_ids:proof.participant_ids,location_id:proof.location_id,observed_city_at:proof.observed_city_at});
+  selected.push({...plan,plan_id:id});
+ }
+ for(const plan of plans){
+  if(selected.length>=3)break;
+  if(time(plan.ends_at)>cityNow)selected.push({...plan,plan_id:groupPlanId(plan)});
+ }
+ return {confirmed,plans:selected,speakers};
+}
+
 export function buildPublicMeetingDialogueRows({proposals,plans,evidence,characters,occupiedIds=[],worldId,storyId=null,cityStart,cityEnd,realAt,previousEvents=[],effectOccupiedIds=occupiedIds}={}){
  if(!key(worldId)||(storyId!==null&&!key(storyId))||!Array.isArray(plans)||!Array.isArray(evidence)||!Array.isArray(characters)||!Array.isArray(occupiedIds)||typeof realAt!=="function"||!Number.isFinite(cityStart)||!Number.isFinite(cityEnd)||cityStart>cityEnd)return [];
  const roster=new Map(characters.filter(c=>key(String(c?.id??""))&&/^\d{1,3}$/.test(String(c.age??"").trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name??"").trim()&&String(c.name).trim().toLocaleLowerCase("ru-RU")!=="макс").map(c=>[String(c.id),String(c.name).trim().slice(0,80)]));
  const blocked=new Set(occupiedIds.map(String)),out=[];
  const items=Array.isArray(proposals)?proposals.slice(0,8):[];
  const prior=new Set((Array.isArray(previousEvents)?previousEvents:[]).filter(e=>e?.world_id==null||e.world_id===worldId).map(e=>e?.event_key));
- const recorded=[...prior].filter(k=>typeof k==="string"&&k.startsWith("lw-public-dialogue:"+worldId+":")).length;
- for(const plan of plans.slice(0,12)){
-  if(recorded+out.length>=2)break;
+ const remaining=remainingDialogues(prior,worldId);
+ // Up to 48 retained invitations plus 12 visible calendar plans.
+ for(const plan of plans.slice(0,60)){
+  if(out.length>=remaining)break;
+  if(plan?.activity==="interview")continue;
   const ids=plan?.participant_ids;
   if(!Array.isArray(ids)||ids.length<2||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!roster.has(id)||blocked.has(id)))continue;
   const id=groupPlanId(plan),eventKey=dialogueKey(worldId,id);
   if(prior.has(eventKey)||prior.has(attendanceKey(worldId,id))||prior.has(activityKey(worldId,id)))continue;
-  const proofs=evidence.filter(e=>e?.plan_id===id&&e.location_id===plan.location_id&&Array.isArray(e.participant_ids)&&sorted(e.participant_ids)===sorted(ids));
+  const proof=dialogueProof(plan,id,evidence);
   const candidates=items.filter(p=>p?.plan_id===id);
-  if(proofs.length!==1||candidates.length!==1)continue;
-  const p=candidates[0],occurred=time(p.occurred_at),observed=time(proofs[0].observed_city_at);
+  if(!proof||candidates.length!==1)continue;
+  const p=candidates[0],occurred=time(p.occurred_at),observed=time(proof.observed_city_at);
   // A plan can start before one checkpoint and end after it. For the
   // earlier slice accept only the exact committed observation instant.
-  const priorObservation=occurred<cityStart&&occurred===observed&&Number.isFinite(time(proofs[0].recorded_at));
+  const priorObservation=occurred<cityStart&&occurred===observed&&Number.isFinite(time(proof.recorded_at));
   const start=time(plan.starts_at),end=time(plan.ends_at);
   if(![start,end,observed,occurred].every(Number.isFinite)||observed<start||occurred<observed||
      (occurred<cityStart&&!priorObservation)||occurred>=end||end>cityEnd)continue;
@@ -43,9 +77,9 @@ export function buildPublicMeetingDialogueRows({proposals,plans,evidence,charact
   if(!valid||speakers.size!==ids.length)continue;
   const description=dialoguePrefix+lines.join(" | ");
   if(description.length>700)continue;
-  const real=priorObservation?new Date(proofs[0].recorded_at):realAt(occurred);
+  const real=priorObservation?new Date(proof.recorded_at):realAt(occurred);
   if(!(real instanceof Date)||!Number.isFinite(real.getTime()))continue;
-  const city_meeting={version:1,plan_id:id,city_ms:occurred,observed_city_at:proofs[0].observed_city_at,
+  const city_meeting={version:1,plan_id:id,city_ms:occurred,observed_city_at:proof.observed_city_at,
    ...dialogueSnapshot(p,ids,ids.some(actor=>effectOccupiedIds.includes(actor)))};
   out.push({world_id:worldId,source_story_id:storyId,event_key:eventKey,city_meeting,event_type:"offscreen",occurred_at:real.toISOString(),description,participant_ids:[...ids],known_by:[...ids],importance:2});
  }

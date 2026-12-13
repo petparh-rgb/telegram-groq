@@ -128,6 +128,7 @@ export function filterMeetingEvents({events,plans,decisions,evidence,cityNow,cit
   if(!matches.length)return !links.length&&event.plan_id==null;
   if(matches.length!==1||links.length>1)return false;
   const [plan]=matches,id=groupPlanId(plan);
+  if(plan.activity==="interview")return false;
   if(event.plan_id!=null&&event.plan_id!==id)return false;
   if(meetingRows.some(e=>e.event_key.endsWith(":"+id)))return false;
   const proof=evidence.find(p=>p.plan_id===id);

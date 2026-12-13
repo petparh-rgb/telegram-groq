@@ -53,8 +53,8 @@ import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement, isPublicMovementLocation } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
-import { readPublicAppointmentPresence } from "./living-world/public-appointment-lifecycle.js";
-import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
+import { projectPublicAppointmentCalendar } from "./living-world/public-appointment-lifecycle.js";
+import { projectPublicGroupPlans } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence, confirmedCityPlayerArrival, playerInvitationsForMap } from "./city-meetings.js";
@@ -1118,8 +1118,8 @@ const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForCha
     const ids=[...new Set(calls.map(c=>c.story_id).filter(id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)))];
     const stories=ids.length?await db("stories",{world_id:"eq."+String(worldId),id:"in.("+ids.join(",")+")",select:"id,world_id",limit:String(ids.length)}):[];
     const world=stateRows[0].world_state,scope={worldId:String(worldId),world};
-    const ordinary=projectUnifiedActivity({...scope,roster,calls,stories});
-    return [...projectSofiaFriendCityEvents({...scope,characters:roster}),...ordinary]
+    const realMs=Date.now(),ordinary=projectUnifiedActivity({...scope,roster,calls,stories,realMs});
+    return [...projectSofiaFriendCityEvents({...scope,characters:roster,realMs,activity:ordinary}),...ordinary]
       .sort((a,b)=>b.at-a.at).slice(0,15);
   })
 });
@@ -9890,14 +9890,15 @@ const cityMiniHandler = createCityMiniHandler({
         readCityStoryState({ db, chatId, worldId }),
       ]);
       const clockRow=await readCityClockState(worldId);
-      const now=cityTimeAt(clockRow?.world_state?.city_clock,Date.now());
+      const world=clockRow?.world_state??{},realMs=Date.now();
+      const now=cityTimeAt(world.city_clock,realMs);
       const scheduled=buildCityCalendar(roster,now,storyState);
       let group=[],results=[];
       try{
-        const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
-        group=labelSofiaBirthdayPlans(projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState),rows[0]?.world_state);
-        const presence=readPublicAppointmentPresence({world:rows[0]?.world_state,worldId:String(worldId),realMs:Date.now(),cityMs:now.getTime()});
-        results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState,presence),rows[0]?.world_state);
+        // Use the clock, agreements and observations from a single snapshot.
+        group=labelSofiaBirthdayPlans(projectPublicGroupPlans(world.public_group_plans,roster,now,storyState),world);
+        results=labelSofiaBirthdayPlans(projectPublicAppointmentCalendar({world,worldId:String(worldId),
+          characters:roster,realMs,cityMs:now.getTime(),storyState}),world);
       }catch(error){logSafeError("Public city plans unavailable",error);}
       // A group plan is a forecast, not proof of attendance. Keep the
       // baseline routine distinct; suppress overlapping leisure rows.

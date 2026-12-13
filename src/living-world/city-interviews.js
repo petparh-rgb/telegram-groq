@@ -225,6 +225,25 @@ export function cityInterviewsWorkDue(world,worldId,cityMs){
    (invitationOf(world,r)?.status==="accepted"&&cityMs>=date(invitationOf(world,r).plan.starts_at))));
 }
 
+// Ordinary narration cannot certify an interview. Use the complete
+// interview ledger and its actual host, guest and observed appointment.
+export function completedCityInterview({world,worldId,plan,proof,cityMs,realMs}){
+ const row=(readLedger(world,worldId)||[]).find(r=>r.planId===proof.plan_id);
+ if(!row||row.status!=="completed"||row.endCityAt>cityMs||row.endCityAt!==date(plan.ends_at)||
+   proof.location_id!=="cafe"||proof.participant_ids.length!==2||
+   ![row.hostId,row.guestId].every(id=>proof.participant_ids.includes(id)))return false;
+ const invitation=invitationOf(world,row);
+ // Invitations expire seven days after the answer. A calendar result can
+ // outlive that reference. Retain a verified result with its transcript
+ // and observation, but never override a conflicting decision.
+ if(invitation){
+  if(invitation.status!=="accepted"||!(date(invitation.resolvedAt)>=row.createdCityAt))return false;
+ }else if(plan.status!=="completed"||cityMs-row.createdCityAt<=7*D||
+   world.living_world_public_invitations?.items?.some(item=>item?.id===row.planId))return false;
+ return row.turns[0].cityAt>=date(proof.observed_city_at)&&row.turns[0].realAt>=date(proof.recorded_at)&&
+   row.turns.at(-1).realAt<=realMs;
+}
+
 export function readCityInterviewNews({world,worldId,roster,cityMs}={}){
  if(!stamp(cityMs)||!Array.isArray(roster))return [];
  const journalist=role(roster,"city-journalist");

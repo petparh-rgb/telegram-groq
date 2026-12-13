@@ -7,7 +7,7 @@ import {cityClockPending,readCityClock,cityTimeAt} from "../city-clock.js";
 import {groupPlanId,normalizePublicGroupPlan} from "../city-group-plans.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
 import {advancePublicInvitations,isAgreedPublicPlan} from "./public-invitations-bridge.js";
-import {publicAppointmentDecision} from "./public-appointment-lifecycle.js";
+import {publicAppointmentDecision,publicAppointmentObservationTimes} from "./public-appointment-lifecycle.js";
 import {proposeSofiaFriendOuting,resolveSofiaFriends,sofiaFriendOptions} from "./sofia-friends.js";
 
 const H=3_600_000, M=60_000,D=24*H, MAX=32;
@@ -185,18 +185,25 @@ export function formatSofiaFriendConsequences({world,worldId,characters,actorId,
 
 // Max can see outcomes of ordinary public agreements, not either person's
 // private reaction or a claim that the absent person deliberately missed it.
-export function projectSofiaFriendCityEvents({world,worldId,characters,realMs=Date.now()}){
+export function projectSofiaFriendCityEvents({world,worldId,characters,realMs=Date.now(),activity=[]}){
  if(!Number.isSafeInteger(realMs)||!Array.isArray(characters))return [];
  const cityMs=cityTimeAt(readCityClock(world?.city_clock),realMs).getTime();
  const names=new Map(characters.map(c=>[String(c.id),String(c.name||"").replace(/[\r\n]+/gu," ").slice(0,55)]));
- return readSofiaFriendOutcomes({world,worldId,characters,cityMs})
+ const outcomes=readSofiaFriendOutcomes({world,worldId,characters,cityMs})
   .filter(e=>Number.isSafeInteger(e.recordedAt)&&e.recordedAt<=realMs&&cityMs-e.at<=D)
-  .slice(-4).map(e=>{
+  .slice(-4);
+ if(!outcomes.length)return [];
+ const observed=publicAppointmentObservationTimes({world,worldId,characters,realMs,cityMs},outcomes);
+ return outcomes.map(e=>{
+   // The ordinary journal may already contain the very same observation.
+   if(activity.some(row=>row.id==="presence-"+e.planId))return null;
    const where=getCityLocation(e.locationId);
    if(!where||where.private||!names.get(e.hostId)||!names.get(e.guestId))return null;
    const parties=names.get(e.hostId)+" и "+names.get(e.guestId);
+   const at=observed.get(e.planId);
+   if(e.status==="met"&&at==null)return null;
    const result=e.status==="met"?"совместное присутствие подтверждено":"совместное присутствие не подтверждено";
    return {id:"friend-result-"+e.planId,at:e.recordedAt,
-    text:formatCityClock(new Date(e.at))+" (игровое) — "+parties+", «"+where.name+"»: "+result+"."};
+    text:formatCityClock(new Date(at??e.at))+" (игровое) — "+parties+", «"+where.name+"»: "+result+"."};
   }).filter(Boolean);
 }

@@ -37,6 +37,24 @@ import { parseCommercePhoneAction } from "./living-world/commerce-phone.js";
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const participationCursor=id=>typeof id==="string"&&/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n;
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
+function calendarEntry({name,locationName,activity,startsAt,endsAt,kind,companions,status,observedAt}){
+  const entry={name,locationName,activity,startsAt,endsAt};
+  if(["birthday","holiday"].includes(kind))return {...entry,kind};
+  if(!["group_plan","group_result"].includes(kind))return entry;
+  entry.kind=kind;
+  entry.companions=(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80));
+  if(kind==="group_result"){
+    const observed=typeof observedAt==="string"?Date.parse(observedAt):NaN;
+    entry.status=["completed","cancelled"].includes(status)?status:"unconfirmed";
+    if(status==="presence_confirmed"&&observedAt==null)entry.status="presence_confirmed";
+    if(status==="presence_confirmed"&&observed>=Date.parse(startsAt)&&observed<Date.parse(endsAt)){
+      entry.status="presence_confirmed";
+      entry.observedAt=new Date(observed).toISOString();
+    }
+  }
+  return entry;
+}
+
 function validCharacterCutout({bytes,contentType}={}){
   if(!Buffer.isBuffer(bytes)||bytes.length<24||bytes.length>512*1024)return false;
   if(contentType==="image/png")return bytes.subarray(0,8).equals(pngSignature)&&bytes.toString("ascii",12,16)==="IHDR";
@@ -564,7 +582,14 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
             partners:(Array.isArray(row.partners)?row.partners:[]).filter(n=>typeof n==="string"&&n.trim()).slice(0,6).map(n=>n.slice(0,80)),
             ...(/^[0-9a-f]{32}$/u.test(row.encounterId || "") ? {encounterId:row.encounterId,intimacyConfirmed:row.intimacyConfirmed === true,inMaxPresence:row.inMaxPresence === true} : {}),
           }));
-          json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:[...rows.filter(row=>["birthday","holiday"].includes(row.kind)).slice(0,24),...rows.filter(row=>["group_plan","group_result"].includes(row.kind)),...rows.filter(row=>!["sofia_private_encounter","birthday","holiday","group_plan","group_result"].includes(row.kind))].slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["birthday","holiday"].includes(kind)?{kind}:{}),...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed","presence_confirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
+          // Keep the older public results separate from the 24-hour schedule.
+          const earlierMeetings=rows.filter(r=>r.kind==="group_result"&&r.historical).slice(0,160).map(calendarEntry);
+          const plans=[
+            ...rows.filter(r=>["birthday","holiday"].includes(r.kind)).slice(0,24),
+            ...rows.filter(r=>r.kind==="group_plan"||r.kind==="group_result"&&!r.historical),
+            ...rows.filter(r=>!["sofia_private_encounter","birthday","holiday","group_plan","group_result"].includes(r.kind)),
+          ].slice(0,100).map(calendarEntry);
+          json(200,{...(privateEncounters.length?{privateEncounters}:{}),...(earlierMeetings.length?{earlierMeetings}:{}),plans});
         } else {
           json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
         }

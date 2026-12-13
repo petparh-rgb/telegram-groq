@@ -13,6 +13,7 @@ import {isResidentOriginPosition} from "./resident-origins.js";
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const time=v=>Number.isSafeInteger(v)&&v>=0&&v<=8640000000000000;
 const date=v=>typeof v==="string"?Date.parse(v):NaN;
+const MAX_PRESENCE=128;
 const ordinary={has:isPublicMovementLocation};
 const age=v=>/^\d{1,3}$/.test(String(v??"").trim())&&Number(v)>=18&&Number(v)<=120;
 const namesOf=roster=>new Map((Array.isArray(roster)?roster.slice(0,100):[]).filter(p=>key(String(p?.id??""))&&age(p.age)&&String(p.name??"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(p=>[String(p.id),String(p.name||"Житель").slice(0,80)]));
@@ -23,8 +24,8 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
  if(!key(worldId)||!world||!Array.isArray(roster)||roster.length>100||!time(realMs)||!time(cityMs)||cityClockPending(world)||world.pending_incoming_call)return no;
  const clock=readCityClock(world.city_clock),old=world.living_world_presence;
  if(clock?.paused)return no;
- if(old!=null&&(old.version!==1||!Array.isArray(old.events)||old.events.length>128))return no;
- const events=(old?.events||[]).filter(e=>inScope(e,worldId)).slice(-128);
+ if(old!=null&&(old.version!==1||!Array.isArray(old.events)||old.events.length>MAX_PRESENCE))return no;
+ const events=(old?.events||[]).filter(e=>inScope(e,worldId)).slice(-MAX_PRESENCE);
  const seen=new Set(events.map(e=>e.id)),fresh=[];
  for(const p of readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))){
   if(!isAgreedPublicPlan(world,p,cityMs)||cityMs<date(p.starts_at)||cityMs>=date(p.ends_at)||!ordinary.has(p.location_id))continue;
@@ -66,10 +67,10 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   seen.add(id);
  }
  if(!fresh.length)return no;
- return {changed:true,observations:fresh.length,world:{...world,living_world_presence:{version:1,events:[...events,...fresh].slice(-128)}}};
+ return {changed:true,observations:fresh.length,world:{...world,living_world_presence:{version:1,events:[...events,...fresh].slice(-MAX_PRESENCE)}}};
 }
 function scopedEvents(world,worldId,realMs){
- const entries=[...(Array.isArray(world?.living_world_execution?.journal)?world.living_world_execution.journal.slice(-128):[]),...(Array.isArray(world?.living_world_presence?.events)?world.living_world_presence.events.slice(-128):[])];
+ const entries=[...(Array.isArray(world?.living_world_execution?.journal)?world.living_world_execution.journal.slice(-128):[]),...(Array.isArray(world?.living_world_presence?.events)?world.living_world_presence.events.slice(-MAX_PRESENCE):[])];
  // Ignore identical replay records. A contradictory reuse of an event ID
  // is ambiguous; suppress both rather than letting array order choose a fact.
  const byId=new Map(),conflicts=new Set();
@@ -148,6 +149,30 @@ export function projectUnifiedActivity({worldId,world,roster,calls=[],stories=[]
   .map(({cityMs,...item})=>item);
 }
 
+function findPresence(events,planId,locationId,people,start,end,cityMs){
+ const ids=JSON.stringify([...people].sort());
+ return events.find(e=>e.id==="presence-"+planId&&e.type==="public_co_presence"&&e.locationId===locationId&&
+  e.cityMs>=start&&e.cityMs<end&&e.cityMs<=cityMs&&
+  Array.isArray(e.participantIds)&&JSON.stringify([...e.participantIds].sort())===ids&&
+  Array.isArray(e.knownBy)&&JSON.stringify([...e.knownBy].sort())===ids);
+}
+
+export function presenceHistoryExpired({world,worldId,realMs},row){
+ const stream=world.living_world_presence;
+ return stream==null||stream.version===1&&Array.isArray(stream.events)&&stream.events.length===MAX_PRESENCE&&
+  stream.events.every(e=>inScope(e,worldId)&&date(e.recordedAt)<=realMs&&date(e.recordedAt)>row.recordedAt&&e.id!=="presence-"+row.planId);
+}
+
+// The stored outcome outlives the invitation and calendar. It can
+// recover a timestamp for its two participants, never a new activity.
+export function archivedAppointmentTime({world,worldId,realMs,cityMs},row){
+ if(!key(worldId)||!time(realMs)||!time(cityMs)||!ordinary.has(row.locationId))return null;
+ const event=findPresence(scopedEvents(world,worldId,realMs),row.planId,row.locationId,
+  [row.hostId,row.guestId],row.at-2*3600000,row.at,cityMs);
+ if(!event||date(event.recordedAt)>row.recordedAt||row.observedCityAt!=null&&row.observedCityAt!==event.cityMs)return null;
+ return event.cityMs;
+}
+
 // Read committed evidence for the specific agreement, not a forecast or a
 // current-location claim. Only participants are entitled to the event.
 export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occupiedIds=[],includeRecordedAt=false}={}){
@@ -159,8 +184,8 @@ export function readConfirmedPlanPresence({worldId,world,plans,realMs,cityMs,occ
   if(!Array.isArray(plan?.participant_ids)||plan.participant_ids.length<2||plan.participant_ids.length>4||new Set(plan.participant_ids).size!==plan.participant_ids.length||!plan.participant_ids.every(key)||plan.participant_ids.some(id=>occupied.has(id))||!ordinary.has(plan.location_id))continue;
   const start=date(plan.starts_at),end=date(plan.ends_at);
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||!isAgreedPublicPlan(world,plan,cityMs))continue;
-  const planId=groupPlanId(plan),ids=JSON.stringify([...plan.participant_ids].sort());
-  const event=events.find(e=>e.id==="presence-"+planId&&e.type==="public_co_presence"&&e.locationId===plan.location_id&&e.cityMs>=start&&e.cityMs<end&&e.cityMs<=cityMs&&Array.isArray(e.participantIds)&&JSON.stringify([...e.participantIds].sort())===ids&&Array.isArray(e.knownBy)&&JSON.stringify([...e.knownBy].sort())===ids);
+  const planId=groupPlanId(plan);
+  const event=findPresence(events,planId,plan.location_id,plan.participant_ids,start,end,cityMs);
   if(event)result.push({plan_id:planId,participant_ids:[...plan.participant_ids],location_id:plan.location_id,observed_city_at:new Date(event.cityMs).toISOString(),...(includeRecordedAt?{recorded_at:event.recordedAt}:{})});
  }
  return result;

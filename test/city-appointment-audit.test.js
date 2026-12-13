@@ -85,7 +85,7 @@ test("decline survives the replay without inventing attendance",()=>{
 });
 
 async function meetingWorker(t,{
- world=run(agreement(),true),split=false,configure,failCheckpoint=false,loseReceipt=false,
+ world=run(agreement(),true),split=false,configure,failCheckpoint=false,loseReceipt=false,characters=roster,
  plan=world.living_world_public_invitations.items[0].plan,real=base+20*60_000,last=base
 }={}){
  const {createWorldLifeSystem}=await import("../src/world-life.js");
@@ -100,7 +100,7 @@ async function meetingWorker(t,{
   occurred_at:proof.observed_city_at,turns:[{speaker_id:plan.participant_ids[0],text:"Начнём с разминки?"},{speaker_id:plan.participant_ids[1],text:"Да, а потом по одному подходу."}]}]:[]};
  if(configure)configure(output,world,proof);
  let row={world_id:worldId,last_simulated_at:iso(split?base+450_000:last),world_state:world};
- const events=[],errors=[],logs=[],relationships=[];
+ const events=[],errors=[],logs=[],relationships=[],requests=[];
  const db=async(table,q,verb="GET",body)=>{
   if(table==="bot_chat_state")return [{chat_id:"123",active_story_id:null}];
   if(table==="bot_world_accounts")return [{world_id:worldId}];
@@ -128,15 +128,55 @@ async function meetingWorker(t,{
   }
   return [];
  };
- const worker=()=>createWorldLifeSystem({db,loadWorldCharacters:async()=>roster,
+ const worker=()=>createWorldLifeSystem({db,loadWorldCharacters:async()=>characters,
   withChatLock:async(_,f)=>f(),logger:{log(...e){logs.push(e);},warn(...e){logs.push(e);},error(...e){errors.push(e);}},
   groq:{chat:{completions:{create:async({messages})=>{
+   requests.push(messages);
    logs.push(messages.at(-1).content.split(String.fromCharCode(10)).find(l=>l.includes("ПОДТВЕРЖДЁННОЕ СОВМЕСТНОЕ ПРИСУТСТВИЕ")));
    return {choices:[{message:{content:JSON.stringify(output)}}]};
   }}}}});
- return {worker,events,errors,logs,output,plan,relationships,get state(){return row.world_state;},
+ return {worker,events,errors,logs,output,plan,relationships,requests,get state(){return row.world_state;},
   restart(delay=2*H){row=rehydrate(row);now=real+delay;return worker();}};
 }
+
+test("the compact worker gives both confirmed meetings their own plans and speakers, even behind twelve other plans",async t=>{
+ const others=Array.from({length:25},(_,i)=>({id:"city-"+i,name:"Житель "+i,age:30,citySchedule:{}}));
+ const characters=[...others,...roster],world=run(agreement(),true);
+ const ledger=world.living_world_public_invitations.items;
+ const add=(a,b,h)=>{
+  const plan={participant_ids:[a,b].sort(),activity:"walk",location_id:"park",starts_at:iso(start+h*H),ends_at:iso(start+(h+1)*H)};
+  const id=groupPlanId(plan);
+  ledger.push({id,plan,status:"accepted",hostId:a,guestId:b,createdAt:iso(start-4*H),resolvedAt:iso(start-3*H)});
+  return id;
+ };
+ const other=others.at(-1).id,second=add(citySofiaId,other,2);
+ for(let i=0;i<24;i+=2)add(others[i].id,others[i+1].id,4);
+ const observed=start+2.5*H;
+ world.living_world_presence.events.push({id:"presence-"+second,type:"public_co_presence",worldId,
+  locationId:"park",cityMs:observed,recordedAt:iso(base+10*60_000),participantIds:[citySofiaId,other],knownBy:[citySofiaId,other]});
+ const f=await meetingWorker(t,{world,characters,configure(output){
+  output.public_meeting_dialogues.push({plan_id:second,occurred_at:iso(observed),
+   turns:[{speaker_id:other,text:"Пойдём вдоль пруда?"},{speaker_id:citySofiaId,text:"Давай, там сейчас тихо."}]});
+ }});
+ await f.worker().tick();
+ assert.deepEqual(f.errors,[]);
+ assert.equal(f.requests.length,1);
+ const input=JSON.parse(f.requests[0].at(-1).content);
+ assert.ok(input.actors.length<=6);
+ assert.equal(input.confirmed.length,2);
+ for(const p of input.confirmed){
+  const plan=input.plans.find(row=>row.plan_id===p.plan_id);
+  assert.deepEqual(plan?.participant_ids,p.participant_ids);
+  assert.ok(p.participant_ids.every(id=>input.actors.some(person=>person.id===id)));
+  assert.ok(!Object.hasOwn(p,"recorded_at"));
+ }
+ assert.equal(f.events.filter(e=>e.event_key.startsWith("lw-public-dialogue:")).length,2);
+ assert.equal(f.state.public_group_plan_results.filter(r=>r.status==="completed").length,2);
+ assert.equal(f.state.public_group_plan_results.filter(r=>r.status==="unconfirmed").length,12);
+ const fresh=f.restart();
+ assert.match(await fresh.getCharacterContext(worldId,other,"пруда"),/Пойдём вдоль пруда/);
+ assert.doesNotMatch(await fresh.getCharacterContext(worldId,peer,"пруда"),/Пойдём вдоль пруда/);
+});
 
 test("the world worker stores a story-free talk once, then both participants recall it after a cold start",async t=>{
  const fixture=await meetingWorker(t);
@@ -174,7 +214,9 @@ test("without a dialogue, the diary keeps only observed attendance",async t=>{
  assert.match(fact.description,/одновременно/);
  assert.doesNotMatch(fact.description,/разминки|Контрольная фраза/);
  assert.deepEqual(fact.known_by,fixture.plan.participant_ids);
- assert.equal(fixture.state.public_group_plan_results[0].status,"unconfirmed");
+ assert.equal(fixture.state.public_group_plan_results[0].status,"presence_confirmed");
+ assert.equal(fixture.state.public_group_plan_results[0].observed_city_at,
+  iso(fixture.state.living_world_presence.events[0].cityMs));
  const restarted=fixture.restart();
  for(const actor of fixture.plan.participant_ids)
   assert.ok((await restarted.getCharacterContext(worldId,actor)).includes(fact.description));
@@ -262,6 +304,17 @@ for(const fault of ["failCheckpoint","loseReceipt"])test("retry recovers the ori
  assert.doesNotMatch(await restarted.getCharacterContext(worldId,outsider),/Начнём с разминки/);
 });
 
+test("a persisted dialogue can close the calendar after more than a day of provider backoff at ×12",async t=>{
+ const fixture=await meetingWorker(t,{loseReceipt:true});
+ await fixture.worker().tick();
+ assert.equal(fixture.events.length,1);
+ assert.equal(fixture.state.public_group_plan_results,undefined);
+ fixture.output.public_meeting_dialogues=[];
+ await fixture.restart(2*H).tick();
+ assert.equal(fixture.events.length,1);
+ assert.equal(fixture.state.public_group_plan_results?.[0]?.status,"completed");
+});
+
 test("a narrative checkpoint cannot manufacture both arrivals during an active plan",async t=>{
  const world=agreement();
  const real=base+6*60_000;
@@ -322,7 +375,7 @@ for(const variant of ["valid","wrong room","duplicate dialogue","wrong participa
   else if(variant==="duplicate dialogue")assert.match(event.description,/Начнём с разминки/);
   else assert.match(event.description,/одновременно/);
   assert.equal(fixture.state.public_group_plan_results[0].status,
-   ["valid","duplicate dialogue"].includes(variant)?"completed":"unconfirmed");
+   ["valid","duplicate dialogue"].includes(variant)?"completed":"presence_confirmed");
  });
 }
 
