@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 // One coordinator for the server-owned City jobs. Existing database leases
 // and compare-and-swap writes still own state; this layer does not bypass them.
 export const CITY_RUNTIME_INTERVALS = Object.freeze({
@@ -17,11 +19,11 @@ export function createCityRuntime({
     if(job!==null&&typeof job!=="function")throw new TypeError("Invalid City job: "+id);
     return [id,{job,every,timer:null,work:null,startedAt:null,finishedAt:null,lastPass:null,requested:false}];
   }));
-  let active=false,epoch=0;
+  let active=false,epoch=0,runInOwnerScope;
   function schedule(id,delay,generation){
     const s=states.get(id);
     if(!active||epoch!==generation||!s?.job||s.timer!==null)return;
-    const token=setTimer(()=>{
+    const token=runInOwnerScope(setTimer,()=>{
       if(s.timer!==token)return;
       s.timer=null;
       void run(id,generation);
@@ -66,6 +68,9 @@ export function createCityRuntime({
     start(){
       if(active)return;
       active=true;
+      // The poller starts the runtime under its singleton lease. Replacing a
+      // timer on call/scene close must not capture the short interactive lease.
+      runInOwnerScope=AsyncLocalStorage.snapshot();
       const generation=++epoch;
       schedule("focus",0,generation);
       schedule("routes",1_000,generation);
@@ -76,6 +81,7 @@ export function createCityRuntime({
     stop(){
       active=false;
       epoch++;
+      runInOwnerScope=undefined;
       for(const s of states.values()){
         if(s.timer!==null)clearTimer(s.timer);
         s.timer=null;

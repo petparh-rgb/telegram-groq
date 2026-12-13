@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { assertChatLockActive,createChatLock } from "../src/chat-lock.js";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { createCityRuntime } from "../src/living-world/city-runtime.js";
@@ -10,7 +12,7 @@ const deferred=()=>{let go;return {promise:new Promise(r=>{go=r}),go};};
 function harness(job,ready=()=>true){
  let time=0,token=0;const timers=new Map();
  const runtime=createCityRuntime({jobs:{focus:null,routes:null,simulation:null,social:null,invitations:null,...job},
-  now:()=>time,ready,setTimer:(cb,wait)=>{timers.set(++token,{cb,due:time+wait});return token;},clearTimer:id=>timers.delete(id)});
+  now:()=>time,ready,setTimer:(cb,wait)=>{const bind=AsyncLocalStorage.snapshot();timers.set(++token,{cb:()=>bind(cb),due:time+wait});return token;},clearTimer:id=>timers.delete(id)});
  const next=async until=>{
   while(true){
    const hit=[...timers].filter(([,t])=>t.due<=until).sort((a,b)=>a[1].due-b[1].due)[0];
@@ -108,4 +110,25 @@ test("production focus sweeper uses a try-only chat lease and isolates cleanup f
  });
  await tick();
  assert.deepEqual(calls,["call","authoritative recheck"]);
+});
+
+test("closing a City call wakes jobs without inheriting the released chat lease",async()=>{
+ const lease=createChatLock({db:async()=>true});
+ const owner=new AsyncLocalStorage();
+ const observed=[];
+ const commit=job=>{assertChatLockActive();observed.push([job,owner.getStore()]);};
+ const {runtime,next}=harness({routes:()=>commit("routes"),simulation:()=>commit("simulation")});
+ await owner.run("polling-owner",()=>lease("polling",async()=>{
+   runtime.start();
+   await owner.run("interactive-owner",()=>lease("player",async()=>{
+     runtime.wake("routes");
+     runtime.wake("simulation");
+   }));
+   // The focus transition completed and the interactive token is released.
+   await next(0);
+   assert.deepEqual(observed,[["routes","polling-owner"],["simulation","polling-owner"]]);
+   await next(20_000);
+   assert.deepEqual(observed.at(-1),["routes","polling-owner"]);
+   runtime.stop();
+ }));
 });
