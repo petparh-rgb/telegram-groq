@@ -332,6 +332,18 @@ html[data-city-full-story] .bottom{visibility:hidden}
 #story-transcript[data-full]{position:fixed;z-index:16;top:var(--story-view-top,0px);left:var(--story-view-left,0px);width:var(--story-view-width,100%);height:var(--story-view-height,100dvh);max-width:100%;margin:0;padding:0;border:0;border-radius:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden;isolation:isolate;background:#110d18}
 #story-transcript[data-full] .story-stage{position:absolute;inset:0;z-index:0;height:auto;max-height:none;min-height:0;aspect-ratio:auto;margin:0;border:0;border-radius:0}
 #story-transcript[data-full] .story-stage .story-stage-bg{object-fit:cover}
+/* Keep both bedroom actors in the picture area, not behind the chat overlay. */
+.story-stage[data-layout="bedroom-duo"] .story-stage-bg{object-position:center 67%}
+.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-cast{inset:13% 6% 9%;gap:3%}
+.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-person{flex-basis:37%;margin-bottom:0}
+.story-stage[data-layout="bedroom-duo"] .story-stage-person img{filter:brightness(.91) saturate(.91) sepia(.12) drop-shadow(0 2px 3px #20110b65)}
+#story-transcript[data-full] .story-stage[data-layout="bedroom-duo"]{position:relative;grid-row:2;inset:auto;min-width:0}
+@media(orientation:portrait){
+ #story-transcript[data-full]:has(.story-stage[data-layout="bedroom-duo"]) .story-top .story-controls{flex-wrap:wrap;gap:4px;overflow-x:visible}
+ #story-transcript[data-full]:has(.story-stage[data-layout="bedroom-duo"]) .story-top .story-controls button{padding-inline:7px;min-width:0;max-width:100%;white-space:normal}
+ #story-transcript[data-full]:has(.story-stage[data-layout="bedroom-duo"]) .story-conversation{max-height:calc(var(--story-view-height,100dvh) * .32)}
+}
+
 .story-stage[data-after-shower]{aspect-ratio:16/9}
 .story-stage[data-living-photo]{aspect-ratio:4/5}
 #story-transcript[data-full] .story-stage[data-living-photo] .story-stage-bg{object-fit:contain;object-position:center}
@@ -4245,6 +4257,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         stage.hidden=false;showNearbySpeaker(null);
         return;
       }
+      if(backgroundReady&&place.id==="homebedroom"&&people.length===2)stage.dataset.layout="bedroom-duo";
       if(backgroundReady&&place.id==="residential"&&people.length===1)stage.dataset.layout="residential-single";
       if(backgroundReady&&place.id==="homehall"){
         for(const layer of storyStageDepth.querySelectorAll("img"))layer.src=src;

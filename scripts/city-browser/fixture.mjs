@@ -76,7 +76,7 @@ const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
 const bedroomFixture={bytes:readFileSync(new URL("../../data/city-venues/homebathroom.webp",import.meta.url)),contentType:"image/webp"};
 const composedBedroom={bytes:process.env.CITY_BEDROOM_VISUAL_COMPOSITION
   ?readFileSync(process.env.CITY_BEDROOM_VISUAL_COMPOSITION):loanIllustration,contentType:"image/webp",composition:seatedSofiaBedroom};
-const isBedroom=()=>["bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio"].includes(phase);
+const isBedroom=()=>["bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_pair","bedroom_trio"].includes(phase);
 const sofiaFixture=process.env.CITY_HALL_VISUAL_SOFIA
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_SOFIA),contentType:"image/webp"}
   :cityCharacterCutout(sofia);
@@ -257,8 +257,8 @@ const miniOptions={
   }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
   })():id===homeStory&&webFixture?{
-    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",bedroomMoment:phase==="bedroom_pair"?testBedroomMoment:null,stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:[],
-    participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",bedroomMoment:phase==="bedroom_pair"?testBedroomMoment:null,stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:phase==="bedroom_duo"?[{id:"1",role:"assistant",name:"Дмитрий",text:"Привет! Рад вас видеть."}]:[],
+    participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(phase==="bedroom_duo"?[{characterId:art,name:"Дмитрий"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
   }:id===groupStory&&webFixture?{
     id,title:"Вечер без Софии",scene:"Локация: Ресторан.",active:false,messages:[],
     participants:[{characterId:anna,name:"Анна"},{characterId:art,name:"Артём"},
@@ -302,7 +302,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
