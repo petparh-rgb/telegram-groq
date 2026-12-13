@@ -148,7 +148,7 @@ test("old wardrobe discussions survive without displaying studio art; fresh publ
   return [];
  },worldId);
  assert.equal(assets.size,5);
- assert.equal(citySofiaWardrobe.length,25);
+ assert.equal(citySofiaWardrobe.length,27);
  const empty={};
  assert.equal(advanceSofiaPhotoPosts({...params(empty),assets}),empty);
  const legacy={city_sofia_photo_posts:{version:1,worldId,startedAt:start,checkedAt:start,

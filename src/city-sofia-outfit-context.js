@@ -10,6 +10,8 @@ const normalize=str=>String(str||"").normalize("NFC").trim();
 
 export function defaultSofiaOutfit(location){
  if(!location?.id)return null;
+ if(location.id==="homeliving")return "wardrobe-v3-home-window-satin";
+ if(location.id==="homehall")return "wardrobe-v3-home-door-cardigan";
  const district=location.parent||location.id;
  if(district==="home")return "wardrobe-v2-home-knit-reading";
  if(["gym","reception","gymlounge"].includes(district))return "wardrobe-v2-sport-black";

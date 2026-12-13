@@ -6,7 +6,7 @@ import {cityMiniHtml,cityMiniScript} from "../src/city-mini-page.js";
 test("the verified laces cutout is a local pose, not an extra outfit or an arbitrary request",()=>{
  assert.ok(isCitySofiaWardrobeLook(citySofiaGymLacesLook));
  assert.equal(isCitySofiaWardrobeLook("wardrobe-v2-evening-red-mini-tie-laces"),false);
- assert.equal(citySofiaWardrobe.length,25);
+ assert.equal(citySofiaWardrobe.length,27);
  assert.ok(!citySofiaPoseLooks.includes(citySofiaGymLacesLook));
  assert.match(cityMiniHtml,/aria-label="Положение Софии в кадре" hidden/);
 });
