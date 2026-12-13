@@ -126,6 +126,8 @@ test("a met flag, another world, conflicting observations or a rejected plan can
   assert.ok(rows.every(r=>r.status==="unconfirmed"&&!r.observedAt),bad);
   const memory=formatPublicAppointmentMemory({world,worldId,actorId:"m",characters:roster,realMs:now,cityMs:now});
   assert.doesNotMatch(memory,/присутствие.*» подтверждено|17:15/u,bad);
+  const withoutNames=formatPublicAppointmentMemory({world,worldId,actorId:"m",realMs:now,cityMs:now});
+  assert.equal(withoutNames,"",bad);
  }
 });
 test("the public journal shows the park observation once, at its city time instead of the scheduled end",()=>{
@@ -153,6 +155,10 @@ test("a verified result can supersede an attendance-only result without downgrad
  assert.equal(merge([done],history).status,"completed");
  assert.equal(merge([done],history).observed_city_at,undefined);
  assert.equal(publicAppointmentResults({...args,world:{...world,public_group_plan_results:[cancelled]}})[0].status,"cancelled");
+ for(const characters of [roster,[]]){
+  const cancelledWorld={...world,public_group_plan_results:[cancelled]};
+  assert.equal(formatPublicAppointmentMemory({...args,world:cancelledWorld,actorId:alina,characters}),"");
+ }
 });
 test("the New Year programme alone supplies neither a toast nor a joint meeting",()=>{
  const at=Date.parse("2027-01-01T00:01:00Z");

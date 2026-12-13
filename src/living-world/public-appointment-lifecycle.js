@@ -192,8 +192,16 @@ export function publicAppointmentObservationTimes(context,outcomes,{includeArchi
  const plans=[],observed=new Map();
  for(const a of outcomes){
   if(a.status!=="met")continue;
+  if(!roster.length&&Array.isArray(world.public_group_plan_results)&&world.public_group_plan_results.slice(0,40)
+    .some(r=>r?.plan_id===a.planId&&r.status==="cancelled"))continue;
   const invitation=rowsOf(world).find(r=>r?.id===a.planId);
-  const plan=history.find(p=>p.plan_id===a.planId)??(invitation&&validPlan(invitation,roster,cityMs));
+  // Memory is also requested by ID before display names are loaded. The
+  // accepted invitation still has to match the hash, pair, room and time.
+  let plan=history.find(p=>p.plan_id===a.planId);
+  if(!plan&&invitation){
+   plan=roster.length?validPlan(invitation,roster,cityMs):
+    isAgreedPublicPlan(world,invitation.plan,cityMs)?invitation.plan:null;
+  }
   if(plan?.status==="cancelled"||invitation&&(invitation.hostId!==a.hostId||invitation.guestId!==a.guestId))continue;
   if(plan&&matchesPublicAppointment(plan,a))plans.push(plan);
   if(includeArchive&&canUseSummary(context,a,plan))observed.set(a.planId,a.observedCityAt??null);
