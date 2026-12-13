@@ -70,3 +70,26 @@ test("only a toast after actual lounge arrival rolls once, not the schedule or f
   }
  }
 });
+
+test("the same immutable toast survives later seasons and narrative checkpoint, only for actual participants",async()=>{
+ const {advanceNewYearToast,readOwnNewYearToast,preserveNewYearMemory}=await import("../src/living-world/new-year-toast.js");
+ const [sofia,alina,artem,roman]=CITY_NEW_YEAR_FRIENDS;
+ const worldId="holiday-durable-fixture";
+ const write=(world,year,ids)=>{
+  const at=Date.UTC(year,0,1),stamp=new Date(at).toISOString();
+  const next={...world,per_character:Object.fromEntries(ids.map(id=>[id,{public_location_id:"clublounge",public_location_at:stamp}])),
+   living_world_execution:{journal:ids.map(actorId=>({worldId,actorId,cityMs:at,locationId:"clublounge",type:"arrive",recordedAt:stamp}))}};
+  return advanceNewYearToast({world:next,worldId,roster,cityMs:at,realMs:at});
+ };
+ const first=write({},2027,[sofia,alina,artem]);
+ const later=write(first,2028,[sofia,roman]);
+ const checkpoint={living_world_new_year_arrivals:{old:true},other:"unchanged"};
+ preserveNewYearMemory(checkpoint,later);
+ const own=actorId=>readOwnNewYearToast({world:checkpoint,worldId,actorId,realMs:Date.UTC(2028,0,2),includeArchive:true}).filter(x=>x.id.startsWith("ny-toast-"));
+ assert.deepEqual(own(sofia).map(row=>row.id),["ny-toast-"+Date.UTC(2027,0,1),"ny-toast-"+Date.UTC(2028,0,1)]);
+ for(const actorId of [alina,artem])assert.equal(own(actorId)[0].text,own(sofia)[0].text);
+ assert.equal(own(roman).length,1);assert.equal(own(roman)[0].text,own(sofia)[1].text);
+ assert.deepEqual(own("max"),[]);
+ assert.equal(checkpoint.other,"unchanged");
+ assert.equal(checkpoint.living_world_new_year_arrivals,undefined);
+});

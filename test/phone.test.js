@@ -1461,6 +1461,12 @@ test("Sofia's Mini App phone grounds the actual New Year photo exchange without 
   })});
  assert.equal(await phone.runMiniMessage(ctx,call.id,"Как провела новогоднюю ночь?",null),true);
  assert.match(tables.call_messages.at(-1).content,/не могу точно сказать/);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Так сильно напилась, что не помнишь?",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/Не знаю, пила ли я/);
+ assert.doesNotMatch(tables.call_messages.at(-1).content,/не напивалась|не хочу вдаваться/);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Почему? У тебя секреты от меня?",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/Дело не в секретах/);
+
  assert.equal(await phone.runMiniMessage(ctx,call.id,"В новостях я видел фото с Алиной в клубе",tables.call_messages.at(-1).id),true);
  assert.match(tables.call_messages.at(-1).content,/постановочная карусель/);
  assert.doesNotMatch(tables.call_messages.at(-1).content,/друг(ая|ой) София|фотошоп|я была дома|я была в клубе/);

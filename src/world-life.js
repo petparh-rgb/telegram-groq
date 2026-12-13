@@ -1,7 +1,7 @@
 import {CITY_RUNTIME_INTERVALS} from "./living-world/city-runtime.js";
 import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./living-world/max-interview-desk.js";
-import {advanceNewYearToast} from "./living-world/new-year-toast.js";
+import {advanceNewYearToast,NEW_YEAR_MEMORY_FIELDS,preserveNewYearMemory} from "./living-world/new-year-toast.js";
 import {activeHolidayEvents} from "./city-holiday-season.js";
 import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
@@ -611,7 +611,7 @@ export function createWorldLifeSystem({
               const written=saved?.[0]?.world_state;
               if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
-                !isDeepStrictEqual(written.living_world_new_year_toast,committed.living_world_new_year_toast)||
+                NEW_YEAR_MEMORY_FIELDS.some(k=>!isDeepStrictEqual(written[k],committed[k]))||
                 !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
                 !isDeepStrictEqual(written.living_world_security_assignment,committed.living_world_security_assignment)||
                 !isDeepStrictEqual(written.city_resident_favors,committed.city_resident_favors)||
@@ -748,7 +748,8 @@ export function createWorldLifeSystem({
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if((afterHotel!==result.world||afterHotelInitiative!==afterPhotos)&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
           if(afterDriver!==afterHotel&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_sofia_driver_contact,afterDriver.living_world_sofia_driver_contact))throw Error("Driver contact commit not confirmed");
-          if(afterToast!==presence.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_new_year_toast,afterToast.living_world_new_year_toast))throw Error("New Year toast commit not confirmed");
+          if(NEW_YEAR_MEMORY_FIELDS.some(k=>!isDeepStrictEqual(saved[0]?.world_state?.[k],committedWorld[k])))
+            throw Error("New Year memory commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
@@ -1618,9 +1619,10 @@ export function createWorldLifeSystem({
             after:publicInvitationUpdate.ledger});
           if(withInvitationMessages!==nextState)nextState.city_text_inbox=withInvitationMessages.city_text_inbox;
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1","living_world_new_year_toast"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
+        preserveNewYearMemory(nextState,latestState);
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
         if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;
         if(Object.hasOwn(latestState,"living_world_checkpoints"))nextState.living_world_checkpoints=latestState.living_world_checkpoints;

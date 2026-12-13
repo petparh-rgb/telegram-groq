@@ -1,3 +1,4 @@
+import {normalizeNewYearToastsReplay} from "./new-year-toast.js";
 import {normalizeNewYearReplay} from "./new-year-attendance.js";
 // One atomic rules-only pass across an explicitly requested forward jump.
 // The temporary clock is used for simulation only; none of its synthetic
@@ -73,6 +74,9 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
  }
  if(markRaw.living_world_new_year_toast!==world.living_world_new_year_toast){
   state.living_world_new_year_toast={...markRaw.living_world_new_year_toast,recordedAt:commit,replayed:true};
+ }
+ if(markRaw.living_world_new_year_toasts!==world.living_world_new_year_toasts){
+  state.living_world_new_year_toasts=normalizeNewYearToastsReplay(markRaw,world,worldId,commit);
  }
  if(markRaw.living_world_presence&&markRaw.living_world_presence!==world.living_world_presence){
   const existing=new Set(world.living_world_presence?.events?.map(e=>e.id)??[]);
