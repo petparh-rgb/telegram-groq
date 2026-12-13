@@ -2116,7 +2116,7 @@ worldLife = createWorldLifeSystem({
       ? [...ALLOWED_USERS] : [Number(chatId)];
     return canRunIdleTask({
       locallyBusy: () => !pollingReady || memoryBackfillJobs.has("owner") ||
-        ids.some(id => wizards.has(id) || storyQueues.has(id)),
+        ids.some(id => wizards.has(id) || storyQueues.has(id) || processingMiniStories.has(id) || phone.isCallBusy(id)),
       readFocus: () => readCityFocus(chatId),
     });
   },
