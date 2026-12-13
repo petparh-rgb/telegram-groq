@@ -3,7 +3,6 @@
 import {eligibleSceneTravelStory} from "./city-scene-travel.js";
 import {isPublicMovementLocation,projectWorldLocation} from "./city-world-location.js";
 import {cityClockPending} from "./city-clock.js";
-import {isSofiaHomeMorning} from "./shared-home-presence.js";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function nearbySceneJoinCandidates({story,chatId,worldId,activeId,storyState,currentId,world,roster,realMs,cityMs,blocked=false}={}){
  if(!eligibleSceneTravelStory({story,chatId,worldId,activeId,storyState,currentId,blocked})||
@@ -19,7 +18,7 @@ export function nearbySceneJoinCandidates({story,chatId,worldId,activeId,storySt
  const present=id=>{
   const p=world.per_character?.[id],profile=profiles.get(id);
   return Boolean(profile&&p&&!p.private_zone_id&&!p.shared_home_at&&!p.living_world_trip_id&&!world.living_world_execution?.journeys?.[id]&&
-   !isSofiaHomeMorning(profile,cityNow)&&projectWorldLocation({world_state:world},id,now)?.locationId===currentId);
+   projectWorldLocation({world_state:world},id,now)?.locationId===currentId);
  };
  if(!members.every(present))return [];
  const occupied=new Set(members);

@@ -1,11 +1,8 @@
-import {readCityClock} from "./city-clock.js";
-import {isLiveResidentInTransit} from "./living-world/live-executor.js";
+import {readDialoguePlace,asksCurrentLocation} from "./shared-home-presence.js";
+import {currentPlacePhrase} from "./city-dialogue-location.js";
 import {createHash} from "node:crypto";
-import {getCityLocation,isStripClubArea} from "./city-navigation.js";
-import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
 import {SOFIA_DRIVER_PROFILE} from "./sofia-romantic-initiative.js";
 import {readOwnNamedPlan} from "./living-world/resident-life-plans.js";
-import {asksForStoryRecall} from "./prior-story-recall.js";
 
 export const MAX_CITY_TEXT_ID="max";
 const LIMIT=240, THREAD=28;
@@ -80,15 +77,9 @@ const generic={
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
  other:["Я на связи, Макс. Что случилось?","Расскажи чуть подробнее, Макс.","О чём именно ты, Макс?"],
 };
-// Keep location questions on the verified-data path in production.
-export function isCityTextLocationQuestion(text){
- // "Помнишь, где ты оставила компас?" asks about a past action. Remove
- // only that clause, so a separate "А ты где?" still uses live evidence.
- if(asksForStoryRecall(text)){
-  text=String(text).replace(/(?:^|[\s,])(?:ты где|где ты)\s+(?:(?:его|её|ее|их|это|меня|нас)\s+)?(?:тогда|вчера|позавчера|[а-яё]+л(?:[аио](?:сь)?|ся)?)(?![а-яё])/giu," ");
- }
- return /(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/iu.test(text);
-}
+// Match a complete question. "Где ты была утром?" is about the past,
+// even when the player doesn't explicitly ask the speaker to remember.
+export const isCityTextLocationQuestion=asksCurrentLocation;
 
 function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const first=person.name.toLowerCase().split(" ")[0];
@@ -96,25 +87,16 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
  if(isCityTextLocationQuestion(message)){
-  const trip=world?.living_world_execution?.journeys?.[actorId], clock=readCityClock(world?.city_clock);
-  if(cityStamp(realMs)&&cityStamp(trip?.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60_000&&
-     (!clock||trip.clockRevision===clock.revision)&&isLiveResidentInTransit(world,actorId)){
+  const point=readDialoguePlace(world,{id:actorId,name:person.name},realMs,{inbox:true});
+  if(point?.kind==="transit"){
    if(voice==="sofia")return "Я в дороге, Макс. Ещё не добралась.";
    if(driver)return "Макс, я ещё в пути.";
    if(voice==="roman")return "Я пока в дороге, Макс.";
    if(voice==="alina")return "Ещё еду, Макс. Пока не на месте.";
    return "Я ещё в дороге, Макс.";
   }
-  const point=cityStamp(realMs)?projectWorldLocation({world_state:world},actorId,new Date(realMs)):null;
-  if(point&&realMs-Date.parse(point.observedAt)<=15*60_000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)){
-   const name=getCityLocation(point.locationId)?.name;
-   if(name){
-    const place={park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",
-     hotel:"в гостинице",bank:"в банке",cityhall:"в мэрии",mall:"в торговом центре",office:"в деловом квартале",
-     residential:"в жилом квартале",center:"в центре"}[point.locationId];
-    return place?"Я "+place+", Макс.":"Я сейчас в «"+name+"», Макс.";
-   }
-  }
+  const phrase=currentPlacePhrase(point);
+  if(phrase)return "Я "+phrase+", Макс.";
   if(voice==="sofia")return "Макс, давай чуть позже об этом, хорошо?";
   return "Макс, сейчас не могу точно сказать, где я.";
  }

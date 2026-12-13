@@ -23,7 +23,7 @@ import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
-import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
+import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,verifiedCityCast,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
@@ -37,7 +37,7 @@ import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
-import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
+import { isSofiaHomeMorning, ownLocationReply, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
@@ -47,7 +47,7 @@ import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStory
 import {projectParticipationContext} from "./story-participation-intervals.js";
 import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
-import { createCityNavigation, CITY_LOCATIONS, getCityLocation, cityPlaceDisplayName, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, getCityLocation, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
@@ -55,7 +55,7 @@ import {focusIdleExpired,readFocusAcrossAccounts,canRunIdleTask} from "./city-fo
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
-import { projectWorldLocation, projectPublicMovement, isPublicMovementLocation } from "./city-world-location.js";
+import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { readPublicAppointmentPresence } from "./living-world/public-appointment-lifecycle.js";
@@ -90,7 +90,7 @@ import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
-import { createPhoneHomePresence } from "./phone-home-presence.js";
+import { createPhoneHomePresence, createPhoneLocation } from "./phone-home-presence.js";
 import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
@@ -1189,12 +1189,13 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   if(restState?.living_world_home_rest||restState?.living_world_home_egress)return null;
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
-    cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
+    cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
   if (isStripClubStaff(person) && !["stripclub","nightclub"].some(id=>residentPublicLocationAllowed(person,id,cityNow))) return null;
   const lastObserved = projectWorldLocation(row, person.id, now, blocked);
   const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
+  if (!observed && isSofiaHomeMorning(person, cityNow)) return null;
   const position = row?.world_state?.per_character?.[String(person.id)];
   const result=resolveCityPresence({
     characterId: person.id, name: person.name, initiative:person.initiative, routine: getCityZoneRoutine(person, cityNow),
@@ -1659,6 +1660,7 @@ const withTelegramPollingLock = createChatLock({
 });
 let worldLife = null;
 const phone = createPhoneSystem({
+  getPhoneLocation: createPhoneLocation({db,resolveWorldId:getWorldIdForChat}),
   confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
   getCallCityClock: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
@@ -1845,7 +1847,6 @@ const phone = createPhoneSystem({
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
     const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
-    const locationContext = worldId ? sharedHomeContext(await readCityClockState(worldId), memoryCharacter) : "";
     let residentRelationships = "";
     if (worldId) try {
       const residents = await loadScheduledCityResidents(worldId);
@@ -1881,7 +1882,6 @@ const phone = createPhoneSystem({
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
-      locationContext,
       routineContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
@@ -4821,6 +4821,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   delete story._verifiedSceneOutfits;
   delete story._outfitQuestion;
   delete story._cityCastPlace;
+  let cityCast;
   if(ctx.miniStory&&story.world_id&&ctx.sceneOutfitView){
     try{
       const worldId=String(story.world_id),chatId=getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions());
@@ -4858,13 +4859,10 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
           const state=await readCityClockState(worldId), now=new Date();
           const world=state?.world_state, cityNow=cityTimeAt(world?.city_clock,now.getTime());
           if(world&&!cityClockPending(world)){
-            const rows=story.characters.slice(0,20).flatMap(character=>{
-              const at=cityResidentPresence(character,state,cityNow,now);
-              if(at?.presenceSource!=="observed"||!isPublicMovementLocation(at.locationId))return [];
-              return [String(character.name||"Участник").replace(/[\r\n\[\]]/gu," ").slice(0,55)+
-                ": "+cityPlaceDisplayName(at.locationId)+" (ID: "+at.locationId+")"];
-            });
-            if(rows.length)story._cityCastPlace="Последние подтверждённые публичные отметки жителей, не доказательство присутствия в этой сцене. Не выдавай ID и не угадывай закрытую комнату:\n"+rows.join("\n");
+            cityCast=verifiedCityCast({place,world,characters:story.characters,realMs:now.getTime(),
+              presence:character=>cityResidentPresence(character,state,cityNow,now)});
+            story._verifiedCityPlace+=cityCast.position;
+            story._cityCastPlace=cityCast.observations;
           }
         }catch(error){logSafeError("Optional City cast location unavailable",error);}
       }
@@ -5126,8 +5124,9 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
-        const answer = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
+        const tender = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id});
+        const answer = cityCast ? cityCast.ground(item.character_id,tender) : tender;
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5479,6 +5478,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       });
       continue;
     }
+    if(cityCast) finalAnswer=cityCast.ground(character.id,finalAnswer);
     const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
     if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {
       missingCharacters.push(character);
@@ -8835,7 +8835,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         const away=residentIsVacationing(profileWorld?.world_state,person.id);
         const vacationDueCityAt=away?vacationDueForResident(profileWorld?.world_state,String(worldId),person.id,cityNow.getTime(),now.getTime()):null;
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
-        const publicPositionUnavailable = unavailable || pending || isSofiaHomeMorning(person, cityNow) || presence?.presenceSource !== "observed";
+        const publicPositionUnavailable = unavailable || pending || presence?.presenceSource !== "observed";
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:away?[]:cityInvitationVenues(person),...(away?{away:true,vacationDueCityAt}:{}),
           sharedHomePresence: showHomePresence && !unavailable && !isLiveResidentInTransit(profileWorld?.world_state,person.id) ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
@@ -9634,7 +9634,7 @@ function cityFrameLight(time) {
 }
 
 function visualPresenceEligible(person, observed, cityNow) {
-  return !isSofiaHomeMorning(person, cityNow) && residentPublicLocationAllowed(person, observed.locationId, cityNow) &&
+  return residentPublicLocationAllowed(person, observed.locationId, cityNow) &&
     (!(observed.locationId === "nightclub" || observed.locationId.startsWith("club")) || cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6);
 }
 

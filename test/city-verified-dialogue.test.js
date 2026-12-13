@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection,verifiedCityDialoguePlace} from "../src/city-verified-dialogue.js";
+import {verifiedCityCast,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection,verifiedCityDialoguePlace} from "../src/city-verified-dialogue.js";
 import {stripInternalPlannerText} from "../src/output-sanitizer.js";
 import {limitProviderMessages} from "../src/story-context.js";
 import {buildCityMeeting} from "../src/city-meetings.js";
@@ -57,4 +57,30 @@ test("verified City facts survive compact provider prompt limits",()=>{
  assert.match(messages[0].content,/Макс подарил машину Софии/u);
  assert.match(messages[0].content,/София и Макс уже дома/u);
  assert.doesNotMatch(messages[0].content,/\[\[KEEP/u);
+});
+
+test("only co-located participants of an active City meeting use its place in their spoken replies",()=>{
+ const realMs=Date.parse("2026-12-01T10:00:00Z");
+ const observed={characterId:sofiaId,locationId:"restaurant",presenceSource:"observed"};
+ const meeting=story(buildCityMeeting({character,locationId:"restaurant",expectedLocationId:"restaurant",presence:observed}));
+ const place=verifiedCityDialoguePlace({...base,story:meeting,locationId:"restaurant"});
+ const other={id:"other",name:"Алина",age:26};
+ const person={public_location_id:"restaurant",public_location_at:new Date(realMs-60000).toISOString()};
+ const world={per_character:{[sofiaId]:person,other:{...person,public_location_id:"cafe"}}};
+ const input={place,world,realMs,characters:[character,other],presence:c=>c.id===sofiaId?observed:
+   {...observed,characterId:other.id,locationId:"cafe"}};
+ const cast=verifiedCityCast(input);
+ assert.match(cast.position,/София/);
+ assert.doesNotMatch(cast.position,/Алина|Кафе/);
+ assert.match(cast.observations,/Алина: Кафе/);
+ assert.equal(cast.ground(sofiaId,"Я дома."),"Я сейчас в ресторане.");
+ assert.equal(cast.ground(sofiaId,"Вчера я была дома."),"Вчера я была дома.");
+ assert.equal(cast.ground("other","Я дома."),"Я дома.");
+ for(const override of [{place:null},{place:{id:"resthall",atHome:false}},
+   {presence:()=>({...observed,presenceSource:"schedule"})},{presence:()=>({...observed,characterId:"other"})},
+   {realMs:realMs+7200000},{world:{per_character:{[sofiaId]:{...person,private_zone_id:"clubvip"}}}}]){
+   const missed=verifiedCityCast({...input,...override});
+   assert.equal(missed.position,"");
+   assert.equal(missed.ground(sofiaId,"Я дома."),"Я дома.");
+ }
 });

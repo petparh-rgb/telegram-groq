@@ -75,6 +75,37 @@ test("location and money requests use committed facts, not a fictional provider 
  assert.equal(x.calls(),0);
 });
 
+test("the inbox uses the same restaurant evidence in questions and ordinary replies",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"restaurant",public_location_at:new Date(cityMs-420000).toISOString()}}};
+ const x=fake({world,complete:messages=>{
+  assert.match(messages[0].content,/ТВОЁ МЕСТО СЕЙЧАС: Ресторан/iu);
+  return completion("Сижу дома, отдыхаю. А ты где?");
+ }});
+ const answer=await x.send({...payload,message:"Как вечер?"});
+ assert.equal(answer.threads[0].messages.at(-1).text,"Я сейчас в ресторане. А ты где?");
+ assert.doesNotMatch(JSON.stringify(x.read().city_text_inbox),/сижу дома/iu);
+ const direct=await x.send({...payload,message:"Ты сейчас дома?",nonce:"e0925bb0-4b0d-4c8c-a853-9d0bfa5862de"});
+ assert.equal(direct.threads[0].messages.at(-1).text,"Я в ресторане, Макс.");
+ assert.equal(x.calls(),1);
+ const input=cityTextDialogueInput({...args,world});
+ assert.equal(readGeneratedCityText(completion("Я дома, деньги поступили."),input),null);
+ assert.equal(readGeneratedCityText(completion("Я дома."),{...input,priorReplies:["Я сейчас в ресторане."]}),null);
+});
+
+test("the inbox discards a stale location while writing, then retries with fresh facts",async()=>{
+ const actor={public_location_id:"restaurant",public_location_at:new Date(cityMs).toISOString()};
+ const x=fake({world:{per_character:{[citySofiaId]:actor}},complete:()=>{
+  actor.public_location_id="park";
+  return completion("Я в ресторане.");
+ }});
+ const first=await x.send(payload);
+ assert.equal(first.replyDelayed,true);
+ assert.deepEqual(first.threads[0].messages.map(m=>m.text),[payload.message]);
+ const next=await x.send(payload);
+ assert.deepEqual(next.threads[0].messages.map(m=>m.text),[payload.message,"Я сейчас в парке."]);
+ assert.equal(x.calls(),2);
+});
+
 test("timed out generation leaves conversation unlocked and can be retried",async()=>{
  const x=fake({complete:()=>new Promise(()=>{}),timeoutMs:8});
  const first=await x.send(payload);
@@ -130,5 +161,21 @@ test("a past whereabouts question reaches stored replies while current location 
   const result=await x.send({...payload,message});
   assert.equal(result.threads[0].messages.at(-1).text,"Я в кафе, Макс.",message);
   assert.equal(x.calls(),0);
+ }
+});
+
+test("whereabouts in the past, future or about a different person do not reveal the current speaker's place",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"restaurant",public_location_at:new Date(cityMs).toISOString()}}};
+ for (const [message,answer] of [
+  ["Где ты была утром?","Я дома была утром."],
+  ["Ты где сегодня ужинала?","Я уже рассказывала об ужине."],
+  ["Где ты будешь завтра?","Я дома буду вечером."],
+  ["Где сейчас Алина?","Я не знаю, где она."],
+  ["Ты где работаешь?","Я работаю в офисе."],
+ ]){
+  const x=fake({world,complete:()=>completion(answer)});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,answer,message);
+  assert.equal(x.calls(),1);
  }
 });

@@ -26,6 +26,11 @@ export function hasNonpublicPositionMarker(person){
 export function isHistoricalReplayPosition(person){
  return Boolean(person?.public_location_at&&person.living_world_historical_public_at===person.public_location_at);
 }
+export function isLiveResidentInTransit(world,id){
+ const trip=world?.living_world_execution?.journeys?.[String(id)];
+ const person=world?.per_character?.[String(id)];
+ return Boolean(typeof trip?.id==="string"&&/^[A-Za-z0-9_-]{1,80}$/.test(trip.id)&&person?.living_world_trip_id===trip.id&&!person.public_location_id&&!person.private_zone_id&&!person.shared_home_at);
+}
 export function projectWorldLocation(state,characterId,now=new Date(),unavailable=false){
   if(unavailable)return null;
   const person=state?.world_state?.per_character?.[String(characterId)];

@@ -13,12 +13,14 @@ function makeHarness({
   providerFails = false,
   providerDelayMs = 0,
   providerReplies = null,
+  verifyReply = text=>text,
   orderCallMessages = false,
   storyMessages = [],
   getRelationshipSettingsContext = async () => "",
   getLearningContext,
   confirmSharedHomePresence,
   getCallCityClock,
+  getPhoneLocation,
   getConfirmedEncounterReply,
   getSavedStoryEvidence,
   getSpontaneousEncounterReply,
@@ -117,7 +119,7 @@ function makeHarness({
             lastProviderReply = providerReplies[Math.min(generationIndex++, providerReplies.length - 1)];
           }
           return {
-            choices: [{ message: { content: lastProviderReply } }],
+            choices: [{ message: { content: request.model==="openai/gpt-oss-20b"?verifyReply(lastProviderReply):lastProviderReply } }],
           };
         },
       },
@@ -138,6 +140,7 @@ function makeHarness({
     getLearningContext,
     confirmSharedHomePresence,
     getCallCityClock,
+    getPhoneLocation,
     getConfirmedEncounterReply,
     getSavedStoryEvidence,
     getSpontaneousEncounterReply,
@@ -1249,6 +1252,61 @@ test("Sofia's simulated gift thank-you is available in the City, once, without a
   assert.equal(tables.call_messages.length,1);
   assert.match(tables.call_messages[0].content,/букетом.*Спасибо/);
   assert.ok(replies.every(x=>typeof x.message!=="string"),"the greeting is stored in the City, not also sent to Telegram");
+});
+
+test("Sofia's ordinary restaurant call cannot store an invented home location even if the verifier repeats it",async()=>{
+  const character={id:"a68131a1-65b5-4fcc-a948-6ac7bc136c70",name:"София",age:28};
+  const {phone,ctx,tables,requests}=makeHarness({
+    story:null,characters:[character],getPhoneLocation:async()=>({kind:"public",id:"restaurant"}),
+    providerReplies:["Привет, Макс!","Сижу дома, отдыхаю. А ты где?"],
+  });
+  await phone.startCall(ctx,character.id);
+  await phone.handleCallMessage(ctx,"Как вечер?");
+  const answer=tables.call_messages.at(-1).content;
+  assert.doesNotMatch(answer,/дома/iu);
+  assert.match(answer,/в ресторане/iu);
+  assert.match(answer,/А ты где/iu);
+  const primary=requests.filter(r=>r.model==="qwen/qwen3.8-27b");
+  assert.ok(primary.length>=2);
+  for(const request of primary)assert.match(request.messages[0].content.slice(0,700),/ресторан/iu);
+  const proof=requests.filter(r=>r.model==="openai/gpt-oss-20b").at(-1).messages[1].content;
+  assert.match(proof.slice(0,750),/ресторан/iu);
+  assert.doesNotMatch(JSON.stringify(tables.call_messages),/Сижу дома/iu);
+});
+
+test("location is checked again after the verifier, even when the actor moved mid-turn",async()=>{
+  const character={id:"sofia",name:"София",age:28};
+  for (const [next,expected] of [
+    [{kind:"public",id:"park"},"Я сейчас в парке."],
+    [null,"Сейчас не могу точно сказать, где я."],
+  ]){
+    let moved=false;
+    const {phone,ctx,tables}=makeHarness({
+      story:null,characters:[character],providerReplies:["Алло, Макс!","Я сейчас в ресторане."],
+      getPhoneLocation:async()=>{
+        if (moved && !next)throw new Error("world unavailable");
+        return moved?next:{kind:"public",id:"restaurant"};
+      },
+      verifyReply:text=>{if(text.includes("ресторане"))moved=true;return text;},
+    });
+    await phone.startCall(ctx,character.id);
+    await phone.handleCallMessage(ctx,"Как проходит вечер?");
+    assert.equal(tables.call_messages.at(-1).content,expected);
+    assert.ok(moved);
+  }
+});
+
+test("a verifier cannot introduce a false location into a sound phone reply",async()=>{
+  const character={id:"sofia",name:"София",age:28};
+  const reply="Давно хотела с тобой поговорить.";
+  const {phone,ctx,tables}=makeHarness({
+    story:null,characters:[character],providerReplies:["Алло, Макс!",reply],
+    getPhoneLocation:async()=>({kind:"public",id:"restaurant"}),
+    verifyReply:text=>text===reply?"Сижу дома.":text,
+  });
+  await phone.startCall(ctx,character.id);
+  await phone.handleCallMessage(ctx,"Как вечер?");
+  assert.equal(tables.call_messages.at(-1).content,reply);
 });
 
 test("Sofia's live phone reply and recall verifier use current shared-home confirmation", async () => {

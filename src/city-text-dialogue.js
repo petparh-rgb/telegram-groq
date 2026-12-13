@@ -5,8 +5,9 @@ import {SOFIA_COOPERATIVE_TONE,SOFIA_WITH_MAX_TONE,hasSofiaDirective} from "./ch
 import {readOwnNewYearToast} from "./living-world/new-year-toast.js";
 import {formatPublicAppointmentMemory} from "./living-world/public-appointment-lifecycle.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
-import {getCityLocation,isStripClubArea} from "./city-navigation.js";
-import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
+import {getCityLocation} from "./city-navigation.js";
+import {readDialoguePlace} from "./shared-home-presence.js";
+import {groundCurrentPlace,currentPlaceInstruction} from "./city-dialogue-location.js";
 import {findDeliveryDuplicate,hasForeignSpeakerHeading} from "./reply-delivery-guard.js";
 import {readCityText} from "./city-text-inbox.js";
 
@@ -46,17 +47,17 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const sofia=resident.id===citySofiaId;
  const holidayScope={world,worldId,actorId:resident.id,realMs};
  const holidayMemory=[...readOwnHolidayEncore(holidayScope),...readOwnNewYearArrivalMemory(holidayScope),...readOwnNewYearToast(holidayScope)].map(e=>e.text);
- const point=projectWorldLocation({world_state:world},resident.id,new Date(realMs));
- const place=point&&realMs-Date.parse(point.observedAt)<=15*60000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)
-   ?getCityLocation(point.locationId)?.name:null;
+ const point=readDialoguePlace(world,resident,realMs,{inbox:true});
+ const place=point?.kind==="public"?getCityLocation(point.id)?.name:null;
  // The retried Max turn is still the new message, not a second prior turn.
  const kept=retry?recent.slice(0,-1):recent;
  const prior=kept.map(r=>({автор:r.mine?"Макс":resident.name,текст:tidy(r.text,550)}));
- return {name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
-  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),place??null,appointmentMemory,holidayMemory]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
+ return {point,name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
+  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
   recallQuery:resolveStoryRecallQuery(payload.message,kept.filter(r=>r.mine).map(r=>r.text)),
   messages:[{role:"system",content:[
    "Ты пишешь одну новую реплику вымышленного совершеннолетнего персонажа в личный телефонный чат Максу. Ответь на конкретный смысл последнего сообщения и при необходимости подхвати одну деталь недавнего разговора.",
+   currentPlaceInstruction(point),
    "Пиши по-русски, как в живой переписке: обычно одно-три коротких предложения, можно не задавать вопрос. Не отвечай дежурным «Я на связи», «Что случилось?» или «Расскажи подробнее», если и так ясно, что ответить. Не ставь имя перед репликой и не описывай позы, мимику и действия звёздочками.",
    ...(sofia?[SOFIA_COOPERATIVE_TONE,SOFIA_WITH_MAX_TONE,
     "София — жена Макса. Старые приказы в переписке не образец речи. Если нужна помощь или хочется чего-то вместе, задай вопрос без давления, предложи помочь сама или скажи, чего тебе хочется; не прописывай действия Макса. Не превращай каждое сообщение в признание или обращение «любимый»."]: [roleStyle]),
@@ -83,7 +84,9 @@ export function readGeneratedCityText(completion,input){
     /^(?:я на связи(?:, макс)?(?:[.!]? (?:что случилось|о чем хочешь поговорить))?|расскажи чуть подробнее, макс)[.!? ]*$/iu.test(text)||
     meta.test(text)||canonMoney.test(text)||hasForeignSpeakerHeading(text,"",[input.name,...input.foreign])||
     findDeliveryDuplicate(text,input.priorReplies))return null;
- return text;
+ const grounded=groundCurrentPlace(text,input.point);
+ if(grounded!==text&&(grounded.length>650||findDeliveryDuplicate(grounded,input.priorReplies)))return null;
+ return grounded;
 }
 
 export function createCityTextDialogue({complete,loadProfile,loadSavedStory,timeoutMs=10500}){

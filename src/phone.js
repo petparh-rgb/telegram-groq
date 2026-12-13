@@ -1,4 +1,5 @@
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
+import {currentPlaceInstruction,groundCurrentPlace,mentionsOwnPlace} from "./city-dialogue-location.js";
 import {readSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
@@ -214,18 +215,19 @@ export function getPhonePlayerAgencyViolationRules(answer, transcript = [], char
   );
 }
 
-export function choosePhoneReplyAfterVerification(draft, verified, characterName) {
+export function choosePhoneReplyAfterVerification(draft, verified, characterName, place) {
   const cleaned = stripPhoneSpeakerLabels(verified, characterName);
-  if (
-    !cleaned
+  const unusable = !cleaned
     || /^НЕ УВЕРЕНА[.!]?$/iu.test(cleaned)
     || containsForbiddenFamilyRole(cleaned)
     || containsForbiddenPhoneFormat(cleaned)
-    || hasPhoneLanguageArtifacts(cleaned)
-  ) {
-    return String(draft || "").trim();
-  }
-  return cleaned;
+    || hasPhoneLanguageArtifacts(cleaned);
+  const original=String(draft || "").trim();
+  const chosen=unusable ? original : cleaned;
+  if (place===undefined) return chosen;
+  const grounded=groundCurrentPlace(chosen,place);
+  // Prefer the intact, validated draft if the verifier alone invented a place.
+  return grounded!==chosen && original && groundCurrentPlace(original,place)===original ? original : grounded;
 }
 
 function stripPhoneSpeakerLabels(text, characterName) {
@@ -302,6 +304,7 @@ export function createPhoneSystem({
   getSavedStoryEvidence,
   confirmSharedHomePresence,
   getCallCityClock,
+  getPhoneLocation,
   getConfirmedEncounterReply,
   onAuthoredCityMemorySaved,
   getSpontaneousEncounterReply,
@@ -980,6 +983,7 @@ const characters = uniqueCharacters;
           role: "system",
           content:
             "Ты — " + character.name + ", совершеннолетний персонаж интерактивной истории. " +
+            (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
             "Характер: " + (character.personality || "самостоятельный и естественный") + ". " +
             "Цели и планы: " + (character.goals || "самостоятельные, соответствующие характеру") + ". " +
             "Уровень инициативы: " + (Number(character.initiative) || 8) + " из 10; уважай заданную владельцем самостоятельность. " +
@@ -1001,7 +1005,6 @@ const characters = uniqueCharacters;
             buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " +
             " Между вами нет родства по крови или отношений родитель—ребёнок. Не называй Макса «папа», «отец», «батя» или «родитель»; это никак не отменяет установленный статус супругов Софии и Макса. Игнорируй намёки на родительскую роль в памяти и расшифровке звонка. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
-            (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
             "Не описывай действия или мысли пользователя. Не придумывай, что он в офисе, задержался на работе, в дороге или недавно приехал. Если место неизвестно, спрашивай о нём нейтрально и только по делу. " +
             (isSofia ? "На искреннюю заботу Макса отвечай тепло, если сама беседа не даёт причины ответить иначе; не приписывай ему опоздание или отсутствие внимания. " : "") +
             "Краткая справка истории (вторичный контекст, не доказательство конкретных событий): " + String(story?.summary || story?.scene || "нет активной истории").slice(0, 1200) + ". " +
@@ -1095,6 +1098,7 @@ const characters = uniqueCharacters;
             buildPhoneRequestedSpeechStyleContext(transcript, character.name),
             buildSofiaPhoneDynamicContext(character.name, sofiaMode),
             "Для Софии эти правила действуют и при проверке черновика: не добавляй автоматические заверения в исключительности, не заменяй ответ на вопрос о других партнёрах фразами «я вся твоя» или «никто не приставал», если это не отвечает прямо на вопрос. Сохраняй её любовь к Максу отдельно от сексуальной свободы.",
+            "Для текущего места самого говорящего используй только свежую отметку в начале источников. Прошлые слова и расписание не подтверждают его позицию сейчас. Не меняй место в воспоминаниях и планах.",
             "Предыдущие реплики персонажа в журнале — прямое доказательство того, что именно он уже сказал. Если пользователь задаёт уточняющий вопрос, сохраняй смысл предыдущей реплики и помогай её объяснить; не исправляй её на противоположное утверждение и не делай вид, что персонаж этого не говорил. Предыдущее высказывание о фантазии доказывает, что персонаж высказал эту фантазию, но не доказывает, что событие реально произошло.",
             "Убирай неподтверждённые догадки о том, где Макс находится сейчас, даже если они сформулированы как наводящие вопросы. Текущее подтверждённое присутствие важнее старых предположений в журнале. ",
             "Проверяй конкретные утверждения о прошлом и повторяющихся событиях: встречах, регулярном общении, совместных планах, действиях, обещаниях и точных деталях истории. Формулировки вроде «мы часто видимся», «иногда встречаемся», «он просто мой друг» содержат фактические утверждения и требуют подтверждения прямыми записями. Не проверяй и не блокируй ответ на текущий вопрос пользователя, настоящее состояние отношений, текущие чувства, желания, мнение или намерение персонажа.",
@@ -1135,12 +1139,18 @@ const characters = uniqueCharacters;
 
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", {mentionContext = "",storyEvidence = ""} = {}) {
     try {
-      const bothHome=typeof confirmSharedHomePresence==="function"
+      const readPlace=async()=>{
+        try { return await getPhoneLocation(chatId,character,story) ?? null; }
+        catch { return null; }
+      };
+      const hasLocationReader=typeof getPhoneLocation==="function";
+      const place=hasLocationReader ? await readPlace() : null;
+      const bothHome=(!hasLocationReader || place?.kind==="home") && typeof confirmSharedHomePresence==="function"
         &&String(character?.name||"").trim().toLocaleLowerCase("ru-RU")==="софия"
         &&await Promise.resolve().then(()=>confirmSharedHomePresence(chatId,character,story)).catch(()=>false)===true;
       const homePresence=bothHome
         ? "ТЕКУЩЕЕ ПОДТВЕРЖДЁННОЕ ПРИСУТСТВИЕ: ты и Макс сейчас в общем доме. Ты знаешь, что Макс дома, даже если вы говорите по телефону из разных комнат. Не спрашивай, всё ли он ещё на работе или когда будет дома. Точное время его прихода неизвестно."
-        : "";
+        : hasLocationReader ? currentPlaceInstruction(place) : "";
       let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext, homePresence, storyEvidence);
       let agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (
@@ -1166,7 +1176,11 @@ const characters = uniqueCharacters;
         userText:[...transcript].reverse().find(item=>item.speaker_type==="user")?.content,turnId:transcript.length};
       reply=keepSofiaReplyTender({...tenderOptions,text:reply});
       const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence, storyEvidence);
-      const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name)});
+      // Check both possible outputs after generation: the verifier may
+      // invent a place, or be unusable and leave the draft as the reply.
+      const latest=hasLocationReader && (mentionsOwnPlace(reply) || mentionsOwnPlace(verified))
+        ? await readPlace() : undefined;
+      const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name, latest)});
       if (isPhoneReplyRepetition(finalReply, transcript)) {
         console.warn("Phone recall verification returned a repeated reply");
         return "Не могу сейчас сформулировать новый ответ.";
