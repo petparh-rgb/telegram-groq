@@ -5,7 +5,7 @@ import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from ".
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
-import {appendCityText,isLatestCityText,isLatestCityTextRef,matchesCityTextReplyTarget} from "./city-text-inbox.js";
+import {appendCityText,isLatestCityText,isLatestCityTextRef,matchesCityTextReplyTarget,readRecentCityTextQuote} from "./city-text-inbox.js";
 import {getCityLocation} from "./city-navigation.js";
 import {changeCityPlayerInvitation,projectCityPlayerInvitations} from "./city-player-invitations.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
@@ -52,15 +52,47 @@ export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,fi
 const yes=/^(?:да|помогу|поддержу|согласен|согласна|с удовольствием|давай|буду|смогу|подходит|я приду|конечно)(?:[\s!.,]+(?:давай|согласен|согласна|я приду|подходит|буду))?[\s!.]*$/u;
 const no=/^(?:нет|не смогу|не получится|не буду|не приду|отказываюсь|нет[, ]+спасибо|давай в другой раз)[\s!.]*$/u;
 const cancel=/^(?:отмени|отменяю|давай отменим) (?:просьбу|поручение|встречу|приглашение)[\s!.]*$/u;
+const approvePair=/^(?:(?:да|согласен|согласна)[\s,.:!-]+)?(?:(?:одобряю|одобрить|одобри|подтверждаю|подтвердить|финансирую|оплачу|оплати|согласен на|согласна на)\s+(?:обе|две)(?:\s+заявки)?|обе(?:\s+заявки)?\s+(?:одобряю|одобрить|подтверждаю|финансирую|оплачу|оплати)|да[ ,]+обе(?:\s+заявки)?)[\s!.]*$/u;
 const civicDetails=/^(?:нужны (?:детали|подробности)|(?:дай|пришли) (?:детали|подробности|смету)|расскажи подробнее|почему срочно)[\s!?.]*$/u;
 const partialAmount=/^(?:выдели|выделю|частично)\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3}){1,2})(?:\s+(?:игровых\s+)?кредитов)?[.!\s]*$/u;
 export function isCityActionMessage(message){
  const t=normalize(message);
- return partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
+ return approvePair.test(t)||partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
 }
 
 export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,requireReplyTarget=false}){
  const actor=payload.recipient,t=normalize(payload.message),partial=partialAmount.exec(t);
+ if(financeEnabled&&isKira(roster,actor)){
+  const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.institutionId&&r.requesterId===actor&&r.status==="pending");
+  if(approvePair.test(t)){
+   const fail=text=>({world,text:text+" Ничего не списано."});
+   const quote=readRecentCityTextQuote({world,worldId,actor,cityMs});
+   const [,first,second]=(quote??"").split(":");
+   const grants=[first,second].map(id=>pending.find(r=>r.id===id));
+   if(!first||first===second||grants.some(r=>!r)||requireReplyTarget&&!matchesCityTextReplyTarget({world,worldId,actor,replyTo:payload.replyTo}))
+    return fail("Нужен актуальный список именно из двух заявок. Напиши «какие заявки».");
+   if(!canAct||cityClockPending(world)||readCityClock(world.city_clock)?.paused)
+    return fail("Сейчас не могу провести обе операции.");
+   let next=world;
+   // Both actions use the existing banking validators. The caller persists only
+   // the returned snapshot, so a failed second debit discards the first as well.
+   for(const [index,grant] of grants.entries()){
+    const result=applyCommercePhoneAction({world:next,worldId,characters:roster,cityMs,realMs:realMs-1+index,request:{action:"fund_project",
+      revision:next.living_world_phone_revision??0,payload:{requestId:grant.id,decision:"fund"}}});
+    if(!result.ok)return fail("Не удалось оплатить обе заявки.");
+    next=result.world;
+   }
+   return {world:next,text:"Оплатила обе заявки: "+grants.map(r=>r.institution+" — "+projectCreditText(r.amount)).join("; ")+
+     ". Всего списано "+projectCreditText(grants.reduce((sum,r)=>sum+r.amount,0))+" игровых кредитов."};
+  }
+  const exactName=t.trim().replace(/[.!?]+$/u,"");
+  const named=pending.filter(r=>normalize(r.institution)===exactName||normalize(r.title)===exactName);
+  if(named.length===1){
+   const r=named[0];
+   return {world,replyRef:"project:"+r.id,text:r.purpose+" Нужно "+projectCreditText(r.amount)+
+     " игровых кредитов. Срочность: "+r.urgency+". Ответь «да», «нет» или «выдели [сумма]»."};
+  }
+ }
  if(financeEnabled&&isKira(roster,actor)&&(partial||civicDetails.test(t)||yes.test(t)||no.test(t))){
   const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.institutionId&&r.requesterId===actor&&r.status==="pending");
   const current=pending.find(r=>isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:"project:"+r.id})||
