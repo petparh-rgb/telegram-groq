@@ -974,6 +974,7 @@ const characters = uniqueCharacters;
 
     const completion = await groq.chat.completions.create({
       model: "qwen/qwen3.8-27b",
+      expandedCharacterContext: String(character.name || "").trim().toLowerCase() === "софия",
       messages: [
         {
           role: "system",

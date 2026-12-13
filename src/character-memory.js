@@ -1,4 +1,4 @@
-export function memoryTokens(value) {
+function tokenize(value) {
   const stopWords = new Set(["это", "как", "что", "для", "или", "при", "над", "под", "его", "ее", "они", "она", "the", "and", "for", "with", "from", "that", "this"]);
   return new Set(
     String(value || "")
@@ -23,7 +23,7 @@ function normalizeMemory(value) {
  * Literal word stems improve recall across Russian grammatical forms.
  */
 export function rankRelevantCharacterMemories(memories, query = "", limit = 16) {
-  const queryTokens = memoryTokens(query);
+  const queryTokens = tokenize(query);
   const seen = new Set();
   const candidates = (Array.isArray(memories) ? memories : [])
     .map((item, index) => {
@@ -33,8 +33,15 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
       seen.add(normalized);
       let overlap = 0;
       if (queryTokens.size) {
-        const tokens = memoryTokens(memory);
-        for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+        const tokens = tokenize(memory);
+        for (const token of queryTokens) {
+          if (tokens.has(token)) {
+            overlap += 1;
+          } else if (token.length >= 5 && [...tokens].some(candidate =>
+            candidate.length >= 5 && candidate.slice(0, 5) === token.slice(0, 5))) {
+            overlap += 0.35;
+          }
+        }
       }
       const importance = Math.max(1, Math.min(5, Number(item?.importance) || 1));
       const createdAt = Date.parse(item?.created_at || "");
@@ -63,3 +70,5 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
     .slice(0, Math.max(1, Math.min(30, Number(limit) || 16)))
     .map(({ _recency, _index, relevance, score, ...item }) => item);
 }
+
+export { tokenize as memoryTokens };

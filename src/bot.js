@@ -512,8 +512,10 @@ const groq = {
         delete params.providerTimeoutMs;
         delete params.providerAttemptTimeoutMs;
         delete params.skipSenseNovaLengthRetry;
-        const contextLimit = getProviderContextLimit(params.model);
-        const systemContextLimit = getProviderSystemContextLimit(params.model);
+        const expandedCharacterContext = params.expandedCharacterContext === true;
+        delete params.expandedCharacterContext;
+        const contextLimit = expandedCharacterContext ? 18_000 : getProviderContextLimit(params.model);
+        const systemContextLimit = expandedCharacterContext ? 9_000 : getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
         let aiHordeError = null;
         let groqError = null;
@@ -1822,7 +1824,7 @@ const phone = createPhoneSystem({
       limit: "100",
     });
     const relevantCalls = calls.filter((call) =>
-      String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+      !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
     ).slice(0, 20);
     const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
@@ -1835,7 +1837,7 @@ const phone = createPhoneSystem({
       const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", [...rows].reverse())
         .replaceAll("Пользователь:", "Макс:");
       const summary = String(call.continuity_summary || "").trim();
-      return [summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
+      return ["[call_id:" + String(call.id) + "] [character_id:" + String(characterId) + "]", call.started_at ? "НАЧАЛО ЗВОНКА (время записи): " + String(call.started_at) : "", summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
         .filter(Boolean).join("\n\n");
     }));
 
@@ -2123,7 +2125,7 @@ worldLife = createWorldLifeSystem({
       ? [...ALLOWED_USERS] : [Number(chatId)];
     return canRunIdleTask({
       locallyBusy: () => !pollingReady || memoryBackfillJobs.has("owner") ||
-        ids.some(id => wizards.has(id) || storyQueues.has(id)),
+        ids.some(id => wizards.has(id) || storyQueues.has(id) || processingMiniStories.has(id) || phone.isCallBusy(id)),
       readFocus: () => readCityFocus(chatId),
     });
   },
@@ -2875,6 +2877,7 @@ ${buildCharacterInitiativeRules()}
 1. Сцена взаимодействия с Максом развивается только в ответ на его сообщение или явное действие. При этом самостоятельная жизнь персонажей НЕ останавливается: за кадром они продолжают работу, встречи, отношения и личные дела. Учитывай сохранённые события их жизни и раскрывай их Максу только естественным образом — в разговоре, при вопросе «что нового?» или во время звонка.
 2. Персонажи имеют собственные цели, желания, интересы, страхи и секреты.
 3. Персонаж может проявить инициативу внутри текущего ответа: возразить, пошутить, предложить план, начать одно действие или задать вопрос.
+При выборе инициативы учитывай лично известные незавершённые дела, обещания и совместные планы. Предлагай уместное продолжение, если оно ещё актуально; не повторяй выполненное и не объявляй предложенное уже состоявшимся.
 4. Если сообщение пользователя открывает естественную возможность продвинуть уже начатую сюжетную линию, сделай один конкретный шаг: новое решение, важное действие, раскрытие факта, изменение отношений или последствие. Не ограничивайся повторным обсуждением.
 5. Не перескакивай к следующему событию и не описывай последствия, которые требуют нового решения пользователя.
 6. Сохраняй последствия уже произошедшего и не противоречь установленным фактам.
@@ -2953,6 +2956,8 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
+// Explicitly excluded historical recall attempts; original call logs remain intact.
+const excludedRecallCallIds = new Set(["f9e608fc-e62f-43b3-bb5a-3a2c76e191ba","26cfe2b9-3e37-441e-8215-aa629f2b4799","0642823f-6caf-4482-b930-236e95c957aa","d4fa7576-ca93-4f1c-84ac-d3a88e097c2a","2c4594b4-1409-40c8-a8fe-f85055c02dd9","3e581378-043d-4f4a-95fb-b7e040151ade"]);
 async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   const callFilters = {
     ...(chatId !== null && chatId !== undefined
@@ -2966,7 +2971,7 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   };
   const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
-    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+    !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
   ).sort((a, b) => Number(String(b.story_id) === String(storyId)) - Number(String(a.story_id) === String(storyId))).slice(0, 12);
   const transcripts = await Promise.all(relevant.map(async (call) => {
     const rows = await db("call_messages", {
@@ -3034,8 +3039,10 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
+            "Различай объективное состояние города и личную осведомлённость автора реплики. Не выдавай удалённое местоположение, действия или планы другого жителя за известные автору факты без личного наблюдения, сообщения или другого подтверждённого источника. Последнее известное место не означает текущее присутствие.",
             "СКРЫТАЯ РЕЖИССУРА не является репликой Макса или знанием персонажа. Если герой отвечает на неё как на услышанные слова или знает непроявившийся замысел, исправь это. Реакцию на видимое действие сохрани.",
             "ПРОВЕРКА ПАМЯТИ В ЭТОЙ ЖЕ ПРОВЕРКЕ: каждое утверждение о прошлом (встречи, места, действия, слова, обещания, чувства и события) должно подтверждаться только прямыми источниками в следующем системном сообщении. Контекстные подсказки не доказывают, что событие произошло. Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
+            "При противоречии источников различай время события и время пересказа. Более поздний пересказ сам по себе не отменяет прямую запись события. Если персонаж ранее что-то сказал, это подтверждает факт высказывания, но не обязательно истинность рассказанного. При отсутствии разрешения противоречия не выбирай версию наугад.",
             "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, отклони черновик.",
             "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного.",
             'Верни только один JSON-объект без комментариев: {"status":"unchanged"} если черновик можно показать без правок; {"status":"edited","text":"только готовая реплика персонажа"} если исправил; {"status":"reject"} если нельзя исправить. Никогда не описывай ход проверки в text.'
@@ -3141,11 +3148,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
-    outgoingRelations: () => db("character_relationships", {
+    outgoingRelations: () => readShared.forCharacter(String(character.id), "outgoing-relations-v1", () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
-    }),
+    })),
     archivedFactContext: async () => {
       const recall=await recallContextPromise;
       const archiveOptions={
@@ -3629,6 +3636,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: replyMessages,
+    expandedCharacterContext: String(character.id) === String(citySofiaId),
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
@@ -3687,9 +3695,9 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     });
   }
 
-  // На первом этапе каждый участник обязан дать собственный вклад.
-  // Модель иногда возвращает NONE из-за чрезмерно строгих правил анти-повторов.
-  if (phase === "first" && (!answer || /^NONE$/i.test(answer))) {
+  // Respect intentional silence unless a contribution is required.
+  // Retry empty provider responses and mandatory contributions only.
+  if (phase === "first" && (!answer || (forceContribution && /^NONE$/i.test(answer)))) {
     try {
       const retry = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
@@ -4141,7 +4149,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nСОБСТВЕННЫЕ СОХРАНЁННЫЕ РЕПЛИКИ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nСОБСТВЕННЫЕ СОХРАНЁННЫЕ РЕПЛИКИ:\n${transcript}\nПРЕДЫДУЩАЯ ЛИЧНАЯ СВОДКА ЭТОЙ ЖЕ ИСТОРИИ (не первичный источник):\n${existingStoryMemory?.memory || "нет"}\nПри обновлении сохраняй ранее записанные значимые сведения, если новые прямые источники их не опровергают. Не повышай достоверность неподтверждённых сведений из старой сводки.`,
       },
     ],
     temperature: 0.1,
