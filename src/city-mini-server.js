@@ -14,6 +14,7 @@ import { cityMeetingSceneForDisplay } from "./city-meetings.js";
 import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { createCityWebAuth, readCityWebProof } from "./city-web-auth.js";
+import { cityWebInstallAsset } from "./city-web-install.js";
 import { readCityResidentCreate } from "./city-resident-create.js";
 import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.js";
 import { cityCutoutLooks, isCityPortraitLook, isCityFriendLook } from "./city-character-cutouts.js";
@@ -84,11 +85,22 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     ["/city-web-session","GET"],["/city-web-logout","POST"],
   ]);
   const webHeaders = {...headers,
-    "content-security-policy":headers["content-security-policy"].replace(" https://telegram.org","")+"; frame-ancestors 'none'",
+    "content-security-policy":headers["content-security-policy"].replace(" https://telegram.org","")+"; frame-ancestors 'none'; manifest-src 'self'",
     "x-frame-options":"DENY",
     "x-robots-tag":"noindex, nofollow",
   };
   return function handle(request, response, path) {
+    const installAsset = cityWebInstallAsset(path);
+    if(installAsset){
+      if(!webAuth)return false;
+      if(!["GET","HEAD"].includes(request.method)){
+        response.writeHead(405,{...webHeaders,allow:"GET, HEAD"});response.end();return true;
+      }
+      const {bytes,contentType}=installAsset;
+      response.writeHead(200,{...webHeaders,"content-type":contentType,"content-length":bytes.length,
+        "cache-control":"public, max-age=3600"});
+      response.end(request.method==="HEAD"?undefined:bytes);return true;
+    }
     if(webRoutes.has(path)){
       if(!webAuth)return false;
       const sendWeb=(status,body,more={})=>{
