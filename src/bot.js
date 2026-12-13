@@ -136,6 +136,7 @@ import {readCityStoryLocation,readCityStoryStage,readCityBedroomMoment} from "./
 import {readCityResidentCutout,readCityResidentCutoutIds} from "./city-resident-cutouts.js";
 import { createCityCommerceRuntime } from "./living-world/city-commerce-runtime.js";
 import { mergeGiftConversationLines, projectLiveGiftReactions, validGiftConversation } from "./living-world/live-gift.js";
+import { storyFrameSource } from "./city-story-camera.js";
 import { birthdayCarGiftReply, describeStoryCarGift, sofiaAcceptedStoryCar } from "./living-world/sofia-gift-story-context.js";
 import { giftThanksOpening, selectGiftThanksCalls } from "./living-world/gift-thanks-call.js";
 import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/operator-http.js";
@@ -9531,7 +9532,7 @@ async function loadMiniStoryTranscript(chatId,id){
     const {ledger,historical,messages,accepted}=await loadTranscriptInputs({
       readLedger:()=>readOptionalParticipationLedger(id,characters),
       readHistorical:ledger=>loadHistoricalParticipants({ledger,activeCharacters:characters,loadCharacters:ids=>loadCharacterBatch(db,ids)}),
-      readMessages:()=>db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id",order:"created_at.desc,id.desc",limit:"61"}),
+      readMessages:()=>db("messages",{story_id:"eq."+id,role:"in.(user,assistant)",select:"id,role,content,created_at,character_id,delivered_at",order:"created_at.desc,id.desc",limit:"61"}),
       readAccepted:()=>db("story_invitations",{story_id:"eq."+id,status:"eq.accepted",select:"event_message_id,character_id",limit:"100"})
     });
     const names=new Map(historical.map(c=>[String(c.id),c.name]));
@@ -9588,14 +9589,21 @@ async function loadMiniStoryTranscript(chatId,id){
     }
     const giftLines=names.has(citySofiaId)&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"
       ? projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"story",id,citySofiaId)
-          .map(r=>({...r,role:"assistant",name:names.get(citySofiaId)})) : [];
+          .map(r=>({...r,role:"assistant",name:names.get(citySofiaId),speakerId:citySofiaId,frameKey:r.id})) : [];
     const postShower=active&&stageLocation?.id===showerRoom&&characters.length===1&&String(characters[0].id)===citySofiaId&&
       await readPostShowerSceneAvailability({db,worldId:String(worldId)});
     const bedroomMoment=active&&stageLocation?.id==="homebedroom"&&characters.length===2&&
       await readCityBedroomMoment({db,worldId:String(worldId),storyId:id,participantIds:characters.map(c=>String(c.id))});
     return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,bedroomMoment,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+      stageSince:stageLocation?.positionSince,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
-      messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at})),giftLines)};
+      messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>{
+        const key=String(m.id);
+        if(participationEvents.has(key))return {role:"event",name:"Событие",text:participationEvents.get(key),createdAt:m.created_at};
+        if(invitationEvents.has(key))return {role:"event",name:"Событие",text:invitationEvents.get(key)+" — новый участник истории.",createdAt:m.created_at};
+        return {role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at,
+          ...storyFrameSource(m)};
+      }),giftLines)};
   };
   return processing ? read() : withChatLock(chatId,read);
 }

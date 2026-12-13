@@ -30,7 +30,8 @@ const friends=[alina,victoria];
 const extra="62345678-1234-1234-1234-123456789abc";
 import {detectBedroomMoment} from "../../src/city-bedroom-kiss.js";
 let testBedroomMoment=null;
-const homeStory="82345678-1234-1234-1234-123456789abc";
+// This stable story ID selects the standing photo in the monochrome set.
+const homeStory="82345678-1234-1234-1234-123456789aba";
 const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
@@ -41,6 +42,10 @@ const npcStories=new Map();let npcActive=null;
 let commerceWorld={};
 let location=npcFixture?"cafe":commerceFixture?"restaurant":process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
+const cameraGroup=[{characterId:sofia,name:"София"},{characterId:alina,name:"Алина"},
+  {characterId:newResidentId,name:"Тестовый житель"},{characterId:victoria,name:"Виктория"}];
+const cameraLines=[];
+const cameraScene=()=>webFixture&&["initial","story-group","story-living"].includes(phase);
 let resident=null;
 const moves=[];
 const now=()=>new Date(phase==="home-keys"?"2026-12-09T19:10:00Z":phase==="collect-order"?"2026-12-09T19:00:00Z":commerceFixture||phase==="club_closed"?"2026-12-09T12:00:00Z":"2026-12-09T23:15:00Z");
@@ -256,7 +261,11 @@ const miniOptions={
     messages:projectLiveGiftReactions(commerceWorld,world,"story",id,sofia).map(row=>({...row,role:"assistant",name:"София"})),
   }:npcFixture?(()=>{
     const f=[...npcStories.values()].find(x=>x.id===id);return f?{...f,title:"Тест",active:npcActive===id,lastId:String(f.messages.length),participants:[{name:"София",characterId:sofia}]}:null;
-  })():id===homeStory&&webFixture?{
+  })():id===homeStory&&cameraScene()?{
+    id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",active:true,
+    stageLocationId:phase==="story-living"?"homeliving":"homehall",stageSince:"2020-01-01T10:00:00Z",
+    lastId:String(cameraLines.length+1),messages:cameraLines,participants:phase==="story-group"?cameraGroup:cameraGroup.slice(0,1),
+  }:id===homeStory&&webFixture?{
     id,title:"Разговор дома — София",scene:"Локация: общий дом Макса и Софии.",postShower:phase==="post-shower",bedroomMoment:phase==="bedroom_pair"?testBedroomMoment:null,stageLocationId:phase==="post-shower"?"homebathroom":phase==="street-story"?"residential":isBedroom()?"homebedroom":"homehall",active:true,lastId:"1",messages:phase==="bedroom_duo"?[{id:"1",role:"assistant",name:"Дмитрий",text:"Привет! Рад вас видеть."}]:[],
     participants:[{characterId:sofia,name:"София"},...(["bedroom_pair","bedroom_trio"].includes(phase)?[{characterId:cityArtemId,name:"Артём"}]:[]),...(["bedroom_duo","bedroom_duo_seated"].includes(phase)?[{characterId:cityDmitryId,name:"Дмитрий"}]:[]),...(phase==="bedroom_trio"?[{characterId:cityVladId,name:"Влад"}]:[])],
   }:id===groupStory&&webFixture?{
@@ -265,6 +274,12 @@ const miniOptions={
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
   storyMessage:async(uid,id,lastId,message,resumeId,outfitView,sceneOutfitView)=>{
+    if(cameraScene()&&uid===user&&id===homeStory){
+      const speaker=cameraGroup[phase==="story-group"&&cameraLines.length===0?3:0];
+      const text=phase==="story-living"?(cameraLines.length===0?"*Сажусь на диван*":"*Встаю с дивана*"):"Я здесь, Макс.";
+      cameraLines.push({name:"Макс",role:"user",text:message},{name:speaker.name,role:"assistant",
+        text,speakerId:speaker.characterId,frameKey:String(cameraLines.length+3),createdAt:new Date().toISOString()});
+    }
     if(webFixture&&phase==="bedroom_pair"&&id===homeStory) {
       const cue=detectBedroomMoment({role:"user",character_id:null,content:message});
       if(cue)testBedroomMoment=cue==="ended"?null:cue;
@@ -281,6 +296,8 @@ const miniOptions={
   loadStoryBackdrop:async(u,id,room,requested)=>{
     if(!webFixture||u!==user)return null;
     if(id===homeStory){
+      if(phase==="story-living")return room==="homeliving"&&["homeliving-sofia-couch-stand","homeliving-sofia-couch-side"].includes(requested)
+        ?{...hallFixture,composition:requested}:null;
       if(phase==="post-shower")return room==="homebathroom"?
         (requested?.startsWith("homebathroom-sofia-shower-")?{...composedBedroom,composition:requested}:bedroomFixture):null;
       if(phase==="street-story")return room==="residential"?hallFixture:null;
@@ -303,8 +320,9 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","story-group","story-living","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
+      if(next==="story-group"||next==="story-living")cameraLines.length=0;
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }

@@ -48,7 +48,7 @@ test("active home conversation takes its verified room instead of the initial ha
     assert.equal(query.world_id,"eq."+worldId);
     if(table==="stories")return [current];
     assert.equal(table,"bot_city_positions");
-    return [{world_id:rowWorld,location_id:locationId}];
+    return [{world_id:rowWorld,location_id:locationId,updated_at:"2026-12-10T08:45:00Z"}];
   };
   const lookup=(active=true,story=raw)=>readCityStoryLocation({db,worldId,chatId:String(user),story,active});
   const get=(expectedLocationId)=>readCityStoryStage({db,worldId,chatId:String(user),storyId:id,expectedLocationId,
@@ -56,6 +56,8 @@ test("active home conversation takes its verified room instead of the initial ha
       assert.equal(world,worldId);assert.equal(room,locationId);reads++;afterRead?.();return file;
     }});
   assert.equal((await lookup())?.id,"homebedroom");
+  assert.equal((await lookup()).positionSince,"2026-12-10T08:45:00Z");
+  assert.equal((await lookup(false)).positionSince,undefined);
   assert.equal((await lookup(false))?.id,"homehall");
   assert.equal((await lookup(true,{...raw,title:"Вечер дома",scene:"Локация: Гостиная."}))?.id,"homeliving");
   assert.equal(await get("homehall"),null);
@@ -100,6 +102,32 @@ test("the scene image is private, with a setting marker for a story with any kno
     participants=[];assert.equal((await get()).stage,undefined);
     assert.equal(reads,1);
   }finally{s.closeAllConnections?.();await new Promise(r=>s.close(r));}
+});
+
+test("the private transcript projects only the active scene's camera, without message keys",async t=>{
+  const participants=[{characterId:citySofiaId,name:"София"}];
+  const reply={role:"assistant",name:"София",text:"Вот и я."};
+  const line={...reply,speakerId:citySofiaId,frameKey:"private-key"};
+  let story={...raw,stageLocationId:"restaurant",participants,active:true,messages:[line]};
+  const h=createCityMiniHandler({botToken:token,allowedUsers:new Set([user]),
+    loadStoryBackdrop:async()=>file,loadStoryTranscript:async()=>story});
+  const server=createHealthServer(()=>({ready:true}),h);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  t.after(()=>server.close());
+  const url="http://127.0.0.1:"+server.address().port+"/city-story-transcript";
+  assert.equal((await fetch(url,{headers:{"X-Story-Id":id}})).status,401);
+  const read=async()=>await (await fetch(url,{headers:{"X-Telegram-Init-Data":signed(),"X-Story-Id":id}})).json();
+  const body=await read();
+  assert.equal(body.stage.id,"restaurant");
+  assert.deepEqual(body.stage.camera,{speakerId:citySofiaId,shot:"medium"});
+  assert.deepEqual(body.messages,[reply]);
+  assert.ok(!JSON.stringify(body).includes("private-key"));
+  const current=story;
+  for(const patch of [{active:false},{messages:[reply]},{messages:[{...line,speakerId:cityArtemId}]},
+    {messages:[{...line,role:"user"}]},{stageLocationId:null},{participants:[]}]){
+    story={...current,...patch};
+    assert.equal((await read()).stage?.camera,undefined);
+  }
 });
 
 test("Sofia's seated bedroom art is scoped to the opted-in, active, verified room and sole exact participant",async()=>{

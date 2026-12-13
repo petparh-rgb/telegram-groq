@@ -11,10 +11,13 @@ export const sofiaLivingLooks = Object.freeze({
 export const sofiaLivingLook = key=>Object.hasOwn(sofiaLivingLooks,key)?sofiaLivingLooks[key]:null;
 
 // Stable across reloads/polling and independent of real/game clocks.
-export function chooseSofiaLivingComposition(storyId, keys) {
+export function chooseSofiaLivingComposition(storyId, keys, pose=null) {
   if(typeof storyId!=="string"||!storyId||keys.length!==6)return null;
   let hash=2166136261;
   for(const char of storyId)hash=Math.imul(hash^char.charCodeAt(0),16777619);
   const slot=(hash>>>0)%16;
+  // Only these two photographs share an outfit. A pose must never select
+  // another wardrobe or replace the ordinary cutout for this story.
+  if(slot<4&&(pose==="sit"||pose==="stand"))return keys[pose==="sit"?0:1];
   return slot>=8?null:keys[slot<4?slot%2:slot-2];
 }
