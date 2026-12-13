@@ -154,7 +154,7 @@ import { RELATIONSHIP_METRICS, parseRelationshipMetricInput, buildRelationshipMe
 import { resolveCharacterMentions, formatCharacterMentionContext, formatCharacterIdentityRules } from "./character-mentions.js";
 import { resolveAuthorialArrivals, hasExplicitCharacterInvitationIntent } from "./story-arrivals.js";
 import { buildPhoneMentionContext } from "./phone-mentions.js";
-import { formatPhoneStoryAttendance, phoneAttendanceName, readPhoneStoryAttendance } from "./phone-story-attendance.js";
+import { formatPhoneStoryAttendance, phoneAttendanceName, phoneWitnessedSceneName, readPhoneStoryAttendance } from "./phone-story-attendance.js";
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 import { filterWorldCharacterMemories } from "./world-memory-scope.js";
@@ -1733,7 +1733,8 @@ const phone = createPhoneSystem({
     }
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
-    if (!encounterId && phoneAttendanceName(query)) {
+    const witnessedSceneRecall=phoneWitnessedSceneName(query);
+    if (!encounterId && (phoneAttendanceName(query)||witnessedSceneRecall)) {
       try {
         const attendance = await readPhoneStoryAttendance(db, {
           chatId: getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
@@ -1741,6 +1742,7 @@ const phone = createPhoneSystem({
         });
         if (attendance) return formatPhoneStoryAttendance(attendance, Boolean(callStory?.id));
       } catch (error) { logSafeError("Phone story attendance unavailable", error); }
+      if(witnessedSceneRecall)return "Не могу уверенно понять, какую сцену ты имеешь в виду. Напомни, где это было?";
     }
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);

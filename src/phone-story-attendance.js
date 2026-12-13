@@ -15,8 +15,18 @@ export function phoneAttendanceName(query){
     ||text.match(new RegExp("^"+prefix+name+" был[аи]?"+tail+"$","u"))?.[1]||"";
 }
 
+// A player can refer back to a witnessed scene without phrasing it as a
+// yes/no attendance question. Recover the named participant, not the action.
+export function phoneWitnessedSceneName(query){
+  const text=normalizeWords(query).replace(/[?.!]+$/u,"");
+  if(text.includes("*"))return "";
+  const name=text.match(/(?:^|[\s,.])(?:я )?(?:вспомнил[аи]?|помню|помнишь)[,\s]+(?:про\s+|то[,\s]+)?(?:что[,\s]+)?было\s+(?:у тебя\s+)?с\s+([\p{L}]+(?:[- ][\p{L}]+){0,2}?)\s+(?:на моих глазах|при мне)$/u)?.[1]||"";
+  return name.split(/\s+/u).some(word=>["и","или","не","без"].includes(word))?"":name;
+}
+
 export async function readPhoneStoryAttendance(db,{chatId,worldId,characterId,storyId,query}={}){
-  const asked=phoneAttendanceName(query);
+  const witnessName=phoneWitnessedSceneName(query);
+  const asked=phoneAttendanceName(query)||witnessName;
   const chat=normalize(chatId),world=normalize(worldId),caller=normalize(characterId),linked=normalize(storyId);
   if(!asked||![chat,world,caller].every(safeId)||(linked&&!safeId(linked)))return null;
   const scoped=await db("stories",{chat_id:"eq."+chat,world_id:"eq."+world,
@@ -49,11 +59,12 @@ export async function readPhoneStoryAttendance(db,{chatId,worldId,characterId,st
   if(!(Array.isArray(ours)&&ours.some(row=>delivered(row,caller)&&
     resolveCharacterMentions(row.content,roster).mentions.some(person=>person.id===other.id))))return null;
   const gender=normalizeWords(roster.find(row=>String(row.id)===other.id)?.gender);
-  return {name:other.name,gender:/^(female|женщина|женский|ж)$/.test(gender)?"female":"male",storyId:selectedId};
+  return {name:other.name,gender:/^(female|женщина|женский|ж)$/.test(gender)?"female":"male",storyId:selectedId,...(witnessName?{witnessRecall:true}:{})};
 }
 
 export function formatPhoneStoryAttendance(attendance,linked=false){
   if(!attendance)return null;
+  if(attendance.witnessRecall)return "Да, помню, "+attendance.name+" "+(attendance.gender==="female"?"была":"был")+" в той сцене со мной. Что именно ты вспомнил, Макс?";
   return "Да, помню. В " + (linked ? "этой" : "последней нашей") +
     " истории с нами " + (attendance.gender === "female" ? "была " : "был ") + attendance.name + ".";
 }

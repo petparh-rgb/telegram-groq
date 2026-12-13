@@ -1336,11 +1336,17 @@ test("City clock fallback does not substitute wall time and does not intercept u
 });
 
 test("the City phone answers the repeated Артём question from verified past participation without a model guess",async()=>{
-  const {phoneAttendanceName,readPhoneStoryAttendance,formatPhoneStoryAttendance}=await import("../src/phone-story-attendance.js");
+  const {phoneAttendanceName,phoneWitnessedSceneName,readPhoneStoryAttendance,formatPhoneStoryAttendance}=await import("../src/phone-story-attendance.js");
   const question="Ты вспомнила был ли артем или нет?";
   assert.equal(phoneAttendanceName(question),"артем");
   assert.equal(phoneAttendanceName("Ты забыла, что Артём был там?"),"артем");
   for (const q of ["Артём был на пляже?", "Что делал Артём?", "Мог ли там быть Артём?"]) assert.equal(phoneAttendanceName(q),"");
+  const witnessed="Лежу в спальне и вспомнила, то, что было у тебя с Артёмом на моих глазах";
+  assert.equal(phoneWitnessedSceneName(witnessed),"артемом");
+  assert.equal(phoneWitnessedSceneName("Помнишь, что было с Романом при мне?"),"романом");
+  for(const unsafe of ["*Я вспомнил, что было у тебя с Артёмом при мне*","Что будет у тебя с Артёмом при мне?","Вспомнил, что было у тебя с Артёмом в клубе", "Вспомнил, что было у тебя с Артёмом и Романом при мне"]){
+    assert.equal(phoneWitnessedSceneName(unsafe),"");
+  }
   let allowDelivery=true;
   const proof=async(table,params)=>{
     if(table==="stories"){
@@ -1359,20 +1365,27 @@ test("the City phone answers the repeated Артём question from verified past
       content:id==="artem"?"Привет!":"Артём уже у стола."}];
   };
   const lookup=(query=question)=>readPhoneStoryAttendance(proof,{chatId:"123",worldId:"world",characterId:"sofia",query});
-  const harness=makeHarness({story:null,characters:[{id:"sofia",name:"София",age:27}],
-    getConfirmedEncounterReply:async(character,chatId,query,previous,encounterId,callStory)=>{
-      assert.equal(character.id,"sofia");
-      assert.ok(!callStory);
-      return formatPhoneStoryAttendance(await lookup(query));
-    }});
-  await harness.phone.startCall(harness.ctx,"sofia");
-  const callId=harness.tables.calls[0].id;
-  const before=harness.requests.length;
-  assert.equal(await harness.phone.runMiniMessage(harness.ctx,callId,question,harness.tables.call_messages.at(-1)?.id),true);
-  assert.match(harness.tables.call_messages.at(-1).content,/Да, помню.*Артём/);
-  assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
+  for(const [text,expected] of [
+    [question,/Да, помню.*Артём/],
+    [witnessed,/Да, помню, Артём был в той сцене со мной\. Что именно ты вспомнил, Макс\?/],
+  ]){
+    const harness=makeHarness({story:null,characters:[{id:"sofia",name:"София",age:27}],
+      getConfirmedEncounterReply:async(character,chatId,query,previous,encounterId,callStory)=>{
+        assert.equal(character.id,"sofia");
+        assert.ok(!callStory);
+        return formatPhoneStoryAttendance(await lookup(query));
+      }});
+    await harness.phone.startCall(harness.ctx,"sofia");
+    const callId=harness.tables.calls[0].id;
+    const before=harness.requests.length;
+    assert.equal(await harness.phone.runMiniMessage(harness.ctx,callId,text,harness.tables.call_messages.at(-1)?.id),true);
+    assert.match(harness.tables.call_messages.at(-1).content,expected);
+    assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
+  }
+  assert.equal(await lookup("Я вспомнил, что было у тебя с Владом при мне"),null);
   allowDelivery=false;
   assert.equal(await lookup(),null);
+  assert.equal(await lookup(witnessed),null);
 });
 
 test("held call resumes despite an unanswered ringing call that already expired",async t=>{
