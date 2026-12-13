@@ -5,13 +5,18 @@ const phrases={
   park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",
   hotel:"в гостинице",bank:"в банке",cityhall:"в мэрии",mall:"в торговом центре",office:"в деловом квартале",
   residential:"в жилом квартале",center:"в центре",nightclub:"в ночном клубе",
+  restlobby:"в ресторане у входа",resthall:"в основном зале ресторана",
+  restterrace:"на террасе ресторана",restbar:"в баре ресторана",
+  cafehall:"в основном зале кафе",cafecounter:"у стойки в кафе",
+  cafewindow:"в кафе у окна",cafepatio:"на террасе кафе",
 };
 
 export function currentPlacePhrase(place) {
   if (place?.kind==="home") return "дома";
   if (place?.kind==="transit") return "в дороге";
   if (place?.kind!=="public" || !isPublicMovementLocation(place.id) || isStripClubArea(place.id)) return "";
-  return phrases[place.id] || "в «"+getCityLocation(place.id).name+"»";
+  const location=getCityLocation(place.id);
+  return phrases[place.id] || phrases[location.parent] || "в «"+cityPlaceDisplayName(place.id)+"»";
 }
 
 export function currentPlaceInstruction(place) {

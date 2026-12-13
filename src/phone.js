@@ -1079,8 +1079,8 @@ const characters = uniqueCharacters;
         : "";
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
-        storyEvidence,
         homePresence,
+        storyEvidence,
         extractPhoneResidentRelationships(characterMemoryContext),
         storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
         callJournal ? "ПРЯМОЙ ЖУРНАЛ ЭТОГО ЗВОНКА:\n" + callJournal : "",

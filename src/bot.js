@@ -1725,8 +1725,10 @@ const phone = createPhoneSystem({
   },
   getConfirmedEncounterReply: async (character, chatId, query, previousTurns, encounterId, callStory) => {
     const worldId = await getWorldIdForChat(chatId);
-    if (!worldId) return null;
+    if (!worldId || (callStory?.world_id && String(callStory.world_id)!==String(worldId))) return null;
     const state = await readCityClockState(worldId);
+    const locationReply = ownLocationReply(state, character, query);
+    if (locationReply) return locationReply;
     if(!encounterId){
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
@@ -1750,8 +1752,6 @@ const phone = createPhoneSystem({
         toast:readOwnNewYearToast({...scope,includeArchive:true})});
       if(seasonalReply)return seasonalReply;
     }
-    const locationReply = ownLocationReply(state, character, query);
-    if (locationReply) return locationReply;
     const witnessedSceneRecall=phoneWitnessedSceneName(query);
     if (!encounterId && (phoneAttendanceName(query)||witnessedSceneRecall)) {
       try {

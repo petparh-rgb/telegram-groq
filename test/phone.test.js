@@ -1585,3 +1585,27 @@ test("Sofia's saved words reach the phone reply and fact checker, including a sh
  assert.equal(await phone.runMiniMessage(ctx,call.id,"Давай поговорим о работе.",tables.call_messages.at(-1).id),true);
  assert.equal(asked.length,2);
 });
+
+test("the web phone keeps old words and current place separate even after context clipping",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {limitProviderMessages}=await import("../src/story-context.js");
+ const {getProviderContextLimit,getProviderSystemContextLimit}=await import("../src/verification-context.js");
+ const call={id:"two-times",chat_id:123,receiver_id:citySofiaId,call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+ const source="Вчера я сидела дома с книгой.";
+ const character={id:citySofiaId,name:"София",age:28,backstory:"Раньше много читала дома. ".repeat(800)};
+ const {phone,tables,ctx,requests}=makeHarness({calls:[call],story:null,characters:[character],
+  getPhoneLocation:async()=>({kind:"public",id:"restaurant"}),
+  getSavedStoryEvidence:async()=>source+" Читала весь вечер.".repeat(60),
+  providerReplies:[source+" Сижу дома."],
+ });
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Помнишь, что ты делала с книгой?",null),true);
+ assert.equal(tables.call_messages.at(-1).content,source+" Я сейчас в ресторане.");
+ for(const model of ["qwen/qwen3.8-27b","openai/gpt-oss-20b"]){
+  const request=requests.find(r=>r.model===model);
+  const clipped=limitProviderMessages(request.messages,getProviderContextLimit(model),{
+   systemBudgetChars:getProviderSystemContextLimit(model)??undefined,
+  });
+  assert.match(clipped[model.startsWith("qwen/")?0:1].content.slice(0,600),/ТВОЁ МЕСТО СЕЙЧАС: Ресторан/iu);
+  assert.ok(clipped.at(-1).content.includes(source));
+ }
+});

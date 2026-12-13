@@ -53,6 +53,9 @@ test("current self reports are checked without rewriting questions, other people
   assert.equal(groundCurrentPlace("Спасибо! Сейчас дома. Ты как?",restaurant),"Спасибо! Я сейчас в ресторане. Ты как?");
   assert.equal(groundCurrentPlace("Я в ресторане.",{kind:"home"}),"Я сейчас дома.");
   assert.equal(groundCurrentPlace("Я в кафе.",{kind:"public",id:"cafepatio"}),"Я в кафе.");
+  assert.equal(groundCurrentPlace("Я в ресторане.",{kind:"public",id:"resthall"}),"Я в ресторане.");
+  assert.equal(groundCurrentPlace("Я дома.",{kind:"public",id:"restterrace"}),"Я сейчас на террасе ресторана.");
+  assert.equal(groundCurrentPlace("Я на террасе кафе.",{kind:"public",id:"restterrace"}),"Я сейчас на террасе ресторана.");
 });
 
 test("private, expired, future, replayed and inconsistent positions never supply a public place",()=>{
