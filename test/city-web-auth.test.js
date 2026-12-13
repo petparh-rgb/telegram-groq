@@ -174,3 +174,48 @@ test("web auth remains unavailable when disabled or missing an origin", async ()
     });
   }
 });
+
+test("home-screen app assets are same-origin, bounded and never expose world data", async () => {
+  const handler = createCityMiniHandler({ webAccessEnabled:true,webOrigin:origin,botToken:token,allowedUsers,
+    loadState:()=>assert.fail("Public install assets must not load city data") });
+  await serve(handler, async url => {
+    const web=await fetch(url+"/city-web");
+    const html=await web.text();
+    assert.match(html, /rel="manifest" href="\/city-web\/manifest.webmanifest"/);
+    assert.match(html, /rel="apple-touch-icon" href="\/city-web\/icon-180.png"/);
+    assert.match(web.headers.get("content-security-policy"), /manifest-src 'self'/);
+    const mini=await fetch(url+"/city-app");
+    assert.doesNotMatch(await mini.text(), /rel="manifest"|id="city-web-paste-form"/);
+    const path="/city-web/manifest.webmanifest";
+    const manifestResponse=await fetch(url+path);
+    assert.match(manifestResponse.headers.get("content-type"), /^application\/manifest\+json/);
+    assert.equal(manifestResponse.headers.get("set-cookie"),null);
+    const manifest=await manifestResponse.json();
+    assert.deepEqual([manifest.id,manifest.start_url,manifest.scope,manifest.display],
+      ["/city-web","/city-web","/city-web","standalone"]);
+    assert.equal((await fetch(url+path,{method:"POST"})).status,405);
+    assert.equal((await fetch(url+path,{method:"HEAD"})).headers.get("content-type"),manifestResponse.headers.get("content-type"));
+    for (const icon of manifest.icons) {
+      assert.match(icon.src,/^\/city-web\/icon-\d+\.png$/);
+      const response=await fetch(url+icon.src);
+      assert.equal(response.headers.get("content-type"),"image/png");
+      const bytes=Buffer.from(await response.arrayBuffer());
+      assert.equal(bytes.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+      assert.equal(bytes.readUInt32BE(16)+"x"+bytes.readUInt32BE(20),icon.sizes);
+    }
+    assert.equal((await fetch(url+"/city-web/icon-256.png")).status,404);
+    assert.equal((await fetch(url+"/city-api")).status,401);
+  });
+});
+
+test("manual same-origin pairing accepts only a valid local link or bare one-time code", async () => {
+  const {readCityPairInput}=await import("../src/city-web-install.js");
+  const proof="a".repeat(43), local=origin+"/city-web#pair="+proof;
+  assert.equal(readCityPairInput(local,origin),proof);
+  assert.equal(readCityPairInput(" "+proof+" ",origin),proof);
+  for(const bad of [proof+"!",local+"#",local+"?z=1","https://other.example.test/city-web#pair="+proof,
+    origin+"/city-web?x=1#pair="+proof,"javascript:"+proof,origin+"/city-web/pair#pair="+proof,
+    origin.replace("https://","https://x@")+"/city-web#pair="+proof]){
+    assert.equal(readCityPairInput(bad,origin),null,bad);
+  }
+});

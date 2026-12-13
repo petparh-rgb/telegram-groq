@@ -42,6 +42,10 @@ def exercise(driver, engine, fixture):
     expect(web.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
     expect(web.locator("#city-shell")).to_be_hidden()
     assert web_headers == []
+    manifest_link=web.locator('link[rel="manifest"]')
+    expect(manifest_link).to_have_attribute("href","/city-web/manifest.webmanifest")
+    manifest=wc.request.get(origin+manifest_link.get_attribute("href")).json()
+    assert manifest["display"]=="standalone" and manifest["start_url"]=="/city-web"
     tg.goto(origin + "/city-app",wait_until="domcontentloaded")
     expect(tg.locator("#hero-position")).to_contain_text("Жилой район")
     tg.locator("#city-more-toggle").tap()
@@ -374,6 +378,27 @@ def exercise(driver, engine, fixture):
     expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
     expect(replayed.locator("#city-shell")).to_be_hidden()
     assert not rc.cookies()
+    # Recreate an installed app's cookie jar; a fresh authorized link can be
+    # pasted without navigating outside the standalone window.
+    pc, pasted = make_page()
+    pasted.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true});")
+    pasted.goto(origin+manifest["start_url"],wait_until="domcontentloaded")
+    expect(pasted.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
+    pasted.locator(".city-web-pair-form summary").tap()
+    pasted.locator("#city-web-paste").fill("https://unrelated.test/city-web#pair="+"x"*43)
+    pasted.locator("#city-web-paste-submit").tap()
+    expect(pasted.locator("#city-web-gate-status")).to_contain_text("именно от этого Города")
+    assert not pc.cookies()
+    paired=tg.request.post(origin+"/city-web-pair-link",headers={"X-Telegram-Init-Data":fixture["signed"]})
+    assert paired.ok
+    pasted.locator("#city-web-paste").fill(origin+paired.json()["path"])
+    with pasted.expect_response(lambda r:r.url.endswith("/city-web-exchange") and r.status==200):
+        pasted.locator("#city-web-paste-submit").tap()
+    expect(pasted.locator("#hero-position")).to_contain_text("Центр города")
+    pasted.reload(wait_until="domcontentloaded")
+    expect(pasted.locator("#hero-position")).to_contain_text("Центр города")
+    assert pasted.url==origin+"/city-web"
+    expect(pasted.locator("#city-web-install-guide")).to_be_hidden()
     web.locator("#city-more-toggle").tap()
     web.locator("#settings-tab").tap()
     web.locator("#city-web-logout").tap()

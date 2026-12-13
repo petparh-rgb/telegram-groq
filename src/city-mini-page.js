@@ -1,3 +1,4 @@
+import {readCityPairInput} from "./city-web-install.js";
 import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale,cityArchitecturalFloorReferences,projectCityArchitecturalFloor} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
 import {cityHolidayClubArt} from "./city-holiday-club-art.js";
@@ -636,9 +637,30 @@ export const cityMiniWebHtml = cityMiniHtml
   .replace('<script src="https://telegram.org/js/telegram-web-app.js"></script>','')
   .replace('<main id="city-shell">','<main id="city-shell" hidden>')
   .replace('class="city-web-gate" hidden','class="city-web-gate"')
-  .replace('<title>Memory AI — Город</title>','<meta name="apple-mobile-web-app-capable" content="yes"><title>Memory City</title>');
+  .replace("<body>",'<body class="city-web-surface">')
+  .replace('<title>Memory AI — Город</title>',`<meta name="theme-color" content="#130d20">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Город">
+<link rel="manifest" href="/city-web/manifest.webmanifest"><link rel="apple-touch-icon" href="/city-web/icon-180.png">
+<title>Memory AI — Город</title>
+<style>
+body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.city-web-install-guide,.city-web-pair-form{margin:12px 0}
+.city-web-pair-form input{width:100%;margin-top:5px;font-size:16px}
+</style>`)
+  .replace('<button id="city-web-recheck"',`<details class="city-web-pair-form">
+<summary>Вставить ссылку вручную</summary><p>Если ссылка открылась в Safari, скопируй новую одноразовую ссылку из настроек «Города» в Telegram и вставь здесь. Не пересылай её другим.</p>
+<form id="city-web-paste-form">
+<label>Одноразовая ссылка или код<input id="city-web-paste" type="text" maxlength="512" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
+<button id="city-web-paste-submit" type="submit">Войти</button>
+</form></details><button id="city-web-recheck"`)
+  .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
+<summary>Добавить «Город» на экран iPhone</summary>
+<p>В Safari нажми «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», оставь его включённым.</p>
+<p>Установленный «Город» работает через интернет и использует те же сохранения.</p>
+</details><button id="city-web-logout"`);
 
 export const cityMiniScript = `
+const readCityPairInput=${readCityPairInput.toString()};
 const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt})}));
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
@@ -680,14 +702,15 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
     return response;
   }
-  async function openStandaloneCity(){
+  async function openStandaloneCity(pastedProof=null){
     if(!webSurface||webAuthenticating||webAuthenticated)return;
     const hint=byId("city-web-gate-status"),retry=byId("city-web-recheck");
-    webAuthenticating=true;
+    const pasteButton=byId("city-web-paste-submit");
+    webAuthenticating=true;pasteButton.disabled=true;
     hint.textContent="Проверяем вход…";retry.hidden=true;
     try{
       const fragment=String(window.location.hash||"");
-      const proof=/^#pair=([A-Za-z0-9_-]{32,100})$/.exec(fragment)?.[1];
+      const proof=pastedProof||/^#pair=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1];
       if(fragment)window.history.replaceState(null,"","/city-web");
       if(proof){
         const exchanged=await fetch("/city-web-exchange",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -704,7 +727,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       byId("city-web-gate").hidden=true;byId("city-shell").hidden=false;
       void load();
     }catch{hint.textContent="Не удалось проверить вход. Попробуй ещё раз.";}
-    finally{webAuthenticating=false;retry.hidden=webAuthenticated;}
+    finally{webAuthenticating=false;pasteButton.disabled=false;retry.hidden=webAuthenticated;}
   }
   const isCityPairPath=path=>typeof path==="string"&&path.startsWith("/city-web#pair=")&&
     /^[A-Za-z0-9_-]{32,100}$/.test(path.slice("/city-web#pair=".length));
@@ -724,7 +747,18 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }catch{hint.textContent="Не удалось получить ссылку. Попробуй ещё раз.";}
     finally{webPairPending=false;button.disabled=false;}
   }
-  byId("city-web-recheck").addEventListener("click",openStandaloneCity);
+  byId("city-web-recheck").addEventListener("click",()=>void openStandaloneCity());
+  if(webSurface)byId("city-web-paste-form").addEventListener("submit",event=>{
+    event.preventDefault();
+    if(webAuthenticating)return;
+    const input=byId("city-web-paste"),proof=readCityPairInput(input.value,window.location.origin);
+    if(!proof){
+      byId("city-web-gate-status").textContent="Нужна одноразовая ссылка именно от этого Города.";
+      return;
+    }
+    input.value="";
+    void openStandaloneCity(proof);
+  });
   if(webSurface)window.addEventListener("hashchange",()=>{
     if(webAuthenticated){if(window.location.hash)window.history.replaceState(null,"","/city-web");}
     else void openStandaloneCity();
@@ -4836,6 +4870,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   if(webSurface){
     for(const id of ["close","open-stories","open-settings","phone-return"])byId(id).hidden=true;
     byId("city-web-logout").hidden=false;
+    const standalone=navigator.standalone===true||window.matchMedia("(display-mode: standalone)").matches;
+    byId("city-web-install-guide").hidden=standalone;
     void openStandaloneCity();
   }else{
     app?.ready();app?.expand();load();
