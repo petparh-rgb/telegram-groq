@@ -3134,11 +3134,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
-    outgoingRelations: () => db("character_relationships", {
+    outgoingRelations: () => readShared.forCharacter(String(character.id), "outgoing-relations-v1", () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
-    }),
+    })),
     archivedFactContext: async () => {
       const recall=await recallContextPromise;
       const archiveOptions={
