@@ -75,3 +75,25 @@ test("ceiling retained, previous purchases/transfers remain usable after accrual
  assert.ok(transfer.ok);
  assert.ok(readEconomyAccounts(transfer.state,worldId,real+2000));
 });
+
+test("owner ceiling top-up coexists with the existing journal and applies exactly once",async()=>{
+ const {createHash}=await import("node:crypto");
+ const world=fixture(), ledger=world.living_world_city_economy;
+ const a=ledger.accounts.find(x=>x.actorId===playerId);
+ const old=structuredClone(a.journal[0]);
+ const eventKey="worldlife:"+worldId+":max-owner-ceiling:"+playerId;
+ const id=createHash("sha256").update(JSON.stringify([worldId,playerId,eventKey])).digest("hex").slice(0,32);
+ const target=1_000_000_000_000, delta=target-a.balance;
+ a.ownerCeilingGrant=delta;a.balance=target;a.lastRealAt=real+100;
+ a.journal.push({id,eventKey,kind:"capital",category:"owner_ceiling",amount:delta,balanceAfter:target,realAt:real+100,cityAt:start});
+ const checked=wallet(world);
+ assert.equal(checked.balance,target);
+ assert.deepEqual(checked.journal[0],old);
+ const capped=tick(world,capitalizationAnniversary(start,1));
+ assert.equal(wallet(capped).balance,target);
+ const duplicated=structuredClone(ledger);
+ const duplicate=duplicated.accounts.find(x=>x.actorId===playerId);
+ duplicate.journal.push({...duplicate.journal.at(-1),realAt:real+200});
+ duplicate.lastRealAt=real+200;
+ assert.equal(readEconomyAccounts(duplicated,worldId,real+1000),null);
+});
