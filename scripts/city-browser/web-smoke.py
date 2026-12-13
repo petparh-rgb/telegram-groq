@@ -225,7 +225,8 @@ def exercise(driver, engine, fixture):
     expect(stage).to_have_attribute("data-layout","bedroom-duo")
     expect(stage.locator(".story-stage-person img.city-cutout")).to_have_count(2)
     transcript=web.locator("#story-transcript")
-    if transcript.get_attribute("data-full") is None:
+    was_full=transcript.get_attribute("data-full") is not None
+    if not was_full:
         web.locator("#story-full-toggle").tap()
     expect(transcript).to_have_attribute("data-full","")
     conversation=web.locator(".story-conversation")
@@ -245,8 +246,16 @@ def exercise(driver, engine, fixture):
     assert layout["top"]["bottom"] <= layout["room"]["top"]+1, layout
     assert layout["room"]["bottom"] <= layout["chat"]["top"]+1, layout
     assert layout["chat"]["bottom"] <= layout["composer"]["top"]+1, layout
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+    reopen_bedroom("bedroom_duo_seated")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-dmitry-seated")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    assert stage.locator(".story-stage-bg").evaluate("img => getComputedStyle(img).objectFit")=="contain"
     if os.getenv("CITY_DUO_VISUAL_SCREENSHOT"):
         transcript.screenshot(path=os.environ["CITY_DUO_VISUAL_SCREENSHOT"])
+    if not was_full:
+        web.locator("#story-full-toggle").tap()
     web.locator("#story-transcript-back").tap()
     expect(stage).to_be_hidden()
 
