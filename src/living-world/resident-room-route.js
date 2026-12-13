@@ -1,6 +1,7 @@
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
 import {isPublicMovementLocation} from "../city-world-location.js";
+import {getCityRoutine,isSofiaSharedHomeResident} from "../city-routines.js";
 import {isSofiaHomeMorning} from "../shared-home-presence.js";
 
 const H=3600000;
@@ -45,10 +46,14 @@ export const isSharedCommonRoom=id=>sharedCommonRooms.has(id);
 const supported=id=>homeOriginRooms.has(id)||id==="residential";
 
 export function householdRoomObjective(profile,world,cityMs){
-  if(!isSofiaHomeMorning(profile,new Date(cityMs)))return null; // Only the confirmed co-resident of this home.
+  const date=new Date(cityMs);
+  const morning=isSofiaHomeMorning(profile,date);
+  const returning=!morning&&isSofiaSharedHomeResident(profile)&&getCityRoutine(profile,date)?.plannedHomeRest===true;
+  if(!morning&&!returning)return null;
   const scene=world?.sofia_private_encounters?.at?.(-1);
   if(scene?.sofiaId===String(profile.id)&&!scene.endedAt)return null;
-  const date=new Date(cityMs);
+  // An evening return enters through the hall, not straight into a private room.
+  if(returning)return {locationId:"homehall",activity:"Вернулась домой",eveningReturn:true};
   const hour=date.getUTCHours(),minute=date.getUTCMinutes();
   if(hour===6&&minute>=5&&minute<55)return {locationId:showerRoom,activity:showerActivity};
   if(hour===8&&minute>=15&&minute<40)return {locationId:"homebathroom",activity:"Ненадолго зашла в туалет"};

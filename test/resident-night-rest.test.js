@@ -66,3 +66,54 @@ test("legacy home unblocks daytime departure, but missing or conflicting evidenc
   assert.equal(tick({per_character:{resident:state}},t,[profile]).departures,0);
  }
 });
+
+const sofiaId="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
+const sofiaBase={id:sofiaId,name:"София",age:27,citySchedule:{schedule_days:[1,3,5],schedule_start:10,schedule_end:12,schedule_location:"gymweights",schedule_activity:"Тренировка"}};
+const sofia={...sofiaBase,cityAddresses:cityResidentAddresses(worldId,sofiaBase)};
+test("Sofia takes real edges to her own hall on an ordinary evening, not a fictional arrival at the district",()=>{
+ const at=Date.parse("2026-12-07T22:00:00Z");
+ assert.equal(getCityRoutine(sofia,new Date(at-60000)).plannedHomeRest,undefined);
+ assert.ok(getCityRoutine(sofia,new Date(at)).plannedHomeRest);
+ let world={per_character:{[sofiaId]:position("cafe",at)}};
+ const checkpoints=new Set();
+ for(let i=0;i<24;i++){
+   const time=at+i*6*60000;
+   const result=advanceLivePublicMovement({world,worldId,roster:[sofia],cityMs:time,realMs:time,
+     lastSimulatedAt:new Date(at-60000).toISOString(),expandedZones:true});
+   world=result.world;
+   const resident=world.per_character[sofiaId];
+   if(resident.public_location_id)checkpoints.add(resident.public_location_id);
+   if(resident.living_world_home_rest){
+     assert.equal(resident.private_zone_id,"homehall");
+     assert.equal(resident.shared_home_morning,false);
+     assert.equal(resident.living_world_home_rest.unitId,"home");
+     assert.ok(i<20,"Expected a confirmed return by midnight");
+     assert.ok(world.living_world_execution.journal.some(e=>e.type==="arrive"&&e.restrictedOrigin));
+     assert.ok(checkpoints.has("residential"));
+     return;
+   }
+ }
+ assert.fail("Sofia never arrived at home");
+});
+
+test("Sofia can still plan an occasional late club visit and work both overnight shifts",()=>{
+ const starts=[Date.parse("2026-12-10T22:00:00Z"),Date.parse("2026-12-11T22:00:00Z")];
+ for(const start of starts){
+   for(const hours of [0,2,7.99]){
+     const shift=getCityRoutine(sofia,new Date(start+hours*3600000));
+     assert.equal(shift.locationId,"stripclub");
+     assert.equal(shift.plannedHomeRest,undefined);
+   }
+   assert.notEqual(getCityRoutine(sofia,new Date(start+8*3600000)).locationId,"stripclub");
+ }
+ assert.equal(getCityRoutine(sofia,new Date("2026-12-11T10:30:00Z")).locationId,"gym");
+ const date=new Date("2027-02-01T22:00:00Z");
+ const possible=Array.from({length:28},(_,day)=>new Date(date.getTime()+day*86400000))
+   .find(at=>getCityRoutine(sofia,at).locationId==="nightclub");
+ assert.ok(possible,"Optional nights out should not be disabled");
+ assert.equal(getCityRoutine(sofia,new Date(possible.getTime()+3*3600000)).locationId,"nightclub");
+ assert.ok(getCityRoutine(sofia,new Date(possible.getTime()+4*3600000)).plannedHomeRest);
+ const after=tick({per_character:{[sofiaId]:position("clubbar",possible.getTime()+4*3600000)}},
+   possible.getTime()+4*3600000,[sofia]);
+ assert.equal(after.departures,1,"A fresh nightclub position should not keep her out until 06:00 by default");
+});

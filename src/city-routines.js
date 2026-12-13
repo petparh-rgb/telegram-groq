@@ -2,6 +2,7 @@ import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
 import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
+import { citySofiaId } from "./city-sofia-wardrobe.js";
 import {CITY_NEW_YEAR_ACTIVITY,CITY_NEW_YEAR_FRIENDS_ACTIVITY,cityNewYearFriendsAt,eligibleNightClubVisitor,isCityNewYearParty,isClubRoom,isNightClubOpen} from "./night-club.js";
 
 // Times are city UTC hours. Routines are defaults, not records of past events.
@@ -178,6 +179,13 @@ function baseCityRoutine(character, now = new Date()) {
   const registered = registeredRoutine(character, now);
   if (isNightParkResident(character)) return registered;
   if (registered) return registered;
+  // Sofia has a recurring second job. Do not replace her existing daytime
+  // schedule row or let a fallback visit move her out during her work shift.
+  if(String(character.id)===citySofiaId&&isSofiaSharedHomeResident(character)&&character.citySchedule?.schedule_location!=="stripclub"){
+    const night=now.getUTCHours()<6?(now.getUTCDay()+6)%7:now.getUTCDay();
+    if([4,5].includes(night)&&isStripClubOpen(now))
+      return {characterId:String(character.id),name:String(character.name),locationId:"stripclub",activity:"Рабочая смена танцовщицы",sofiaSupplementalShift:true};
+  }
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
   if (!plan) return character.citySchedule ? personalOuting(character, now) : null;
   const day = now.getUTCDay();
@@ -215,10 +223,12 @@ function baseCityRoutine(character, now = new Date()) {
 // boundaries, including Sofia's half-hour transitions.
 export const nextCityRoutineBoundary = (at, end) => Math.min(end, (Math.floor(at / 900000) + 1) * 900000);
 
+export const isSofiaSharedHomeResident = character => normalize(character?.name)==="софия"&&character?.cityAddresses?.home?.unitId==="home";
+
 export function getCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
   if(!addresses)return base;
-  const night=now.getUTCHours()>=23||now.getUTCHours()<6;
+  const hour=now.getUTCHours(), night=hour>=(isSofiaSharedHomeResident(character)?22:23)||hour<6;
   // A registered night shift or a planned outing wins. Sleep is a private
   // home objective, not attendance at a public location.
   if(night&&!base?.locationId)

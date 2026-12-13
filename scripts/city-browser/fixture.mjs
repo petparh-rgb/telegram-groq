@@ -1,3 +1,5 @@
+import {buildCityMeeting} from "../../src/city-meetings.js";
+import {resolveCityStoryStage} from "../../src/city-story-stage.js";
 import {createCityTextDialogue} from "../../src/city-text-dialogue.js";
 import {createCityTextRuntime} from "../../src/city-text-runtime.js";
 import {readCitySocialArt} from "../../src/city-social-art.js";
@@ -29,7 +31,7 @@ const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e";
 const friends=[alina,victoria];
 const extra="62345678-1234-1234-1234-123456789abc";
 import {detectBedroomMoment} from "../../src/city-bedroom-kiss.js";
-let testBedroomMoment=null;
+let testBedroomMoment=null, homeInvite=null;
 const homeStory="82345678-1234-1234-1234-123456789abc";
 const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
@@ -69,7 +71,7 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -247,11 +249,20 @@ const miniOptions={
   },
   visualService:{backdrop:async(chatId,id)=>chatId===user&&id===location&&id==="center"?{bytes:loanIllustration,contentType:"image/webp"}:null},
   meetState:async(_id,loc,character,offerId)=>{
+    if(phase==="room-hop"){
+      homeInvite=buildCityMeeting({character:{id:character,name:"София",age:27},locationId:location,
+        expectedLocationId:loc,confirmedSharedHome:character===sofia,initiatedByCharacter:offerId!==null});
+      if(!homeInvite?.homeInvitation)return {opened:false,message:"Приглашение недоступно."};
+      meetCount++;opened=true;return {opened:true,storyId,message:"Приглашение открыто"};
+    }
     if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false,message:"Собеседник уже не в этой комнате."};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
   loadStories:async()=>["collect-order","home-keys"].includes(phase)?[{id:storyId,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>["collect-order","home-keys"].includes(phase)&&id===storyId?{
+  loadStoryTranscript:async(_,id)=>phase==="room-hop"&&id===storyId&&homeInvite?{
+    id,...homeInvite,active:true,stageLocationId:resolveCityStoryStage(homeInvite)?.id,messages:[],
+    participants:[{characterId:sofia,name:"София"}],
+  }:["collect-order","home-keys"].includes(phase)&&id===storyId?{
     id,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true,lastId:"1",participants:[{characterId:sofia,name:"София"}],
     messages:projectLiveGiftReactions(commerceWorld,world,"story",id,sofia).map(row=>({...row,role:"assistant",name:"София"})),
   }:npcFixture?(()=>{
