@@ -28,12 +28,12 @@ export function readEconomyAccounts(previous,w,realMs){
  if(previous.version!==1||previous.worldId!==w||!Array.isArray(previous.accounts)||previous.accounts.length>MAX)return null;
  const seen=new Set(),used=new Set(),rows=[];
  for(const a of previous.accounts){
-  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||![0,MAX_IMBA_CAPITAL].includes(a.imbaCapital??0)||!money(a.ownerWealthGrant??0)||(a.ownerWealthGrant??0)>MAX_OWNER_WEALTH||a.balance!==OPENING+(a.imbaCapital??0)+(a.ownerWealthGrant??0)+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
+  if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||![0,MAX_IMBA_CAPITAL].includes(a.imbaCapital??0)||!money(a.ownerWealthGrant??0)||(a.ownerWealthGrant??0)>MAX_OWNER_WEALTH||!money(a.ownerCeilingGrant??0)||a.balance!==OPENING+(a.imbaCapital??0)+(a.ownerWealthGrant??0)+(a.ownerCeilingGrant??0)+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
    !(a.playerSequence===undefined||Number.isSafeInteger(a.playerSequence)&&a.playerSequence>=0)||
    !(a.capitalizationStartedAt===undefined&&a.capitalizedMonths===undefined||time(a.capitalizationStartedAt)&&validCapitalizationMonth(a.capitalizedMonths)&&a.capitalizedMonths>0)||
    !(a.lastIncomeDay===null||Number.isSafeInteger(a.lastIncomeDay)&&a.lastIncomeDay>=0)||
    !(a.lastRealAt===null||time(a.lastRealAt)&&a.lastRealAt<=realMs)||!Array.isArray(a.journal)||a.journal.length>KEEP)return null;
-  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,capital=0,ownerWealth=0,lastDay=null,lastCapitalMonth=0;
+  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,capital=0,ownerWealth=0,ceilingGrant=0,lastDay=null,lastCapitalMonth=0;
   for(const t of a.journal){
    if(!t||!eventKey(t.eventKey,w)||used.has(t.eventKey)||t.id!==txId(w,a.actorId,t.eventKey)||!time(t.realAt)||t.realAt<=last||t.realAt>realMs||!time(t.cityAt)||!money(t.amount)||!money(t.balanceAfter))return null;
    if(t.kind==="income"){
@@ -47,6 +47,7 @@ export function readEconomyAccounts(previous,w,realMs){
     earned+=t.amount;lastCapitalMonth=t.month;
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="capital"&&t.category==="owner_wealth"&&t.amount>0&&t.amount===a.ownerWealthGrant&&t.balanceAfter===MAX_OWNER_WEALTH&&t.eventKey==="worldlife:"+w+":max-owner-wealth:"+a.actorId&&ownerWealth===0){ownerWealth=t.amount;}
+   else if(t.kind==="capital"&&t.category==="owner_ceiling"&&t.amount>0&&t.amount===a.ownerCeilingGrant&&t.balanceAfter===LIMIT&&t.eventKey==="worldlife:"+w+":max-owner-ceiling:"+a.actorId&&ceilingGrant===0){ceilingGrant=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
    else if(t.kind==="project_grant"&&t.category==="project_grant"&&assetIdValid(t.grantId)&&t.amount>0&&t.eventKey==="worldlife:"+w+":player-project-grant:"+t.grantId){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
@@ -59,7 +60,7 @@ export function readEconomyAccounts(previous,w,realMs){
    }
    used.add(t.eventKey);last=t.realAt;
   }
-  if(capital>(a.imbaCapital??0)||ownerWealth>(a.ownerWealthGrant??0)||earned>a.earned||spent>a.spent||incoming>(a.incoming??0)||outgoing>(a.outgoing??0)||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&((a.imbaCapital??0)!==0||(a.ownerWealthGrant??0)!==0||a.earned!==0||a.spent!==0||(a.incoming??0)!==0||(a.outgoing??0)!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
+  if(capital>(a.imbaCapital??0)||ownerWealth>(a.ownerWealthGrant??0)||ceilingGrant>(a.ownerCeilingGrant??0)||earned>a.earned||spent>a.spent||incoming>(a.incoming??0)||outgoing>(a.outgoing??0)||lastDay!==null&&lastDay!==a.lastIncomeDay||a.journal.length&&(a.journal.at(-1).balanceAfter!==a.balance||last!==a.lastRealAt)||!a.journal.length&&((a.imbaCapital??0)!==0||(a.ownerWealthGrant??0)!==0||(a.ownerCeilingGrant??0)!==0||a.earned!==0||a.spent!==0||(a.incoming??0)!==0||(a.outgoing??0)!==0||a.lastRealAt!==null||a.lastIncomeDay!==null))return null;
   seen.add(a.actorId);rows.push({...a,journal:a.journal.map(t=>({...t}))});
  }
  const sum=(field)=>rows.reduce((n,a)=>n+(a[field]??0),0);
