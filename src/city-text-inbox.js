@@ -41,7 +41,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
  // Rebuilding a view must not inject an old offer after newer conversation.
  if(projection&&(pairRows.some(r=>r.at>=cityMs)||(rows.length===LIMIT&&Math.min(...rows.map(r=>r.at))>=cityMs)))return world;
  const prune=new Set(pairRows.slice(0,Math.max(0,pairRows.length-THREAD+1)).map(r=>r.id));
- return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:project|security|money|interview):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
+ return {...world,city_text_inbox:{version:1,worldId,rows:[...rows.filter(r=>!prune.has(r.id)),{id,sender:senderId,recipient:recipientId,text,at:cityMs,...(typeof actionRef==="string"&&/^(?:(?:project|security|money|interview):[a-f0-9]{32}|project-pair:[a-f0-9]{32}:[a-f0-9]{32})$/u.test(actionRef)?{actionRef}:{}),...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})}].slice(-LIMIT)}};
 }
 export function readCityText({world,worldId,roster,viewerId=MAX_CITY_TEXT_ID,cityMs}={}){
  const known=residents(roster), rows=ledger(world,worldId);
@@ -121,6 +121,13 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  }
  const options=generic[voice];
  return options[parseInt(key(eventKey).slice(0,5),16)%options.length];
+}
+// A pair is a saved server quote, never inferred from the current queue.
+export function readRecentCityTextQuote({world,worldId,actor,cityMs}){
+ const rows=ledger(world,worldId)?.filter(r=>paired(r,actor,MAX_CITY_TEXT_ID)).slice(-8)??[];
+ const row=rows.findLast(r=>r.sender===actor&&r.at<=cityMs&&cityMs-r.at<=86400000&&
+   typeof r.actionRef==="string"&&/^project-pair:[a-f0-9]{32}:[a-f0-9]{32}$/u.test(r.actionRef));
+ return row?.actionRef??null;
 }
 export function matchesCityTextReplyTarget({world,worldId,actor,replyTo}){
  if(typeof replyTo!=="string")return false;
