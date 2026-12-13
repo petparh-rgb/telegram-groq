@@ -99,12 +99,23 @@ export function cityHolidayNews(now,roster=[]){
  if(season.day===1){
   const found=roster.filter(p=>p?.citySchedule?.profile_key==="city-mayor"&&String(p.name??"").trim());
   const byline=found.length===1?"Мэр · "+String(found[0].name).trim().slice(0,70):"Мэрия";
-  news.unshift({key:"holiday-"+season.year+"-club-gallery",at:Date.UTC(season.year+1,0,1),title:"Новогодняя ночь в клубе",
-   text:"От первых гостей до салюта над городом. Постановочные кадры новогодней ночи.",discussionTopic:"holiday",gallery:["club-arrival","club-tree","club-bar","club-before","club-music","club-midnight","club-terrace","club-lounge","club-karaoke","club-water"]});
   news.unshift({key:"holiday-"+season.year+"-mayor",at:Date.UTC(season.year+1,0,1),title:"Новогоднее обращение мэра",
    text:"Дорогие жители! С Новым годом! Спасибо тем, кто в эту ночь на смене, и всем, кто делает наш город своим домом. Пусть в новом году будет больше поводов собираться вместе. Берегите друг друга и хороших вам праздников!",discussionTopic:"holiday",illustration:"mayor",byline});
  }
+ const archive=cityHolidayClubArchive(now);
+ if(archive&&season.day===1)news.splice(1,0,archive);
+ else if(archive)news.push(archive);
  return news;
+}
+// Seasonal entries are editorial art, not proof anyone attended. Keep their
+// original publication identity while shifting which day's program is shown.
+const clubGallery=Object.freeze(["club-arrival","club-tree","club-bar","club-before","club-music","club-midnight","club-terrace","club-lounge","club-karaoke","club-water"]);
+export function cityHolidayClubArchive(now){
+ if(!(now instanceof Date)||!Number.isFinite(now.getTime()))return null;
+ const year=now.getUTCFullYear(),at=Date.UTC(year,0,1);
+ if(year<2027)return null;
+ return {key:"holiday-"+(year-1)+"-club-gallery",at,title:"Новогодняя ночь в клубе",
+  text:"От первых гостей до салюта над городом. Постановочные кадры новогодней ночи.",discussionTopic:"holiday",gallery:clubGallery};
 }
 export function activeHolidayEvents(now){
  return now instanceof Date?cityHolidayProgram(now).filter(e=>e.startsAt<=now.getTime()&&now.getTime()<e.endsAt):[];

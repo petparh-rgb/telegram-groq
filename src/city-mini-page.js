@@ -2685,7 +2685,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const info=element("div","","calendar-info");
       info.append(element("strong",plan.name),element("small",plan.activity),element("small",plan.locationName));
       if(plan.kind==="group_plan")info.append(element("small","Совместный план · "+(plan.companions||[]).join(", ")));
-      if(plan.kind==="group_result")info.append(element("small",({completed:"Состоялась в симуляции",cancelled:"Отменена",unconfirmed:"Не подтверждена"})[plan.status]||"Не подтверждена"),element("small","Участники плана: "+(plan.companions||[]).join(", ")));
+      if(plan.kind==="group_result")info.append(element("small",({completed:"Состоялась в симуляции",presence_confirmed:"Оба были на месте · разговор не подтверждён",cancelled:"Отменена",unconfirmed:"Не подтверждена"})[plan.status]||"Не подтверждена"),element("small","Участники плана: "+(plan.companions||[]).join(", ")));
       const location=(data?.locations||[]).find(l=>l.name===plan.locationName);
       if(location){
         const open=element("button","Локация ›","secondary");
@@ -4474,7 +4474,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       article.append(line);
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
-      const newsArt=socialNews&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,12):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
+      if(!socialNews&&p.editorial===true)article.append(element("p","Постановочная съёмка","city-news-gallery-hint"));
+      const newsArt=(socialNews||p.editorial===true)&&!p.mature?(Array.isArray(p.gallery)?p.gallery.slice(0,12):[p.illustration]).map(id=>holidayArt.get(id)).filter(Boolean):[];
       const gallery=newsArt.length>1?element("div","","city-news-gallery"):article;
       if(gallery!==article){
         gallery.tabIndex=0;

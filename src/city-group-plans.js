@@ -139,15 +139,23 @@ export function mergePublicPlanResults(previous,results,characters,now=new Date(
   }
   return [...output.values()].sort((a,b)=>b.resolved_at.localeCompare(a.resolved_at)).slice(0,40);
 }
-export function projectPublicPlanResults(raw,characters,now=new Date(),storyState={}){
+export function projectPublicPlanResults(raw,characters,now=new Date(),storyState={},presence=[]){
   const occupied=new Set((storyState.occupiedIds||[]).map(String));
   if(storyState.uncertain||(storyState.active&&!occupied.size))return [];
   const names=new Map((characters||[]).filter(adult).map(c=>[String(c.id),String(c.name)]));
+  const observed=new Map(presence.map(row=>[row.planId,row]));
+  const hasPresence=p=>{
+    const proof=observed.get(p.plan_id);
+    return p.status==="unconfirmed"&&proof?.locationId===p.location_id&&proof.at===Date.parse(p.ends_at)
+      &&p.participant_ids.length===2&&proof.hostId!==proof.guestId&&
+      p.participant_ids.includes(proof.hostId)&&p.participant_ids.includes(proof.guestId);
+  };
   return mergePublicPlanResults(raw,[],characters,now)
-    .filter(p=>now.getTime()-Date.parse(p.ends_at)<=DAY&&!p.participant_ids.some(id=>occupied.has(id)))
+    .filter(p=>(now.getTime()-Date.parse(p.ends_at)<=DAY||hasPresence(p))&&!p.participant_ids.some(id=>occupied.has(id)))
     .slice(0,8).flatMap(p=>p.participant_ids.map(id=>({
       characterId:id,name:names.get(id),locationName:getCityLocation(p.location_id).name,
       activity:ACTIVITIES[p.activity],startsAt:p.starts_at,endsAt:p.ends_at,
-      kind:"group_result",planId:p.plan_id,status:p.status,companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
+      kind:"group_result",planId:p.plan_id,status:hasPresence(p)?"presence_confirmed":p.status,
+      companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
     })));
 }

@@ -1,3 +1,4 @@
+import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {projectSofiaInterviewSocial} from "./living-world/sofia-interview-reaction.js";
 import {sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
 import {readSofiaPhotoPosts,sofiaPhotoCopy,sofiaPhotoFeedScene} from "./city-sofia-photo-posts.js";
@@ -154,7 +155,21 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   }
  }
  const engaged=mature===true?new Set():engagedPublicIds(world,worldId);
+ const occasionPosts=new Set();
  if(mature!==true){
+  if(sofia?.id===citySofiaId){
+   const year=new Date(cityMs).getUTCFullYear();
+   // Approved launch edition; do not relabel the same photographs as a new
+   // shoot every year. Preserve the post and its engagement across skips.
+   const at=Date.UTC(2027,0,1,12);
+   if(year>=2027&&at<=cityMs){
+    const id=digest(worldId,sofia.id,"holiday-editorial","2027");
+    push(id,sofia.id,at,"Новый год в красном","Из моей праздничной съёмки. Кажется, под гирляндами красное платье выглядит совсем иначе, чем у ёлки. Какой кадр оставить первым?",false,null,null,"holiday");
+    posts.at(-1).gallery=["club-arrival","club-tree","club-bar","club-before","club-karaoke","club-water"];
+    posts.at(-1).editorial=true;
+    occasionPosts.add(id);
+   }
+  }
   if(sofia)for(const r of editorial)if(r.mode==="repost"){
    push(r.id,sofia.id,r.at,"София поделилась интервью Макса",r.text,false,null,null,"interview-max");
    posts.at(-1).relatedNewsId=r.postId;
@@ -194,7 +209,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  // The final page also contains photos, gifts and editorial posts. Pin
  // discussions here even when the arrival survived its own 24-post cap.
  const discussed=sorted.filter(p=>!featured.has(p.id)&&engaged.has(p.id)).slice(0,8).map(p=>p.id);
- const pinned=new Set([...featured,...discussed]);
+ const pinned=new Set([...featured,...discussed,...occasionPosts]);
  const publicWindow=new Set([...pinned,...sorted.filter(p=>!pinned.has(p.id)).slice(0,32-pinned.size).map(p=>p.id)]);
  return {
   creatorId:sofia?.id??null,mature:mature===true,

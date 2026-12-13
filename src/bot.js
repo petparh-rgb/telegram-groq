@@ -53,6 +53,7 @@ import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement, isPublicMovementLocation } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
+import { readPublicAppointmentPresence } from "./living-world/public-appointment-lifecycle.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
@@ -9895,7 +9896,8 @@ const cityMiniHandler = createCityMiniHandler({
       try{
         const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
         group=labelSofiaBirthdayPlans(projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState),rows[0]?.world_state);
-        results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState),rows[0]?.world_state);
+        const presence=readPublicAppointmentPresence({world:rows[0]?.world_state,worldId:String(worldId),realMs:Date.now(),cityMs:now.getTime()});
+        results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState,presence),rows[0]?.world_state);
       }catch(error){logSafeError("Public city plans unavailable",error);}
       // A group plan is a forecast, not proof of attendance. Keep the
       // baseline routine distinct; suppress overlapping leisure rows.
