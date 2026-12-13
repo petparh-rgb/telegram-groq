@@ -1,4 +1,4 @@
-const NIGHT_ROOMS=new Set(["nightclub","clubvip","stripclub","stripclubvip"]);
+const NIGHT_ROOMS=new Set(["nightclub","clubvip","clublounge","stripclub","stripclubvip"]);
 const HOUR=3600000;
 export function isCityPublicAppointmentOpen(id,start,end){
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return false;

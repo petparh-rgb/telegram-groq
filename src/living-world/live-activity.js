@@ -1,3 +1,4 @@
+import {ENCORE_ACTIVITY,recordHolidayEncore,readOwnHolidayEncore} from "./holiday-encore.js";
 import {readOwnNewYearArrivalMemory} from "./new-year-attendance.js";
 import {readOwnNewYearToast} from "./new-year-toast.js";
 import {readSpokenOutingPlan} from "./spoken-outing.js";
@@ -27,6 +28,7 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
  if(old!=null&&(old.version!==1||!Array.isArray(old.events)||old.events.length>128))return no;
  const events=(old?.events||[]).filter(e=>inScope(e,worldId)).slice(-128);
  const seen=new Set(events.map(e=>e.id)),fresh=[];
+ let remembered=world;
  for(const p of readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))){
   if(!isAgreedPublicPlan(world,p,cityMs)||cityMs<date(p.starts_at)||cityMs>=date(p.ends_at)||!ordinary.has(p.location_id))continue;
   const id="presence-"+groupPlanId(p);
@@ -43,7 +45,7 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   // Staggered observations require stronger evidence: every current position
   // must be backed by the latest committed arrival of that actor. A later
   // departure or cancellation invalidates that evidence.
-  if(early||new Set(timestamps).size>1){
+  if(p.activity===ENCORE_ACTIVITY||early||new Set(timestamps).size>1){
    const journal=scopedEvents(world,worldId,realMs);
    const rawJournal=world.living_world_execution?.journal;
    if(!Array.isArray(rawJournal)||rawJournal.length>128)continue;
@@ -65,9 +67,10 @@ export function observePublicPlanPresence({worldId,world,roster,realMs,cityMs}){
   const observedCity=early?cityMs:cityTimeAt(clock,observedReal).getTime();
   fresh.push({id,worldId,type:"public_co_presence",cityMs:observedCity,recordedAt:new Date(observedReal).toISOString(),locationId:p.location_id,participantIds:p.participant_ids,knownBy:p.participant_ids});
   seen.add(id);
+  if(p.activity===ENCORE_ACTIVITY)remembered=recordHolidayEncore(remembered,worldId,fresh.at(-1));
  }
  if(!fresh.length)return no;
- return {changed:true,observations:fresh.length,world:{...world,living_world_presence:{version:1,events:[...events,...fresh].slice(-128)}}};
+ return {changed:true,observations:fresh.length,world:{...remembered,living_world_presence:{version:1,events:[...events,...fresh].slice(-128)}}};
 }
 function scopedEvents(world,worldId,realMs){
  const entries=[...(Array.isArray(world?.living_world_execution?.journal)?world.living_world_execution.journal.slice(-128):[]),...(Array.isArray(world?.living_world_presence?.events)?world.living_world_presence.events.slice(-128):[])];
@@ -99,7 +102,7 @@ export function readOwnPublicActivity({worldId,world,actorId,realMs=Date.now()})
  const movement=scopedEvents(world,worldId,realMs).filter(e=>Array.isArray(e.knownBy)&&e.knownBy.includes(actorId)&&(e.actorId===actorId||e.type==="public_co_presence"&&e.participantIds?.includes(actorId)))
  .sort((a,b)=>date(b.recordedAt)-date(a.recordedAt)||b.cityMs-a.cityMs).map(e=>{const text=eventText(e,null,actorId);return text?{id:e.id,cityMs:e.cityMs,text}:null;}).filter(Boolean);
  const scope={world,worldId,actorId,realMs};
- const celebration=[...readOwnNewYearArrivalMemory(scope),...readOwnNewYearToast(scope)];
+ const celebration=[...readOwnHolidayEncore(scope),...readOwnNewYearArrivalMemory(scope),...readOwnNewYearToast(scope)];
  return [...celebration,...movement.slice(0,8-celebration.length)].sort((a,b)=>a.cityMs-b.cityMs);
 }
 // A short, separate label in Events is a plan, never an arrival. Date shown

@@ -1,3 +1,4 @@
+import {replyToHolidayEncore,projectHolidayEncoreCalendar} from "./living-world/holiday-encore.js";
 import {createCityRuntime} from "./living-world/city-runtime.js";
 import {replyToNewYearRecall} from "./living-world/new-year-attendance.js";
 import {readOwnNewYearToast} from "./living-world/new-year-toast.js";
@@ -1724,6 +1725,8 @@ const phone = createPhoneSystem({
     if(!encounterId){
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
+      const encoreReply=replyToHolidayEncore({...scope,query,previousTurns,cityMs:clock?cityTimeAt(clock,realMs).getTime():null});
+      if(encoreReply)return encoreReply;
       const seasonalReply=replyToNewYearRecall({...scope,query,previousTurns,cityMs:clock?cityTimeAt(clock,realMs).getTime():null,
         toast:readOwnNewYearToast({...scope,includeArchive:true})});
       if(seasonalReply)return seasonalReply;
@@ -9929,6 +9932,12 @@ const cityMiniHandler = createCityMiniHandler({
         group=labelSofiaBirthdayPlans(projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState),rows[0]?.world_state);
         const presence=readPublicAppointmentPresence({world:rows[0]?.world_state,worldId:String(worldId),realMs:Date.now(),cityMs:now.getTime()});
         results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState,presence),rows[0]?.world_state);
+        const encore=projectHolidayEncoreCalendar(rows[0]?.world_state,String(worldId),now.getTime());
+        if(encore.length){
+          const id=rows[0]?.world_state?.city_holiday_encore?.planId;
+          group=group.filter(r=>r.planId!==id);
+          results=[...encore,...results.filter(r=>r.planId!==id)];
+        }
       }catch(error){logSafeError("Public city plans unavailable",error);}
       // A group plan is a forecast, not proof of attendance. Keep the
       // baseline routine distinct; suppress overlapping leisure rows.
