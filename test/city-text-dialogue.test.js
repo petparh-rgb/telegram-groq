@@ -30,12 +30,12 @@ test("dialogue uses only this peer's recent direct chat, validated public facts,
  }
 });
 
-const fake=({complete,profile=async()=>null,timeoutMs,world={}}={})=>{
+const fake=({complete,loadSavedStory,profile=async()=>null,timeoutMs,world={}}={})=>{
  let row={world_id:worldId,world_state:world,updated_at:new Date(cityMs-1000).toISOString()}, locked=false, calls=0;
  const generateDialogue=createCityTextDialogue({complete:async messages=>{
   assert.equal(locked,false,"the provider must not block transactional City writes");calls++;
   return complete(messages,calls);
- },loadProfile:profile,timeoutMs});
+ },loadProfile:profile,timeoutMs,loadSavedStory});
  const runtime=createCityTextRuntime({db:async(_table,q,method,body)=>{
   if(method==="PATCH"){
    assert.equal(q.updated_at,"eq."+row.updated_at);
@@ -94,4 +94,22 @@ test("Sofia's direct chat rewrites a general order instead of storing a commandi
  const delayed=await repeated.send(payload);
  assert.equal(delayed.replyDelayed,true);
  assert.equal(delayed.threads[0].messages.length,1);
+});
+
+test("a saved-story question in City texts gets scoped personal evidence, including a retry and follow-up",async()=>{
+ const evidence="В лодке остался мой синий компас.",asked=[],inputs=[];
+ const x=fake({loadSavedStory:async scope=>{asked.push(scope);return evidence;},
+  complete:async(messages,i)=>{
+   inputs.push(JSON.parse(messages[1].content));
+   if(i===1)throw Error("provider unavailable");
+   return completion(i===2?"Да, я оставила компас в лодке.":"Он был синим.");
+  }});
+ const first={...payload,message:"Помнишь наш компас?"};
+ await x.send(first);await x.send(first);
+ await x.send({...first,message:"А потом?",nonce:"b7a6457b-17e5-4e8f-aad5-49f836669573"});
+ assert.equal(inputs.length,3);
+ assert.ok(inputs.every(data=>data.моиПрошлыеИстории===evidence));
+ assert.equal(asked.length,3);
+ assert.ok(asked.every(a=>a.worldId===worldId&&a.chatId==="authorized"&&a.character.id===citySofiaId&&a.query===first.message));
+ assert.doesNotMatch(JSON.stringify(x.read()),/В лодке остался мой синий компас/);
 });

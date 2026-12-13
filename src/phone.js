@@ -1,3 +1,4 @@
+import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {readSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
@@ -298,6 +299,7 @@ export function createPhoneSystem({
   getActiveStory,
   getStory,
   getCharacterMemoryContext,
+  getSavedStoryEvidence,
   confirmSharedHomePresence,
   getCallCityClock,
   getConfirmedEncounterReply,
@@ -935,7 +937,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "", homePresence = "") {
+  async function generateCharacterReply(character, story, transcript, callContext = "", characterMemoryContext = "", strictNoFamilyRoles = false, focusedRetry = false, chatId = null, continuitySummary = "", mentionContext = "", homePresence = "", storyEvidence = "") {
     // Refresh relationship settings for every generated phone reply, rather than
     // reusing the snapshot captured when the call started.
     const [relationshipSettingsContext, learningContext] = await Promise.all([
@@ -1020,7 +1022,7 @@ const characters = uniqueCharacters;
         ...(focusedRetry ? [] : history),
         {
           role: "user",
-          content: buildPhoneReplyInstruction(transcript, character.name),
+          content: [storyEvidence,buildPhoneReplyInstruction(transcript, character.name)].filter(Boolean).join("\n\n"),
         },
       ],
       temperature: 0.45,
@@ -1033,7 +1035,7 @@ const characters = uniqueCharacters;
     );
   }
 
-  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null, homePresence = "") {
+  async function verifyPhoneRecall(character, story, transcript, draft, characterMemoryContext = "", continuitySummary = "", chatId = null, homePresence = "", storyEvidence = "") {
     try {
       const isSofia = String(character?.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е") === "софия";
       const sofiaMode = isSofia && typeof getSofiaMode === "function"
@@ -1073,6 +1075,7 @@ const characters = uniqueCharacters;
         : "";
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
+        storyEvidence,
         homePresence,
         extractPhoneResidentRelationships(characterMemoryContext),
         storyJournal ? "ПРЯМОЙ ЖУРНАЛ ИСТОРИИ:\n" + storyJournal : "",
@@ -1129,7 +1132,7 @@ const characters = uniqueCharacters;
     }
   }
 
-  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", mentionContext = "") {
+  async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", {mentionContext = "",storyEvidence = ""} = {}) {
     try {
       const bothHome=typeof confirmSharedHomePresence==="function"
         &&String(character?.name||"").trim().toLocaleLowerCase("ru-RU")==="софия"
@@ -1137,7 +1140,7 @@ const characters = uniqueCharacters;
       const homePresence=bothHome
         ? "ТЕКУЩЕЕ ПОДТВЕРЖДЁННОЕ ПРИСУТСТВИЕ: ты и Макс сейчас в общем доме. Ты знаешь, что Макс дома, даже если вы говорите по телефону из разных комнат. Не спрашивай, всё ли он ещё на работе или когда будет дома. Точное время его прихода неизвестно."
         : "";
-      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext, homePresence);
+      let reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, false, false, chatId, continuitySummary, mentionContext, homePresence, storyEvidence);
       let agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (
         containsForbiddenFamilyRole(reply)
@@ -1151,7 +1154,7 @@ const characters = uniqueCharacters;
           languageArtifacts: hasPhoneLanguageArtifacts(reply),
           agencyViolations,
         });
-        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary, mentionContext, homePresence);
+        reply = await generateCharacterReply(character, story, transcript, callContext, characterMemoryContext, true, true, chatId, continuitySummary, mentionContext, homePresence, storyEvidence);
       }
       agencyViolations = getPhonePlayerAgencyViolationRules(reply, transcript, story?.characters || []);
       if (containsForbiddenFamilyRole(reply) || containsForbiddenPhoneFormat(reply) || isPhoneReplyRepetition(reply, transcript) || hasPhoneLanguageArtifacts(reply) || agencyViolations.length > 0) {
@@ -1161,7 +1164,7 @@ const characters = uniqueCharacters;
       const tenderOptions={characterId:character.id,phone:true,
         userText:[...transcript].reverse().find(item=>item.speaker_type==="user")?.content,turnId:transcript.length};
       reply=keepSofiaReplyTender({...tenderOptions,text:reply});
-      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence);
+      const verified = await verifyPhoneRecall(character, story, transcript, reply, characterMemoryContext, continuitySummary, chatId, homePresence, storyEvidence);
       const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name)});
       if (isPhoneReplyRepetition(finalReply, transcript)) {
         console.warn("Phone recall verification returned a repeated reply");
@@ -1349,9 +1352,9 @@ const characters = uniqueCharacters;
     const disclosure = confirmedReply ? null : await getLaterEncounterReply(call, ctx.chat.id, message, rows);
     let reply = confirmedReply || disclosure?.text;
     if (!reply) {
-      let mentionContext = "";
+      let mentionContext = "", characterDirectory = [];
       try {
-        const characterDirectory = await db("characters", { select: "id,name", limit: "100" });
+        characterDirectory = await db("characters", { select: "id,name", limit: "100" });
         mentionContext = buildPhoneMentionContext({
           transcript: currentTranscript,
           continuitySummary: call.continuitySummary || "",
@@ -1364,6 +1367,17 @@ const characters = uniqueCharacters;
           status: Number.isInteger(error?.status) ? error.status : undefined,
         });
       }
+
+      // Keep the same scoped source at the front of the generator, retry
+      // and verifier. Long phone histories are clipped by the provider.
+      const question=resolveStoryRecallQuery(message,rows.filter(r=>r.speaker_type==="user").map(r=>r.content));
+      const savedStory=question&&getSavedStoryEvidence
+        ? Promise.resolve().then(()=>getSavedStoryEvidence({character:call.character,chatId:ctx.chat.id,
+          story:call.story,characters:characterDirectory,query:question})).catch(()=>{
+            console.warn("Phone saved story evidence unavailable");
+            return "";
+          })
+        : "";
 
       // Refresh personal recall using the current question, not just call-opening context.
       let turnMemoryContext = call.characterMemoryContext || "";
@@ -1385,7 +1399,7 @@ const characters = uniqueCharacters;
         turnMemoryContext,
         ctx.chat.id,
         call.continuitySummary || "",
-        mentionContext
+        {mentionContext,storyEvidence:await savedStory}
       );
     }
 

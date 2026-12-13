@@ -31,8 +31,8 @@ test("archived context returns only facts known by the requested character", asy
       if (table === "story_fact_archive") return [{ ...facts[0], source_message_ids: ["m1", "m2", "m3"] }, facts[1]];
       if (table === "messages") return [
         { id: "m1", role: "user", content: "Ты приедешь в субботу?", created_at: "2026-12-01T10:00:00Z" },
-        { id: "m2", story_id: "story-1", role: "assistant", character_id: "sofia", content: "Да, обещаю.", created_at: "2026-12-01T10:00:01Z" },
-        { id: "m3", role: "assistant", character_id: "anna", content: "Чужая личная реплика.", created_at: "2026-12-01T10:00:02Z" },
+        { id: "m2", story_id: "story-1", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "sofia", content: "Да, обещаю.", created_at: "2026-12-01T10:00:01Z" },
+        { id: "m3", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "anna", content: "Чужая личная реплика.", created_at: "2026-12-01T10:00:02Z" },
       ];
       return [];
     },
@@ -83,7 +83,7 @@ test("a known fact never exposes unrelated private details from the same user me
         {
           id: "sofia-reply",
           story_id: "current-story",
-          role: "assistant",
+          role: "assistant", delivered_at:"2026-01-05T12:00:00Z",
           character_id: "sofia",
           content: "Я обещала приехать в субботу.",
         },
@@ -112,7 +112,7 @@ test("cross-story archive lookup is scoped to the authorized chat and character 
         return [{ ...facts[0], chat_id: "965384840" }];
       }
       if (table === "messages") return [
-        { id: "m2", story_id: "story-1", role: "assistant", character_id: "sofia", content: "Да, обещаю." },
+        { id: "m2", story_id: "story-1", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "sofia", content: "Да, обещаю." },
       ];
       return [];
     },
@@ -170,8 +170,8 @@ test("active story lookup merges prior plots from the same chat and loads old so
         ];
       }
       if (table === "messages") return [
-        { id: "old-message", story_id: "old-story", role: "assistant", character_id: "sofia", content: "В старой истории я обещала приехать.", created_at: "2026-11-01T10:00:00Z" },
-        { id: "current-message", story_id: "current-story", role: "assistant", character_id: "sofia", content: "Я помню обещание.", created_at: "2026-12-01T10:00:00Z" },
+        { id: "old-message", story_id: "old-story", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "sofia", content: "В старой истории я обещала приехать.", created_at: "2026-11-01T10:00:00Z" },
+        { id: "current-message", story_id: "current-story", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "sofia", content: "Я помню обещание.", created_at: "2026-12-01T10:00:00Z" },
       ];
       if (table === "stories") return [
         { id: "old-story", title: "Старая история" },
@@ -219,7 +219,7 @@ test("legacy known_by grants cannot expose a fact without the character's own so
         messagesQueried = true;
         return [{
           id: "anna-source",
-          role: "assistant",
+          role: "assistant", delivered_at:"2026-01-05T12:00:00Z",
           character_id: "anna",
           content: "Я тайно встретилась с Дмитрием.",
         }];
@@ -245,8 +245,8 @@ test("a cross-story source cannot prove a fact or leak its text", async () => {
         { id: "good", chat_id: "world", story_id: "s1", fact: "Proven fact", known_by: ["c"], source_message_ids: ["right"] },
       ];
       if (table === "messages") return [
-        { id: "wrong", story_id: "s2", role: "assistant", character_id: "c", content: "Wrong-story secret" },
-        { id: "right", story_id: "s1", role: "assistant", character_id: "c", content: "Right evidence" },
+        { id: "wrong", story_id: "s2", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "c", content: "Wrong-story secret" },
+        { id: "right", story_id: "s1", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "c", content: "Right evidence" },
       ];
       return [];
     },
@@ -268,9 +268,9 @@ test("source budget is allocated to proven facts rather than irrelevant early ID
         { id: "good", story_id: "s", fact: "Known", known_by: ["c"], source_message_ids: ["own"] },
       ];
       if (table === "messages") return [
-        { id: "foreign", story_id: "s", role: "assistant", character_id: "other", content: "Other secret" },
+        { id: "foreign", story_id: "s", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "other", content: "Other secret" },
         { id: "user", story_id: "s", role: "user", content: "User secret" },
-        { id: "own", story_id: "s", role: "assistant", character_id: "c", content: "Own evidence" },
+        { id: "own", story_id: "s", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "c", content: "Own evidence" },
       ];
       return [];
     },
@@ -303,7 +303,7 @@ test("Sofia recalls an archived personal lesson even when the current question u
         id: "lesson", story_id: "story-1", fact, fact_key: "sofia lesson 2",
         source_message_ids: ["2"], known_by: ["s"],
       }];
-      if (table === "messages") return [{ id: "2", story_id: "story-1", role: "assistant", character_id: "s", content: fact }];
+      if (table === "messages") return [{ id: "2", story_id: "story-1", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "s", content: fact }];
       return [];
     },
     formatStoryTranscript: messages => messages.map(message => message.content).join("\n"),
@@ -329,7 +329,7 @@ test("canonical shared chat scope rejects foreign and missing archive ownership 
       ];
       if (table === "messages") {
         assert.equal(params.id, "in.(own)");
-        return [{ id: "own", story_id: "s", role: "assistant", character_id: "c", content: "Own evidence" }];
+        return [{ id: "own", story_id: "s", role: "assistant", delivered_at:"2026-01-05T12:00:00Z", character_id: "c", content: "Own evidence" }];
       }
       return [];
     },
@@ -359,8 +359,8 @@ test("archive source batches overlap with bounded concurrency and preserve evide
     const requested=params.id.slice(4,-1).split(",");
     try{
      await new Promise(resolve=>setImmediate(resolve));
-     return [...requested.map(id=>({id,story_id:"s",role:"assistant",character_id:"c",content:"Evidence "+id})),
-       {id:"unexpected",story_id:"s",role:"assistant",character_id:"c",content:"UNREQUESTED"}];
+     return [...requested.map(id=>({id,story_id:"s",role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"c",content:"Evidence "+id})),
+       {id:"unexpected",story_id:"s",role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"c",content:"UNREQUESTED"}];
     }finally{active--;}
    }
    return [];

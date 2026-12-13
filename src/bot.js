@@ -159,7 +159,7 @@ import { formatPhoneStoryAttendance, phoneAttendanceName, phoneWitnessedSceneNam
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 import { filterWorldCharacterMemories } from "./world-memory-scope.js";
-import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence } from "./prior-story-recall.js";
+import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence, storyMemoryQuery } from "./prior-story-recall.js";
 
 function mergeStoryRecallEvidence(archive, previous) {
   return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 1_500);
@@ -1762,6 +1762,13 @@ const phone = createPhoneSystem({
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);
   },
+  getSavedStoryEvidence: async ({character,chatId,story,query,characters})=>{
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId||story?.world_id&&String(story.world_id)!==String(worldId))return "";
+    return readPreviousStoryEvidence({db,character,query,characters,story:{
+      id:story?.id,world_id:worldId,chat_id:getSharedWorldChatId(chatId,getSharedWorldScopeOptions())
+    }});
+  },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const worldId = await getWorldIdForChat(chatId);
     const memories = await getLongTermMemories(characterId, query, worldId, chatId);
@@ -3116,10 +3123,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
-    const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
-    const raw=playerSpeechOnly(latest?.content);
-    const focus=prepareStoryRecall(raw,asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[],character.id);
-    return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story};
+    const raw=storyMemoryQuery(context.history);
+    const characters=asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[];
+    const focus=prepareStoryRecall(raw,characters,character.id);
+    return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story,characters};
   });
   const replyContextPromise=loadCharacterReplyContext({
     history: async () => (await personalContextPromise).history,
@@ -3129,8 +3136,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query,story.world_id,chatId));
     },
     previousStoryEvidence: async () => {
-      const {raw,focusCharacters}=await recallContextPromise;
-      return focusCharacters.length?"":readPreviousStoryEvidence({db, story, character, query:raw, formatTranscript:formatStoryTranscript});
+      const {raw,characters}=await recallContextPromise;
+      return readPreviousStoryEvidence({db,story,character,characters,query:raw});
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
@@ -3891,15 +3898,16 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
-  const spokenInstruction=playerSpeechOnly(latestUserInstruction);
+  const spokenInstruction=storyMemoryQuery(history);
   const recallNames=asksForStoryRecall(spokenInstruction)
     ? await db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}).catch(()=>[]) : [];
-  const recall=prepareStoryRecall(spokenInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
+  const recallRoster=[...story.characters,...(Array.isArray(recallNames)?recallNames:[])];
+  const recall=prepareStoryRecall(spokenInstruction,recallRoster,character.id);
   const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
     getArchivedFactContext(story.id, character.id, recall.query, {
       chatId, characterName: character.name, limit: 10, sourceLimit: 20, includeChatHistory: true, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
-    recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:spokenInstruction, formatTranscript:formatStoryTranscript})
+    readPreviousStoryEvidence({db,story,character,characters:recallRoster,query:spokenInstruction})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
     story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query, story.world_id, chatId)
       .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
@@ -9857,6 +9865,9 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
   return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,requestedComposition,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
 const cityTextDialogue=createCityTextDialogue({
+  loadSavedStory:({chatId,worldId,character,characters,query})=>readPreviousStoryEvidence({
+    db,character,characters,query,story:{world_id:worldId,chat_id:getSharedWorldChatId(chatId,getSharedWorldScopeOptions())}
+  }),
   loadProfile:async(worldId,actorId)=>{
     const rows=await db("city_world_residents",{world_id:"eq."+worldId,character_id:"eq."+actorId,
       select:"world_id,character_id,characters(id,profession,personality,gender,goals)",limit:"2"});

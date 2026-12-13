@@ -20,6 +20,7 @@ function makeHarness({
   confirmSharedHomePresence,
   getCallCityClock,
   getConfirmedEncounterReply,
+  getSavedStoryEvidence,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
   failOpeningWrite = false,
@@ -138,6 +139,7 @@ function makeHarness({
     confirmSharedHomePresence,
     getCallCityClock,
     getConfirmedEncounterReply,
+    getSavedStoryEvidence,
     getSpontaneousEncounterReply,
     resolveEncounterCharacter,
     getSofiaMode,
@@ -1502,4 +1504,26 @@ test("an authored City phone response commits memory only after saving the spoke
  assert.equal(await h.phone.runMiniMessage(h.ctx,call.id,"Расскажи про повторный вечер.",h.tables.call_messages.at(-1)?.id),true);
  assert.equal(h.tables.call_messages.at(-1).content,line);
  assert.equal(remembered,1);
+});
+
+test("Sofia's saved words reach the phone reply and fact checker, including a short follow-up",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {limitProviderMessages}=await import("../src/story-context.js");
+ const call={id:"saved-story",chat_id:123,receiver_id:citySofiaId,call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+ const question="Ты помнишь наш компас?",asked=[],source="Я оставила синий компас в лодке.";
+ const {phone,tables,ctx,requests}=makeHarness({calls:[call],story:null,characters:[{id:citySofiaId,name:"София",age:28}],
+  orderCallMessages:true,providerReplies:["Конечно, я оставила компас в лодке.","Мы потом за ним вернулись.","Да, поговорим."],
+  getSavedStoryEvidence:async args=>{asked.push(args);return source;}
+ });
+ for(const text of [question,"А потом?"]){
+  const before=requests.length;
+  assert.equal(await phone.runMiniMessage(ctx,call.id,text,tables.call_messages.at(-1)?.id??null),true);
+  const recent=requests.slice(before).filter(r=>["qwen/qwen3.8-27b","openai/gpt-oss-20b"].includes(r.model));
+  assert.ok(recent.some(r=>r.model==="qwen/qwen3.8-27b"));
+  assert.ok(recent.some(r=>r.model==="openai/gpt-oss-20b"));
+  for(const request of recent)assert.ok(limitProviderMessages(request.messages,12000).at(-1).content.includes(source));
+ }
+ assert.deepEqual(asked.map(a=>[a.character.id,a.chatId,a.query]),[[citySofiaId,123,question],[citySofiaId,123,question]]);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Давай поговорим о работе.",tables.call_messages.at(-1).id),true);
+ assert.equal(asked.length,2);
 });

@@ -1,4 +1,4 @@
-import {readUnindexedWorldReplies,readWorldMemoryStories} from "./world-memory-scope.js";
+import {isDeliveredStoryReply,readUnindexedWorldReplies,readWorldMemoryStories} from "./world-memory-scope.js";
 import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
 import { resolveCharacterMentions } from "./character-mentions.js";
 
@@ -128,7 +128,8 @@ export function createArchivedFactContextLoader({
       const pages = await Promise.all(sourceChunks.slice(offset, offset + 3).map(async ids => {
         const rows = await db("messages", {
           id: `in.(${ids.join(",")})`,
-          select: "id,story_id,role,character_id,content,created_at",
+          character_id: "eq."+characterKey, role: "eq.assistant", delivered_at: "not.is.null",
+          select: "id,story_id,role,character_id,content,created_at,delivered_at",
           order: "created_at.asc,id.asc",
           limit: String(ids.length),
         });
@@ -142,7 +143,7 @@ export function createArchivedFactContextLoader({
     // A cited reply must belong to both the requested character AND the
     // fact's original story. A malformed cross-story reference is not proof.
     const ownSources = new Map(sourceMessages.filter(message =>
-      message.role === "assistant" && String(message.character_id || "") === characterKey
+      isDeliveredStoryReply(message,characterKey)
       && String(message.story_id || "").trim()
     ).map(message => [String(message.id), message]));
     const retainedSourceIds = new Set();

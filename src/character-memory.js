@@ -1,4 +1,4 @@
-function tokenize(value) {
+export function memoryTokens(value) {
   const stopWords = new Set(["это", "как", "что", "для", "или", "при", "над", "под", "его", "ее", "они", "она", "the", "and", "for", "with", "from", "that", "this"]);
   return new Set(
     String(value || "")
@@ -23,7 +23,7 @@ function normalizeMemory(value) {
  * Literal word stems improve recall across Russian grammatical forms.
  */
 export function rankRelevantCharacterMemories(memories, query = "", limit = 16) {
-  const queryTokens = tokenize(query);
+  const queryTokens = memoryTokens(query);
   const seen = new Set();
   const candidates = (Array.isArray(memories) ? memories : [])
     .map((item, index) => {
@@ -33,7 +33,7 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
       seen.add(normalized);
       let overlap = 0;
       if (queryTokens.size) {
-        const tokens = tokenize(memory);
+        const tokens = memoryTokens(memory);
         for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
       }
       const importance = Math.max(1, Math.min(5, Number(item?.importance) || 1));

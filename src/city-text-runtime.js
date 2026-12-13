@@ -41,10 +41,10 @@ export function createCityTextRuntime({db,loadRoster,resolveWorldId,withChatLock
    if(status==="invalid")return null;
    // This is a pure preflight; official actions are rerun under the write lock.
    if(status==="pending"||(status==="new"&&!resolveMaxInterviewText({...before,payload})&&!resolveCityTextAction({...before,payload,canAct:false,requireReplyTarget:true}))){
-    const key=JSON.stringify([worldId,payload.recipient,payload.nonce,payload.message]);
+    const key=JSON.stringify([chatId,worldId,payload.recipient,payload.nonce,payload.message]);
     let job=pendingProse.get(key);
     if(!job&&pendingProse.size<8){
-     job=Promise.resolve().then(()=>generateDialogue({...before,payload,retry:status==="pending"})).catch(()=>null);
+     job=Promise.resolve().then(()=>generateDialogue({...before,chatId,payload,retry:status==="pending"})).catch(()=>null);
      pendingProse.set(key,job);
      void job.then(()=>{if(pendingProse.get(key)===job)pendingProse.delete(key);});
     }
