@@ -35,6 +35,7 @@ export function buildAdultSceneWritingRules({
   playerName = "Макс",
   sceneStyle = "auto",
   profanityLevel = "moderate",
+  personalMaximum = false,
 } = {}) {
   if (!adultMode) return "";
   const styleRules = {
@@ -43,8 +44,11 @@ export function buildAdultSceneWritingRules({
     bold: "- Режим «Раскованный»: допускай более прямые, смелые и провокационные реплики и разговорные выражения, не скатываясь в постоянную ругань.",
     vulgar: "- Режим «Грубый»: используй заметно более резкую, вульгарную и обсценную разговорную лексику, когда она соответствует моменту. Не заменяй естественные грубые выражения эвфемизмами, но не превращай каждую фразу в ругань.",
   };
-  const selectedStyle = styleRules[sceneStyle] ? sceneStyle : "auto";
-  const maximumAdultMode = selectedStyle === "vulgar" && profanityLevel === "strong";
+  const selectedStyle = personalMaximum ? "vulgar" : styleRules[sceneStyle] ? sceneStyle : "auto";
+  const maximumAdultMode = sceneStyle === "vulgar" && profanityLevel === "strong";
+  const personalOpenness=personalMaximum
+    ? "- Максимальная открытость относится только к реплике Софии. Если взрослая тема уже уместна, говори прямо и без искусственного смущения. Не считай это согласием на действия и не переноси этот стиль на других участников."
+    : "";
   const maximumOpennessRules = maximumAdultMode
     ? [
         "МАКСИМАЛЬНАЯ ОТКРЫТОСТЬ 18+ — ОБЯЗАТЕЛЬНАЯ НАСТРОЙКА ДЛЯ ВСЕХ СОВЕРШЕННОЛЕТНИХ ПЕРСОНАЖЕЙ:",
@@ -58,6 +62,7 @@ export function buildAdultSceneWritingRules({
   return [
     "ПРИОРИТЕТНЫЕ ПРАВИЛА ЦЕЛЬНОЙ ВЗРОСЛОЙ СЦЕНЫ (18+):",
     maximumOpennessRules,
+    personalOpenness,
     sofiaDirectAddressRule(adultMode, characterName, playerName),
     "- Эти правила уточняют общие указания о краткости: если взаимно согласованная интимная сцена уже началась, не своди ответ к одной фразе, одному жесту или очередному приглашению.",
     "- Напиши один связный художественный эпизод примерно в 1–3 абзацах. Используй конкретные детали обстановки, естественный диалог, телесную выразительность и эмоциональные реакции; сохраняй темп и индивидуальную манеру речи персонажа.",

@@ -111,7 +111,7 @@ import { generateCityOutfit, getSofiaPortraitForMode } from "./image-generator.j
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize, sofiaMayDirectPlayer } from "./adult-scene.js";
 import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, getPhoneStoryInviteCandidates, parsePhoneStoryExtraction } from "./phone-to-story.js";
-import { buildNarrationProfanityContext, buildProfanityContext, conversationProfanityLevel } from "./profanity.js";
+import { buildNarrationProfanityContext, buildProfanityContext, hasSofiaStrongVoice } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
@@ -3246,7 +3246,7 @@ const maxRelationshipText = defaultSofiaRelationship
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: conversationProfanityLevel(character, story.profanity_level) });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate", personalMaximum: hasSofiaStrongVoice(character) });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 ${story._verifiedCityPlace?"[[KEEP:VERIFIED_CITY_PLACE]]"+story._verifiedCityPlace+"[[/KEEP]]":""}
@@ -3878,7 +3878,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   }:ownSofia?story._verifiedSofiaOutfit:null;
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: conversationProfanityLevel(character, story.profanity_level) });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate", personalMaximum: hasSofiaStrongVoice(character) });
   const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState,story.summary || ""),
     worldLife.getCharacterContext(story.world_id, character.id, "", character),

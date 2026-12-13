@@ -6,8 +6,9 @@ export function ownerAdultDefault(flag, privateOwner) {
 
 export function newStoryAdultFields(defaultEnabled, explicitMode, { profanity, style, characters } = {}) {
   const adult = typeof explicitMode === "boolean" ? explicitMode : defaultEnabled === true;
-  return { adult_mode: adult, profanity_level: adult ? profanity || (characters?.length===1&&hasSofiaStrongVoice(characters[0])?"strong":"moderate") : null,
-    adult_scene_style: adult ? style || "auto" : null };
+  const sofiaAlone=characters?.length===1&&hasSofiaStrongVoice(characters[0]);
+  return { adult_mode: adult, profanity_level: adult ? profanity || (sofiaAlone?"strong":"moderate") : null,
+    adult_scene_style: adult ? style || (sofiaAlone?"vulgar":"auto") : null };
 }
 
 export async function writeActiveAdultMode({ chatId, enabled, getActiveId, loadStory, patch }) {

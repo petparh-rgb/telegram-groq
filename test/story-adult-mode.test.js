@@ -44,7 +44,7 @@ test("the Mini App toggle is bound to the active story and blocked during a pend
 test("an adult scene defaults to Sofia's register only when she is the sole character",()=>{
  const sofia={id:citySofiaId,name:"София",age:27};
  const alone={characters:[sofia]};
- assert.equal(newStoryAdultFields(true,undefined,alone).profanity_level,"strong");
+ assert.deepEqual(newStoryAdultFields(true,undefined,alone),{adult_mode:true,profanity_level:"strong",adult_scene_style:"vulgar"});
  assert.equal(newStoryAdultFields(true,false,alone).profanity_level,null);
  assert.equal(newStoryAdultFields(true,undefined,{characters:[sofia,{name:"Анна",age:27}]}).profanity_level,"moderate");
 });
