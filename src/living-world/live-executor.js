@@ -1,3 +1,4 @@
+import {recordNewYearArrival} from "./new-year-attendance.js";
 import {cityHolidayOuting} from "../city-holiday-season.js";
 import {retainEngagedResidentPosts} from "../city-social.js";
 import {spokenOutingObjective,settleSpokenOutings} from "./spoken-outing.js";
@@ -19,7 +20,7 @@ import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
 import {getCityLocation,isSharedHomeLocation,isStripClubArea,isStripClubOpen} from "../city-navigation.js";
-import {isCityNewYearParty,isClubRoom,isNightClubOpen} from "../night-club.js";
+import {CITY_NEW_YEAR_FRIENDS,isCityNewYearParty,isClubRoom,isNightClubOpen} from "../night-club.js";
 import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
@@ -137,11 +138,12 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   return expandedZones?adjustCityVenueRoutine({world,worldId,roster,routine:ordinaryRoutine,character:profile,realMs,cityMs:at}):ordinaryRoutine;
  };
  const nowIso=new Date(realMs).toISOString(),delta={departures:0,arrivals:0,cancellations:0};
- let restChanged=false;
+ let restChanged=false,holidayArrivals=world.living_world_new_year_arrivals;
  function record(actorId,type,details){
   const rev=++e.revision;
   const event={id:"lw-"+rev,worldId,actorId,type,cityMs,recordedAt:nowIso,revision:rev,knownBy:[actorId],...details};
   e.journal=[...e.journal,event].slice(-MAX_JOURNAL);
+  if(type==="arrive")holidayArrivals=recordNewYearArrival(holidayArrivals,worldId,event);
   const field=type==="depart"?"departures":type==="arrive"?"arrivals":"cancellations";
   e[field]++;delta[field]++;
  }
@@ -255,7 +257,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const routine=meetingRoutine(profile,cityMs);
    if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId&&!routine?.cityHoliday)continue;
    if(people[id]?.living_world_trip_id||people[id]?.living_world_home_rest)continue;
-   if(expandedZones&&id===citySofiaId&&!participationStoryId){
+   if(expandedZones&&id===citySofiaId&&!participationStoryId&&routine?.cityHoliday!=="new-year"){
     if(!routine?.meetingId&&isSofiaAvailableAfterApproach(people[id],realMs))continue;
     const approach=!routine?.meetingId&&!cityPlayerMeetingAt(world,id,cityMs+15*60_000)&&
       planSofiaHomeApproach({worldId,world,realMs,cityMs,presence:homeConversationPresence});
@@ -286,7 +288,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(!allowed(observed?.locationId)){
     if(privateEgress&&expandedZones){
      const person=people[id],sharedAt=Date.parse(person?.shared_home_at??"");
-     const ownDoor=(routine.outingId||routine.meetingId)&&profile.cityAddresses?.home?.unitId==="home"&&!person?.private_zone_id&&
+     const ownDoor=(routine.outingId||routine.meetingId||routine.cityHoliday==="new-year")&&profile.cityAddresses?.home?.unitId==="home"&&!person?.private_zone_id&&
       Number.isFinite(sharedAt)&&sharedAt<=realMs?{locationId:"home",observedAt:new Date(sharedAt).toISOString()}:null;
      const origin=readPrivateExitOrigin(person,profile,realMs)||ownDoor;
      const path=origin?findPrivateExitPath(origin.locationId,routine.locationId,cityMs):[];
@@ -341,7 +343,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   }
   const spokenFirst=new Set(candidates.filter(({id})=>spokenOutingObjective(world,worldId,id,cityMs)).map(({id})=>id));
   const appointmentFirst=new Set(candidates.filter(({id})=>meetingRoutine(profiles.get(id),cityMs)?.meetingId).map(({id})=>id));
-  candidates.sort((a,b)=>Number(appointmentFirst.has(b.id))-Number(appointmentFirst.has(a.id))||Number(spokenFirst.has(b.id))-Number(spokenFirst.has(a.id))||a.priority-b.priority||a.id.localeCompare(b.id));
+  const holidayFirst=id=>expandedZones&&isCityNewYearParty(new Date(cityMs))&&CITY_NEW_YEAR_FRIENDS.includes(id);
+ candidates.sort((a,b)=>Number(holidayFirst(b.id))-Number(holidayFirst(a.id))||Number(appointmentFirst.has(b.id))-Number(appointmentFirst.has(a.id))||Number(spokenFirst.has(b.id))-Number(spokenFirst.has(a.id))||a.priority-b.priority||a.id.localeCompare(b.id));
   for(const {id,observed,moved,privateExitPath,householdPath,leisureDestinationId,needKind,ownedCar,sofiaApproach} of candidates.slice(0,tripLimit-Object.keys(e.journeys).length)){
    const tripId="lw-"+(e.revision+1),toId=ownedCar?ownedCar.toId:householdPath?householdPath.at(-1):privateExitPath?privateExitPath.at(-1):moved.event.toId;
    e.journeys[id]={id:tripId,fromId:observed.locationId,toId,observedAt:observed.observedAt,departCityMs:cityMs,departRealMs:realMs,legacyCheckpoint:checkpointIso,clockRevision,...(participationStoryId?{participationStoryId}:{}),...(privateExitPath?{privateExitPath}: {}),...(householdPath?{householdPath}:{}),...(sofiaApproach?{sofia_home_approach:sofiaApproach}:{}),...(ownedCar?{ownedCar:{assetId:ownedCar.assetId,route:ownedCar.route}}:{}),...(leisureDestinationId?{leisureDestinationId}:{}),...(observed.recoveredOrigin?{recoveredOrigin:true}:{})};
@@ -360,7 +363,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  e.lastCommittedAt=nowIso;
  const evicted=old.journal.slice(0,Math.max(0,old.journal.length+(e.revision-old.revision)-MAX_JOURNAL));
  const retained=evicted.length?retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,evicted}):world;
- const moved={...retained,per_character:people,living_world_execution:e,...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
+ const moved={...retained,per_character:people,living_world_execution:e,...(holidayArrivals!==world.living_world_new_year_arrivals?{living_world_new_year_arrivals:holidayArrivals}:{}),...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
  return {changed:true,world:settleSpokenOutings(moved,worldId,cityMs),...delta};
 }
 export function isLiveResidentInTransit(world,id){

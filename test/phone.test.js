@@ -1448,3 +1448,20 @@ test("the ordinary City phone carries Дарья's interview and transcript with
  assert.deepEqual(h.sentMessages,[]);
  assert.deepEqual(h.replies.filter(x=>x.message||x.photo),[]);
 });
+
+test("Sofia's Mini App phone grounds the actual New Year photo exchange without calling the generator",async()=>{
+ const {replyToNewYearRecall}=await import("../src/living-world/new-year-attendance.js");
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const call={id:"new-year-call",chat_id:123,receiver_id:citySofiaId,
+  call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+ const {phone,tables,ctx}=makeHarness({calls:[call],story:null,characters:[{id:citySofiaId,name:"София",age:28}],providerFails:true,
+  orderCallMessages:true,getConfirmedEncounterReply:(character,chatId,query,previousTurns)=>replyToNewYearRecall({
+   world:{public_group_plans:[{location_id:"clublounge"}]},worldId:"phone-fixture",actorId:character.id,
+   cityMs:Date.UTC(2027,0,3),realMs:Date.now(),query,previousTurns
+  })});
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Как провела новогоднюю ночь?",null),true);
+ assert.match(tables.call_messages.at(-1).content,/не могу точно сказать/);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"В новостях я видел фото с Алиной в клубе",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/постановочная карусель/);
+ assert.doesNotMatch(tables.call_messages.at(-1).content,/друг(ая|ой) София|фотошоп|я была дома|я была в клубе/);
+});
