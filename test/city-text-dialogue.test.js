@@ -113,3 +113,22 @@ test("a saved-story question in City texts gets scoped personal evidence, includ
  assert.ok(asked.every(a=>a.worldId===worldId&&a.chatId==="authorized"&&a.character.id===citySofiaId&&a.query===first.message));
  assert.doesNotMatch(JSON.stringify(x.read()),/В лодке остался мой синий компас/);
 });
+
+test("a past whereabouts question reaches stored replies while current location stays on the verified path",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"cafe",public_location_at:new Date(cityMs).toISOString()}}};
+ for(const message of ["Помнишь, где ты оставила компас?","Ты где тогда была в прошлой истории?","Где ты его оставила, помнишь?"]){
+  const x=fake({world,loadSavedStory:async()=>"Синий компас остался в лодке.",
+   complete:messages=>{
+    assert.match(JSON.parse(messages[1].content).моиПрошлыеИстории,/компас остался в лодке/);
+    return completion("Тогда я оставила его в лодке.");
+   }});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,"Тогда я оставила его в лодке.",message);
+ }
+ for(const message of ["Где ты сейчас?","Помнишь, где ты сейчас?","Помнишь, где ты была? А ты где?"]){
+  const x=fake({world,complete:()=>completion("Неверный ответ.")});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,"Я в кафе, Макс.",message);
+  assert.equal(x.calls(),0);
+ }
+});

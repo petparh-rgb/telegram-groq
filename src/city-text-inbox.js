@@ -5,6 +5,7 @@ import {getCityLocation,isStripClubArea} from "./city-navigation.js";
 import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
 import {SOFIA_DRIVER_PROFILE} from "./sofia-romantic-initiative.js";
 import {readOwnNamedPlan} from "./living-world/resident-life-plans.js";
+import {asksForStoryRecall} from "./prior-story-recall.js";
 
 export const MAX_CITY_TEXT_ID="max";
 const LIMIT=240, THREAD=28;
@@ -81,6 +82,11 @@ const generic={
 };
 // Keep location questions on the verified-data path in production.
 export function isCityTextLocationQuestion(text){
+ // "Помнишь, где ты оставила компас?" asks about a past action. Remove
+ // only that clause, so a separate "А ты где?" still uses live evidence.
+ if(asksForStoryRecall(text)){
+  text=String(text).replace(/(?:^|[\s,])(?:ты где|где ты)\s+(?:(?:его|её|ее|их|это|меня|нас)\s+)?(?:тогда|вчера|позавчера|[а-яё]+л(?:[аио](?:сь)?|ся)?)(?![а-яё])/giu," ");
+ }
  return /(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/iu.test(text);
 }
 
