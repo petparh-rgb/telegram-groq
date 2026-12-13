@@ -70,3 +70,5 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
     .slice(0, Math.max(1, Math.min(30, Number(limit) || 16)))
     .map(({ _recency, _index, relevance, score, ...item }) => item);
 }
+
+export { tokenize as memoryTokens };

@@ -1,6 +1,11 @@
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const STORY_MARKER = /^\[story_id:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/iu;
 const normalize = value => String(value ?? "").trim();
+export function isDeliveredStoryReply(row,actor){
+  return row?.role==="assistant"&&normalize(row.character_id)===actor&&
+    typeof row.content==="string"&&row.content.trim().length>0&&
+    typeof row.delivered_at==="string"&&Number.isFinite(Date.parse(row.delivered_at));
+}
 export async function readWorldMemoryStories(db, storyIds, {worldId, chatId} = {}) {
   const world = normalize(worldId), chat = normalize(chatId);
   if (!SAFE_ID.test(world) || (chat && !SAFE_ID.test(chat))) return [];
@@ -52,13 +57,11 @@ export async function readUnindexedWorldReplies(db,{worldId,chatId,storyId,chara
   const loaded=await Promise.all(candidates.map(async source=>{
     const scanSize=focused?10:size;
     const messages=await db("messages",{story_id:"eq."+source.id,character_id:"eq."+actor,role:"eq.assistant",
-      ...(focused?{delivered_at:"not.is.null"}:{}),
-      select:"id,story_id,role,character_id,content,created_at"+(focused?",delivered_at":""),
+      delivered_at:"not.is.null",select:"id,story_id,role,character_id,content,created_at,delivered_at",
       order:"created_at.desc,id.desc",limit:String(scanSize)});
     if(!Array.isArray(messages))return null;
-    const replies=messages.filter(row=>normalize(row?.story_id)===normalize(source.id)&&
-      normalize(row.character_id)===actor&&row.role==="assistant"&&normalize(row.content)&&
-      (!focused||(Number.isFinite(Date.parse(row.delivered_at))&&matchReply(normalize(row.content).slice(0,350)))))
+    const replies=messages.filter(row=>normalize(row?.story_id)===normalize(source.id)&&isDeliveredStoryReply(row,actor)&&
+      (!focused||matchReply(normalize(row.content).slice(0,350))))
       .slice(0,size).reverse().map(row=>({...row,content:normalize(row.content).slice(0,350)}));
     return replies.length?{title:normalize(source.title).slice(0,100),replies}:null;
   }));

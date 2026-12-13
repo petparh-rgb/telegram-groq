@@ -30,12 +30,12 @@ test("dialogue uses only this peer's recent direct chat, validated public facts,
  }
 });
 
-const fake=({complete,profile=async()=>null,timeoutMs,world={}}={})=>{
+const fake=({complete,loadSavedStory,profile=async()=>null,timeoutMs,world={}}={})=>{
  let row={world_id:worldId,world_state:world,updated_at:new Date(cityMs-1000).toISOString()}, locked=false, calls=0;
  const generateDialogue=createCityTextDialogue({complete:async messages=>{
   assert.equal(locked,false,"the provider must not block transactional City writes");calls++;
   return complete(messages,calls);
- },loadProfile:profile,timeoutMs});
+ },loadProfile:profile,timeoutMs,loadSavedStory});
  const runtime=createCityTextRuntime({db:async(_table,q,method,body)=>{
   if(method==="PATCH"){
    assert.equal(q.updated_at,"eq."+row.updated_at);
@@ -75,6 +75,37 @@ test("location and money requests use committed facts, not a fictional provider 
  assert.equal(x.calls(),0);
 });
 
+test("the inbox uses the same restaurant evidence in questions and ordinary replies",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"restaurant",public_location_at:new Date(cityMs-420000).toISOString()}}};
+ const x=fake({world,complete:messages=>{
+  assert.match(messages[0].content,/ТВОЁ МЕСТО СЕЙЧАС: Ресторан/iu);
+  return completion("Сижу дома, отдыхаю. А ты где?");
+ }});
+ const answer=await x.send({...payload,message:"Как вечер?"});
+ assert.equal(answer.threads[0].messages.at(-1).text,"Я сейчас в ресторане. А ты где?");
+ assert.doesNotMatch(JSON.stringify(x.read().city_text_inbox),/сижу дома/iu);
+ const direct=await x.send({...payload,message:"Ты сейчас дома?",nonce:"e0925bb0-4b0d-4c8c-a853-9d0bfa5862de"});
+ assert.equal(direct.threads[0].messages.at(-1).text,"Я в ресторане, Макс.");
+ assert.equal(x.calls(),1);
+ const input=cityTextDialogueInput({...args,world});
+ assert.equal(readGeneratedCityText(completion("Я дома, деньги поступили."),input),null);
+ assert.equal(readGeneratedCityText(completion("Я дома."),{...input,priorReplies:["Я сейчас в ресторане."]}),null);
+});
+
+test("the inbox discards a stale location while writing, then retries with fresh facts",async()=>{
+ const actor={public_location_id:"restaurant",public_location_at:new Date(cityMs).toISOString()};
+ const x=fake({world:{per_character:{[citySofiaId]:actor}},complete:()=>{
+  actor.public_location_id="park";
+  return completion("Я в ресторане.");
+ }});
+ const first=await x.send(payload);
+ assert.equal(first.replyDelayed,true);
+ assert.deepEqual(first.threads[0].messages.map(m=>m.text),[payload.message]);
+ const next=await x.send(payload);
+ assert.deepEqual(next.threads[0].messages.map(m=>m.text),[payload.message,"Я сейчас в парке."]);
+ assert.equal(x.calls(),2);
+});
+
 test("timed out generation leaves conversation unlocked and can be retried",async()=>{
  const x=fake({complete:()=>new Promise(()=>{}),timeoutMs:8});
  const first=await x.send(payload);
@@ -94,4 +125,57 @@ test("Sofia's direct chat rewrites a general order instead of storing a commandi
  const delayed=await repeated.send(payload);
  assert.equal(delayed.replyDelayed,true);
  assert.equal(delayed.threads[0].messages.length,1);
+});
+
+test("a saved-story question in City texts gets scoped personal evidence, including a retry and follow-up",async()=>{
+ const evidence="В лодке остался мой синий компас.",asked=[],inputs=[];
+ const x=fake({loadSavedStory:async scope=>{asked.push(scope);return evidence;},
+  complete:async(messages,i)=>{
+   inputs.push(JSON.parse(messages[1].content));
+   if(i===1)throw Error("provider unavailable");
+   return completion(i===2?"Да, я оставила компас в лодке.":"Он был синим.");
+  }});
+ const first={...payload,message:"Помнишь наш компас?"};
+ await x.send(first);await x.send(first);
+ await x.send({...first,message:"А потом?",nonce:"b7a6457b-17e5-4e8f-aad5-49f836669573"});
+ assert.equal(inputs.length,3);
+ assert.ok(inputs.every(data=>data.моиПрошлыеИстории===evidence));
+ assert.equal(asked.length,3);
+ assert.ok(asked.every(a=>a.worldId===worldId&&a.chatId==="authorized"&&a.character.id===citySofiaId&&a.query===first.message));
+ assert.doesNotMatch(JSON.stringify(x.read()),/В лодке остался мой синий компас/);
+});
+
+test("a past whereabouts question reaches stored replies while current location stays on the verified path",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"cafe",public_location_at:new Date(cityMs).toISOString()}}};
+ for(const message of ["Помнишь, где ты оставила компас?","Ты где тогда была в прошлой истории?","Где ты его оставила, помнишь?"]){
+  const x=fake({world,loadSavedStory:async()=>"Синий компас остался в лодке.",
+   complete:messages=>{
+    assert.match(JSON.parse(messages[1].content).моиПрошлыеИстории,/компас остался в лодке/);
+    return completion("Тогда я оставила его в лодке.");
+   }});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,"Тогда я оставила его в лодке.",message);
+ }
+ for(const message of ["Где ты сейчас?","Помнишь, где ты сейчас?","Помнишь, где ты была? А ты где?"]){
+  const x=fake({world,complete:()=>completion("Неверный ответ.")});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,"Я в кафе, Макс.",message);
+  assert.equal(x.calls(),0);
+ }
+});
+
+test("whereabouts in the past, future or about a different person do not reveal the current speaker's place",async()=>{
+ const world={per_character:{[citySofiaId]:{public_location_id:"restaurant",public_location_at:new Date(cityMs).toISOString()}}};
+ for (const [message,answer] of [
+  ["Где ты была утром?","Я дома была утром."],
+  ["Ты где сегодня ужинала?","Я уже рассказывала об ужине."],
+  ["Где ты будешь завтра?","Я дома буду вечером."],
+  ["Где сейчас Алина?","Я не знаю, где она."],
+  ["Ты где работаешь?","Я работаю в офисе."],
+ ]){
+  const x=fake({world,complete:()=>completion(answer)});
+  const result=await x.send({...payload,message});
+  assert.equal(result.threads[0].messages.at(-1).text,answer,message);
+  assert.equal(x.calls(),1);
+ }
 });

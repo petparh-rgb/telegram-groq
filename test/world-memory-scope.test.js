@@ -26,7 +26,7 @@ test("broad recall scopes facts before ranking and reads only same-world reply e
       if(table==="stories")return titles;
       if(table==="messages"){
         assert.equal(params.id,"in.(m3)");
-        return [{id:"m3",story_id:fresh,role:"assistant",character_id:"sofia",content:"Вернула зонт."}];
+        return [{id:"m3",story_id:fresh,role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"sofia",content:"Вернула зонт."}];
       }
       return [];
     },formatStoryTranscript:rows=>rows.map(r=>r.content).join("\n"),
@@ -58,10 +58,10 @@ test("Sofia can recall her own words from a short closed scene before indexing",
       if(table==="messages"){
         assert.equal(params.story_id,"eq."+fresh);
         return [
-          {id:"own",story_id:fresh,role:"assistant",character_id:"sofia",content:"Зонт оставила в кафе."},
+          {id:"own",story_id:fresh,role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"sofia",content:"Зонт оставила в кафе."},
           {id:"player",story_id:fresh,role:"user",character_id:"sofia",content:"Личные слова Макса"},
-          {id:"old",story_id:old,role:"assistant",character_id:"sofia",content:"Архив другой игры"},
-          {id:"stranger",story_id:fresh,role:"assistant",character_id:"anna",content:"Чужая реплика"},
+          {id:"old",story_id:old,role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"sofia",content:"Архив другой игры"},
+          {id:"stranger",story_id:fresh,role:"assistant", delivered_at:"2026-01-05T12:00:00Z",character_id:"anna",content:"Чужая реплика"},
         ];
       }
       return [];
@@ -75,4 +75,26 @@ test("Sofia can recall her own words from a short closed scene before indexing",
   assert.match(result.context,/ПРЕДЫДУЩАЯ СЦЕНА/);
   assert.equal(result.directEvidence,"Зонт оставила в кафе.");
   assert.doesNotMatch(JSON.stringify(result),/Архив другой игры|Чужая реплика|Личные слова Макса/);
+});
+
+test("neither archived facts nor the unindexed fallback can cite an unsent draft",async()=>{
+  for(const stamp of [null,undefined,"not a time"]){
+    const load=createArchivedFactContextLoader({
+      db:async(table,q)=>{
+        if(table==="story_fact_archive")return [{id:"f",story_id:fresh,chat_id:chat,known_by:["sofia"],source_message_ids:["raw"],fact:"Ненаправленный черновик."}];
+        if(table==="stories")return [titles[0]];
+        if(table==="story_characters")return [{story_id:fresh,character_id:"sofia"}];
+        if(table==="messages"){
+          assert.equal(q.delivered_at,"not.is.null");
+          assert.equal(q.character_id,"eq.sofia");
+          assert.equal(q.role,"eq.assistant");
+          return [{id:"raw",story_id:fresh,character_id:"sofia",role:"assistant",content:"Не отправлено",delivered_at:stamp}];
+        }
+        throw new Error(table);
+      }, formatStoryTranscript:rows=>rows.map(m=>m.content).join(" "),
+      rankRelevantArchivedFacts:rows=>rows
+    });
+    const data=await load("active","sofia","Помнишь наш разговор?",{chatId:chat,worldId:world,includeBaselineMemories:true});
+    assert.deepEqual(data,{context:"",directEvidence:""});
+  }
 });

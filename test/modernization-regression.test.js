@@ -32,7 +32,7 @@ test("archive search reaches facts beyond the first thousand rows", async () => 
         offsets.push(offset);
         return offset < 1000 ? Array.from({length: 500}, (_, i) => ({id: String(offset+i)})) : [target];
       }
-      if (table === "messages") return [{id:"m", role:"assistant", character_id:"c", story_id:"s"}];
+      if (table === "messages") return [{id:"m", content:"Сохранила запись.", role:"assistant", delivered_at:"2026-01-05T12:00:00Z", character_id:"c", story_id:"s"}];
       if (table === "stories") return [{id:"s", title:"Old"}];
       if (table === "characters") return [{id:"c", name:"Character"}];
       throw new Error(table);

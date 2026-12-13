@@ -28,3 +28,11 @@ test("no admission from schedule, occupied trip, invalid roster or pending clock
   assert.deepEqual(nearbySceneJoinCandidates({...seed(),...patch}),[]);
  }
 });
+test("an observed Sofia can join in the morning, but her schedule alone never suffices",()=>{
+ const input=seed();
+ input.roster[1].name="София";
+ input.cityMs=Date.parse("2026-12-07T08:30:00Z");
+ assert.deepEqual(nearbySceneJoinCandidates(input),[{characterId:b,locationId:"cafe"}]);
+ delete input.world.per_character[b].public_location_at;
+ assert.deepEqual(nearbySceneJoinCandidates(input),[]);
+});
