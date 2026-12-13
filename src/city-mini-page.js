@@ -3526,8 +3526,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       panel.append(element("h3","Последние операции"));
       const journal=commerceList(s.wallet.journal).slice(-12).reverse();
       for(const row of journal){
-        const plus=["capital","income","transfer_in"].includes(row.kind);
-        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта"};
+        const plus=["capital","income","interest","transfer_in"].includes(row.kind);
+        const names={capital:"Пополнение",income:"Доход",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта"};
         const who=row.counterpartyId||row.beneficiaryId;
         const receipt=commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
         const lines=row.kind==="purchase"?[{sku:row.category,quantity:1}]:commerceList(row.lines);
