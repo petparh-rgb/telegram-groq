@@ -82,3 +82,22 @@ test("strict meeting results require scoped presence followed by a participant-k
  assert.equal(result({...event,occurred_at:"2026-12-07T19:20:00Z"},[proof]),"unconfirmed");
  assert.equal(result({...event,known_by:["d","s","x"]},[proof]),"unconfirmed");
 });
+
+test("calendar distinguishes confirmed presence from dialogue and rejects mismatched proof",async()=>{
+ const {projectPublicPlanResults,groupPlanId}=await import("../src/city-group-plans.js");
+ const {readPublicAppointmentPresence}=await import("../src/living-world/public-appointment-lifecycle.js");
+ const roster=[{id:"s",name:"София",age:29},{id:"m",name:"Михаил",age:36}];
+ const planned={starts_at:"2027-01-01T17:00:00.000Z",ends_at:"2027-01-01T18:00:00.000Z",location_id:"cafe",activity:"coffee",participant_ids:["m","s"]};
+ const row={...planned,plan_id:groupPlanId(planned),status:"unconfirmed",resolved_at:"2027-01-01T18:30:00.000Z"};
+ const now=new Date("2027-01-01T19:00:00Z");
+ const proof={planId:row.plan_id,status:"met",hostId:"s",guestId:"m",locationId:"cafe",at:Date.parse(planned.ends_at),recordedAt:100};
+ const world={living_world_public_appointment_outcomes:{version:1,worldId:"city-a",items:[proof]}};
+ const matches=readPublicAppointmentPresence({world,worldId:"city-a",cityMs:+now,realMs:100});
+ assert.equal(matches.length,1);
+ const display=(result,items)=>projectPublicPlanResults([result],roster,now,{},items).map(p=>p.status);
+ assert.deepEqual(display(row,matches),["presence_confirmed","presence_confirmed"]);
+ assert.deepEqual(display(row,[{...proof,guestId:"other"}]),["unconfirmed","unconfirmed"]);
+ assert.deepEqual(display({...row,status:"cancelled"},matches),["cancelled","cancelled"]);
+ assert.deepEqual(readPublicAppointmentPresence({world,worldId:"city-b",cityMs:+now,realMs:100}),[]);
+ assert.deepEqual(readPublicAppointmentPresence({world,worldId:"city-a",cityMs:+now,realMs:99}),[]);
+});

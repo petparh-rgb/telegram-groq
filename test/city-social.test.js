@@ -167,3 +167,26 @@ test("a forwarded clock cannot evict a resident's already discussed post or leak
  assert.doesNotMatch(JSON.stringify(readCityText({world:after,worldId,roster:team,cityMs:later})),/Личный черновик/);
  assert.equal(advanceSkippedCityMovement({...args,world:after}).changed,false);
 });
+
+test("Sofia's New Year gallery is a durable editorial post, not a report of attendance",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const liveRoster=[{id:citySofiaId,name:"София",age:29}];
+ const at=Date.UTC(2027,0,1,12), params={world:{},worldId,roster:liveRoster,cityMs:at,realMs};
+ const title="Новый год в красном";
+ const find=p=>readCitySocial(p).posts.find(x=>x.title===title);
+ assert.equal(find({...params,cityMs:at-1}),undefined);
+ const first=find(params);
+ assert.equal(first.characterId,citySofiaId);
+ assert.equal(first.editorial,true);
+ assert.equal(first.gallery.length,6);
+ assert.match(first.text,/съёмки/);
+ assert.equal(find({...params,roster}),undefined);
+ const liked=changeCitySocialLike(params,{id:first.id,liked:true});
+ const later=find({...params,cityMs:at+86400000*45,world:{city_social_likes:liked.value}});
+ assert.equal(later.id,first.id);
+ assert.equal(later.at,at);
+ assert.equal(later.liked,true);
+ assert.notEqual(find({...params,worldId:"another"}).id,first.id);
+ assert.equal(find({...params,mature:true}),undefined);
+ assert.ok(readCitySocial({...params,news:true,cityMs:at+86400000*45}).posts.some(p=>p.title==="Новогодняя ночь в клубе"));
+});
