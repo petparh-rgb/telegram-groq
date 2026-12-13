@@ -111,7 +111,7 @@ import { generateCityOutfit, getSofiaPortraitForMode } from "./image-generator.j
 import { mapInBatches, selectStoryResponders } from "./story-turn.js";
 import { buildAdultSceneMemoryRules, buildAdultSceneTurnInstruction, buildAdultSceneWritingRules, getCharacterGenerationBatchSize, sofiaMayDirectPlayer } from "./adult-scene.js";
 import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, buildPhoneStoryOpeningPrompt, buildPhoneStoryTransferContext, loadActiveStoryForChat, getPhoneStoryInviteCandidates, parsePhoneStoryExtraction } from "./phone-to-story.js";
-import { buildNarrationProfanityContext, buildProfanityContext } from "./profanity.js";
+import { buildNarrationProfanityContext, buildProfanityContext, hasSofiaStrongVoice } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
 import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
@@ -1500,7 +1500,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           }
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
-        const adultFields=newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId));
+        const adultFields=newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId), undefined, {characters:[character]});
         if(invitation){
           const unavailable={opened:false,message:"Подтверждение встречи изменилось. Обнови карту и попробуй снова."};
           const positions=await db("bot_city_positions",{world_id:"eq."+String(worldId),select:"location_id,updated_at",limit:"2"});
@@ -3246,7 +3246,7 @@ const maxRelationshipText = defaultSofiaRelationship
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate", personalMaximum: hasSofiaStrongVoice(character) });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
 ${story._verifiedCityPlace?"[[KEEP:VERIFIED_CITY_PLACE]]"+story._verifiedCityPlace+"[[/KEEP]]":""}
@@ -3878,7 +3878,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   }:ownSofia?story._verifiedSofiaOutfit:null;
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
-  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate" });
+  const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate", personalMaximum: hasSofiaStrongVoice(character) });
   const [personalContext, worldLifeContext, relationshipSettings, learningContext] = await Promise.all([
     loadJoinedCharacterContext(story,character,16,sceneState,story.summary || ""),
     worldLife.getCharacterContext(story.world_id, character.id, "", character),
@@ -9194,7 +9194,7 @@ function participationUiEnabled(){
   return process.env.LIVING_WORLD_PARTICIPATION_UI_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_READ_ENABLED==="true"&&process.env.LIVING_WORLD_PARTICIPATION_WRITE_ENABLED==="true";
 }
 async function createMiniStory(chatId, worldId, payload, characters, { adultMode = payload.adultMode, mode = "individual" } = {}) {
-  const story=await insert("stories",{title:payload.title,scene:payload.scene,...newStoryAdultFields(miniStoryAdultDefault(chatId), adultMode),
+  const story=await insert("stories",{title:payload.title,scene:payload.scene,...newStoryAdultFields(miniStoryAdultDefault(chatId), adultMode, {characters}),
     chat_id:String(chatId),world_id:worldId});
   if(!story?.id)throw new Error("Story insert not confirmed");
   const links=await db("story_characters",{},"POST",characters.map((c,index)=>({story_id:story.id,character_id:c.id,sort_order:index})));

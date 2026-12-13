@@ -119,3 +119,12 @@ test("Sofia can give direct orders in adult turns without authoring the player's
     assert.equal(build({...opts,adultMode:false}),"");
   }
 });
+
+
+test("personal maximum changes Sofia's scene style without imposing it on the group",()=>{
+ const rules=buildAdultSceneWritingRules({adultMode:true,characterName:"София",personalMaximum:true});
+ assert.match(rules,/Режим «Грубый»/);
+ assert.match(rules,/только к реплике Софии/);
+ assert.doesNotMatch(rules,/всему составу истории/);
+ assert.equal(buildAdultSceneWritingRules({adultMode:false,personalMaximum:true}),"");
+});
