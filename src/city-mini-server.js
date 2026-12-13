@@ -15,6 +15,7 @@ import { permitsNeutralArt } from "./city-scene-selector.js";
 import { verifyCityInitData } from "./city-mini-auth.js";
 import { createCityWebAuth, readCityWebProof } from "./city-web-auth.js";
 import { cityWebInstallAsset } from "./city-web-install.js";
+import {sendStaticCityBody,staticCityBody} from "./city-web-static.js";
 import { readCityResidentCreate } from "./city-resident-create.js";
 import { cityMiniHtml, cityMiniWebHtml, cityMiniScript } from "./city-mini-page.js";
 import { cityCutoutLooks, isCityPortraitLook, isCityFriendLook } from "./city-character-cutouts.js";
@@ -34,6 +35,15 @@ import { CITY_SKIP_HOURS, validCityClockRate } from "./city-clock.js";
 import { sanitizeLivingWorldPreview } from "./living-world/live-preview.js";
 import {PLAYER_INVITATION_VENUES,parseCityPlayerInvitation} from "./city-player-invitations.js";
 import { parseCommercePhoneAction } from "./living-world/commerce-phone.js";
+
+// These are compile-time public assets, not user data. Cache only the exact
+// fingerprinted browser bundle; the entry document and all APIs remain no-store.
+const cityScriptBody=staticCityBody(cityMiniScript,"application/javascript; charset=utf-8");
+const cityScriptSearch="?v="+cityScriptBody.fingerprint;
+const cityWebBody=staticCityBody(
+  cityMiniWebHtml.replace('src="/city-app.js"','src="/city-app.js'+cityScriptSearch+'"'),
+  "text/html; charset=utf-8",
+);
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const participationCursor=id=>typeof id==="string"&&/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n;
@@ -109,8 +119,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       };
       if(request.method!==webRoutes.get(path)){sendWeb(405,{error:"method_not_allowed"},{allow:webRoutes.get(path)});return true;}
       if(path==="/city-web"){
-        response.writeHead(200,{...webHeaders,"content-type":"text/html; charset=utf-8"});
-        response.end(cityMiniWebHtml);
+        sendStaticCityBody(request,response,cityWebBody,webHeaders);
         return true;
       }
       if(path==="/city-web-pair-link"){
@@ -179,7 +188,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
     if(request.method!==(["/city-favor-action","/city-move","/city-meet","/city-npc-opening","/city-phone-action","/city-phone-message","/city-text-send","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social-like","/city-social-comment"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
     if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
-    if(path==="/city-app.js"){send(200,"application/javascript",cityMiniScript);return true;}
+    if(path==="/city-app.js"){
+      const versioned=request.url==="/city-app.js"+cityScriptSearch;
+      sendStaticCityBody(request,response,cityScriptBody,headers,
+        versioned?"public, max-age=31536000, immutable":"no-store");
+      return true;
+    }
     const initData=request.headers["x-telegram-init-data"];
     const telegramIdentity=initData!==undefined;
     const userId=telegramIdentity ? verifyCityInitData(initData,botToken,allowedUsers) : webAuth?.identify(request.headers.cookie)??null;

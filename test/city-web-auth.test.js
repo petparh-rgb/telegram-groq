@@ -219,3 +219,38 @@ test("manual same-origin pairing accepts only a valid local link or bare one-tim
     assert.equal(readCityPairInput(bad,origin),null,bad);
   }
 });
+
+test("web startup negotiates compression, and only the exact public bundle is cached", async () => {
+  const handler = createCityMiniHandler({webAccessEnabled:true,webOrigin:origin,botToken:token,allowedUsers,
+    loadState:()=>assert.fail("Public startup must not load city data")});
+  await serve(handler,async url=>{
+    const plain=await fetch(url+"/city-web",{headers:{"Accept-Encoding":"identity"}});
+    const html=await plain.text();
+    const script=/src="(\/city-app\.js\?v=[0-9a-f]{32})"/.exec(html)?.[1];
+    assert.ok(script);
+    const compressed=await fetch(url+"/city-web",{headers:{"Accept-Encoding":"br, gzip"}});
+    assert.equal(compressed.headers.get("content-encoding"),"br");
+    assert.equal(compressed.headers.get("cache-control"),"no-store");
+    assert.equal(compressed.headers.get("vary"),"Accept-Encoding");
+    assert.ok(Number(compressed.headers.get("content-length"))<Number(plain.headers.get("content-length"))/2);
+    assert.equal(await compressed.text(),html);
+    const legacy=await fetch(url+"/city-app.js",{headers:{"Accept-Encoding":"identity"}});
+    const bundle=await legacy.text();
+    assert.equal(legacy.headers.get("cache-control"),"no-store");
+    const versioned=await fetch(url+script,{headers:{"Accept-Encoding":"gzip"}});
+    assert.equal(versioned.headers.get("content-encoding"),"gzip");
+    assert.equal(versioned.headers.get("cache-control"),"public, max-age=31536000, immutable");
+    assert.equal(versioned.headers.get("vary"),"Accept-Encoding");
+    assert.ok(Number(versioned.headers.get("content-length"))<Number(legacy.headers.get("content-length"))/2);
+    assert.equal(await versioned.text(),bundle);
+    const wrong=await fetch(url+"/city-app.js?v=stale",{headers:{"Accept-Encoding":"br;q=0, gzip;q=0.5, identity;q=0"}});
+    assert.equal(wrong.headers.get("cache-control"),"no-store");
+    assert.equal(wrong.headers.get("content-encoding"),"gzip");
+    assert.equal(await wrong.text(),bundle);
+    const reject=await fetch(url+script,{headers:{"Accept-Encoding":"*;q=0"}});
+    assert.equal(reject.status,406);
+    const session=await fetch(url+"/city-web-session",{headers:{"Accept-Encoding":"br, gzip"}});
+    assert.equal(session.status,401);
+    assert.equal(session.headers.get("cache-control"),"no-store");
+  });
+});
