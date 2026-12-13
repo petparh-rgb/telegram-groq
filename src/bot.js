@@ -9986,7 +9986,7 @@ const stopApplication = () => {
   cityRuntime.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   healthServer.close();
-  bot.stop();
+  if (bot.isRunning()) bot.stop();
 };
 process.once("SIGINT", stopApplication);
 process.once("SIGTERM", stopApplication);
@@ -10021,13 +10021,10 @@ function logPollingError(error) {
   });
 }
 
-withTelegramPollingLock("__telegram_polling_singleton__", async () => {
-  console.log("Telegram polling lock acquired; starting the single active poller");
-  try {
-    await bot.start({
-      onStart: () => {
+const cityWebOnly = process.env.CITY_WEB_ONLY === "true";
+function activateCityRuntime() {
         pollingReady = true;
-        console.log("Telegram long polling ready", { miniAppAdultDefault: process.env.MINI_APP_ADULT_DEFAULT_ENABLED === "true" });
+        console.log("City runtime ready", { miniAppAdultDefault: process.env.MINI_APP_ADULT_DEFAULT_ENABLED === "true" });
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
           .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
@@ -10042,6 +10039,23 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
             }).then(report => console.log("City diagnostics", JSON.stringify(report)))
               .catch(() => console.warn("City diagnostics failed"));
           });
+}
+withTelegramPollingLock("__telegram_polling_singleton__", async () => {
+  console.log("Telegram polling lock acquired; starting the single active poller");
+  try {
+    if (cityWebOnly) {
+      if (process.env.CITY_WEB_ENABLED !== "true") throw new Error("Web-only mode requires CITY_WEB_ENABLED");
+      await bot.init();
+      activateCityRuntime();
+      await new Promise(resolve => {
+        process.once("SIGINT", resolve);
+        process.once("SIGTERM", resolve);
+      });
+      return;
+    }
+    await bot.start({
+      onStart: () => {
+        activateCityRuntime();
       },
     });
   } finally {
