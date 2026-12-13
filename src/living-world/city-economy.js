@@ -5,6 +5,7 @@ import {cityEntryAllowed} from "./city-conditions.js";
 import {projectWorldLocation} from "../city-world-location.js";
 import {getCityLocation} from "../city-navigation.js";
 import {createHash} from "node:crypto";
+import {capitalizationAnniversary,dueCapitalizationMonths,maxCapitalizationSetting,MAX_MONTHLY_RETURN,validCapitalizationMonth} from "./max-capitalization.js";
 import {CITY_COAST_VOUCHER} from "./vacation-config.js";
 const DAY=86400000,OPENING=5000,WAGE=1500,MAX=100,KEEP=40,LIMIT=1000000000000;
 export const MAX_IMBA_CAPITAL=100000000;
@@ -29,14 +30,21 @@ export function readEconomyAccounts(previous,w,realMs){
  for(const a of previous.accounts){
   if(!key(a?.actorId)||seen.has(a.actorId)||![a.balance,a.earned,a.spent].every(money)||![a.incoming??0,a.outgoing??0].every(money)||![0,MAX_IMBA_CAPITAL].includes(a.imbaCapital??0)||!money(a.ownerWealthGrant??0)||(a.ownerWealthGrant??0)>MAX_OWNER_WEALTH||a.balance!==OPENING+(a.imbaCapital??0)+(a.ownerWealthGrant??0)+a.earned-a.spent+(a.incoming??0)-(a.outgoing??0)||
    !(a.playerSequence===undefined||Number.isSafeInteger(a.playerSequence)&&a.playerSequence>=0)||
+   !(a.capitalizationStartedAt===undefined&&a.capitalizedMonths===undefined||time(a.capitalizationStartedAt)&&validCapitalizationMonth(a.capitalizedMonths)&&a.capitalizedMonths>0)||
    !(a.lastIncomeDay===null||Number.isSafeInteger(a.lastIncomeDay)&&a.lastIncomeDay>=0)||
    !(a.lastRealAt===null||time(a.lastRealAt)&&a.lastRealAt<=realMs)||!Array.isArray(a.journal)||a.journal.length>KEEP)return null;
-  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,capital=0,ownerWealth=0,lastDay=null;
+  let last=-1,earned=0,spent=0,incoming=0,outgoing=0,capital=0,ownerWealth=0,lastDay=null,lastCapitalMonth=0;
   for(const t of a.journal){
    if(!t||!eventKey(t.eventKey,w)||used.has(t.eventKey)||t.id!==txId(w,a.actorId,t.eventKey)||!time(t.realAt)||t.realAt<=last||t.realAt>realMs||!time(t.cityAt)||!money(t.amount)||!money(t.balanceAfter))return null;
    if(t.kind==="income"){
     if(t.category!=="work"||t.amount!==WAGE||lastDay!==null&&day(t.cityAt)<=lastDay)return null;
     earned+=t.amount;lastDay=day(t.cityAt);
+   }else if(t.kind==="interest"&&t.category==="monthly_capitalization"){
+    if(!time(a.capitalizationStartedAt)||!validCapitalizationMonth(t.month)||t.month<=lastCapitalMonth||
+       t.month>a.capitalizedMonths||t.cityAt!==capitalizationAnniversary(a.capitalizationStartedAt,t.month)||
+       t.eventKey!=="worldlife:"+w+":max-interest:"+a.actorId+":"+a.capitalizationStartedAt+":"+t.month||
+       t.amount<=0||t.amount>Math.round((t.balanceAfter-t.amount)*MAX_MONTHLY_RETURN))return null;
+    earned+=t.amount;lastCapitalMonth=t.month;
    }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="capital"&&t.category==="owner_wealth"&&t.amount>0&&t.amount===a.ownerWealthGrant&&t.balanceAfter===MAX_OWNER_WEALTH&&t.eventKey==="worldlife:"+w+":max-owner-wealth:"+a.actorId&&ownerWealth===0){ownerWealth=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
@@ -47,7 +55,7 @@ export function readEconomyAccounts(previous,w,realMs){
    else return null;
    if(last>=0){
     const prev=a.journal[a.journal.indexOf(t)-1];
-    if(t.balanceAfter!==prev.balanceAfter+(["income","transfer_in","capital"].includes(t.kind)?t.amount:-t.amount))return null;
+    if(t.balanceAfter!==prev.balanceAfter+(["income","interest","transfer_in","capital"].includes(t.kind)?t.amount:-t.amount))return null;
    }
    used.add(t.eventKey);last=t.realAt;
   }
@@ -332,4 +340,40 @@ export function advanceResidentWallets({world,worldId,characters,cityMs,realMs}=
   changed=true;
  }
  return {cursor:maxRev,...(changed?{state:{version:1,worldId,accounts:[...accounts.values()].sort((a,b)=>a.actorId.localeCompare(b.actorId))}}:{})};
+}
+
+export function maxCapitalizationDue({world,worldId,cityMs}){
+ const config=maxCapitalizationSetting(world,worldId);
+ const accounts=world?.living_world_city_economy?.accounts;
+ if(!config||!Array.isArray(accounts))return false;
+ const a=accounts.find(a=>a?.actorId===config.playerId);
+ return !!a&&(a.capitalizationStartedAt===undefined||a.capitalizationStartedAt===config.startCityMs)&&
+   dueCapitalizationMonths(config.startCityMs,cityMs)>(a.capitalizedMonths??0);
+}
+
+export function advanceMaxCapitalization({world,worldId,playerId,cityMs,realMs}){
+ const config=maxCapitalizationSetting(world,worldId);
+ if(!config||config.playerId!==playerId||!time(realMs)||world.city_clock?.paused===true||
+    world.city_clock?.manualPause===true||!maxCapitalizationDue({world,worldId,cityMs}))return world;
+ const previous=world.living_world_city_economy;
+ const accounts=readEconomyAccounts(previous,worldId,realMs);
+ if(!accounts)return world;
+ const a=accounts.find(a=>a.actorId===playerId);
+ if(!a)return world;
+ const due=dueCapitalizationMonths(config.startCityMs,cityMs), through=a.capitalizedMonths??0;
+ // Distinct ledger timestamps in the same commit, always newer than its tail.
+ const available=realMs-(a.lastRealAt??-1);
+ const count=Math.min(due-through,available,120);
+ if(count<1)return world;
+ let at=realMs-count+1;
+ a.capitalizationStartedAt=config.startCityMs;
+ for(let month=through+1;month<=through+count;month++){
+  const amount=Math.min(Math.round(a.balance*MAX_MONTHLY_RETURN),LIMIT-a.balance,LIMIT-a.earned);
+  if(amount<=0){a.capitalizedMonths=due;break;}
+  const e="worldlife:"+worldId+":max-interest:"+playerId+":"+config.startCityMs+":"+month;
+  a.earned+=amount;a.balance+=amount;a.lastRealAt=at;a.capitalizedMonths=month;
+  a.journal=[...a.journal,{id:txId(worldId,playerId,e),eventKey:e,kind:"interest",category:"monthly_capitalization",
+    month,amount,balanceAfter:a.balance,realAt:at++,cityAt:capitalizationAnniversary(config.startCityMs,month)}].slice(-KEEP);
+ }
+ return {...world,living_world_city_economy:{...previous,accounts}};
 }
