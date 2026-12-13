@@ -19,6 +19,8 @@ const legacyWardrobe = Object.freeze([
 // The v2 assets can be staged privately before this menu is deployed.
 export const citySofiaWardrobe = Object.freeze([
   ["v2-home-ties", "Домашний комплект с перекрёстными завязками", "Дом"],
+  ["v3-home-window-satin", "Светлая атласная блузка, чёрные брюки и туфли", "Дом"],
+  ["v3-home-door-cardigan", "Бежевый кардиган, кремовый топ, чёрные шорты и тапочки", "Дом"],
   ["v2-home-knit-reading", "Белый трикотаж для чтения", "Дом"],
   ["v2-home-plaid", "Клетчатая рубашка, белый топ и шорты", "Дом"],
   ["v2-home-satin-cherry", "Вишнёвый сатиновый топ и шорты", "Дом"],

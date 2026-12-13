@@ -103,3 +103,67 @@ test("signed Kira conversation gives details, rejects stale reply, and debits a 
   assert.equal(patches,4);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test("Kira links two quoted civic applications and posts both same-turn debits through the runtime",async()=>{
+ const step=2*D+1, current=now+3*step;
+ let w=start();
+ for(let j=1;j<=3;j++)w=advanceProjectFunding(withWorld(w,now+j*step));
+ const pair=w.living_world_project_funding.items.filter(r=>/kindergarten|hospital/u.test(r.projectKey));
+ assert.equal(pair.length,2);
+ w={...w,city_text_inbox:undefined,living_world_project_funding:{...w.living_world_project_funding,items:pair},
+   city_clock:createCityClock(current)};
+ let row={world_id:worldId,world_state:w,updated_at:new Date(current).toISOString()},sim=current+5000,seq=0,patches=0;
+ const run=createCityTextRuntime({now:()=>sim,withChatLock:async(_,fn)=>fn(),isAuthorized:()=>true,
+  resolveWorldId:async()=>worldId,loadRoster:async()=>characters,financeEnabled:()=>true,
+  loadActionContext:async()=>({canAct:true}),db:async(_table,q,method,body)=>{
+   if(method==="PATCH"){assert.equal(q.updated_at,"eq."+row.updated_at);row={...row,...structuredClone(body)};patches++;}
+   return [structuredClone(row)];
+  }});
+ const last=r=>r.threads.find(t=>t.id===kiraId).messages.at(-1);
+ const payload=(message,replyTo)=>({recipient:kiraId,nonce:"10000000-0000-4000-8000-"+String(++seq).padStart(12,"0"),message,replyTo});
+ const initial=last(await run(123));
+ const listed=last(await run(123,payload("Какие заявки?",initial.id)));
+ assert.match(listed.text,/1 200 000.*\n.*6 800 000/u);
+ assert.match(listed.text,/одобряю обе заявки/u);
+ const details=last(await run(123,payload("Детский сад",listed.id)));
+ assert.match(details.text,/1 200 000/u);
+ const orig=row.world_state;
+ const stale=last(await run(123,payload("Одобряю обе заявки",listed.id)));
+ assert.match(stale.text,/Ничего не списано/u);
+ assert.deepEqual(row.world_state.living_world_city_economy,orig.living_world_city_economy);
+ const retryQuote=last(await run(123,payload("Какие заявки?",stale.id)));
+ const payment=payload("Оплати обе заявки",retryQuote.id);
+ const confirmed=last(await run(123,payment));
+ assert.match(confirmed.text,/Всего списано 8 000 000/u);
+ assert.equal(patches,5);
+ assert.equal(last(await run(123,payment)).id,confirmed.id);
+ assert.equal(patches,5);
+ const paid=readProjectFunding(withWorld(row.world_state,sim+40000));
+ assert.deepEqual(paid.map(p=>p.status),["funded","funded"]);
+ const remaining=readCommercePhone(withWorld(row.world_state,sim+40000)).wallet;
+ assert.equal(remaining.balance,92_005_000);
+ assert.equal(remaining.journal.filter(t=>t.kind==="project_grant").length,2);
+});
+
+test("insufficient total balance does not commit one of two approved grants",async()=>{
+ const {appendCityText}=await import("../src/city-text-inbox.js");
+ const {resolveCityTextAction}=await import("../src/city-text-actions.js");
+ const {debitPlayerProjectGrant}=await import("../src/living-world/city-economy.js");
+ const {financeRoster}=await import("../src/living-world/finance-player.js");
+ const step=2*D+1, current=now+step;
+ let w=advanceProjectFunding(withWorld(start(),current));
+ const pair=readProjectFunding(withWorld(w,current));
+ assert.equal(pair.length,2);
+ const f=financeRoster(characters,worldId,w.living_world_finance_player_id);
+ const keep=pair[0].amount+1;
+ const debit=debitPlayerProjectGrant({...withWorld(w,current+1),...f,previous:w.living_world_city_economy,
+   grantId:"a".repeat(32),amount:100_005_000-keep,sequence:2});
+ assert.ok(debit.ok);
+ w={...w,living_world_city_economy:debit.state};
+ w=appendCityText({...withWorld(w,current+2),senderId:kiraId,recipientId:"max",
+   text:"Две подтверждённые заявки",eventKey:"two-synthetic",actionRef:"project-pair:"+pair.map(p=>p.id).join(":")});
+ const result=resolveCityTextAction({...withWorld(w,current+10),financeEnabled:true,requireReplyTarget:true,
+   payload:{recipient:kiraId,message:"Одобряю обе заявки",replyTo:w.city_text_inbox.rows.at(-1).id}});
+ assert.match(result.text,/Ничего не списано/u);
+ assert.strictEqual(result.world,w);
+});

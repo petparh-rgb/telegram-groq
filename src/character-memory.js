@@ -34,7 +34,14 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
       let overlap = 0;
       if (queryTokens.size) {
         const tokens = tokenize(memory);
-        for (const token of queryTokens) if (tokens.has(token)) overlap += 1;
+        for (const token of queryTokens) {
+          if (tokens.has(token)) {
+            overlap += 1;
+          } else if (token.length >= 5 && [...tokens].some(candidate =>
+            candidate.length >= 5 && candidate.slice(0, 5) === token.slice(0, 5))) {
+            overlap += 0.35;
+          }
+        }
       }
       const importance = Math.max(1, Math.min(5, Number(item?.importance) || 1));
       const createdAt = Date.parse(item?.created_at || "");
@@ -63,3 +70,5 @@ export function rankRelevantCharacterMemories(memories, query = "", limit = 16) 
     .slice(0, Math.max(1, Math.min(30, Number(limit) || 16)))
     .map(({ _recency, _index, relevance, score, ...item }) => item);
 }
+
+export { tokenize as memoryTokens };

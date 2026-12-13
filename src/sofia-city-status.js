@@ -23,8 +23,8 @@ export function projectSofiaCityStatus({ row, roster, currentId, cityNow, now, b
   if (isLiveResidentInTransit(world, id)) return { ...unknown, status: "transit" };
 
   const morning = isSofiaHomeMorning(sofia, cityNow);
-  const expiredMorning = !morning && (position?.shared_home_morning ||
-    (!position?.private_zone_id && !position?.public_location_id && isHomeScheduleActivity(position?.current_activity)));
+  const expiredMorning = !morning && !position?.public_location_id && (position?.shared_home_morning ||
+    (!position?.private_zone_id && isHomeScheduleActivity(position?.current_activity)));
   const readPosition = personId => {
     if (blocked(personId) || isLiveResidentInTransit(world, personId)) return null;
     const room = readConfirmedPrivatePosition(people[personId], now);

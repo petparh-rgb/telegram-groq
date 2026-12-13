@@ -22,30 +22,22 @@ test("explicit prior-story recall can use own original replies even without a fa
     formatTranscript: msgs => msgs.map(m=>m.content).join("\n"),
     db: async (table, params) => {
       seen.push(table);
-      if (table==="character_long_term_memories") {
-        assert.equal(params.character_id,"eq.ours");
-        return [current, foreign, old].map(id=>({character_id:"ours",memory:`[story_id:${id}] Internal summary only`}));
-      }
-      if (table==="stories") {
-        assert.equal(params.world_id,"eq.our-world");
-        assert.equal(params.chat_id,"eq.our-chat");
-        assert.doesNotMatch(params.id, new RegExp(current));
-        return [
-          {id:foreign,chat_id:"other-chat",world_id:"other-world",title:"FOREIGN"},
-          {id:old,chat_id:"our-chat",world_id:"our-world",title:"Встреча в парке"},
-        ];
-      }
       assert.equal(table,"messages");
-      assert.deepEqual([params.story_id,params.character_id,params.role],["eq."+old,"eq.ours","eq.assistant"]);
+      assert.deepEqual([params.story_id,params.character_id,params.role],["neq."+current,"eq.ours","eq.assistant"]);
+      assert.equal(params["stories.world_id"],"eq.our-world");
+      assert.equal(params["stories.chat_id"],"eq.our-chat");
+      assert.equal(params.delivered_at,"not.is.null");
+      const source={id:old,chat_id:"our-chat",world_id:"our-world",title:"Встреча в парке",story_characters:[{story_id:old,character_id:"ours"}]};
+      const row={id:1,story_id:old,character_id:"ours",role:"assistant",stories:source,delivered_at:"2026-01-01T10:00:00Z"};
       return [
-        {story_id:old,character_id:"ours",role:"assistant",content:"Я вернула тебе книгу у фонтана."},
-        {story_id:old,character_id:"other",role:"assistant",content:"OTHER_PRIVATE"},
-        {story_id:foreign,character_id:"ours",role:"assistant",content:"FOREIGN"},
-        {story_id:old,character_id:"ours",role:"user",content:"USER_PRIVATE"},
+        {...row,id:4,character_id:"other",content:"OTHER_PRIVATE"},
+        {...row,id:3,story_id:foreign,stories:{...source,id:foreign,chat_id:"other-chat",world_id:"other-world"},content:"FOREIGN"},
+        {...row,id:2,role:"user",content:"USER_PRIVATE"},
+        {...row,content:"Я вернула тебе книгу у фонтана."},
       ];
     },
   });
-  assert.deepEqual(seen,["character_long_term_memories","stories","messages"]);
+  assert.deepEqual(seen,["messages"]);
   assert.match(evidence,/Встреча в парке/);
   assert.match(evidence,/вернула тебе книгу/);
   assert.doesNotMatch(evidence,/OTHER_PRIVATE|FOREIGN|USER_PRIVATE|Internal summary/);

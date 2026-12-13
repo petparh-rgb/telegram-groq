@@ -67,3 +67,18 @@ test("the actual mini-story turn uses the bot's declared imports to answer from 
  assert.match(story._verifiedSofiaOutfit?.context,/топ с длинными рукавами/u);
  assert.match(story._verifiedSofiaOutfit?.directReply,/белый трикотажный топ.*брюки/u);
 });
+
+test("approved standing home looks have distinct room defaults and verified outfit dialogue",async()=>{
+ const entries=[
+  ["homeliving","wardrobe-v3-home-window-satin",/атласная блузка.*чёрные брюки/u],
+  ["homehall","wardrobe-v3-home-door-cardigan",/бежевый кардиган.*шорты/u]
+ ];
+ for(const [id,key,label] of entries){
+  const location=getCityLocation(id);
+  assert.equal(defaultSofiaOutfit(location),key);
+  const scene={location,participantIds:[citySofiaId]};
+  assert.match(replyToSofiaOutfitQuestion(await resolveCitySofiaSceneOutfit({...scene,hasLook:async look=>look===key}),"В чём ты сейчас?"),label);
+  assert.equal(await resolveCitySofiaSceneOutfit({...scene,hasLook:async()=>false}),null);
+ }
+ assert.equal(defaultSofiaOutfit(room),"wardrobe-v2-home-knit-reading");
+});

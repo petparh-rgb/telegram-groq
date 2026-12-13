@@ -1,8 +1,6 @@
-import {readCityClock} from "./city-clock.js";
-import {isLiveResidentInTransit} from "./living-world/live-executor.js";
+import {readDialoguePlace,asksCurrentLocation} from "./shared-home-presence.js";
+import {currentPlacePhrase} from "./city-dialogue-location.js";
 import {createHash} from "node:crypto";
-import {getCityLocation,isStripClubArea} from "./city-navigation.js";
-import {projectWorldLocation,isPublicMovementLocation} from "./city-world-location.js";
 import {SOFIA_DRIVER_PROFILE} from "./sofia-romantic-initiative.js";
 import {readOwnNamedPlan} from "./living-world/resident-life-plans.js";
 
@@ -60,7 +58,7 @@ export function appendCityText({world,worldId,roster,senderId,recipientId,text,e
   ...rows.filter(r=>r.sender===MAX_CITY_TEXT_ID&&prune.has(r.id)).map(r=>r.id+key(r.id,r.text))
  ].slice(-RETIRED);
  const row={id,sender:senderId,recipient:recipientId,text,at:cityMs,
-  ...(typeof actionRef==="string"&&/^(?:project|security|money|interview|appointment):[a-f0-9]{32}$/u.test(actionRef)?{actionRef}:{}),
+  ...(typeof actionRef==="string"&&/^(?:(?:project|security|money|interview|appointment):[a-f0-9]{32}|project-pair:[a-f0-9]{32}:[a-f0-9]{32})$/u.test(actionRef)?{actionRef}:{}),
   ...(pendingNonce&&uuid.test(pendingNonce)?{pendingNonce}:{})};
  return {...world,city_text_inbox:{version:1,worldId,rows:[...kept,row],
   ...(introductions.length?{introductions}:{}),...(retired.length?{retired}:{})}};
@@ -99,10 +97,9 @@ const generic={
  roman:["На связи, Макс. Давай чуть конкретнее.","Принял сообщение. О чём хочешь поговорить?"],
  other:["Я на связи, Макс. Что случилось?","Расскажи чуть подробнее, Макс.","О чём именно ты, Макс?"],
 };
-// Keep location questions on the verified-data path in production.
-export function isCityTextLocationQuestion(text){
- return /(?:^|[\s,])(?:ты где|где ты|где сейчас|где находишься)(?:[\s?!.,]|$)/iu.test(text);
-}
+// Match a complete question. "Где ты была утром?" is about the past,
+// even when the player doesn't explicitly ask the speaker to remember.
+export const isCityTextLocationQuestion=asksCurrentLocation;
 
 function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const first=person.name.toLowerCase().split(" ")[0];
@@ -110,25 +107,16 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  const voice=first==="софия"?"sofia":first==="роман"?"roman":first==="алина"?"alina":"other";
  const message=text.toLowerCase();
  if(isCityTextLocationQuestion(message)){
-  const trip=world?.living_world_execution?.journeys?.[actorId], clock=readCityClock(world?.city_clock);
-  if(cityStamp(realMs)&&cityStamp(trip?.departRealMs)&&trip.departRealMs<=realMs&&realMs-trip.departRealMs<=45*60_000&&
-     (!clock||trip.clockRevision===clock.revision)&&isLiveResidentInTransit(world,actorId)){
+  const point=readDialoguePlace(world,{id:actorId,name:person.name},realMs,{inbox:true});
+  if(point?.kind==="transit"){
    if(voice==="sofia")return "Я в дороге, Макс. Ещё не добралась.";
    if(driver)return "Макс, я ещё в пути.";
    if(voice==="roman")return "Я пока в дороге, Макс.";
    if(voice==="alina")return "Ещё еду, Макс. Пока не на месте.";
    return "Я ещё в дороге, Макс.";
   }
-  const point=cityStamp(realMs)?projectWorldLocation({world_state:world},actorId,new Date(realMs)):null;
-  if(point&&realMs-Date.parse(point.observedAt)<=15*60_000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)){
-   const name=getCityLocation(point.locationId)?.name;
-   if(name){
-    const place={park:"в парке",cafe:"в кафе",restaurant:"в ресторане",waterfront:"на набережной",gym:"в зале",
-     hotel:"в гостинице",bank:"в банке",cityhall:"в мэрии",mall:"в торговом центре",office:"в деловом квартале",
-     residential:"в жилом квартале",center:"в центре"}[point.locationId];
-    return place?"Я "+place+", Макс.":"Я сейчас в «"+name+"», Макс.";
-   }
-  }
+  const phrase=currentPlacePhrase(point);
+  if(phrase)return "Я "+phrase+", Макс.";
   if(voice==="sofia")return "Макс, давай чуть позже об этом, хорошо?";
   return "Макс, сейчас не могу точно сказать, где я.";
  }
@@ -153,6 +141,13 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  }
  const options=generic[voice];
  return options[parseInt(key(eventKey).slice(0,5),16)%options.length];
+}
+// A pair is a saved server quote, never inferred from the current queue.
+export function readRecentCityTextQuote({world,worldId,actor,cityMs}){
+ const rows=ledger(world,worldId)?.filter(r=>paired(r,actor,MAX_CITY_TEXT_ID)).slice(-8)??[];
+ const row=rows.findLast(r=>r.sender===actor&&r.at<=cityMs&&cityMs-r.at<=86400000&&
+   typeof r.actionRef==="string"&&/^project-pair:[a-f0-9]{32}:[a-f0-9]{32}$/u.test(r.actionRef));
+ return row?.actionRef??null;
 }
 export function matchesCityTextReplyTarget({world,worldId,actor,replyTo}){
  if(typeof replyTo!=="string")return false;

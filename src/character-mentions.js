@@ -41,7 +41,14 @@ function inflectedForms(value) {
 }
 
 export function resolveCharacterMentions(text, characters = []) {
+  return createCharacterMentionResolver(characters)(text);
+}
+
+// Build once for a batch of replies from the same directory. Keeping the
+// index local avoids sharing identities between worlds or subsequent turns.
+export function createCharacterMentionResolver(characters = []) {
   const aliases = new Map();
+  const firstWords = new Set();
   for (const character of Array.isArray(characters) ? characters : []) {
     if (!character?.id || !character?.name) continue;
     const canonicalName = String(character.name).trim();
@@ -59,18 +66,27 @@ export function resolveCharacterMentions(text, characters = []) {
     for (const alias of forms) {
       const key = normalize(alias);
       if (!key) continue;
+      firstWords.add(key.split(" ", 1)[0]);
       const matches = aliases.get(key) || new Map();
       matches.set(String(character.id), { id: String(character.id), name: canonicalName });
       aliases.set(key, matches);
     }
   }
 
+  return text => matchCharacterMentions(text, aliases, firstWords);
+}
+
+function matchCharacterMentions(text, aliases, firstWords) {
   const words = String(text || "").match(RUSSIAN_WORD) || [];
   const resolved = new Map();
   const ambiguous = new Map();
   // Prefer the longest matching alias at each position. This lets a full name
   // disambiguate a shared first name (e.g. Анна Иванова vs Анна Петрова).
   for (let index = 0; index < words.length;) {
+    if (!firstWords.has(normalize(words[index]))) {
+      index += 1;
+      continue;
+    }
     let matched = false;
     const maxLength = Math.min(6, words.length - index);
     for (let length = maxLength; length >= 1; length -= 1) {

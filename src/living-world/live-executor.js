@@ -22,7 +22,7 @@ import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
 import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
 import {getCityLocation,isSharedHomeLocation,isStripClubArea,isStripClubOpen} from "../city-navigation.js";
 import {CITY_NEW_YEAR_FRIENDS,isCityNewYearParty,isClubRoom,isNightClubOpen} from "../night-club.js";
-import {readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
+import {isLiveResidentInTransit,readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {readPrivateExitOrigin,findPrivateExitPath,validPrivateExitPath} from "./private-egress.js";
 import {choosePublicRoutineRoom,isSharedCommonRoom,householdRoomObjective,householdRoomOrigin,householdRoute,validHouseholdRoute} from "./resident-room-route.js";
@@ -373,11 +373,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
  const moved={...retained,per_character:people,living_world_execution:e,...(holidayArrivals!==world.living_world_new_year_arrivals?{living_world_new_year_arrivals:holidayArrivals}:{}),...(inventory!==world.living_world_city_inventory?{living_world_city_inventory:inventory}:{})};
  return {changed:true,world:settleSpokenOutings(moved,worldId,cityMs),...delta};
 }
-export function isLiveResidentInTransit(world,id){
- const trip=world?.living_world_execution?.journeys?.[String(id)];
- const person=world?.per_character?.[String(id)];
- return Boolean(key(trip?.id)&&person?.living_world_trip_id===trip.id&&!person.public_location_id&&!person.private_zone_id&&!person.shared_home_at);
-}
+export {isLiveResidentInTransit};
 export function readLiveExecutionSummary(world){
  const e=world?.living_world_execution;
  if(!validExecution(e))return null;

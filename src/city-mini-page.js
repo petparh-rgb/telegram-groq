@@ -17,7 +17,7 @@ import { cityVenueArt } from "./city-venue-art.js";
 import { cityNightTheme } from "./city-night-theme.js";
 import { cityPersonSilhouettes, cityPersonColors } from "./city-person-silhouettes.js";
 import { citySofiaId,citySofiaWardrobe,citySofiaPoseLooks,citySofiaGymLacesLook } from "./city-sofia-wardrobe.js";
-import { sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomActionCompositions, bedroomStoryCompositions } from "./city-story-compositions.js";
+import { sofiaDmitryBedroom, sofiaArtemBedroom, sofiaArtemVladBedroom, bedroomActionCompositions, bedroomStoryCompositions } from "./city-story-compositions.js";
 
 const escapeWardrobeHtml=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const wardrobeGroups=new Map();
@@ -332,6 +332,20 @@ html[data-city-full-story] .bottom{visibility:hidden}
 #story-transcript[data-full]{position:fixed;z-index:16;top:var(--story-view-top,0px);left:var(--story-view-left,0px);width:var(--story-view-width,100%);height:var(--story-view-height,100dvh);max-width:100%;margin:0;padding:0;border:0;border-radius:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden;isolation:isolate;background:#110d18}
 #story-transcript[data-full] .story-stage{position:absolute;inset:0;z-index:0;height:auto;max-height:none;min-height:0;aspect-ratio:auto;margin:0;border:0;border-radius:0}
 #story-transcript[data-full] .story-stage .story-stage-bg{object-fit:cover}
+/* Keep both bedroom actors in the picture area, not behind the chat overlay. */
+.story-stage[data-layout="bedroom-duo"] .story-stage-bg{object-position:center 67%}
+.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-cast{inset:13% 6% 9%;gap:3%}
+.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-person{flex-basis:37%;margin-bottom:0}
+.story-stage[data-layout="bedroom-duo"] .story-stage-person img{filter:brightness(.91) saturate(.91) sepia(.12) drop-shadow(0 2px 3px #20110b65)}
+#story-transcript[data-full] .story-stage:is([data-layout="bedroom-duo"],[data-layout="bedroom-duo-seated"]){position:relative;grid-row:2;inset:auto;min-width:0}
+#story-transcript[data-full] .story-stage[data-layout="bedroom-duo-seated"] .story-stage-bg{object-fit:contain;object-position:center}
+#story-transcript[data-full] .story-stage[data-layout="bedroom-duo-seated"]:after{display:none}
+@media(orientation:portrait){
+ #story-transcript[data-full]:has(.story-stage:is([data-layout="bedroom-duo"],[data-layout="bedroom-duo-seated"])) .story-top .story-controls{flex-wrap:wrap;gap:4px;overflow-x:visible}
+ #story-transcript[data-full]:has(.story-stage:is([data-layout="bedroom-duo"],[data-layout="bedroom-duo-seated"])) .story-top .story-controls button{padding-inline:7px;min-width:0;max-width:100%;white-space:normal}
+ #story-transcript[data-full]:has(.story-stage:is([data-layout="bedroom-duo"],[data-layout="bedroom-duo-seated"])) .story-conversation{max-height:calc(var(--story-view-height,100dvh) * .32)}
+}
+
 .story-stage[data-after-shower]{aspect-ratio:16/9}
 .story-stage[data-living-photo]{aspect-ratio:4/5}
 #story-transcript[data-full] .story-stage[data-living-photo] .story-stage-bg{object-fit:contain;object-position:center}
@@ -635,6 +649,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const trioBedroom=${JSON.stringify(sofiaArtemVladBedroom)};
   const livingLooks=${JSON.stringify(sofiaLivingLooks)},livingRoom=${JSON.stringify(sofiaLivingRoom)};
   const livingComposition=${chooseSofiaLivingComposition.toString()};
+  const seatedDuoBedroom=${JSON.stringify(sofiaDmitryBedroom)};
   const bedroomCasts=${JSON.stringify(bedroomStoryCompositions)};
   const bedroomMoments=${JSON.stringify(bedroomActionCompositions)};
   const showerViews=${JSON.stringify(showerAngles)};
@@ -3545,8 +3560,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       panel.append(element("h3","Последние операции"));
       const journal=commerceList(s.wallet.journal).slice(-12).reverse();
       for(const row of journal){
-        const plus=["capital","income","transfer_in"].includes(row.kind);
-        const names={capital:"Пополнение",income:"Доход",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта"};
+        const plus=["capital","income","interest","transfer_in"].includes(row.kind);
+        const names={capital:"Пополнение",income:"Доход",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта"};
         const who=row.counterpartyId||row.beneficiaryId;
         const receipt=commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
         const lines=row.kind==="purchase"?[{sku:row.category,quantity:1}]:commerceList(row.lines);
@@ -4258,12 +4273,14 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         }
         const living=Object.hasOwn(livingLooks,frame.composition)?livingLooks[frame.composition]:null;
         if(living)stage.setAttribute("data-living-photo","");
-        bg.alt=living?living[2]:Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":Object.hasOwn(bedroomMoments,frame.composition)?bedroomMoments[frame.composition]:frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
+        if(frame.composition===seatedDuoBedroom)stage.dataset.layout="bedroom-duo-seated";
+        bg.alt=frame.composition===seatedDuoBedroom?"София и Дмитрий сидят рядом на краю кровати":living?living[2]:Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":Object.hasOwn(bedroomMoments,frame.composition)?bedroomMoments[frame.composition]:frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
         stage.dataset.framing=frame.composition;
         byId("city-story-stage-place").textContent=place.name;
         stage.hidden=false;showNearbySpeaker(null);
         return;
       }
+      if(backgroundReady&&place.id==="homebedroom"&&people.length===2)stage.dataset.layout="bedroom-duo";
       if(backgroundReady&&place.id==="residential"&&people.length===1)stage.dataset.layout="residential-single";
       if(backgroundReady&&place.id==="homehall"){
         for(const layer of storyStageDepth.querySelectorAll("img"))layer.src=src;

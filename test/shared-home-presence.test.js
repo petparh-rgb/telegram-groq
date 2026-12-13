@@ -26,7 +26,7 @@ test("a morning home observation expires at 10:00 on the accelerated city clock"
   assert.equal(confirmedSharedHome(row, sofia, new Date(at + 60_000)), false);
 });
 
-test("the morning routine supersedes a fresh public observation without confirming a sighting", () => {
+test("a fresh public observation takes precedence over the morning routine", () => {
   const sofia = { id: "s", name: "София" };
   const row = { world_state: { per_character: {
     s: { public_location_id: "cafe", public_location_at: "2026-12-06T05:55:00Z" },
@@ -34,8 +34,9 @@ test("the morning routine supersedes a fresh public observation without confirmi
   const before = new Date("2026-12-06T05:59:59Z");
   const morning = new Date("2026-12-06T06:00:00Z");
   assert.match(ownLocationReply(row, sofia, "Ты где?", before), /кафе/iu);
-  assert.equal(ownLocationReply(row, sofia, "Ты где?", morning), "По утреннему распорядку я дома до десяти.");
-  assert.match(sharedHomeContext(row, sofia, morning), /распорядку София дома/);
+  assert.equal(ownLocationReply(row, sofia, "Ты где?", morning), "Я сейчас в кафе.");
+  assert.match(sharedHomeContext(row, sofia, morning), /кафе/iu);
+  assert.equal(sharedHomePresence(row,sofia,morning),null);
   assert.equal(confirmedSharedHome(row, sofia, morning), false);
 });
 
@@ -47,6 +48,7 @@ test("Sofia can be displayed at the shared home as soon as the city reaches 06:0
   } };
   assert.equal(sharedHomePresence(world, sofia, new Date(at - 1)), null);
   assert.equal(sharedHomePresence(world, sofia, new Date(at)), "scheduled");
+  assert.doesNotMatch(ownLocationReply(world,sofia,"Ты дома?",new Date(at)),/я дома/iu);
   assert.equal(sharedHomePresence(world, { id: "r", name: "Роман" }, new Date(at)), null);
   assert.equal(sharedHomePresence(world, sofia, new Date(at + 3_600_000)), null);
 });

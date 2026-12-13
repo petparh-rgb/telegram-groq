@@ -3,6 +3,8 @@ import {isShowerAngle,showerRoom} from "./city-shower-scene.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {inspectCityImage} from "./city-image-storage.js";
 
+export const sofiaDmitryBedroom = "homebedroom-sofia-dmitry-seated";
+export const cityDmitryId = "f57c3695-86e0-4b86-aedc-1c8eb3152694";
 export const seatedSofiaBedroom = "homebedroom-sofia-seated";
 
 export const sofiaArtemBedroom = "homebedroom-sofia-artem";
@@ -26,6 +28,7 @@ export const sofiaArtemVladBedroom = "homebedroom-sofia-artem-vlad";
 export const cityVladId = "a06945e9-f483-4c2b-afdc-de9aff345243";
 export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
+  [sofiaDmitryBedroom]: Object.freeze([citySofiaId,cityDmitryId]),
   [seatedSofiaBedroom]: Object.freeze([citySofiaId]),
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
   ...Object.fromEntries(Object.keys(bedroomActionCompositions).map(key=>[key,Object.freeze([citySofiaId,cityArtemId])])),

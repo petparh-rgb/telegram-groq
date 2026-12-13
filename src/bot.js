@@ -23,7 +23,7 @@ import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
-import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
+import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,verifiedCityCast,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
 import { labelSofiaBirthdayPlans } from "./living-world/sofia-birthday-party.js";
@@ -37,7 +37,7 @@ import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
-import { isSofiaHomeMorning, ownLocationReply, sharedHomeContext, sharedHomePresence } from "./shared-home-presence.js";
+import { isSofiaHomeMorning, ownLocationReply, sharedHomePresence } from "./shared-home-presence.js";
 import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
 import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
@@ -47,7 +47,7 @@ import { storyTurnResponders, filterTurnRelationshipChanges, restrictJoinedStory
 import {projectParticipationContext} from "./story-participation-intervals.js";
 import {readParticipationLedger,loadHistoricalParticipants,readParticipationForStory} from "./story-participation-reader.js";
 import { createCityCar } from "./city-car.js";
-import { createCityNavigation, CITY_LOCATIONS, getCityLocation, cityPlaceDisplayName, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
+import { createCityNavigation, CITY_LOCATIONS, getCityLocation, formatCityClock, isSharedHomeEntrance, isSharedHomeLocation } from "./city-navigation.js";
 import { createCityVisualService, loadApprovedSceneAssets } from "./city-visual-service.js";
 import { createCityImageStorage } from "./city-image-storage.js";
 import { createCityClock, readCityClock, cityTimeAt, skipCityClock, cityClockPending, setCityClockPaused, cityFocusRequired } from "./city-clock.js";
@@ -55,7 +55,7 @@ import {focusIdleExpired,readFocusAcrossAccounts,canRunIdleTask} from "./city-fo
 import { projectCityProfile } from "./city-profile.js";
 import { applyDesireEdit } from "./character-desire.js";
 import { projectCityRelationshipEdges } from "./city-relationship-map.js";
-import { projectWorldLocation, projectPublicMovement, isPublicMovementLocation } from "./city-world-location.js";
+import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { projectPublicAppointmentCalendar } from "./living-world/public-appointment-lifecycle.js";
@@ -90,7 +90,7 @@ import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { createPhoneSystem } from "./phone.js";
-import { createPhoneHomePresence } from "./phone-home-presence.js";
+import { createPhoneHomePresence, createPhoneLocation } from "./phone-home-presence.js";
 import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
 import { stripInternalPlannerText } from "./output-sanitizer.js";
@@ -159,7 +159,7 @@ import { formatPhoneStoryAttendance, phoneAttendanceName, phoneWitnessedSceneNam
 import { createArchivedFactContextLoader } from "./archived-fact-context.js";
 import { rankRelevantCharacterMemories } from "./character-memory.js";
 import { filterWorldCharacterMemories } from "./world-memory-scope.js";
-import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence } from "./prior-story-recall.js";
+import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence, storyMemoryQuery } from "./prior-story-recall.js";
 
 function mergeStoryRecallEvidence(archive, previous) {
   return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 1_500);
@@ -512,8 +512,10 @@ const groq = {
         delete params.providerTimeoutMs;
         delete params.providerAttemptTimeoutMs;
         delete params.skipSenseNovaLengthRetry;
-        const contextLimit = getProviderContextLimit(params.model);
-        const systemContextLimit = getProviderSystemContextLimit(params.model);
+        const expandedCharacterContext = params.expandedCharacterContext === true;
+        delete params.expandedCharacterContext;
+        const contextLimit = expandedCharacterContext ? 18_000 : getProviderContextLimit(params.model);
+        const systemContextLimit = expandedCharacterContext ? 9_000 : getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
         let aiHordeError = null;
         let groqError = null;
@@ -1187,12 +1189,13 @@ function cityResidentPresence(person, row, cityNow, now, storyState = {}) {
   if(restState?.living_world_home_rest||restState?.living_world_home_egress)return null;
   const occupied = new Set((storyState.occupiedIds || []).map(String));
   const blocked = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id)))) ||
-    cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isSofiaHomeMorning(person, cityNow) || isLiveResidentInTransit(row?.world_state,person.id);
+    cityClockPending(row?.world_state) || residentIsVacationing(row?.world_state,person.id) || isLiveResidentInTransit(row?.world_state,person.id);
   if (!isAdult(person) || String(person.name || "").trim().toLocaleLowerCase("ru-RU") === "макс") return null;
   if (isNightParkResident(person) && !isNightParkWindow(cityNow)) return null;
   if (isStripClubStaff(person) && !["stripclub","nightclub"].some(id=>residentPublicLocationAllowed(person,id,cityNow))) return null;
   const lastObserved = projectWorldLocation(row, person.id, now, blocked);
   const observed = residentPublicLocationAllowed(person, lastObserved?.locationId, cityNow) ? lastObserved : null;
+  if (!observed && isSofiaHomeMorning(person, cityNow)) return null;
   const position = row?.world_state?.per_character?.[String(person.id)];
   const result=resolveCityPresence({
     characterId: person.id, name: person.name, initiative:person.initiative, routine: getCityZoneRoutine(person, cityNow),
@@ -1660,6 +1663,7 @@ const withTelegramPollingLock = createChatLock({
   acquireTimeoutMs: 24 * 60 * 60 * 1000,
 });
 const phone = createPhoneSystem({
+  getPhoneLocation: createPhoneLocation({db,resolveWorldId:getWorldIdForChat}),
   confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
   getCallCityClock: async chatId => {
     const worldId = await getWorldIdForChat(chatId);
@@ -1724,8 +1728,10 @@ const phone = createPhoneSystem({
   },
   getConfirmedEncounterReply: async (character, chatId, query, previousTurns, encounterId, callStory) => {
     const worldId = await getWorldIdForChat(chatId);
-    if (!worldId) return null;
+    if (!worldId || (callStory?.world_id && String(callStory.world_id)!==String(worldId))) return null;
     const state = await readCityClockState(worldId);
+    const locationReply = ownLocationReply(state, character, query);
+    if (locationReply) return locationReply;
     if(!encounterId){
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
@@ -1749,8 +1755,6 @@ const phone = createPhoneSystem({
         toast:readOwnNewYearToast({...scope,includeArchive:true})});
       if(seasonalReply)return seasonalReply;
     }
-    const locationReply = ownLocationReply(state, character, query);
-    if (locationReply) return locationReply;
     const witnessedSceneRecall=phoneWitnessedSceneName(query);
     if (!encounterId && (phoneAttendanceName(query)||witnessedSceneRecall)) {
       try {
@@ -1764,6 +1768,13 @@ const phone = createPhoneSystem({
     }
     if (String(character?.name || "").trim().toLocaleLowerCase("ru-RU") !== "софия") return null;
     return confirmedSofiaPhoneReply(state?.world_state?.sofia_private_encounters, character.id, query, previousTurns, encounterId);
+  },
+  getSavedStoryEvidence: async ({character,chatId,story,query,characters})=>{
+    const worldId=await getWorldIdForChat(chatId);
+    if(!worldId||story?.world_id&&String(story.world_id)!==String(worldId))return "";
+    return readPreviousStoryEvidence({db,character,query,characters,story:{
+      id:story?.id,world_id:worldId,chat_id:getSharedWorldChatId(chatId,getSharedWorldScopeOptions())
+    }});
   },
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const worldId = await getWorldIdForChat(chatId);
@@ -1818,7 +1829,7 @@ const phone = createPhoneSystem({
       limit: "100",
     });
     const relevantCalls = calls.filter((call) =>
-      String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+      !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
     ).slice(0, 20);
     const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
@@ -1831,7 +1842,7 @@ const phone = createPhoneSystem({
       const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", [...rows].reverse())
         .replaceAll("Пользователь:", "Макс:");
       const summary = String(call.continuity_summary || "").trim();
-      return [summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
+      return ["[call_id:" + String(call.id) + "] [character_id:" + String(characterId) + "]", call.started_at ? "НАЧАЛО ЗВОНКА (время записи): " + String(call.started_at) : "", summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
         .filter(Boolean).join("\n\n");
     }));
 
@@ -1839,7 +1850,6 @@ const phone = createPhoneSystem({
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
     const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
-    const locationContext = worldId ? sharedHomeContext(await readCityClockState(worldId), memoryCharacter) : "";
     let residentRelationships = "";
     if (worldId) try {
       const residents = await loadScheduledCityResidents(worldId);
@@ -1875,7 +1885,6 @@ const phone = createPhoneSystem({
     return [
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
-      locationContext,
       routineContext,
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
@@ -2119,7 +2128,7 @@ worldLife = createWorldLifeSystem({
       ? [...ALLOWED_USERS] : [Number(chatId)];
     return canRunIdleTask({
       locallyBusy: () => !pollingReady || memoryBackfillJobs.has("owner") ||
-        ids.some(id => wizards.has(id) || storyQueues.has(id)),
+        ids.some(id => wizards.has(id) || storyQueues.has(id) || processingMiniStories.has(id) || phone.isCallBusy(id)),
       readFocus: () => readCityFocus(chatId),
     });
   },
@@ -2871,6 +2880,7 @@ ${buildCharacterInitiativeRules()}
 1. Сцена взаимодействия с Максом развивается только в ответ на его сообщение или явное действие. При этом самостоятельная жизнь персонажей НЕ останавливается: за кадром они продолжают работу, встречи, отношения и личные дела. Учитывай сохранённые события их жизни и раскрывай их Максу только естественным образом — в разговоре, при вопросе «что нового?» или во время звонка.
 2. Персонажи имеют собственные цели, желания, интересы, страхи и секреты.
 3. Персонаж может проявить инициативу внутри текущего ответа: возразить, пошутить, предложить план, начать одно действие или задать вопрос.
+При выборе инициативы учитывай лично известные незавершённые дела, обещания и совместные планы. Предлагай уместное продолжение, если оно ещё актуально; не повторяй выполненное и не объявляй предложенное уже состоявшимся.
 4. Если сообщение пользователя открывает естественную возможность продвинуть уже начатую сюжетную линию, сделай один конкретный шаг: новое решение, важное действие, раскрытие факта, изменение отношений или последствие. Не ограничивайся повторным обсуждением.
 5. Не перескакивай к следующему событию и не описывай последствия, которые требуют нового решения пользователя.
 6. Сохраняй последствия уже произошедшего и не противоречь установленным фактам.
@@ -2949,6 +2959,8 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
+// Explicitly excluded historical recall attempts; original call logs remain intact.
+const excludedRecallCallIds = new Set(["f9e608fc-e62f-43b3-bb5a-3a2c76e191ba","26cfe2b9-3e37-441e-8215-aa629f2b4799","0642823f-6caf-4482-b930-236e95c957aa","d4fa7576-ca93-4f1c-84ac-d3a88e097c2a","2c4594b4-1409-40c8-a8fe-f85055c02dd9","3e581378-043d-4f4a-95fb-b7e040151ade"]);
 async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   const callFilters = {
     ...(chatId !== null && chatId !== undefined
@@ -2962,7 +2974,7 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   };
   const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
-    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+    !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
   ).sort((a, b) => Number(String(b.story_id) === String(storyId)) - Number(String(a.story_id) === String(storyId))).slice(0, 12);
   const transcripts = await Promise.all(relevant.map(async (call) => {
     const rows = await db("call_messages", {
@@ -3030,8 +3042,10 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
             "Исправь смешение имён и ролей, внезапную смену рассказчика, явные грамматические поломки, бессмысленные слова, случайные иностранные вставки и смешение кириллицы с латиницей внутри русского слова.",
             "Сохрани исходный смысл, факты, характеры, отношения, последовательность событий, эмоциональный тон и выбранную пользователем степень откровенности. Не превращай сюжетную сцену в телефонный диалог и не своди всех участников к паре собеседников.",
             "СЦЕНАРНАЯ ВВОДНАЯ и последнее прямое указание пользователя являются обязательными условиями текущей сцены. Не переворачивай их смысл, не меняй роли, отношения, местоположение, присутствие и заданные обстоятельства на противоположные. Если черновик им противоречит, исправь его так, чтобы он точно продолжал заданную пользователем ситуацию. Меняй исходные условия только если пользователь прямо изменил их в текущем сообщении или более позднем событии.",
+            "Различай объективное состояние города и личную осведомлённость автора реплики. Не выдавай удалённое местоположение, действия или планы другого жителя за известные автору факты без личного наблюдения, сообщения или другого подтверждённого источника. Последнее известное место не означает текущее присутствие.",
             "СКРЫТАЯ РЕЖИССУРА не является репликой Макса или знанием персонажа. Если герой отвечает на неё как на услышанные слова или знает непроявившийся замысел, исправь это. Реакцию на видимое действие сохрани.",
             "ПРОВЕРКА ПАМЯТИ В ЭТОЙ ЖЕ ПРОВЕРКЕ: каждое утверждение о прошлом (встречи, места, действия, слова, обещания, чувства и события) должно подтверждаться только прямыми источниками в следующем системном сообщении. Контекстные подсказки не доказывают, что событие произошло. Не превращай планы, желания, фантазии, предложения или предположения в свершившиеся события.",
+            "При противоречии источников различай время события и время пересказа. Более поздний пересказ сам по себе не отменяет прямую запись события. Если персонаж ранее что-то сказал, это подтверждает факт высказывания, но не обязательно истинность рассказанного. При отсутствии разрешения противоречия не выбирай версию наугад.",
             "Если утверждение о прошлом не подтверждено прямым источником, удали только это утверждение или замени его краткой честной неопределённостью, не уничтожая остальную реплику. Не меняй настоящее действие персонажа и не подменяй весь ответ безопасной заглушкой, если спорную часть можно убрать. Если безопасно исправить невозможно, отклони черновик.",
             "Если в черновике нет утверждений о прошлом, не создавай искусственную неопределённость: сохрани его смысл и настоящее действие. Не делай ответ длиннее исходного.",
             'Верни только один JSON-объект без комментариев: {"status":"unchanged"} если черновик можно показать без правок; {"status":"edited","text":"только готовая реплика персонажа"} если исправил; {"status":"reject"} если нельзя исправить. Никогда не описывай ход проверки в text.'
@@ -3119,10 +3133,10 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
-    const latest=context.history.filter(message=>message.role==="user").sort((a,b)=>String(b.created_at||"").localeCompare(String(a.created_at||"")))[0];
-    const raw=playerSpeechOnly(latest?.content);
-    const focus=prepareStoryRecall(raw,asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[],character.id);
-    return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story};
+    const raw=storyMemoryQuery(context.history);
+    const characters=asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[];
+    const focus=prepareStoryRecall(raw,characters,character.id);
+    return {...focus,query:focus.query||context.groupPlan||"",raw,story:context.story,characters};
   });
   const replyContextPromise=loadCharacterReplyContext({
     history: async () => (await personalContextPromise).history,
@@ -3132,16 +3146,16 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       return readShared.forCharacter(String(character.id),JSON.stringify(["long-term-memory",query]),()=>getLongTermMemories(character.id,query,story.world_id,chatId));
     },
     previousStoryEvidence: async () => {
-      const {raw,focusCharacters}=await recallContextPromise;
-      return focusCharacters.length?"":readPreviousStoryEvidence({db, story, character, query:raw, formatTranscript:formatStoryTranscript});
+      const {raw,characters}=await recallContextPromise;
+      return readPreviousStoryEvidence({db,story,character,characters,query:raw});
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
     worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
-    outgoingRelations: () => db("character_relationships", {
+    outgoingRelations: () => readShared.forCharacter(String(character.id), "outgoing-relations-v1", () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
       limit: "100",
-    }),
+    })),
     archivedFactContext: async () => {
       const recall=await recallContextPromise;
       const archiveOptions={
@@ -3625,6 +3639,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: replyMessages,
+    expandedCharacterContext: String(character.id) === String(citySofiaId),
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
@@ -3683,9 +3698,9 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     });
   }
 
-  // На первом этапе каждый участник обязан дать собственный вклад.
-  // Модель иногда возвращает NONE из-за чрезмерно строгих правил анти-повторов.
-  if (phase === "first" && (!answer || /^NONE$/i.test(answer))) {
+  // Respect intentional silence unless a contribution is required.
+  // Retry empty provider responses and mandatory contributions only.
+  if (phase === "first" && (!answer || (forceContribution && /^NONE$/i.test(answer)))) {
     try {
       const retry = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
@@ -3894,15 +3909,16 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     .map((item) => `${item.character.name}: ${item.answer}`)
     .join("\n") || "В этом ходу другие персонажи ещё не ответили.";
 
-  const spokenInstruction=playerSpeechOnly(latestUserInstruction);
+  const spokenInstruction=storyMemoryQuery(history);
   const recallNames=asksForStoryRecall(spokenInstruction)
     ? await db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}).catch(()=>[]) : [];
-  const recall=prepareStoryRecall(spokenInstruction,[...story.characters,...(Array.isArray(recallNames)?recallNames:[])],character.id);
+  const recallRoster=[...story.characters,...(Array.isArray(recallNames)?recallNames:[])];
+  const recall=prepareStoryRecall(spokenInstruction,recallRoster,character.id);
   const [recallArchive, previousEvidence, learningNotes] = await Promise.all([
     getArchivedFactContext(story.id, character.id, recall.query, {
       chatId, characterName: character.name, limit: 10, sourceLimit: 20, includeChatHistory: true, includeBaselineMemories: true,focusCharacters:recall.focusCharacters,worldId:story.world_id,
     }).catch(error => { logSafeError("Fallback archive context unavailable", error); return null; }),
-    recall.focusCharacters.length ? "" : readPreviousStoryEvidence({db, story, character, query:spokenInstruction, formatTranscript:formatStoryTranscript})
+    readPreviousStoryEvidence({db,story,character,characters:recallRoster,query:spokenInstruction})
       .catch(error => { logSafeError("Fallback previous story evidence unavailable", error); return ""; }),
     story.adult_mode && isSofia ? getLongTermMemories(character.id, recall.query, story.world_id, chatId)
       .catch(error => { logSafeError("Fallback personal memories unavailable", error); return []; }) : [],
@@ -4136,7 +4152,7 @@ async function createLongTermMemory(story, character) {
       },
       {
         role: "user",
-        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nСОБСТВЕННЫЕ СОХРАНЁННЫЕ РЕПЛИКИ:\n${transcript}`,
+        content: `ЗАВЕРШЁННАЯ ИСТОРИЯ: ${story.title}\nАРХИВ ФАКТОВ, ИЗВЕСТНЫХ ЛИЧНО ТЕБЕ:\n${archived.context || "нет"}\nПРЯМЫЕ ИСТОЧНИКИ АРХИВА:\n${archived.directEvidence || "нет"}\nСОБСТВЕННЫЕ СОХРАНЁННЫЕ РЕПЛИКИ:\n${transcript}\nПРЕДЫДУЩАЯ ЛИЧНАЯ СВОДКА ЭТОЙ ЖЕ ИСТОРИИ (не первичный источник):\n${existingStoryMemory?.memory || "нет"}\nПри обновлении сохраняй ранее записанные значимые сведения, если новые прямые источники их не опровергают. Не повышай достоверность неподтверждённых сведений из старой сводки.`,
       },
     ],
     temperature: 0.1,
@@ -4808,6 +4824,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   delete story._verifiedSceneOutfits;
   delete story._outfitQuestion;
   delete story._cityCastPlace;
+  let cityCast;
   if(ctx.miniStory&&story.world_id&&ctx.sceneOutfitView){
     try{
       const worldId=String(story.world_id),chatId=getSharedWorldChatId(ctx.chat.id,getSharedWorldScopeOptions());
@@ -4845,13 +4862,10 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
           const state=await readCityClockState(worldId), now=new Date();
           const world=state?.world_state, cityNow=cityTimeAt(world?.city_clock,now.getTime());
           if(world&&!cityClockPending(world)){
-            const rows=story.characters.slice(0,20).flatMap(character=>{
-              const at=cityResidentPresence(character,state,cityNow,now);
-              if(at?.presenceSource!=="observed"||!isPublicMovementLocation(at.locationId))return [];
-              return [String(character.name||"Участник").replace(/[\r\n\[\]]/gu," ").slice(0,55)+
-                ": "+cityPlaceDisplayName(at.locationId)+" (ID: "+at.locationId+")"];
-            });
-            if(rows.length)story._cityCastPlace="Последние подтверждённые публичные отметки жителей, не доказательство присутствия в этой сцене. Не выдавай ID и не угадывай закрытую комнату:\n"+rows.join("\n");
+            cityCast=verifiedCityCast({place,world,characters:story.characters,realMs:now.getTime(),
+              presence:character=>cityResidentPresence(character,state,cityNow,now)});
+            story._verifiedCityPlace+=cityCast.position;
+            story._cityCastPlace=cityCast.observations;
           }
         }catch(error){logSafeError("Optional City cast location unavailable",error);}
       }
@@ -5113,8 +5127,9 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       const acceptedGroupTexts = [];
       const groupItems = verifiedContributions.map((item) => {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
-        const answer = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
+        const tender = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id});
+        const answer = cityCast ? cityCast.ground(item.character_id,tender) : tender;
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5466,6 +5481,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       });
       continue;
     }
+    if(cityCast) finalAnswer=cityCast.ground(character.id,finalAnswer);
     const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
     if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {
       missingCharacters.push(character);
@@ -8822,7 +8838,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
         const away=residentIsVacationing(profileWorld?.world_state,person.id);
         const vacationDueCityAt=away?vacationDueForResident(profileWorld?.world_state,String(worldId),person.id,cityNow.getTime(),now.getTime()):null;
         const unavailable = storyState.uncertain || (storyState.active && (!occupied.size || occupied.has(String(person.id))));
-        const publicPositionUnavailable = unavailable || pending || isSofiaHomeMorning(person, cityNow) || presence?.presenceSource !== "observed";
+        const publicPositionUnavailable = unavailable || pending || presence?.presenceSource !== "observed";
         return {characterId:String(person.id),name:person.name,portraitUrl:person.portrait_url,invitationVenues:away?[]:cityInvitationVenues(person),...(away?{away:true,vacationDueCityAt}:{}),
           sharedHomePresence: showHomePresence && !unavailable && !isLiveResidentInTransit(profileWorld?.world_state,person.id) ? sharedHomePresence(profileWorld, person, now) : null,
           profile:projectCityProfile(person,byCharacter.get(String(person.id)),profileWorld,now),
@@ -9621,7 +9637,7 @@ function cityFrameLight(time) {
 }
 
 function visualPresenceEligible(person, observed, cityNow) {
-  return !isSofiaHomeMorning(person, cityNow) && residentPublicLocationAllowed(person, observed.locationId, cityNow) &&
+  return residentPublicLocationAllowed(person, observed.locationId, cityNow) &&
     (!(observed.locationId === "nightclub" || observed.locationId.startsWith("club")) || cityNow.getUTCHours() >= 22 || cityNow.getUTCHours() < 6);
 }
 
@@ -9860,6 +9876,9 @@ async function loadMiniCityStoryBackdrop(chatId,storyId,expectedLocationId,reque
   return readCityStoryStage({db,worldId:String(worldId),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),storyId,expectedLocationId,requestedComposition,readActiveId:()=>getStoredActiveStoryId(chatId),readBackdrop:visualService.storyBackdrop});
 }
 const cityTextDialogue=createCityTextDialogue({
+  loadSavedStory:({chatId,worldId,character,characters,query})=>readPreviousStoryEvidence({
+    db,character,characters,query,story:{world_id:worldId,chat_id:getSharedWorldChatId(chatId,getSharedWorldScopeOptions())}
+  }),
   loadProfile:async(worldId,actorId)=>{
     const rows=await db("city_world_residents",{world_id:"eq."+worldId,character_id:"eq."+actorId,
       select:"world_id,character_id,characters(id,profession,personality,gender,goals)",limit:"2"});

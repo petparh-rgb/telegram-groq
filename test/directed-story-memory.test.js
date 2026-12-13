@@ -39,9 +39,9 @@ test("focused recall keeps proven references, not unrelated Sofia lessons or som
       if(table==="messages"){
         seen.push(query.id);
         return [
-          {id:"sole-proof",story_id:"old-story",character_id:"sofia",role:"assistant",content:"Роман вернул книгу у фонтана."},
-          {id:"wrong-speaker",story_id:"old-story",character_id:"roman",role:"assistant",content:"OTHER_SPEAKER"},
-          {id:"other-world",story_id:"foreign",character_id:"sofia",role:"assistant",content:"CROSS_STORY"},
+          {id:"sole-proof",story_id:"old-story",character_id:"sofia",role:"assistant", delivered_at:"2026-01-05T12:00:00Z",content:"Роман вернул книгу у фонтана."},
+          {id:"wrong-speaker",story_id:"old-story",character_id:"roman",role:"assistant", delivered_at:"2026-01-05T12:00:00Z",content:"OTHER_SPEAKER"},
+          {id:"other-world",story_id:"foreign",character_id:"sofia",role:"assistant", delivered_at:"2026-01-05T12:00:00Z",content:"CROSS_STORY"},
           {id:"user-raw",story_id:"old-story",role:"user",content:"USER_PRIVATE"},
         ];
       }
