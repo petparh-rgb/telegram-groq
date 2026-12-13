@@ -18,7 +18,7 @@ import {applyNeedsRoutine} from "./needs-routine.js";
 import {cityPlayerMeetingAt} from "../city-player-invitations.js";
 import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans,groupPlanId} from "../city-group-plans.js";
-import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff} from "../city-routines.js";
+import {getCityRoutine,getCityZoneRoutine,personalOuting,isNightParkResident,isStripClubStaff,isSofiaSharedHomeResident} from "../city-routines.js";
 import {getCityLocation,isSharedHomeLocation,isStripClubArea,isStripClubOpen} from "../city-navigation.js";
 import {CITY_NEW_YEAR_FRIENDS,isCityNewYearParty,isClubRoom,isNightClubOpen} from "../night-club.js";
 import {isLiveResidentInTransit,readResidentMovementAnchor,updatePublicMovement,isPublicMovementLocation} from "../city-world-location.js";
@@ -111,7 +111,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   }
   if(expandedZones)routine=choosePublicRoutineRoom(routine,people[profile.id],realMs);
   const driverWork=expandedZones&&scope===null&&driverWorkObjective({world,roster,actorId:profile.id,cityMs:at});
-  if(routine?.locationId&&routine.activity!=="Свободное время"&&!routine.plannedHomeRest&&!driverWork)return routine;
+  if(routine?.locationId&&routine.activity!=="Свободное время"&&!routine.plannedHomeRest&&!routine.sofiaSupplementalShift&&!driverWork)return routine;
   if(appointment&&allowed(appointment.locationId))return {locationId:appointment.locationId,activity:"Запланированная встреча",meetingId:appointment.id,playerAppointment:true};
   const meeting=meetingFor(profile.id,at);
   if(meeting&&allowed(meeting.location_id))return {locationId:meeting.location_id,activity:"Совместная встреча",meetingId:groupPlanId(meeting)};
@@ -120,12 +120,16 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   if(driverWork&&allowed(driverWork.locationId))return driverWork;
   const outing=spokenOutingObjective(world,worldId,profile.id,at);
   if(outing&&allowed(outing.locationId))return outing;
+  if(routine?.sofiaSupplementalShift)return routine;
   const winter=expandedZones&&participationStoryId===null&&cityHolidayOuting(profile,date);
   if(routine?.plannedHomeRest){
-   if(winter&&allowed(winter.locationId)&&allowed(winter.scheduledZoneId)&&!people[profile.id]?.living_world_home_rest)return winter;
+   if(!isSofiaSharedHomeResident(profile)&&winter&&allowed(winter.locationId)&&allowed(winter.scheduledZoneId)&&!people[profile.id]?.living_world_home_rest)return winter;
    const current=people[profile.id]?.public_location_id,at=Date.parse(people[profile.id]?.public_location_at||"");
-   const nightlife=(isClubRoom(current)&&isNightClubOpen(date))||(isStripClubArea(current)&&isStripClubOpen(date));
-   if(nightlife&&Number.isFinite(at)&&realMs>=at&&realMs-at<30*60000&&allowed(current))
+   const nightclub=isClubRoom(current)&&isNightClubOpen(date);
+   const nightlife=nightclub||(isStripClubArea(current)&&isStripClubOpen(date));
+   const hour=date.getUTCHours();
+   const mayStay=isSofiaSharedHomeResident(profile)?nightclub&&(hour>=22||hour<2):nightlife;
+   if(mayStay&&Number.isFinite(at)&&realMs>=at&&realMs-at<30*60000&&allowed(current))
     return {...routine,locationId:current,plannedHomeRest:false};
    return routine;
   }
@@ -213,7 +217,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      ...(approach?{intent:"sofia_home_approach",playerAt:trip.sofia_home_approach.playerAt}:{})},
     sofia_shower:location.id===showerRoom&&currentHousehold?.activity===showerActivity?
      {startedCityMs:cityMs,clockRevision,arrivedAt:nowIso}:null,
-    shared_home_at:null,shared_home_morning:true};
+    shared_home_at:null,shared_home_morning:!approach&&!householdRoomObjective(profile,world,trip.departCityMs)?.eveningReturn};
    // Household geometry stays server-local. The movement counter is real,
    // but neither this room nor its route enters shared/public activity feeds.
    delete e.journeys[id];record(id,"arrive",{tripId:trip.id,restrictedOrigin:true});continue;
@@ -245,7 +249,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   for(const [id,profile] of profiles){
    if(!actorAllowed(id)||e.journeys[id]||!people[id]||hotelRoomOccupant(world,id))continue;
    const update=advanceResidentHomeRest({person:people[id],home:profile.cityAddresses?.home,world,worldId,actorId:id,
-    routine:meetingRoutine(profile,cityMs),realMs,cityMs});
+    routine:meetingRoutine(profile,cityMs),realMs,cityMs,requireSharedHouseEntry:expandedZones&&isSofiaSharedHomeResident(profile)});
    if(update!==people[id]){people[id]=update;restChanged=true;}
   }
  }
@@ -275,7 +279,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
      (participationStoryId===null?(readLegacyOwnHomeExit(people[id],profile.cityAddresses?.home,realMs)||
        readCancelledPublicOrigin(worldId,id,people[id],old.journal,realMs,cityMs,allowed)):null);
    const household=expandedZones&&householdRoomObjective(profile,world,cityMs);
-   if(household&&!routine.hotelAppointment&&!routine.driverWork&&!routine.meetingId){
+   if(household&&(!household.eveningReturn||routine.plannedHomeRest)&&!routine.hotelAppointment&&!routine.driverWork&&!routine.meetingId){
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null);
     if(origin&&!origin.recoveredOrigin){
      const path=householdRoute(origin.locationId,household.locationId,cityMs);

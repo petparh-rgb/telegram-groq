@@ -270,6 +270,7 @@ def exercise(p, engine, fixture):
     expect(window).to_be_hidden()
     expect(page.locator("#stories-panel")).to_be_visible()
     assert state()["meetCount"] == 2
+    state("room-hop")  # Release the fixture scene before the shared incoming-call tests.
 
     assert not issues, issues
     browser.close()
