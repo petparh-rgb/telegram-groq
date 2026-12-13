@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readPreviousStoryEvidence,resolveStoryRecallQuery,asksForStoryRecall} from "../src/prior-story-recall.js";
+import {createCharacterMentionResolver} from "../src/character-mentions.js";
 import {formatStoryTranscript} from "../src/story-context.js";
 
 const sofia={id:"sofia",name:"София"}, roman={id:"roman",name:"Роман"};
@@ -64,7 +65,7 @@ test("short follow-ups use only a continuous sequence of the player's own questi
  assert.equal(resolveStoryRecallQuery("А потом?",[question,"Давай про работу"]), "");
  assert.equal(resolveStoryRecallQuery("Где ты сейчас?",[question]),"");
  assert.equal(resolveStoryRecallQuery("Вспомни книгу.",[question]),"Вспомни книгу.");
- for(const q of ["Продолжай","Что было в этой сцене?","Запиши историю","Пойдём в парк?"])assert.equal(asksForStoryRecall(q),false);
+ for(const q of ["Продолжай","Что было в этой сцене?","Запиши историю","Какие истории сохранить?","Пойдём в парк?"])assert.equal(asksForStoryRecall(q),false);
 });
 
 test("the spoken question survives follow-ups, prompt compression and verification without exposing directions or another speaker",async()=>{
@@ -113,6 +114,8 @@ test("plural questions about saved stories do not search for the act of saving o
   "Назови наши сохранённые истории.",
   "Перечисли все наши истории.",
   "Какие истории мы сохранили?",
+  "Какие истории у нас сохранены?",
+  "София, ты помнишь истории, которые уже сохраннны?",
   "Можешь вспомнить свои прошлые истории?",
   "Расскажи обо всех наших историях.",
   "Не помнишь ни одной из наших историй?",
@@ -137,4 +140,15 @@ test("a long recent story does not conceal other saved stories in an overview",a
  assert.match(result,/Нашла ключ/);
  assert.match(result,/Подарила компас/);
  assert.equal(result.match(/Читала у окна/g)?.length,1);
+});
+
+test("a reused directory keeps nicknames, ambiguity and full names scoped to one lookup",()=>{
+ const anna={id:"first",name:"Анна Иванова"},other={id:"second",name:"Анна Петрова"};
+ const first=createCharacterMentionResolver([roman,anna,other]);
+ const second=createCharacterMentionResolver([other]);
+ assert.deepEqual(first("Я встретила Рому.").mentions.map(p=>p.id),[roman.id]);
+ assert.equal(first("Я видела Анну.").ambiguous.length,1);
+ assert.deepEqual(first("Анна Иванова ушла.").mentions.map(p=>p.id),[anna.id]);
+ assert.deepEqual(second("Анна говорила о Роме.").mentions.map(p=>p.id),[other.id]);
+ assert.deepEqual(first("Вернулась одна."),{mentions:[],ambiguous:[]});
 });

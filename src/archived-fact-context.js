@@ -1,6 +1,6 @@
 import {isDeliveredStoryReply,readUnindexedWorldReplies,readWorldMemoryStories} from "./world-memory-scope.js";
 import { SOFIA_LESSON_KEY_PREFIX } from "./fact-archive.js";
-import { resolveCharacterMentions } from "./character-mentions.js";
+import { createCharacterMentionResolver } from "./character-mentions.js";
 
 export function createArchivedFactContextLoader({
   db,
@@ -77,11 +77,13 @@ export function createArchivedFactContextLoader({
       const blank={context:"",directEvidence:""};
       if(!worldId||!chatId||!options.includeBaselineMemories)return blank;
       try{
+        const resolveReply=focus.length?createCharacterMentionResolver([
+          ...(Array.isArray(options.characters)?options.characters:[]),...focus,
+        ]):null;
         const recent=await readUnindexedWorldReplies(db,{
           worldId,chatId,storyId,characterId:characterKey,limit:sourceLimit,
-          ...(focus.length?{matchReply:text=>{
-            const focusRoster=[...(Array.isArray(options.characters)?options.characters:[]),...focus];
-            const mentioned=new Set(resolveCharacterMentions(text,focusRoster).mentions.map(person=>person.id));
+          ...(resolveReply?{matchReply:text=>{
+            const mentioned=new Set(resolveReply(text).mentions.map(person=>person.id));
             return [...focusIds].every(id=>mentioned.has(id));
           }}:{}),
         });
@@ -94,8 +96,9 @@ export function createArchivedFactContextLoader({
           directEvidence:transcript,rankedEvidence:transcript.slice(0,900)};
       }catch{return blank;}
     }
-    const candidates=focus.length?factRows.filter(row=>{
-      const mentioned=new Set(resolveCharacterMentions(row.fact,focus).mentions.map(person=>person.id));
+    const resolveFact=focus.length?createCharacterMentionResolver(focus):null;
+    const candidates=resolveFact?factRows.filter(row=>{
+      const mentioned=new Set(resolveFact(row.fact).mentions.map(person=>person.id));
       for(const participant of Array.isArray(row.participant_ids)?row.participant_ids:[])mentioned.add(String(participant));
       return [...focusIds].every(id=>mentioned.has(id));
     }):factRows;

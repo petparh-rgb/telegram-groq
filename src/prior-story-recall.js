@@ -1,6 +1,6 @@
 import {memoryTokens} from "./character-memory.js";
 import {playerSpeechOnly} from "./story-context.js";
-import {resolveCharacterMentions} from "./character-mentions.js";
+import {createCharacterMentionResolver,resolveCharacterMentions} from "./character-mentions.js";
 import {isDeliveredStoryReply} from "./world-memory-scope.js";
 const normalize = value => String(value ?? "").trim();
 
@@ -15,7 +15,7 @@ export function asksForStoryRecall(query) {
   if(/(?:этой|текущей|нынешней)\s+(?:истории|сцене)/iu.test(text))return false;
   return /(?:сохран[её]н|прошл|предыдущ|последн|давн|стар)[а-яё]*\s+(?:(?:наш|тво|мо)[а-яё]*\s+)?истори[а-яё]+/iu.test(text)||
     /(?:что было|что случилось|о ч[её]м|чем закончил[ао]сь|расскажи|мы говорили|ты говорил[а]?|перечисли|назови|что мы делали).{0,55}(?:истори[а-яё]+|в прошлый раз)/iu.test(text)||
-    /какие.{0,30}истории\s+(?:мы\s+)?(?:уже\s+)?сохран|ты (?:уже )?забыл[аи]?(?:,| про | о | что | как )/iu.test(text)||
+    /какие.{0,30}истории.{0,30}сохран(?:[её]?н|ил|яли)|ты (?:уже )?забыл[аи]?(?:,| про | о | что | как )/iu.test(text)||
     /(?:^|[^\p{L}])(?:напомни(?:те|ть)?|вспомни(?:те|ть)?|помнишь|помните|напомнишь|вспоминаешь)(?=$|[^\p{L}])/iu.test(text);
 }
 
@@ -63,7 +63,7 @@ const clean=value=>normalize(value).replace(/\[\[(?:KEEP:[A-Z_]+|\/KEEP)\]\]/gu,
 const canonical=value=>clean(value).toLocaleLowerCase("ru-RU").replace(/ё/gu,"е");
 // Reuse the same Russian inflections as long-term memory. The words of
 // the request itself are poor clues to the subject of the exchange.
-const questions=/^(?:помни|вспом|напом|забыл|истори|сохранен|предыдущ|прошл|последн|расскаж|говорил|сказал|случил|происхо|подробн|закончил|делал|котор)/u;
+const questions=/^(?:помни|вспом|напом|забыл|истори|сохране?н|предыдущ|прошл|последн|расскаж|говорил|сказал|случил|происхо|подробн|закончил|делал|котор)/u;
 const common=new Set([
   "что","где","как","был","было","была","были","чем","это","когда","тогда","почему","меня","мне","мной","про",
   "нас","наш","наши","наша","нашей","наших","нашу","твоя","твои","твой","тебя","тебе","тобой","свой","там",
@@ -99,7 +99,8 @@ export async function readPreviousStoryEvidence({db,story,character,query,charac
   const text=canonical(query).slice(0,2000);
   const title=canonical(text.match(/истори[а-я]*\s*[«"„“]([^»"”]{1,100})[»"”]/u)?.[1]);
   const roster=[character,...(Array.isArray(characters)?characters:[])];
-  const {mentions,ambiguous}=resolveCharacterMentions(text,roster);
+  const resolveMentions=createCharacterMentionResolver(roster);
+  const {mentions,ambiguous}=resolveMentions(text);
   if(ambiguous.length)return "";
   const focus=mentions.filter(p=>p.id!==own);
   const names=new Set(mentions.flatMap(p=>termsOf(p.matchedText+" "+p.name)));
@@ -133,7 +134,7 @@ export async function readPreviousStoryEvidence({db,story,character,query,charac
       const label=clean(source.title).slice(0,100);
       if(title&&canonical(label)!==title)continue;
       if(focus.length){
-        const spoken=resolveCharacterMentions(row.content,roster);
+        const spoken=resolveMentions(row.content);
         if(!focus.every(person=>spoken.mentions.some(m=>m.id===person.id)))continue;
       }
       const words=new Set(termsOf(row.content)),heading=new Set(termsOf(label));
