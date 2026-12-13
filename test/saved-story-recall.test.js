@@ -102,3 +102,39 @@ test("a request for multiple saved stories keeps separate sources and a bounded 
  assert.doesNotMatch(answer,/в окно/);
  assert.ok(answer.length<=1240);
 });
+
+test("plural questions about saved stories do not search for the act of saving or collapse to the most recent story",async()=>{
+ const rows=[row(7,"Смотрела на реку.","recent"),row(5,"Записала адрес.","address"),row(4,"Я прочла книгу.","book")];
+ for(const query of [
+  "София, ты помнишь истории, которые мы уже сохранили?",
+  "София, почему ты до сих пор не помнишь наши сохранённые истории?",
+  "Ты помнишь наши прошлые истории?",
+  "Что было в предыдущих историях?",
+  "Назови наши сохранённые истории.",
+  "Перечисли все наши истории.",
+  "Какие истории мы сохранили?",
+  "Можешь вспомнить свои прошлые истории?",
+  "Расскажи обо всех наших историях.",
+  "Не помнишь ни одной из наших историй?",
+ ]){
+  const result=await lookup(rows,query);
+  for(const entry of rows)assert.ok(result.includes(entry.content),query);
+ }
+ for(const query of ["Что было в последней истории?","Что мы делали в прошлый раз?"]){
+  const result=await lookup(rows,query);
+  assert.match(result,/Смотрела на реку/,query);
+  assert.doesNotMatch(result,/адрес|книгу/);
+ }
+ assert.match(await lookup(rows,"Помнишь наши прошлые истории про книгу?"),/Я прочла книгу/);
+ assert.equal(await lookup(rows,"Помнишь наши прошлые истории про дирижабль?"),"");
+});
+
+test("a long recent story does not conceal other saved stories in an overview",async()=>{
+ const rows=Array.from({length:170},(_,i)=>row(500-i,"Читала у окна.","long"));
+ rows.push(row(2,"Нашла ключ.","key"),row(1,"Подарила компас.","gift"));
+ const result=await lookup(rows,"Какие истории ты помнишь?");
+ assert.match(result,/Примеры твоих реплик/);
+ assert.match(result,/Нашла ключ/);
+ assert.match(result,/Подарила компас/);
+ assert.equal(result.match(/Читала у окна/g)?.length,1);
+});
