@@ -5,7 +5,7 @@ import {advanceSecurityAssignment,isSecurityMessage,resolveSecurityChat} from ".
 import {appendProjectFundingMessages,projectCreditText,readProjectFunding} from "./living-world/project-funding.js";
 import {applyCommercePhoneAction} from "./living-world/commerce-phone.js";
 import {cityClockPending,readCityClock} from "./city-clock.js";
-import {appendCityText,isLatestCityText,isLatestCityTextRef,matchesCityTextReplyTarget,readRecentCityTextQuote} from "./city-text-inbox.js";
+import {appendCityText,isLatestCityText,isLatestCityTextRef,matchesCityTextReplyTarget,readLatestCityTextPairQuote} from "./city-text-inbox.js";
 import {getCityLocation} from "./city-navigation.js";
 import {changeCityPlayerInvitation,projectCityPlayerInvitations} from "./city-player-invitations.js";
 import {changeCityFavor,parseCityFavorAction,readCityFavors} from "./living-world/resident-favors.js";
@@ -66,10 +66,10 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   const pending=readProjectFunding({world,worldId,cityMs}).filter(r=>r.institutionId&&r.requesterId===actor&&r.status==="pending");
   if(approvePair.test(t)){
    const fail=text=>({world,text:text+" Ничего не списано."});
-   const quote=readRecentCityTextQuote({world,worldId,actor,cityMs});
+   const quote=readLatestCityTextPairQuote({world,worldId,actor,cityMs,replyTo:payload.replyTo,requireReplyTarget});
    const [,first,second]=(quote??"").split(":");
    const grants=[first,second].map(id=>pending.find(r=>r.id===id));
-   if(!first||first===second||grants.some(r=>!r)||requireReplyTarget&&!matchesCityTextReplyTarget({world,worldId,actor,replyTo:payload.replyTo}))
+   if(!first||first===second||grants.some(r=>!r))
     return fail("Нужен актуальный список именно из двух заявок. Напиши «какие заявки».");
    if(!canAct||cityClockPending(world)||readCityClock(world.city_clock)?.paused)
     return fail("Сейчас не могу провести обе операции.");
