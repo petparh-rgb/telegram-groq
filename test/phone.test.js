@@ -1484,3 +1484,22 @@ test("Sofia's Mini App phone grounds the actual New Year photo exchange without 
  assert.match(tables.call_messages.at(-1).content,/постановочная карусель/);
  assert.doesNotMatch(tables.call_messages.at(-1).content,/друг(ая|ой) София|фотошоп|я была дома|я была в клубе/);
 });
+
+test("an authored City phone response commits memory only after saving the spoken line",async()=>{
+ const line="Мы поговорили о музыке и решили собрать общий плейлист.";
+ let remembered=0;
+ const h=makeHarness({story:null,getConfirmedEncounterReply:async()=>({
+   text:line,remember:async({savedMessage,callId})=>{
+     assert.equal(savedMessage?.call_id,callId);
+     assert.equal(savedMessage?.content,line);
+     assert.ok(h.tables.call_messages.some(row=>row.id===savedMessage?.id));
+     remembered++;
+     return true;
+   }
+ })});
+ await h.phone.startCall(h.ctx,"char-1");
+ const call=h.tables.calls[0];
+ assert.equal(await h.phone.runMiniMessage(h.ctx,call.id,"Расскажи про повторный вечер.",h.tables.call_messages.at(-1)?.id),true);
+ assert.equal(h.tables.call_messages.at(-1).content,line);
+ assert.equal(remembered,1);
+});
