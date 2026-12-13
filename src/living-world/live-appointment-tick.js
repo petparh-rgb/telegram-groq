@@ -1,3 +1,4 @@
+import {CITY_RUNTIME_INTERVALS} from "./city-runtime.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./max-interview-desk.js";
 import {advanceCityInterviews,cityInterviewsWorkDue} from "./city-interviews.js";
 import {dueCityPlayerMeetings} from "../city-player-invitations.js";
@@ -15,7 +16,7 @@ import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue} from "./publ
 // appointment can require multiple steps just to leave home and arrive.
 // This short, provider-free pass uses actual instants and the existing travel
 // and observation authorities. It does not replay a missed live meeting.
-export const CITY_APPOINTMENT_POLL_MS=20_000;
+export const CITY_APPOINTMENT_POLL_MS=CITY_RUNTIME_INTERVALS.routes;
 const LEAD_MS=30*60_000;
 export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimulatedAt,expandedZones,privateEgress}={}){
  const clock=readCityClock(world?.city_clock);

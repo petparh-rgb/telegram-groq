@@ -301,6 +301,7 @@ export function createPhoneSystem({
   confirmSharedHomePresence,
   getCallCityClock,
   getConfirmedEncounterReply,
+  onAuthoredCityMemorySaved,
   getSpontaneousEncounterReply,
   resolveEncounterCharacter,
   getRelationshipSettingsContext,
@@ -921,7 +922,7 @@ const characters = uniqueCharacters;
   }
 
   async function saveCallMessage(callId, character, content) {
-    await db("call_messages", {}, "POST", {
+    return db("call_messages", {}, "POST", {
       call_id: callId,
       speaker_type: "character",
       character_id: character.id,
@@ -1315,6 +1316,7 @@ const characters = uniqueCharacters;
       speaker_type: "user",
       content: message,
     }]);
+    let authoredCityReply=null;
     let confirmedReply = replyToInterviewCall(call.callContext,rows,message);
     if (!confirmedReply && getCallCityClock && asksCurrentCityTime(message)) {
       try {
@@ -1330,7 +1332,11 @@ const characters = uniqueCharacters;
     }
     if (!confirmedReply && getConfirmedEncounterReply) {
       try {
-        confirmedReply = await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows, call.encounterId, call.story);
+        const recalled=await getConfirmedEncounterReply(call.character, ctx.chat.id, message, rows, call.encounterId, call.story);
+        if(recalled&&typeof recalled==="object"&&typeof recalled.text==="string"){
+          confirmedReply=recalled.text;
+          authoredCityReply=recalled;
+        }else confirmedReply=recalled;
       } catch {
         console.warn("Confirmed phone encounter recall unavailable; using ordinary recall");
       }
@@ -1378,7 +1384,16 @@ const characters = uniqueCharacters;
       );
     }
 
-    await saveCallMessage(call.id, call.character, reply);
+    const saved=await saveCallMessage(call.id, call.character, reply);
+    if(typeof authoredCityReply?.remember==="function"){
+      // Only a reply already stored in the visible call can create a memory.
+      let remembered=false;
+      for(let attempt=0;attempt<2&&!remembered;attempt++){
+        try{remembered=await authoredCityReply.remember({savedMessage:saved?.[0],callId:call.id});}catch{/* same key is safe to retry */}
+      }
+      if(remembered)onAuthoredCityMemorySaved?.(authoredCityReply.worldId);
+      else console.warn("Authored City phone memory could not be verified");
+    }
     if (disclosure?.encounterId) {
       call.encounterId = disclosure.encounterId;
       try {

@@ -1,3 +1,4 @@
+import {readHolidayEncoreNews} from "./living-world/holiday-encore.js";
 import {readMaxInterviewNews} from "./living-world/max-interview-desk.js";
 import {cityHolidayClubArchive,cityHolidayNews} from "./city-holiday-season.js";
 import {readCityInterviewNews} from "./living-world/city-interviews.js";
@@ -30,6 +31,9 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  const archive=cityHolidayClubArchive(new Date(cityMs));
  if(archive&&!holiday.some(entry=>entry.key===archive.key))holiday.push(archive);
  for(const entry of holiday)push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
+ const encore=readHolidayEncoreNews(world,worldId,cityMs);
+ if(encore)push(encore.key,encore.at,[encore.title,encore.text],"holiday",undefined,"nightclub");
+
  for(const entry of [...readMaxInterviewNews({world,worldId,roster,cityMs}),...readCityInterviewNews({world,worldId,roster,cityMs})])
   push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);

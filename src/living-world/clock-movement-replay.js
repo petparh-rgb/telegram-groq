@@ -1,3 +1,6 @@
+import {normalizeEncoreReplay} from "./holiday-encore.js";
+import {normalizeNewYearToastsReplay} from "./new-year-toast.js";
+import {normalizeNewYearReplay} from "./new-year-attendance.js";
 // One atomic rules-only pass across an explicitly requested forward jump.
 // The temporary clock is used for simulation only; none of its synthetic
 // real timestamps may be committed as real observations.
@@ -65,9 +68,18 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
    journeys:Object.fromEntries(Object.entries(exec.journeys).map(([id,tr])=>[id,
     {...tr,clockRevision:clock.revision,departRealMs:Math.min(realMs,tr.departRealMs),observedAt:instead(tr.observedAt)}]))};
  }
+ if(markRaw.living_world_new_year_arrivals!==world.living_world_new_year_arrivals){
+  const kept=normalizeNewYearReplay(markRaw.living_world_new_year_arrivals,world.living_world_new_year_arrivals,worldId,commit);
+  if(kept)state.living_world_new_year_arrivals=kept;
+  else delete state.living_world_new_year_arrivals;
+ }
  if(markRaw.living_world_new_year_toast!==world.living_world_new_year_toast){
   state.living_world_new_year_toast={...markRaw.living_world_new_year_toast,recordedAt:commit,replayed:true};
  }
+ if(markRaw.living_world_new_year_toasts!==world.living_world_new_year_toasts){
+  state.living_world_new_year_toasts=normalizeNewYearToastsReplay(markRaw,world,worldId,commit);
+ }
+ if(markRaw.city_holiday_encore!==world.city_holiday_encore)state.city_holiday_encore=normalizeEncoreReplay(markRaw,world,worldId,commit);
  if(markRaw.living_world_presence&&markRaw.living_world_presence!==world.living_world_presence){
   const existing=new Set(world.living_world_presence?.events?.map(e=>e.id)??[]);
   state.living_world_presence={...markRaw.living_world_presence,

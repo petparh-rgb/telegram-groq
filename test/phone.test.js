@@ -1336,11 +1336,17 @@ test("City clock fallback does not substitute wall time and does not intercept u
 });
 
 test("the City phone answers the repeated Артём question from verified past participation without a model guess",async()=>{
-  const {phoneAttendanceName,readPhoneStoryAttendance,formatPhoneStoryAttendance}=await import("../src/phone-story-attendance.js");
+  const {phoneAttendanceName,phoneWitnessedSceneName,readPhoneStoryAttendance,formatPhoneStoryAttendance}=await import("../src/phone-story-attendance.js");
   const question="Ты вспомнила был ли артем или нет?";
   assert.equal(phoneAttendanceName(question),"артем");
   assert.equal(phoneAttendanceName("Ты забыла, что Артём был там?"),"артем");
   for (const q of ["Артём был на пляже?", "Что делал Артём?", "Мог ли там быть Артём?"]) assert.equal(phoneAttendanceName(q),"");
+  const witnessed="Лежу в спальне и вспомнила, то, что было у тебя с Артёмом на моих глазах";
+  assert.equal(phoneWitnessedSceneName(witnessed),"артемом");
+  assert.equal(phoneWitnessedSceneName("Помнишь, что было с Романом при мне?"),"романом");
+  for(const unsafe of ["*Я вспомнил, что было у тебя с Артёмом при мне*","Что будет у тебя с Артёмом при мне?","Вспомнил, что было у тебя с Артёмом в клубе", "Вспомнил, что было у тебя с Артёмом и Романом при мне"]){
+    assert.equal(phoneWitnessedSceneName(unsafe),"");
+  }
   let allowDelivery=true;
   const proof=async(table,params)=>{
     if(table==="stories"){
@@ -1359,20 +1365,27 @@ test("the City phone answers the repeated Артём question from verified past
       content:id==="artem"?"Привет!":"Артём уже у стола."}];
   };
   const lookup=(query=question)=>readPhoneStoryAttendance(proof,{chatId:"123",worldId:"world",characterId:"sofia",query});
-  const harness=makeHarness({story:null,characters:[{id:"sofia",name:"София",age:27}],
-    getConfirmedEncounterReply:async(character,chatId,query,previous,encounterId,callStory)=>{
-      assert.equal(character.id,"sofia");
-      assert.ok(!callStory);
-      return formatPhoneStoryAttendance(await lookup(query));
-    }});
-  await harness.phone.startCall(harness.ctx,"sofia");
-  const callId=harness.tables.calls[0].id;
-  const before=harness.requests.length;
-  assert.equal(await harness.phone.runMiniMessage(harness.ctx,callId,question,harness.tables.call_messages.at(-1)?.id),true);
-  assert.match(harness.tables.call_messages.at(-1).content,/Да, помню.*Артём/);
-  assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
+  for(const [text,expected] of [
+    [question,/Да, помню.*Артём/],
+    [witnessed,/Да, помню, Артём был в той сцене со мной\. Что именно ты вспомнил, Макс\?/],
+  ]){
+    const harness=makeHarness({story:null,characters:[{id:"sofia",name:"София",age:27}],
+      getConfirmedEncounterReply:async(character,chatId,query,previous,encounterId,callStory)=>{
+        assert.equal(character.id,"sofia");
+        assert.ok(!callStory);
+        return formatPhoneStoryAttendance(await lookup(query));
+      }});
+    await harness.phone.startCall(harness.ctx,"sofia");
+    const callId=harness.tables.calls[0].id;
+    const before=harness.requests.length;
+    assert.equal(await harness.phone.runMiniMessage(harness.ctx,callId,text,harness.tables.call_messages.at(-1)?.id),true);
+    assert.match(harness.tables.call_messages.at(-1).content,expected);
+    assert.equal(harness.requests.slice(before).filter(r=>r.messages?.[0]?.content?.includes("Ты — София")).length,0);
+  }
+  assert.equal(await lookup("Я вспомнил, что было у тебя с Владом при мне"),null);
   allowDelivery=false;
   assert.equal(await lookup(),null);
+  assert.equal(await lookup(witnessed),null);
 });
 
 test("held call resumes despite an unanswered ringing call that already expired",async t=>{
@@ -1469,4 +1482,46 @@ test("cached call expiration uses the newest 100 lines once and respects a later
   assert.equal(tables.calls[0].status,"completed");
   assert.equal(completed.length,1);
   assert.deepEqual(completed[0].transcript.map(t=>t.content),Array.from({length:100},(_,i)=>String(i+10)));
+});
+
+test("Sofia's Mini App phone grounds the actual New Year photo exchange without calling the generator",async()=>{
+ const {replyToNewYearRecall}=await import("../src/living-world/new-year-attendance.js");
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const call={id:"new-year-call",chat_id:123,receiver_id:citySofiaId,
+  call_type:"outgoing",status:"active",started_at:new Date().toISOString()};
+ const {phone,tables,ctx}=makeHarness({calls:[call],story:null,characters:[{id:citySofiaId,name:"София",age:28}],providerFails:true,
+  orderCallMessages:true,getConfirmedEncounterReply:(character,chatId,query,previousTurns)=>replyToNewYearRecall({
+   world:{public_group_plans:[{location_id:"clublounge"}]},worldId:"phone-fixture",actorId:character.id,
+   cityMs:Date.UTC(2027,0,3),realMs:Date.now(),query,previousTurns
+  })});
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Как провела новогоднюю ночь?",null),true);
+ assert.match(tables.call_messages.at(-1).content,/не могу точно сказать/);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Так сильно напилась, что не помнишь?",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/Не знаю, пила ли я/);
+ assert.doesNotMatch(tables.call_messages.at(-1).content,/не напивалась|не хочу вдаваться/);
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"Почему? У тебя секреты от меня?",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/Дело не в секретах/);
+
+ assert.equal(await phone.runMiniMessage(ctx,call.id,"В новостях я видел фото с Алиной в клубе",tables.call_messages.at(-1).id),true);
+ assert.match(tables.call_messages.at(-1).content,/постановочная карусель/);
+ assert.doesNotMatch(tables.call_messages.at(-1).content,/друг(ая|ой) София|фотошоп|я была дома|я была в клубе/);
+});
+
+test("an authored City phone response commits memory only after saving the spoken line",async()=>{
+ const line="Мы поговорили о музыке и решили собрать общий плейлист.";
+ let remembered=0;
+ const h=makeHarness({story:null,getConfirmedEncounterReply:async()=>({
+   text:line,remember:async({savedMessage,callId})=>{
+     assert.equal(savedMessage?.call_id,callId);
+     assert.equal(savedMessage?.content,line);
+     assert.ok(h.tables.call_messages.some(row=>row.id===savedMessage?.id));
+     remembered++;
+     return true;
+   }
+ })});
+ await h.phone.startCall(h.ctx,"char-1");
+ const call=h.tables.calls[0];
+ assert.equal(await h.phone.runMiniMessage(h.ctx,call.id,"Расскажи про повторный вечер.",h.tables.call_messages.at(-1)?.id),true);
+ assert.equal(h.tables.call_messages.at(-1).content,line);
+ assert.equal(remembered,1);
 });

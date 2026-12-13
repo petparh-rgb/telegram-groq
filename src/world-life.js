@@ -1,6 +1,7 @@
+import {CITY_RUNTIME_INTERVALS} from "./living-world/city-runtime.js";
 import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./living-world/max-interview-desk.js";
-import {advanceNewYearToast} from "./living-world/new-year-toast.js";
+import {advanceNewYearToast,NEW_YEAR_MEMORY_FIELDS,preserveNewYearMemory} from "./living-world/new-year-toast.js";
 import {activeHolidayEvents} from "./city-holiday-season.js";
 import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
@@ -49,7 +50,7 @@ import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from ".
 import {advancePublicInvitations,isAgreedPublicPlan,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,isCityNewYearParty,allowNewYearPrivateScene} from "./night-club.js";
-import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
+import {advanceLiveAppointmentTick} from "./living-world/live-appointment-tick.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -78,7 +79,7 @@ import {financeRoster} from "./living-world/finance-player.js";
 import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
 import { citySimulationWindow, cityClockPending, cityClockNarrativePending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
-const SIMULATION_INTERVAL_MS = 5 * 60_000;
+const SIMULATION_INTERVAL_MS = CITY_RUNTIME_INTERVALS.simulation;
 // Background work shares the chat lease with interactive operations.
 // Bound the entire primary provider/retry cycle, not each attempt separately.
 const BACKGROUND_PROVIDER_BUDGET_MS = 30_000;
@@ -510,9 +511,8 @@ export function createWorldLifeSystem({
   logger = console,
   waitForBackgroundLeaseRetry = () => new Promise(resolve => setTimeout(resolve, 3000)),
 }) {
-  let timer = null;
   let running = false;
-  let appointmentTimer = null, appointmentsRunning = false;
+  let appointmentsRunning = false;
   const contextCache = new Map();
 
   // A brief collision with another job on the five-minute cadence must not
@@ -616,7 +616,8 @@ export function createWorldLifeSystem({
               const written=saved?.[0]?.world_state;
               if(!Array.isArray(saved)||saved.length!==1||written?.city_clock_operational_revision!==window.clock.revision||
                 !isDeepStrictEqual(written.living_world_presence,committed.living_world_presence)||
-                !isDeepStrictEqual(written.living_world_new_year_toast,committed.living_world_new_year_toast)||
+                !isDeepStrictEqual(written.city_holiday_encore,committed.city_holiday_encore)||
+                NEW_YEAR_MEMORY_FIELDS.some(k=>!isDeepStrictEqual(written[k],committed[k]))||
                 !isDeepStrictEqual(written.living_world_spoken_outings,committed.living_world_spoken_outings)||
                 !isDeepStrictEqual(written.living_world_security_assignment,committed.living_world_security_assignment)||
                 !isDeepStrictEqual(written.city_resident_favors,committed.city_resident_favors)||
@@ -753,7 +754,8 @@ export function createWorldLifeSystem({
           if(!Array.isArray(saved)||saved.length!==1||saved[0]?.world_state?.living_world_execution?.revision!==presence.world.living_world_execution?.revision||(presence.changed&&saved[0]?.world_state?.living_world_presence?.events?.at(-1)?.id!==presence.world.living_world_presence.events.at(-1).id))throw new Error("Living World activity commit not confirmed");
           if((afterHotel!==result.world||afterHotelInitiative!==afterPhotos)&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_hotel_booking,afterHotel.living_world_hotel_booking))throw Error("Hotel booking commit not confirmed");
           if(afterDriver!==afterHotel&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_sofia_driver_contact,afterDriver.living_world_sofia_driver_contact))throw Error("Driver contact commit not confirmed");
-          if(afterToast!==presence.world&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_new_year_toast,afterToast.living_world_new_year_toast))throw Error("New Year toast commit not confirmed");
+          if(NEW_YEAR_MEMORY_FIELDS.some(k=>!isDeepStrictEqual(saved[0]?.world_state?.[k],committedWorld[k])))
+            throw Error("New Year memory commit not confirmed");
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
@@ -1639,8 +1641,13 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","city_holiday_encore","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
+        }
+        if(latestState.city_holiday_encore?.planId){
+          const id=latestState.city_holiday_encore.planId;
+          const plan=latestState.public_group_plans?.find(p=>groupPlanId(p)===id);
+          if(plan)nextState.public_group_plans=readPublicGroupPlans([plan,...(nextState.public_group_plans??[]).filter(p=>groupPlanId(p)!==id)],simulationCharacters,new Date(cityNow));
         }
         if(latestState.city_sofia_birthday_party){
           nextState.city_sofia_birthday_party=latestState.city_sofia_birthday_party;
@@ -1657,9 +1664,10 @@ export function createWorldLifeSystem({
             after:publicInvitationUpdate.ledger});
           if(withInvitationMessages!==nextState)nextState.city_text_inbox=withInvitationMessages.city_text_inbox;
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1","living_world_new_year_toast"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
+        preserveNewYearMemory(nextState,latestState);
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
         if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;
         if(Object.hasOwn(latestState,"living_world_checkpoints"))nextState.living_world_checkpoints=latestState.living_world_checkpoints;
@@ -2174,25 +2182,9 @@ export function createWorldLifeSystem({
     }
   }
 
-  function start() {
-    if (timer) return;
-    timer = setInterval(() => { void tick(); }, SIMULATION_INTERVAL_MS);
-    timer.unref?.();
-    appointmentTimer=setInterval(()=>{void tickAppointments();},CITY_APPOINTMENT_POLL_MS);
-    appointmentTimer.unref?.();
-    void tick();
-  }
-
-  function stop() {
-    if (timer) clearInterval(timer);
-    timer = null;
-    if(appointmentTimer)clearInterval(appointmentTimer);
-    appointmentTimer=null;
-  }
-
   function invalidateWorldContext(worldId) {
     contextCache.delete(String(worldId));
   }
 
-  return { start, stop, tick, getCharacterContext, invalidateWorldContext, reconcileStoryFacts, recordDeliveredOutings };
+  return { tick, tickAppointments, getCharacterContext, invalidateWorldContext, reconcileStoryFacts, recordDeliveredOutings };
 }
