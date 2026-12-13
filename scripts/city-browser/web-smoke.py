@@ -221,6 +221,44 @@ def exercise(driver, engine, fixture):
         web.locator("#story-list .entry").filter(has_text="Разговор дома").get_by_role("button",name="Переписка").tap()
         expect(stage.locator("#city-story-stage-place")).to_have_text("Спальня")
 
+    reopen_bedroom("bedroom_duo")
+    expect(stage).to_have_attribute("data-layout","bedroom-duo")
+    expect(stage.locator(".story-stage-person img.city-cutout")).to_have_count(2)
+    transcript=web.locator("#story-transcript")
+    was_full=transcript.get_attribute("data-full") is not None
+    if not was_full:
+        web.locator("#story-full-toggle").tap()
+    expect(transcript).to_have_attribute("data-full","")
+    conversation=web.locator(".story-conversation")
+    if not conversation.is_visible():
+        web.locator("#story-full-chat-toggle").tap()
+    expect(conversation).to_be_visible()
+    layout=stage.evaluate("""el => {
+      const rect = node => node.getBoundingClientRect();
+      return {cast: [...el.querySelectorAll('.story-stage-person')].map(rect),
+        room:rect(el), top:rect(document.querySelector('.story-top')),
+        chat:rect(document.querySelector('.story-conversation')),
+        composer:rect(document.querySelector('#story-send-row'))};
+    }""")
+    first, second=layout["cast"]
+    assert abs(first["bottom"]-second["bottom"]) <= 2, layout
+    assert min(first["height"],second["height"]) >= 100, layout
+    assert layout["top"]["bottom"] <= layout["room"]["top"]+1, layout
+    assert layout["room"]["bottom"] <= layout["chat"]["top"]+1, layout
+    assert layout["chat"]["bottom"] <= layout["composer"]["top"]+1, layout
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+    reopen_bedroom("bedroom_duo_seated")
+    expect(stage).to_have_attribute("data-framing","homebedroom-sofia-dmitry-seated")
+    expect(stage.locator(".story-stage-person")).to_have_count(0)
+    assert stage.locator(".story-stage-bg").evaluate("img => getComputedStyle(img).objectFit")=="contain"
+    if os.getenv("CITY_DUO_VISUAL_SCREENSHOT"):
+        transcript.screenshot(path=os.environ["CITY_DUO_VISUAL_SCREENSHOT"])
+    if not was_full:
+        web.locator("#story-full-toggle").tap()
+    web.locator("#story-transcript-back").tap()
+    expect(stage).to_be_hidden()
+
     reopen_bedroom("bedroom_composed")
     expect(stage).to_have_attribute("data-framing","homebedroom-sofia-seated")
     expect(stage.locator(".story-stage-person")).to_have_count(0)
