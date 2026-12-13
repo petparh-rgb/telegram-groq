@@ -2175,9 +2175,16 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       return [line("Очередь текущего процесса","Диагностика",["Ожидают: "+q.waiting,"Обрабатываются: "+q.processing,"Дольше минуты: "+q.slow,...(q.capacityReached?["Достигнут предел наблюдений"]:[])]),
        ...q.items.map(x=>line(x.channel==="telegram"?"Telegram":"Mini App",x.phase==="waiting"?"Ожидание блокировки":"Обработка",["Всего: "+Math.floor(x.elapsedMs/1000)+" с","На текущем этапе: "+Math.floor(x.phaseMs/1000)+" с",...(x.slow?["Длительная обработка; зависание не подтверждено"]:[])]))];
     }
+    const runtimeNames={focus:"Часы и пауза",routes:"Маршруты и встречи",simulation:"Симуляция жителей",social:"Лента и реакции",invitations:"Фоновые приглашения"};
+    const runtimeStatus={running:"Выполняется",finished:"Проход завершён",waiting:"Ожидает запуска",error:"Ошибка прохода",stopped:"Остановлен",disabled:"Выключен"};
+    const runtime=(Array.isArray(s.runtimeDiagnostics?.jobs)?s.runtimeDiagnostics.jobs:[]).filter(job=>Object.hasOwn(runtimeNames,job.id)).map(job=>
+      line(runtimeNames[job.id],runtimeStatus[job.status]||"Статус неизвестен",[
+        "Фоновый цикл · "+Math.round(job.intervalMs/1000)+" с","Последний запуск: "+opTime(job.startedAt),
+        "Последнее завершение прохода: "+opTime(job.finishedAt),"Проход проверяет состояние; он не всегда сохраняет новое событие.",
+      ]));
     const health=new Map((t.health||[]).map(m=>[m.module,m]));
     const all=[...new Set([...s.modules.map(m=>m.id),...health.keys()])];
-    return all.map(id=>{const m=s.modules.find(x=>x.id===id),h=health.get(id);const explicit=["paused","disabled","configured"].includes(m?.status);const check=s.readChecks?.find(x=>x.id===id);const details=["Снимок: "+opLabel(m?.status),"Последний сигнал: "+opTime(h?.lastObservedAt??m?.lastRecordedAt),"Последний подтверждённый успех: "+opTime(h?.lastSuccessAt)];if(check?.status==="scoped_read_completed")details.push("Чтение данных этого снимка: "+check.elapsedMs+" мс · "+opTime(check.observedAt));if(check?.status==="request_served")details.push("HTTP-запрос обработан приложением: "+opTime(check.observedAt));if(check)details.push("Проверка отдельного запроса, не всей инфраструктуры.");return line(id,opLabel(explicit?m.status:(h?.status&&h.status!=="unknown"?h.status:m?.status)),details)});
+    return [...runtime,...all.map(id=>{const m=s.modules.find(x=>x.id===id),h=health.get(id);const explicit=["paused","disabled","configured"].includes(m?.status);const check=s.readChecks?.find(x=>x.id===id);const details=["Снимок: "+opLabel(m?.status),"Последний сигнал: "+opTime(h?.lastObservedAt??m?.lastRecordedAt),"Последний подтверждённый успех: "+opTime(h?.lastSuccessAt)];if(check?.status==="scoped_read_completed")details.push("Чтение данных этого снимка: "+check.elapsedMs+" мс · "+opTime(check.observedAt));if(check?.status==="request_served")details.push("HTTP-запрос обработан приложением: "+opTime(check.observedAt));if(check)details.push("Проверка отдельного запроса, не всей инфраструктуры.");return line(id,opLabel(explicit?m.status:(h?.status&&h.status!=="unknown"?h.status:m?.status)),details)})];
   }
   function renderOperator(){
     const s=operatorData,metrics=byId("operator-metrics"),container=byId("operator-rows"),tabs=byId("operator-tabs");

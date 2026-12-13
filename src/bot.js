@@ -1,3 +1,4 @@
+import {createCityRuntime} from "./living-world/city-runtime.js";
 import {replyToNewYearRecall} from "./living-world/new-year-attendance.js";
 import {readOwnNewYearToast} from "./living-world/new-year-toast.js";
 import {advanceSofiaInterviewReaction,sofiaInterviewReactionDue,selectSofiaInterviewCalls,readSofiaInterviewCall,rememberSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
@@ -2682,8 +2683,8 @@ async function readCityFocus(chatId,{ignoreStories=false}={}){
 async function syncCityFocus(chatId,transition=false){
   const worldId=await getWorldIdForChat(chatId);
   if(!worldId)throw new Error("City focus world unavailable");
-  const focus=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
   for(let retry=0;retry<3;retry++){
+    const focus=cityFocusRequired({activeStory:await readCityFocus(chatId),transition});
     const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state,updated_at,last_simulated_at",limit:"1"});
     if(!Array.isArray(rows)||rows.length>1)throw new Error("City focus state unavailable");
     if(!rows.length){
@@ -2697,14 +2698,19 @@ async function syncCityFocus(chatId,transition=false){
     if(!existing&&world.city_clock!=null)throw new Error("Invalid city clock");
     const clock=existing??createCityClock(now);
     const paused=cityFocusRequired({activeStory:focus,manualPause:clock.manualPause});
-    if(existing&&Boolean(clock.paused)===paused)return;
+    if(existing&&Boolean(clock.paused)===paused)return {paused,changed:false};
     const next=setCityClockPaused(clock,now,paused);
     if(!next)throw new Error("Invalid city focus transition");
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
       world_state:{...world,city_clock:next,...(!existing?{city_clock_checkpoint_ms:Math.min(now,Date.parse(row.last_simulated_at)||now),city_clock_processed_revision:0}:{})},updated_at:new Date(now).toISOString()
     });
     if(Array.isArray(saved)&&saved.length===1&&Boolean(saved[0]?.world_state?.city_clock?.paused)===paused){
-      worldLife?.invalidateWorldContext(worldId);return;
+      worldLife?.invalidateWorldContext(worldId);
+      if(clock.paused&&!paused){
+        cityRuntime.wake("routes");
+        cityRuntime.wake("simulation");
+      }
+      return {paused,changed:true};
     }
   }
   throw new Error("City focus write not confirmed");
@@ -8848,17 +8854,16 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
 }
 // Real-time inactivity closes only the active view, not the saved history.
 // Recheck persisted activity under the chat lease; generation is never cut off.
-let cityFocusTimer=null,cityFocusRepairRunning=false;
+
 function focusInteractionBusy(chatId){
   const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[...ALLOWED_USERS]:[Number(chatId)];
   return ids.some(id=>storyQueues.has(id)||processingMiniStories.has(id)||phone.isCallBusy(id));
 }
 async function cityFocusRepairTick(){
-  if(!pollingReady||cityFocusRepairRunning)return;
-  cityFocusRepairRunning=true;
-  try{
-    const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
-    for(const id of ids){
+  if(!pollingReady)return;
+  const ids=process.env.SHARED_WORLD_SCOPE_ENABLED==="true"?[SHARED_PLAYER_TELEGRAM_ID]:[...ALLOWED_USERS];
+  for(const id of ids){
+    try{
       if(focusInteractionBusy(id))continue;
       const worldId=await getWorldIdForChat(id);
       if(!worldId)continue;
@@ -8867,29 +8872,34 @@ async function cityFocusRepairTick(){
       if(!clock?.paused&&!await readCityFocus(id))continue;
       await withChatLock(id,async()=>{
         if(!pollingReady||focusInteractionBusy(id))return;
-        const now=Date.now();
-        const active=await getStoredActiveStoryState(id);
-        const storyId=active?.active_story_id;
-        if(storyId){
-          const latest=await db("messages",{story_id:"eq."+String(storyId),role:"in.(user,assistant)",select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
-          if(Array.isArray(latest)&&focusIdleExpired({now,activity:[active.updated_at,latest[0]?.created_at],busy:focusInteractionBusy(id)})){
-            const story = await loadStoryForChat(id, storyId);
-            if(story) await archiveFinishedStory(story);
-            await clearStoredActiveStory(id);
-            activeStories.delete(id);
+        try{
+          const now=Date.now();
+          const active=await getStoredActiveStoryState(id);
+          const storyId=active?.active_story_id;
+          if(storyId){
+            const latest=await db("messages",{story_id:"eq."+String(storyId),role:"in.(user,assistant)",select:"created_at",order:"created_at.desc,id.desc",limit:"1"});
+            if(Array.isArray(latest)&&focusIdleExpired({now,activity:[active.updated_at,latest[0]?.created_at],busy:focusInteractionBusy(id)})){
+              const story=await loadStoryForChat(id,storyId);
+              if(story)await archiveFinishedStory(story);
+              await clearStoredActiveStory(id);
+              activeStories.delete(id);
+            }
           }
+        }catch(error){logSafeError("City idle story reconciliation failed",error);}
+        if(!focusInteractionBusy(id)){
+          try{await phone.closeIdleCallUnderLock(id,Date.now());}
+          catch(error){logSafeError("City idle call reconciliation failed",error);}
         }
-        if(!focusInteractionBusy(id))await phone.closeIdleCallUnderLock(id,Date.now());
-        await syncCityFocus(id);
-      });
-    }
-  }catch(error){logSafeError("City focus inactivity reconciliation failed",error);}
-  finally{cityFocusRepairRunning=false;}
+        // Re-read persisted focus even if a completion side effect failed.
+        // Never unpause when a local turn started or a DB read is uncertain.
+        if(!focusInteractionBusy(id))return syncCityFocus(id);
+      },{tryOnly:true});
+    }catch(error){logSafeError("City focus inactivity reconciliation failed",error);}
+  }
 }
 
 // Only the primary authorized account receives background invitations. The
 // shared chat lock also serializes them with story creation and city moves.
-let cityInvitationTimer = null;
 let cityInvitationRunning = false;
 async function cityInvitationTick() {
   if (!pollingReady || cityInvitationRunning || process.env.CITY_BACKGROUND_INVITATIONS_ENABLED === "false") return;
@@ -8929,7 +8939,7 @@ async function cityInvitationTick() {
 }
 // The ordinary City clock drives residents' public social activity. No model
 // request, no change to Max's turns, no publication triggered by opening a feed.
-let cityResidentCommentTimer=null,cityResidentCommentRunning=false;
+let cityResidentCommentRunning=false;
 async function cityResidentCommentTick(){
  if(!pollingReady||cityResidentCommentRunning)return;
  cityResidentCommentRunning=true;
@@ -9710,6 +9720,20 @@ async function loadLivingWorldOperatorSnapshot(chatId){
     turnDiagnostics:turnMonitor.snapshot(accountIds.map(id=>String(getSharedWorldChatId(id,getSharedWorldScopeOptions())))),
     readEvidence:{databaseReadCompleted:true,elapsedMs:Math.max(0,realMs-started)}};
 }
+// The Railway replica holding the Telegram singleton lease owns this
+// coordinator, even when neither web nor Telegram has an open client.
+const cityRuntime=createCityRuntime({
+  ready:()=>pollingReady,
+  jobs:{
+    focus:cityFocusRepairTick,
+    routes:()=>worldLife.tickAppointments(),
+    simulation:()=>worldLife.tick(),
+    social:cityResidentCommentTick,
+    invitations:process.env.CITY_BACKGROUND_INVITATIONS_ENABLED!=="false"&&process.env.SHARED_WORLD_SCOPE_ENABLED==="true"
+      ?cityInvitationTick:null,
+  },
+  report:job=>console.warn("City background pass failed",{job}),
+});
 const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
 const operatorEnabled=process.env.LIVING_WORLD_OPERATOR_ENABLED==="true";
 const operatorHandler=createOperatorReadHandler({
@@ -9718,6 +9742,7 @@ const operatorHandler=createOperatorReadHandler({
   enabled:operatorEnabled,isReady:()=>pollingReady,
   loadSnapshot:loadLivingWorldOperatorSnapshot,
   loadProviderDiagnostics:()=>providerRuntimeMonitor.snapshot(),
+  loadRuntimeDiagnostics:()=>cityRuntime.snapshot(),
 });
 async function verifyLiveGiftConversation(chatId,worldId,{recipientId,conversationId,conversationType},{homeKeys=false,locationId=null}={}){
   if(recipientId!==citySofiaId||!validGiftConversation(conversationType,conversationId))return null;
@@ -9931,11 +9956,8 @@ healthServer.listen(healthPort, "0.0.0.0", () => {
 
 const stopApplication = () => {
   pollingReady = false;
-  worldLife.stop();
+  cityRuntime.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
-  if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-  if (cityFocusTimer) clearInterval(cityFocusTimer);
-  if (cityResidentCommentTimer) clearInterval(cityResidentCommentTimer);
   healthServer.close();
   bot.stop();
 };
@@ -9985,16 +10007,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
           .catch(error=>logSafeError("City focus restore failed",error))
           .finally(() => {
             if (!pollingReady) return;
-            worldLife.start();
-            cityFocusTimer=setInterval(()=>{void cityFocusRepairTick();},30_000);
-            cityFocusTimer.unref();
-            void cityResidentCommentTick();
-            cityResidentCommentTimer=setInterval(()=>{void cityResidentCommentTick();},60_000);
-            cityResidentCommentTimer.unref();
-            if (process.env.CITY_BACKGROUND_INVITATIONS_ENABLED !== "false") {
-              cityInvitationTimer = setInterval(() => { void cityInvitationTick(); }, 5 * 60_000 + 35_000);
-              cityInvitationTimer.unref();
-            }
+            cityRuntime.start();
             void runCityDiagnostics({
               readState: () => loadCityMiniState(SHARED_PLAYER_TELEGRAM_ID),
               readJournal: () => readCityJournal(SHARED_PLAYER_TELEGRAM_ID),
@@ -10006,10 +10019,7 @@ withTelegramPollingLock("__telegram_polling_singleton__", async () => {
     });
   } finally {
     pollingReady = false;
-    worldLife.stop();
-    if (cityInvitationTimer) clearInterval(cityInvitationTimer);
-    if (cityFocusTimer) clearInterval(cityFocusTimer);
-    if (cityResidentCommentTimer) clearInterval(cityResidentCommentTimer);
+    cityRuntime.stop();
   }
 }).catch((error) => {
   pollingReady = false;
