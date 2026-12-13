@@ -1725,7 +1725,7 @@ const phone = createPhoneSystem({
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
       const seasonalReply=replyToNewYearRecall({...scope,query,previousTurns,cityMs:clock?cityTimeAt(clock,realMs).getTime():null,
-        toast:readOwnNewYearToast(scope)});
+        toast:readOwnNewYearToast({...scope,includeArchive:true})});
       if(seasonalReply)return seasonalReply;
     }
     const locationReply = ownLocationReply(state, character, query);

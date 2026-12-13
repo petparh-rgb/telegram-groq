@@ -1,3 +1,4 @@
+import {resolvePhoneTopic} from "../phone-topic-continuity.js";
 import {CITY_NEW_YEAR_FRIENDS,cityNewYearParty,isClubPrivateRoom,isClubRoom} from "../night-club.js";
 import {getCityLocation} from "../city-navigation.js";
 
@@ -70,19 +71,26 @@ export function newYearReference(text){
 const asksPast=/как|где|что|кем|кто|был|пров[её]л|встречал|встретил|видел|помниш|вспомни|зачем|фото|сним|расскаж|почему|вр[её](?:т|шь|те)|лж[её]|врал|точно|правд|алиби/iu;
 const future=/буд(?:ет|ешь|ем|ут|у|ете)|следующ[а-яё]*|планиру[а-яё]*|пойд[её]ш[ь]|собира[а-яё]*|предстоящ[а-яё]*/iu;
 const photo=/фот[оа]|снимк|кадр|карусел|новост/iu;
-const followup=/(?:вр[её](?:т|шь|те)|лж[её]|врал|точно|правд|не верю|фото|клуб|дома|с кем|ты там была|ты там был)|^\s*а (?:потом|дальше|кто ещё)\??\s*$/iu;
-export function isNewYearRecall(query,previousTurns=[]){
- const q=String(query||"").slice(0,1000);
- if(!q||future.test(q))return false;
- if(newYearReference(q))return asksPast.test(q)||/\?/u.test(q);
- return followup.test(q)&&Array.isArray(previousTurns)&&previousTurns.slice(-5).some(r=>
-  ["user","character"].includes(r?.speaker_type)&&newYearReference(r.content));
+const alcohol=/(?:напил[а-яё]*|выпил[а-яё]*|пьян[а-яё]*|алкогол[а-яё]*|шампан[а-яё]*|протрезв[а-яё]*|(?:что|сколько)\s+пил[аи]?)/iu;
+const secrecy=/(?:секрет[а-яё]*|скрыва[а-яё]*|недоговарива[а-яё]*|умалчива[а-яё]*|обманыва[а-яё]*|отговарива[а-яё]*|не хочешь рассказывать|вр[её](?:т|шь|те)|лж[её]|врал[аи]?)/iu;
+const changesSubject=/(?:сменим тему|давай о другом|не об этом|про другое|перейд[её]м к|забудь об этом)|(?:^|\s)(?:сейчас|сегодня|завтра)[^.!?]{0,40}(?:где|что|как|тренировк|работ|поезд|в клуб)|(?:тренировк|обед|ужин|подар[а-яё]*|работ[а-яё]*|деньг[а-яё]*|дорог[а-яё]*|интервью)/iu;
+const directFollowup=/(?:точно|правд|не верю|фото|клуб|дома|с кем|ты там был[аи]?|помниш|не помнишь|что было|как это|та ночь|той ноч[ьи]|ту ночь)|^\s*(?:а |так )?(?:почему|и что|а дальше|дальше|потом|где именно|кто ещ[её]|и всё|да|нет|ладно|понял[аи]?|хорошо)\??[.!\s]*$/iu;
+function holidayTopic(query,previousTurns){
+ return resolvePhoneTopic(query,previousTurns,{
+  opens:q=>newYearReference(q)&&(asksPast.test(q)||/\?/u.test(q)),
+  follows:q=>photo.test(q)||alcohol.test(q)||secrecy.test(q)||directFollowup.test(q),
+  switches:q=>future.test(q)||(!newYearReference(q)&&changesSubject.test(q)),
+ });
 }
+export function isNewYearRecall(query,previousTurns=[]){return Boolean(holidayTopic(query,previousTurns));}
 
 export function replyToNewYearRecall({world,worldId,actorId,query,previousTurns=[],cityMs,realMs,toast=[]}={}){
- if(!scope.has(actorId)||!isNewYearRecall(query,previousTurns))return null;
- const explicitYear=String(query).match(/(?:^|\D)(20\d\d)(?=$|\D)/u);
- const dateRequested=String(query).match(/(?:31[./-]12[./-]?|31\s+декабря\s+)(20\d\d)/iu);
+ if(!scope.has(actorId))return null;
+ const topic=holidayTopic(query,previousTurns);
+ if(!topic)return null;
+ const yearText=String(query).match(/(?:^|\D)(20\d\d)(?=$|\D)/u)?String(query):topic.anchor;
+ const explicitYear=yearText.match(/(?:^|\D)(20\d\d)(?=$|\D)/u);
+ const dateRequested=yearText.match(/(?:31[./-]12[./-]?|31\s+декабря\s+)(20\d\d)/iu);
  const nowYear=stamp(cityMs)?new Date(cityMs).getUTCFullYear():null;
  const year=dateRequested?Number(dateRequested[1])+1:explicitYear?Number(explicitYear[1]):nowYear;
  const midnight=year===null?null:Date.UTC(year,0,1);
@@ -91,8 +99,17 @@ export function replyToNewYearRecall({world,worldId,actorId,query,previousTurns=
   t?.id==="ny-toast-"+midnight&&stamp(t.cityMs)&&t.cityMs<=cityMs);
  const pictures=photo.test(query)?" В новостях была постановочная карусель. Она не доказывает, кто пришёл.":"";
  const feminine=actorId===CITY_NEW_YEAR_FRIENDS[0]||actorId===CITY_NEW_YEAR_FRIENDS[1];
- const previousClaim=previousTurns.slice(-5).some(r=>r?.speaker_type==="character"&&/(?:был[аи]? дома|пров[её]л[аи]?[^.!?]{0,40}дома|фотошоп)/iu.test(r.content||""));
+ const previousClaim=previousTurns.slice(-5).some(r=>r?.speaker_type==="character"&&/(?:был[аи]? дома|пров[её]л[аи]?[^.!?]{0,40}дома|фотошоп|не напивал[асься]*|не хочу вдаваться в детали)/iu.test(r.content||""));
  const repair=previousClaim?"Я раньше "+(feminine?"ответила":"ответил")+" слишком уверенно. ":"";
+ if(alcohol.test(query)){
+  const drank=feminine?"выпила":"выпил", drinking=feminine?"пила":"пил";
+  return repair+(ownToast?"Тост я помню. А что и сколько я "+drank+", сказать не могу.":"Не знаю, "+drinking+" ли я в ту ночь. Не хочу объяснять пробел в памяти алкоголем без оснований.")+pictures;
+ }
+ if(secrecy.test(query)||/^\s*почему[?! .]*$/iu.test(query)){
+  if(ownToast)return repair+(feminine?"Я была":"Я был")+" на тосте в лаунже. Больше того, что помню, я не могу тебе сказать."+pictures;
+  if(arrival)return repair+"Я помню, что "+(feminine?"пришла":"пришёл")+" в клуб. А подтверждённых подробностей встречи у меня нет."+pictures;
+  return repair+"Дело не в секретах. Я помню план встретиться в клубе, но не могу подтвердить, где "+(feminine?"была":"был")+" в ту ночь."+pictures;
+ }
  if(ownToast)return repair+(feminine?"Я была":"Я был")+" в лаунже клуба на новогоднем тосте. "+ownToast.text.replace("В лаунже клуба произнесли новогодний тост. ","").replace(" Это не запись об употреблении алкоголя.","")+pictures;
  if(arrival)return repair+(feminine?"Я пришла":"Я пришёл")+" в ночной клуб в "+new Date(arrival.cityMs).toISOString().slice(11,16)+". С кем я там "+(feminine?"виделась":"виделся")+", точно не помню."+pictures;
  return repair+"Я не могу точно сказать, где "+(feminine?"была":"был")+" в ту ночь. Собирались встретиться в клубе, но не хочу выдавать план за воспоминание."+pictures;

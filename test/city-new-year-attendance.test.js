@@ -27,7 +27,8 @@ test("phone never invents a home alibi or treats staged holiday art as attendanc
  const none={...args,world:{public_group_plans:[{location_id:"clublounge"}]}};
  const claim={speaker_type:"character",content:"Новогоднюю ночь я провела дома, смотрела салют и общалась по видеосвязи."};
  assert.match(replyToNewYearRecall(none),/не могу точно сказать/);
- const follow={query:"В новостях я видел фото твои с Артёмом и Алиной в клубе",previousTurns:[claim]};
+ const turns=[{speaker_type:"user",content:"Как прошла новогодняя ночь?"},claim];
+ const follow={query:"В новостях я видел фото твои с Артёмом и Алиной в клубе",previousTurns:turns};
  const response=replyToNewYearRecall({...none,...follow});
  assert.match(response,/слишком уверенно/);
  assert.match(response,/постановочная карусель/);
@@ -38,4 +39,10 @@ test("phone never invents a home alibi or treats staged holiday art as attendanc
  assert.equal(isNewYearRecall("Что подаришь на следующий Новый год?",[claim]),false);
  assert.equal(isNewYearRecall("Сколько времени займёт дорога?",[claim]),false);
  assert.equal(replyToNewYearRecall({...args,actorId:"max"}),null);
+ assert.equal(isNewYearRecall("У тебя секреты от меня?",[claim]),false);
+ assert.equal(isNewYearRecall("У тебя секреты от меня?",[...turns,{speaker_type:"user",content:"Как прошла тренировка?"}]),false);
+ assert.match(replyToNewYearRecall({...none,query:"Так сильно напилась, что не помнишь?",previousTurns:turns}),/Не знаю, пила ли я/);
+ assert.match(replyToNewYearRecall({...none,query:"Почему? У тебя секреты от меня?",previousTurns:turns}),/Дело не в секретах/);
+ const earlier=[{speaker_type:"user",content:"Расскажи, как прошёл Новый год 2027?"}];
+ assert.match(replyToNewYearRecall({...args,query:"Где именно?",previousTurns:earlier,cityMs:Date.UTC(2028,0,3)}),/пришла в ночной клуб/);
 });
