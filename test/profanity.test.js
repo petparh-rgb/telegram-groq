@@ -92,3 +92,15 @@ test("dictionary has separate lexical categories", () => {
   assert.ok(profanityDictionary.categories.extreme.length > 0);
   assert.equal(profanityDictionary.usage.adult_mode_only, true);
 });
+
+test("Sofia speaks without default shyness in adult scenes and uses strong phrasing only at expressive levels", () => {
+  const sofia = { name: "София" };
+  assert.equal(buildProfanityContext(sofia, false, "strong"), "");
+  for (const level of ["mild", "moderate", "expressive", "strong"]) {
+    const prompt = buildProfanityContext(sofia, true, level);
+    assert.match(prompt, /без автоматического смущения/);
+    assert.match(prompt, /без ругани в его адрес и без приказов/);
+    assert.equal(prompt.includes("уместный мат в самой реплике Софии"), ["expressive", "strong"].includes(level));
+  }
+  assert.doesNotMatch(buildProfanityContext({name:"Влад"}, true, "expressive"), /без автоматического смущения/);
+});
