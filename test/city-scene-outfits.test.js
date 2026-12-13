@@ -13,7 +13,9 @@ const view=people=>({locationId:"gym",composition:null,people});
 
 test("each outfit has its own stable ID and poses retain it",()=>{
  const ids=citySofiaWardrobe.map(([id])=>citySceneOutfitId(citySofiaId,"wardrobe-"+id));
- assert.equal(new Set(ids).size,25);
+ assert.equal(ids.length,27);
+ assert.ok(ids.every(Boolean));
+ assert.equal(new Set(ids).size,ids.length);
  assert.equal(citySceneOutfitId(citySofiaId,citySofiaGymLacesLook),citySceneOutfitId(citySofiaId,"wardrobe-v2-sport-black"));
  assert.notEqual(citySceneOutfitId(alina,"default"),citySceneOutfitId(victoria,"default"));
 });
