@@ -1,10 +1,12 @@
+import {hasSofiaStrongVoice} from "./profanity.js";
+
 export function ownerAdultDefault(flag, privateOwner) {
   return flag === "true" && privateOwner === true;
 }
 
-export function newStoryAdultFields(defaultEnabled, explicitMode, { profanity, style } = {}) {
+export function newStoryAdultFields(defaultEnabled, explicitMode, { profanity, style, characters } = {}) {
   const adult = typeof explicitMode === "boolean" ? explicitMode : defaultEnabled === true;
-  return { adult_mode: adult, profanity_level: adult ? profanity || "moderate" : null,
+  return { adult_mode: adult, profanity_level: adult ? profanity || (characters?.length===1&&hasSofiaStrongVoice(characters[0])?"strong":"moderate") : null,
     adult_scene_style: adult ? style || "auto" : null };
 }
 
@@ -17,7 +19,7 @@ export async function writeActiveAdultMode({ chatId, enabled, getActiveId, loadS
   }
   if (story.adult_mode === enabled) return { status: "unchanged", story };
   const update = enabled ? newStoryAdultFields(true, true, {
-    profanity: story.profanity_level, style: story.adult_scene_style,
+    profanity: story.profanity_level, style: story.adult_scene_style, characters: story.characters,
   }) : { adult_mode: false };
   const rows = await patch(story, update);
   if (!Array.isArray(rows) || rows.length !== 1 || String(rows[0]?.id) !== String(story.id)

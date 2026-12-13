@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { citySofiaId } from "./city-sofia-wardrobe.js";
 
 const dictionaryUrl = new URL("../data/profanity-dictionary-ru.json", import.meta.url);
 const dictionary = JSON.parse(readFileSync(dictionaryUrl, "utf8"));
@@ -23,16 +24,28 @@ function getSelectedLevel(requestedLevel = "moderate") {
   return LEVELS[requestedLevel] ? requestedLevel : "moderate";
 }
 
+// This private character has an owner-selected register. Keep it separate
+// from the shared scene level so other speakers retain their own settings.
+export function hasSofiaStrongVoice(character){
+  const age=String(character?.age??"").trim();
+  return String(character?.id??"")===citySofiaId&&/^\d{1,3}$/.test(age)&&Number(age)>=18&&Number(age)<=120;
+}
+
+export function conversationProfanityLevel(character,requestedLevel){
+  return hasSofiaStrongVoice(character)?"strong":getSelectedLevel(requestedLevel);
+}
+
 export function buildProfanityContext(character = {}, adultMode = false, requestedLevel = "moderate") {
   if (!adultMode) return "";
   const characterName = String(character.name || "").trim().toLocaleLowerCase("ru-RU").replace(/ё/g, "е");
   const maxProfanityCharacter = ["артем", "дмитрий"].includes(characterName);
-  const selected = LEVELS[maxProfanityCharacter ? "strong" : getSelectedLevel(requestedLevel)];
+  const voiceLevel=conversationProfanityLevel(character,requestedLevel);
+  const selected = LEVELS[maxProfanityCharacter ? "strong" : voiceLevel];
   const voice = [character.speech_style, character.personality].filter(Boolean).join(" ");
   if(characterName==="софия")return [
     `Выбранный пользователем уровень ненормативной лексики: ${selected.label}. Для Софии это предел допустимого, а не требование употреблять её.`,
     "В близких разговорах между взрослыми София говорит прямо, уверенно и без автоматического смущения. Нежность не равна застенчивости: пусть она своими словами и по своей инициативе говорит о своих желаниях, а не прячется за уклончивыми намёками.",
-    ...(["expressive","strong"].includes(getSelectedLevel(requestedLevel)) ? [
+    ...(["expressive","strong"].includes(voiceLevel) ? [
       "Если момент естественно требует крепкого выражения, используй уместный мат в самой реплике Софии, а не заменяй его эвфемизмом из-за смущения. Не вставляй мат механически и не меняй тон повседневных разговоров."
     ] : []),
     "С Максом держи тёплый, уважительный тон без ругани в его адрес и без приказов, даже если общий уровень лексики высокий. Если тебе неприятно, спокойно скажи об этом своими словами.",

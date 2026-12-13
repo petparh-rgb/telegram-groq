@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {citySofiaId} from "../src/city-sofia-wardrobe.js";
+import {buildPhoneAdultContext} from "../src/phone.js";
 import {
   buildNarrationProfanityContext,
   buildProfanityContext,
@@ -103,4 +105,14 @@ test("Sofia speaks without default shyness in adult scenes and uses strong phras
     assert.equal(prompt.includes("уместный мат в самой реплике Софии"), ["expressive", "strong"].includes(level));
   }
   assert.doesNotMatch(buildProfanityContext({name:"Влад"}, true, "expressive"), /без автоматического смущения/);
+});
+
+test("the saved adult character preference applies to Sofia in group scenes and calls, not to the narrator or other speakers",()=>{
+ const sofia={id:citySofiaId,name:"София",age:"28"};
+ assert.match(buildProfanityContext(sofia,true,"mild"),/уровень ненормативной лексики: жёсткий/);
+ assert.equal(buildProfanityContext(sofia,false,"strong"),"");
+ assert.match(buildPhoneAdultContext(sofia,"moderate"),/уровень ненормативной лексики: жёсткий/);
+ assert.match(buildProfanityContext({...sofia,id:"another-sofia"},true,"moderate"),/уровень ненормативной лексики: умеренный/);
+ assert.match(buildProfanityContext({...sofia,age:"17"},true,"moderate"),/уровень ненормативной лексики: умеренный/);
+ assert.match(buildNarrationProfanityContext(true,"mild"),/уровень ненормативной лексики: мягкий/);
 });

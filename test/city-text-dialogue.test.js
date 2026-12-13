@@ -19,6 +19,8 @@ test("dialogue uses only this peer's recent direct chat, validated public facts,
  const input=cityTextDialogueInput({...args,world:added,profile:{personality:"Тепло шутит.",secrets:"Личные заметки"}});
  const data=JSON.parse(input.messages[1].content);
  assert.match(input.messages[0].content,/жена Макса/);
+ assert.match(input.messages[0].content,/уровень ненормативной лексики: жёсткий/);
+ assert.doesNotMatch(cityTextDialogueInput({...args,world:added,payload:{...payload,recipient:artem}}).messages[0].content,/уровень ненормативной лексики: жёсткий/);
  assert.equal(data.персонаж.характер,"Тепло шутит.");
  assert.deepEqual(data.недавняяПереписка,[{автор:"София",текст:"Я как раз хотела утром кофе."}]);
  assert.equal(data.публичноеМестоПодтверждено,null);

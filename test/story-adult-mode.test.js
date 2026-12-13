@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {readFileSync} from "node:fs";
 import {newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode} from "../src/story-adult-mode.js";
 
@@ -35,7 +36,15 @@ test("the Mini App toggle is bound to the active story and blocked during a pend
   assert.match(handler,/String\(activeId\|\|""\)!==payload.id/);
   assert.match(handler,/getPendingMiniTurn\(activeId\)/);
   assert.match(handler,/String\(story.world_id\)===String\(worldId\)/);
-  assert.match(s,/newStoryAdultFields\(miniApp && miniStoryAdultDefault\(chatId\)\)/);
-  assert.match(s,/newStoryAdultFields\(miniStoryAdultDefault\(chatId\), adultMode\)/);
+  assert.match(s,/newStoryAdultFields\(miniApp && miniStoryAdultDefault\(chatId\), undefined, \{characters:\[character\]\}\)/);
+  assert.match(s,/newStoryAdultFields\(miniStoryAdultDefault\(chatId\), adultMode, \{characters\}\)/);
   assert.doesNotMatch(s,/bot.command\("adult",/);
+});
+
+test("an adult scene defaults to Sofia's register only when she is the sole character",()=>{
+ const sofia={id:citySofiaId,name:"София",age:27};
+ const alone={characters:[sofia]};
+ assert.equal(newStoryAdultFields(true,undefined,alone).profanity_level,"strong");
+ assert.equal(newStoryAdultFields(true,false,alone).profanity_level,null);
+ assert.equal(newStoryAdultFields(true,undefined,{characters:[sofia,{name:"Анна",age:27}]}).profanity_level,"moderate");
 });
