@@ -123,11 +123,12 @@ function basicReply(person,text,eventKey,{world,worldId,actorId,cityMs,realMs}){
  return options[parseInt(key(eventKey).slice(0,5),16)%options.length];
 }
 // A pair is a saved server quote, never inferred from the current queue.
-export function readRecentCityTextQuote({world,worldId,actor,cityMs}){
- const rows=ledger(world,worldId)?.filter(r=>paired(r,actor,MAX_CITY_TEXT_ID)).slice(-8)??[];
- const row=rows.findLast(r=>r.sender===actor&&r.at<=cityMs&&cityMs-r.at<=86400000&&
-   typeof r.actionRef==="string"&&/^project-pair:[a-f0-9]{32}:[a-f0-9]{32}$/u.test(r.actionRef));
- return row?.actionRef??null;
+export function readLatestCityTextPairQuote({world,worldId,actor,cityMs,replyTo,requireReplyTarget=false}){
+ const row=ledger(world,worldId)?.findLast(r=>paired(r,actor,MAX_CITY_TEXT_ID));
+ if(row?.sender!==actor||(requireReplyTarget&&row.id!==replyTo)||
+   row.at>cityMs||cityMs-row.at>86400000||
+   typeof row.actionRef!=="string"||!/^project-pair:[a-f0-9]{32}:[a-f0-9]{32}$/u.test(row.actionRef))return null;
+ return row.actionRef;
 }
 export function matchesCityTextReplyTarget({world,worldId,actor,replyTo}){
  if(typeof replyTo!=="string")return false;

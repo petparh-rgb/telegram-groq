@@ -128,6 +128,9 @@ test("Kira links two quoted civic applications and posts both same-turn debits t
  const details=last(await run(123,payload("Детский сад",listed.id)));
  assert.match(details.text,/1 200 000/u);
  const orig=row.world_state;
+ const wrongTarget=last(await run(123,payload("Одобряю обе заявки",details.id)));
+ assert.match(wrongTarget.text,/Ничего не списано/u);
+ assert.deepEqual(row.world_state.living_world_city_economy,orig.living_world_city_economy);
  const stale=last(await run(123,payload("Одобряю обе заявки",listed.id)));
  assert.match(stale.text,/Ничего не списано/u);
  assert.deepEqual(row.world_state.living_world_city_economy,orig.living_world_city_economy);
@@ -135,9 +138,9 @@ test("Kira links two quoted civic applications and posts both same-turn debits t
  const payment=payload("Оплати обе заявки",retryQuote.id);
  const confirmed=last(await run(123,payment));
  assert.match(confirmed.text,/Всего списано 8 000 000/u);
- assert.equal(patches,5);
+ assert.equal(patches,6);
  assert.equal(last(await run(123,payment)).id,confirmed.id);
- assert.equal(patches,5);
+ assert.equal(patches,6);
  const paid=readProjectFunding(withWorld(row.world_state,sim+40000));
  assert.deepEqual(paid.map(p=>p.status),["funded","funded"]);
  const remaining=readCommercePhone(withWorld(row.world_state,sim+40000)).wallet;
