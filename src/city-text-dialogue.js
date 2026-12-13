@@ -1,3 +1,4 @@
+import {readOwnHolidayEncore} from "./living-world/holiday-encore.js";
 import {readOwnNewYearArrivalMemory} from "./living-world/new-year-attendance.js";
 import {SOFIA_COOPERATIVE_TONE,SOFIA_WITH_MAX_TONE,hasSofiaDirective} from "./character-dialogue-style.js";
 import {readOwnNewYearToast} from "./living-world/new-year-toast.js";
@@ -43,7 +44,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const roleStyle=(Object.hasOwn(staff,profileKey)?staff[profileKey]:Object.hasOwn(named,n)?named[n]:null)||"Отвечай своим голосом согласно характеру и переписке, без формального тона по умолчанию.";
  const sofia=resident.id===citySofiaId;
  const holidayScope={world,worldId,actorId:resident.id,realMs};
- const holidayMemory=[...readOwnNewYearArrivalMemory(holidayScope),...readOwnNewYearToast(holidayScope)].map(e=>e.text);
+ const holidayMemory=[...readOwnHolidayEncore(holidayScope),...readOwnNewYearArrivalMemory(holidayScope),...readOwnNewYearToast(holidayScope)].map(e=>e.text);
  const point=projectWorldLocation({world_state:world},resident.id,new Date(realMs));
  const place=point&&realMs-Date.parse(point.observedAt)<=15*60000&&isPublicMovementLocation(point.locationId)&&!isStripClubArea(point.locationId)
    ?getCityLocation(point.locationId)?.name:null;
