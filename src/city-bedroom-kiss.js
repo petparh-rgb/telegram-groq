@@ -1,3 +1,4 @@
+import {playerSpeechOnly} from "./story-context.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {cityArtemId,sofiaArtemKissBedroom,sofiaArtemLeanBedroom,sofiaArtemKneelBedroom,sofiaArtemBedEdgeBedroom,sofiaArtemWindowKissBedroom,sofiaOnArtemChestBedroom,artemOnSofiaChestBedroom} from "./city-story-compositions.js";
 
@@ -37,7 +38,8 @@ function chestCue(part,row){
 }
 const nonLip=/(?:^|[^а-я])(?:в лоб|в щеку|в макушку|в нос|в висок|в руку|руку|ладонь|кисть|пальцы|запястье|плечо)(?=$|[^а-я])/u;
 export function detectBedroomMoment(row){
- const text=String(row?.content??"").slice(0,2000).normalize("NFKC").toLowerCase().replace(/ё/gu,"е");
+ const content=row?.role==="user"?playerSpeechOnly(row?.content):row?.content;
+ const text=String(content??"").slice(0,2000).normalize("NFKC").toLowerCase().replace(/ё/gu,"е");
  if(/[?？]/u.test(text))return null;
  const actor=row?.character_id;
  if(row?.role==="user"?actor!=null:row?.role!=="assistant"||![citySofiaId,cityArtemId].includes(actor))return null;

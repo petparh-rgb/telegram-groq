@@ -1,5 +1,5 @@
 import {readMaxInterviewNews} from "./living-world/max-interview-desk.js";
-import {cityHolidayNews} from "./city-holiday-season.js";
+import {cityHolidayClubArchive,cityHolidayNews} from "./city-holiday-season.js";
 import {readCityInterviewNews} from "./living-world/city-interviews.js";
 import {readPublicProjectFundingNews} from "./living-world/project-funding.js";
 import {readCityVenueIncidentNews} from "./city-venue-life.js";
@@ -26,7 +26,10 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
   const postId=id(worldId,"news",key);
   posts.push({id:postId,at,title,text,mature:false,liked:liked.has(postId),discussionTopic,...(byline?{byline}:{}),...(illustration?{illustration}:{}),...(gallery?{gallery}:{})});
  };
- for(const entry of cityHolidayNews(new Date(cityMs),roster))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
+ const holiday=cityHolidayNews(new Date(cityMs),roster);
+ const archive=cityHolidayClubArchive(new Date(cityMs));
+ if(archive&&!holiday.some(entry=>entry.key===archive.key))holiday.push(archive);
+ for(const entry of holiday)push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
  for(const entry of [...readMaxInterviewNews({world,worldId,roster,cityMs}),...readCityInterviewNews({world,worldId,roster,cityMs})])
   push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);

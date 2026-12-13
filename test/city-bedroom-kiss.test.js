@@ -7,10 +7,12 @@ import {detectBedroomMoment,readBedroomMomentCue} from "../src/city-bedroom-kiss
 const max=content=>({role:"user",character_id:null,content});
 const npc=(character_id,content)=>({role:"assistant",character_id,content});
 test("approved characters or Max can narrate an actual action, not an invitation or another kiss",()=>{
- assert.equal(detectBedroomMoment(max("*София и Артём целуются.*")),sofiaArtemKissBedroom);
+ assert.equal(detectBedroomMoment(max("*София и Артём целуются.*")),null);
+ assert.equal(detectBedroomMoment(max("**София и Артём целуются.**")),null);
+ assert.equal(detectBedroomMoment(max("София и Артём целуются.")),sofiaArtemKissBedroom);
  assert.equal(detectBedroomMoment(npc(citySofiaId,"*Целую Артёма.*")),sofiaArtemKissBedroom);
  assert.equal(detectBedroomMoment(npc(cityArtemId,"Я целую Софию.")),sofiaArtemKissBedroom);
- assert.equal(detectBedroomMoment(max("*София лежит на кровати, Артём наклоняется к ней.*")),sofiaArtemLeanBedroom);
+ assert.equal(detectBedroomMoment(max("София лежит на кровати, Артём наклоняется к ней.")),sofiaArtemLeanBedroom);
  assert.equal(detectBedroomMoment(npc(citySofiaId,"Опускаюсь на колени перед Артёмом.")),sofiaArtemKneelBedroom);
  for(const text of ["София и Артём целуются?","Если София и Артём целуются","Поцелуй","София целует Макса",
  "София не целует Артёма","Вчера София и Артём целовались","София целует Артёма в щёку",
@@ -50,7 +52,8 @@ test("bedroom framing moves through the four new poses and ignores dialogue alon
   assert.equal(await readBedroomMomentCue({...args,db:async()=>rows}),cue,content);
  };
  await step("София и Артём садятся рядом на краю кровати.",sofiaArtemBedEdgeBedroom);
- await step("София и Артём целуются у окна.",sofiaArtemWindowKissBedroom);
+ await step("*София и Артём целуются у окна.*",sofiaArtemBedEdgeBedroom);
+ await step("*Я целую Артёма у окна.*",sofiaArtemWindowKissBedroom,"assistant",citySofiaId);
  await step("София положила голову на грудь Артёма.",sofiaOnArtemChestBedroom);
  await step("Мне хорошо с тобой.",sofiaOnArtemChestBedroom,"assistant",cityArtemId);
  await step("Кладу голову на грудь Софии.",artemOnSofiaChestBedroom,"assistant",cityArtemId);

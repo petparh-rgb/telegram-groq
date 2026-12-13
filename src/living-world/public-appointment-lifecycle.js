@@ -48,6 +48,12 @@ function readOutcomes(world,worldId,cityMs){
  return out;
 }
 
+// Calendar can show confirmed co-presence without claiming dialogue.
+export function readPublicAppointmentPresence({world,worldId,realMs,cityMs}={}){
+ if(!stamp(realMs)||!stamp(cityMs))return [];
+ return (readOutcomes(world,worldId,cityMs)||[]).filter(row=>row.status==="met"&&row.recordedAt<=realMs);
+}
+
 export function publicAppointmentWorkDue(world,worldId,cityMs){
  const prior=readOutcomes(world,worldId,cityMs);
  if(!prior)return false;
