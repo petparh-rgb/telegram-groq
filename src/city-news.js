@@ -32,7 +32,7 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  for(const entry of holiday)push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration,entry.gallery);
  for(const entry of [...readMaxInterviewNews({world,worldId,roster,cityMs}),...readCityInterviewNews({world,worldId,roster,cityMs})])
   push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration);
- for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic);
+ for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){

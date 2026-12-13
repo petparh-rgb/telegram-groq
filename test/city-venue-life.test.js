@@ -105,3 +105,46 @@ test("walk-in Sofia goes indoors on a real executor route; appointments and shif
  assert.equal(arrive.arrivals,1);
  assert.equal(arrive.world.per_character[sofia.id].public_location_id,"cafehall");
 });
+
+test("club sound check changes walk-in routes, not agreements, and leaves verifiable posts and memory",()=>{
+ const hour=Date.parse("2027-01-03T22:10:00Z");
+ const start={per_character:{[sofia.id]:pos("clubbar",hour),[guestId]:pos("homehall",hour)}};
+ const empty={}; assert.equal(step(empty,hour),empty); // no witness: no generated event
+ const closed=step(start,hour);
+ const args={world:closed,worldId,roster,realMs:hour,cityMs:hour};
+ assert.equal(readCityVenueCondition({...args,locationId:"clubdance"}).alternativeZone,"clublounge");
+ const leisure={locationId:"clubdance",activity:"Свободное время"};
+ assert.equal(adjustCityVenueRoutine({...args,routine:leisure,character:guest}).locationId,"clublounge");
+ const date={...leisure,meetingId:"confirmed-plan"};
+ assert.equal(adjustCityVenueRoutine({...args,routine:date,character:guest}),date);
+ assert.doesNotMatch(JSON.stringify(closed),/confirmed-plan/);
+ assert.match(context(closed,sofia.id,hour),/проверки звука/);
+ assert.equal(context(closed,guestId,hour),"");
+ assert.equal(readCityVenueIncidentWitnessPosts(args).length,0);
+ const after={...args,cityMs:hour+45*M,realMs:hour+45*M};
+ const post=readCityVenueIncidentWitnessPosts(after)[0];
+ assert.equal(post.actorId,sofia.id);
+ assert.match(post.title,/лаунже/);
+ assert.match(readCityVenueIncidentNews(after)[0].text,/снова музыка/);
+ assert.ok(readCitySocial({...after,news:true}).posts.some(p=>p.illustration==="nightclub"));
+ assert.equal(step(closed,hour+46*M),closed);
+ const eve=Date.parse("2027-12-31T22:10:00Z");
+ const eveWorld={per_character:{[sofia.id]:pos("clubbar",eve)}};
+ assert.equal(step(eveWorld,eve),eveWorld);
+});
+
+test("the executor really routes a club walk-in to the lounge during the sound check",()=>{
+ const hour=Date.parse("2027-01-16T22:10:00Z");
+ const visitor=Array.from({length:120},(_,i)=>({id:"00000000-0000-4000-8000-"+String(i).padStart(12,"0"),name:"Алина",age:31}))
+   .find(p=>getCityZoneRoutine(p,new Date(hour))?.locationId==="clubdance");
+ assert.ok(visitor);
+ const baseline={per_character:{[sofia.id]:pos("clubbar",hour),[visitor.id]:pos("clubbar",hour)}};
+ const closed=advanceCityVenueIncidents({world:baseline,worldId,roster:[sofia,visitor],realMs:hour,cityMs:hour});
+ const opts={worldId,roster:[visitor],expandedZones:true,cityMs:hour,realMs:hour,lastSimulatedAt:stamp(hour-5*M)};
+ const open=advanceLivePublicMovement({...opts,world:baseline});
+ assert.equal(open.world.living_world_execution.journeys[visitor.id].toId,"clubdance");
+ const diverted=advanceLivePublicMovement({...opts,world:closed});
+ assert.equal(diverted.world.living_world_execution.journeys[visitor.id].toId,"clublounge");
+ const arrived=advanceLivePublicMovement({...opts,world:diverted.world,cityMs:hour+5*M,realMs:hour+5*M,allowDepart:false});
+ assert.equal(arrived.world.per_character[visitor.id].public_location_id,"clublounge");
+});
