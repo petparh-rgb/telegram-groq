@@ -1817,7 +1817,7 @@ const phone = createPhoneSystem({
       limit: "100",
     });
     const relevantCalls = calls.filter((call) =>
-      String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+      !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
     ).slice(0, 20);
     const memoryCharacter = await getCharacter(characterId);
     const phoneTranscripts = await Promise.all(relevantCalls.map(async (call) => {
@@ -2949,6 +2949,8 @@ ${story.adult_mode ? `
   return result.choices[0]?.message?.content?.trim()
     || "Продолжайте историю естественно, учитывая характеры персонажей и предыдущие события.";
 }
+// Explicitly excluded historical recall attempts; original call logs remain intact.
+const excludedRecallCallIds = new Set(["f9e608fc-e62f-43b3-bb5a-3a2c76e191ba","26cfe2b9-3e37-441e-8215-aa629f2b4799","0642823f-6caf-4482-b930-236e95c957aa","d4fa7576-ca93-4f1c-84ac-d3a88e097c2a","2c4594b4-1409-40c8-a8fe-f85055c02dd9","3e581378-043d-4f4a-95fb-b7e040151ade"]);
 async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   const callFilters = {
     ...(chatId !== null && chatId !== undefined
@@ -2962,7 +2964,7 @@ async function getPrivatePhoneContext(storyId, characterId, chatId = null) {
   };
   const calls = await db("calls", callFilters);
   const relevant = calls.filter((call) =>
-    String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
+    !excludedRecallCallIds.has(String(call.id)) && String(call.call_type === "incoming" ? call.caller_id : call.receiver_id) === String(characterId)
   ).sort((a, b) => Number(String(b.story_id) === String(storyId)) - Number(String(a.story_id) === String(storyId))).slice(0, 12);
   const transcripts = await Promise.all(relevant.map(async (call) => {
     const rows = await db("call_messages", {
