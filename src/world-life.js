@@ -1,3 +1,4 @@
+import {CITY_RUNTIME_INTERVALS} from "./living-world/city-runtime.js";
 import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./living-world/max-interview-desk.js";
 import {advanceNewYearToast} from "./living-world/new-year-toast.js";
@@ -48,7 +49,7 @@ import { formatRoutineReplyContext, getCityRoutine, getCityZoneRoutine } from ".
 import {advancePublicInvitations,isAgreedPublicPlan,readPublicInvitationInbox,readRecentlyAcceptedPublicPlans,projectPublicInvitations} from "./living-world/public-invitations-bridge.js";
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,isCityNewYearParty,allowNewYearPrivateScene} from "./night-club.js";
-import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "./living-world/live-appointment-tick.js";
+import {advanceLiveAppointmentTick} from "./living-world/live-appointment-tick.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -77,7 +78,7 @@ import {financeRoster} from "./living-world/finance-player.js";
 import {buildFinancialRelationshipContext} from "./living-world/financial-relationship-context.js";
 import { citySimulationWindow, cityClockPending, cityClockNarrativePending, eventRealTime, eventCityTime, readCityClock, cityTimeAt } from "./city-clock.js";
 
-const SIMULATION_INTERVAL_MS = 5 * 60_000;
+const SIMULATION_INTERVAL_MS = CITY_RUNTIME_INTERVALS.simulation;
 // Background work shares the chat lease with interactive operations.
 // Bound the entire primary provider/retry cycle, not each attempt separately.
 const BACKGROUND_PROVIDER_BUDGET_MS = 30_000;
@@ -505,9 +506,8 @@ export function createWorldLifeSystem({
   logger = console,
   waitForBackgroundLeaseRetry = () => new Promise(resolve => setTimeout(resolve, 3000)),
 }) {
-  let timer = null;
   let running = false;
-  let appointmentTimer = null, appointmentsRunning = false;
+  let appointmentsRunning = false;
   const contextCache = new Map();
 
   // A brief collision with another job on the five-minute cadence must not
@@ -2135,25 +2135,9 @@ export function createWorldLifeSystem({
     }
   }
 
-  function start() {
-    if (timer) return;
-    timer = setInterval(() => { void tick(); }, SIMULATION_INTERVAL_MS);
-    timer.unref?.();
-    appointmentTimer=setInterval(()=>{void tickAppointments();},CITY_APPOINTMENT_POLL_MS);
-    appointmentTimer.unref?.();
-    void tick();
-  }
-
-  function stop() {
-    if (timer) clearInterval(timer);
-    timer = null;
-    if(appointmentTimer)clearInterval(appointmentTimer);
-    appointmentTimer=null;
-  }
-
   function invalidateWorldContext(worldId) {
     contextCache.delete(String(worldId));
   }
 
-  return { start, stop, tick, getCharacterContext, invalidateWorldContext, reconcileStoryFacts, recordDeliveredOutings };
+  return { tick, tickAppointments, getCharacterContext, invalidateWorldContext, reconcileStoryFacts, recordDeliveredOutings };
 }

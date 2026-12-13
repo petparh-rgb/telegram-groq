@@ -153,3 +153,16 @@ test("queue observation is available only through the authorized operator respon
  assert.equal((await request(h,{id:200})).status,403);
  assert.deepEqual((await request(h)).body.turnDiagnostics,q);
 });
+
+test("the supervisor heartbeat is served only to authorized City operators",async()=>{
+ let reads=0;
+ const jobs={active:true,jobs:[{id:"routes",intervalMs:20_000,status:"finished",startedAt:now-50,finishedAt:now}]};
+ const h=createOperatorReadHandler({botToken:token,allowedUsers:users,admins:new Set([100]),enabled:true,now:()=>now,isReady:()=>true,
+  loadSnapshot:()=>snapshot,loadRuntimeDiagnostics:()=>{reads++;return jobs;}});
+ assert.equal((await request(h,{id:200})).status,403);
+ assert.equal(reads,0);
+ const result=await request(h);
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.runtimeDiagnostics,jobs);
+ assert.equal(reads,1);
+});
