@@ -1951,7 +1951,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           const button=element("button","Показать место","secondary");button.disabled=Boolean(busy||invitationBusy);
           button.addEventListener("click",()=>selectLocation(row.locationId));actions.append(button);
         }else if(!row.due)card.append(element("p","Время встречи ещё не наступило.","muted"));
-        else if(data.visitors.some(v=>v.characterId===row.characterId&&v.present===true)){
+        else if(row.canJoin===true&&data.visitors.some(v=>v.characterId===row.characterId&&v.present===true)){
           addAction("Начать встречу","join");
         }else card.append(element("p","Ожидаем подтверждения прибытия.","muted"));
       }
@@ -2645,14 +2645,21 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
-  let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="";
+  let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="",calendarHistory=false;
   const calendarTime=value=>{
     const d=new Date(value);
     return Number.isFinite(d.getTime())?d.toISOString():null;
   };
   function renderCalendar(){
     const panel=byId("city-list");panel.replaceChildren();
-    if(calendarPrivateEncounters.length&&(!calendarPerson||calendarPerson==="София")){
+    if(calendarPlans.some(p=>p.kind==="group_result")){
+      const history=element("button",calendarHistory?"Вернуться к планам":"Встречи за 7 дней","secondary");
+      history.addEventListener("click",()=>{calendarHistory=!calendarHistory;renderCalendar();});
+      panel.append(history);
+    }else calendarHistory=false;
+    byId("list-title").textContent=calendarHistory?"История встреч":"Планы города";
+    const visible=calendarPlans.filter(p=>calendarHistory?p.kind==="group_result":!p.historical);
+    if(!calendarHistory&&calendarPrivateEncounters.length&&(!calendarPerson||calendarPerson==="София")){
       panel.append(element("h3","Приватные встречи Софии"),element("p","Совместное присутствие само по себе не означает измену.","muted"));
       for(const event of calendarPrivateEncounters){
         const row=element("div","","entry");
@@ -2675,15 +2682,15 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         panel.append(row);
       }
     }
-    panel.append(element("p","UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
-    for(const holiday of calendarPlans.filter(p=>p.kind==="holiday")){
+    panel.append(element("p",calendarHistory?"UTC · Итоги встреч за последние 7 игровых дней. Время в левой колонке указано по плану.":"UTC · Планы на ближайшие 24 часа и результаты за последние сутки. План не означает состоявшуюся встречу.","list-note"));
+    for(const holiday of visible.filter(p=>p.kind==="holiday")){
       const start=calendarTime(holiday.startsAt),end=calendarTime(holiday.endsAt);
       if(!start||!end)continue;
       const row=element("div","","entry");
       row.append(element("strong","❄ "+holiday.activity),element("p",holiday.locationName+" · "+start.slice(8,10)+"."+start.slice(5,7)+" · "+start.slice(11,16)+"–"+end.slice(11,16),"muted"));
       panel.append(row);
     }
-    const birthdays=calendarPlans.filter(p=>p.kind==="birthday"&&(!calendarPerson||p.name===calendarPerson));
+    const birthdays=visible.filter(p=>p.kind==="birthday"&&(!calendarPerson||p.name===calendarPerson));
     for(const birthday of birthdays){
       const iso=calendarTime(birthday.startsAt);
       if(!iso)continue;
@@ -2692,8 +2699,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         element("p",iso.slice(8,10)+"."+iso.slice(5,7)+"."+iso.slice(0,4)+" · игровой день","muted"));
       panel.append(row);
     }
-    const plans=calendarPlans.filter(p=>!["birthday","holiday"].includes(p.kind)&&(!calendarPerson||p.name===calendarPerson));
-    if(!plans.length){if(!birthdays.length&&!calendarPlans.some(p=>p.kind==="holiday"))panel.append(element("p","Нет доступных планов.","entry"));return;}
+    const plans=visible.filter(p=>!["birthday","holiday"].includes(p.kind)&&(!calendarPerson||p.name===calendarPerson));
+    if(calendarHistory)plans.sort((a,b)=>b.startsAt.localeCompare(a.startsAt));
+    if(!plans.length){if(!birthdays.length&&!visible.some(p=>p.kind==="holiday"))panel.append(element("p",calendarHistory?"За эти дни нет записей о встречах.":"Нет доступных планов.","entry"));return;}
     let lastDay="";
     for(const plan of plans){
       const start=calendarTime(plan.startsAt),end=calendarTime(plan.endsAt);
@@ -2705,9 +2713,17 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const person=(data?.characters||[]).find(c=>c.name===plan.name);
       if(person)row.append(portraitThumbnail(person));
       const info=element("div","","calendar-info");
-      info.append(element("strong",plan.name),element("small",plan.activity),element("small",plan.locationName));
+      const planned=plan.kind==="group_result"&&plan.status!=="completed";
+      info.append(element("strong",plan.name),element("small",planned?"По плану — "+plan.activity:plan.activity),element("small",plan.locationName));
       if(plan.kind==="group_plan")info.append(element("small","Совместный план · "+(plan.companions||[]).join(", ")));
-      if(plan.kind==="group_result")info.append(element("small",({completed:"Состоялась в симуляции",presence_confirmed:"Оба были на месте · разговор не подтверждён",cancelled:"Отменена",unconfirmed:"Не подтверждена"})[plan.status]||"Не подтверждена"),element("small","Участники плана: "+(plan.companions||[]).join(", ")));
+      if(plan.kind==="group_result"){
+        const observed=plan.status==="presence_confirmed"&&typeof plan.observedAt==="string"&&calendarTime(plan.observedAt);
+        const stamp=observed&&((observed.slice(0,10)===day?"":observed.slice(8,10)+"."+observed.slice(5,7)+" ")+observed.slice(11,16));
+        const outcome=plan.status==="presence_confirmed"?(stamp?"Были вместе в "+stamp+". ":"Оба были на месте. ")+
+          (plan.activity==="Интервью"?"Интервью не подтверждено.":"Разговор не подтверждён."):
+          plan.status==="completed"?"Встреча состоялась":plan.status==="cancelled"?"Отменена":"Совместное присутствие не подтверждено";
+        info.append(element("small",outcome),element("small","Участники плана: "+(plan.companions||[]).join(", ")));
+      }
       const location=(data?.locations||[]).find(l=>l.name===plan.locationName);
       if(location){
         const open=element("button","Локация ›","secondary");
@@ -2738,6 +2754,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         calendarPrivateEncounters=(result.privateEncounters||[]).filter(event=>calendarTime(event.startsAt)&&
           calendarTime(event.endsAt??event.lastSeenAt)&&Number.isInteger(event.partnerCount)&&event.partnerCount>0);
         calendarPlans=result.plans.filter(p=>calendarTime(p.startsAt)&&calendarTime(p.endsAt)).sort((a,b)=>a.startsAt.localeCompare(b.startsAt)||a.name.localeCompare(b.name,"ru"));
+        for(const row of result.earlierMeetings||[]){
+          if(row.kind==="group_result"&&calendarTime(row.startsAt)&&calendarTime(row.endsAt))calendarPlans.push({...row,historical:true});
+        }
         const names=[...new Set([...calendarPlans.map(p=>p.name),...(calendarPrivateEncounters.length?["София"]:[])])].sort((a,b)=>a.localeCompare(b,"ru"));
         if(!names.includes(calendarPerson))calendarPerson="";
         const select=byId("calendar-person");select.replaceChildren();

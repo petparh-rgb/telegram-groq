@@ -19,3 +19,13 @@ values ('11111111-1111-4111-8111-111111111111','2026-12-10 14:00:00+00','{
   {"id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","status":"accepted","direction":"from_max","createdAt":1796907600000,"characterId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","locationId":"cafe","startsAt":1796910900000,"endsAt":1796918100000}
  ]}
 }');
+create table public.bot_world_events(
+ world_id uuid not null references public.bot_worlds(id),
+ source_story_id uuid references public.stories(id) on delete set null,
+ event_key text unique, event_type text not null, occurred_at timestamptz not null default now(),
+ description text not null, participant_ids jsonb not null, known_by jsonb not null, importance int not null default 2
+);
+grant select,insert on public.bot_world_events to service_role;
+\ir ../../sql/city-meeting-events.sql
+-- The event migration can safely be re-applied before the app is upgraded.
+\ir ../../sql/city-meeting-events.sql

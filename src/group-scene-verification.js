@@ -12,7 +12,7 @@ export function parseGroupSceneVerificationResponse(output) {
   const raw = typeof output === "string" ? output : "";
   const normalized = raw
     .trim()
-    .replace(/^﻿/, "")
+    .replace(/^\uFEFF/, "")
     .replace(/^\x60{3}[a-z0-9_-]*\s*/i, "")
     .replace(/^\*{1,2}([\s\S]*?)\*{1,2}$/, "$1")
     .replace(/^\x60([^\x60]+)\x60$/, "$1")

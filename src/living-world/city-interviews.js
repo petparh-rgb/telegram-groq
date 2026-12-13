@@ -208,7 +208,7 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
   const hour=new Date(start).getUTCHours();
   if(hour<9||hour>=21)continue;
   const proposal={host_id:journalist.id,guest_id:guest.id,location_id:"cafe",activity:"interview",starts_at:iso(start),ends_at:iso(start+H)};
-  const result=advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,proposals:[proposal],responses:[],characters,now:new Date(cityMs)});
+  const result=advancePublicInvitations({world,proposals:[proposal],responses:[],characters,now:new Date(cityMs)});
   const accepted=result.valid&&result.ledger.items.find(r=>r.status==="pending"&&r.hostId===journalist.id&&r.guestId===guest.id&&r.plan?.activity==="interview"&&r.plan.starts_at===proposal.starts_at);
   if(!accepted||items.some(r=>r.planId===accepted.id))continue;
   const next={planId:accepted.id,hostId:journalist.id,guestId:guest.id,sourceId:source.id,sourceAt:source.at,
@@ -223,6 +223,25 @@ export function cityInterviewsWorkDue(world,worldId,cityMs){
  const items=readLedger(world,worldId);
  return !!items?.some(r=>isUnfinished(r)&&(cityMs>=r.endCityAt||
    (invitationOf(world,r)?.status==="accepted"&&cityMs>=date(invitationOf(world,r).plan.starts_at))));
+}
+
+// Ordinary narration cannot certify an interview. Use the complete
+// interview ledger and its actual host, guest and observed appointment.
+export function completedCityInterview({world,worldId,plan,proof,cityMs,realMs}){
+ const row=(readLedger(world,worldId)||[]).find(r=>r.planId===proof.plan_id);
+ if(!row||row.status!=="completed"||row.endCityAt>cityMs||row.endCityAt!==date(plan.ends_at)||
+   proof.location_id!=="cafe"||proof.participant_ids.length!==2||
+   ![row.hostId,row.guestId].every(id=>proof.participant_ids.includes(id)))return false;
+ const invitation=invitationOf(world,row);
+ // Invitations expire seven days after the answer. A calendar result can
+ // outlive that reference. Retain a verified result with its transcript
+ // and observation, but never override a conflicting decision.
+ if(invitation){
+  if(invitation.status!=="accepted"||!(date(invitation.resolvedAt)>=row.createdCityAt))return false;
+ }else if(plan.status!=="completed"||cityMs-row.createdCityAt<=7*D||
+   world.living_world_public_invitations?.items?.some(item=>item?.id===row.planId))return false;
+ return row.turns[0].cityAt>=date(proof.observed_city_at)&&row.turns[0].realAt>=date(proof.recorded_at)&&
+   row.turns.at(-1).realAt<=realMs;
 }
 
 export function readCityInterviewNews({world,worldId,roster,cityMs}={}){

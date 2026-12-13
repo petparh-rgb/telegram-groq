@@ -35,18 +35,18 @@ export function normalizePublicGroupPlan(raw,characters,now=new Date(),{checkSch
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   return validatePlan(raw,roster,now.getTime(),false,null,checkSchedule);
 }
-const overlaps=(a,b)=>a.starts_at<b.ends_at&&b.starts_at<a.ends_at&&a.participant_ids.some(id=>b.participant_ids.includes(id));
+export const publicPlansOverlap=(a,b)=>a.starts_at<b.ends_at&&b.starts_at<a.ends_at&&a.participant_ids.some(id=>b.participant_ids.includes(id));
 
 export function readPublicGroupPlans(raw,characters,now=new Date(),allowEndedSince=null){
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   const output=[];
   for(const item of Array.isArray(raw)?raw.slice(0,12):[]){
     const plan=validatePlan(item,roster,now.getTime(),true,allowEndedSince);
-    if(plan&&!output.some(old=>overlaps(old,plan)))output.push(plan);
+    if(plan&&!output.some(old=>publicPlansOverlap(old,plan)))output.push(plan);
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
 }
-export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(),{occupiedIds=[]}={}){
+export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(),{occupiedIds=[],reserved=[]}={}){
   const roster=new Map((characters||[]).filter(adult).map(c=>[String(c.id),c]));
   const output=readPublicGroupPlans(previous,characters,now);
   // Preserve valid existing agreements; only newly proposed plans are blocked.
@@ -57,7 +57,7 @@ export function mergePublicGroupPlans(previous,proposed,characters,now=new Date(
   for(const item of Array.isArray(proposed)?proposed.slice(0,12):[]){
     if(output.length>=8||added>=3)break;
     const plan=validatePlan(item,roster,now.getTime());
-    if(!plan||plan.participant_ids.some(id=>occupied.has(id))||output.some(old=>overlaps(old,plan)))continue;
+    if(!plan||plan.participant_ids.some(id=>occupied.has(id))||reserved.some(slot=>publicPlansOverlap(slot,plan))||output.some(old=>publicPlansOverlap(old,plan)))continue;
     output.push(plan);added++;
   }
   return output.sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
@@ -83,7 +83,7 @@ export function projectPublicGroupPlans(raw,characters,now=new Date(),storyState
 export function groupPlanId(plan){
   return createHash("sha256").update(JSON.stringify([plan.participant_ids.slice().sort(),plan.location_id,plan.activity,plan.starts_at,plan.ends_at])).digest("hex").slice(0,32);
 }
-const resultStates=new Set(["completed","cancelled","unconfirmed"]);
+const resultStates=new Set(["completed","cancelled","unconfirmed","presence_confirmed"]);
 export function resolvePublicGroupPlans(plans,decisions,events,now=new Date(),{presenceEvidence=null}={}){
   const output=[];
   const nowMs=now.getTime();
@@ -126,37 +126,61 @@ export function mergePublicPlanResults(previous,results,characters,now=new Date(
   for(const row of [...(Array.isArray(previous)?previous.slice(0,40):[]),...(Array.isArray(results)?results:[])]){
     if(!row||!resultStates.has(row.status))continue;
     const resolved=date(row.resolved_at);
-    if(!Number.isFinite(resolved)||resolved>timestamp||timestamp-resolved>7*DAY)continue;
+    if(!Number.isFinite(resolved)||resolved>timestamp)continue;
     // Validate the historical interval against its original end time, not
     // today's forecast window.
     const end=date(row.ends_at);
-    if(!Number.isFinite(end)||end>resolved||resolved-end>DAY)continue;
+    // At ×12 a two-hour retry already spans an entire city day. Bound
+    // history by the appointment end, not the delay before its receipt.
+    if(!Number.isFinite(end)||end>resolved||timestamp-end>7*DAY)continue;
     // A later schedule edit cannot invalidate a previously recorded result.
     const plan=validatePlan(row,roster,end,true,end-DAY,false);
     if(!plan)continue;
-    const id=groupPlanId(plan);
-    if(row.plan_id!==id||output.has(id))continue;
-    output.set(id,{...plan,plan_id:id,status:row.status,resolved_at:new Date(resolved).toISOString()});
+    const id=groupPlanId(plan),prior=output.get(id);
+    if(row.plan_id!==id)continue;
+    // A provider can finish after the movement pass. Never let a retry
+    // replace a confirmed activity or a cancellation with a weaker result.
+    if(prior){
+      const upgrade=prior.status==="unconfirmed"&&["presence_confirmed","completed"].includes(row.status)||
+        prior.status==="presence_confirmed"&&row.status==="completed";
+      if(!upgrade)continue;
+    }
+    const attendance={};
+    if(row.status==="presence_confirmed"){
+      const observed=date(row.observed_city_at);
+      if(!Number.isFinite(observed)||observed<date(plan.starts_at)||observed>=end)continue;
+      attendance.observed_city_at=new Date(observed).toISOString();
+    }
+    output.set(id,{...plan,plan_id:id,status:row.status,resolved_at:new Date(resolved).toISOString(),...attendance});
   }
   return [...output.values()].sort((a,b)=>b.resolved_at.localeCompare(a.resolved_at)).slice(0,40);
 }
-export function projectPublicPlanResults(raw,characters,now=new Date(),storyState={},presence=[]){
+export function matchesPublicAppointment(plan,summary){
+  return summary?.planId===groupPlanId(plan)&&summary.locationId===plan.location_id&&summary.at===date(plan.ends_at)&&
+    plan.participant_ids.length===2&&summary.hostId!==summary.guestId&&
+    plan.participant_ids.includes(summary.hostId)&&plan.participant_ids.includes(summary.guestId);
+}
+export function projectPublicPlanResults(raw,characters,now=new Date(),storyState={},presence=[],{history=false}={}){
   const occupied=new Set((storyState.occupiedIds||[]).map(String));
   if(storyState.uncertain||(storyState.active&&!occupied.size))return [];
   const names=new Map((characters||[]).filter(adult).map(c=>[String(c.id),String(c.name)]));
   const observed=new Map(presence.map(row=>[row.planId,row]));
-  const hasPresence=p=>{
+  const withPresence=p=>{
     const proof=observed.get(p.plan_id);
-    return p.status==="unconfirmed"&&proof?.locationId===p.location_id&&proof.at===Date.parse(p.ends_at)
-      &&p.participant_ids.length===2&&proof.hostId!==proof.guestId&&
-      p.participant_ids.includes(proof.hostId)&&p.participant_ids.includes(proof.guestId);
+    if(p.status!=="unconfirmed"||proof?.status!=="met"||!matchesPublicAppointment(p,proof))return p;
+    const at=proof.observedCityAt;
+    if(at!=null&&(!Number.isSafeInteger(at)||at<date(p.starts_at)||at>=date(p.ends_at)))return p;
+    return {...p,status:"presence_confirmed",...(at!=null?{observed_city_at:new Date(at).toISOString()}:{})};
   };
   return mergePublicPlanResults(raw,[],characters,now)
-    .filter(p=>(now.getTime()-Date.parse(p.ends_at)<=DAY||hasPresence(p))&&!p.participant_ids.some(id=>occupied.has(id)))
-    .slice(0,8).flatMap(p=>p.participant_ids.map(id=>({
+    .map(withPresence)
+    .filter(p=>(history||now.getTime()-Date.parse(p.ends_at)<=DAY||p.status==="presence_confirmed")&&!p.participant_ids.some(id=>occupied.has(id)))
+    .slice(0,history?40:8).flatMap(p=>p.participant_ids.map(id=>({
       characterId:id,name:names.get(id),locationName:getCityLocation(p.location_id).name,
       activity:ACTIVITIES[p.activity],startsAt:p.starts_at,endsAt:p.ends_at,
-      kind:"group_result",planId:p.plan_id,status:hasPresence(p)?"presence_confirmed":p.status,
+      ...(p.observed_city_at?{observedAt:p.observed_city_at}:{}),
+      ...(history&&now.getTime()-Date.parse(p.ends_at)>DAY?{historical:true}:{}),
+      kind:"group_result",planId:p.plan_id,status:p.status,
       companions:p.participant_ids.filter(other=>other!==id).map(other=>names.get(other))
     })));
 }

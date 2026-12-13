@@ -29,6 +29,9 @@ try:
         page.locator("#city-text-toggle").click()
         page.locator("#city-text-peer").select_option(label="София")
         expect(page.locator("#city-text-thread")).to_contain_text("Макс, увидимся?")
+        page.locator("#city-text-draft").fill("Во сколько встретимся?")
+        page.locator("#city-text-send").click()
+        expect(page.locator("#city-text-thread")).to_contain_text("Зову тебя встретиться")
         page.locator("#city-text-draft").fill("Да, давай")
         page.locator("#city-text-send").click()
         expect(page.locator("#city-text-thread")).to_contain_text("Договорились")
@@ -49,11 +52,27 @@ try:
         expect(page.locator("#player-invitations-list")).to_contain_text("Макс → Анна")
         expect(page.locator("#player-invitations-list")).to_contain_text("Кафе · Запланирована")
         state = page.request.get(settings["url"] + "/fixture-state", headers={"x-fixture-token": settings["token"]}).json()
-        assert [x["message"] for x in state["calls"]] == ["Да, давай", "Давай встретимся в кафе"]
+        assert [x["message"] for x in state["calls"]] == ["Во сколько встретимся?", "Да, давай", "Давай встретимся в кафе"]
+        assert state["calls"][0]["replyTo"] != state["calls"][1]["replyTo"]
         assert set(state["world"]) == {"city_player_invitations", "city_text_inbox"}
+        for visit in ["stale", "fresh"]:
+            changed = page.request.post(settings["url"] + "/fixture-visit", headers={
+                "x-fixture-token": settings["token"], "x-fixture-visit": visit,
+            })
+            assert changed.status == 204
+            page.reload()
+            expect(page.locator("#hero-position")).to_have_text("Ресторан")
+            page.locator("#meetings-filter").click()
+            meetings = page.locator("#player-invitations-list")
+            join = meetings.get_by_role("button", name="Начать встречу")
+            if visit == "stale":
+                expect(meetings).to_contain_text("Ожидаем подтверждения прибытия")
+                expect(join).to_have_count(0)
+            else:
+                expect(join).to_be_enabled()
         assert not page_errors, page_errors
         browser.close()
-        print(f"{args.browser}: incoming restaurant invitation and outgoing café invitation passed")
+        print(f"{args.browser}: invitations, reminders and the arrival check passed")
 finally:
     fixture.terminate()
     fixture.wait(timeout=10)

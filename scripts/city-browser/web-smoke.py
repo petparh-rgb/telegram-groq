@@ -59,6 +59,23 @@ def exercise(driver, engine, fixture):
     cookies=wc.cookies()
     assert len(cookies)==1 and cookies[0]["name"].startswith("__Host-"),cookies
     assert cookies[0]["httpOnly"] and cookies[0]["secure"] and cookies[0]["sameSite"]=="Strict",cookies
+    web.locator("#calendar").tap()
+    calendar = web.locator("#city-list")
+    expect(calendar).to_contain_text("Новогодняя встреча · запланировано")
+    expect(calendar).to_contain_text("Встреча состоялась")
+    expect(calendar).not_to_contain_text("Михаил Корнев")
+    web.locator("#calendar-person").select_option(label="София")
+    expect(calendar).to_contain_text("Были вместе в 18:35")
+    calendar.get_by_role("button", name="Встречи за 7 дней").tap()
+    expect(calendar.locator(".calendar-event")).to_have_count(2)
+    expect(calendar).to_contain_text("01.01.2027")
+    expect(calendar).to_contain_text("Михаил Корнев")
+    expect(calendar).to_contain_text("Были вместе в 17:15. Разговор не подтверждён.")
+    expect(calendar).not_to_contain_text("Встреча состоялась")
+    expect(calendar).not_to_contain_text("Ночной клуб")
+    calendar.get_by_role("button", name="Вернуться к планам").tap()
+    expect(calendar).not_to_contain_text("Михаил Корнев")
+    web.locator("#map-tab").tap()
     web.locator("#show-map").tap()
     web.locator("#city-map-destinations").get_by_role("button",name="Центр города",exact=True).tap()
     with web.expect_response(lambda r:r.url.endswith("/city-move") and r.status==200):

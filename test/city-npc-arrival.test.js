@@ -44,3 +44,20 @@ test("a recent public observation alone and a home schedule do not invent an arr
     assert.equal(pickArrivalOpening({...f,world:{per_character:{[actor]:bad}}}),null);
  }
 });
+
+test("the guest's arrival for Max cannot create a parallel greeting story",()=>{
+ const f=fixture();
+ const check=(patch={},clock)=>pickArrivalOpening({...f,world:{...f.world,city_clock:clock,
+  city_player_invitations:{version:1,items:[{id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   characterId:actor,locationId:"cafe",direction:"from_max",status:"accepted",createdAt:arrival-3600000,
+   startsAt:arrival,endsAt:arrival+7200000,...patch}]}}});
+ assert.equal(check(),null);
+ assert.equal(check({status:"met"}),null);
+ assert.equal(check({startsAt:arrival+1800000,endsAt:arrival+9000000}),null);
+ const later={startsAt:arrival+7200000,endsAt:arrival+14400000};
+ assert.ok(check(later));
+ assert.equal(check(later,{rate:4,revision:0,realAnchorMs:arrival,cityAnchorMs:later.startsAt}),null);
+ assert.ok(check({characterId:"22222222-2222-4222-8222-222222222222"}));
+ assert.ok(check({locationId:"park"}));
+ for(const status of ["declined","cancelled","pending"])assert.ok(check({status,direction:"to_max"}));
+});

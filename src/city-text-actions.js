@@ -37,8 +37,8 @@ function mention(text,roster,actor){
 
 export function projectInvitationMessages({world,worldId,roster,cityMs,realMs,financeEnabled=false}){
  let next=advanceSecurityAssignment({world,worldId,roster,cityMs,realMs});
- if(isKira(roster)&&!next.city_text_inbox?.rows?.some(r=>r.sender===kiraId&&r.recipient==="max"))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
-   eventKey:"kira-introduction:v1",cityMs,text:"Макс, это Кира. Напиши, если нужно сверить наши рабочие встречи или просьбы по проектам."});
+ if(isKira(roster))next=appendCityText({world:next,worldId,roster,senderId:kiraId,recipientId:"max",
+   eventKey:"kira-introduction:v1",introduction:true,cityMs,text:"Макс, это Кира. Напиши, если нужно сверить наши рабочие встречи или просьбы по проектам."});
  for(const offer of projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.direction==="to_max"&&r.status==="pending")){
   const record=world.city_player_invitations.items.find(r=>r.id===offer.id);
   if(!record)continue;
@@ -55,9 +55,16 @@ const cancel=/^(?:отмени|отменяю|давай отменим) (?:пр
 const approvePair=/^(?:(?:да|согласен|согласна)[\s,.:!-]+)?(?:(?:одобряю|одобрить|одобри|подтверждаю|подтвердить|финансирую|оплачу|оплати|согласен на|согласна на)\s+(?:обе|две)(?:\s+заявки)?|обе(?:\s+заявки)?\s+(?:одобряю|одобрить|подтверждаю|финансирую|оплачу|оплати)|да[ ,]+обе(?:\s+заявки)?)[\s!.]*$/u;
 const civicDetails=/^(?:нужны (?:детали|подробности)|(?:дай|пришли) (?:детали|подробности|смету)|расскажи подробнее|почему срочно)[\s!?.]*$/u;
 const partialAmount=/^(?:выдели|выделю|частично)\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3}){1,2})(?:\s+(?:игровых\s+)?кредитов)?[.!\s]*$/u;
+// Use the same intent for routing and execution, including the example we
+// give when the date was supplied without a time.
+const meetingRequest=/(?:^|\P{L})(?:давай\s+(?:встретимся|увидимся|сходим|поужинаем)|пойдем|(?:пригласи|позови)\s+меня)(?=\P{L}|$)/u;
+const shortMeetingRequest=/^давай\s+(?:в|на)\s+(?:кафе|ресторан|парк|набережную|тц|торговый центр|ночной клуб)(?:\s+(?:завтра|сегодня))?(?:\s+в\s+\d[\d:.]*)?[\s!?.]*$/u;
+const asksToMeet=t=>meetingRequest.test(t)||shortMeetingRequest.test(t);
+const negation=/(?:^|\P{L})(?:не|нет|отмена|передумал[аи]?)(?=\P{L}|$)/u;
+
 export function isCityActionMessage(message){
  const t=normalize(message);
- return approvePair.test(t)||partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается|давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем/u.test(t);
+ return approvePair.test(t)||partialAmount.test(t)||isSecurityMessage(t)||yes.test(t)||no.test(t)||cancel.test(t)||asksToMeet(t)||/пригласи|позови|передай|как обстановка|как там в|как продвигается/u.test(t);
 }
 
 export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payload,relations=[],canAct=true,financeEnabled=false,requireReplyTarget=false}){
@@ -139,11 +146,18 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  if(security)return security;
  const all=projectCityPlayerInvitations(world,roster,cityMs).filter(r=>r.characterId===actor);
  const pending=all.find(r=>r.direction==="to_max"&&r.status==="pending");
- if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){
+ const appointmentRef=pending&&"appointment:"+pending.id.replaceAll("-","").toLowerCase();
+ const latestOffer=pending&&(isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"appointment:"+pending.id})||
+   isLatestCityTextRef({world,worldId,senderId:actor,recipientId:"max",ref:appointmentRef}));
+ const reminder=()=>({world,replyRef:appointmentRef,text:"Зову тебя встретиться. Место: "+
+   getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам. Получится?"});
+ if(latestOffer&&/^(?:а )?(?:во сколько|куда(?: ты)? зовешь|(?:где|когда|во сколько) встретимся)[\s?!.,]*$/u.test(t))return reminder();
+ if(/^(?:(?:привет|слушай)[, ]+)?(?:что ты хочешь|что (?:ты )?хотел(?:а)?|чего ты хочешь|зачем ты написал(?:а)?)[\s?!.,]*$/u.test(t)){
+  if(latestOffer)return reminder();
   const request=financeEnabled&&readProjectFunding({world,worldId,cityMs}).find(r=>r.requesterId===actor&&r.status==="pending");
   if(request)return {world,replyRef:"project:"+request.id,
    text:"Хочу попросить тебя о "+projectCreditText(request.amount)+" игровых кредитах на проект «"+request.title+"». "+request.purpose};
-  if(pending)return {world,text:"Зову тебя встретиться. Место: "+getCityLocation(pending.locationId).name+". "+timestamp(pending.startsAt)+" по игровым часам."};
+  if(pending)return reminder();
   return null;
  }
 
@@ -170,7 +184,7 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   if(r.item.status==="cancelled")text="Хорошо, встречу отменяем.";
   return {world:{...world,city_player_invitations:r.ledger},text};
  };
- if((yes.test(t)||no.test(t))&&pending&&isLatestCityText({world,worldId,senderId:actor,recipientId:"max",eventKey:"appointment:"+pending.id}))
+ if((yes.test(t)||no.test(t))&&latestOffer)
   return apply({action:yes.test(t)?"accept":"decline",id:pending.id});
  if(cancel.test(t)){
   if(/просьбу|поручение/u.test(t)){
@@ -184,6 +198,7 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
   return {world,text:"Уточни, какую встречу ты хочешь отменить."};
  }
  const place=destination(t);
+ if(negation.test(t)&&(asksToMeet(t)||/пригласи|позови/u.test(t)))return {world,text:"Хорошо, новую встречу не назначаю."};
  const submit=(kind,extra={})=>{
   if(!canAct)return {world,text:"Сейчас не могу взять просьбу. Напиши чуть позже."};
   const input=parseCityFavorAction({action:"submit",nonce:payload.nonce,actorId:actor,kind,...extra});
@@ -204,13 +219,16 @@ export function resolveCityTextAction({world,worldId,roster,cityMs,realMs,payloa
  }
  if(/как (?:там в|обстановка)|узнай.*обстановк/u.test(t)&&["cafe","restaurant"].includes(place))return submit("venue",{place});
  if(/как продвигается|расскажи о своем плане/u.test(t))return submit("progress");
- if(/давай (?:встретимся|увидимся|сходим|поужинаем)|пойдем|(?:пригласи|позови)\s+меня/u.test(t)){
+ if(asksToMeet(t)){
   if(!place||place==="gym")return {world,text:"Где хочешь встретиться? Например, в кафе, ресторане или парке."};
-  const when=/(?:^|\s)в\s+(\d{1,2})(?::([0-5]\d))?(?:\s|[.,!?]|$)/u.exec(t);
-  if(!when&&/завтра|сегодня вечером|послезавтра/u.test(t))return {world,text:"Во сколько? Напиши, например, «Давай в кафе завтра в 10:30»."};
+  // Never turn a malformed, partial or ambiguous time into an automatic slot.
+  const when=/(?:^|\s)в\s+(\d{1,2})(?::([0-5]\d))?(?=\s|[.,!?](?:\s|$)|$)/u.exec(t);
+  const rest=when?t.replace(when[0],""):t;
+  if(/\d|послезавтра/u.test(rest)||when&&+when[1]>23||/сегодня/u.test(t)&&/завтра/u.test(t))
+   return {world,text:"Уточни одно время на сегодня или завтра, например «в 18:30»."};
+  if(!when&&/завтра|сегодня вечером/u.test(t))return {world,text:"Во сколько? Напиши, например, «Давай в кафе завтра в 10:30»."};
   let start=null;
   if(when){
-   if(+when[1]>23||/послезавтра/u.test(t))return {world,text:"Напиши время в формате 18:30 на сегодня или завтра."};
    const day=Math.floor(cityMs/86400000)+(t.includes("завтра")?1:0);
    start=day*86400000+(+when[1]*60+(when[2]?+when[2]:0))*60000;
   }

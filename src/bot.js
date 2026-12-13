@@ -58,11 +58,11 @@ import { projectCityRelationshipEdges } from "./city-relationship-map.js";
 import { projectWorldLocation, projectPublicMovement } from "./city-world-location.js";
 import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } from "./city-presence.js";
 import { loadCharacterBatch } from "./bounded-resources.js";
-import { readPublicAppointmentPresence } from "./living-world/public-appointment-lifecycle.js";
-import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
+import { projectPublicAppointmentCalendar } from "./living-world/public-appointment-lifecycle.js";
+import { projectPublicGroupPlans } from "./city-group-plans.js";
 import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
-import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
+import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence, confirmedCityPlayerArrival, playerInvitationsForMap } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, readActiveCityPlayerMeeting, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
 import {pickArrivalOpening,cityOpeningRoom} from "./city-npc-arrival.js";
 import { chooseCityInitiative, cityAllowsLocalConversationInitiative, hasCityInitiativePresence } from "./city-initiative.js";
@@ -1113,6 +1113,7 @@ async function runMiniCityCar(chatId, action, revision, destinationId) {
     return cityCar.handle(worldId, action, revision, destinationId, chatId);
   });
 }
+let worldLife = null;
 const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForChat,
   loadActivity:async(chatId,worldId)=>withChatLock(chatId,async()=>{
     const [stateRows,roster,calls]=await Promise.all([
@@ -1124,8 +1125,8 @@ const readCityJournal = createCityJournal({ db, resolveWorldId: getWorldIdForCha
     const ids=[...new Set(calls.map(c=>c.story_id).filter(id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)))];
     const stories=ids.length?await db("stories",{world_id:"eq."+String(worldId),id:"in.("+ids.join(",")+")",select:"id,world_id",limit:String(ids.length)}):[];
     const world=stateRows[0].world_state,scope={worldId:String(worldId),world};
-    const ordinary=projectUnifiedActivity({...scope,roster,calls,stories});
-    return [...projectSofiaFriendCityEvents({...scope,characters:roster}),...ordinary]
+    const realMs=Date.now(),ordinary=projectUnifiedActivity({...scope,roster,calls,stories,realMs});
+    return [...projectSofiaFriendCityEvents({...scope,characters:roster,realMs,activity:ordinary}),...ordinary]
       .sort((a,b)=>b.at-a.at).slice(0,15);
   })
 });
@@ -1163,8 +1164,7 @@ async function runMiniClockSkip(chatId,hours,revision){
     }
     const worldId=await getWorldIdForChat(chatId);
     if(!worldId)return false;
-    const stories=await db("stories",{chat_id:"eq."+String(chatId),select:"id",order:"created_at.desc",limit:"1"});
-    if(!Array.isArray(stories)||!stories.length)return false;
+    // The world owns the clock, including before the first story exists.
     const accepted=await withChatLock("world-state:"+String(worldId),async()=>{
       const row=await readCityClockState(worldId),state=row?.world_state;
       if(!state||cityClockPending(state))return false;
@@ -1453,10 +1453,10 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
       const worldId = await getWorldIdForChat(chatId);
       if (!worldId) throw new Error("Missing city world scope");
       return sharedWorldChatLock("city:" + worldId, async () => {
-        const recoverMeeting=async activeStoryId=>{
-          if(!invitationId||!activeStoryId)return null;
+        const recoverMeeting=async (activeStoryId,id=invitationId)=>{
+          if(!id||!activeStoryId)return null;
           const state=await readCityClockState(worldId);
-          const storyId=readActiveCityPlayerMeeting(state?.world_state,{invitationId,characterId,locationId:expectedLocationId,activeStoryId});
+          const storyId=readActiveCityPlayerMeeting(state?.world_state,{invitationId:id,characterId,locationId:expectedLocationId,activeStoryId});
           return storyId?{opened:true,storyId,message:"Встреча уже открыта."}:null;
         };
         if (await cityCar.isOccupied(worldId) || wizards.has(chatId) || await phone.isCallActive(chatId)) {
@@ -1485,11 +1485,14 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         const homePresence = isSharedHomeLocation(view.location.id) && character &&
           !isLiveResidentInTransit(clockRow?.world_state, character.id)
           ? sharedHomePresence(clockRow, character, now) : null;
-        let invitation=null;
-        if(invitationId){
-          invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>r.id===invitationId&&r.status==="accepted"&&r.characterId===characterId&&r.locationId===view.location.id&&r.startsAt<=cityNow.getTime());
-          if(!invitation||visitor?.presenceSource!=="observed")return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
-        }
+        // A tap on a resident and the calendar's Join button must both
+        // consume the same due invitation, with the same arrival evidence.
+        const invitation=projectCityPlayerInvitations(clockRow?.world_state,roster,cityNow.getTime()).find(r=>
+          r.due&&r.characterId===characterId&&r.locationId===view.location.id&&(!invitationId||r.id===invitationId));
+        if((invitationId||invitation)&&(!invitation||visitor?.presenceSource!=="observed"||!confirmedCityPlayerArrival({
+          world:clockRow.world_state,worldId:String(worldId),characterId,locationId:view.location.id,
+          invitationId:invitation.id,realMs:now.getTime(),
+        })))return {opened:false,message:"Подтверждённой встречи пока нет. Проверь время, место и прибытие персонажа."};
         const meeting = buildCityMeeting({ character, locationId: view.location.id, expectedLocationId, now:cityNow, initiatedByCharacter: offerId !== null, presence: visitor || null,confirmedSharedHome:homePresence==="confirmed", scheduledSharedHome:homePresence==="scheduled" && !visitor });
         if (!meeting) {
           if(miniApp&&view.location.id===expectedLocationId&&character&&!visitor){
@@ -1508,17 +1511,20 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           if(position?.location_id!==view.location.id||!position.updated_at||!clockRow.updated_at)return unavailable;
           let story;
           try{
-            const row=await db("rpc/city_open_player_meeting",{},"POST",{
+            const row=await withChatLock("world-state:"+String(worldId),()=>db("rpc/city_open_player_meeting",{},"POST",{
               p_world:String(worldId),p_chat:String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions())),
               p_invitation:invitation.id,p_character:characterId,p_room:view.location.id,
               p_player_at:position.updated_at,p_world_at:clockRow.updated_at,p_real_ms:now.getTime(),p_city_ms:cityNow.getTime(),
               p_title:meeting.title,p_adult:adultFields.adult_mode,
               p_scene:"Локация: "+view.location.name+". Макс и "+invitation.name+" пришли на заранее согласованную встречу. Ни слова, ни действия Макса не предрешены. Чек не оплачен. Начни с естественного приветствия и учти их знакомство и память.",
-            });
+            }));
             story=Array.isArray(row)?row[0]:row;
           }catch(error){
-            const recovered=await recoverMeeting(await getStoredActiveStoryId(chatId));
-            if(recovered)return recovered;
+            const recovered=await recoverMeeting(await getStoredActiveStoryId(chatId),invitation.id);
+            if(recovered){
+              worldLife?.invalidateWorldContext(worldId);
+              return recovered;
+            }
             throw error;
           }
           if(!story?.id||String(story.world_id)!==String(worldId))return unavailable;
@@ -1642,11 +1648,9 @@ const sharedWorldChatLock = createChatLock({ db, onTiming: timing => {
     console.info("Shared chat lock timing", timing);
   }
 } });
-const withChatLock = (chatId, task, options) => sharedWorldChatLock(
-  getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
-  task,
-  options
-);
+function withChatLock(chatId, task, options) {
+  return sharedWorldChatLock(getSharedWorldChatId(chatId, getSharedWorldScopeOptions()), task, options);
+}
 // Long-lived lease: exactly one Railway replica may own Telegram long polling.
 // Standby replicas wait here and take over after the active poller releases or
 // its lease expires; per-chat locks continue to coordinate story operations.
@@ -1658,7 +1662,6 @@ const withTelegramPollingLock = createChatLock({
   retryDelayMs: 5_000,
   acquireTimeoutMs: 24 * 60 * 60 * 1000,
 });
-let worldLife = null;
 const phone = createPhoneSystem({
   getPhoneLocation: createPhoneLocation({db,resolveWorldId:getWorldIdForChat}),
   confirmSharedHomePresence: createPhoneHomePresence({db,resolveWorldId:getWorldIdForChat}),
@@ -8884,7 +8887,7 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, venueCondition, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, venueCondition, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? playerInvitationsForMap({world:profileWorld.world_state,worldId:String(worldId),roster,locationId:view.location.id,realMs:now.getTime()}) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
@@ -9961,17 +9964,18 @@ const cityMiniHandler = createCityMiniHandler({
         readCityStoryState({ db, chatId, worldId }),
       ]);
       const clockRow=await readCityClockState(worldId);
-      const now=cityTimeAt(clockRow?.world_state?.city_clock,Date.now());
+      const world=clockRow?.world_state??{},realMs=Date.now();
+      const now=cityTimeAt(world.city_clock,realMs);
       const scheduled=buildCityCalendar(roster,now,storyState);
       let group=[],results=[];
       try{
-        const rows=await db("bot_world_states",{world_id:"eq."+String(worldId),select:"world_state",limit:"1"});
-        group=labelSofiaBirthdayPlans(projectPublicGroupPlans(rows[0]?.world_state?.public_group_plans,roster,now,storyState),rows[0]?.world_state);
-        const presence=readPublicAppointmentPresence({world:rows[0]?.world_state,worldId:String(worldId),realMs:Date.now(),cityMs:now.getTime()});
-        results=labelSofiaBirthdayPlans(projectPublicPlanResults(rows[0]?.world_state?.public_group_plan_results,roster,now,storyState,presence),rows[0]?.world_state);
-        const encore=projectHolidayEncoreCalendar(rows[0]?.world_state,String(worldId),now.getTime());
+        // Use the clock, agreements and observations from a single snapshot.
+        group=labelSofiaBirthdayPlans(projectPublicGroupPlans(world.public_group_plans,roster,now,storyState),world);
+        results=labelSofiaBirthdayPlans(projectPublicAppointmentCalendar({world,worldId:String(worldId),
+          characters:roster,realMs,cityMs:now.getTime(),storyState}),world);
+        const encore=projectHolidayEncoreCalendar(world,String(worldId),now.getTime());
         if(encore.length){
-          const id=rows[0]?.world_state?.city_holiday_encore?.planId;
+          const id=world?.city_holiday_encore?.planId;
           group=group.filter(r=>r.planId!==id);
           results=[...encore,...results.filter(r=>r.planId!==id)];
         }

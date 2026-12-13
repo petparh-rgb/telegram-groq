@@ -88,3 +88,37 @@ test("the operational skip commits first even when provider backoff is active",a
  assert.equal(row.world_state.city_clock_operational_revision,clock.revision);
  assert.equal(cityClockPending(row.world_state),false);
 });
+
+test("the web skip action needs a running world but no current or archived story",async()=>{
+  // Exercise the actual handler without starting polling or a provider.
+  const {readFileSync}=await import("node:fs");
+  const {runInNewContext}=await import("node:vm");
+  const clock=await import("../src/city-clock.js");
+  const source=readFileSync(new URL("../src/bot.js",import.meta.url),"utf8");
+  const handler=source.slice(source.indexOf("async function runMiniClockSkip("),source.indexOf("\nfunction isPrivateCityUser"));
+  let world={city_clock:createCityClock(Date.now()-60000)},active=null,ticks=0;
+  const skip=runInNewContext("("+handler+")",{
+    ...clock,ALLOWED_USERS:new Set([123]),pollingReady:true,withChatLock:async(_,f)=>f(),
+    memoryBackfillJobs:new Set(),wizards:new Set(),storyQueues:new Set(),
+    getStoredActiveStoryId:async()=>active,cityCarOccupied:async()=>false,phone:{isCallActive:async()=>false},
+    getWorldIdForChat:async()=>"fresh",readCityClockState:async()=>({world_state:world}),
+    worldLife:{tick(){ticks++;},invalidateWorldContext(){}},
+    db:async(table,query,method,body)=>{
+      assert.equal(table,"bot_world_states");
+      assert.equal(query.world_id,"eq.fresh");
+      assert.equal(method,"PATCH");
+      world=body.world_state;
+      return [body];
+    },
+  });
+  active="story";
+  assert.equal(await skip(123,1,0),false);
+  active=null;
+  world.city_clock.paused=true;
+  assert.equal(await skip(123,1,0),false);
+  delete world.city_clock.paused;
+  assert.equal(await skip(123,1,0),true);
+  assert.equal(await skip(123,1,0),false);
+  assert.equal(cityClockPending(world),true);
+  assert.equal(ticks,1);
+});

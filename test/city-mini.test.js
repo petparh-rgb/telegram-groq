@@ -122,6 +122,27 @@ test("calendar and journal require signed identity and expose only bounded publi
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
+test("calendar exposes time of attendance separately from the agreement but no transcript, effects or raw keys",async t=>{
+  const entry={kind:"group_result",status:"presence_confirmed",locationName:"Парк",activity:"Совместная прогулка",
+    name:"София",companions:["Алина"],startsAt:"2027-01-02T18:00:00Z",endsAt:"2027-01-02T20:00:00Z",
+    observedAt:"2027-01-02T18:35:00.000Z"};
+  const row={...entry,planId:"hidden",characterId:"hidden",description:"hidden",known_by:["hidden"],city_meeting:{private:"hidden"}};
+  const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
+    loadCalendar:async()=>[row,{...row,observedAt:row.endsAt},{...row,status:"completed"},{...row,historical:true},
+      {...row,kind:"holiday",historical:true},{...row,status:"presence_confirmed",observedAt:"invalid"},{...row,observedAt:undefined}]});
+  const server=createHealthServer(()=>({ready:true}),handler);
+  server.listen(0,"127.0.0.1");await once(server,"listening");
+  t.after(()=>{server.closeAllConnections?.();server.close();});
+  const response=await fetch("http://127.0.0.1:"+server.address().port+"/city-calendar",{headers:{"X-Telegram-Init-Data":signed()}});
+  const result=await response.json();
+  assert.equal(response.status,200);
+  assert.deepEqual(result.earlierMeetings,[entry]);
+  assert.deepEqual(result.plans[1],entry);
+  assert.deepEqual(result.plans.map(p=>p.status),[undefined,"presence_confirmed","unconfirmed","completed","unconfirmed","presence_confirmed"]);
+  assert.equal(result.plans.filter(p=>p.observedAt).length,1);
+  assert.doesNotMatch(JSON.stringify(result),/hidden|known_by|city_meeting|planId|description/);
+});
+
 test("meeting endpoint authenticates identity, checks input and reports conflicts",async()=>{
   const characterId="12345678-1234-1234-1234-123456789abc";
   let calls=0, opened=false;

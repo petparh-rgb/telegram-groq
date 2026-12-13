@@ -1,6 +1,7 @@
 // Bridge the tested social decision reducer into the production world's
 // existing public-plan ledger. A proposal and its response must be committed
 // in different simulation checkpoints; neither implies attendance.
+import {playerMeetingReservations} from "../city-player-invitations.js";
 import {applySocialDecision} from "./social-meetings.js";
 import {groupPlanId,normalizePublicGroupPlan,mergePublicGroupPlans} from "../city-group-plans.js";
 const HOUR=3600000,MAX=48,MAX_PENDING=8;
@@ -58,10 +59,11 @@ export function readRecentlyAcceptedPublicPlans(ledger,characters,now,after){
    Date.parse(row.resolvedAt)<Date.parse(row.plan.starts_at))
   .map(row=>row.plan).sort((a,b)=>b.ends_at.localeCompare(a.ends_at));
 }
-export function advancePublicInvitations({ledger,plans,proposals,responses,characters,now=new Date(),occupiedIds=[]}={}){
+export function advancePublicInvitations({world,ledger=world?.living_world_public_invitations,plans=world?.public_group_plans,proposals,responses,characters,now=new Date(),occupiedIds=[]}={}){
  const at=now.getTime();
  if(!Number.isFinite(at)||!Array.isArray(characters)||!Array.isArray(occupiedIds))return {ledger,plans,valid:false};
- const existing=mergePublicGroupPlans(plans,[],characters,now,{occupiedIds});
+ const reserved=playerMeetingReservations(world,at);
+ const existing=mergePublicGroupPlans(plans,[],characters,now,{occupiedIds,reserved});
  const rows=readLedger(ledger,characters,at);
  if(!rows)return {ledger,plans:existing,valid:false};
  const occupied=new Set(occupiedIds.map(String));
@@ -86,7 +88,7 @@ export function advancePublicInvitations({ledger,plans,proposals,responses,chara
   let nextPlans;
   if(accept){
    if(promoted>=3)continue;
-   nextPlans=mergePublicGroupPlans(acceptedPlans,[r.plan],characters,now,{occupiedIds});
+   nextPlans=mergePublicGroupPlans(acceptedPlans,[r.plan],characters,now,{occupiedIds,reserved});
    if(nextPlans.length!==acceptedPlans.length+1||!nextPlans.some(p=>groupPlanId(p)===r.id))continue;
   }
   if(!apply({type:accept?"accept_invitation":"decline_invitation",actorId:r.guestId,meetingId:r.id}))continue;
@@ -103,7 +105,7 @@ export function advancePublicInvitations({ledger,plans,proposals,responses,chara
   if(!plan||Date.parse(plan.starts_at)<at+3*HOUR)continue;
   const id=groupPlanId(plan);
   if(rows.some(r=>r.id===id))continue;
-  const possible=mergePublicGroupPlans(acceptedPlans,[plan],characters,now,{occupiedIds});
+  const possible=mergePublicGroupPlans(acceptedPlans,[plan],characters,now,{occupiedIds,reserved});
   if(possible.length!==acceptedPlans.length+1)continue;
   if(!apply({id,type:"invite",actorId:raw.host_id,guestId:raw.guest_id,locationId:plan.location_id,activity:plan.activity,startsAt:Date.parse(plan.starts_at),endsAt:Date.parse(plan.ends_at)}))continue;
   rows.push({id,hostId:raw.host_id,guestId:raw.guest_id,status:"pending",createdAt:timestamp,resolvedAt:null,plan});added++;

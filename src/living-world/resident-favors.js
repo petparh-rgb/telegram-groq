@@ -114,7 +114,7 @@ function candidateInvitation(r,world,roster,cityMs){
   const base={location_id:r.place,activity:places[r.place].activity,starts_at:new Date(start).toISOString(),ends_at:new Date(start+H).toISOString()};
   const plan=normalizePublicGroupPlan({...base,participant_ids:[r.actorId,r.guestId]},roster,now);
   if(!plan)continue;
-  const result=advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,characters:roster,now,
+  const result=advancePublicInvitations({world,characters:roster,now,
     proposals:[{...base,host_id:r.actorId,guest_id:r.guestId}]});
   const id=groupPlanId(plan);
   if(result.valid&&result.ledger.items.some(x=>x.id===id&&x.status==="pending")&&!world.living_world_public_invitations?.items?.some(x=>x.id===id))
@@ -194,7 +194,7 @@ export function advanceResidentFavors({world,worldId,roster,cityMs,realMs,append
    if(cityMs>=r.updatedAt+90*M&&row.status==="pending"){
     const voluntaryChance=Math.min(78,Math.max(32,44+(Number(guest.initiative)||5)*3));
     const willing=!busyResident(next,r.guestId)&&parseInt(digest(r.planId,r.guestId,"guest-decision").slice(0,4),16)%100<voluntaryChance;
-    const answer=advancePublicInvitations({ledger:next.living_world_public_invitations,plans:next.public_group_plans,characters:roster,
+    const answer=advancePublicInvitations({world:next,characters:roster,
       now:new Date(cityMs),responses:[{invitation_id:r.planId,actor_id:r.guestId,decision:willing?"accept":"decline"}]});
     const confirmed=answer.valid&&answer.ledger.items.some(x=>x.id===r.planId&&x.status===(willing?"accepted":"declined"));
     if(confirmed){

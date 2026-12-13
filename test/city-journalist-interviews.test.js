@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {advanceCityInterviews,readCityInterviewNews,formatOwnCityInterviewContext} from "../src/living-world/city-interviews.js";
 import {advanceCityVenueIncidents} from "../src/city-venue-life.js";
-import {advancePublicAppointmentLifecycle} from "../src/living-world/public-appointment-lifecycle.js";
+import {advancePublicAppointmentLifecycle,publicAppointmentResults} from "../src/living-world/public-appointment-lifecycle.js";
+import {filterMeetingEvents} from "../src/living-world/public-meeting-events.js";
 import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
 import {observePublicPlanPresence} from "../src/living-world/live-activity.js";
 import {readCitySocial} from "../src/city-social.js";
@@ -54,6 +55,31 @@ test("only a grounded two-turn interview after consent and travel becomes a news
  const finished=when(asked,start+10*M);
  const record=finished.living_world_city_interviews.items[0];
  assert.equal(record.status,"completed");
+ const end=Date.parse(plan.ends_at);
+ const results=(world,at=end)=>publicAppointmentResults({...args(world,at),includePending:true});
+ assert.deepEqual(results(finished,end-1),[]);
+ assert.equal(results(observed.world)[0].status,"presence_confirmed");
+ assert.equal(results(asked)[0].status,"presence_confirmed");
+ assert.equal(results(finished)[0].status,"completed");
+ assert.doesNotMatch(JSON.stringify(results(finished)),/turns|sourceId|actorId/);
+ const retained={...finished,public_group_plan_results:results(finished),living_world_public_invitations:{version:1,items:[]}};
+ assert.equal(results(retained,start+7*D)[0].status,"completed");
+ assert.equal(results(retained)[0].status,"presence_confirmed","a newly missing decision isn't an aged reference");
+ assert.equal(results({...retained,living_world_public_invitations:pending.living_world_public_invitations},start+7*D)[0].status,"unconfirmed");
+ const invalid=structuredClone(finished);
+ invalid.living_world_city_interviews.items[0].turns[1].actorId=outsider.id;
+ assert.equal(results(invalid)[0].status,"presence_confirmed");
+ const wrongScope=structuredClone(finished);
+ wrongScope.living_world_city_interviews.worldId="other";
+ assert.equal(results(wrongScope)[0].status,"presence_confirmed");
+ const forged={...plan,plan_id:record.planId,status:"completed",resolved_at:plan.ends_at};
+ assert.equal(results({...asked,public_group_plan_results:[forged]})[0].status,"presence_confirmed");
+ assert.equal(results({...accepted,public_group_plan_results:[forged]})[0].status,"unconfirmed");
+ assert.deepEqual(filterMeetingEvents({
+  events:[{description:"Предложенный ответ",participant_ids:plan.participant_ids,known_by:plan.participant_ids}],
+  plans:[plan],decisions:[],evidence:[{plan_id:record.planId,observed_city_at:plan.starts_at}],
+  cityNow:end,cityAt:()=>start+10*M,meetingRows:[]
+ }),[]);
  assert.deepEqual(record.turns.map(turn=>turn.actorId),[host.id,guest.id]);
  assert.ok(record.turns[1].realAt>record.turns[0].realAt);
  assert.match(memory(finished,start+10*M,guest.id),/состоявшееся игровое интервью/u);

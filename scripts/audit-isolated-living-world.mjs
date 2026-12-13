@@ -14,7 +14,7 @@ import {readProjectFunding,resolveProjectFunding,readPublicProjectFundingNews} f
 import {readRecentlyAcceptedPublicPlans} from "../src/living-world/public-invitations-bridge.js";
 import {advanceLiveAppointmentTick,CITY_APPOINTMENT_POLL_MS} from "../src/living-world/live-appointment-tick.js";
 import {readResidentMovementAnchor} from "../src/city-world-location.js";
-import {formatPublicAppointmentMemory} from "../src/living-world/public-appointment-lifecycle.js";
+import {formatPublicAppointmentMemory,projectPublicAppointmentCalendar} from "../src/living-world/public-appointment-lifecycle.js";
 import {readConfirmedPlanPresence} from "../src/living-world/live-activity.js";
 
 const H=3600000, D=24*H, STEP=5*60000, rate=12;
@@ -46,7 +46,7 @@ function setup({failure=false,pause=false,fresh=false}={}){
  const wallet=enableMaxImba({...player,worldId,realMs:start,cityMs:start,sequence:1});
  assert(wallet.ok,JSON.stringify(wallet));
  const events=new Map(),privateMessages=new Map(),motions=new Map(),invites=new Map(),meetings=new Map(),observations=new Map();
- const errors=[],warnings=[],unknowns=new Set(),cancels=[];
+ const errors=[],warnings=[],unknowns=new Set(),cancels=[],calendar=new Map(),participantMemories=new Set();
  const clock={...createCityClock(start),rate,...(pause?{paused:true,manualPause:true}:{})};
  let row={world_id:worldId,last_simulated_at:iso(start),updated_at:iso(start),world_state:{
   city_clock:clock,city_clock_checkpoint_ms:start,city_clock_processed_revision:0,
@@ -59,6 +59,21 @@ function setup({failure=false,pause=false,fresh=false}={}){
    if(String(q.order??"").includes(".desc"))r=r.sort((a,b)=>String(b[q.order.split(".")[0]]??"").localeCompare(String(a[q.order.split(".")[0]]??"")));
    return clone(r.slice(0,Number(q.limit??r.length)));};
  function capture(state,prior){
+  if(state.living_world_public_appointment_outcomes?.items?.at(-1)?.planId!==prior?.world_state?.living_world_public_appointment_outcomes?.items?.at(-1)?.planId||
+     state.city_clock_checkpoint_ms!==prior?.world_state?.city_clock_checkpoint_ms){
+   const context={world:state,worldId,characters:roster,realMs:now,cityMs:cityTimeAt(clock,now).getTime()};
+   for(const p of projectPublicAppointmentCalendar(context))calendar.set(p.planId+":"+p.characterId,p.status);
+   for(const a of state.living_world_public_appointment_outcomes?.items??[]){
+    if(a.status!=="met"||meetings.has(a.planId))continue;
+    for(const actorId of [a.hostId,a.guestId]){
+     const peer=roster.find(c=>c.id===(actorId===a.hostId?a.guestId:a.hostId));
+     const memory=formatPublicAppointmentMemory({...context,actorId});
+     assert.ok(memory.split("\n").some(line=>line.startsWith(peer.name+": совместное присутствие")&&line.includes(iso(a.observedCityAt).slice(11,16))),
+       "both participants can recall the other person and the observed city time");
+     participantMemories.add(a.planId+":"+actorId);
+    }
+   }
+  }
   for(const item of state.living_world_execution?.journal??[])if(item.type==="cancel_journey"&&!motions.has(item.id)&&cancels.length<30){
    const prev=prior?.world_state?.per_character?.[item.actorId]??{},trip=prior?.world_state?.living_world_execution?.journeys?.[item.actorId];
    cancels.push({id:item.id,actorId:item.actorId,trip,checkpoint:prior?.last_simulated_at,cityMs:iso(item.cityMs),realAt:item.recordedAt,reason:item.reason,
@@ -129,11 +144,19 @@ function setup({failure=false,pause=false,fresh=false}={}){
    const movements=[...motions.values()];
    const arrivals=movements.filter(x=>x.type==="arrive");
    const conversations=[...events.values()].filter(x=>x.description.includes("летний книжный клуб"));
+   const attended=[...meetings.values()].filter(x=>x.status==="met");
+   const byResult=kind=>attended.filter(x=>[x.hostId,x.guestId].every(id=>calendar.get(x.planId+":"+id)===kind)).length;
+   assert.equal(participantMemories.size,2*attended.length,"each newly confirmed meeting reached both participants");
+   const attendanceOnly=byResult("presence_confirmed"),completed=byResult("completed");
+   assert.equal(attendanceOnly+completed,attended.length,"every observed meeting has a consistent public outcome");
+   const completedInterviews=(state.living_world_city_interviews?.items??[]).filter(r=>r.status==="completed"&&r.endCityAt<=cityMs).length;
+   assert.equal(completed,conversations.length+completedInterviews,"only recorded dialogues and completed interviews count in this fixture");
    const result={cityMs:iso(cityMs),residentCount:roster.length,modelCalls,motionCaptures,motions:movements.length,
     departures:movements.filter(x=>x.type==="depart").length,arrivals:arrivals.length,actorsMoving:new Set(arrivals.map(x=>x.actorId)).size,
     uniqueArrivalLocations:new Set(arrivals.map(x=>x.locationId)).size,sofiaArrivals:arrivals.filter(x=>x.actorId===citySofiaId).length,
     invitations:invites.size,inviteStates:Object.entries(Object.groupBy([...invites.values()],x=>x.status)).map(([k,a])=>[k,a.length]),
-    meetings:[...meetings.values()].filter(x=>x.status==="met").length,observations:[...observations.values()].filter(x=>x.type==="public_co_presence").length,
+    meetings:attended.length,participantMemories:participantMemories.size,attendanceOnly,completed,completedInterviews,
+    observations:[...observations.values()].filter(x=>x.type==="public_co_presence").length,
     confirmedConversations:conversations.length,confirmedMemories:roster.filter(p=>formatPublicAppointmentMemory({world:state,worldId,actorId:p.id,characters:roster,realMs:now,cityMs}).includes("присутствие")&&!formatPublicAppointmentMemory({world:state,worldId,actorId:p.id,characters:roster,realMs:now,cityMs}).includes("не подтверждено")).length,offscreenEvents:events.size,privateMessageRecords:privateMessages.size,
     interviewStatus:state.living_world_max_interview?.status??null,
     visibleCityText:readCityText({world:state,worldId,roster,cityMs})?.threads?.length??0,kiraTexts:(state.city_text_inbox?.rows??[]).filter(r=>r.sender===named[5].id).length,
