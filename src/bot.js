@@ -512,8 +512,10 @@ const groq = {
         delete params.providerTimeoutMs;
         delete params.providerAttemptTimeoutMs;
         delete params.skipSenseNovaLengthRetry;
-        const contextLimit = getProviderContextLimit(params.model);
-        const systemContextLimit = getProviderSystemContextLimit(params.model);
+        const expandedCharacterContext = params.expandedCharacterContext === true;
+        delete params.expandedCharacterContext;
+        const contextLimit = expandedCharacterContext ? 18_000 : getProviderContextLimit(params.model);
+        const systemContextLimit = expandedCharacterContext ? 9_000 : getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
         let aiHordeError = null;
         let groqError = null;
@@ -3622,6 +3624,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: replyMessages,
+    expandedCharacterContext: String(character.id) === String(citySofiaId),
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
