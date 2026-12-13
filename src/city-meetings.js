@@ -15,6 +15,11 @@ export function cityMeetingSceneForDisplay(title, scene) {
   if (title === SOFIA_HOME_TITLE) {
     const exact=/^Локация: ([^.]+)\. (София первой обращается к Максу|Макс хочет поговорить с Софией)[.;]/u.exec(scene);
     if(exact)return exact[1]+". "+exact[2]+".";
+    const roomInvite=/^Локация: ([^.]+)\. Макс хочет позвать Софию в эту комнату\. /u.exec(scene);
+    if(roomInvite){
+      const status=scene.startsWith(roomInvite[0]+SOFIA_HOME_CONFIRMED) ? "София дома, но её присутствие в этой комнате не подтверждено." : "По распорядку София может быть дома.";
+      return roomInvite[1]+". Макс может позвать Софию. "+status;
+    }
     if (scene.startsWith(SOFIA_HOME_OPENING + SOFIA_HOME_CONFIRMED)) {
       return "Макс и София дома. Макс хочет с ней поговорить.";
     }
@@ -69,7 +74,14 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
   }
   if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
-    return {characterId:String(character.id),title:SOFIA_HOME_TITLE,scene:SOFIA_HOME_OPENING + (confirmedSharedHome ? SOFIA_HOME_CONFIRMED : SOFIA_HOME_SCHEDULED + " Макс может позвать её. Покажи ответ только если София может услышать и сама решит отозваться.") + " Макс хочет поговорить с Софией. Если они в разных комнатах, София может отозваться или подойти сама. Продолжай обычный разговор с учётом их отношений, характера и известных событий. Не приписывай Максу действий, слов или чувств. София сама выбирает, как ответить."};
+    const room=location.id==="home" ? getCityLocation("homehall") : location;
+    return {characterId:String(character.id),title:SOFIA_HOME_TITLE,homeInvitation:true,
+      scene:"Локация: "+room.name+". Макс хочет позвать Софию в эту комнату. "+
+        (confirmedSharedHome?SOFIA_HOME_CONFIRMED:SOFIA_HOME_SCHEDULED)+
+        " Не подтверждено, что София уже в этой комнате. Макс может позвать её. "+
+        " Не отвечай так, будто София уже рядом: она может отозваться, сама подойти или попросить подождать. "+
+        " Если она подходит, сначала опиши её приход в выбранную комнату, а не смену позиции Макса. "+
+        " Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
   }
   if(location.private){
     if(!samePrivateRoom||(initiatedByCharacter&&!cityAllowsLocalConversationInitiative(location.id)))return null;

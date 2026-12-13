@@ -585,7 +585,7 @@ ${cityNightTheme}
   <div class="city-location-shade"></div>
   <div class="city-location-screen">
     <div class="city-location-top"><div class="city-window-header"><button id="city-location-close" type="button" autofocus>‹ К городу</button><button id="city-location-missed-call" class="city-missed-call" type="button" hidden></button><div class="city-window-tools"><button id="city-location-refresh" type="button">Обновить</button><button id="city-room-toggle" type="button" aria-expanded="false" aria-controls="city-room-picker" hidden>Помещения</button><button id="city-location-map" type="button">Карта</button></div></div>
-      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><p id="city-venue-condition" aria-label="Обстановка в заведении" hidden></p><div id="city-quiet-presence" aria-label="Что происходит рядом" hidden></div><button id="city-room-gift" class="secondary" type="button" hidden>Подарить подарок</button><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
+      <div class="city-location-identity"><p id="city-full-location-kicker" class="city-location-kicker">Макс здесь</p><h2 id="city-full-location-title"></h2><p id="city-full-location-note"></p><button id="city-home-sofia" class="secondary" type="button" hidden>Позвать Софию</button><p id="city-venue-condition" aria-label="Обстановка в заведении" hidden></p><div id="city-quiet-presence" aria-label="Что происходит рядом" hidden></div><button id="city-room-gift" class="secondary" type="button" hidden>Подарить подарок</button><button id="city-gym-open" type="button" hidden>Открыть в 3D</button><p id="city-gym-note" hidden role="status"></p><div id="city-sofia-wardrobe" hidden><label for="city-sofia-look">Образ Софии</label><select id="city-sofia-look"><option value="">По локации</option>${wardrobeMenu}</select><p id="city-sofia-wardrobe-note" role="status"></p><div id="city-sofia-gym-pose" role="group" aria-label="Положение Софии в кадре" hidden><button type="button" id="city-sofia-gym-standing" aria-pressed="true">Стоит</button><button type="button" id="city-sofia-gym-laces" aria-pressed="false">Завязывает шнурки</button></div></div></div>
     </div>
     <div id="city-cast-layer" class="city-cast-layer" aria-label="Подтверждённое присутствие персонажей"></div>
     <div class="city-location-lower"><nav id="city-room-picker" aria-label="Помещения поблизости" hidden><p id="city-room-status" role="status"></p><div id="city-room-list"></div></nav><p id="city-location-meet-note" hidden role="status"></p>
@@ -1480,6 +1480,18 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     roomPickerOpen=!roomPickerOpen;roomPickerStatus="";
     renderRoomPicker(data.locations.find(x=>x.id===data.currentId));
   });
+  function homeSofiaAction(current){
+    if(!current||current.id!==data?.currentId||(current.id!=="home"&&current.parent!=="home"))return null;
+    const sofia=(data.characters||[]).find(person=>person.characterId===sofiaId||person.name==="София");
+    if(!sofia||sofia.away)return null;
+    const here=(data.visitors||[]).some(visitor=>visitor.characterId===sofia.characterId&&visitor.present===true);
+    return here||sofia.sharedHomePresence?{sofia,here}:null;
+  }
+  byId("city-home-sofia").addEventListener("click",()=>{
+    if(!locationWindow.open||roomPickerBusy)return;
+    const target=homeSofiaAction(data?.locations.find(x=>x.id===data.currentId));
+    if(target)void meet(target.sofia.characterId);
+  });
   function renderLocationWindow(current){
     const holiday=data.holiday,holidayBanner=byId("city-holiday-banner");
     holidayBanner.hidden=typeof holiday?.title!=="string";
@@ -1498,6 +1510,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     byId("city-full-location-kicker").textContent="Макс здесь · ID: "+current.id+
       (current.buildingId&&current.buildingId!==current.id?" · здание: "+current.buildingId:"")+(data.paused?" · город на паузе":"");
     byId("city-full-location-note").textContent=current.description||"Местоположение Макса в городе";
+    const homeTalk=byId("city-home-sofia"),target=homeSofiaAction(current);
+    homeTalk.hidden=!target||data.paused||data.cityTime?.pending;
+    homeTalk.disabled=busy||roomPickerBusy;
+    homeTalk.textContent=target?.here?"Поговорить с Софией":"Позвать Софию";
     const condition=byId("city-venue-condition"),report=data.venueCondition;
     const validCondition=report&&typeof report.title==="string"&&report.title.trim()&&typeof report.text==="string"&&report.text.trim();
     condition.hidden=!validCondition;
@@ -2518,7 +2534,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         add(details,"small",homePresenceLabel(resident));
         const profile=add(row,"button","Профиль","secondary");
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
-        if(!data.paused&&!data.cityTime?.pending){const talk=add(row,"button",resident.sharedHomePresence==="scheduled"?"Позвать Софию":"Начать сцену");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
+        if(!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Позвать Софию");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
       const offer=data.initiative,offerVisitor=confirmedCast().find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?data.currentId+":"+offer.characterId+":"+offer.offerId:"";

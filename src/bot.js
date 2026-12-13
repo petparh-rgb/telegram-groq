@@ -1542,7 +1542,9 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         activeStories.set(chatId, { ...story, characters: [character], summary: "", generation_mode: generationMode });
         return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
-          : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
+          : meeting.homeInvitation
+            ? "Открыто приглашение Софии: "+view.location.name+". Напиши, что хочешь сказать. София ещё не в этой комнате по подтверждённым данным."
+            : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
     });
 }

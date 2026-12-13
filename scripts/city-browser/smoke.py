@@ -258,6 +258,18 @@ def exercise(p, engine, fixture):
     expect(quiet).to_have_text("София заваривает чай.")
     expect(page.locator("#city-npc-panel")).to_be_hidden()
     expect(venue_condition).to_be_hidden()
+    home_button=page.locator("#city-home-sofia")
+    expect(home_button).to_have_text("Поговорить с Софией")
+    for room in ["Ванная","Балкон"]:
+        page.locator("#city-room-toggle").tap()
+        page.locator("#city-room-list").get_by_role("button",name=room,exact=True).tap()
+        expect(page.locator("#city-full-location-title")).to_have_text(room)
+        expect(home_button).to_have_text("Позвать Софию")
+    with page.expect_response(lambda r:r.url.endswith("/city-meet") and r.request.headers.get("x-city-location")=="homebalcony" and r.status==200):
+        home_button.tap()
+    expect(window).to_be_hidden()
+    expect(page.locator("#stories-panel")).to_be_visible()
+    assert state()["meetCount"] == 2
 
     assert not issues, issues
     browser.close()

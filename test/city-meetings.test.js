@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCityMeeting, cityMeetingButtons, cityMeetingSceneForDisplay, localPrivateMeetingPresence } from "../src/city-meetings.js";
+import { CITY_ZONE_GROUPS } from "../src/city-zones.js";
+import { resolveCityStoryStage } from "../src/city-story-stage.js";
 import { formatRoutineReplyContext, getCityVisitors } from "../src/city-routines.js";
 
 const character = { id: "00000000-0000-4000-8000-000000000001", name: "София", age: "27" };
@@ -32,10 +34,20 @@ test("confirmed shared home allows ordinary Sofia dialogue, but not forecasts or
  assert.equal(buildCityMeeting(home),null);
  const meeting=buildCityMeeting({...home,confirmedSharedHome:true});
  assert.equal(meeting.characterId,character.id);
- assert.match(meeting.scene,/общий дом/);
- for (const room of ["homehall", "homeliving", "homekitchen", "homebedroom"]) {
-   const request = { ...home, locationId: room, expectedLocationId: room };
-   assert.ok(buildCityMeeting({ ...request, confirmedSharedHome: true }));
+ assert.equal(resolveCityStoryStage(meeting)?.id,"homehall");
+ for (const room of CITY_ZONE_GROUPS.home) {
+   const request = { ...home, locationId: room.id, expectedLocationId: room.id };
+   for(const flag of ["confirmedSharedHome","scheduledSharedHome"]){
+     const invited=buildCityMeeting({ ...request, [flag]: true });
+     assert.equal(invited.homeInvitation,true);
+     assert.equal(resolveCityStoryStage(invited)?.id,room.id);
+     assert.match(invited.scene,/Не подтверждено, что София уже в этой комнате/);
+     assert.ok(cityMeetingSceneForDisplay(invited.title,invited.scene).startsWith(room.name+"."));
+   }
+   const here=buildCityMeeting({...request,presence:{characterId:character.id,presenceSource:"local_confirmed",locationId:room.id}});
+   assert.equal(here.homeInvitation,undefined);
+   assert.match(here.scene,/в одной комнате/);
+   assert.equal(resolveCityStoryStage(here)?.id,room.id);
    assert.equal(buildCityMeeting(request), null);
  }
 
@@ -80,10 +92,11 @@ test("the transcript shows a readable opening for existing generated home storie
     assert.match(meeting.scene, /Не приписывай Максу/);
     const display = cityMeetingSceneForDisplay(meeting.title, meeting.scene);
     assert.doesNotMatch(display, /Не приписывай|Покажи ответ|Продолжай/);
-    assert.match(display, confirmed ? /Макс и София дома/ : /По распорядку/);
+    assert.match(display, confirmed ? /София дома, но её присутствие/ : /По распорядку/);
     assert.equal(cityMeetingSceneForDisplay("Моя история", meeting.scene), meeting.scene);
   }
   assert.equal(cityMeetingSceneForDisplay("Разговор дома — София", "Моя обстановка"), "Моя обстановка");
+  assert.match(cityMeetingSceneForDisplay("Разговор дома — София", "Локация: общий дом Макса и Софии. Они находятся дома одновременно. Дополнительные инструкции."),/Макс и София дома/);
 });
 
 test("dialogue context uses Sofia's city clock and distinguishes plans from observations", () => {
