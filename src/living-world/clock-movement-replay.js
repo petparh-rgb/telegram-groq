@@ -1,3 +1,4 @@
+import {normalizeNewYearReplay} from "./new-year-attendance.js";
 // One atomic rules-only pass across an explicitly requested forward jump.
 // The temporary clock is used for simulation only; none of its synthetic
 // real timestamps may be committed as real observations.
@@ -64,6 +65,11 @@ export function advanceSkippedCityMovement({world,worldId,roster,realMs,lastSimu
    journal:exec.journal.map(e=>e.revision>priorRevision?{...e,recordedAt:commit,replayed:true}:e),
    journeys:Object.fromEntries(Object.entries(exec.journeys).map(([id,tr])=>[id,
     {...tr,clockRevision:clock.revision,departRealMs:Math.min(realMs,tr.departRealMs),observedAt:instead(tr.observedAt)}]))};
+ }
+ if(markRaw.living_world_new_year_arrivals!==world.living_world_new_year_arrivals){
+  const kept=normalizeNewYearReplay(markRaw.living_world_new_year_arrivals,world.living_world_new_year_arrivals,worldId,commit);
+  if(kept)state.living_world_new_year_arrivals=kept;
+  else delete state.living_world_new_year_arrivals;
  }
  if(markRaw.living_world_new_year_toast!==world.living_world_new_year_toast){
   state.living_world_new_year_toast={...markRaw.living_world_new_year_toast,recordedAt:commit,replayed:true};

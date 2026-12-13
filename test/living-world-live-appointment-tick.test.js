@@ -74,6 +74,7 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
   lastSimulatedAt:iso(opening),expandedZones:true,privateEgress:true});
  const first=tick(seed,opening);
  assert.equal(first.living_world_execution.arrivals,0,"a calendar plan is not attendance");
+ assert.equal(first.living_world_new_year_arrivals,undefined);
  let next=first;
  for(let now=opening+CITY_APPOINTMENT_POLL_MS;now<=opening+10*M;now+=CITY_APPOINTMENT_POLL_MS)next=tick(next,now);
  for(const {id,name} of guests)assert.equal(next.per_character[id].public_location_id,CITY_NEW_YEAR_FRIENDS.includes(id)?"clublounge":"clubdance",name+" reached the assigned room by midnight");
@@ -83,6 +84,10 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
  const toast=next.living_world_new_year_toast;
  assert.deepEqual(toast?.participantIds,CITY_NEW_YEAR_FRIENDS);
  assert.equal(toast.midnight,opening+120*M);
+ const attendance=next.living_world_new_year_arrivals;
+ assert.deepEqual(attendance.items.map(x=>x.actorId).sort(),[...CITY_NEW_YEAR_FRIENDS].sort());
+ assert.ok(attendance.items.every(x=>x.cityMs>=opening&&x.cityMs<toast.midnight&&!x.replayed));
+ assert.equal(tick({...next,living_world_execution:{...next.living_world_execution,journal:[]}},opening+40*M).living_world_new_year_arrivals,attendance);
  assert.equal(next.club_intoxication,undefined,"a toast is not proof of alcohol");
  assert.equal(next.sofia_private_encounters,undefined);
  assert.equal(tick(next,opening+11*M).living_world_new_year_toast,toast,"no second roll");
@@ -99,6 +104,8 @@ test("New Year's Eve moves the City through real routes at ×12, then resumes or
  assert.equal(replay.world.city_clock_operational_revision,1);
  assert.equal(replay.world.living_world_new_year_toast?.targetId,toast.targetId);
  assert.equal(replay.world.living_world_new_year_toast?.replayed,true);
+ assert.equal(replay.world.living_world_new_year_arrivals?.items.length,4);
+ assert.ok(replay.world.living_world_new_year_arrivals.items.every(x=>x.replayed&&x.recordedAt===iso(opening)));
  assert.equal(replay.world.living_world_new_year_toast?.recordedAt,iso(opening));
  for(const {id,name} of guests)assert.equal(replay.world.per_character[id].public_location_id,CITY_NEW_YEAR_FRIENDS.includes(id)?"clublounge":"clubdance",name+" also reaches the party during a replay");
 });
