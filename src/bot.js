@@ -3680,9 +3680,9 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     });
   }
 
-  // На первом этапе каждый участник обязан дать собственный вклад.
-  // Модель иногда возвращает NONE из-за чрезмерно строгих правил анти-повторов.
-  if (phase === "first" && (!answer || /^NONE$/i.test(answer))) {
+  // Respect intentional silence unless a contribution is required.
+  // Retry empty provider responses and mandatory contributions only.
+  if (phase === "first" && (!answer || (forceContribution && /^NONE$/i.test(answer)))) {
     try {
       const retry = await groq.chat.completions.create({
         model: "qwen/qwen3.8-27b",
