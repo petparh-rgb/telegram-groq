@@ -1830,7 +1830,7 @@ const phone = createPhoneSystem({
       const transcript = formatPrivatePhoneTranscript(memoryCharacter?.name || "Персонаж", [...rows].reverse())
         .replaceAll("Пользователь:", "Макс:");
       const summary = String(call.continuity_summary || "").trim();
-      return [summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
+      return [call.started_at ? "НАЧАЛО ЗВОНКА (время записи): " + String(call.started_at) : "", summary ? "СВОДКА ЗВОНКА (сжатая память всего разговора):\n" + summary : "", transcript]
         .filter(Boolean).join("\n\n");
     }));
 
