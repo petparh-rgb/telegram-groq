@@ -297,10 +297,10 @@ export function limitProviderMessages(messages, maxChars = 18_000, options = {})
     for (const name of priorities) {
       const block = selected.get(name);
       if (!block || remaining <= 0) continue;
-      const allowance = Math.min(block.length, sectionCaps[name] || 500, remaining);
+      const allowance = Math.min(block.length, sectionCaps[name] || 500, remaining - (kept.length ? separator.length : 0));
       if (allowance <= 0) continue;
       kept.push(block.length <= allowance ? block : clip(block, allowance));
-      remaining -= allowance;
+      remaining -= allowance + (kept.length > 1 ? separator.length : 0);
     }
 
     const prefixText = prefix.length > prefixBudget ? clip(prefix, prefixBudget) : prefix;
