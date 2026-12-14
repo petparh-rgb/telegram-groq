@@ -2,6 +2,7 @@ import {createHash} from "node:crypto";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {readCityInterviewNews} from "./city-interviews.js";
+import {readBankPublicResponse} from "./bank-story-rollout.js";
 import {municipalBankField,readMunicipalBankBudget,readMunicipalBankNews} from "./municipal-bank-sale.js";
 import {readProjectFunding} from "./project-funding.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
@@ -55,6 +56,11 @@ function candidates({world,worldId,roster,cityMs}){
   if(budget?.administration?.stage==="failed")add("administration:"+r.at,municipal.administration.reportAt,4,"disappointed","Часть программы новой мэрии не выполнена: проекты остались без бюджета.",
    "Видела отчёт по новой мэрии. Проекты так и стоят. Мне жалко людей, которые их ждали. Надеюсь, тебя не пытаются снова сделать крайним.",
    "В новом отчёте пишут, что проекты отложены. У жителей были основания на них рассчитывать. Что ты об этом думаешь?");
+  const response=readBankPublicResponse(scope);
+  if(response?.silent&&!response.statement)add("bank-silence:"+response.silenceAt,response.silenceAt,5,"worried",
+   "Штаб Гранова использует отсутствие публичного ответа Макса, чтобы усилить слухи о банке.",
+   "Макс, я знаю, ты не любишь интервью. Но пока ты молчишь, Гранов говорит за тебя. Может, скажешь сам пару слов о банке? Не обязательно идти на интервью. Я просто не хочу, чтобы за тебя всё решили другие.",
+   "Я прочитала, как штаб Гранова обыгрывает твоё молчание. Может, стоит ответить коротко и по фактам? Давать интервью для этого не нужно.");
   const banking=readMunicipalBankNews(scope);
   const titleBuy=banking.find(x=>x.key==="municipal-bank-sale"),
     invested=banking.find(x=>x.key==="municipal-bank-recapitalized"),
