@@ -4310,7 +4310,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         if(proposal&&!result.processing&&result.ok&&transcriptData?.active&&transcriptData.id===id&&(!transcriptData.pendingTurnId||transcriptData.finalizing)&&transcriptData.lastId&&transcriptData.lastId!==d.lastId){
           pendingSceneTravel={...proposal,sent:true,lastId:transcriptData.lastId};renderStoryDraft();
         }
-        if(transcriptData&&!result.processing&&!result.finalizing)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
+        if(transcriptData&&result.processing&&result.warning)byId("story-transcript-note").textContent=result.message;
+        else if(transcriptData&&!result.processing&&!result.finalizing)byId("story-transcript-note").textContent=result.message||"Проверь сохранённые реплики.";
       }
     }catch{
       // Check the saved transcript after an interrupted request without resending the turn.

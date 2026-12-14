@@ -506,7 +506,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         const result=sceneView?await storyMessage(userId,id,lastId,resume?"":message.trim(),resume?resumeId:null,wardrobeView,sceneView):
           wardrobeView?await storyMessage(userId,id,lastId,resume?"":message.trim(),resume?resumeId:null,wardrobeView):
           resume?await storyMessage(userId,id,lastId,"",resumeId):await storyMessage(userId,id,lastId,message.trim());
-        json(result.ok ? (result.processing ? 202 : 200) : 409,{ok:Boolean(result.ok),...(result.processing === true ? { processing: true } : {}),message:String(result.message||"").slice(0,400)});
+        json(result.ok ? (result.processing ? 202 : 200) : 409,{ok:Boolean(result.ok),...(result.processing === true ? { processing: true } : {}),message:String(result.message||"").slice(0,400),...(typeof result.warning==="string"?{warning:result.warning.slice(0,160)}:{})});
       })().catch(()=>{if(!response.headersSent)json(503,{error:"unavailable"});});return true;
     }
     if(path==="/city-story-backdrop"){
