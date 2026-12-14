@@ -1,3 +1,5 @@
+import {citySofiaId} from "../src/city-sofia-wardrobe.js";
+import {advanceSofiaSpouseReaction,isSofiaBankRefusal,recordSofiaBankRefusal,sofiaBankFirstAsk} from "../src/living-world/sofia-spouse-reactions.js";
 import {readCitySocial} from "../src/city-social.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -81,4 +83,26 @@ test("public silence gradually intensifies the campaign; an approved statement c
  assert.equal(readBankPublicResponse(args(said,t+3*DAY+1)).heat,0);
  const early=publishBankPublicResponse({...args(world,rumor+1),kind:"pending"});
  assert.ok(!readMunicipalBankNews(args(early,t+2)).some(x=>x.key==="municipal-bank-silence"));
+});
+
+test("Sofia takes Max's actual refusal seriously and asks only once more if he remains silent",()=>{
+ const sofia={id:citySofiaId,age:30},people=[...roster,sofia];
+ const silence=at+5*DAY;
+ const advance=(w,t)=>advanceSofiaSpouseReaction({...args(w,t),roster:people});
+ assert.equal(isSofiaBankRefusal("Нет",{direct:false}),false);
+ assert.equal(isSofiaBankRefusal("Нет",{direct:true}),true);
+ assert.equal(isSofiaBankRefusal("Я не буду давать интервью"),true);
+ assert.equal(isSofiaBankRefusal("Не поднимай эту тему больше"),false);
+ const ask=advance(world,silence);
+ assert.ok(ask.city_sofia_phone_updates.items.some(r=>r.text===sofiaBankFirstAsk.warm));
+ assert.equal(advance(ask,silence+DAY),ask);
+ const refusal=recordSofiaBankRefusal({...args(ask,silence+H),sourceId:"real-story-turn",channel:"home"});
+ assert.notEqual(refusal,ask);
+ assert.equal(advance(refusal,silence+DAY),refusal);
+ const next=advance(refusal,silence+H+DAY);
+ assert.ok(next.city_sofia_phone_updates.items.some(r=>r.text.includes("больше не буду настаивать")));
+ assert.equal(advance(next,silence+2*DAY),next);
+ const approved=publishBankPublicResponse({...args(next,silence+2*DAY),kind:"pending"});
+ assert.equal(approved.city_sofia_phone_updates.items.length,0);
+ assert.equal(advance(approved,silence+2*DAY+H),approved);
 });
