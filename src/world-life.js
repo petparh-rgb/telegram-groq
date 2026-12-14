@@ -1658,7 +1658,7 @@ export function createWorldLifeSystem({
             after:publicInvitationUpdate.ledger});
           if(withInvitationMessages!==nextState)nextState.city_text_inbox=withInvitationMessages.city_text_inbox;
         }
-        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1"]){
+        for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1","city_sofia_relationship_trial"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
         preserveNewYearMemory(nextState,latestState);

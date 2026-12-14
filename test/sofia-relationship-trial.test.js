@@ -6,10 +6,10 @@ import {formatOwnSofiaRelationshipTrial,readSofiaRelationshipTrial} from "../src
 import {chooseSofiaRomanticOpening} from "../src/sofia-romantic-initiative.js";
 
 const now=1780000000000, worldId="city";
-const row={worldId,version:1,partnerIds:[a,v,d],startedAt:now,endsAt:now+86400000};
+const row={worldId,version:1,active:true,partnerIds:[a,v,d],startedAt:now};
 const spec={world:{city_sofia_relationship_trial:row},worldId,realMs:now};
 
-test("the trial is visible only to each confirmed participant and expires exactly at the deadline",()=>{
+test("the trial is visible only to each confirmed participant and remains active until the owner stops it",()=>{
  assert.match(formatOwnSofiaRelationshipTrial({...spec,actorId:s}),/Артём, Влад и Дмитрий — мои любовники/);
  for(const id of [a,v,d]){
   const own=formatOwnSofiaRelationshipTrial({...spec,actorId:id});
@@ -19,7 +19,8 @@ test("the trial is visible only to each confirmed participant and expires exactl
  assert.equal(formatOwnSofiaRelationshipTrial({...spec,actorId:"mayor"}),"");
  assert.equal(formatOwnSofiaRelationshipTrial({...spec,actorId:s,worldId:"different"}),"");
  assert.deepEqual(readSofiaRelationshipTrial({...spec,realMs:now-1}),[]);
- assert.deepEqual(readSofiaRelationshipTrial({...spec,realMs:row.endsAt}),[]);
+ assert.deepEqual(readSofiaRelationshipTrial({...spec,realMs:now+7*86400000}),[a,v,d]);
+ assert.deepEqual(readSofiaRelationshipTrial({...spec,world:{city_sofia_relationship_trial:{...row,active:false}}}),[]);
  assert.deepEqual(readSofiaRelationshipTrial({...spec,world:{city_sofia_relationship_trial:{...row,partnerIds:[a,a,d]}}}),[]);
 });
 
@@ -45,5 +46,5 @@ test("the actual City inbox prompt gets only the recipient's own active status",
  assert.match(input(a),/София — моя любовница/);
  assert.doesNotMatch(input(a),/Влад|Дмитрий/);
  assert.doesNotMatch(input("mayor"),/ЛИЧНЫЙ СТАТУС ОТНОШЕНИЙ/);
- assert.doesNotMatch(input(a,row.endsAt),/ЛИЧНЫЙ СТАТУС ОТНОШЕНИЙ/);
+ assert.match(input(a,now+7*86400000),/София — моя любовница/);
 });
