@@ -177,3 +177,18 @@ test("a persisted cancellation can route again from an aged verified public anch
   assert.equal(advanceLivePublicMovement({...next,world:w}).departures,0,replacement);
  }
 });
+
+test("confirmed Sofia bank job survives route projection and sends her toward the bank",()=>{
+ const id="a68131a1-65b5-4fcc-a948-6ac7bc136c70",at=Date.parse("2027-01-19T10:00:00Z");
+ const stamp=new Date(at).toISOString();
+ const world={per_character:{[id]:{public_location_id:"center",public_location_at:stamp}}};
+ const roster=[{id,name:"София",age:27,cityBusinesses:[{id:"bank",role:"manager",locationId:"bank",since:at-86400000}]}];
+ const input={worldId:"w",world,roster,cityMs:at,realMs:at,lastSimulatedAt:stamp,expandedZones:true};
+ const depart=advanceLivePublicMovement(input);
+ assert.equal(depart.departures,1);
+ assert.equal(depart.world.living_world_execution.journeys[id].toId,"bank");
+ assert.equal(depart.world.per_character[id].public_location_id,null);
+ const arrive=advanceLivePublicMovement({...input,world:depart.world,cityMs:at+10*m,realMs:at+10*m});
+ assert.equal(arrive.arrivals,1);
+ assert.equal(arrive.world.per_character[id].public_location_id,"bank");
+});

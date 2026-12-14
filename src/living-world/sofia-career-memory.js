@@ -89,7 +89,7 @@ function facts({world,worldId,cityMs}){
   const name=cityBusinessListing(e.listingId)?.name;
   if(!name)continue;
   const text=(e.kind==="hire"?"Я приняла в команду: ":e.kind==="assign"?"Я выбрала управляющего: ":
-    e.kind==="fire"?"Я завершила работу с сотрудником: ":"Я сменила управляющего: ")+e.workerName+". Заведение: "+name+".";
+    e.kind==="fire"?"Я завершила работу с сотрудником: ":e.kind==="appoint_deputy"?"Я назначила своим заместителем: ":"Я сменила управляющего: ")+e.workerName+". Заведение: "+name+".";
   events.push({id:e.id,at:e.at,topic:"staff",text,reply:text,
    message:"Макс, новость по команде. "+text});
  }
@@ -115,7 +115,7 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
    if(id==="bank"){
     const staff=world.city_business_staff?.worldId===worldId?world.city_business_staff.entries?.bank:null;
     if(staff&&staff.managerId!==actorId)return [];
-    return ["Я управляющая городским банком, а собственник — Макс. По будням с 10:00 до 17:00 у меня работа в банке: разобраться в отчётах, встретиться с командой и следить за восстановлением. Это план и обязанности, а не утверждение, что я уже в банке или выполнила задачи."];
+    return ["Я управляющая городским банком, а собственник — Макс. По будням с 10:00 до 17:00 у меня работа в банке: разобраться в отчётах, встретиться с командой и следить за восстановлением. Я сама решаю, кого нанять, уволить и кому поручить работу заместителя. Это план и обязанности, а не утверждение, что я уже в банке или выполнила задачи."];
    }
    return ["Я управляю заведением «"+business.name+"», а собственник — Макс."];
   }

@@ -15,7 +15,7 @@ const day=ms=>Math.floor(ms/DAY);
 const actor=p=>String(p?.id??"");
 const adult=p=>key(actor(p))&&/^\d{1,3}$/u.test(String(p.age??"").trim())&&Number(p.age)>=18&&Number(p.age)<=120;
 const npc=p=>adult(p)&&!["макс","max"].includes(String(p.name??"").trim().toLowerCase());
-const kindValid=k=>["hire","fire","assign","remove"].includes(k);
+const kindValid=k=>["hire","fire","assign","remove","appoint_deputy"].includes(k);
 const baseWork=/работ|смен|при[её]м|обслужив|консультир|касс|ресепшен|выступ|репетиц|тренир/iu;
 const employmentByProfile={
  "city-banker":"bank","city-bank-teller":"bank","city-bank-adviser":"bank",
@@ -82,42 +82,51 @@ export function initializeBusinessStaff({world,worldId,listingId,roster,cityMs})
  const s=ledger(world,worldId),authority=readBusinessAuthority(world,worldId,listingId,cityMs);
  return !authority||Object.hasOwn(s.entries,listingId)?world:put(world,s,listingId,initial({listingId,roster,authority}));
 }
-export function applyOwnedStaffDecision({world,worldId,listingId,ownerId,roster,cityMs,kind,workerId,reason="owner_choice"}){
+export function applyOwnedStaffDecision({world,worldId,listingId,ownerId,roster,cityMs,kind,workerId,reason="owner_choice",actingManagerId=null}){
  const l=ledger(world,worldId),authority=readBusinessAuthority(world,worldId,listingId,cityMs);
  if(!authority||authority.ownerId!==ownerId||!Array.isArray(roster)||!kindValid(kind))return null;
+ const delegated=actingManagerId===citySofiaId&&listingId==="bank"&&["hire","fire","appoint_deputy"].includes(kind)&&
+  readSofiaBankAppointment({world,worldId,roster,cityMs})?.id===actingManagerId;
+ if(actingManagerId!==null&&!delegated||kind==="appoint_deputy"&&!delegated)return null;
+ const decisionMaker=delegated?actingManagerId:ownerId;
  const old=staffState({world,worldId,listingId,roster,authority});
  if(kind==="remove")workerId=old.managerId;
- if(!key(workerId)||workerId===ownerId||roster.filter(p=>npc(p)&&actor(p)===workerId).length!==1)return null;
+ if(!key(workerId)||workerId===ownerId||delegated&&workerId===actingManagerId||
+   roster.filter(p=>npc(p)&&actor(p)===workerId).length!==1)return null;
  const onTeam=Object.hasOwn(old.employees,workerId);
+ if(kind==="appoint_deputy"&&(!onTeam||old.deputyId===workerId))return null;
  if((kind==="hire"&&onTeam)||(kind==="assign"&&old.managerId===workerId)||
    ((kind==="fire"||kind==="remove")&&!onTeam)||
    (!onTeam&&Object.keys(old.employees).length>=memberLimit)||!Number.isSafeInteger(old.sequence+1))return null;
  const e={...old,employees:{...old.employees},former:{...old.former},lastDecisionAt:cityMs,sequence:old.sequence+1};
  const person=roster.find(p=>actor(p)===workerId);
  if(kind==="assign"||kind==="hire"){
-  if(!onTeam)e.employees[workerId]={since:cityMs,source:ownerId===citySofiaId?"sofia_hire":"player_hire"};
+  if(!onTeam)e.employees[workerId]={since:cityMs,source:delegated?"sofia_bank_hire":decisionMaker===citySofiaId?"sofia_hire":"player_hire"};
   delete e.former[workerId];
   if(kind==="assign")e.managerId=workerId;
  }else if(kind==="fire"){
   delete e.employees[workerId];
   e.former[workerId]=cityMs;
   if(e.managerId===workerId)e.managerId=null;
- }else e.managerId=null;
- const event={id:"staff-"+listingId+"-"+e.sequence,at:cityMs,kind,actorId:ownerId,workerId,
+  if(e.deputyId===workerId)e.deputyId=null;
+ }else if(kind==="appoint_deputy")e.deputyId=workerId;
+ else e.managerId=null;
+ if(e.managerId!==old.managerId&&listingId==="bank")e.deputyId=null;
+ const event={id:"staff-"+listingId+"-"+e.sequence,at:cityMs,kind,actorId:decisionMaker,workerId,
   listingId,workerName:String(person.name??"Житель").slice(0,80),reason};
  e.history=[...old.history,event].slice(-30);
  let next=put(world,l,listingId,e);
  // Old portfolio/character consumers can keep reading the Max-only manager
  // field. The independent workforce record follows the asset after a gift.
- if(world.city_owned_businesses?.worldId===worldId&&world.city_owned_businesses.entries?.[listingId]?.transferredAt===undefined&&
+ if((kind==="assign"||kind==="remove"||e.managerId!==old.managerId)&&world.city_owned_businesses?.worldId===worldId&&world.city_owned_businesses.entries?.[listingId]?.transferredAt===undefined&&
     Object.hasOwn(world.city_owned_businesses.entries??{},listingId)){
   const titles=world.city_owned_businesses;
   next={...next,city_owned_businesses:{...titles,entries:{...titles.entries,[listingId]:{...titles.entries[listingId],managerId:e.managerId,appointedAt:cityMs}}}};
  }
- const senderId=ownerId===citySofiaId?citySofiaId:"max",listing=listed(listingId);
+ const senderId=decisionMaker===citySofiaId?citySofiaId:"max",listing=listed(listingId);
  const message=kind==="hire"?"Приглашаю в команду: "+listing.name+". Добавлены рабочие смены.":
   kind==="assign"?"Назначаю тебя управляющим: "+listing.name+".":
-  kind==="fire"?"Ты больше не работаешь здесь: "+listing.name+".":
+  kind==="fire"?"Ты больше не работаешь здесь: "+listing.name+".":kind==="appoint_deputy"?"Назначаю тебя своим заместителем в городском банке.":
   "Ты больше не управляешь заведением «"+listing.name+"», но остаёшься в команде.";
  next=appendCityText({world:next,worldId,roster,senderId,recipientId:workerId,text:message,eventKey:event.id,cityMs});
  return {world:next,event};
@@ -137,7 +146,8 @@ export function readWorkerJobs({world,worldId,roster,person,cityMs}){
   if(authority.ownerId!==id&&employee?.since<=cityMs)jobs.push({id:listingId,name:business.name,
    locationId:business.locationId,since:employee.since,role:e.managerId===id?"manager":"employee",
    formerManager:bosses.has(person?.citySchedule?.profile_key)&&e.managerId!==id&&existing===listingId,
-   primary:existing===listingId,trial:employee.source==="sofia_hire"});
+   primary:existing===listingId,...(listingId==="bank"&&e.deputyId===id?{bankDeputy:true}:{}),
+   trial:["sofia_hire","sofia_bank_hire"].includes(employee.source)});
  }
  return {jobs,released};
 }
@@ -166,16 +176,57 @@ function missedTrialDays({world,worldId,person,workerId,since,listingId,cityMs,r
    getCityZoneRoutine(person,d)?.cityBusinessId===listingId;
  }).map(e=>day(e.cityMs)))];
 }
+const bankReviewHours=cityMs=>{
+ const date=new Date(cityMs),dayOfWeek=date.getUTCDay(),hour=date.getUTCHours();
+ return dayOfWeek>=1&&dayOfWeek<=5&&hour>=10&&hour<17;
+};
+function bankReviewDue(world,worldId,cityMs){
+ const t=world?.city_owned_businesses?.worldId===worldId?world.city_owned_businesses.entries?.bank:null;
+ const team=ledger(world,worldId).entries.bank;
+ return t?.managerId===citySofiaId&&(!team||team.managerId===citySofiaId)&&time(t.appointedAt)&&
+  day(t.appointedAt)<day(cityMs)&&bankReviewHours(cityMs)&&(!time(team?.lastBankReviewAt)||day(team.lastBankReviewAt)<day(cityMs));
+}
+function advanceBankStaffing({world,worldId,roster,cityMs,realMs}){
+ if(!bankReviewDue(world,worldId,cityMs))return world;
+ const appt=readSofiaBankAppointment({world,worldId,roster,cityMs});
+ const authority=readBusinessAuthority(world,worldId,"bank",cityMs);
+ if(!appt||!authority)return world;
+ const e=staffState({world,worldId,listingId:"bank",roster,authority}),ctx={world,worldId,roster,cityMs,
+  listingId:"bank",ownerId:authority.ownerId,actingManagerId:citySofiaId};
+ const staff=Object.keys(e.employees).filter(id=>id!==citySofiaId&&roster.some(p=>npc(p)&&actor(p)===id));
+ let decision=null;
+ for(const id of staff){
+  const employee=e.employees[id];
+  if(employee.source!=="sofia_bank_hire"||cityMs-employee.since<3*DAY)continue;
+  if(missedTrialDays({world,worldId,person:roster.find(p=>actor(p)===id),workerId:id,since:employee.since,listingId:"bank",cityMs,realMs}).length>=2){
+   decision={kind:"fire",workerId:id,reason:"two_verified_missed_trial_shifts"};break;
+  }
+ }
+ if(!decision&&(!e.deputyId||!staff.includes(e.deputyId))){
+  const qualified=roster.filter(p=>staff.includes(actor(p))&&fits(p,"bank")).sort((a,b)=>
+   Number(bosses.has(b.citySchedule?.profile_key))-Number(bosses.has(a.citySchedule?.profile_key))||actor(a).localeCompare(actor(b)))[0];
+  if(qualified)decision={kind:"appoint_deputy",workerId:actor(qualified),reason:"bank_management_review"};
+ }
+ if(!decision&&staff.length<2){
+  const candidate=roster.filter(p=>npc(p)&&![citySofiaId,authority.ownerId,...staff].includes(actor(p))&&
+   !Object.hasOwn(e.former,actor(p))&&fits(p,"bank")).sort((a,b)=>actor(a).localeCompare(actor(b)))[0];
+  if(candidate)decision={kind:"hire",workerId:actor(candidate),reason:"fills_bank_staff_vacancy"};
+ }
+ const next=(decision&&applyOwnedStaffDecision({...ctx,...decision})?.world)??world,l=ledger(next,worldId);
+ return put(next,l,"bank",{...(l.entries.bank??e),lastBankReviewAt:cityMs});
+}
 export function sofiaStaffingDue({world,worldId,cityMs}){
  return time(cityMs)&&world?.city_clock?.paused!==true&&world?.city_clock?.manualPause!==true&&
-  Object.keys(businessMarket).some(listingId=>{
+  (bankReviewDue(world,worldId,cityMs)||Object.keys(businessMarket).some(listingId=>{
    const a=readBusinessAuthority(world,worldId,listingId,cityMs),e=ledger(world,worldId).entries[listingId];
    return a?.ownerId===citySofiaId&&cityMs-a.since>=DAY&&(!time(e?.lastDecisionAt)||cityMs-e.lastDecisionAt>=DAY)&&
     (!time(e?.lastReviewAt)||cityMs-e.lastReviewAt>=6*H);
-  });
+  }));
 }
 export function advanceSofiaStaffing({world,worldId,roster,cityMs,realMs}){
  if(!sofiaStaffingDue({world,worldId,cityMs})||!roster?.some(c=>actor(c)===citySofiaId&&npc(c)))return world;
+ const afterBank=advanceBankStaffing({world,worldId,roster,cityMs,realMs});
+ if(afterBank!==world)return afterBank;
  for(const listingId of Object.keys(businessMarket)){
   const a=readBusinessAuthority(world,worldId,listingId,cityMs);
   if(a?.ownerId!==citySofiaId||cityMs-a.since<DAY)continue;
@@ -222,7 +273,7 @@ export function formatOwnEmployerMemory(scope){
  return rows.length?"МОЯ ПАМЯТЬ О РАБОТЕ (сведения о собственнике и должности, не отметка присутствия):\n"+rows.map(j=>
   j.role==="released"?"Я больше не работаю здесь: "+j.name+".":
     "Место работы: "+j.name+". Собственник и мой работодатель: "+j.owner+". "+
-      (j.role==="manager"?"Я управляю заведением.":"Я сотрудник, а не управляющий.")).join("\n"):"";
+      (j.role==="manager"?"Я управляю заведением.":j.bankDeputy?"Я заместитель управляющей Софии.":"Я сотрудник, а не управляющий.")).join("\n"):"";
 }
 export const isEmployerQuestion=text=>/работодател|на кого.{0,20}работаешь|кто.{0,25}(?:владелец|владеет|купил|хозяин).{0,32}(?:зал|клуб|банк|кафе|тц|агентств)|ты знаешь.{0,18}(?:купил|владею).{0,35}(?:зал|клуб|банк|кафе|тц|агентств)/iu.test(String(text??""));
 export function replyFromEmployerMemory(scope){
