@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {readCityInterviewNews} from "./city-interviews.js";
-import {municipalBankField,readMunicipalBankBudget} from "./municipal-bank-sale.js";
+import {municipalBankField,readMunicipalBankBudget,readMunicipalBankNews} from "./municipal-bank-sale.js";
 import {readProjectFunding} from "./project-funding.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 
@@ -55,6 +55,19 @@ function candidates({world,worldId,roster,cityMs}){
   if(budget?.administration?.stage==="failed")add("administration:"+r.at,municipal.administration.reportAt,4,"disappointed","Часть программы новой мэрии не выполнена: проекты остались без бюджета.",
    "Видела отчёт по новой мэрии. Проекты так и стоят. Мне жалко людей, которые их ждали. Надеюсь, тебя не пытаются снова сделать крайним.",
    "В новом отчёте пишут, что проекты отложены. У жителей были основания на них рассчитывать. Что ты об этом думаешь?");
+  const banking=readMunicipalBankNews(scope);
+  const titleBuy=banking.find(x=>x.key==="municipal-bank-sale"),
+    invested=banking.find(x=>x.key==="municipal-bank-recapitalized"),
+    recovered=banking.find(x=>x.key==="municipal-bank-restored");
+  if(titleBuy)add(titleBuy.key,titleBuy.at,4,"thoughtful","Макс купил городской банк; восстановление ещё впереди.",
+   "Увидела новость о покупке. Помню, мы говорили, что это ещё не конец истории. Как тебе сейчас, когда решение уже принято?",
+   "В новостях подтвердили покупку банка. До восстановления ещё далеко. Ты доволен, что всё-таки пошёл на это?");
+  if(invested)add(invested.key,invested.at,4,"thoughtful","Макс отдельно вложил капитал в восстановление банка.",
+   "Прочитала, что ты уже вложил деньги в восстановление. Надеюсь, у людей станет меньше тревоги за сбережения. Тебе самому теперь спокойнее?",
+   "Подтвердили, что деньги пошли в капитал. Здорово, что это не осталось обещанием. Ты уже знаешь, как будут проверять результат?");
+  if(recovered)add(recovered.key,recovered.at,5,"proud","Городской банк вернулся к обычной работе после вложения Макса.",
+   "Банк снова работает как обычно. Помню, сколько ты думал, прежде чем решиться. Я рада за тебя. И за людей, которые хранили там деньги.",
+   "Увидела, что банк восстановился. Это хорошая новость. Надеюсь, ты тоже можешь наконец немного выдохнуть.");
   const interview=readCityInterviewNews({...scope,roster}).find(p=>p.title==="Интервью с Андреем Ветровым: зачем город продаёт банк");
   if(interview)add(interview.key,interview.at,4,"thoughtful","Вышло интервью Дарьи с Ветровым о продаже банка и его дружбе с Максом.",
    "Я прочитала интервью Ветрова. Дарья прямо спросила про вашу дружбу. Мне понравилось, что она не стала говорить за тебя. Тебя задело, что это снова вынесли на публику?",
