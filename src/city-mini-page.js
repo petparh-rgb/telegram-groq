@@ -3632,10 +3632,21 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }else if(commerceView==="business"){
       const businessDisabled=disabled||!businessAtHome();
       if(!businessAtHome())panel.append(element("p","Покупки, подарки и кадровые решения доступны только дома.","muted"));
+      const city=s.municipalBudget;
+      if(city){
+        panel.append(commerceRow("Бюджет города",commerceCredit(city.available)));
+        if(city.saleIncome>0)panel.append(commerceRow("Поступление от продажи банка","+"+commerceCredit(city.saleIncome)));
+        else if(city.shortfall>0)panel.append(commerceRow("Не хватает на запланированные расходы",commerceCredit(city.shortfall)));
+        if(city.electionAt)panel.append(commerceRow(city.result?"Итог выборов":"Следующие выборы мэра",
+          city.result?city.result.winnerName:vacationDate(city.electionAt)));
+        if(city.forecast)panel.append(commerceRow("Поддержка действующего мэра: "+city.forecast.support+"%","Это оценка, а не итог голосования."));
+        if(city.mood)panel.append(commerceRow("Настроение города",city.mood.label));
+      }
       panel.append(element("h3","Готовый бизнес"),element("p","Чистая прибыль поступает владельцу. Управляющий ведёт заведение, но не получает права на бизнес.","muted"));
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
         const row=commerceRow(b.name,b.owned?(b.owned.transferred?(b.owned.recipientId?"Подарено: "+commerceContact(b.owned.recipientId):"Передано Софии"):"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
         row.append(element("p",b.details,"muted"));
+        if(b.id==="bank"&&city?.seller)row.append(element("p","Собственник и продавец: "+city.seller,"muted"));
         if(b.owned){
           row.append(element("p","Выручка: "+commerceCredit(b.owned.gross)+" · Расходы: "+commerceCredit(b.owned.costs),"muted"));
           row.append(element("p","Зачислено: "+commerceCredit(b.owned.paid)+" · Последний день: "+commerceCredit(b.owned.lastProfit),"muted"));

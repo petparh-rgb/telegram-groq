@@ -59,7 +59,7 @@ export function cityResidentAddresses(worldId,person){
  const max=id==="max",loc=max?"businesscenteroffice":configured[0],place=cityPlaceIdentity(loc);
  if(!place||getCityLocation(loc)?.private)return null;
  const shared=max||id===citySofiaId;
- return {characterId:id,home:housing(worldId,id,shared,shared||prestigeRoles.has(person?.staffOriginalSchedule?.profile_key??profile)),
+ return {characterId:id,home:housing(worldId,id,shared,shared||prestigeRoles.has(person?.staffOriginalSchedule?.profile_key??person?.formerCivicSchedule?.profile_key??profile)),
   work:{id:"work-"+hash(worldId,id),buildingId:place.buildingId,roomId:place.roomId||"workroom-"+hash(loc,configured[1]),locationId:loc,
     label:max?"Кабинет Макса · Бизнес-центр":configured[1],scheduled:registeredJob&&Boolean(getCityLocation(slot))}};
 }

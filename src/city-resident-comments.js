@@ -75,7 +75,7 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      const cue=socialCommentCue(post,mode);
      if(!cue)return [];
      const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
-     const interview=mode==="news"&&post.discussionTopic?.startsWith("interview-");
+     const interview=mode==="news"&&(post.discussionTopic?.startsWith("interview-")||post.discussionTopic?.startsWith("municipal-bank-"));
      const max=cue.bold||interview?5:mode==="mature"?3:2;
      const minGap=cue.bold?H:3*H;
      const eligible=post.at===null?mode==="news"&&!prior.length:
@@ -93,12 +93,15 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
  }
  // Civic replies are delayed, bounded, and grounded in an existing comment.
  for(const post of newsPosts??[]){
-   if(!idPattern.test(post?.id)||!post.discussionTopic?.startsWith("interview-")||!cityTime(post.at)||cityMs-post.at>72*H)continue;
+   const bankDebate=post.discussionTopic?.startsWith("municipal-bank-");
+   if(!idPattern.test(post?.id)||(!bankDebate&&!post.discussionTopic?.startsWith("interview-"))||!cityTime(post.at)||cityMs-post.at>72*H)continue;
    const thread=rows.filter(r=>lane(r,"news",post));
    if(thread.filter(r=>r.replyTo).length>=2)continue;
    const parent=thread.find(r=>!r.replyTo&&r.at<=cityMs-H&&!thread.some(x=>x.replyTo===r.id));
    if(!parent)continue;
-   const lines=/срок|результат|отч[её]т|документ/iu.test(parent.text)?
+   const lines=bankDebate?["Спросить мэрию — правильно. Слухи про тайный контроль не заменят ответа по документам.",
+     "Спорить о продаже можно. Главное — не путать претензии к решению мэра с доказательствами против Макса."]:
+     /срок|результат|отч[её]т|документ/iu.test(parent.text)?
      ["Согласен, к этому вопросу стоит вернуться после публикации результатов.","Можно попросить редакцию уточнить, где проверять эту информацию."]:
      ["Этот вопрос стоит передать Дарье для следующего интервью.","Интересно было бы услышать ответ на этот вопрос в следующем материале."];
    const options=uniqueLines(lines,post,"news");

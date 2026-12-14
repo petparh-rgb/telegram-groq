@@ -1,3 +1,4 @@
+import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {isBusinessCommerceAction} from "./living-world/commerce-phone.js";
 import {isEmployerQuestion,isPublicBusinessQuestion,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
 import {readSofiaCareerReputation,replyFromSofiaCareerMemory,sofiaCareerQuestion} from "./living-world/sofia-career-memory.js";
@@ -1740,6 +1741,9 @@ const phone = createPhoneSystem({
     const careerReply=state?.world_state&&replyFromSofiaCareerMemory({world:state.world_state,worldId:String(worldId),
       actorId:String(character.id),cityMs:cityTimeAt(readCityClock(state.world_state.city_clock),Date.now()).getTime(),question:query});
     if(careerReply)return careerReply;
+    const municipalReply=state?.world_state&&replyFromMunicipalMemory({world:state.world_state,worldId:String(worldId),
+      actorId:String(character.id),cityMs:cityTimeAt(readCityClock(state.world_state.city_clock),Date.now()).getTime(),question:query});
+    if(municipalReply)return municipalReply;
     if(state?.world_state&&(isEmployerQuestion(query)||isPublicBusinessQuestion(query))){
       const world=state.world_state,roster=await loadScheduledCityResidents(String(worldId),{operatorRead:true,careerWorld:world});
       const scope={world,worldId:String(worldId),roster,actorId:String(character.id),
@@ -4797,11 +4801,14 @@ async function handleSofiaCareerDialogue(ctx,story,turn,text,generationMode){
   const spoken=playerSpeechOnly(text);
   if(!ctx.miniStory||!story.world_id||story.characters?.length!==1||String(story.characters[0].id)!==citySofiaId)return false;
   const setup=careerDreamQuestion(spoken)||maxAgencyProposal(spoken);
-  if(!setup&&!sofiaCareerQuestion(spoken))return false;
+  if(!setup&&!sofiaCareerQuestion(spoken)&&!isMunicipalMemoryQuestion(spoken))return false;
   const scope=String(story.world_id),storyId=String(story.id),turnId=String(turn.id);
   const home=setup&&await careerSceneRoom(ctx.chat.id,story,story.characters);
-  const recall=world=>replyFromSofiaCareerMemory({world,worldId:scope,actorId:citySofiaId,
-    cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:spoken});
+  const recall=world=>{
+    const args={world,worldId:scope,actorId:citySofiaId,
+      cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:spoken};
+    return replyFromMunicipalMemory(args)??replyFromSofiaCareerMemory(args);
+  };
   const line=home?await careerMutationLease(scope,async()=>{
     const row=await readCityClockState(scope);
     if(!row?.world_state||cityClockPending(row.world_state))return null;
@@ -8904,15 +8911,16 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false,careerWorl
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
   const context=careerWorld?{career:readSofiaCareer(careerWorld,String(worldId)),business:careerWorld.city_owned_businesses,
-    staffing:careerWorld.city_business_staff,clock:careerWorld.city_clock}:
+    staffing:careerWorld.city_business_staff,clock:careerWorld.city_clock,municipal:careerWorld.city_municipal_bank}:
     (await db("bot_world_states",{world_id:"eq."+String(worldId),
-      select:"career:world_state->"+sofiaCareerField+",business:world_state->city_owned_businesses,staffing:world_state->city_business_staff,clock:world_state->city_clock",limit:"1"}))?.[0]??{};
+      select:"career:world_state->"+sofiaCareerField+",business:world_state->city_owned_businesses,staffing:world_state->city_business_staff,clock:world_state->city_clock,municipal:world_state->city_municipal_bank",limit:"1"}))?.[0]??{};
   const scope=String(worldId),career=context.career;
-  const roster=rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity})=>
-    sofiaCareerProfession(career?.worldId===scope?career:null,
-      {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}}));
-  const staffingWorld={city_sofia_career:career,city_owned_businesses:context.business,city_business_staff:context.staffing};
   const cityMs=cityTimeAt(readCityClock(context.clock),Date.now()).getTime();
+  const roster=rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity})=>
+    projectCityElectionRole(sofiaCareerProfession(career?.worldId===scope?career:null,
+      {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}}),
+      context.municipal?.worldId===scope?context.municipal:null,cityMs));
+  const staffingWorld={city_sofia_career:career,city_owned_businesses:context.business,city_business_staff:context.staffing};
   return roster.map(person=>{
     const {jobs,released}=readWorkerJobs({world:staffingWorld,worldId:scope,roster,person,cityMs});
     const owner=readResidentBusinesses(context.business,scope,String(person.id)).filter(b=>b.role==="owner");

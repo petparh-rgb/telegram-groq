@@ -51,7 +51,7 @@ export function createCityCommerceRuntime({
           committed.world_state?.living_world_finance_player_id!==result.world.living_world_finance_player_id||
           action.action.startsWith("chat_")&&["living_world_city_economy","living_world_city_inventory","living_world_chat_money_requests","city_text_inbox"].some(key=>
             !isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
-          ["buy_business","business_role","business_staff"].includes(action.action)&&["city_business_staff","city_owned_businesses","city_sofia_career","city_sofia_career_memory","city_text_inbox","living_world_city_economy"].some(key=>
+          ["buy_business","business_role","business_staff"].includes(action.action)&&["city_municipal_bank","city_business_staff","city_owned_businesses","city_sofia_career","city_sofia_career_memory","city_text_inbox","living_world_city_economy"].some(key=>
             !isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
           action.action==="fund_project"&&(!isDeepStrictEqual(committed.world_state?.living_world_project_funding,result.world.living_world_project_funding)||
             !isDeepStrictEqual(committed.world_state?.living_world_city_economy,result.world.living_world_city_economy))) {
