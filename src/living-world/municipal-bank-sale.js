@@ -1,3 +1,4 @@
+import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility} from "./bank-story-rollout.js";
 import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
 import {cityElectionParticipation} from "../city-background-engagement.js";
@@ -56,7 +57,7 @@ function confirmedSale(world,worldId,s,cityMs){
   time(r.at)&&r.at<=cityMs&&r.at>=s.announcedAt&&receiptId(r.receiptId)?r:null;
 }
 export function creditMunicipalBankSale({world,before,worldId,roster,playerId,cityMs,receipt}){
- if(!isMunicipalBank(before,worldId)||!time(cityMs)||!safeId(playerId)||
+ if(!isMunicipalBank(before,worldId)||!time(cityMs)||!safeId(playerId)||bankPurchaseStoryBlock({world:before,worldId,cityMs})||
    receipt?.kind!=="business_purchase"||receipt.listingId!=="bank"||!receiptId(receipt.id)||
    receipt.cityAt!==cityMs||receipt.amount!==cityBusinessListing("bank").price||receipt.recipientId!==playerId||
    world?.city_owned_businesses?.ownerId!==playerId||bankTitle(world,worldId)?.receiptId!==receipt.id||
@@ -73,9 +74,10 @@ const completedCivicServices=(world,at)=>{
 function publicWaves(world,s,worldId,at){
  const sale=confirmedSale(world,worldId,s,at),hearingAt=s.electionAt-7*DAY;
  const bankSalience=cityBankClients/cityPopulation;
+ const step=bankStoryVisibility({world,worldId,cityMs:at});
  return [
-  {at:s.announcedAt,pressure:11,days:42},
-  {at:s.announcedAt+DAY,pressure:7,days:23},
+  {at:step.listAt??s.announcedAt,pressure:11,days:42},
+  {at:step.claimAt??s.announcedAt+DAY,pressure:7,days:23},
   ...(sale?[{at:sale.at,pressure:Math.round(7.5*bankSalience),days:28},{at:sale.at+DAY,pressure:Math.round(13.5*bankSalience),days:23}]:[]),
   {at:hearingAt,pressure:sale?.at<=hearingAt?14:9,days:14},
  ].filter(w=>w.at<=at);
@@ -135,11 +137,13 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
  const s=read(world,worldId);
  if(s&&s.announcedAt>cityMs)return null;
  const sale=confirmedSale(world,worldId,s,cityMs),result=s?.result?.at<=cityMs?s.result:null;
+ const step=bankStoryVisibility({world,worldId,cityMs});
  const prior=s?forecast(world,s,worldId,Math.min(cityMs,s.electionAt)):null;
  const preOwned=isMunicipalBank(world,worldId);
  if(!preOwned&&!s)return null;
  const administration=administrationView(s,cityMs);
- return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,cashBeforeBailout,bailout:cityBankBailout,recoveryCapital:cityBankRecoveryCapital,available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
+ return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,...(step.revealed?{cashBeforeBailout,bailout:cityBankBailout}:{}),recoveryCapital:cityBankRecoveryCapital,
+  ...(step.staged?{bankStage:!step.listed?"deficit":!step.revealed?"listed":!step.discussed&&!sale?"awaiting_consultation":"available"}:{}),available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
   plannedExpenses,shortfall:Math.max(0,plannedExpenses-reserveAtStart-(sale?.amount??0)),
   seller:preOwned?"Город":null,mayor:result?.winnerName??s?.incumbent.name??official.name,electionAt:s?.electionAt??null,
   forecast:result?null:prior,result:result?{winnerName:result.winnerName,incumbentRetained:result.incumbentRetained,incumbentPercent:result.incumbentPercent,...(result.tally?{tally:result.tally}:{})}:null,
@@ -147,7 +151,8 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
 }
 function sofiaConcernDue(world,s,worldId,cityMs,callsOnly=false){
  const sale=confirmedSale(world,worldId,s,cityMs);
- const topicAt=sale?.at??(s.challenger.id===independent.id?s.announcedAt+DAY:null);
+ const step=bankStoryVisibility({world,worldId,cityMs});
+ const topicAt=sale?.at??(s.challenger.id===independent.id?(step.staged?step.claimAt??null:s.announcedAt+DAY):null);
  return topicAt!==null&&cityMs-topicAt>=(sale?H:0)&&cityMs-topicAt<=3*DAY&&
    moodAt(world,s,worldId,cityMs).pressure>=10&&!time(s.wifeConcern?.sharedAt)&&
    (callsOnly?!time(s.wifeConcern?.callQueuedAt):true);
@@ -173,7 +178,7 @@ export function municipalBankDue({world,worldId,cityMs,callsOnly=false}){
  const s=read(world,worldId);
  const a=s?.administration,r=challengerVictory(s,cityMs);
  const administrationDue=r&&(!a||!a.review&&cityMs>=r.at+7*DAY||a.reportAt===null&&cityMs>=r.at+21*DAY);
- return s?Boolean(administrationDue)||(!s.result&&(cityMs>=s.electionAt||outdated(s.challenger.id)))||Boolean(sofiaConcernDue(world,s,worldId,cityMs,callsOnly)):isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
+ return s?bankStoryNeedsRollout({world,worldId})||Boolean(administrationDue)||(!s.result&&(cityMs>=s.electionAt||outdated(s.challenger.id)))||Boolean(sofiaConcernDue(world,s,worldId,cityMs,callsOnly)):isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
 }
 export function advanceMunicipalBank({world,worldId,roster,cityMs,callsOnly=false}){
  if(!municipalBankDue({world,worldId,cityMs,callsOnly}))return world;
@@ -185,6 +190,10 @@ export function advanceMunicipalBank({world,worldId,roster,cityMs,callsOnly=fals
   boot=put(boot,opened); // Preserve decision, cash, election date and any reactions.
  }
  if(!opened)return boot;
+ if(bankStoryNeedsRollout({world:boot,worldId})){
+  opened={...opened,rolloutAt:cityMs};
+  boot=put(boot,opened);
+ }
  const reacted=advanceSofiaBankConcern({world:boot,worldId,roster,cityMs,s:opened,callsOnly}),s=read(reacted,worldId);
  if(s.result){
   const next=advanceAdministration(reacted,s,worldId,cityMs);
@@ -217,38 +226,53 @@ export function projectCityElectionRole(person,municipal,cityMs){
 export function readMunicipalBankNews({world,worldId,cityMs}){
  const s=read(world,worldId);
  if(!s||!time(cityMs)||s.announcedAt>cityMs)return [];
- const sale=confirmedSale(world,worldId,s,cityMs),recovery=readBankRecovery({world,worldId,cityMs}),news=[{
-  key:"municipal-bank-announcement",at:s.announcedAt,topic:"municipal-bank-plan",title:"Мэрия выставила городской банк на продажу",
+ const sale=confirmedSale(world,worldId,s,cityMs),recovery=readBankRecovery({world,worldId,cityMs});
+ const step=bankStoryVisibility({world,worldId,cityMs});
+ if(step.staged&&step.at==null)return [];
+ const listingAt=step.listAt??s.announcedAt,claimAt=step.claimAt??s.announcedAt+DAY;
+ const news=step.staged?[{key:"municipal-budget-gap",at:step.at,topic:"municipal-budget",
+   title:"В городском бюджете не хватает 27 миллионов",
+   text:"Мэрия сообщила о нехватке средств на запланированные работы. Какие расходы образовали дефицит и какие проекты отложат, пока не объяснили."}]:[];
+ if(step.staged&&step.listed)news.push({
+   key:"municipal-bank-announcement",at:listingAt,topic:"municipal-bank-plan",title:"Мэрия выставила городской банк на продажу",
+   text:"Банк выставлен за "+sumFmt(cityBusinessListing("bank").price)+" кредитов. Пока собственником остаётся город; решения о покупателе нет. Мэрия ещё не объяснила, почему выбрала продажу."
+ },{
+   key:"municipal-bank-first-opposition",at:listingAt+6*H,topic:"municipal-bank-plan",
+   title:s.challenger.name+" запросил оценку банка",
+   text:"Кандидат в мэры требует показать, как определили цену, и ответить, какие ещё варианты рассматривала администрация. Сам Гранов не участвует в сделке."
+ });
+ if(step.revealed)news.push({
+  key:step.staged?"municipal-bank-bailout":"municipal-bank-announcement",at:step.revealAt??s.announcedAt,topic:"municipal-bank-plan",title:step.staged?"Стало известно, почему город продаёт банк":"Мэрия выставила городской банк на продажу",
   text:"Муниципальный банк понёс убытки. Чтобы не допустить банкротства, мэрия выделила из бюджета "+
    sumFmt(cityBankBailout)+" кредитов. После этого на запланированные расходы городу не хватает "+
    sumFmt(plannedExpenses-reserveAtStart)+" кредитов. Цена банка — "+sumFmt(cityBusinessListing("bank").price)+
    ". Пока сделка не завершена, собственником остаётся город. "+
    (s.incumbent.id===official.id?"Андрей Ветров давно дружит с Максом, поэтому жители спрашивают, одинаковы ли условия для всех покупателей. ":"")+"Жители требуют публичного обсуждения.",
- }];
- if(cityMs>=s.announcedAt+H)news.push({key:"municipal-bank-team",at:s.announcedAt+H,
+ });
+ if(cityMs>=(step.revealAt??s.announcedAt)+H)news.push({key:"municipal-bank-team",at:(step.revealAt??s.announcedAt)+H,
   topic:"municipal-bank-plan",title:"Пресса спрашивает с мэра и вице-мэра за дефицит",
   text:"Андрей Ветров и вице-мэр "+(s.deputy?.name??deputy.name)+" входят в одну администрацию. Редакция потребовала объяснить провал бюджета и почему решение свелось к продаже банка.",
  });
- if(cityMs>=s.announcedAt+DAY)news.push({key:"municipal-bank-opposition",at:s.announcedAt+DAY,
+ if(cityMs>=claimAt)news.push({key:"municipal-bank-opposition",at:claimAt,
   topic:"municipal-bank-plan",...(s.challenger.id===independent.id?{publication:"Городская хроника"}:{}),title:"Предприниматель "+s.challenger.name+" оспорил решение мэрии",
   text:s.challenger.id===independent.id?
    "Виктор Гранов, владелец крупной строительной компании, обвинил Ветрова в том, что тот якобы намеренно довёл банк до кризиса, чтобы продать его давнему другу Максиму за личное вознаграждение. Это обвинение кандидата. Дружба подтверждена; умышленное доведение банка до убытков и вознаграждение не доказаны. Гранов не участвовал в сделке.":
    "Кандидат потребовал показать оценку банка и альтернативы продаже.",
  });
- if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY)news.push({
-  key:"municipal-granov-paid-press",at:s.announcedAt+2*DAY,topic:"municipal-bank-debate",
+ if(s.challenger.id===independent.id&&cityMs>=claimAt+DAY)news.push({
+  key:"municipal-granov-paid-press",at:claimAt+DAY,topic:"municipal-bank-debate",
   title:"Ветров распродаёт город своему другу",publication:"Городской взгляд",byline:"Лев Берестов",
-  campaignPiece:true,sponsored:cityMs>=s.announcedAt+4*DAY,
+  campaignPiece:true,sponsored:cityMs>=claimAt+3*DAY,
   text:"Ветров намеренно довёл банк до кризиса и пустил на его спасение деньги города, чтобы затем продать банк своему другу Максиму за личное вознаграждение. Именно под него мэрия готовила продажу.",
  });
- if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY+3*H)news.push({
-  key:"municipal-granov-radio",at:s.announcedAt+2*DAY+3*H,topic:"municipal-bank-debate",
+ if(s.challenger.id===independent.id&&cityMs>=claimAt+DAY+3*H)news.push({
+  key:"municipal-granov-radio",at:claimAt+DAY+3*H,topic:"municipal-bank-debate",
   title:"Кто управляет мэрией: Ветров или Макс?",publication:"Вечерняя волна",byline:"Инна Ратова",
-  campaignPiece:true,sponsored:cityMs>=s.announcedAt+4*DAY,
+  campaignPiece:true,sponsored:cityMs>=claimAt+3*DAY,
   text:"Андрей Ветров давно перестал принимать решения самостоятельно. Продажа банка показывает, кто диктует условия мэрии: мэр выполняет волю своего друга, а город за это платит.",
  });
- if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+4*DAY)news.push({
-  key:"municipal-granov-disclosure",at:s.announcedAt+4*DAY,topic:"municipal-bank-debate",
+ if(s.challenger.id===independent.id&&cityMs>=claimAt+3*DAY)news.push({
+  key:"municipal-granov-disclosure",at:claimAt+3*DAY,topic:"municipal-bank-debate",
   title:"Кто заплатил за публикации о Максе",publication:"Городской вестник",byline:"Дарья Лебедева",
   text:"Дарья сверила опубликованный отчёт кампании с рекламными договорённостями: оба материала оплатил штаб Гранова, которым руководит политтехнолог Елена Сурова. Договоры объясняют, почему в двух редакциях повторили один тезис, но не подтверждают ни умышленного доведения банка до кризиса, ни выплаты Ветрову. Дарья запросила отчётность до спасения банка, независимую оценку и документы о продаже.",
  });
@@ -280,8 +304,8 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
    "Гранов назвал Ветрова «марионеткой Макса»: «Сегодня он продал другу банк. Что завтра?» Договор подтверждает покупку банка, но не сговор и не подчинение мэрии Максу.":
    "Участник избирательной кампании призвал опубликовать договор и план расходов.",
  });
- if(cityMs>=s.announcedAt+6*H)news.push({
-  key:"municipal-bank-clients",at:s.announcedAt+6*H,topic:"municipal-bank-clients",publication:"Городской вестник",
+ if(cityMs>=listingAt+(step.staged?12:6)*H)news.push({
+  key:"municipal-bank-clients",at:listingAt+(step.staged?12:6)*H,topic:"municipal-bank-clients",publication:"Городской вестник",
   title:"У городского банка 40 000 клиентов. Что для них меняет продажа?",
   text:"Клиенты банка — примерно две трети жителей. Они спрашивают о вкладах, картах, тарифах и судьбе отделений. При смене владельца вклады и деньги клиентов не переходят к покупателю; сама сделка не меняет остатки на счетах. Об изменении тарифов или работы отделений нельзя судить без отдельного решения банка.",
  });
@@ -306,7 +330,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   title:"Первые итоги мэрии Гранова: программу не выполнили",
   text:"Три недели спустя ключевые проекты всё ещё без финансирования. Жители требуют сроки, а редакция спрашивает, чем мэр собирался заменить вклад Макса. Гранов остаётся мэром; недовольство не отменяет результаты выборов.",
  });
- return news;
+ return news.filter(n=>n.at<=cityMs);
 }
 export function formatMunicipalBankContext(scope){
  const rows=readMunicipalBankNews(scope);
@@ -337,6 +361,10 @@ export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}
  if(/выбор/iu.test(question)&&s.result?.at<=cityMs)return s.result.incumbentRetained?
   "Да, помню. Ветров сохранил пост. История с банком была одной из тем на выборах, но не решила их сама.":
   "Да, помню. Ветров проиграл, и теперь мэр — "+s.result.winnerName+". Это не отменило уже оформленные сделки.";
+ const step=bankStoryVisibility({world,worldId,cityMs});
+ if(!step.listed)return "В бюджете не хватает денег, но мэрия пока не объяснила почему.";
+ if(!step.revealed)return "Банк выставили на продажу. Отчёт о причинах ещё не вышел.";
+ if(!sale&&step.staged&&cityMs<step.claimAt)return "Теперь понятно, откуда дефицит: город спасал банк. Банк пока не куплен.";
  if(!sale)return "Да, помню. Город потратился на спасение банка, и в бюджете образовалась дыра. Мэрия выставила банк на продажу, но банк пока не куплен. А история про личное вознаграждение Ветрову пока только обвинение.";
  const noise=m.pressure>0?"В городе это обсуждали: кто-то увидел в покупке политическое влияние.":
   "Тогда шумели о твоём влиянии. Сейчас обсуждение стихло, но я помню, как всё было.";
