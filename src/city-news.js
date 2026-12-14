@@ -1,5 +1,5 @@
 import {readMunicipalBankNews} from "./living-world/municipal-bank-sale.js";
-import {readPublicBusinessTitleNews} from "./living-world/city-business-staff.js";
+import {readPublicBusinessTitleNews,readSofiaBankAppointmentNews} from "./living-world/city-business-staff.js";
 import {readSofiaAgencyMilestoneNews} from "./living-world/sofia-career-memory.js";
 import {readSofiaCareerNews} from "./living-world/sofia-career.js";
 import {readHolidayEncoreNews} from "./living-world/holiday-encore.js";
@@ -53,6 +53,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
    push(event.key,event.at,[event.title,event.text],"city",undefined,"sofia");
  for(const event of readMunicipalBankNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.topic,event.byline,event.key==="municipal-bank-opposition"&&event.publication?"granov":event.topic==="municipal-bank-election"?"cityhall":"bank",undefined,event.publication,event.sponsored,event.format);
+ for(const event of readSofiaBankAppointmentNews({world,worldId,roster,cityMs}))
+   push(event.key,event.at,[event.title,event.text],event.topic,undefined,"bank",undefined,event.publication,false,event.format);
  for(const event of readPublicBusinessTitleNews({world,worldId,roster,cityMs}))
    push(event.key,event.at,[event.title,event.text],"city");
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))

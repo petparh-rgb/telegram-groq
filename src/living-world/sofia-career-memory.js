@@ -111,7 +111,14 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
   const business=cityBusinessListing(id);
   if(!business||!e)return [];
   if(e.recipientId===actorId&&known({at:e.transferredAt},cityMs)&&id!=="model-agency")return ["Я владею бизнесом «"+business.name+"»: Макс его подарил."];
-  if(e.managerId===actorId&&known({at:e.appointedAt},cityMs))return ["Я управляю заведением «"+business.name+"», а собственник — Макс."];
+  if(e.managerId===actorId&&known({at:e.appointedAt},cityMs)){
+   if(id==="bank"){
+    const staff=world.city_business_staff?.worldId===worldId?world.city_business_staff.entries?.bank:null;
+    if(staff&&staff.managerId!==actorId)return [];
+    return ["Я управляющая городским банком, а собственник — Макс. По будням с 10:00 до 17:00 у меня работа в банке: разобраться в отчётах, встретиться с командой и следить за восстановлением. Это план и обязанности, а не утверждение, что я уже в банке или выполнила задачи."];
+   }
+   return ["Я управляю заведением «"+business.name+"», а собственник — Макс."];
+  }
   return [];
  });
  const anchors=events.filter(e=>["agency","foundation"].includes(e.id));

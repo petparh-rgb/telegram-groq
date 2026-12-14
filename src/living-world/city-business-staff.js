@@ -239,6 +239,29 @@ export function replyFromEmployerMemory(scope){
   (j.role==="manager"?"Я управляю заведением «"+j.name+"».":rom&&j.id==="gym"?"Я по-прежнему тренер в зале.":"Место работы не изменилось: «"+j.name+"».");
 }
 
+// Bank manager is a public office, not ownership or a visit. Only the
+// authoritative, current roster appointment can disclose it.
+export function readSofiaBankAppointment({world,worldId,roster=[],cityMs}){
+ const title=world?.city_owned_businesses?.worldId===worldId?world.city_owned_businesses.entries?.bank:null;
+ const team=readBusinessTeam({world,worldId,listingId:"bank",roster,cityMs});
+ const sofia=roster.find(p=>actor(p)===citySofiaId&&npc(p));
+ if(!sofia||!team||team.managerId!==citySofiaId||title?.managerId!==citySofiaId||
+   !time(title.appointedAt)||title.appointedAt<title.since||title.appointedAt>cityMs)return null;
+ return {id:citySofiaId,name:String(sofia.name||"София"),at:title.appointedAt,ownerId:team.ownerId};
+}
+export function readSofiaBankAppointmentNews(scope){
+ const job=readSofiaBankAppointment(scope);
+ if(!job)return [];
+ return [
+  {key:"bank-manager-"+job.at,at:job.at,title:"София назначена управляющей городским банком",
+   text:"Назначение зафиксировано в реестре. София руководит работой банка; должность управляющей не передаёт ей право собственности. Ей предстоит оценить состояние банка и организовать работу команды.",
+   topic:"municipal-bank-sale",publication:"Городская хроника",format:"Назначение"},
+  ...(scope.cityMs>=job.at+H/2?[{key:"bank-manager-opinion-"+job.at,at:job.at+H/2,
+   title:"Жена миллиардера — новая управляющая. Банк — очередная игрушка для знаменитой жены?",
+   text:"Автор колонки задаётся вопросом, почему владелец доверил банк супруге и какие результаты будут у новой управляющей. Это мнение автора: само назначение ничего не доказывает ни о компетентности Софии, ни о будущем банка.",
+   topic:"municipal-bank-debate",publication:"Городской взгляд",format:"Мнение"}]:[]),
+ ];
+}
 export function readPublicBusinessOwnership({world,worldId,roster=[],cityMs}){
  if(!world||!time(cityMs))return [];
  return Object.values(businessMarket).filter(b=>b.kind==="business_purchase").flatMap(b=>{
@@ -250,22 +273,31 @@ export function readPublicBusinessOwnership({world,worldId,roster=[],cityMs}){
  });
 }
 export function formatPublicBusinessOwnership(scope){
- const rows=readPublicBusinessOwnership(scope);
- return rows.length?"ПУБЛИЧНО ИЗВЕСТНЫЕ ВЛАДЕЛЬЦЫ (собственник и управляющий не одно и то же):\n"+
-  rows.map(b=>b.name+" — "+b.owner+".").join("\n"):"";
+ const rows=readPublicBusinessOwnership(scope),bank=readSofiaBankAppointment(scope);
+ const lines=rows.map(b=>b.name+" — "+b.owner+".");
+ if(bank)lines.push("София — действующая управляющая городским банком. Это публичное назначение, а не передача собственности и не подтверждение её местоположения.");
+ return lines.length?"ПУБЛИЧНЫЕ СВЕДЕНИЯ О БИЗНЕСЕ (собственник и управляющий не одно и то же):\n"+lines.join("\n"):"";
 }
 const aliases=[["business-center",/бизнес[ -]?центр/u],["model-agency",/агентств|«лини/u],
  ["florist",/цветоч|флорист/u],["gym",/фитнес|тренаж[её]р|\bзал/u],["bank",/банк/u],
  ["nightclub",/ночн.{0,12}клуб/u],["stripclub",/стрип|сценическ.{0,10}шоу/u],
  ["foodcourt",/фуд[ -]?корт/u],["cinema",/кинотеатр/u],["mall",/торгов.{0,10}центр|тц/u],
  ["shops",/магазин/u],["hotel",/гостиниц|отел/u],["bar",/\bбар|баром|бару/u],["restaurant",/ресторан/u],["cafe",/кафе/u]];
+const isBankManagementQuestion=q=>/банк/u.test(q)&&/управля(?:ет|ющ|ю|ешь)|руковод(?:ит|ишь|ств)/u.test(q);
 export function isPublicBusinessQuestion(text){
  const q=String(text??"").toLowerCase();
- return /владел|владеет|принадлежит|в собственности|хозяин|хозяйк/u.test(q)&&!/(?:^|\s)если\s/u.test(q);
+ return (/владел|владеет|принадлежит|в собственности|хозяин|хозяйк/u.test(q)||isBankManagementQuestion(q))&&!/(?:^|\s)если\s/u.test(q);
 }
 export function replyFromPublicBusinessOwnership(scope){
  if(!isPublicBusinessQuestion(scope.question))return null;
  const q=String(scope.question).toLowerCase();
+ if(isBankManagementQuestion(q)){
+  const job=readSofiaBankAppointment(scope);
+  if(!job)return null;
+  const owner=readPublicBusinessOwnership(scope).find(x=>x.id==="bank")?.owner;
+  const own=scope.actorId===citySofiaId;
+  return (own?"Да, я управляющая городским банком.":"Городским банком управляет София.")+(owner==="Макс"?" Макс остаётся собственником.":"");
+ }
  const listingId=aliases.find(([,rx])=>rx.test(q))?.[0]??(/(?:^|\s)зал(?:а|ом|е)?(?:[\s?.!,]|$)/u.test(q)?"gym":
     /(?:^|\s)бар(?:а|ом|е)?(?:[\s?.!,]|$)/u.test(q)?"bar":null);
  const b=readPublicBusinessOwnership(scope).find(x=>x.id===listingId);
