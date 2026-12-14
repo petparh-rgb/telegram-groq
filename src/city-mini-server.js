@@ -84,7 +84,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     if(origin.protocol==="https:"&&!origin.username&&!origin.password) imageOrigin=origin.origin;
   }catch{}
   const safePortrait = (value,id) => {
-    const civic=cityCivicPortrait(id);if(civic)return civic;
+    const civic=cityCivicPortrait(id,value);if(civic)return civic;
     try {
       const url=new URL(value);
       if(imageOrigin && url.origin===imageOrigin && !url.username && !url.password && url.pathname.startsWith("/storage/v1/object/public/character-portraits/") && !url.search && !url.hash)return url.href;
