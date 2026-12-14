@@ -1,0 +1,92 @@
+import {createHash} from "node:crypto";
+import {cityClockPending,readCityClock} from "../city-clock.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
+import {readCityInterviewNews} from "./city-interviews.js";
+import {municipalBankField,readMunicipalBankBudget} from "./municipal-bank-sale.js";
+import {readProjectFunding} from "./project-funding.js";
+import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
+
+const H=3600000,MAX=32,field="city_sofia_spouse_reactions";
+const allowed=new Set(["proud","worried","thoughtful","disappointed"]);
+const stamp=x=>Number.isSafeInteger(x)&&x>=0;
+const compact=(s,n)=>String(s??"").replace(/[\x00-\x1f\x7f\s]+/gu," ").trim().slice(0,n);
+const id=(...bits)=>createHash("sha256").update(JSON.stringify(bits)).digest("hex").slice(0,24);
+const ownsScope=(x,worldId)=>x?.worldId===worldId;
+function ledger(world,worldId){
+ const raw=world?.[field];
+ if(raw==null)return [];
+ if(!ownsScope(raw,worldId)||!Array.isArray(raw.items)||raw.items.length>MAX||
+   raw.items.some(r=>!/^[a-f0-9]{24}$/u.test(r?.id)||!stamp(r.eventAt)||!stamp(r.noticedAt)||!allowed.has(r.mood)||
+    typeof r.fact!=="string"||r.fact!==compact(r.fact,170)||
+    r.sharedAt!=null&&(!stamp(r.sharedAt)||!["call","home"].includes(r.channel))))return null;
+ return raw.items;
+}
+const readiness=({world,cityMs})=>stamp(cityMs)&&Boolean(readCityClock(world?.city_clock))&&
+ !readCityClock(world.city_clock).paused&&world.city_clock?.manualPause!==true&&!cityClockPending(world)&&!world.pending_incoming_call&&
+ !world.per_character?.[citySofiaId]?.living_world_vacation_id;
+function candidates({world,worldId,roster,cityMs}){
+ const result=[],municipal=world[municipalBankField];
+ const scope={world,worldId,cityMs};
+ const add=(key,eventAt,priority,mood,fact,warm,reserved)=>{
+  if(stamp(eventAt)&&eventAt<=cityMs&&cityMs-eventAt<=3*24*H)
+   result.push({id:id(worldId,key),eventAt,priority,mood,fact:compact(fact,170),warm,reserved});
+ };
+ for(const p of readProjectFunding(scope)){
+  if(p.category!=="civic"||p.status!=="funded"||!(p.maxContribution>0)||!["complete","delayed"].includes(p.outcome))continue;
+  const title=compact(p.title,85);
+  if(p.outcome==="complete")add("funding:"+p.id+":complete",p.outcomeAt,3,"proud","Завершён городской проект при поддержке Макса: "+title+".",
+   "В новостях пишут, что проект «"+title+"» довели до конца. Ты ведь помог его запустить. Вот этому я правда рада.",
+   "Я прочитала, что проект «"+title+"» закончили. Знаю, что ты в него вложился. Это хорошая новость.");
+  else add("funding:"+p.id+":delayed",p.outcomeAt,2,"disappointed","Городской проект, которому Макс помог, отложен: "+title+".",
+   "Проект «"+title+"» отложили, хотя ты уже помог с деньгами. Обидно, что так вышло. Тебе объяснили, чего не хватило?",
+   "Вижу, что проект «"+title+"» отложили. Ты уже сделал свою часть. Известно, что их остановило?");
+ }
+ if(ownsScope(municipal,worldId)){
+  const budget=readMunicipalBankBudget(scope),r=municipal.result;
+  if(budget?.result&&typeof r?.winnerName==="string"){
+   const name=compact(r.winnerName,60);
+   if(r.incumbentRetained)add("election:"+r.at,r.at,5,"thoughtful",name+" сохранил пост мэра по итогам голосования.",
+    "Ветров остался мэром. Я рада за него, но после всех этих разговоров про банк мне важнее другое: тебе теперь стало спокойнее?",
+    "Ветров выиграл. Не знаю, снимет ли это вопросы о банке. Ты как воспринял результат?");
+   else add("election:"+r.at,r.at,5,"worried",name+" стал мэром. Ветров проиграл выборы.",
+    "Посмотрела итоги. Ветров проиграл. Мне жаль его, и я волнуюсь за тебя: уж слишком много в этой кампании говорили про тебя. Ты как?",
+    "Ветров проиграл. Знаю, что он твой друг, и не хочу говорить за тебя. Как ты это воспринял?");
+  }
+  if(budget?.administration?.stage==="failed")add("administration:"+r.at,municipal.administration.reportAt,4,"disappointed","Часть программы новой мэрии не выполнена: проекты остались без бюджета.",
+   "Видела отчёт по новой мэрии. Проекты так и стоят. Мне жалко людей, которые их ждали. Надеюсь, тебя не пытаются снова сделать крайним.",
+   "В новом отчёте пишут, что проекты отложены. У жителей были основания на них рассчитывать. Что ты об этом думаешь?");
+  const interview=readCityInterviewNews({...scope,roster}).find(p=>p.title==="Интервью с Андреем Ветровым: зачем город продаёт банк");
+  if(interview)add(interview.key,interview.at,4,"thoughtful","Вышло интервью Дарьи с Ветровым о продаже банка и его дружбе с Максом.",
+   "Я прочитала интервью Ветрова. Дарья прямо спросила про вашу дружбу. Мне понравилось, что она не стала говорить за тебя. Тебя задело, что это снова вынесли на публику?",
+   "Прочитала интервью Ветрова про банк. Дарья прямо спросила о вашей дружбе. Что ты сам думаешь о его ответе?");
+ }
+ return result;
+}
+function nextEvent(args){
+ if(!readiness(args))return null;
+ const {world,worldId,cityMs}=args;
+ const previous=ledger(world,worldId);
+ if(!previous||previous.some(r=>r.noticedAt<=cityMs&&cityMs-r.noticedAt<8*H))return null;
+ return candidates(args).filter(e=>!previous.some(r=>r.id===e.id)).sort((a,b)=>b.priority-a.priority||b.eventAt-a.eventAt||a.id.localeCompare(b.id))[0]??null;
+}
+export const sofiaSpouseReactionDue=args=>Boolean(args?.world&&args.worldId&&nextEvent(args));
+export function advanceSofiaSpouseReaction(args){
+ const {world,worldId,cityMs,roster,relationship}=args;
+ if(!roster?.some(c=>c.id===citySofiaId&&Number(c.age)>=18&&Number(c.age)<=120))return world;
+ const e=nextEvent(args);
+ if(!e)return world;
+ const tense=Number(relationship?.tension)>=50||(relationship?.trust!=null&&Number(relationship.trust)<35);
+ const next=enqueueSofiaPhoneUpdate({world,worldId,key:"spouse:"+e.id,cityMs,text:tense?e.reserved:e.warm,ttl:32*H});
+ if(next===world)return world;
+ const row={id:e.id,eventAt:e.eventAt,noticedAt:cityMs,mood:e.mood,fact:e.fact,sharedAt:null};
+ return {...next,[field]:{worldId,items:[...ledger(world,worldId),row].slice(-MAX)}};
+}
+export function formatSofiaSpouseReactionMemory({world,worldId,actorId,cityMs}){
+ if(actorId!==citySofiaId||!stamp(cityMs))return "";
+ const rows=(ledger(world,worldId)||[]).filter(r=>r.noticedAt<=cityMs).slice(-4);
+ if(!rows.length)return "";
+ const voice={proud:"я радовалась за Макса",worried:"я переживала за Макса",thoughtful:"мне хотелось услышать, что думает Макс",disappointed:"мне было жаль, что всё так вышло"};
+ return "Личная память Софии, только для её реплик. Я могу начать разговор сама, если это естественно; не угадываю чувства Макса и не повторяю то, что уже обсудили.\n"+
+  rows.map(r=>"- "+r.fact+" Моя реакция: "+voice[r.mood]+". "+(r.sharedAt!=null&&r.sharedAt<=cityMs?
+    (r.channel==="home"?"Я уже подняла это дома.":"Я уже подняла это в звонке."):"Я ещё не поднимала эту тему с Максом.")).join("\n");
+}
