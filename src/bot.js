@@ -4818,16 +4818,16 @@ async function commitSofiaCareerPurchase(chatId,scope,story,payload){
     if(!world||cityClockPending(world))return unavailable;
     const offer=careerPhoneOffer({world,worldId:scope,storyId});
     if(!offer||offer.listingId!==payload.listingId)return unavailable;
-    if(offer.paid)return {ok:true,storyId,message:"Уже оплачено. Передача Софии состоится после завершения сцены."};
+    if(offer.paid)return {ok:true,storyId,message:offer.ownedGift?"Передача Софии подтверждена.":"Уже оплачено. Передача Софии состоится после завершения сцены."};
     if(offer.turnId!==payload.turnId)return unavailable;
     const replies=await messagePersistence.getMiniTurnReplies(storyId,offer.turnId);
-    if(!replies.some(r=>String(r.character_id)===citySofiaId&&r.delivered_at&&r.content===careerOfferLine(offer.listingId)))return unavailable;
+    if(!replies.some(r=>String(r.character_id)===citySofiaId&&r.delivered_at&&r.content===careerOfferLine(offer.listingId,offer.ownedGift)))return unavailable;
     const roster=await loadScheduledCityResidents(scope,{operatorRead:true,careerWorld:world});
     const realMs=Date.now(),cityMs=cityTimeAt(readCityClock(world.city_clock),realMs).getTime();
     const result=purchaseCareerListing({world,worldId:scope,storyId,turnId:payload.turnId,listingId:payload.listingId,roster,realMs,cityMs});
     if(!result.ok)return result.reason==="insufficient_funds"?{ok:false,message:"На игровом счёте Макса не хватает денег."}:unavailable;
     if(!await saveCareerWorld(scope,row,result.world,realMs))return {ok:false,message:"Состояние города изменилось. Обнови сцену: оплата не подтверждена."};
-    return {ok:true,storyId,message:"Оплачено. София получит права после завершения сцены."};
+    return {ok:true,storyId,message:offer.ownedGift?"Передача подтверждена. София получит права после завершения сцены.":"Оплачено. София получит права после завершения сцены."};
   });
 }
 async function finishSofiaCareerOwnership(story){
@@ -4852,7 +4852,7 @@ function careerSceneReceiptLines(world,scope,storyId){
   if(!listing||!Number.isSafeInteger(p.paidAt))return [];
   const when=new Date(p.paidAt).toISOString();
   return [{id:p.receiptId,role:"event",name:"Телефон Макса",createdAt:when,
-    text:listing.name+" · оплачено "+new Intl.NumberFormat("ru-RU").format(p.price)+" кредитов. "+(p.finishedAt?"Оформлено на Софию.":"Передача Софии после завершения сцены.")},
+    text:listing.name+(p.ownedGift?" · подарок без повторной оплаты. ":" · оплачено "+new Intl.NumberFormat("ru-RU").format(p.price)+" кредитов. ")+(p.finishedAt?"Оформлено на Софию.":"Передача Софии после завершения сцены.")},
     {id:p.receiptId+"-sofia",role:"assistant",name:"София",createdAt:when,
       text:p.listingId==="model-agency"?"Макс… спасибо. Завтра первым делом хочу познакомиться с командой.":"Спасибо, Макс. Первым делом хочу помочь со школьными кружками."}];
 }

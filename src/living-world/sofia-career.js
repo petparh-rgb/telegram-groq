@@ -1,4 +1,5 @@
 import {citySofiaId} from "../city-sofia-wardrobe.js";
+import {playerOwnedAgency,transferPlayerAgency} from "./city-business-ownership.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 import {debitPlayerBusiness,readPlayerWallet} from "./city-economy.js";
 import {financeRoster} from "./finance-player.js";
@@ -26,7 +27,8 @@ export function maxAgencyProposal(spoken){
   return /^(?:(?:хочешь|слушай|софия|знаешь),\s*|давай[ ,]+|(?:а|ну|так)[ ,]+)*(?:я\s+)?(?:(?:тебе|его|сразу)\s+){0,3}(?:куплю|купим|подарю|(?:могу|готов|хочу)\s+(?:тебе\s+)?купить|купить)(?:\s|[.!?]|$)/iu.test(text)&&
     /агентств|модельн|(?:^|\s)(?:тебе|его|для тебя)(?:\s|[.!?]|$)/iu.test(text);
 }
-export function careerOfferLine(id){
+export function careerOfferLine(id,ownedGift=false){
+  if(id===agencyId&&ownedGift)return "Макс, правда хочешь передать мне «Линию»? Я была бы рада. Раз агентство уже твоё, покупать его второй раз не нужно.";
   const price=money(cityBusinessListing(id).price);
   return id===agencyId ? "Ты правда хочешь? Мне очень приятно, Макс. Я присматривалась к «Линии», там уже есть команда и студия. Агентство стоит "+price+" кредитов. Вот оно в витрине."
     : "Агентство уже моё. Теперь я хочу сделать то, о чём давно думала: открыть фонд «Открытые двери». Для первых проектов нужно "+price+" кредитов. Поможешь мне его запустить?";
@@ -42,9 +44,10 @@ export function prepareSofiaCareerDream({world,worldId,storyId,turnId,spoken}){
   }
   if(!s.agency){
     if(s.dream?.storyId!==storyId||!validTurn(s.dream.turnId)||s.dream.turnId===turnId||!maxAgencyProposal(spoken))return null;
-    const offer={listingId:agencyId,storyId,turnId,proposedBy:"max"};
+    const ownedGift=!!playerOwnedAgency(world,worldId);
+    const offer={listingId:agencyId,storyId,turnId,proposedBy:"max",...(ownedGift?{ownedGift:true}:{})};
     return {world:s.offer?.turnId===turnId&&s.offer.storyId===storyId&&s.offer.proposedBy==="max"?world:put(world,{...s,offer}),
-      line:careerOfferLine(agencyId),requiresDreamTurn:s.dream.turnId};
+      line:careerOfferLine(agencyId,ownedGift),requiresDreamTurn:s.dream.turnId};
   }
   if(!isDream)return null;
   const offer={listingId:fundId,storyId,turnId};
@@ -52,12 +55,12 @@ export function prepareSofiaCareerDream({world,worldId,storyId,turnId,spoken}){
 }
 export function careerPhoneOffer({world,worldId,storyId}){
   const s=readSofiaCareer(world,worldId);
-  if(s.pending?.storyId===storyId)return {paid:true,listingId:s.pending.listingId,storyId};
+  if(s.pending?.storyId===storyId)return {paid:true,listingId:s.pending.listingId,storyId,ownedGift:s.pending.ownedGift===true};
   const offer=s.offer;
   if(!offer||offer.storyId!==storyId||!validTurn(offer.turnId)||s.pending)return null;
   const listing=cityBusinessListing(offer.listingId);
-  if(!listing || (listing.id===agencyId ? s.agency||offer.proposedBy!=="max" : !s.agency||s.foundation||s.agency.storyId===storyId))return null;
-  return {...offer,price:listing.price,name:listing.name,details:listing.details};
+  if(!listing || (listing.id===agencyId ? s.agency||!!playerOwnedAgency(world,worldId)!==(offer.ownedGift===true)||offer.proposedBy!=="max" : !s.agency||s.foundation||s.agency.storyId===storyId))return null;
+  return {...offer,price:offer.ownedGift?0:listing.price,name:listing.name,details:offer.ownedGift?"Агентство уже принадлежит Максу. Передача без повторной оплаты.":listing.details};
 }
 export function purchaseCareerListing({world,worldId,storyId,turnId,listingId,roster,realMs,cityMs}){
   const no=reason=>({ok:false,reason,world});
@@ -69,6 +72,13 @@ export function purchaseCareerListing({world,worldId,storyId,turnId,listingId,ro
      !roster?.some(c=>String(c.id)===citySofiaId&&Number(c.age)>=18))return no("offer_unavailable");
   const finance=financeRoster(roster,worldId,world.living_world_finance_player_id);
   if(!finance)return no("bank_unavailable");
+  if(offer.ownedGift){
+    const agency=playerOwnedAgency(world,worldId);
+    if(!agency||!Number.isSafeInteger(cityMs)||!Number.isSafeInteger(realMs))return no("offer_unavailable");
+    const pending={listingId,storyId,turnId,payerId:finance.playerId,ownerId:citySofiaId,
+      receiptId:agency.receiptId,paidAt:realMs,cityAt:cityMs,price:0,ownedGift:true};
+    return {ok:true,pending,world:put(world,{...s,pending,offer:null})};
+  }
   const ledger=world.living_world_city_economy;
   const wallet=readPlayerWallet({previous:ledger,...finance,worldId,realMs});
   if(!wallet)return no("bank_unavailable");
@@ -86,7 +96,9 @@ export function finalizeSofiaCareer({world,worldId,storyId,cityMs,realMs}){
      !Number.isSafeInteger(cityMs)||!Number.isSafeInteger(realMs))return world;
   if(p.listingId===agencyId&&s.agency||p.listingId===fundId&&(!s.agency||s.agency.storyId===storyId||s.foundation))return world;
   const ownership={...p,openedAt:Math.max(p.cityAt,cityMs),finishedAt:realMs};
-  return put(world,{...s,pending:null,...(p.listingId===agencyId?{agency:ownership}:
+  const transferred=p.ownedGift?transferPlayerAgency(world,worldId,cityMs,p.receiptId):world;
+  if(!transferred)return world;
+  return put(transferred,{...s,pending:null,...(p.listingId===agencyId?{agency:ownership}:
     {foundation:{...ownership,budget:p.price,nextAt:ownership.openedAt+2*DAY,grants:[]}})});
 }
 const projects=[

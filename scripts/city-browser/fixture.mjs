@@ -1,5 +1,5 @@
 import {careerPhoneOffer,prepareSofiaCareerDream,purchaseCareerListing,finalizeSofiaCareer,readSofiaCareer} from "../../src/living-world/sofia-career.js";
-import {enableMaxImba} from "../../src/living-world/city-economy.js";
+import {enableMaxImba,advancePlayerBusinessIncome} from "../../src/living-world/city-economy.js";
 import {financeRoster} from "../../src/living-world/finance-player.js";
 import {projectSofiaCityStatus} from "../../src/sofia-city-status.js";
 import {buildCityMeeting} from "../../src/city-meetings.js";
@@ -251,7 +251,7 @@ const miniOptions={
     const sponsors=[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}];
     const args={world:commerceWorld,worldId:world,characters:phase==="sponsor"?sponsors:
       ["quick-gift","collect-order","home-keys","city-text"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
-      realMs:time+(commerceWorld.living_world_phone_revision??0),confirmedLocationId:location};
+      realMs:time+(commerceWorld.living_world_phone_revision??0)+(commerceWorld.city_owned_businesses?.sequence?600:0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const liveGift=["collect-order","home-keys"].includes(phase)&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia
       ?{type:"story",id:storyId,recipientId:sofia,homeKeyHandoff:phase==="home-keys"}:null;
@@ -355,9 +355,17 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(careerFixture&&next==="career-second"){careerId=storyId;careerClosed=false;careerMessages=[];location="homehall";}
+      if(next==="business-close"){
+        const realMs=now().getTime()+500;
+        const cafe=commerceWorld.city_owned_businesses?.entries?.cafe;
+        if(!cafe)throw Error("Fixture cafe is not purchased");
+        const cityMs=(Math.floor(cafe.since/86400000)+2)*86400000;
+        commerceWorld=advancePlayerBusinessIncome({world:commerceWorld,worldId:world,
+          playerId:commerceWorld.living_world_finance_player_id,cityMs,realMs});
+      }
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }

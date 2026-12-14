@@ -1,3 +1,4 @@
+import {businessSettlementDue} from "./living-world/city-business-ownership.js";
 import {advanceSofiaFoundation,foundationWorkDue} from "./living-world/sofia-career.js";
 import {CITY_RUNTIME_INTERVALS} from "./living-world/city-runtime.js";
 import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
@@ -6,7 +7,7 @@ import {advanceNewYearToast,NEW_YEAR_MEMORY_FIELDS,preserveNewYearMemory} from "
 import {activeHolidayEvents} from "./city-holiday-season.js";
 import {appendResidentInvitationMessages} from "./living-world/resident-invitation-messages.js";
 import {advanceLiveMoney} from "./living-world/city-chat-money.js";
-import {advanceMaxCapitalization,advanceResidentWallets,maxCapitalizationDue} from "./living-world/city-economy.js";
+import {advanceMaxCapitalization,advanceResidentWallets,maxCapitalizationDue,advancePlayerBusinessIncome} from "./living-world/city-economy.js";
 import {storeSpokenOutings,parseSpokenOuting,spokenOutingWorkDue,readSpokenOutingPlan} from "./living-world/spoken-outing.js";
 import {advanceSecurityAssignment,securityWorkDue} from "./living-world/security-assignment.js";
 import {driverContactMinutes,observeDriverContact,driverWorkObjective} from "./living-world/sofia-driver-contact.js";
@@ -666,7 +667,8 @@ export function createWorldLifeSystem({
             sofiaHotelInitiativeDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd});
           const securityDue=runnable&&securityWorkDue(operationalState,String(worldId));
           const outingDue=runnable&&spokenOutingWorkDue(operationalState,String(worldId),window.cityEnd);
-          const walletDue=economyOn&&runnable&&(state.living_world_city_economy==null||
+          const businessDue=economyOn&&runnable&&businessSettlementDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd});
+          const walletDue=economyOn&&runnable&&(businessDue||state.living_world_city_economy==null||
             (state.living_world_wallet_arrival_cursor??0)!==(state.living_world_execution?.revision??0)||
             maxCapitalizationDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd}));
           const foundationDue=runnable&&foundationWorkDue({world:state,worldId:String(worldId),cityMs:window.cityEnd});
@@ -732,8 +734,11 @@ export function createWorldLifeSystem({
             ?financeRoster(roster,String(worldId),afterFunding.living_world_finance_player_id)?.playerId:null;
           const afterInterest=capitalizationPlayer?advanceMaxCapitalization({world:afterFoundation,worldId:String(worldId),
             playerId:capitalizationPlayer,cityMs:window.cityEnd,realMs}):afterFoundation;
-          const afterWallets=economyOn&&runnable?advanceLiveMoney({world:afterInterest,worldId:String(worldId),roster,
-            cityMs:window.cityEnd,realMs,advanceWallets:advanceResidentWallets}):afterInterest;
+          const businessPlayer=businessDue?financeRoster(roster,String(worldId),afterInterest.living_world_finance_player_id)?.playerId:null;
+          const afterBusiness=businessPlayer?advancePlayerBusinessIncome({world:afterInterest,worldId:String(worldId),
+            playerId:businessPlayer,cityMs:window.cityEnd,realMs}):afterInterest;
+          const afterWallets=economyOn&&runnable?advanceLiveMoney({world:afterBusiness,worldId:String(worldId),roster,
+            cityMs:window.cityEnd,realMs,advanceWallets:advanceResidentWallets}):afterBusiness;
           const afterResidentInterviews=advanceCityInterviews({world:afterWallets,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs,allowProposals:!deferForGeneration});
           const afterInterviews=advanceMaxInterviewDesk({world:afterResidentInterviews,worldId:String(worldId),roster,cityMs:window.cityEnd,phone:true});
           const afterFavors=favorDue?advanceResidentFavors({world:afterInterviews,worldId:String(worldId),roster,
@@ -762,7 +767,7 @@ export function createWorldLifeSystem({
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
-          if(afterWallets!==afterFunding&&["living_world_city_economy","living_world_city_inventory","living_world_wallet_arrival_cursor","living_world_chat_money_requests","city_text_inbox"].some(key=>
+          if(afterWallets!==afterFunding&&["city_owned_businesses","living_world_city_economy","living_world_city_inventory","living_world_wallet_arrival_cursor","living_world_chat_money_requests","city_text_inbox"].some(key=>
             !isDeepStrictEqual(saved[0]?.world_state?.[key],afterSecurity[key])))throw Error("Resident wallet commit not confirmed");
           if(afterInterviews!==afterWallets&&["living_world_city_interviews","living_world_max_interview","living_world_public_invitations","public_group_plans","city_text_inbox"].some(key=>
              !isDeepStrictEqual(saved[0]?.world_state?.[key],afterSecurity[key])))throw Error("City interview commit not confirmed");
@@ -1610,7 +1615,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","city_holiday_encore","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_max_capitalization","living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","city_holiday_encore","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_max_capitalization","city_owned_businesses","city_sofia_career","living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_holiday_encore?.planId){

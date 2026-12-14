@@ -1,3 +1,4 @@
+import {settleBusinessAccounts} from "./city-business-ownership.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 // Fictional currency only. The wallet ledger is authoritative; proposed
 // purchases are attempts, and an event alone does not establish payment.
@@ -46,7 +47,10 @@ export function readEconomyAccounts(previous,w,realMs){
        t.eventKey!=="worldlife:"+w+":max-interest:"+a.actorId+":"+a.capitalizationStartedAt+":"+t.month||
        t.amount<=0||t.amount>Math.round((t.balanceAfter-t.amount)*MAX_MONTHLY_RETURN))return null;
     earned+=t.amount;lastCapitalMonth=t.month;
-   }else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
+   }else if(t.kind==="business_income"&&t.category==="business_profit"&&t.amount>0&&
+       Number.isSafeInteger(t.settlement)&&t.settlement>0&&
+       t.eventKey==="worldlife:"+w+":business-profit:"+a.actorId+":"+t.settlement){earned+=t.amount;}
+   else if(t.kind==="capital"&&t.category==="imba"&&t.amount===MAX_IMBA_CAPITAL&&t.eventKey==="worldlife:"+w+":max-imba:"+a.actorId&&capital===0){capital+=t.amount;}
    else if(t.kind==="capital"&&t.category==="owner_wealth"&&t.amount>0&&t.amount===a.ownerWealthGrant&&t.balanceAfter===MAX_OWNER_WEALTH&&t.eventKey==="worldlife:"+w+":max-owner-wealth:"+a.actorId&&ownerWealth===0){ownerWealth=t.amount;}
    else if(t.kind==="capital"&&t.category==="owner_ceiling"&&t.amount>0&&t.amount===a.ownerCeilingGrant&&t.balanceAfter===LIMIT&&t.eventKey==="worldlife:"+w+":max-owner-ceiling:"+a.actorId&&ceilingGrant===0){ceilingGrant=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
@@ -61,7 +65,7 @@ export function readEconomyAccounts(previous,w,realMs){
    else return null;
    if(last>=0){
     const prev=a.journal[a.journal.indexOf(t)-1];
-    if(t.balanceAfter!==prev.balanceAfter+(["income","interest","transfer_in","capital"].includes(t.kind)?t.amount:-t.amount))return null;
+    if(t.balanceAfter!==prev.balanceAfter+(["income","interest","business_income","transfer_in","capital"].includes(t.kind)?t.amount:-t.amount))return null;
    }
    used.add(t.eventKey);last=t.realAt;
   }
@@ -281,7 +285,8 @@ export function debitPlayerBusiness({previous,characters,worldId,playerId,listin
  const fail=reason=>({ok:false,reason,state:previous});
  const listing=cityBusinessListing(listingId);
  if(!listing||!key(recipientId)||!time(cityMs)||!Number.isSafeInteger(sequence)||
-    !characters?.some(c=>String(c.id)===recipientId&&adult(c)))return fail("invalid_request");
+    !(recipientId===playerId&&listing.kind==="business_purchase"||
+      Array.isArray(characters)&&characters.some(c=>String(c.id)===recipientId&&adult(c))))return fail("invalid_request");
  const wallet=readPlayerWallet({previous,characters,worldId,playerId,realMs});
  if(wallet&&listing.price>wallet.balance)return fail("insufficient_funds");
  const rows=readEconomyAccounts(previous,worldId,realMs),a=rows?.find(x=>x.actorId===playerId);
@@ -403,4 +408,23 @@ export function advanceMaxCapitalization({world,worldId,playerId,cityMs,realMs})
     month,amount,balanceAfter:a.balance,realAt:at++,cityAt:capitalizationAnniversary(config.startCityMs,month)}].slice(-KEEP);
  }
  return {...world,living_world_city_economy:{...previous,accounts}};
+}
+
+export function advancePlayerBusinessIncome({world,worldId,playerId,cityMs,realMs}){
+ if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||world?.living_world_finance_player_id!==playerId)return world;
+ const previous=world.living_world_city_economy;
+ const rows=readEconomyAccounts(previous,worldId,realMs);
+ const a=rows?.find(x=>x.actorId===playerId);
+ if(!a)return world;
+ return settleBusinessAccounts({world,worldId,playerId,cityMs,pay:(due,settlement)=>{
+  const amount=Math.min(due,LIMIT-a.balance,LIMIT-a.earned);
+  if(!money(amount)||amount<=0||a.lastRealAt!==null&&realMs<=a.lastRealAt)return null;
+  const e="worldlife:"+worldId+":business-profit:"+playerId+":"+settlement;
+  if(a.journal.some(t=>t.eventKey===e))return null;
+  a.earned+=amount;a.balance+=amount;a.lastRealAt=realMs;
+  const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"business_income",category:"business_profit",
+   settlement,amount,balanceAfter:a.balance,realAt:realMs,cityAt:cityMs};
+  a.journal=[...a.journal,receipt].slice(-KEEP);
+  return {amount,state:{version:1,worldId,accounts:rows}};
+ }});
 }
