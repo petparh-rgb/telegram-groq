@@ -8,6 +8,7 @@ test("background population is calendar-only, consistent, anonymous and distinct
   const at=new Date(base+i*15*60000),a=readCityBackgroundPopulation(at);
   assert.deepEqual(Object.keys(a),["total","working","home","leisure","errands"]);
   assert.ok(Object.values(a).every(x=>Number.isSafeInteger(x)&&x>=0));
+  assert.equal(a.total,60_000);
   assert.equal(a.total,a.working+a.home+a.leisure+a.errands);
   assert.deepEqual(a,readCityBackgroundPopulation(new Date(at)));
  }
