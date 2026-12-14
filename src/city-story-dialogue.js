@@ -11,18 +11,19 @@ export async function readStoryCursor(db,id){
   if(!validStoryCursor(cursor))throw new Error("Invalid message ID");
   return cursor;
 }
-export async function runMiniStoryTurn({id,lastId,message,db,loadActive,blocked,process,resumeId=null,loadPending=async()=>null}){
-  if(!validStoryCursor(lastId))return {ok:false,message:"Обнови переписку."};
+export async function runMiniStoryTurn({id,lastId,message,db,loadActive,blocked,process,resumeId=null,loadPending=async()=>null,onReject=()=>{}}){
+  const reject=(code,message)=>{onReject(code);return {ok:false,message};};
+  if(!validStoryCursor(lastId))return reject("invalid_cursor","Обнови переписку.");
   const reason=await blocked();
-  if(reason)return {ok:false,message:reason};
+  if(reason)return reject("scene_blocked",reason);
   const story=await loadActive(id);
-  if(!story)return {ok:false,message:"История больше не активна. Обнови переписку."};
-  if(await readStoryCursor(db,id)!==lastId)return {ok:false,message:"Переписка изменилась. Проверь новые реплики перед отправкой."};
+  if(!story)return reject("inactive_scene","История больше не активна. Обнови переписку.");
+  if(await readStoryCursor(db,id)!==lastId)return reject("cursor_changed","Переписка изменилась. Проверь новые реплики перед отправкой.");
   const pending=await loadPending();
   if(resumeId!==null){
-    if(!/^\d+$/.test(String(resumeId))||!pending||String(pending.id)!==String(resumeId))return {ok:false,message:"Незавершённый ход изменился. Обнови переписку."};
+    if(!/^\d+$/.test(String(resumeId))||!pending||String(pending.id)!==String(resumeId))return reject("pending_changed","Незавершённый ход изменился. Обнови переписку.");
     return process(story,String(pending.content),pending);
   }
-  if(pending)return {ok:false,message:"Сначала восстанови незавершённый ход."};
+  if(pending)return reject("pending_turn","Сначала восстанови незавершённый ход.");
   return process(story,message,null);
 }

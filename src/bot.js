@@ -9830,6 +9830,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
   const visible = new Promise(resolve => { publish = resolve; });
   const job = withChatLock(chatId,()=>{observation.start();return runMiniStoryTurn({id,lastId,message,db,resumeId,loadPending:()=>messagePersistence.getPendingMiniTurn(id),
     blocked:()=>miniStoryBlockReason(chatId),
+    onReject:code=>console.info("City story turn rejected:",code),
     loadActive:async expected=>{
       if(String(await getStoredActiveStoryId(chatId)||"")!==expected)return null;
       const worldId=await getWorldIdForChat(chatId);
@@ -9857,7 +9858,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
         }};
       const invitation=pendingTurn?null:await inviteCharacterToStory(chatId,story,text);
       const invitationError=textInvitationError(invitation);
-      if(invitationError)return {ok:false,message:invitationError};
+      if(invitationError){console.info("City story turn rejected: invitation");return {ok:false,message:invitationError};}
       if(invitation?.status==="added")notices.push(invitation.name+" присоединяется к сцене.");
       let completed;
       try {

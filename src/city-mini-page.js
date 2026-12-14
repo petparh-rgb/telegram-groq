@@ -4299,7 +4299,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const response=await cityFetch("/city-story-message",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},body:JSON.stringify({...turn,...(sofiaOutfitView?{sofiaOutfitView}:{}),...(sceneOutfitView?{sceneOutfitView}:{})}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
-      draft.value="";transcriptSending=false;storyBusy=false;renderStories();
+      // A 409 rejects the turn before acceptance. Keep the text while
+      // refreshing the transcript, so the player can retry deliberately.
+      if(result.ok)draft.value="";
+      transcriptSending=false;storyBusy=false;renderStoryDraft();renderStories();
       if(transcriptId===id){
         if(result.processing||result.finalizing)watchStoryRead(id);
         if(proposal&&result.processing)pendingSceneTravel={...proposal,waiting:true};
