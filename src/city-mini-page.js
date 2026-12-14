@@ -658,10 +658,10 @@ export const cityMiniWebHtml = cityMiniHtml
   .replace('<main id="city-shell">','<main id="city-shell" hidden>')
   .replace('class="city-web-gate" hidden','class="city-web-gate"')
   .replace("<body>",'<body class="city-web-surface">')
-  .replace('<title>Memory AI — Город</title>',`<meta name="theme-color" content="#130d20">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Город">
+  .replace('<title>Новоленд · Memory AI</title>',`<meta name="theme-color" content="#130d20">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Новоленд">
 <link rel="manifest" href="/city-web/manifest.webmanifest"><link rel="apple-touch-icon" href="/city-web/icon-180.png">
-<title>Memory AI — Город</title>
+<title>Новоленд · Memory AI</title>
 <style>
 body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .city-web-install-guide,.city-web-pair-form{margin:12px 0}
@@ -674,7 +674,7 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 <button id="city-web-paste-submit" type="submit">Войти</button>
 </form></details><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
-<summary>Добавить «Город» на экран iPhone</summary>
+<summary>Добавить Новоленд на экран iPhone</summary>
 <p>В Safari нажми «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», оставь его включённым.</p>
 <p>Установленный «Город» работает через интернет и использует те же сохранения.</p>
 </details><button id="city-web-logout"`);
