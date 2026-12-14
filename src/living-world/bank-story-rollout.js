@@ -43,3 +43,26 @@ export function recordBankConsultation({world,worldId,cityMs,storyId,turnId,repl
    !uuid(storyId)||!storedId(replyId)||typeof turnId!=="string"||!turnId||turnId.length>80)return world;
  return {...world,[field]:{...s,consultation:{at:cityMs,storyId,turnId,replyId}}};
 }
+
+const statements=Object.freeze({
+ pending:"Банк я пока не купил. Прежде чем решать, я хочу увидеть условия сделки и план восстановления. Деньги вкладчиков не входят в продажу.",
+ purchased:"Я купил банковский бизнес, а не сбережения клиентов. Цена покупки поступила в бюджет города; вложения в восстановление банка — отдельное обязательство.",
+});
+export function readBankPublicResponse(scope){
+ const {world,worldId,cityMs}=scope,s=state(world,worldId),stage=bankStoryVisibility(scope);
+ if(!s||!stage.claimAt||stage.claimAt>cityMs)return null;
+ const source=s.publicStatement,kind=source?.kind;
+ const statement=source&&time(source.at)&&source.at>=stage.claimAt&&source.at<=cityMs&&
+   Object.hasOwn(statements,kind)&&source.text===statements[kind]?source:null;
+ const silenceAt=stage.claimAt+2*D;
+ const silent=cityMs>=silenceAt&&(!statement||statement.at>silenceAt);
+ const heat=silent?Math.round(Math.min(9,4+(cityMs-silenceAt)/D*2)*(!statement?1:Math.max(0,1-(cityMs-statement.at)/(3*D)))):0;
+ const quoteKind=s.sale?.at<=cityMs?"purchased":"pending";
+ return {statement,silenceAt,silent,heat,quote:!Object.hasOwn(s,"publicStatement")?{kind:quoteKind,text:statements[quoteKind]}:null};
+}
+export function publishBankPublicResponse(scope){
+ const {world,worldId,cityMs,kind}=scope;
+ const response=readBankPublicResponse(scope);
+ if(!response?.quote||response.quote.kind!==kind)return null;
+ return {...world,[field]:{...state(world,worldId),publicStatement:{at:cityMs,kind,text:response.quote.text}}};
+}
