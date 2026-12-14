@@ -109,6 +109,7 @@ def exercise(p, engine, fixture):
     news_dialog.get_by_role("button", name="Закрыть новости").tap()
     page.get_by_role("button", name="Соцсеть", exact=True).tap()
     expect(news).to_have_count(0)
+    anna.get_by_role("button", name="Комментарии (2)", exact=True).tap()
     expect(anna.get_by_text("Макс: Анна, отлично!")).to_be_visible()
     dialog.get_by_role("button", name="Посты Софии", exact=True).tap()
     expect(anna).to_have_count(0)
