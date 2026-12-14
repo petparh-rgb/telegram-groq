@@ -233,7 +233,7 @@ const miniOptions={
     if(id!==user)return null;
     const params={world:socialWorld,worldId:world,roster:[{id:sofia,name:"София",age:28},{id:anna,name:"Анна",age:30},{id:art,name:"Артём",age:30,gender:"мужской"}],
       cityMs:process.env.CITY_HOLIDAY_FIXTURE==="1"?Date.parse("2027-01-03T13:00:00Z"):socialAt,realMs:socialAt,mature,news,extraPublications:[{scene:"bookshop",at:socialAt-300000},{scene:"late-piano",at:socialAt-200000}]};
-    if(!action)return readCitySocial(params);
+    if(!action)return readCitySocial({...params,includeBackgroundEngagement:true});
     const comment=typeof action.text==="string";
     const change=comment?submitCitySocialComment(params,action):changeCitySocialLike(params,action);
     if(change?.changed)socialWorld={...socialWorld,[comment?"city_social_comments":"city_social_likes"]:change.value};

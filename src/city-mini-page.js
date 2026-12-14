@@ -3648,6 +3648,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const city=s.municipalBudget;
       if(city){
         panel.append(commerceRow("Бюджет города",commerceCredit(city.available)));
+        if(city.bankClients)panel.append(commerceRow("Клиенты городского банка",new Intl.NumberFormat("ru-RU").format(city.bankClients)+" жителей"));
         if(city.saleIncome>0)panel.append(commerceRow("Поступление от продажи банка","+"+commerceCredit(city.saleIncome)));
         else if(city.shortfall>0)panel.append(commerceRow("Не хватает на запланированные расходы",commerceCredit(city.shortfall)));
         if(city.electionAt)panel.append(commerceRow(city.result?"Итог выборов":"Следующие выборы мэра",
@@ -3658,6 +3659,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
             panel.append(commerceRow(project.title,project.status==="deferred"?"Отложен: нет бюджета":"Бюджет зарезервирован"));
           if(city.administration.stage==="failed")panel.append(commerceRow("Итоги программы мэра","Не выполнена"));
         }
+        if(city.result?.tally){
+          const t=city.result.tally,n=new Intl.NumberFormat("ru-RU");
+          panel.append(commerceRow("Явка: "+n.format(t.turnout)+"%","Проголосовали "+n.format(t.ballots)+" из "+n.format(t.eligible)));
+        }else if(city.electorate&&!city.result)panel.append(commerceRow("Избиратели",new Intl.NumberFormat("ru-RU").format(city.electorate)));
         if(city.forecast)panel.append(commerceRow("Поддержка действующего мэра: "+city.forecast.support+"%","Это оценка, а не итог голосования."));
         if(city.mood)panel.append(commerceRow("Настроение города",city.mood.label));
       }
@@ -4823,6 +4828,20 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         paintCitySocial();
       });
       reactions.append(like,commentButton);
+      const crowd=p.background;
+      if(crowd?.likes>0){
+        const fmt=new Intl.NumberFormat("ru-RU");
+        reactions.append(element("small",fmt.format(crowd.likes)+" лайков от горожан","muted"));
+        if(crowd.commentCount>0){
+          const crowdButton=element("button","Горожане ("+fmt.format(crowd.commentCount)+")","secondary");
+          crowdButton.setAttribute("aria-expanded",String(openSocialComments.has(p.id)));
+          crowdButton.addEventListener("click",()=>{
+            if(openSocialComments.has(p.id))openSocialComments.delete(p.id);else openSocialComments.add(p.id);
+            paintCitySocial();
+          });
+          reactions.append(crowdButton);
+        }
+      }
       if(!socialNews&&typeof p.relatedNewsId==="string"&&/^[a-f0-9]{32}$/u.test(p.relatedNewsId)){
         const original=element("button","Открыть интервью","secondary");
         original.addEventListener("click",async()=>{
@@ -4847,6 +4866,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
             comment.prepend(avatar);
           }
           thread.append(comment);
+        }
+        if(crowd?.samples?.length){
+          thread.append(element("small","Из комментариев горожан","muted"));
+          for(const row of crowd.samples)thread.append(element("p",row.author+": "+row.text));
         }
         const form=element("form","","city-social-comments"),input=element("textarea");
         const draft=socialDrafts.get(p.id)||{};

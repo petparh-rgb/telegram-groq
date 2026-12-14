@@ -1,3 +1,5 @@
+import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
+import {cityElectionParticipation} from "../city-background-engagement.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 import {appendCityText,readCityText} from "../city-text-inbox.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
@@ -68,10 +70,11 @@ const completedCivicServices=(world,at)=>{
 };
 function publicWaves(world,s,worldId,at){
  const sale=confirmedSale(world,worldId,s,at),hearingAt=s.electionAt-7*DAY;
+ const bankSalience=cityBankClients/cityPopulation;
  return [
   {at:s.announcedAt,pressure:11,days:42},
   {at:s.announcedAt+DAY,pressure:7,days:23},
-  ...(sale?[{at:sale.at,pressure:5,days:28},{at:sale.at+DAY,pressure:9,days:23}]:[]),
+  ...(sale?[{at:sale.at,pressure:Math.round(7.5*bankSalience),days:28},{at:sale.at+DAY,pressure:Math.round(13.5*bankSalience),days:23}]:[]),
   {at:hearingAt,pressure:sale?.at<=hearingAt?14:9,days:14},
  ].filter(w=>w.at<=at);
 }
@@ -134,10 +137,10 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
  const preOwned=isMunicipalBank(world,worldId);
  if(!preOwned&&!s)return null;
  const administration=administrationView(s,cityMs);
- return {administration,available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
+ return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
   plannedExpenses,shortfall:Math.max(0,plannedExpenses-reserveAtStart-(sale?.amount??0)),
   seller:preOwned?"Город":null,mayor:result?.winnerName??s?.incumbent.name??official.name,electionAt:s?.electionAt??null,
-  forecast:result?null:prior,result:result?{winnerName:result.winnerName,incumbentRetained:result.incumbentRetained,incumbentPercent:result.incumbentPercent}:null,
+  forecast:result?null:prior,result:result?{winnerName:result.winnerName,incumbentRetained:result.incumbentRetained,incumbentPercent:result.incumbentPercent,...(result.tally?{tally:result.tally}:{})}:null,
   mood:s?moodAt(world,s,worldId,cityMs):null};
 }
 function sofiaConcernDue(world,s,worldId,cityMs,callsOnly=false){
@@ -189,11 +192,12 @@ export function advanceMunicipalBank({world,worldId,roster,cityMs,callsOnly=fals
  const basis=forecast(reacted,s,worldId,s.electionAt);
  // Stable turnout uncertainty; replay of the same closing poll is idempotent.
  const raw=parseInt(createHash("sha256").update(worldId+":"+s.electionAt+":turnout").digest("hex").slice(0,8),16);
- const margin=basis.support+(raw%15)-7;
- const incumbentRetained=margin>=50;
+ const tally=cityElectionParticipation({support:basis.support,pressure:moodAt(reacted,s,worldId,s.electionAt).pressure,
+  sale:Boolean(confirmedSale(reacted,worldId,s,s.electionAt)),seed:raw,eligible:cityEligibleVoters,clients:cityBankClients,population:cityPopulation});
+ const incumbentRetained=tally.incumbentVotes>tally.challengerVotes;
  const winner=incumbentRetained?s.incumbent:s.challenger;
- const incumbentPercent=margin===50?50.1:margin;
- const settled={...s,result:{at:s.electionAt,winnerId:winner.id,winnerName:winner.name,incumbentRetained,incumbentPercent}};
+ const incumbentPercent=Math.round(1000*tally.incumbentVotes/tally.ballots)/10;
+ const settled={...s,result:{at:s.electionAt,winnerId:winner.id,winnerName:winner.name,incumbentRetained,incumbentPercent,tally}};
  const administration=advanceAdministration(reacted,settled,worldId,cityMs);
  return put(reacted,administration?{...settled,administration}:settled);
 }
@@ -263,10 +267,16 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
    "Гранов назвал Ветрова «марионеткой Макса»: «Сегодня он продал другу банк. Что завтра?» Договор подтверждает покупку банка, но не сговор и не подчинение мэрии Максу.":
    "Участник избирательной кампании призвал опубликовать договор и план расходов.",
  });
+ if(cityMs>=s.announcedAt+6*H)news.push({
+  key:"municipal-bank-clients",at:s.announcedAt+6*H,topic:"municipal-bank-clients",publication:"Городской вестник",
+  title:"У городского банка 40 000 клиентов. Что для них меняет продажа?",
+  text:"Клиенты банка — примерно две трети жителей. Они спрашивают о вкладах, картах, тарифах и судьбе отделений. При смене владельца вклады и деньги клиентов не переходят к покупателю; сама сделка не меняет остатки на счетах. Об изменении тарифов или работы отделений нельзя судить без отдельного решения банка.",
+ });
  if(s.result?.at<=cityMs)news.push({
   key:"municipal-bank-election",at:s.result.at,topic:"municipal-bank-election",
   title:s.result.incumbentRetained?"Мэр сохранил пост на выборах":"На выборах мэра победил "+s.result.winnerName,
-  text:s.incumbent.name+" получил "+String(s.result.incumbentPercent).replace(".",",")+"% голосов. "+
+  text:(s.result.tally?"Явка "+String(s.result.tally.turnout).replace(".",",")+"%: "+sumFmt(s.result.tally.ballots)+" из "+sumFmt(s.result.tally.eligible)+" избирателей. Ветров — "+sumFmt(s.result.tally.incumbentVotes)+", "+s.challenger.name+" — "+sumFmt(s.result.tally.challengerVotes)+" голосов. ":"")+
+    s.incumbent.name+" получил "+String(s.result.incumbentPercent).replace(".",",")+"% голосов. "+
     (s.result.incumbentRetained?"Городской банк оставался темой кампании, но избиратели сохранили за мэром его пост.":
       "Новый мэр вступил в должность. Итоги выборов не отменяют уже оформленные сделки."),
  });

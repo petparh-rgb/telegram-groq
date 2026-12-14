@@ -9296,7 +9296,7 @@ async function runMiniCitySocial(chatId,mature,action,news=false){
       if(!row||!Number.isFinite(previousAt))return null;
       const world=row.world_state||{},realMs=Date.now();
       const params={world,worldId:String(worldId),roster,realMs,cityMs:cityTimeAt(world.city_clock,realMs).getTime(),mature,news,extraPublications,availableGiftScenes};
-      if(!action)return readCitySocial(params);
+      if(!action)return readCitySocial({...params,includeBackgroundEngagement:true});
       const commenting=typeof action.text==="string";
       const field=commenting?"city_social_comments":"city_social_likes";
       const change=commenting?submitCitySocialComment(params,action):changeCitySocialLike(params,action);
