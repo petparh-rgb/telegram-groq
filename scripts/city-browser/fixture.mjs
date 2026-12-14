@@ -91,7 +91,7 @@ const loadState=async()=>({
   ...(phase==="club_closed" ? {sofiaStatus:projectSofiaCityStatus({
     row:{world_state:{per_character:{[sofia]:{private_zone_id:"homekitchen",private_zone_at:now().toISOString()}}}},
     roster:[{id:sofia,name:"София",age:28}],currentId:location,now:now(),cityNow:now(),
-  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture||careerFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase)||phase==="career-business"&&!careerClosed,initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture||careerFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -236,7 +236,7 @@ const miniOptions={
     if(change?.changed)socialWorld={...socialWorld,[comment?"city_social_comments":"city_social_likes"]:change.value};
     return change;
   }}:{}),
-  ...(commerceFixture ? {phoneAction:async(id,action,callId)=>{
+  ...((commerceFixture||careerFixture) ? {phoneAction:async(id,action,callId)=>{
     if(id!==user||phase!=="missed-call"||action!=="callback"||callId!=="11111111-4c11-4b11-a111-111111111111")return false;
     phase="returned-call";return true;
   },loadPhone:async()=>({contacts:["quick-gift","missed-call","returned-call"].includes(phase)?[{id:sofia,name:"София"}]:[],
