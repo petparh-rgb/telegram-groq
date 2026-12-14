@@ -243,7 +243,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  });
  if(step.revealed)news.push({
   key:step.staged?"municipal-bank-bailout":"municipal-bank-announcement",at:step.revealAt??s.announcedAt,topic:"municipal-bank-plan",title:step.staged?"Стало известно, почему город продаёт банк":"Мэрия выставила городской банк на продажу",
-  text:"Муниципальный банк понёс убытки. Чтобы не допустить банкротства, мэрия выделила из бюджета "+
+  text:"Неэффективное управление привело муниципальный банк к крупным убыткам и поставило его на грань банкротства. Чтобы банк не закрылся, мэрия выделила из бюджета "+
    sumFmt(cityBankBailout)+" кредитов. После этого на запланированные расходы городу не хватает "+
    sumFmt(plannedExpenses-reserveAtStart)+" кредитов. Цена банка — "+sumFmt(cityBusinessListing("bank").price)+
    ". Пока сделка не завершена, собственником остаётся город. "+
@@ -364,7 +364,7 @@ export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}
  const step=bankStoryVisibility({world,worldId,cityMs});
  if(!step.listed)return "В бюджете не хватает денег, но мэрия пока не объяснила почему.";
  if(!step.revealed)return "Банк выставили на продажу. Отчёт о причинах ещё не вышел.";
- if(!sale&&step.staged&&cityMs<step.claimAt)return "Теперь понятно, откуда дефицит: город спасал банк. Банк пока не куплен.";
+ if(!sale&&step.staged&&cityMs<step.claimAt)return "Плохое управление довело банк почти до банкротства. Город выделил деньги на спасение, поэтому в бюджете не хватило средств. Банк пока не куплен.";
  if(!sale)return "Да, помню. Город потратился на спасение банка, и в бюджете образовалась дыра. Мэрия выставила банк на продажу, но банк пока не куплен. А история про личное вознаграждение Ветрову пока только обвинение.";
  const noise=m.pressure>0?"В городе это обсуждали: кто-то увидел в покупке политическое влияние.":
   "Тогда шумели о твоём влиянии. Сейчас обсуждение стихло, но я помню, как всё было.";
