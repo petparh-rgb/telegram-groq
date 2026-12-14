@@ -1,3 +1,4 @@
+import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
 import {advanceSofiaSpouseReaction,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
 import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
@@ -1890,6 +1891,7 @@ const phone = createPhoneSystem({
     }));
 
     const worldContext = worldLife && worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
+    const privateConfidence=String(characterId)===citySofiaId&&worldId?await loadSofiaConfidence(String(worldId)):"";
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
     const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
@@ -1935,6 +1937,7 @@ const phone = createPhoneSystem({
       archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1800) : "",
       archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + String(archivedFacts.directEvidence).slice(-3500) : "",
       worldMemoryContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldMemoryContext.slice(-2500) : "",
+      privateConfidence,
     ].filter(Boolean).join("\n\n");
   },
   onAuthoredCityMemorySaved:worldId=>worldLife?.invalidateWorldContext(worldId),
@@ -1967,6 +1970,12 @@ const phone = createPhoneSystem({
     if (status !== "completed") return;
     if (!call?.story?.id && ctx) await showMainMenu(ctx);
     if (!call?.character?.id || !Array.isArray(transcript) || !transcript.length) return;
+
+    if(String(call.character.id)===citySofiaId&&isAdult(call.character)){
+      const kind=readSofiaCallConfidence(transcript);
+      if(kind)await persistSofiaConfidence(String(await getWorldIdForChat(chatId)||""),String(call.id||""),"call",kind)
+        .catch(error=>logSafeError("Sofia private call memory write unavailable",error));
+    }
 
     const marker = `phone_call_id:${String(call.id)}`;
     const privateTranscript = formatPrivatePhoneTranscript(call.character.name || "Персонаж", transcript);
@@ -2110,7 +2119,7 @@ async function tryCityJournalistPhone(chatId,worldId){
 
 async function trySofiaGiftThankYou(chatId,worldId,{interview=false,update=false}={}){
   const who=Number(chatId);
-  if(!worldId||!pollingReady||!ALLOWED_USERS.has(who)||!interview&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true")return false;
+  if(!worldId||!pollingReady||!ALLOWED_USERS.has(who)||!interview&&!update&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED!=="true")return false;
   const world=(await readCityClockState(worldId))?.world_state,now=Date.now();
   const clock=readCityClock(world?.city_clock),cityMs=clock?cityTimeAt(clock,now).getTime():0;
   if(!clock||clock.paused||interview&&!world.city_sofia_interview_reactions?.items?.some(r=>r?.mode==="call"&&!r.followup&&r.at<=cityMs&&cityMs-r.at<=8*3600000))return false;
@@ -2181,7 +2190,10 @@ worldLife = createWorldLifeSystem({
     };
   },
   onIdleContact: async(chatId,worldId)=>{
-    if(cityPhoneCallsOnly&&await trySofiaGiftThankYou(chatId,worldId,{update:true}))return;
+    if(cityPhoneCallsOnly){
+      await advanceSofiaConfidenceForWorld(String(worldId)).catch(error=>logSafeError("Sofia private follow-up unavailable",error));
+      if(await trySofiaGiftThankYou(chatId,worldId,{update:true}))return;
+    }
     if(await trySofiaGiftThankYou(chatId,worldId,{interview:true}))return;
     if(!await tryCityJournalistPhone(chatId,worldId))await trySofiaGiftThankYou(chatId,worldId);
   },
@@ -3224,7 +3236,12 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       return readPreviousStoryEvidence({db,story,character,characters,query:raw});
     },
     privatePhoneContext: () => getPrivatePhoneContext(story.id, character.id, chatId),
-    worldLifeContext: async () => worldLife.getCharacterContext(story.world_id, character.id, (await recallContextPromise).query, character),
+    worldLifeContext: async () => {
+      const world=await worldLife.getCharacterContext(story.world_id,character.id,(await recallContextPromise).query,character);
+      const note=story.world_id&&story.characters?.length===1&&String(character.id)===citySofiaId?
+        await loadSofiaConfidence(String(story.world_id)):"";
+      return [world,note].filter(Boolean).join("\n");
+    },
     outgoingRelations: () => readShared.forCharacter(String(character.id), "outgoing-relations-v1", () => db("character_relationships", {
       character_id: `eq.${character.id}`,
       select: "character_id,target_character_id,trust,affection,tension,sexual_attraction,history",
@@ -4830,6 +4847,15 @@ async function completeStoryPostTurn(story, turn, text, replies, sceneState, pla
   });
   if (!saved) throw new Error("Story turn derived relationship updates were not fully persisted");
   await worldLife.recordDeliveredOutings(story,turn,replies);
+  const scope=String(story.world_id||"");
+  if(turn.mini_story_turn&&scope&&story.characters?.length===1&&String(story.characters[0].id)===citySofiaId&&
+    isAdult(story.characters[0])&&replies.some(r=>String(r.character?.id??r.character_id)===citySofiaId)){
+    const kind=classifySofiaConfidence(text);
+    if(kind){
+      const location=await readCityStoryLocation({db,worldId:scope,chatId:String(story.chat_id||""),story,active:true});
+      if(isSharedHomeLocation(location?.id))await persistSofiaConfidence(scope,String(turn.id),"home",kind);
+    }
+  }
   await messagePersistence.markProcessed(turn.id);
 }
 
@@ -4846,6 +4872,42 @@ async function saveCareerWorld(scope,row,next,realMs){
   if(!Array.isArray(saved)||saved.length!==1)return false;
   worldLife?.invalidateWorldContext?.(scope);
   return true;
+}
+async function loadSofiaConfidence(scope){
+  try{
+    const world=(await readCityClockState(scope))?.world_state;
+    const clock=readCityClock(world?.city_clock);
+    return clock?formatSofiaConfidenceMemory({world,worldId:scope,actorId:citySofiaId,
+      cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
+  }catch{return "";}
+}
+async function persistSofiaConfidence(scope,sourceId,channel,kind){
+  if(!scope||!sourceId)return;
+  return withChatLock("world-state:"+scope,async()=>{
+    for(let i=0;i<3;i++){
+      const row=await readCityClockState(scope),realMs=Date.now();
+      const clock=readCityClock(row?.world_state?.city_clock);
+      if(!clock)return;
+      const next=rememberSofiaConfidence({world:row.world_state,worldId:scope,cityMs:cityTimeAt(clock,realMs).getTime(),
+        actorId:citySofiaId,channel,sourceId,kind});
+      if(await saveCareerWorld(scope,row,next,realMs))return;
+    }
+    throw new Error("Sofia private memory was not saved");
+  });
+}
+async function advanceSofiaConfidenceForWorld(scope){
+  if(!scope||!pollingReady)return;
+  const snapshot=(await readCityClockState(scope))?.world_state;
+  const ms=Date.now(),snapshotClock=readCityClock(snapshot?.city_clock);
+  if(!snapshotClock||!snapshot?.city_sofia_confidences||!sofiaConfidenceDue({world:snapshot,worldId:scope,
+    cityMs:cityTimeAt(snapshotClock,ms).getTime()}))return;
+  return withChatLock("world-state:"+scope,async()=>{
+    const row=await readCityClockState(scope),realMs=Date.now();
+    const clock=readCityClock(row?.world_state?.city_clock);
+    if(!clock)return;
+    const next=advanceSofiaConfidence({world:row.world_state,worldId:scope,cityMs:cityTimeAt(clock,realMs).getTime()});
+    await saveCareerWorld(scope,row,next,realMs);
+  },{tryOnly:true});
 }
 async function careerSceneRoom(chatId,story,cast){
   if(story.title!=="Разговор дома — София"||cast?.length!==1||String(cast[0].id)!==citySofiaId)return null;
