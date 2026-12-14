@@ -9108,16 +9108,17 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false,careerWorl
     const {jobs,released}=readWorkerJobs({world:staffingWorld,worldId:scope,roster,person,cityMs});
     const owner=readResidentBusinesses(context.business,scope,String(person.id)).filter(b=>b.role==="owner");
     const cityBusinesses=[...jobs,...owner];
-    const addresses=cityResidentAddresses(scope,person);
+    const assignedToBank=String(person.id)===citySofiaId&&jobs.some(j=>j.id==="bank"&&j.role==="manager");
+    const addresses=cityResidentAddresses(scope,{...person,sofiaManagesBank:assignedToBank});
     const lostPrimary=released.some(r=>r.locationId===addresses?.work?.locationId||
       r.locationId===getCityLocation(addresses?.work?.locationId)?.parent);
     const primary=jobs.find(j=>j.primary);
-    const profession=lostPrimary?"Ищет работу":primary?.formerManager?"Сотрудник: "+primary.name:person.profession;
-    return {...person,cityAddresses:lostPrimary&&addresses?{...addresses,work:{...addresses.work,
+    const profession=assignedToBank?"Управляющая городским банком":lostPrimary?"Ищет работу":primary?.formerManager?"Сотрудник: "+primary.name:person.profession;
+    return {...person,...(assignedToBank?{sofiaManagesBank:true}:{}),cityAddresses:lostPrimary&&addresses?{...addresses,work:{...addresses.work,
       locationId:null,label:"Нет закреплённого рабочего места",scheduled:false}}:addresses,
       ...(released.length?{cityStaffReleased:released,staffOriginalSchedule:person.citySchedule,staffOriginalProfession:person.profession}:{}),
       ...(lostPrimary?{citySchedule:{},profession}:{}),
-      ...(cityBusinesses.length?{cityBusinesses,profession:[profession,...cityBusinesses.map(b=>
+      ...(cityBusinesses.length?{cityBusinesses,profession:[profession,...cityBusinesses.filter(b=>!(assignedToBank&&b.id==="bank")).map(b=>
         (b.role==="owner"?"Владелец: ":b.role==="manager"?"Управляющий: ":"Сотрудник: ")+b.name)].filter(Boolean).join(" · ")}:{})};
   }).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }

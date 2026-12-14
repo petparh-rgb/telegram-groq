@@ -7,7 +7,7 @@ import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {cityBusinessListing} from "../src/living-world/business-market-catalog.js";
 import {applyCommercePhoneAction,readCommercePhone,parseCommercePhoneAction} from "../src/living-world/commerce-phone.js";
 import {advanceSofiaStaffing,applyOwnedStaffDecision,formatOwnEmployerMemory,readBusinessTeam,readOwnEmployerFacts,
-  readStaffHistory,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership,readPublicBusinessTitleNews,registeredEmployer} from "../src/living-world/city-business-staff.js";
+  readStaffHistory,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership,readPublicBusinessTitleNews,readSofiaBankAppointment,readSofiaBankAppointmentNews,formatPublicBusinessOwnership,registeredEmployer} from "../src/living-world/city-business-staff.js";
 
 const H=3600000,DAY=24*H,t=Date.parse("2026-12-10T12:00Z");
 const worldId="business-staff-test";
@@ -101,4 +101,63 @@ test("Sofia hires with qualifications, can appoint on observed work, and can dis
  const dismissed=advanceSofiaStaffing(at(absent,t+5*DAY,withJobs(absent)));
  assert.equal(team(dismissed,"model-agency",t+5*DAY).employees.length,0);
  assert.equal(readStaffHistory({...at(dismissed,t+5*DAY),actorId:citySofiaId}).at(-1).reason,"two_verified_missed_trial_shifts");
+});
+
+test("Sofia's verified appointment is public and the bank is her primary weekday job",()=>{
+ const sold=buy(start(),"bank").world;
+ const appointed=act(sold,"business_role",{listingId:"bank",kind:"assign",recipientId:citySofiaId},2).world;
+ const at=t+2;
+ const context=scope(appointed,at);
+ assert.equal(readSofiaBankAppointment(context)?.id,citySofiaId);
+ assert.equal(readSofiaBankAppointment(scope(appointed,at-1)),null);
+ const [report]=readSofiaBankAppointmentNews(context);
+ assert.match(report.title,/София назначена/);
+ assert.equal(report.publication,"Городская хроника");
+ const [fact,column]=readSofiaBankAppointmentNews(scope(appointed,at+H/2));
+ assert.equal(fact.format,"Назначение");
+ assert.equal(column.format,"Мнение");
+ assert.match(column.title,/очередная игрушка/);
+ assert.match(formatPublicBusinessOwnership(context),/София — действующая управляющая/);
+ assert.match(replyFromPublicBusinessOwnership({...context,question:"Кто управляет банком?"}),/управляет София/);
+ const [sofia]=residents.filter(p=>p.id===citySofiaId);
+ const jobs=readWorkerJobs({...context,person:sofia}).jobs;
+ const resident={...sofia,cityBusinesses:jobs,citySchedule:{schedule_days:[1,2,3,4,5],schedule_start:10,schedule_end:12,schedule_location:"gymweights",schedule_activity:"Тренируется"}};
+ for(const date of ["2026-12-11T10:00Z","2026-12-11T12:00Z","2026-12-11T16:59Z"]){
+  const plan=getCityZoneRoutine(resident,new Date(date));
+  assert.equal(plan.locationId,"bank");
+  assert.equal(plan.businessRole,"manager");
+ }
+ for(const date of ["2026-12-10T12:01Z","2026-12-11T09:59Z","2026-12-11T17:00Z","2026-12-12T10:00Z"])
+  assert.notEqual(getCityZoneRoutine(resident,new Date(date))?.cityBusinessId,"bank");
+ const removed=act(appointed,"business_role",{listingId:"bank",kind:"remove"},3).world;
+ assert.equal(readSofiaBankAppointment(scope(removed,at+H)),null);
+});
+test("Sofia can autonomously appoint a bank deputy and make scoped staffing changes without gaining ownership",()=>{
+ const sold=buy(start(),"bank").world;
+ const appointed=act(sold,"business_role",{listingId:"bank",kind:"assign",recipientId:citySofiaId},2).world;
+ const finance={id:"fin",name:"Тестовый аудитор",age:39,profession:"Банковский аудитор"};
+ const otherRoster=[...residents,finance];
+ const cityMs=Date.parse("2026-12-11T11:00Z");
+ const opts={world:appointed,worldId,roster:otherRoster,cityMs,realMs:cityMs};
+ assert.equal(advanceSofiaStaffing({...opts,world:{...appointed,city_clock:{paused:true}}}).city_business_staff.entries.bank.deputyId,null);
+ const after=advanceSofiaStaffing(opts), bank=after.city_business_staff.entries.bank;
+ assert.equal(bank.deputyId,banker.id);
+ assert.equal(bank.managerId,citySofiaId);
+ assert.equal(bank.history.at(-1).actorId,citySofiaId);
+ assert.equal(bank.history.at(-1).kind,"appoint_deputy");
+ assert.deepEqual(after.city_owned_businesses,appointed.city_owned_businesses);
+ assert.equal(advanceSofiaStaffing({...opts,world:after}),after);
+ const ownerId=appointed.city_owned_businesses.ownerId;
+ const cmd={...opts,world:after,listingId:"bank",ownerId,actingManagerId:citySofiaId};
+ const hired=applyOwnedStaffDecision({...cmd,kind:"hire",workerId:finance.id});
+ assert.ok(hired);
+ assert.equal(hired.event.actorId,citySofiaId);
+ const dismissed=applyOwnedStaffDecision({...cmd,world:hired.world,kind:"fire",workerId:finance.id});
+ assert.ok(dismissed);
+ assert.deepEqual(dismissed.world.city_owned_businesses,appointed.city_owned_businesses);
+ assert.equal(applyOwnedStaffDecision({...cmd,kind:"fire",workerId:citySofiaId}),null);
+ assert.equal(applyOwnedStaffDecision({...cmd,kind:"assign",workerId:banker.id}),null);
+ assert.equal(applyOwnedStaffDecision({...cmd,listingId:"gym",kind:"hire",workerId:finance.id}),null);
+ const removed=act(appointed,"business_role",{listingId:"bank",kind:"remove"},3).world;
+ assert.equal(applyOwnedStaffDecision({...cmd,world:removed,kind:"hire",workerId:finance.id}),null);
 });

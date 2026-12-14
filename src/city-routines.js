@@ -261,6 +261,16 @@ export function getCityRoutine(character, now = new Date()){
  if(base?.locationId&&character?.cityStaffReleased?.some(r=>r.locationId===base.locationId||
     r.locationId===base.scheduledZoneId||getCityLocation(base.locationId)?.parent===r.locationId)&&
     !["Свободное время","Тренировка"].includes(base.activity)&&!base.cityHoliday)base=null;
+ const hourOfDay=now.getUTCHours(),weekDay=now.getUTCDay();
+ const bankDuty=String(character?.id)===citySofiaId&&isAdult(character)?character.cityBusinesses?.find(b=>
+   b.id==="bank"&&b.role==="manager"&&b.since<=now.getTime()):null;
+ const leadsBank=Boolean(bankDuty);
+ const firstDayPassed=leadsBank&&Math.floor(bankDuty.since/86400000)<Math.floor(now.getTime()/86400000);
+ // An actual bank appointment is her primary weekday job, ahead of the
+ // previous gym/leisure/agency routine; plans are not observed presence.
+ if(firstDayPassed&&weekDay>=1&&weekDay<=5&&hourOfDay>=10&&hourOfDay<17&&!base?.cityHoliday)
+   return {characterId:String(character.id),name:String(character.name),locationId:"bank",activity:"Управление городским банком",
+    businessRole:"manager",cityBusinessId:"bank",...(character.cityAddresses?.work?.locationId==="bank"?{workplaceId:character.cityAddresses.work.id}:{})};
  if(!character?.cityBusinesses?.length||!isAdult(character)||base?.cityHoliday||
    base?.locationId&&!base.plannedHomeRest&&base.activity!=="Свободное время")return base;
  const hour=now.getUTCHours(),day=now.getUTCDay(),night=hour===22||hour===23;
@@ -268,7 +278,7 @@ export function getCityRoutine(character, now = new Date()){
  if(!night&&!dayWindow)return base;
  const eligible=character.cityBusinesses.filter(b=>{
    const live=b.locationId==="nightclub"||b.locationId==="stripclub";
-   return b.since<=now.getTime()&&live===night&&residentPublicLocationAllowed(character,b.locationId,now)&&
+   return !(leadsBank&&b.id==="bank")&&b.since<=now.getTime()&&live===night&&residentPublicLocationAllowed(character,b.locationId,now)&&
      (b.locationId!=="nightclub"||eligibleNightClubVisitor(character))&&getCityLocation(b.locationId);
  });
  if(!eligible.length)return base;
