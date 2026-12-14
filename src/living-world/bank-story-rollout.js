@@ -1,6 +1,7 @@
 export const bankStoryDay=86_400_000;
 const H=3_600_000,D=bankStoryDay;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
+const storedId=s=>typeof s==="string"&&(/^[1-9][0-9]{0,19}$/u.test(s)||uuid(s));
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(s);
 const field="city_municipal_bank";
 const state=(world,worldId)=>world?.[field]?.worldId===worldId&&world[field].version===1?world[field]:null;
@@ -17,7 +18,7 @@ export function bankStoryVisibility({world,worldId,cityMs}){
  const listed=at!=null&&cityMs>=prefix.listAt,revealed=at!=null&&cityMs>=prefix.revealAt;
  const proof=s?.consultation;
  return {staged:true,...prefix,listed,revealed,discussed:revealed&&uuid(proof?.storyId)&&
-  typeof proof?.turnId==="string"&&proof.turnId.length>0&&uuid(proof?.replyId)&&
+  typeof proof?.turnId==="string"&&proof.turnId.length>0&&storedId(proof?.replyId)&&
   time(proof.at)&&proof.at>=prefix.revealAt&&proof.at<=cityMs};
 }
 export function bankPurchaseStoryBlock(scope){
@@ -27,7 +28,7 @@ export function bankPurchaseStoryBlock(scope){
 export function isBankConsultationQuestion(text){
  const q=String(text??"").trim();
  return !/^[«"“„]|^(?:если|представь|допустим)\s/iu.test(q)&&
-  /(?:банк|банка|банке)/iu.test(q)&&/(?:купить|покупк|приобрест|куплю|купим|брать)/iu.test(q);
+  /(?:банк|банка|банке)/iu.test(q)&&/(?:купить|покупа|покупк|приобрест|куплю|купим|брать)/iu.test(q);
 }
 export function bankConsultationLine({world,worldId,cityMs}){
  const step=bankStoryVisibility({world,worldId,cityMs});
@@ -39,6 +40,6 @@ export function bankConsultationLine({world,worldId,cityMs}){
 export function recordBankConsultation({world,worldId,cityMs,storyId,turnId,replyId}){
  const s=state(world,worldId),step=bankStoryVisibility({world,worldId,cityMs});
  if(!s||s.sale||!step.staged||!step.revealed||step.discussed||
-   !uuid(storyId)||!uuid(replyId)||typeof turnId!=="string"||!turnId||turnId.length>80)return world;
+   !uuid(storyId)||!storedId(replyId)||typeof turnId!=="string"||!turnId||turnId.length>80)return world;
  return {...world,[field]:{...s,consultation:{at:cityMs,storyId,turnId,replyId}}};
 }
