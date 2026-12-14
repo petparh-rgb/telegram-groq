@@ -1,4 +1,4 @@
-import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility} from "./bank-story-rollout.js";
+import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility,readBankPublicResponse} from "./bank-story-rollout.js";
 import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
 import {cityElectionParticipation} from "../city-background-engagement.js";
@@ -84,7 +84,7 @@ function publicWaves(world,s,worldId,at){
 }
 function moodAt(world,s,worldId,at){
  const pressure=Math.round(publicWaves(world,s,worldId,at).reduce((n,w)=>
-   n+w.pressure*Math.max(0,1-(at-w.at)/(w.days*DAY)),0));
+   n+w.pressure*Math.max(0,1-(at-w.at)/(w.days*DAY)),0))+(readBankPublicResponse({world,worldId,cityMs:at})?.heat??0);
  return {pressure,label:pressure>=17?"Острая дискуссия":pressure>=6?"Город спорит":pressure>0?"Спор стихает":"Спор стих"};
 }
 function forecast(world,s,worldId,at){
@@ -138,11 +138,13 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
  if(s&&s.announcedAt>cityMs)return null;
  const sale=confirmedSale(world,worldId,s,cityMs),result=s?.result?.at<=cityMs?s.result:null;
  const step=bankStoryVisibility({world,worldId,cityMs});
+ const publicResponse=readBankPublicResponse({world,worldId,cityMs});
  const prior=s?forecast(world,s,worldId,Math.min(cityMs,s.electionAt)):null;
  const preOwned=isMunicipalBank(world,worldId);
  if(!preOwned&&!s)return null;
  const administration=administrationView(s,cityMs);
  return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,...(step.revealed?{cashBeforeBailout,bailout:cityBankBailout}:{}),recoveryCapital:cityBankRecoveryCapital,
+  ...(publicResponse?{publicResponse}:{}),
   ...(step.staged?{bankStage:!step.listed?"deficit":!step.revealed?"listed":!step.discussed&&!sale?"awaiting_consultation":"available"}:{}),available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
   plannedExpenses,shortfall:Math.max(0,plannedExpenses-reserveAtStart-(sale?.amount??0)),
   seller:preOwned?"Город":null,mayor:result?.winnerName??s?.incumbent.name??official.name,electionAt:s?.electionAt??null,
@@ -294,6 +296,19 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   key:"municipal-bank-debate",at:sale.at,topic:"municipal-bank-debate",title:"«Мэр продаёт город миллиардеру. Что дальше?»",
   text:"Это вопрос из городской дискуссии, а не установленный факт. Критики обвиняют мэра в чрезмерном влиянии крупного капитала. "+
     "Официальных полномочий в мэрии Макс не получил: сделка касается только банка.",
+ });
+ const response=readBankPublicResponse({world,worldId,cityMs});
+ if(response?.silent)news.push({
+  key:"municipal-bank-silence",at:response.silenceAt,topic:"municipal-bank-debate",
+  publication:"Городской взгляд",byline:"Лев Берестов",format:"Колонка",
+  campaignPiece:true,sponsored:cityMs>=claimAt+3*DAY,
+  title:"Гранов сделал молчание Максима частью кампании",
+  text:"Кандидат заявляет, что отсутствие публичного ответа Максима говорит само за себя. Это трактовка штаба Гранова: молчание не доказывает ни сговора, ни вознаграждения.",
+ });
+ if(response?.statement)news.push({
+  key:"municipal-bank-max-statement",at:response.statement.at,topic:"municipal-bank-debate",publication:"Городской вестник",
+  format:"Публичное заявление",title:"Максим ответил на вопросы о городском банке",
+  text:"Максим распространил короткое заявление, не давая интервью: «"+response.statement.text+"»",
  });
  if(recovery?.investedAt!=null)news.push({
   key:"municipal-bank-recapitalized",at:recovery.investedAt,topic:"municipal-bank-sale",publication:"Городской вестник",
