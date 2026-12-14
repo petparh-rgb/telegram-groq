@@ -536,7 +536,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId,p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),
           ...(story.active&&cityBusinessListing(story.careerOffer?.listingId)?{careerOffer:{
-            listingId:story.careerOffer.listingId,paid:story.careerOffer.paid===true,
+            listingId:story.careerOffer.listingId,paid:story.careerOffer.paid===true,ownedGift:story.careerOffer.ownedGift===true,
             ...(typeof story.careerOffer.turnId==="string"&&/^\d{1,20}$/.test(story.careerOffer.turnId)&&Object.fromEntries(["turnId","name","price","details"].map(k=>[k,story.careerOffer[k]]))),
           }}:{}),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],

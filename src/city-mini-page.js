@@ -3304,7 +3304,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={business_unavailable:"Этот бизнес сейчас не продаётся.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3561,7 +3561,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     check.replaceChildren();
     check.hidden=!commerceOperation;
     const lock=commerceLock(),disabled=lock||Boolean(commerceOperation),s=commerceState;
-    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
       const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
     }
@@ -3592,10 +3592,11 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       panel.append(element("h3","Последние операции"));
       const journal=commerceList(s.wallet.journal).slice(-12).reverse();
       for(const row of journal){
-        const plus=["capital","income","interest","transfer_in"].includes(row.kind);
-        const names={capital:"Пополнение",income:"Доход",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта",business_purchase:"Покупка бизнеса",foundation_endowment:"Взнос в фонд"};
-        const who=row.counterpartyId||row.beneficiaryId||row.recipientId;
-        const receipt=commerceRow((names[row.kind]||"Операция")+(who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
+        const plus=["capital","income","interest","business_income","transfer_in"].includes(row.kind);
+        const names={capital:"Пополнение",income:"Доход",business_income:"Прибыль бизнеса",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта",business_purchase:"Покупка бизнеса",foundation_endowment:"Взнос в фонд"};
+        const who=row.counterpartyId||row.beneficiaryId||(row.recipientId!==s.playerId?row.recipientId:null);
+        const business=commerceList(s.businesses).find(b=>b.id===row.listingId);
+        const receipt=commerceRow((names[row.kind]||"Операция")+(business?" · "+business.name:who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
         const lines=row.kind==="purchase"?[{sku:row.category,quantity:1}]:commerceList(row.lines);
         for(const line of lines){
           const product=commerceStock(line.sku);
@@ -3604,6 +3605,22 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         panel.append(receipt);
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
+    }else if(commerceView==="business"){
+      panel.append(element("h3","Готовый бизнес"),element("p","В конце каждого полного игрового дня выручка за вычетом расходов зачисляется на счёт Макса. По выходным оборот выше.","muted"));
+      for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
+        const row=commerceRow(b.name,b.owned?(b.owned.transferred?"Передано Софии":"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
+        row.append(element("p",b.details,"muted"));
+        if(b.owned){
+          row.append(element("p","Выручка: "+commerceCredit(b.owned.gross)+" · Расходы: "+commerceCredit(b.owned.costs),"muted"));
+          row.append(element("p","Зачислено: "+commerceCredit(b.owned.paid)+" · Последний день: "+commerceCredit(b.owned.lastProfit),"muted"));
+          if(b.owned.balance>0)row.append(element("p","Ожидает зачисления: "+commerceCredit(b.owned.balance),"muted"));
+        }else if(b.available){
+          row.append(element("p","Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
+            commerceButton("Купить",()=>quoteCommerce("buy_business",{listingId:b.id,price:b.price},
+              "Купить «"+b.name+"» за "+commerceCredit(b.price)+" со счёта Макса?"),disabled||b.price>s.wallet.balance));
+        }
+        panel.append(row);
+      }
     }else if(commerceView==="shop"){
       const catalog=commerceList(s.catalog),online=commerceList(s.onlineStores).filter(id=>Object.hasOwn(commerceStores,id));
       const location=s.locationId;
@@ -3995,10 +4012,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     button.setAttribute("aria-expanded",String(open));
     if(!open)return;
     const paid=offer.paid,title=byId("story-career-asset"),buy=byId("story-career-buy");
-    title.textContent=paid?"Оплачено. Передача Софии после завершения сцены.":offer.name+" · "+commerceCredit(offer.price);
+    title.textContent=paid?(offer.ownedGift?"Передача Софии после завершения сцены.":"Оплачено. Передача Софии после завершения сцены."):offer.name+(offer.ownedGift?"": " · "+commerceCredit(offer.price));
     byId("story-career-details").textContent=paid?"":offer.details;
     buy.hidden=Boolean(paid);buy.disabled=Boolean(blocked||careerPurchasePending);
-    if(!paid)buy.textContent=offer.listingId==="sofia-foundation"?"Открыть фонд для Софии":"Купить и подарить Софии";
+    if(!paid)buy.textContent=offer.listingId==="sofia-foundation"?"Открыть фонд для Софии":offer.ownedGift?"Подарить Софии":"Купить и подарить Софии";
   }
   byId("story-career-phone").addEventListener("click",()=>{
     if(!transcriptData?.careerOffer)return;
@@ -4009,7 +4026,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   byId("story-career-buy").addEventListener("click",async()=>{
     const d=transcriptData,o=d?.careerOffer;
     if(!d?.active||!o?.turnId||o.paid||storyBusy||transcriptSending||careerPurchasePending||d.blocked)return;
-    if(!window.confirm("Оплатить "+commerceCredit(o.price)+" со счёта Макса?"))return;
+    if(!window.confirm(o.ownedGift?"Передать агентство Софии без списания денег?":"Оплатить "+commerceCredit(o.price)+" со счёта Макса?"))return;
     careerPurchasePending=true;storyBusy=true;renderStoryDraft();
     byId("story-career-note").textContent="Подтверждаем оплату…";
     let note;
