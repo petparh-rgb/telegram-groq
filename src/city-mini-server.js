@@ -675,6 +675,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           : null,
         carOccupied: state.carOccupied === true,
         sharedHomePresent: isSharedHomeLocation(state.view.location.id) && state.sharedHomePresent === true,
+        ...(state.sofiaCareerReputation&&["recognition","respect"].every(k=>Number.isInteger(state.sofiaCareerReputation[k])&&
+          state.sofiaCareerReputation[k]>=0&&state.sofiaCareerReputation[k]<=100)?{
+          sofiaCareerReputation:{recognition:state.sofiaCareerReputation.recognition,respect:state.sofiaCareerReputation.respect}
+        }:{}),
         ...(state.sofiaStatus && ["confirmed", "scheduled", "transit", "away", "unknown"].includes(state.sofiaStatus.status) ? {
           sofiaStatus: {
             status: state.sofiaStatus.status,

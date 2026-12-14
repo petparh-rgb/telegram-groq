@@ -1,3 +1,4 @@
+import {formatSofiaCareerMemory,replyFromSofiaCareerMemory} from "./living-world/sofia-career-memory.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {readOwnHolidayEncore} from "./living-world/holiday-encore.js";
 import {readOwnNewYearArrivalMemory} from "./living-world/new-year-attendance.js";
@@ -46,6 +47,8 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const profileKey=resident.citySchedule?.profile_key;
  const roleStyle=(Object.hasOwn(staff,profileKey)?staff[profileKey]:Object.hasOwn(named,n)?named[n]:null)||"Отвечай своим голосом согласно характеру и переписке, без формального тона по умолчанию.";
  const sofia=resident.id===citySofiaId;
+ const careerMemory=formatSofiaCareerMemory({world,worldId,actorId:resident.id,cityMs});
+ const careerReply=replyFromSofiaCareerMemory({world,worldId,actorId:resident.id,cityMs,question:payload.message});
  const holidayScope={world,worldId,actorId:resident.id,realMs};
  const holidayMemory=[...readOwnHolidayEncore(holidayScope),...readOwnNewYearArrivalMemory(holidayScope),...readOwnNewYearToast(holidayScope)].map(e=>e.text);
  const point=readDialoguePlace(world,resident,realMs,{inbox:true});
@@ -53,8 +56,8 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  // The retried Max turn is still the new message, not a second prior turn.
  const kept=retry?recent.slice(0,-1):recent;
  const prior=kept.map(r=>({автор:r.mine?"Макс":resident.name,текст:tidy(r.text,550)}));
- return {point,name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
-  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
+ return {point,careerReply,name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
+  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory,careerMemory]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
   recallQuery:resolveStoryRecallQuery(payload.message,kept.filter(r=>r.mine).map(r=>r.text)),
   messages:[{role:"system",content:[
    "Ты пишешь одну новую реплику вымышленного совершеннолетнего персонажа в личный телефонный чат Максу. Ответь на конкретный смысл последнего сообщения и при необходимости подхвати одну деталь недавнего разговора.",
@@ -68,7 +71,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
    "Верни только JSON из одного поля text с текстом реплики. Никаких комментариев, Markdown или анализа.",
   ].join("\n")},
   {role:"user",content:JSON.stringify({персонаж:profileFields(resident,profile),...(storyEvidence?{моиПрошлыеИстории:storyEvidence}:{}),публичноеМестоПодтверждено:place??null,
-    недавняяПереписка:prior,исходыМоихВстреч:appointmentMemory,мойПодтверждённыйНовогоднийВечер:holidayMemory,новоеСообщениеМакса:tidy(payload.message,1200)})}]};
+    недавняяПереписка:prior,исходыМоихВстреч:appointmentMemory,...(careerMemory?{памятьОМоейКарьере:careerMemory}:{}),мойПодтверждённыйНовогоднийВечер:holidayMemory,новоеСообщениеМакса:tidy(payload.message,1200)})}]};
 }
 
 export function readGeneratedCityText(completion,input){
@@ -96,6 +99,7 @@ export function createCityTextDialogue({complete,loadProfile,loadSavedStory,time
   const run=async()=>{
    const before=cityTextDialogueInput(scope);
    if(!before)return null;
+   if(before.careerReply)return {text:before.careerReply,contextKey:before.contextKey};
    const {worldId,chatId,roster,payload}=scope;
    const [profile,storyEvidence]=await Promise.all([
     loadProfile?Promise.resolve().then(()=>loadProfile(worldId,payload.recipient)).catch(()=>null):null,

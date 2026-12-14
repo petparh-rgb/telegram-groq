@@ -80,6 +80,19 @@ def exercise(driver, fixture):
     assert state()["expenses"]==23_000_000 and "foundation" not in state()["career"]
     close()
     assert state()["career"]["foundation"]["budget"]==5_000_000
+    assert ctx.request.post(origin+"/fixture-state",headers={**headers,"X-Fixture-Phase":"career-memory"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#sofia-city-reputation")).to_contain_text("известность 3 / 100")
+    expect(page.locator("#sofia-city-reputation")).to_contain_text("уважение 6 / 100")
+    page.locator("#phone-tab").tap()
+    page.locator("#city-text-toggle").tap()
+    page.locator("#city-text-peer").select_option(label="София")
+    expect(page.locator("#city-text-thread")).to_contain_text("выделили средства на проект «Кружки после школы»")
+    page.locator("#city-text-draft").fill("Кто тебе подарил агентство?")
+    with page.expect_response(lambda r:r.url.endswith("/city-text-send") and r.request.method=="POST") as result:
+        page.locator("#city-text-send").tap()
+    assert result.value.ok, result.value.text()
+    expect(page.locator("#city-text-thread")).to_contain_text("«Линия» теперь моя")
     assert not errors,errors
     browser.close()
 
