@@ -186,3 +186,12 @@ test("a Granov win suspends only new civic grants; later review and failure do n
  assert.equal(readPublicBusinessOwnership(args(final,reports,id)).find(b=>b.id==="bank").owner,"Макс");
  assert.strictEqual(advance(final,reports+DAY,id),final);
 });
+test("Vetrovs and Max are long-time friends, not proven co-conspirators",()=>{
+ const w=announced();
+ const t=epoch+DAY;
+ const scope=args(w,t);
+ assert.match(formatMunicipalBankContext(scope),/Ветров давно дружит с Максом/u);
+ const attack=readMunicipalBankNews(scope).find(x=>x.key==="municipal-bank-opposition");
+ assert.match(attack.text,/своему другу Максу.*фаворитизм не доказан/u);
+ assert.match(replyFromMunicipalMemory({...scope,actorId:citySofiaId,question:"А Ветров твой друг?"}),/ты давно дружите/u);
+});

@@ -215,7 +215,8 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   key:"municipal-bank-announcement",at:s.announcedAt,topic:"municipal-bank-plan",title:"Мэрия выставила городской банк на продажу",
   text:"Мэр "+s.incumbent.name+" предложил продать муниципальный банк: на запланированные расходы городу не хватает "+
    sumFmt(plannedExpenses-reserveAtStart)+" кредитов. Цена банка — "+sumFmt(cityBusinessListing("bank").price)+
-   ". Пока сделка не завершена, собственником остаётся город. Жители требуют публичного обсуждения.",
+   ". Пока сделка не завершена, собственником остаётся город. "+
+   (s.incumbent.id===official.id?"Андрей Ветров давно дружит с Максом, поэтому жители спрашивают, одинаковы ли условия для всех покупателей. ":"")+"Жители требуют публичного обсуждения.",
  }];
  if(cityMs>=s.announcedAt+H)news.push({key:"municipal-bank-team",at:s.announcedAt+H,
   topic:"municipal-bank-plan",title:"Пресса спрашивает с мэра и вице-мэра за дефицит",
@@ -224,7 +225,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  if(cityMs>=s.announcedAt+DAY)news.push({key:"municipal-bank-opposition",at:s.announcedAt+DAY,
   topic:"municipal-bank-plan",...(s.challenger.id===independent.id?{publication:"Городская хроника"}:{}),title:"Предприниматель "+s.challenger.name+" оспорил решение мэрии",
   text:s.challenger.id===independent.id?
-   "Виктор Гранов, владелец крупной строительной компании, спросил: «Ветров управляет городом или исполняет волю Макса?» Это обвинение кандидата, не вывод редакции. Гранов не входил в администрацию, допустившую дефицит.":
+   "Виктор Гранов, владелец крупной строительной компании: «Сначала Ветров выставил городской банк на продажу. Неужели теперь он отдаст его своему другу Максу?» Дружба Ветрова и Макса известна, но фаворитизм не доказан. Это обвинение кандидата, не вывод редакции. Гранов не входил в администрацию, допустившую дефицит.":
    "Кандидат потребовал показать оценку банка и альтернативы продаже.",
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY)news.push({
@@ -257,7 +258,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  if(sale&&cityMs>=sale.at+DAY)news.push({key:"municipal-bank-debate-after-sale",at:sale.at+DAY,
   topic:"municipal-bank-debate",title:s.challenger.name+" запросил отчёт о продаже банка",
   text:s.challenger.id===independent.id?
-   "Гранов назвал Ветрова «марионеткой Макса» и сделал эту тему частью кампании. Договор подтверждает покупку банка, но не подчинение мэрии Максу.":
+   "Гранов назвал Ветрова «марионеткой Макса»: «Сегодня он продал другу банк. Что завтра?» Договор подтверждает покупку банка, но не сговор и не подчинение мэрии Максу.":
    "Участник избирательной кампании призвал опубликовать договор и план расходов.",
  });
  if(s.result?.at<=cityMs)news.push({
@@ -299,7 +300,7 @@ export function formatSofiaMunicipalConcern({world,worldId,actorId,cityMs}){
 }
 export function isMunicipalMemoryQuestion(question){
  const q=String(question??"").toLowerCase().replace(/ё/g,"е");
- return /сер.{0,9}кардинал|(?:выбор|спор|слух|помнишь|что.{0,12}думаешь|расскажи|почему).{0,55}(?:банк|мэр|прода[жт]|миллиардер)|(?:банк|мэр).{0,40}(?:спор|выбор|прода[жт]|слух|кардинал)/iu.test(q)&&
+ return /ветров.{0,30}друг|друг.{0,32}ветров|друж.{0,32}с мэр|мэр.{0,24}твой друг|сер.{0,9}кардинал|(?:выбор|спор|слух|помнишь|что.{0,12}думаешь|расскажи|почему).{0,55}(?:банк|мэр|прода[жт]|миллиардер)|(?:банк|мэр).{0,40}(?:спор|выбор|прода[жт]|слух|кардинал)/iu.test(q)&&
    !/^[«"“]|(?:^|\s)(?:если|куплю|продам|давай)\s/iu.test(q);
 }
 export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}){
@@ -307,6 +308,7 @@ export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}
  const s=read(world,worldId);
  if(!s||s.announcedAt>cityMs)return null;
  const sale=confirmedSale(world,worldId,s,cityMs),m=moodAt(world,s,worldId,cityMs);
+ if(s.incumbent.id===official.id&&/друг|друж/iu.test(question))return "Андрей Ветров и ты давно дружите. Я понимаю, почему Гранов на этом играет, но дружба сама по себе ничего не говорит об условиях продажи банка.";
  if(/выбор/iu.test(question)&&s.result?.at<=cityMs)return s.result.incumbentRetained?
   "Да, помню. Ветров сохранил пост. История с банком была одной из тем на выборах, но не решила их сама.":
   "Да, помню. Ветров проиграл, и теперь мэр — "+s.result.winnerName+". Это не отменило уже оформленные сделки.";
