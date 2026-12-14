@@ -1,3 +1,4 @@
+import {advanceMunicipalInquiry,municipalInquiryDue,readMunicipalInquiryNews} from "./municipal-case.js";
 import {readGranovBusinessNews} from "./granov-patron.js";
 import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility,readBankPublicResponse} from "./bank-story-rollout.js";
 import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
@@ -181,7 +182,7 @@ export function municipalBankDue({world,worldId,cityMs,callsOnly=false}){
  const s=read(world,worldId);
  const a=s?.administration,r=challengerVictory(s,cityMs);
  const administrationDue=r&&(!a||!a.review&&cityMs>=r.at+7*DAY||a.reportAt===null&&cityMs>=r.at+21*DAY);
- return s?bankStoryNeedsRollout({world,worldId})||Boolean(administrationDue)||(!s.result&&(cityMs>=s.electionAt||outdated(s.challenger.id)))||Boolean(sofiaConcernDue(world,s,worldId,cityMs,callsOnly)):isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
+ return s?bankStoryNeedsRollout({world,worldId})||municipalInquiryDue({world,worldId,cityMs})||Boolean(administrationDue)||(!s.result&&(cityMs>=s.electionAt||outdated(s.challenger.id)))||Boolean(sofiaConcernDue(world,s,worldId,cityMs,callsOnly)):isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
 }
 export function advanceMunicipalBank({world,worldId,roster,cityMs,callsOnly=false}){
  if(!municipalBankDue({world,worldId,cityMs,callsOnly}))return world;
@@ -200,7 +201,8 @@ export function advanceMunicipalBank({world,worldId,roster,cityMs,callsOnly=fals
  const reacted=advanceSofiaBankConcern({world:boot,worldId,roster,cityMs,s:opened,callsOnly}),s=read(reacted,worldId);
  if(s.result){
   const next=advanceAdministration(reacted,s,worldId,cityMs);
-  return next===s.administration?reacted:put(reacted,{...s,administration:next});
+  const administered=next===s.administration?reacted:put(reacted,{...s,administration:next});
+  return advanceMunicipalInquiry({world:administered,worldId,cityMs,roster});
  }
  if(cityMs<s.electionAt||![s.incumbent,s.challenger].every(c=>roster?.some(p=>String(p.id)===c.id&&adult(p))))return reacted;
  const basis=forecast(reacted,s,worldId,s.electionAt);
@@ -353,7 +355,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   title:"Первые итоги мэрии Гранова: программу не выполнили",
   text:"Три недели спустя ключевые проекты всё ещё без финансирования. Жители требуют сроки, а редакция спрашивает, чем мэр собирался заменить вклад Макса. Гранов остаётся мэром; недовольство не отменяет результаты выборов.",
  });
- return [...news,...readGranovBusinessNews({world,worldId,cityMs})].filter(n=>n.at<=cityMs);
+ return [...news,...readGranovBusinessNews({world,worldId,cityMs}),...readMunicipalInquiryNews({world,worldId,cityMs})].filter(n=>n.at<=cityMs);
 }
 export function formatMunicipalBankContext(scope){
  const rows=readMunicipalBankNews(scope);
