@@ -27,3 +27,15 @@ export async function runMiniStoryTurn({id,lastId,message,db,loadActive,blocked,
   if(pending)return reject("pending_turn","Сначала восстанови незавершённый ход.");
   return process(story,message,null);
 }
+
+// Free text is a story turn first. An optional roster action that was not
+// applied must not swallow the player's words. Uncertain writes still throw,
+// and confirmed ineligible participants still get the existing safety error.
+export async function resolveMiniStoryTextInvitation({pendingTurn,invite,errorMessage}){
+  if(pendingTurn)return {invitation:null,blocked:null,warning:null};
+  const invitation=await invite();
+  const error=errorMessage(invitation);
+  if(!error)return {invitation,blocked:null,warning:null};
+  if(invitation.status==="underage")return {invitation:null,blocked:error,warning:null};
+  return {invitation:null,blocked:null,warning:"Участники не изменились. Чтобы пригласить персонажа, выбери его в списке."};
+}

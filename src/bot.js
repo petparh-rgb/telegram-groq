@@ -71,7 +71,7 @@ import { resolveCityPresence, presenceMatchesMeeting, recentNonpublicPosition } 
 import { loadCharacterBatch } from "./bounded-resources.js";
 import { readPublicAppointmentPresence } from "./living-world/public-appointment-lifecycle.js";
 import { projectPublicGroupPlans, projectPublicPlanResults } from "./city-group-plans.js";
-import { readStoryCursor, runMiniStoryTurn } from "./city-story-dialogue.js";
+import { readStoryCursor, runMiniStoryTurn, resolveMiniStoryTextInvitation } from "./city-story-dialogue.js";
 import { getCityVisitors, getCityZoneRoutine, isNightParkResident, isNightParkWindow, isStripClubStaff, residentPublicLocationAllowed } from "./city-routines.js";
 import { buildCityMeeting, cityMeetingButtons, localPrivateMeetingPresence } from "./city-meetings.js";
 import {cityInvitationVenues, changeCityPlayerInvitation, readActiveCityPlayerMeeting, projectCityPlayerInvitations, proposeCityPlayerInvitation} from "./city-player-invitations.js";
@@ -9840,12 +9840,13 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
     },
     process:async(story,text,pendingTurn)=>{
       const notices=[];
+      let invitationWarning=null;
       const ctx={miniStory:true,miniResumeTurn:pendingTurn,sofiaOutfitView,sceneOutfitView,chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
         deferStoryArchive:(story,options)=>{archiveTask={story,options};},
         onMiniTurnAccepted: () => {
           early = true;
           processingMiniStories.set(chatId, { id, finalizing: false });
-          publish({ ok: true, processing: true, message: "Ход сохранён. Готовим ответы." });
+          publish({ ok: true, processing: true, message: "Ход сохранён. Готовим ответы."+ (invitationWarning?" "+invitationWarning:""), warning:invitationWarning });
         },
         onMiniRepliesSaved: () => {
           const processing = processingMiniStories.get(chatId);
@@ -9856,9 +9857,11 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
           if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
           notices.push(String(value));return null;
         }};
-      const invitation=pendingTurn?null:await inviteCharacterToStory(chatId,story,text);
-      const invitationError=textInvitationError(invitation);
-      if(invitationError){console.info("City story turn rejected: invitation");return {ok:false,message:invitationError};}
+      const {invitation,blocked,warning}=await resolveMiniStoryTextInvitation({pendingTurn,
+        invite:()=>inviteCharacterToStory(chatId,story,text),errorMessage:textInvitationError});
+      if(blocked){console.info("City story turn rejected: invitation_ineligible");return {ok:false,message:blocked};}
+      invitationWarning=warning;
+      if(warning)console.info("City story turn retained without unresolved invitation");
       if(invitation?.status==="added")notices.push(invitation.name+" присоединяется к сцене.");
       let completed;
       try {
