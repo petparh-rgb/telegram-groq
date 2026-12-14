@@ -3678,7 +3678,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(city){
         panel.append(commerceRow("Бюджет города",commerceCredit(city.available)));
         if(city.bailout>0)panel.append(commerceRow("Помощь банку из бюджета","−"+commerceCredit(city.bailout)));
-        if(city.bankClients)panel.append(commerceRow("Клиенты городского банка",new Intl.NumberFormat("ru-RU").format(city.bankClients)+" жителей"));
+        if(city.bankClients)panel.append(commerceRow("Вкладчики городского банка",new Intl.NumberFormat("ru-RU").format(city.bankClients)+" жителей"));
         if(city.saleIncome>0)panel.append(commerceRow("Поступление от продажи банка","+"+commerceCredit(city.saleIncome)));
         else if(city.shortfall>0)panel.append(commerceRow("Не хватает на запланированные расходы",commerceCredit(city.shortfall)));
         if(city.electionAt)panel.append(commerceRow(city.result?"Итог выборов":"Следующие выборы мэра",
