@@ -2,6 +2,7 @@ import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {cityArtemId,cityVladId,cityDmitryId} from "../city-story-compositions.js";
 
 const partners=new Map([[cityArtemId,"Артём"],[cityVladId,"Влад"],[cityDmitryId,"Дмитрий"]]);
+export const isSofiaRelationshipTrialActor=id=>id===citySofiaId||partners.has(id);
 
 // An owner-controlled canon overlay. It cannot change base
 // relationship rows, create a memory, publish private relationships to the city, or
