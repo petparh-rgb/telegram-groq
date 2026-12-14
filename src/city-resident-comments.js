@@ -1,3 +1,5 @@
+import {readSponsorshipSignals} from "./living-world/project-funding.js";
+import {maxOpinionTopic,maxOpinionStance,maxOpinionLines} from "./city-max-post-opinions.js";
 import {createHash} from "node:crypto";
 import {socialCommentCue,residentCommentLines,residentReplyLines,familiarSofiaFriend,knowsBolderVoice} from "./city-resident-comment-copy.js";
 
@@ -17,7 +19,7 @@ function people(roster){
  const residents=new Map();
  for(const p of roster??[]){
    const key=String(p?.id??""),name=String(p?.name??"").replace(/\s+/gu," ").trim().slice(0,80),age=String(p?.age??"");
-   if(actorPattern.test(key)&&name&&name.toLowerCase()!=="макс"&&/^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120)
+   if(actorPattern.test(key)&&name&&!/^макс(?:им)?(?:\s|$)/iu.test(name)&&/^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120)
      residents.set(key,{name,gender:String(p?.gender??"").trim(),profession:String(p?.profession??""),profileKey:String(p?.citySchedule?.profile_key??"")});
  }
  return residents;
@@ -53,43 +55,51 @@ export function readResidentSocialComments(posts,{world,worldId,roster,mode,city
    return added.length?{...p,comments:[...added,...(p.comments??[])]}:p;
  });
 }
-export function advanceResidentSocialComments({world,worldId,roster,publicPosts,maturePosts,newsPosts,cityMs,skipActors=[]}){
+export function advanceResidentSocialComments({world,worldId,roster,publicPosts,maturePosts,newsPosts,cityMs,skipActors=[],maxRelations=[]}){
  if(!residentSocialCommentDue(world,worldId,cityMs))return null;
  const previous=read(world,worldId),authors=people(roster),excluded=new Set(skipActors);
  const rows=[...previous],chosen=new Set();
+ const sponsorship=new Map();
+ const relations=new Map((Array.isArray(maxRelations)?maxRelations:[]).filter(r=>authors.has(r?.character_id)).map(r=>[r.character_id,r]));
  const uniqueLines=(lines,post,mode)=>lines.filter(line=>!rows.some(r=>r.text===line&&(lane(r,mode,post)||r.at>cityMs-18*H)));
- const pickActor=(post,mode,cue)=>{
+ const pickActor=(post,mode,cue,opinion)=>{
    const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
    const nearbyAuthor=isSofia(authors.get(post.characterId));
    const candidates=[...authors].filter(([id,person])=>id!==post.characterId&&person.name!==post.byline&&!mayorForNews(person,mode,id)&&!excluded.has(id)&&!chosen.has(id)&&
      !prior.some(r=>r.actorId===id)&&!rows.some(r=>r.actorId===id&&r.at>cityMs-2*H))
      .map(([id,person])=>{
        const rank=digest(worldId,post.id,id,"rank");
-       const options=uniqueLines(residentCommentLines(cue,person),post,mode);
-       const affinity=cue.bold&&prior.length<2&&knowsBolderVoice(person)?3:nearbyAuthor&&familiarSofiaFriend(person)?2:0;
-       return {id,text:choose(options,digest(post.id,id,"line")),rank,affinity};
+       const bias=parseInt(digest(worldId,id,"max public disposition").slice(0,8),16)%81-40;
+       if(opinion&&!sponsorship.has(id))sponsorship.set(id,readSponsorshipSignals({world,worldId,actorId:id,cityMs}));
+       const stance=opinion?maxOpinionStance(relations.get(id),bias,opinion,sponsorship.get(id)):null;
+       const options=uniqueLines(opinion?maxOpinionLines(opinion,stance):residentCommentLines(cue,person),post,mode);
+       const represented=opinion?prior.filter(r=>r.maxOpinion===stance).length:0;
+       const affinity=cue?.bold&&prior.length<2&&knowsBolderVoice(person)?3:nearbyAuthor&&familiarSofiaFriend(person)?2:0;
+       return {id,text:choose(options,digest(post.id,id,"line")),rank,affinity,stance,represented};
      }).filter(p=>p.text);
-   candidates.sort((a,b)=>b.affinity-a.affinity||a.rank.localeCompare(b.rank));
+   candidates.sort((a,b)=>a.represented-b.represented||b.affinity-a.affinity||a.rank.localeCompare(b.rank));
    return candidates[0];
  };
  for(const [mode,posts] of [["public",publicPosts],["mature",maturePosts],["news",newsPosts]]){
    const pool=(posts??[]).flatMap(post=>{
      if(!idPattern.test(post?.id)||mode==="mature"&&!isSofia(authors.get(post.characterId)))return [];
-     const cue=socialCommentCue(post,mode);
-     if(!cue)return [];
+     const cue=socialCommentCue(post,mode),opinion=maxOpinionTopic(post,mode);
+     if(!cue&&!opinion)return [];
      const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
      const interview=mode==="news"&&(post.discussionTopic?.startsWith("interview-")||post.discussionTopic?.startsWith("municipal-bank-"));
-     const max=cue.bold||interview?5:mode==="mature"?3:2;
-     const minGap=cue.bold?H:3*H;
+     const opinionCount=prior.filter(r=>r.maxOpinion).length;
+     const max=opinion?(mode==="news"?5:3)+Math.min(2,prior.length-opinionCount):
+        cue.bold||interview?5:mode==="mature"?3:2;
+     const minGap=cue?.bold?H:3*H;
      const eligible=post.at===null?mode==="news"&&!prior.length:
        cityTime(post.at)&&cityMs-post.at>=20*60_000&&cityMs-post.at<=72*H&&
        prior.length<max&&(!prior.length||cityMs-prior.at(-1).at>=minGap);
-     return eligible?[{post,cue}]:[];
-   }).sort((a,b)=>(b.post.at??-1)-(a.post.at??-1));
-   for(const {post,cue} of pool){
-     const actor=pickActor(post,mode,cue);
+     return eligible?[{post,cue,opinion,firstOpinion:Boolean(opinion&&!opinionCount)}]:[];
+   }).sort((a,b)=>Number(b.firstOpinion)-Number(a.firstOpinion)||(b.post.at??-1)-(a.post.at??-1));
+   for(const {post,cue,opinion} of pool){
+     const actor=pickActor(post,mode,cue,opinion);
      if(!actor)continue;
-     rows.push({id:digest(worldId,mode,post.id,actor.id),postId:post.id,mode,actorId:actor.id,text:actor.text,at:cityMs});
+     rows.push({id:digest(worldId,mode,post.id,actor.id),postId:post.id,mode,actorId:actor.id,text:actor.text,at:cityMs,...(actor.stance&&{maxOpinion:actor.stance})});
      chosen.add(actor.id);
      break;
    }

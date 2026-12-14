@@ -89,7 +89,7 @@ test("night fashion draws varied fictional voices and optional threaded Sofia re
 test("civic news responds to verified budget or venue changes, not generic lifestyle or romance copy",()=>{
  const park={id:"e".repeat(32),at:cityMs-3*H,title:"Макс поддержал проект: Освещение аллей городского парка",text:"Деньги выделены, но работы ещё не подтверждены.",discussionTopic:"cityhall",mature:false};
  const venue={id:"f".repeat(32),at:cityMs-2*H,title:"Кафе закрыло террасу из-за ветра",text:"Внутренний зал продолжает работать.",discussionTopic:"cafe",mature:false};
- for(const [post,pattern] of [[park,/аллеи|фонарей|дорожек/u],[venue,/бронь|террасу|порывами/u]]){
+ for(const [post,pattern] of [[park,/алле|фонар|дорож/u],[venue,/бронь|террасу|порывами/u]]){
   const value=advanceResidentSocialComments({...params,newsPosts:[post]});
   assert.equal(value.items.length,1);
   assert.match(value.items[0].text,pattern);
@@ -109,4 +109,53 @@ test("archived photo captions do not borrow actions from the old version",async(
    for(const name of ["Артём","Роман","Алина","Виктория"])
      assert.doesNotMatch([...residentCommentLines(cue,{name}),...residentReplyLines(cue)].join(" "),forbidden);
  }
+});
+
+test("one public thread gets distinct grounded opinions on Maxim after the original comments",()=>{
+ const mayor={...character("Андрей Ветров",31),profession:"мэр"};
+ const journalist=character("Дарья Лебедева",32),other=character("Максим",33);
+ const post={id:"ab".repeat(16),characterId:journalist.id,byline:journalist.name,at:cityMs-6*H,
+   title:"Максим купил городской банк",text:"Сделка завершена; требуются отдельные вложения.",discussionTopic:"municipal-bank-sale"};
+ const supporters=[character("Роман",10),character("Михаил",11),character("Алексей",12)];
+ const skeptics=[character("Елена",13),character("Вера",14),character("Кира",15)];
+ const maxRelations=[
+   ...supporters.map(c=>({character_id:c.id,trust:100,affection:100,tension:0})),
+   ...skeptics.map(c=>({character_id:c.id,trust:0,affection:0,tension:100})),
+ ];
+ const old={id:"ef".repeat(16),postId:post.id,actorId:artem.id,mode:"news",text:"Ждём отчёт.",at:cityMs-3*H};
+ let world={city_social_resident_comments:{version:1,worldId,items:[old]}};
+ const fullRoster=[...supporters,...skeptics,artem,max,child,mayor,journalist,other];
+ for(let i=0;i<4;i++){
+  const value=advanceResidentSocialComments({...params,world,cityMs:cityMs+i*3*H,roster:fullRoster,maxRelations,newsPosts:[post]});
+  if(value)world={city_social_resident_comments:value};
+ }
+ const items=world.city_social_resident_comments.items;
+ assert.deepEqual(items[0],old);
+ const opinions=items.filter(x=>x.maxOpinion);
+ assert.ok(opinions.some(x=>x.maxOpinion==="supportive"&&supporters.some(c=>c.id===x.actorId)));
+ assert.ok(opinions.some(x=>x.maxOpinion==="skeptical"&&skeptics.some(c=>c.id===x.actorId)));
+ assert.ok(opinions.every(x=>/Максим/u.test(x.text)&&/банк|договор|услови/u.test(x.text)));
+ assert.ok(items.every(x=>![mayor.id,journalist.id,max.id,child.id,other.id].includes(x.actorId)));
+ const [projected]=readResidentSocialComments([post],{...params,world,roster:fullRoster,cityMs:cityMs+12*H,mode:"news"});
+ assert.ok(projected.comments.every(c=>!("maxOpinion" in c)&&!("trust" in c)));
+});
+
+test("context changes the same resident's reaction without inventing reports or bank purchases",async()=>{
+ const {maxOpinionTopic,maxOpinionStance,maxOpinionLines}=await import("../src/city-max-post-opinions.js");
+ const topics=[
+  [{title:"Мэрия выставила городской банк на продажу",discussionTopic:"municipal-bank-plan"},"news",null],
+  [{title:"Результат городского проекта: Парк",text:"Макс участвовал в финансировании."},"news","result"],
+  [{title:"Максим отклонил заявку: Мастерская"},"news","refusal"],
+  [{title:"София поделилась интервью Макса",discussionTopic:"interview-max"},"public","interview"],
+  [{title:"Новый подарок",text:"Смотрите, что мне Макс подарил.",discussionTopic:"gift"},"public","gift"],
+  [{title:"Новый подарок",text:"Смотрите, что мне подарили.",discussionTopic:"gift"},"public",null],
+  [{title:"Гранов сделал молчание Максима частью кампании",discussionTopic:"municipal-bank-debate"},"news","silence"],
+  [{title:"Максим ответил на вопросы о городском банке",discussionTopic:"municipal-bank-debate"},"news","statement"],
+  [{title:"Максим ответил",mature:true},"mature",null],
+ ];
+ for(const [post,mode,want] of topics)assert.equal(maxOpinionTopic(post,mode),want);
+ assert.equal(maxOpinionStance({trust:60,affection:15},0,"park"),"supportive");
+ assert.equal(maxOpinionStance({trust:60,affection:15},0,"silence"),"measured");
+ assert.equal(maxOpinionStance({trust:50},0,"silence"),"skeptical");
+ assert.ok(maxOpinionLines("debate","skeptical").every(text=>!/(?:Максим (?:купил|виноват)|банк спасён)/u.test(text)));
 });

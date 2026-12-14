@@ -9326,15 +9326,15 @@ async function cityResidentCommentTick(){
    const clock=readCityClock(snapshot?.city_clock),now=Date.now();
    if(!clock||clock.paused||cityClockPending(snapshot)||
       !residentSocialCommentDue(snapshot,String(worldId),cityTimeAt(clock,now).getTime())&&snapshot?.living_world_max_interview?.status!=="published")continue;
-   const [roster,extraPublications,maturePublications,artRows,sofiaRelations,spouseRelations]=await Promise.all([
+   const [roster,extraPublications,maturePublications,artRows,sofiaRelations,maxRelations]=await Promise.all([
      loadScheduledCityResidents(worldId),readCitySocialExtraPublications(db,String(worldId),false),
      readCitySocialExtraPublications(db,String(worldId),true),
      db("city_social_art",{world_id:"eq."+String(worldId),scene_key:"in.("+giftSocialSceneKeys.join(",")+")",
        select:"world_id,scene_key",limit:String(giftSocialSceneKeys.length+1)}).catch(()=>[]),
      db("character_relationships",{character_id:"eq."+citySofiaId,
        select:"character_id,target_character_id,trust,affection,tension,sexual_attraction",limit:"100"}).catch(()=>[]),
-     db("character_user_relationships",{character_id:"eq."+citySofiaId,telegram_user_id:"eq."+getSharedPlayerTelegramId(),
-       select:"trust,affection,tension",limit:"1"}).catch(()=>[]),
+     db("character_user_relationships",{telegram_user_id:"eq."+getSharedPlayerTelegramId(),
+       select:"character_id,trust,affection,tension",order:"character_id.asc",limit:"100"}).catch(()=>[]),
    ]);
    const availableGiftScenes=new Set((Array.isArray(artRows)&&artRows.length<=giftSocialSceneKeys.length?artRows:[])
       .filter(row=>row?.world_id===String(worldId)&&giftSocialSceneKeys.includes(row.scene_key)).map(row=>row.scene_key));
@@ -9351,12 +9351,13 @@ async function cityResidentCommentTick(){
     const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
     const publicPosts=readCitySocial(params).posts,maturePosts=readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts;
     const value=advanceResidentSocialComments({...params,publicPosts,maturePosts,
-      newsPosts:readCitySocial({...params,news:true}).posts,
+      newsPosts:readCitySocial({...params,news:true}).posts,maxRelations,
       skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
     const commented=value?{...world,city_social_resident_comments:value}:world;
     const reacted=advanceSofiaFeedReactions({...params,world:commented,publicPosts,maturePosts,relations:sofiaRelations});
-    const interview=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelations?.[0],callsOnly:cityPhoneCallsOnly}):reacted;
-    const next=spouse?advanceSofiaSpouseReaction({...params,world:interview,relationship:spouseRelations?.[0]}):interview;
+    const spouseRelation=(Array.isArray(maxRelations)?maxRelations:[]).find(r=>r.character_id===citySofiaId);
+    const interview=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelation,callsOnly:cityPhoneCallsOnly}):reacted;
+    const next=spouse?advanceSofiaSpouseReaction({...params,world:interview,relationship:spouseRelation}):interview;
     if(next===world)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
       world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
