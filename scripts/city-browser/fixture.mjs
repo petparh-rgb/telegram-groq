@@ -1,3 +1,4 @@
+import {enqueueSofiaPhoneUpdate,selectSofiaPhoneUpdates,readSofiaPhoneUpdate} from "../../src/living-world/sofia-phone-updates.js";
 import {initializeMunicipalBank} from "../../src/living-world/municipal-bank-sale.js";
 import {advanceSofiaCareerMemory,readSofiaCareerReputation,replyFromSofiaCareerMemory} from "../../src/living-world/sofia-career-memory.js";
 import {advanceSofiaFoundation,careerPhoneOffer,prepareSofiaCareerDream,purchaseCareerListing,finalizeSofiaCareer,readSofiaCareer} from "../../src/living-world/sofia-career.js";
@@ -54,6 +55,7 @@ const commerceFixture=process.env.CITY_COMMERCE_FIXTURE==="1";
 const npcFixture=process.env.CITY_NPC_OPENING_FIXTURE==="1";
 const npcStories=new Map();let npcActive=null;
 let commerceWorld={};
+let callsOnlySample=null;
 let location=npcFixture?"cafe":commerceFixture?"restaurant":process.env.CITY_GYM_FIXTURE==="1"?(process.env.CITY_GYM_FIXTURE_PLACE||"gym"):"residential",phase="initial",opened=false,meetCount=0;
 const newResidentId="42345678-1234-1234-1234-123456789abc";
 let resident=null;
@@ -92,7 +94,7 @@ const loadState=async()=>({
   ...(phase==="club_closed" ? {sofiaStatus:projectSofiaCityStatus({
     row:{world_state:{per_character:{[sofia]:{private_zone_id:"homekitchen",private_zone_at:now().toISOString()}}}},
     roster:[{id:sofia,name:"София",age:28}],currentId:location,now:now(),cityNow:now(),
-  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase)||phase==="career-business"&&!careerClosed,initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture||careerFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase)||phase==="career-business"&&!careerClosed,initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture||careerFixture,phoneCallsOnly:phase.startsWith("calls-only"),venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -238,9 +240,17 @@ const miniOptions={
     return change;
   }}:{}),
   ...((commerceFixture||careerFixture) ? {phoneAction:async(id,action,callId)=>{
+    if(id===user&&phase==="calls-only-ring"&&action==="accept"&&callId===callsOnlySample?.id){phase="calls-only-live";return true;}
     if(id!==user||phase!=="missed-call"||action!=="callback"||callId!=="11111111-4c11-4b11-a111-111111111111")return false;
     phase="returned-call";return true;
-  },loadPhone:async()=>({contacts:["quick-gift","missed-call","returned-call"].includes(phase)?[{id:sofia,name:"София"}]:[],
+  },loadPhone:async()=>phase.startsWith("calls-only")&&callsOnlySample?({
+    contacts:[{id:sofia,name:"София"}],
+    live:[{id:callsOnlySample.id,characterId:sofia,name:"София",status:phase==="calls-only-ring"?"ringing":"active",
+      direction:"incoming",startedAt:new Date().toISOString()}],
+    dialogue:phase==="calls-only-live"?{callId:callsOnlySample.id,name:"София",lastId:"1",
+      messages:[{speaker:"character",text:readSofiaPhoneUpdate(callsOnlySample.context,sofia).opening,createdAt:new Date().toISOString()}]}:null,
+    recent:[],blocked:false
+  }):({contacts:["quick-gift","missed-call","returned-call"].includes(phase)?[{id:sofia,name:"София"}]:[],
     live:phase==="returned-call"?[{id:"33333333-4c33-4b33-a333-333333333333",characterId:sofia,name:"София",status:"active",direction:"outgoing",startedAt:now().toISOString()}]:[],
     dialogue:phase==="returned-call"?{callId:"33333333-4c33-4b33-a333-333333333333",name:"София",callback:true,lastId:"1",
       messages:[{speaker:"character",text:"Макс, спасибо, что перезвонил. Хотелось поблагодарить за букет.",createdAt:now().toISOString()}]}:null,
@@ -381,7 +391,7 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","municipal-sale","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","career-business","career-memory","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","municipal-sale","calls-only-ring","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","career-business","career-memory","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(careerFixture&&next==="career-second"){careerId=storyId;careerClosed=false;careerMessages=[];location="homehall";}
       if(careerFixture&&next==="career-business"){careerId=groupStory;careerClosed=false;careerMessages=[];location="homehall";}
@@ -398,6 +408,12 @@ const handle=(request,response,path)=>{
         const cityMs=(Math.floor(cafe.since/86400000)+2)*86400000;
         commerceWorld=advancePlayerBusinessIncome({world:commerceWorld,worldId:world,
           playerId:commerceWorld.living_world_finance_player_id,cityMs,realMs});
+      }
+      if(next==="calls-only-ring"){
+        const cityMs=now().getTime();
+        const testWorld=enqueueSofiaPhoneUpdate({world:{},worldId:world,key:"municipal:bank-concern",cityMs,
+          text:"Макс, я прочитала, что пишут. Ты как? Я рядом."});
+        callsOnlySample=selectSofiaPhoneUpdates({world:testWorld,worldId:world,cityMs})[0];
       }
       if(next==="municipal-sale"){
         location="homehall";

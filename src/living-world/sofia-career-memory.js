@@ -1,3 +1,4 @@
+import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {appendCityText,readCityText} from "../city-text-inbox.js";
 import {projectWorldLocation} from "../city-world-location.js";
@@ -102,7 +103,7 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  });
  const anchors=events.filter(e=>["agency","foundation"].includes(e.id));
  const m=read(world,worldId),sent=new Set(m.shared);
- const detail=events.filter(e=>!anchors.includes(e)).slice(-8).map(e=>e.text+(sent.has(e.id)?" Я уже поделилась этим с Максом в телефоне.":""));
+ const detail=events.filter(e=>!anchors.includes(e)).slice(-8).map(e=>e.text+(sent.has(e.id)?" Я уже поделилась этим с Максом.":""));
  const dream=career.dream&&!career.agency?"Я делилась с Максом мечтой о собственном агентстве. Разговор сам по себе не подтверждает, что агентство куплено.":"";
  const rows=[dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),...roles,...detail].filter(Boolean);
  return rows.length?"МОЯ ПАМЯТЬ О КАРЬЕРЕ (личные подтверждённые факты, отдельно от планов):\n"+
@@ -179,6 +180,10 @@ export function advanceSofiaCareerMemory(scope){
  if(m!==previous)world=put(world,m);
  const share=shareable({...scope,world},m);
  if(!share)return world;
+ if(scope.callsOnly){
+  const next=enqueueSofiaPhoneUpdate({world,worldId,key:"career:"+share.id,cityMs,text:share.message});
+  return next===world?world:put(next,{...m,shareCursorAt:share.at,lastShareAt:cityMs});
+ }
  const current=readCityText({world,worldId,roster,cityMs});
  if(!current||current.pendingReplies?.[citySofiaId])return world;
  const recent=current.threads.find(t=>t.id===citySofiaId)?.messages.at(-1);
