@@ -532,6 +532,7 @@ ${cityNightTheme}
   <p><strong id="sofia-city-location"></strong></p>
   <p id="sofia-city-activity"></p>
   <p id="sofia-city-nearby"></p>
+  <p id="sofia-city-reputation" hidden></p>
 </section>
 <section id="city-holiday-banner" class="entry" hidden><strong id="city-holiday-title"></strong><p id="city-holiday-text" class="muted"></p></section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p id="city-clock-rate" class="muted"></p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
@@ -2403,6 +2404,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const status = data.sofiaStatus;
     byId("sofia-city-status").hidden = !status;
     if (!status) return;
+    const rep=data.sofiaCareerReputation,node=byId("sofia-city-reputation");
+    node.hidden=!rep;
+    node.textContent=rep?"Карьера в городе: известность "+rep.recognition+" / 100 · уважение "+rep.respect+" / 100":"";
     const at = Date.parse(status.observedAt);
     const elapsed = Number.isFinite(at) ? Math.max(0, Math.floor((Date.now() - at) / 60000)) : null;
     byId("sofia-city-location").textContent = status.status === "confirmed"

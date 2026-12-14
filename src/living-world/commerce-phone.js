@@ -1,4 +1,6 @@
 import {cityBusinessListing} from "./business-market-catalog.js";
+import {rememberSofiaBusinessRole} from "./sofia-career-memory.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {grantPhoneAgencyToSofia} from "./sofia-career.js";
 import {assignBusinessManager,businessAvailability,businessRecipient,readCityBusinesses,registerBusinessPurchase,transferBusiness} from "./city-business-ownership.js";
 import {createHash} from "node:crypto";
@@ -176,6 +178,10 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   const moved=p.kind==="gift"?transferBusiness(scope):assignBusinessManager(scope);
   if(!moved)return fail("business_unavailable");
   next=p.kind==="gift"&&p.listingId==="model-agency"?grantPhoneAgencyToSofia({...scope,world:moved,realMs}):moved;
+  const oldManager=world.city_owned_businesses?.entries?.[p.listingId]?.managerId;
+  if(p.recipientId===citySofiaId||oldManager===citySofiaId)
+   next=rememberSofiaBusinessRole({world:next,worldId,listingId:p.listingId,cityMs,revision:s.revision+1,
+    kind:p.recipientId===citySofiaId?p.kind:"end"});
   if(p.recipientId){
    const text=p.kind==="gift"?"Передаю тебе в собственность: "+listed.name+". Будущая прибыль теперь твоя.":
      "Назначаю тебя управляющим: "+listed.name+". Собственником остаюсь я.";

@@ -1,3 +1,4 @@
+import {readSofiaAgencyMilestoneNews} from "./living-world/sofia-career-memory.js";
 import {readSofiaCareerNews} from "./living-world/sofia-career.js";
 import {readHolidayEncoreNews} from "./living-world/holiday-encore.js";
 import {readMaxInterviewNews} from "./living-world/max-interview-desk.js";
@@ -38,7 +39,7 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  for(const entry of [...readMaxInterviewNews({world,worldId,roster,cityMs}),...readCityInterviewNews({world,worldId,roster,cityMs})])
   push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,entry.byline,entry.illustration);
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);
- for(const event of readSofiaCareerNews({world,worldId,cityMs}))
+ for(const event of [...readSofiaCareerNews({world,worldId,cityMs}),...readSofiaAgencyMilestoneNews({world,worldId,cityMs})])
    push(event.key,event.at,[event.title,event.text],"city",undefined,"sofia");
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");

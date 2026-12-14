@@ -1,4 +1,5 @@
-import {careerPhoneOffer,prepareSofiaCareerDream,purchaseCareerListing,finalizeSofiaCareer,readSofiaCareer} from "../../src/living-world/sofia-career.js";
+import {advanceSofiaCareerMemory,readSofiaCareerReputation,replyFromSofiaCareerMemory} from "../../src/living-world/sofia-career-memory.js";
+import {advanceSofiaFoundation,careerPhoneOffer,prepareSofiaCareerDream,purchaseCareerListing,finalizeSofiaCareer,readSofiaCareer} from "../../src/living-world/sofia-career.js";
 import {enableMaxImba,advancePlayerBusinessIncome} from "../../src/living-world/city-economy.js";
 import {financeRoster} from "../../src/living-world/finance-player.js";
 import {projectSofiaCityStatus} from "../../src/sofia-city-status.js";
@@ -83,6 +84,10 @@ const nav=createCityNavigation({
   },
 });
 const loadState=async()=>({
+  ...(careerFixture&&phase==="career-memory"?{
+    sofiaStatus:{status:"unknown",location:"",activity:"Работает над проектами фонда"},
+    sofiaCareerReputation:readSofiaCareerReputation({world:careerWorld,worldId:world,cityMs:careerTime})
+  }:{}),
   ...(phase==="club_closed" ? {sofiaStatus:projectSofiaCityStatus({
     row:{world_state:{per_character:{[sofia]:{private_zone_id:"homekitchen",private_zone_at:now().toISOString()}}}},
     roster:[{id:sofia,name:"София",age:28}],currentId:location,now:now(),cityNow:now(),
@@ -195,6 +200,17 @@ const miniOptions={
       return {ok:false};
     },
   }:{}),
+  ...(careerFixture?{cityText:async(uid,payload)=>{
+    if(uid!==user)return null;
+    const args={world:careerWorld,worldId:world,roster:careerRoster,cityMs:careerTime,realMs:careerTime};
+    if(payload){
+      const text=replyFromSofiaCareerMemory({...args,actorId:payload.recipient,question:payload.message});
+      const result=text&&sendCityText({...args,payload,resolveReply:()=>({text})});
+      if(!result)return null;
+      careerWorld=result.world;
+    }
+    return readCityText({...args,world:careerWorld});
+  }}:{}),
   ...(careerFixture?{storyAction:async(uid,action,payload)=>{
     if(uid!==user||careerClosed||payload.id!==careerId)return {ok:false};
     if(action==="purchase_career"){
@@ -355,9 +371,15 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","career-memory","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(careerFixture&&next==="career-second"){careerId=storyId;careerClosed=false;careerMessages=[];location="homehall";}
+      if(careerFixture&&next==="career-memory"){
+        careerTime+=49*3600000;
+        const args={worldId:world,roster:careerRoster,cityMs:careerTime,realMs:careerTime};
+        careerWorld=advanceSofiaFoundation({...args,world:careerWorld});
+        careerWorld=advanceSofiaCareerMemory({...args,world:careerWorld});
+      }
       if(next==="business-close"){
         const realMs=now().getTime()+500;
         const cafe=commerceWorld.city_owned_businesses?.entries?.cafe;

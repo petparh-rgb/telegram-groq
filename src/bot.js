@@ -1,3 +1,4 @@
+import {readSofiaCareerReputation,replyFromSofiaCareerMemory,sofiaCareerQuestion} from "./living-world/sofia-career-memory.js";
 import {readResidentBusinesses} from "./living-world/city-business-ownership.js";
 import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,maxAgencyProposal,sofiaAgencyDreamLine,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
 import {cityBusinessListing} from "./living-world/business-market-catalog.js";
@@ -1734,6 +1735,9 @@ const phone = createPhoneSystem({
     const state = await readCityClockState(worldId);
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
+    const careerReply=state?.world_state&&replyFromSofiaCareerMemory({world:state.world_state,worldId:String(worldId),
+      actorId:String(character.id),cityMs:cityTimeAt(readCityClock(state.world_state.city_clock),Date.now()).getTime(),question:query});
+    if(careerReply)return careerReply;
     if(!encounterId){
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
@@ -4782,21 +4786,25 @@ async function careerSceneRoom(chatId,story,cast){
 }
 async function handleSofiaCareerDialogue(ctx,story,turn,text,generationMode){
   const spoken=playerSpeechOnly(text);
-  if(!ctx.miniStory||!story.world_id||!careerDreamQuestion(spoken)&&!maxAgencyProposal(spoken))return false;
+  if(!ctx.miniStory||!story.world_id||story.characters?.length!==1||String(story.characters[0].id)!==citySofiaId)return false;
+  const setup=careerDreamQuestion(spoken)||maxAgencyProposal(spoken);
+  if(!setup&&!sofiaCareerQuestion(spoken))return false;
   const scope=String(story.world_id),storyId=String(story.id),turnId=String(turn.id);
-  if(!await careerSceneRoom(ctx.chat.id,story,story.characters))return false;
-  const line=await careerMutationLease(scope,async()=>{
+  const home=setup&&await careerSceneRoom(ctx.chat.id,story,story.characters);
+  const recall=world=>replyFromSofiaCareerMemory({world,worldId:scope,actorId:citySofiaId,
+    cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:spoken});
+  const line=home?await careerMutationLease(scope,async()=>{
     const row=await readCityClockState(scope);
     if(!row?.world_state||cityClockPending(row.world_state))return null;
     const plan=prepareSofiaCareerDream({world:row.world_state,worldId:scope,storyId,turnId,spoken});
-    if(!plan)return null;
+    if(!plan)return recall(row.world_state);
     if(plan.requiresDreamTurn){
       const dreamReplies=await messagePersistence.getMiniTurnReplies(storyId,plan.requiresDreamTurn);
       if(!dreamReplies.some(r=>String(r.character_id)===citySofiaId&&r.delivered_at&&r.content===sofiaAgencyDreamLine))return null;
     }
     if(!await saveCareerWorld(scope,row,plan.world,Date.now()))throw new Error("Career offer write not confirmed");
     return plan.line;
-  });
+  }):await readCityClockState(scope).then(row=>row?.world_state?recall(row.world_state):null);
   if(!line)return false;
   await messagePersistence.setTurnResponders(turn.id,[citySofiaId],generationMode);
   const known=await messagePersistence.getMiniTurnReplies(story.id,turn.id);
@@ -8998,11 +9006,12 @@ async function loadCityMiniState(chatId, from = null, to = null, {stepOnly=false
       const sofiaStatus = projectSofiaCityStatus({ row: profileWorld, roster, currentId: view.location.id,
         cityNow, now, witnessedEncounter, blocked: id => pending || storyState.uncertain ||
           (storyState.active && (!occupied.size || occupied.has(id))) });
+      const sofiaCareerReputation=readSofiaCareerReputation({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime()});
       const sharedHomePresent = characters.some(person => person.sharedHomePresence === "confirmed");
       const livingWorld = livingWorldPreview({worldId:String(worldId),cityMs:cityNow.getTime(),characters,roster,
         paused:paused||pending||storyState.uncertain||!profileWorld,enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
       const livingWorldPlan = paused||pending||storyState.uncertain?null:readLivePlanningSummary(profileWorld?.world_state?.living_world_plan,{worldId:String(worldId),lastSimulatedAt:profileWorld?.last_simulated_at,cityClock:clock,realMs:now.getTime(),enabled:process.env.LIVING_WORLD_SHADOW_ENABLED!=="false"});
-      return { worldId, view, paused, carOccupied, cityNow, venueCondition, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
+      return { worldId, view, paused, carOccupied, cityNow, venueCondition, ownedCarTraffic:pending||storyState.uncertain?[]:projectOwnedCarTraffic({world:profileWorld?.world_state,worldId:String(worldId),cityMs:cityNow.getTime(),realMs:now.getTime()}), residentCutoutIds:privateCutoutResult.status==="fulfilled"?privateCutoutResult.value:[], playerInvitations:profileWorld ? projectCityPlayerInvitations(profileWorld.world_state,roster,cityNow.getTime()) : null, commerceAvailable:process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true", sceneJoinStoryId,sceneJoinCandidates,sceneJoinOffer,sceneDepartureOffer,sceneTravelStoryId,sceneTravelDestinations,sceneTravelCommitEnabled:Boolean(sceneTravelStoryId&&process.env.LIVING_WORLD_SCENE_TRAVEL_COMMIT_ENABLED==="true"),sharedHomePresent, sofiaStatus, sofiaCareerReputation, witnessedEncounter, lastSimulatedAt: profileWorld?.last_simulated_at, cityTime:clock?{rate:clock.rate,revision:clock.revision,pending,frozen:clock.paused===true}:null, storyActive:storyState.active, callActive, wizardActive:wizards.has(chatId), visitors, initiative, characters,relationshipEdges,relationshipMapReady,livingWorld,livingWorldPlan,livingWorldExecution:readLiveExecutionSummary(profileWorld?.world_state),livingWorldCheckpoints:readPublicCheckpointSummary(profileWorld?.world_state,String(worldId)) };
     };
     // Map reads are snapshots. Mutating routes still recheck state under the chat lock.
     return to ? withChatLock(chatId, read) : read();
