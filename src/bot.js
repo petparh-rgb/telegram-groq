@@ -1,5 +1,5 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
-import {advanceSofiaSpouseReaction,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
+import {advanceSofiaSpouseReaction,didSofiaBankAsk,isSofiaBankRefusal,recordSofiaBankRefusal,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
 import {bankConsultationLine,bankStoryVisibility,isBankConsultationQuestion,recordBankConsultation} from "./living-world/bank-story-rollout.js";
 import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
@@ -1974,6 +1974,10 @@ const phone = createPhoneSystem({
 
     if(String(call.character.id)===citySofiaId&&isAdult(call.character)){
       const kind=readSofiaCallConfidence(transcript);
+      const idx=transcript.findIndex(m=>m.speaker_type==="character"&&String(m.character_id)===citySofiaId&&didSofiaBankAsk(m.content));
+      if(idx>=0&&transcript.slice(idx+1,idx+7).some((m,i)=>m.speaker_type==="user"&&isSofiaBankRefusal(playerSpeechOnly(m.content),{direct:i===0})))
+        await persistBankRefusal(String(await getWorldIdForChat(chatId)||""),String(call.id||""),"call")
+          .catch(error=>logSafeError("Sofia bank call follow-up unavailable",error));
       if(kind)await persistSofiaConfidence(String(await getWorldIdForChat(chatId)||""),String(call.id||""),"call",kind)
         .catch(error=>logSafeError("Sofia private call memory write unavailable",error));
     }
@@ -4851,10 +4855,19 @@ async function completeStoryPostTurn(story, turn, text, replies, sceneState, pla
   const scope=String(story.world_id||"");
   if(turn.mini_story_turn&&scope&&story.characters?.length===1&&String(story.characters[0].id)===citySofiaId&&
     isAdult(story.characters[0])&&replies.some(r=>String(r.character?.id??r.character_id)===citySofiaId)){
-    const kind=classifySofiaConfidence(text);
-    if(kind){
+    const kind=classifySofiaConfidence(text),spoken=playerSpeechOnly(text);
+    if(kind||isSofiaBankRefusal(spoken,{direct:true})){
       const location=await readCityStoryLocation({db,worldId:scope,chatId:String(story.chat_id||""),story,active:true});
-      if(isSharedHomeLocation(location?.id))await persistSofiaConfidence(scope,String(turn.id),"home",kind);
+      if(isSharedHomeLocation(location?.id)){
+        if(kind)await persistSofiaConfidence(scope,String(turn.id),"home",kind);
+        if(Number.isFinite(Date.parse(turn.created_at))&&isSofiaBankRefusal(spoken,{direct:true})){
+          const preceding=await db("messages",{story_id:"eq."+String(story.id),created_at:"lt."+turn.created_at,
+            role:"in.(user,assistant)",select:"content,role,character_id",order:"created_at.desc,id.desc",limit:"6"});
+          if(Array.isArray(preceding)&&preceding.some((r,i)=>r.role==="assistant"&&String(r.character_id)===citySofiaId&&
+            didSofiaBankAsk(r.content)&&isSofiaBankRefusal(spoken,{direct:i===0})))
+            await persistBankRefusal(scope,String(turn.id),"home");
+        }
+      }
     }
   }
   await messagePersistence.markProcessed(turn.id);
@@ -4881,6 +4894,20 @@ async function loadSofiaConfidence(scope){
     return clock?formatSofiaConfidenceMemory({world,worldId:scope,actorId:citySofiaId,
       cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
   }catch{return "";}
+}
+async function persistBankRefusal(scope,sourceId,channel){
+  if(!scope||!sourceId)return;
+  return withChatLock("world-state:"+scope,async()=>{
+    for(let i=0;i<3;i++){
+      const row=await readCityClockState(scope),realMs=Date.now();
+      const clock=readCityClock(row?.world_state?.city_clock);
+      if(!clock)return;
+      const next=recordSofiaBankRefusal({world:row.world_state,worldId:scope,
+        cityMs:cityTimeAt(clock,realMs).getTime(),sourceId,channel});
+      if(await saveCareerWorld(scope,row,next,realMs))return;
+    }
+    throw new Error("Sofia bank decision not saved");
+  });
 }
 async function persistSofiaConfidence(scope,sourceId,channel,kind){
   if(!scope||!sourceId)return;
