@@ -1,4 +1,5 @@
 import {cityBusinessListing} from "./business-market-catalog.js";
+import {creditMunicipalBankSale,readMunicipalBankBudget} from "./municipal-bank-sale.js";
 import {isSharedHomeLocation} from "../city-navigation.js";
 import {applyOwnedStaffDecision,initializeBusinessStaff,readBusinessTeam,readStaffHistory} from "./city-business-staff.js";
 import {rememberSofiaBusinessRole} from "./sofia-career-memory.js";
@@ -119,6 +120,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
    return {...item,team,owned:{...item.owned,managerId:team?.managerId??null}};
   }),
   sofiaStaffActivity:readStaffHistory({world,worldId,actorId:citySofiaId,cityMs}).slice(-5),
+  municipalBudget:readMunicipalBankBudget({world,worldId,cityMs}),
   businessPeople:s.characters.filter(c=>businessRecipient(c,s.playerId)).map(c=>({id:String(c.id),name:String(c.name).slice(0,80)})),
   civicInstitutions:readCivicInstitutions({world,worldId,cityMs}),
   projectFunding:readProjectFunding({world,worldId,cityMs}).map(request=>({...request,
@@ -223,6 +225,11 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   if(!purchased)return fail("business_unavailable");
   next=initializeBusinessStaff({world:{...purchased,living_world_city_economy:r.state},worldId,
    listingId:p.listingId,roster:s.characters,cityMs});
+  if(p.listingId==="bank"){
+   const credited=creditMunicipalBankSale({world:next,before:world,worldId,roster:s.characters,playerId:actorId,cityMs,receipt:r.receipt});
+   if(!credited)return fail("business_unavailable");
+   next=credited;
+  }
   break;
  }
  case "buy":

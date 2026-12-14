@@ -1,3 +1,4 @@
+import {advanceMunicipalBank,formatMunicipalBankContext,formatSofiaMunicipalConcern,municipalBankDue,municipalBankField} from "./living-world/municipal-bank-sale.js";
 import {advanceSofiaStaffing,businessStaffField,formatOwnEmployerMemory,formatPublicBusinessOwnership,sofiaStaffingDue} from "./living-world/city-business-staff.js";
 import {advanceSofiaCareerMemory,formatSofiaCareerMemory,sofiaCareerMemoryDue,sofiaCareerMemoryField} from "./living-world/sofia-career-memory.js";
 import {activateMaxBusinessCenter,businessSettlementDue,maxBusinessCenterDue} from "./living-world/city-business-ownership.js";
@@ -677,7 +678,8 @@ export function createWorldLifeSystem({
           const foundationDue=runnable&&foundationWorkDue({world:state,worldId:String(worldId),cityMs:window.cityEnd});
           const careerDue=runnable&&(sofiaCareerMemoryDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd,realMs})||
             sofiaStaffingDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd}));
-          const publicWorkDue=runnable&&(careerDue||foundationDue||outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
+          const civicBankDue=economyOn&&runnable&&municipalBankDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd});
+          const publicWorkDue=runnable&&(civicBankDue||careerDue||foundationDue||outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!giftDue&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!walletDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
@@ -734,7 +736,8 @@ export function createWorldLifeSystem({
             characters:roster,cityMs:window.cityEnd,realMs,allowReoffer:!deferForGeneration});
           const afterFunding=economyOn?advanceProjectFunding({world:publicLifecycle,worldId:String(worldId),
             characters:roster,cityMs:window.cityEnd,realMs}):publicLifecycle;
-          const afterFoundation=foundationDue?advanceSofiaFoundation({world:afterFunding,worldId:String(worldId),cityMs:window.cityEnd}):afterFunding;
+          const afterCivicBank=civicBankDue?advanceMunicipalBank({world:afterFunding,worldId:String(worldId),roster,cityMs:window.cityEnd}):afterFunding;
+          const afterFoundation=foundationDue?advanceSofiaFoundation({world:afterCivicBank,worldId:String(worldId),cityMs:window.cityEnd}):afterCivicBank;
           const afterStaff=runnable?advanceSofiaStaffing({world:afterFoundation,worldId:String(worldId),roster,
             cityMs:window.cityEnd,realMs}):afterFoundation;
           const afterCareer=runnable?advanceSofiaCareerMemory({world:afterStaff,worldId:String(worldId),roster,
@@ -777,7 +780,7 @@ export function createWorldLifeSystem({
           if(goalChanged&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_resident_life_plans,namedPlans))throw Error("Resident life plan commit not confirmed");
           if(afterFunding!==publicLifecycle&&!isDeepStrictEqual(saved[0]?.world_state?.living_world_project_funding,
              afterFunding.living_world_project_funding))throw Error("Project funding request commit not confirmed");
-          if(afterWallets!==afterFunding&&[businessStaffField,sofiaCareerMemoryField,"city_sofia_career","city_owned_businesses","living_world_city_economy","living_world_city_inventory","living_world_wallet_arrival_cursor","living_world_chat_money_requests","city_text_inbox"].some(key=>
+          if(afterWallets!==afterFunding&&[municipalBankField,businessStaffField,sofiaCareerMemoryField,"city_sofia_career","city_owned_businesses","living_world_city_economy","living_world_city_inventory","living_world_wallet_arrival_cursor","living_world_chat_money_requests","city_text_inbox"].some(key=>
             !isDeepStrictEqual(saved[0]?.world_state?.[key],afterSecurity[key])))throw Error("Resident wallet commit not confirmed");
           if(afterInterviews!==afterWallets&&["living_world_city_interviews","living_world_max_interview","living_world_public_invitations","public_group_plans","city_text_inbox"].some(key=>
              !isDeepStrictEqual(saved[0]?.world_state?.[key],afterSecurity[key])))throw Error("City interview commit not confirmed");
@@ -1625,7 +1628,7 @@ export function createWorldLifeSystem({
           : {};
         // Preserve the owner-controlled Sofia mode if it changed while this
         // background simulation was running.
-        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","city_holiday_encore","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_max_capitalization","city_owned_businesses","city_sofia_career",sofiaCareerMemoryField,businessStaffField,"living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
+        for (const key of ["sofia_mode", "sofia_roleplay_enabled", "sofia_home_witness_enabled", "last_city_invitation_at", "city_player_invitations", "city_social_likes", "city_social_comments", "city_social_resident_comments", "city_social_retained_posts", "city_social_gift_posts", "city_sofia_photo_posts", "city_sofia_feed_outings", "city_sofia_feed_reactions", "city_text_inbox", "living_world_vacations", "city_birthdays","city_venue_incidents","city_holiday_encore","sofia_friendship_outcomes","living_world_public_appointment_outcomes","living_world_city_interviews","living_world_max_interview","living_world_project_funding","city_resident_favors","living_world_sofia_driver_contact","living_world_security_assignment","living_world_spoken_outings","living_world_max_capitalization","city_owned_businesses","city_sofia_career",sofiaCareerMemoryField,businessStaffField,municipalBankField,"living_world_wallet_arrival_cursor","living_world_chat_money_requests"]) {
           if (Object.hasOwn(latestState, key)) nextState[key] = latestState[key];
         }
         if(latestState.city_holiday_encore?.planId){
@@ -2111,13 +2114,16 @@ export function createWorldLifeSystem({
         sofiaFlirtContext=formatSofiaFeedReactions({world:cached.state,worldId:key,actorId,cityMs:replyCityMs,roster:await cached.textRoster});
       }
       const employerMemory=formatOwnEmployerMemory({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster,cityMs:replyCityMs});
+      const bankScope={world:cached.state,worldId:key,actorId,cityMs:replyCityMs};
+      const civicBankContext=formatMunicipalBankContext(bankScope);
+      const wifeConcern=formatSofiaMunicipalConcern(bankScope);
       const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs});
       const sofiaCareerMemory=formatSofiaCareerMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext && !wifeConcern) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
@@ -2160,8 +2166,10 @@ export function createWorldLifeSystem({
         "Не рассказывай Максу всё автоматически. Упоминай новости, встречи и проблемы естественно, если он спрашивает, если это влияет на разговор или если у тебя есть причина самому поделиться. Не раскрывай события, которых ты не знаешь. Не повторяй уже рассказанное.",
         formatSofiaEncounterLessons(cached.state.sofia_private_encounters, characterId),
         sofiaCareerMemory,
+        civicBankContext,
         publicBusinessMemory,
         employerMemory,
+        wifeConcern,
       ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {

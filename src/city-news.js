@@ -1,3 +1,4 @@
+import {readMunicipalBankNews} from "./living-world/municipal-bank-sale.js";
 import {readPublicBusinessTitleNews} from "./living-world/city-business-staff.js";
 import {readSofiaAgencyMilestoneNews} from "./living-world/sofia-career-memory.js";
 import {readSofiaCareerNews} from "./living-world/sofia-career.js";
@@ -42,6 +43,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);
  for(const event of [...readSofiaCareerNews({world,worldId,cityMs}),...readSofiaAgencyMilestoneNews({world,worldId,cityMs})])
    push(event.key,event.at,[event.title,event.text],"city",undefined,"sofia");
+ for(const event of readMunicipalBankNews({world,worldId,cityMs}))
+   push(event.key,event.at,[event.title,event.text],event.topic,undefined,event.topic==="municipal-bank-election"?"cityhall":"bank");
  for(const event of readPublicBusinessTitleNews({world,worldId,roster,cityMs}))
    push(event.key,event.at,[event.title,event.text],"city");
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))

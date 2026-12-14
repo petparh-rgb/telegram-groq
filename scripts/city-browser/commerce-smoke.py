@@ -304,6 +304,21 @@ def exercise(p, engine, fixture):
     expect(thread).to_contain_text("насыплю корицу прямо в чашку")
     expect(thread.locator(".city-text-note")).to_have_count(4)
     expect(page.locator("#city-text-retry")).to_be_hidden()
+    assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"municipal-sale"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
+    page.locator("#city-business-open").tap()
+    expect(page.locator(".commerce-row").filter(has_text="Бюджет города")).to_contain_text(re.compile(r"18\s000\s000"))
+    expect(page.locator("#commerce-content")).to_contain_text("Поддержка действующего мэра: 52%")
+    municipal=page.locator(".commerce-row").filter(has=page.get_by_text("Городской банк",exact=True))
+    expect(municipal).to_contain_text("Собственник и продавец: Город")
+    municipal.get_by_role("button",name="Купить",exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="buy_business") as sale:
+        page.get_by_role("button",name="Подтвердить",exact=True).tap()
+    assert sale.value.ok,sale.value.text()
+    expect(page.locator(".commerce-row").filter(has_text="Бюджет города")).to_contain_text(re.compile(r"113\s000\s000"))
+    expect(page.locator("#commerce-content")).to_contain_text("Поддержка действующего мэра: 47%")
+    expect(municipal).to_contain_text("В собственности Макса")
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")

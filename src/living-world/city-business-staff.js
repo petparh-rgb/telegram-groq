@@ -1,3 +1,4 @@
+import {isMunicipalBank} from "./municipal-bank-sale.js";
 import {getCityZoneRoutine} from "../city-routines.js";
 import {cityBusinessListing,businessMarket} from "./business-market-catalog.js";
 import {getCityLocation} from "../city-navigation.js";
@@ -212,7 +213,9 @@ export function readOwnEmployerFacts({world,worldId,roster=[],actorId,cityMs}){
  const {jobs,released}=readWorkerJobs({world,worldId,roster,person,cityMs});
  return jobs.map(j=>({...j,owner:employerName(world,roster,readBusinessAuthority(world,worldId,j.id,cityMs)?.ownerId)}))
    .filter(j=>j.owner)
-   .concat(released.map(j=>({...j,name:listed(j.id)?.name,role:"released",owner:null})));
+   .concat(released.map(j=>({...j,name:listed(j.id)?.name,role:"released",owner:null})),
+    registeredEmployer(person)==="bank"&&isMunicipalBank(world,worldId)?
+      [{id:"bank",name:cityBusinessListing("bank").name,role:bosses.has(person?.citySchedule?.profile_key)?"manager":"employee",owner:"Город"}]:[]);
 }
 export function formatOwnEmployerMemory(scope){
  const rows=readOwnEmployerFacts(scope);
@@ -241,7 +244,7 @@ export function readPublicBusinessOwnership({world,worldId,roster=[],cityMs}){
  return Object.values(businessMarket).filter(b=>b.kind==="business_purchase").flatMap(b=>{
   const a=readBusinessAuthority(world,worldId,b.id,cityMs);
   // This is public registry information, not receipts or an employee list.
-  const owner=a?employerName(world,roster,a.ownerId):b.preOwned&&
+  const owner=a?employerName(world,roster,a.ownerId):b.id==="bank"&&isMunicipalBank(world,worldId)?"Город":b.preOwned&&
     world.city_owned_businesses?.entries?.[b.id]===undefined?"Макс":null;
   return owner?[{id:b.id,name:b.name,owner,since:a?.since??null}]:[];
  });
@@ -271,7 +274,7 @@ export function replyFromPublicBusinessOwnership(scope){
   "Да, это моё заведение: «"+b.name+"».":"Сейчас собственник заведения «"+b.name+"» — "+b.owner+".";
 }
 export function readPublicBusinessTitleNews(scope){
- return readPublicBusinessOwnership(scope).filter(b=>b.since!==null&&b.id!=="model-agency"&&
+ return readPublicBusinessOwnership(scope).filter(b=>b.since!==null&&b.id!=="model-agency"&&(b.id!=="bank"||scope.world?.city_owned_businesses?.entries?.bank?.recipientId)&&
   (b.id!=="business-center"||scope.world?.city_owned_businesses?.entries?.[b.id]?.recipientId)).map(b=>({
   key:"business-title-"+b.id+"-"+b.since,at:b.since,title:"Владелец: "+b.name,
   text:"В городском реестре собственником указан(а) "+b.owner+".",
