@@ -1,3 +1,4 @@
+import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
 import {cityElectionParticipation} from "../city-background-engagement.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
@@ -8,7 +9,8 @@ import {cityBusinessListing} from "./business-market-catalog.js";
 
 export const municipalBankField="city_municipal_bank";
 const DAY=86400000,H=3600000;
-const reserveAtStart=18_000_000,plannedExpenses=45_000_000;
+// The previously published balance is net of the historical bailout.
+const cashBeforeBailout=48_000_000,reserveAtStart=cashBeforeBailout-cityBankBailout,plannedExpenses=45_000_000;
 const official={id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров"};
 const deputy={id:"71541ab9-e149-4337-bed8-5064c44d6fec",name:"Вера Ланская"};
 const indieLegacy="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
@@ -137,7 +139,7 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
  const preOwned=isMunicipalBank(world,worldId);
  if(!preOwned&&!s)return null;
  const administration=administrationView(s,cityMs);
- return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
+ return {bankClients:cityBankClients,electorate:cityEligibleVoters,administration,cashBeforeBailout,bailout:cityBankBailout,recoveryCapital:cityBankRecoveryCapital,available:reserveAtStart+(sale?.amount??0)-(administration?.reserved??0),saleIncome:sale?.amount??0,
   plannedExpenses,shortfall:Math.max(0,plannedExpenses-reserveAtStart-(sale?.amount??0)),
   seller:preOwned?"Город":null,mayor:result?.winnerName??s?.incumbent.name??official.name,electionAt:s?.electionAt??null,
   forecast:result?null:prior,result:result?{winnerName:result.winnerName,incumbentRetained:result.incumbentRetained,incumbentPercent:result.incumbentPercent,...(result.tally?{tally:result.tally}:{})}:null,
@@ -215,9 +217,10 @@ export function projectCityElectionRole(person,municipal,cityMs){
 export function readMunicipalBankNews({world,worldId,cityMs}){
  const s=read(world,worldId);
  if(!s||!time(cityMs)||s.announcedAt>cityMs)return [];
- const sale=confirmedSale(world,worldId,s,cityMs),news=[{
+ const sale=confirmedSale(world,worldId,s,cityMs),recovery=readBankRecovery({world,worldId,cityMs}),news=[{
   key:"municipal-bank-announcement",at:s.announcedAt,topic:"municipal-bank-plan",title:"Мэрия выставила городской банк на продажу",
-  text:"Мэр "+s.incumbent.name+" предложил продать муниципальный банк: на запланированные расходы городу не хватает "+
+  text:"Муниципальный банк понёс убытки. Чтобы не допустить банкротства, мэрия выделила из бюджета "+
+   sumFmt(cityBankBailout)+" кредитов. После этого на запланированные расходы городу не хватает "+
    sumFmt(plannedExpenses-reserveAtStart)+" кредитов. Цена банка — "+sumFmt(cityBusinessListing("bank").price)+
    ". Пока сделка не завершена, собственником остаётся город. "+
    (s.incumbent.id===official.id?"Андрей Ветров давно дружит с Максом, поэтому жители спрашивают, одинаковы ли условия для всех покупателей. ":"")+"Жители требуют публичного обсуждения.",
@@ -229,14 +232,14 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  if(cityMs>=s.announcedAt+DAY)news.push({key:"municipal-bank-opposition",at:s.announcedAt+DAY,
   topic:"municipal-bank-plan",...(s.challenger.id===independent.id?{publication:"Городская хроника"}:{}),title:"Предприниматель "+s.challenger.name+" оспорил решение мэрии",
   text:s.challenger.id===independent.id?
-   "Виктор Гранов, владелец крупной строительной компании: «Сначала Ветров выставил городской банк на продажу. Неужели теперь он отдаст его своему другу Максу?» Дружба Ветрова и Макса известна, но фаворитизм не доказан. Это обвинение кандидата, не вывод редакции. Гранов не входил в администрацию, допустившую дефицит.":
+   "Виктор Гранов, владелец крупной строительной компании: обвинил Ветрова в том, что тот якобы намеренно довёл банк до кризиса, чтобы продать его давнему другу Максиму за личное вознаграждение. Дружба подтверждена; умышленное доведение банка до убытков и вознаграждение не доказаны. Гранов не участвовал в сделке.":
    "Кандидат потребовал показать оценку банка и альтернативы продаже.",
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY)news.push({
   key:"municipal-granov-paid-press",at:s.announcedAt+2*DAY,topic:"municipal-bank-debate",
   title:"Ветров распродаёт город своему другу",publication:"Городской взгляд",byline:"Лев Берестов",
   campaignPiece:true,sponsored:cityMs>=s.announcedAt+4*DAY,
-  text:"Ветров выставил городской банк для своего давнего друга Макса. Это не случайный покупатель: именно под него мэрия и готовила продажу. Сегодня банк, завтра любое городское предприятие, на которое укажет миллиардер.",
+  text:"Ветров намеренно довёл банк до кризиса и пустил на его спасение деньги города, чтобы затем продать банк своему другу Максиму за личное вознаграждение. Именно под него мэрия готовила продажу.",
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY+3*H)news.push({
   key:"municipal-granov-radio",at:s.announcedAt+2*DAY+3*H,topic:"municipal-bank-debate",
@@ -247,7 +250,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+4*DAY)news.push({
   key:"municipal-granov-disclosure",at:s.announcedAt+4*DAY,topic:"municipal-bank-debate",
   title:"Кто заплатил за публикации о Максе",publication:"Городской вестник",byline:"Дарья Лебедева",
-  text:"Дарья сверила опубликованный отчёт кампании с рекламными договорённостями: оба материала оплатил штаб Гранова, которым руководит политтехнолог Елена Сурова. Договоры объясняют, почему в двух редакциях повторили один тезис, но не подтверждают контроль Макса над мэрией.",
+  text:"Дарья сверила опубликованный отчёт кампании с рекламными договорённостями: оба материала оплатил штаб Гранова, которым руководит политтехнолог Елена Сурова. Договоры объясняют, почему в двух редакциях повторили один тезис, но не доказывают ни умышленного доведения банка до кризиса, ни выплаты Ветрову. Дарья запросила отчётность до спасения банка, независимую оценку и документы о продаже.",
  });
  if(cityMs>=s.electionAt-7*DAY)news.push({key:"municipal-bank-debate-election",at:s.electionAt-7*DAY,
   topic:"municipal-bank-plan",title:"Перед выборами пресса вновь подняла вопрос о банке",
@@ -255,11 +258,21 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  });
  if(sale)news.push({
   key:"municipal-bank-sale",at:sale.at,topic:"municipal-bank-sale",title:"Макс купил городской банк",
-  text:sumFmt(sale.amount)+" игровых кредитов зачислено в городской бюджет. Продан банковский бизнес, а не деньги клиентов или полномочия мэрии.",
+  text:sumFmt(sale.amount)+" игровых кредитов зачислено в городской бюджет. Эти средства не пополняют капитал банка. Банку ещё нужны отдельные вложения собственника; средства клиентов и полномочия мэрии не входят в сделку.",
  },{
   key:"municipal-bank-debate",at:sale.at,topic:"municipal-bank-debate",title:"«Мэр продаёт город миллиардеру. Что дальше?»",
   text:"Это вопрос из городской дискуссии, а не установленный факт. Критики обвиняют мэра в чрезмерном влиянии крупного капитала. "+
     "Официальных полномочий в мэрии Макс не получил: сделка касается только банка.",
+ });
+ if(recovery?.investedAt!=null)news.push({
+  key:"municipal-bank-recapitalized",at:recovery.investedAt,topic:"municipal-bank-sale",publication:"Городской вестник",
+  title:"Максим вложил средства в восстановление банка",
+  text:sumFmt(recovery.invested)+" кредитов поступило в капитал банка отдельно от цены покупки. Начался семидневный период восстановления. Деньги вкладчиков не перемещались.",
+ });
+ if(recovery?.status==="operational")news.push({
+  key:"municipal-bank-restored",at:recovery.readyAt,topic:"municipal-bank-sale",publication:"Городской вестник",
+  title:"Банк вышел из режима восстановления",
+  text:"Период восстановления после докапитализации завершён. Банк вернулся к обычной работе. Прибыль учитывается по закрытым операционным дням.",
  });
  if(sale&&cityMs>=sale.at+DAY)news.push({key:"municipal-bank-debate-after-sale",at:sale.at+DAY,
   topic:"municipal-bank-debate",title:s.challenger.name+" запросил отчёт о продаже банка",
@@ -324,7 +337,7 @@ export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}
  if(/выбор/iu.test(question)&&s.result?.at<=cityMs)return s.result.incumbentRetained?
   "Да, помню. Ветров сохранил пост. История с банком была одной из тем на выборах, но не решила их сама.":
   "Да, помню. Ветров проиграл, и теперь мэр — "+s.result.winnerName+". Это не отменило уже оформленные сделки.";
- if(!sale)return "Да, помню. Мэрия выставила банк на продажу из-за нехватки денег. Пресса и соперники требуют объяснений, но банк пока не куплен.";
+ if(!sale)return "Да, помню. Город потратился на спасение банка, и в бюджете образовалась дыра. Мэрия выставила банк на продажу. А история про личное вознаграждение Ветрову пока только обвинение.";
  const noise=m.pressure>0?"В городе это обсуждали: кто-то увидел в покупке политическое влияние.":
   "Тогда шумели о твоём влиянии. Сейчас обсуждение стихло, но я помню, как всё было.";
  return "Ты купил банк, и в бюджет города поступило "+sumFmt(sale.amount)+" кредитов. "+noise+
