@@ -22,7 +22,7 @@ test("a real restaurant observation wins over a remembered home, the morning rou
     world.city_clock={...clock,cityAnchorMs:cityNow.getTime()};
     const now=new Date(time),row={world_state:world};
     const card=projectSofiaCityStatus({row,roster:[sofia],currentId:"homehall",now,cityNow});
-    assert.equal(card.location,"Ресторан");
+    assert.equal(card.location,"Ресторан · помещение не подтверждено");
     assert.equal(card.status,"confirmed");
     assert.equal(sharedHomePresence(row,sofia,now),null);
     assert.deepEqual(readDialoguePlace(world,sofia,time),restaurant);
