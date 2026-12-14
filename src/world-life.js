@@ -57,6 +57,7 @@ import {advancePublicInvitations,isAgreedPublicPlan,readPublicInvitationInbox,re
 import { advanceSkippedCityMovement } from "./living-world/clock-movement-replay.js";
 import {CITY_NEW_YEAR_FRIENDS,cityNewYearFriendsWindow,isCityNewYearParty,allowNewYearPrivateScene} from "./night-club.js";
 import {advanceLiveAppointmentTick} from "./living-world/live-appointment-tick.js";
+import {hasCommittedSofiaPosition,sofiaHomeReturnDue} from "./living-world/resident-room-route.js";
 import { buildLivePlanningCheckpoint } from "./living-world/live-planning.js";
 import { advanceLivePublicMovement, isLiveResidentInTransit, readLiveExecutionSummary } from "./living-world/live-executor.js";
 import { runDepartedMovementTick } from "./living-world/departed-movement-tick.js";
@@ -1355,7 +1356,8 @@ export function createWorldLifeSystem({
         const preserveMorning=id===morningSofiaId&&!explicitMorningScene;
         const preservePublicRoom=process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
           isOrdinaryPublicRoomChange(previous?.public_location_id,update?.public_location_id);
-        const options = { occupied: occupiedSet.has(id)||routedIds.has(id)||preserveMorning||preservePublicRoom };
+        const preserveSofiaPosition=id===citySofiaId&&!update?.public_location_id&&!update?.private_zone_id&&hasCommittedSofiaPosition(previous);
+        const options = { occupied: occupiedSet.has(id)||routedIds.has(id)||preserveMorning||preservePublicRoom||preserveSofiaPosition };
         const publicPosition=mergeResidentPublicPosition(previous,update,simulatedAt,options);
         const privatePosition=mergeResidentPrivatePosition(previous,update,simulatedAt,options);
         const actualLocation=getCityLocation(privatePosition.private_zone_id||publicPosition.public_location_id);
@@ -1365,7 +1367,8 @@ export function createWorldLifeSystem({
             location:actualLocation?.name||(previous?.shared_home_at||homeReported?"Дом":"Местоположение не подтверждено"),
             shared_home_at:actualLocation?null:previous?.shared_home_at||(homeReported?simulatedAt:null),
             ...(update?.private_zone_id&&update.private_zone_id!==actualLocation?.id?{current_activity:previous?.current_activity||""}:{}),
-          }:preservePublicRoom&&actualLocation?{location:actualLocation.name}:{}),
+          }:preserveSofiaPosition&&actualLocation?{location:actualLocation.name,shared_home_at:null}:
+            preservePublicRoom&&actualLocation?{location:actualLocation.name}:{}),
         };
       };
       if (scene?.intimacy === "finished" && loadSofiaLearningMemory) {
@@ -1855,7 +1858,7 @@ export function createWorldLifeSystem({
           const world=r?.world_state,clock=readCityClock(world?.city_clock);
           if(!clock||clock.paused||cityClockPending(world)||world.pending_incoming_call)return false;
           const cityMs=cityTimeAt(clock,Date.now()).getTime();
-          if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&(isCityNewYearParty(new Date(cityMs))||activeHolidayEvents(new Date(cityMs)).length))return true;
+          if(process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&(isCityNewYearParty(new Date(cityMs))||activeHolidayEvents(new Date(cityMs)).length||sofiaHomeReturnDue(world,cityMs)))return true;
           return maxInterviewDeskDue(world,String(worldId),cityMs)||cityInterviewsWorkDue(world,String(worldId),cityMs)||publicAppointmentWorkDue(world,String(worldId),cityMs)||
             (Array.isArray(world.public_group_plans)&&world.public_group_plans.some(p=>
               Date.parse(p?.starts_at)-30*60000<=cityMs&&cityMs<Date.parse(p?.ends_at)));

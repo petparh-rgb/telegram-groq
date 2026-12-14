@@ -1,7 +1,8 @@
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
 import {isPublicMovementLocation} from "../city-world-location.js";
-import {getCityRoutine,isSofiaSharedHomeResident} from "../city-routines.js";
+import {getCityRoutine,isSofiaSharedHomeResident,isSofiaEveningReturnWindow} from "../city-routines.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {isSofiaHomeMorning} from "../shared-home-presence.js";
 
 const H=3600000;
@@ -63,6 +64,40 @@ export function householdRoomObjective(profile,world,cityMs){
     {locationId:"homehall",activity:"Готовится выйти из дома"};
 }
 
+export function sofiaHomeReturnDue(world,cityMs){
+  const person=world?.per_character?.[citySofiaId],trip=world?.living_world_execution?.journeys?.[citySofiaId];
+  if(trip?.sofiaHomeReturn===true)return true;
+  return Boolean(person&&Number.isSafeInteger(cityMs)&&isSofiaEveningReturnWindow(new Date(cityMs))&&
+    !person.living_world_home_rest&&!person.living_world_vacation_id&&!person.living_world_trip_id&&!trip);
+}
+
+// A background model can leave a bedroom label without a usable room ID.
+// Resume only an otherwise unlocated Sofia at her own district checkpoint,
+// observed soon after her last committed departure. It is routing evidence
+// only; neither a fresh public sighting nor an arrival at the house.
+export function readSofiaHomeReturnRecovery(profile,person,realMs){
+  if(profile?.id!==citySofiaId||!isSofiaSharedHomeResident(profile)||!person||
+    !["Спальня Софии","Местоположение не подтверждено"].includes(person.location)||
+    person.public_location_id||person.public_location_at||person.private_zone_id||person.private_zone_at||
+    person.shared_home_at||person.living_world_home_rest||person.living_world_home_egress||
+    person.living_world_trip_id||person.living_world_vacation_id||person.city_npc_home_arrival)return null;
+  const point=person.living_world_last_public_position,move=Date.parse(person.living_world_last_move_at||"");
+  const at=Date.parse(point?.observedAt||""),contact=Date.parse(person.last_contact_at||"");
+  return point?.locationId==="residential"&&Number.isFinite(move)&&Number.isFinite(at)&&move<=at&&
+    at-move<=45*60_000&&at<=realMs&&realMs-at<=48*H&&(!Number.isFinite(contact)||contact<=at)
+    ?{locationId:"residential",observedAt:point.observedAt,recoveredOrigin:true,sharedHomeReturnRecovery:true}:null;
+}
+
+export function hasCommittedSofiaPosition(person){
+  const point=person?.living_world_last_public_position;
+  const lastMove=Date.parse(person?.living_world_last_move_at||"");
+  const date=value=>Date.parse(value||"");
+  return Number.isFinite(lastMove)&&Boolean(
+    person.public_location_id&&person.public_location_id===point?.locationId&&
+      person.public_location_at===point.observedAt&&date(point.observedAt)>=lastMove||
+    isSharedCommonRoom(person.private_zone_id)&&person.private_zone_id===person.city_npc_home_arrival?.locationId&&
+      person.private_zone_at===person.city_npc_home_arrival.at&&date(person.private_zone_at)>=lastMove);
+}
 export function householdRoomOrigin(person,realMs){
   if(!person||person.living_world_trip_id)return null;
   const id=person.private_zone_id||(person.shared_home_at?"home":null);
