@@ -1,3 +1,4 @@
+import {bankPurchaseStoryBlock,bankStoryVisibility} from "./bank-story-rollout.js";
 import {attachBankRecovery,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 import {creditMunicipalBankSale,readMunicipalBankBudget} from "./municipal-bank-sale.js";
@@ -117,6 +118,11 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
   businesses:readCityBusinesses({...s,world:portfolio}).map(item=>{
+   if(!item.owned&&item.id==="bank"){
+    const step=bankStoryVisibility({world,worldId,cityMs});
+    const block=bankPurchaseStoryBlock({world,worldId,cityMs});
+    return {...item,available:item.available&&!block,storyBlock:block,details:!step.listed?"Город пока не объявил продажу.":!step.revealed?"Город объявил продажу, но не раскрыл подробности.":item.details};
+   }
    if(!item.owned)return item;
    const team=readBusinessTeam({world:portfolio,worldId,listingId:item.id,roster:s.characters,cityMs});
    return {...item,team,owned:{...item.owned,managerId:team?.managerId??null}};
@@ -229,6 +235,8 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   next=recorded;break;
  }
  case "buy_business":{
+  const storyBlock=p.listingId==="bank"?bankPurchaseStoryBlock({world,worldId,cityMs}):null;
+  if(storyBlock)return fail(storyBlock);
   const unavailable=businessAvailability(world,worldId,actorId,p.listingId);
   if(unavailable)return fail(unavailable);
   if(p.price!==cityBusinessListing(p.listingId).price)return fail("price_or_availability_changed");
