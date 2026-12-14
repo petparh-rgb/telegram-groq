@@ -32,10 +32,11 @@ function rows(world,worldId){
  const raw=world?.[field];
  if(raw==null)return [];
  if(raw.worldId!==worldId||!Array.isArray(raw.items)||raw.items.length>MAX||
-   raw.items.some(r=>!valid(r))||(raw.lastInput!=null&&!/^[a-f0-9]{24}$/u.test(raw.lastInput)))return null;
+   raw.items.some(r=>!valid(r))||!Array.isArray(raw.inputs)||raw.inputs.length>2*MAX||
+   raw.inputs.some(x=>!/^[a-f0-9]{24}$/u.test(x)))return null;
  return raw.items;
 }
-const put=(world,worldId,items,lastInput)=>({...world,[field]:{worldId,items,lastInput}});
+const put=(world,worldId,items,inputs)=>({...world,[field]:{worldId,items,inputs}});
 const cancel=(world,worldId,items)=>{
  const old=world?.[sofiaPhoneUpdateField];
  if(old?.worldId!==worldId||!Array.isArray(old.items))return world;
@@ -71,12 +72,14 @@ export function rememberSofiaConfidence({world,worldId,cityMs,actorId,sourceId,c
   !(kind==="declined"||Object.hasOwn(opening,kind)))return world;
  const previous=rows(world,worldId);
  const source=key(worldId,channel,sourceId);
- if(!previous||world?.[field]?.lastInput===source||previous.some(r=>r.id===source||r.at>cityMs))return world;
+ if(!previous)return world;
+ const inputs=world?.[field]?.inputs??[];
+ if(inputs.includes(source)||previous.some(r=>r.id===source||r.at>cityMs))return world;
  const open=previous.filter(r=>r.state===null||r.state==="queued");
- if(kind==="declined"&&!open.length)return world;
+ if(kind==="declined"&&!open.length)return put(world,worldId,previous,[...inputs,source].slice(-2*MAX));
  const replaced=previous.map(r=>open.includes(r)?{...r,state:kind==="declined"?"declined":"superseded"}:r);
  if(kind!=="declined")replaced.push({id:source,kind,at:cityMs,channel,state:null});
- return put(cancel(world,worldId,open),worldId,replaced.slice(-MAX),source);
+ return put(cancel(world,worldId,open),worldId,replaced.slice(-MAX),[...inputs,source].slice(-2*MAX));
 }
 function pick({world,worldId,cityMs}){
  const clock=readCityClock(world?.city_clock);
@@ -93,7 +96,7 @@ export function advanceSofiaConfidence(args){
  if(!r)return world;
  const next=enqueueSofiaPhoneUpdate({world,worldId,cityMs,key:"confidence:"+r.id,text:opening[r.kind],ttl:26*H});
  if(next===world)return world;
- return put(next,worldId,rows(world,worldId).map(x=>x.id===r.id?{...x,state:"queued",queuedAt:cityMs}:x),world[field]?.lastInput);
+ return put(next,worldId,rows(world,worldId).map(x=>x.id===r.id?{...x,state:"queued",queuedAt:cityMs}:x),world[field].inputs);
 }
 export function formatSofiaConfidenceMemory({world,worldId,actorId,cityMs}){
  if(actorId!==citySofiaId||!stamp(cityMs))return "";
