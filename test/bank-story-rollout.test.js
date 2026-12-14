@@ -1,3 +1,4 @@
+import {readCitySocial} from "../src/city-social.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createCityClock} from "../src/city-clock.js";
@@ -45,4 +46,21 @@ test("the sitting mayor cannot start or reply in news comments; stored old remar
  const rows=advanceResidentSocialComments({...opts,world:{},newsPosts:[post]});
  assert.ok(rows?.items?.length>0);
  assert.ok(rows.items.every(x=>x.actorId!==mayor.id));
+});
+
+test("Novolend outlets are accessible separately and the official purchase condition follows the reveal",()=>{
+ const cityMs=at+2*DAY+2*H;
+ const feed=readCitySocial({world,worldId,roster,realMs:cityMs,cityMs,news:true});
+ assert.ok(feed.outlets.some(x=>x.name==="Городской вестник"));
+ assert.ok(feed.outlets.some(x=>x.name==="Городской взгляд"));
+ assert.ok(feed.outlets.some(x=>x.name==="Вечерняя волна"));
+ const disclosure=feed.posts.find(x=>x.title==="Стало известно, почему город продаёт банк");
+ assert.equal(disclosure.publication,"Городской вестник");
+ assert.match(disclosure.text,/руководство банка, а не мэр/u);
+ const terms=feed.posts.find(x=>x.title==="Мэрия раскрыла условие продажи банка");
+ assert.equal(terms.publication,"Пресс-служба мэрии");
+ assert.match(terms.text,/сверх цены покупки/u);
+ assert.ok(!feed.posts.some(x=>x.publication==="Вечерняя волна"));
+ const personal=readCitySocial({world,worldId,roster,realMs:cityMs,cityMs});
+ assert.ok(!personal.posts.some(x=>x.id===terms.id));
 });
