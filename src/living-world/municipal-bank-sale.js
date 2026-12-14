@@ -230,24 +230,31 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  const step=bankStoryVisibility({world,worldId,cityMs});
  if(step.staged&&step.at==null)return [];
  const listingAt=step.listAt??s.announcedAt,claimAt=step.claimAt??s.announcedAt+DAY;
- const news=step.staged?[{key:"municipal-budget-gap",at:step.at,topic:"municipal-budget",
+ const news=step.staged?[{key:"municipal-budget-gap",at:step.at,topic:"municipal-budget",publication:"Городская хроника",format:"Новости бюджета",
    title:"В городском бюджете не хватает 27 миллионов",
    text:"Мэрия сообщила о нехватке средств на запланированные работы. Какие расходы образовали дефицит и какие проекты отложат, пока не объяснили."}]:[];
  if(step.staged&&step.listed)news.push({
-   key:"municipal-bank-announcement",at:listingAt,topic:"municipal-bank-plan",title:"Мэрия выставила городской банк на продажу",
+   key:"municipal-bank-announcement",at:listingAt,topic:"municipal-bank-plan",publication:"Пресс-служба мэрии",format:"Официальное сообщение",title:"Мэрия выставила городской банк на продажу",
    text:"Банк выставлен за "+sumFmt(cityBusinessListing("bank").price)+" кредитов. Пока собственником остаётся город; решения о покупателе нет. Мэрия ещё не объяснила, почему выбрала продажу."
  },{
-   key:"municipal-bank-first-opposition",at:listingAt+6*H,topic:"municipal-bank-plan",
+   key:"municipal-bank-first-opposition",at:listingAt+6*H,topic:"municipal-bank-plan",publication:"Городская хроника",format:"Заявление кандидата",
    title:s.challenger.name+" запросил оценку банка",
    text:"Кандидат в мэры требует показать, как определили цену, и ответить, какие ещё варианты рассматривала администрация. Сам Гранов не участвует в сделке."
  });
  if(step.revealed)news.push({
   key:step.staged?"municipal-bank-bailout":"municipal-bank-announcement",at:step.revealAt??s.announcedAt,topic:"municipal-bank-plan",title:step.staged?"Стало известно, почему город продаёт банк":"Мэрия выставила городской банк на продажу",
+  ...(step.staged?{publication:"Городской вестник",byline:"Дарья Лебедева",format:"Разбор документов"}:{}),
   text:"Неэффективное управление привело муниципальный банк к крупным убыткам и поставило его на грань банкротства. Чтобы банк не закрылся, мэрия выделила из бюджета "+
    sumFmt(cityBankBailout)+" кредитов. После этого на запланированные расходы городу не хватает "+
    sumFmt(plannedExpenses-reserveAtStart)+" кредитов. Цена банка — "+sumFmt(cityBusinessListing("bank").price)+
-   ". Пока сделка не завершена, собственником остаётся город. "+
+   ". За ежедневное управление отвечало руководство банка, а не мэр. Мэрия выделила средства, чтобы защитить сбережения 40 000 клиентов. Продолжать покрывать убытки бюджет уже не может. Пока сделка не завершена, собственником остаётся город. "+
    (s.incumbent.id===official.id?"Андрей Ветров давно дружит с Максом, поэтому жители спрашивают, одинаковы ли условия для всех покупателей. ":"")+"Жители требуют публичного обсуждения.",
+ });
+ if(step.staged&&step.revealed)news.push({
+  key:"municipal-bank-sale-terms",at:step.revealAt+2*H,topic:"municipal-bank-plan",publication:"Пресс-служба мэрии",format:"Условия продажи",
+  title:"Мэрия раскрыла условие продажи банка",
+  text:"Покупатель берёт на себя обязательство вложить в восстановление банка "+sumFmt(cityBankRecoveryCapital)+
+   " кредитов сверх цены покупки. Цена поступает в бюджет Новоленда, а инвестиции остаются в банке. Суммы на счетах клиентов не входят в сделку.",
  });
  if(cityMs>=(step.revealAt??s.announcedAt)+H)news.push({key:"municipal-bank-team",at:(step.revealAt??s.announcedAt)+H,
   topic:"municipal-bank-plan",title:"Пресса спрашивает с мэра и вице-мэра за дефицит",
@@ -261,19 +268,19 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  });
  if(s.challenger.id===independent.id&&cityMs>=claimAt+DAY)news.push({
   key:"municipal-granov-paid-press",at:claimAt+DAY,topic:"municipal-bank-debate",
-  title:"Ветров распродаёт город своему другу",publication:"Городской взгляд",byline:"Лев Берестов",
+  title:"Ветров распродаёт город своему другу",publication:"Городской взгляд",byline:"Лев Берестов",format:"Колонка",
   campaignPiece:true,sponsored:cityMs>=claimAt+3*DAY,
   text:"Ветров намеренно довёл банк до кризиса и пустил на его спасение деньги города, чтобы затем продать банк своему другу Максиму за личное вознаграждение. Именно под него мэрия готовила продажу.",
  });
  if(s.challenger.id===independent.id&&cityMs>=claimAt+DAY+3*H)news.push({
   key:"municipal-granov-radio",at:claimAt+DAY+3*H,topic:"municipal-bank-debate",
-  title:"Кто управляет мэрией: Ветров или Макс?",publication:"Вечерняя волна",byline:"Инна Ратова",
+  title:"Кто управляет мэрией: Ветров или Максим?",publication:"Вечерняя волна",byline:"Инна Ратова",format:"Мнение",
   campaignPiece:true,sponsored:cityMs>=claimAt+3*DAY,
-  text:"Андрей Ветров давно перестал принимать решения самостоятельно. Продажа банка показывает, кто диктует условия мэрии: мэр выполняет волю своего друга, а город за это платит.",
+  text:"Ветров, по версии ведущей, управлял банком через своих людей, а теперь готовит сделку на условиях Максима. Мэрии нужна не помощь бюджету, говорит ведущая: она якобы хочет передать другу мэра влияние на счета всего города.",
  });
  if(s.challenger.id===independent.id&&cityMs>=claimAt+3*DAY)news.push({
   key:"municipal-granov-disclosure",at:claimAt+3*DAY,topic:"municipal-bank-debate",
-  title:"Кто заплатил за публикации о Максе",publication:"Городской вестник",byline:"Дарья Лебедева",
+  title:"Кто заплатил за публикации о Максиме",publication:"Городской вестник",byline:"Дарья Лебедева",format:"Расследование",
   text:"Дарья сверила опубликованный отчёт кампании с рекламными договорённостями: оба материала оплатил штаб Гранова, которым руководит политтехнолог Елена Сурова. Договоры объясняют, почему в двух редакциях повторили один тезис, но не подтверждают ни умышленного доведения банка до кризиса, ни выплаты Ветрову. Дарья запросила отчётность до спасения банка, независимую оценку и документы о продаже.",
  });
  if(cityMs>=s.electionAt-7*DAY)news.push({key:"municipal-bank-debate-election",at:s.electionAt-7*DAY,
@@ -281,7 +288,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   text:"На предвыборной неделе редакция вернулась к решению мэрии выставить банк на продажу. У кандидатов запросили документы и объяснения.",
  });
  if(sale)news.push({
-  key:"municipal-bank-sale",at:sale.at,topic:"municipal-bank-sale",title:"Макс купил городской банк",
+  key:"municipal-bank-sale",at:sale.at,topic:"municipal-bank-sale",title:"Макс купил городской банк",publication:"Городская хроника",format:"Подтверждённая сделка",
   text:sumFmt(sale.amount)+" игровых кредитов зачислено в городской бюджет. Эти средства не пополняют капитал банка. Банку ещё нужны отдельные вложения собственника; средства клиентов и полномочия мэрии не входят в сделку.",
  },{
   key:"municipal-bank-debate",at:sale.at,topic:"municipal-bank-debate",title:"«Мэр продаёт город миллиардеру. Что дальше?»",
