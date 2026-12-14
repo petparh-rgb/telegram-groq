@@ -1,5 +1,5 @@
 import {advanceMunicipalInquiry,municipalInquiryDue,readMunicipalInquiryNews} from "./municipal-case.js";
-import {readGranovBusinessNews} from "./granov-patron.js";
+import {readGranovBusinessNews,readGranovPressPressure} from "./granov-patron.js";
 import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility,readBankPublicResponse} from "./bank-story-rollout.js";
 import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
@@ -86,7 +86,8 @@ function publicWaves(world,s,worldId,at){
 }
 function moodAt(world,s,worldId,at){
  const pressure=Math.round(publicWaves(world,s,worldId,at).reduce((n,w)=>
-   n+w.pressure*Math.max(0,1-(at-w.at)/(w.days*DAY)),0))+(readBankPublicResponse({world,worldId,cityMs:at})?.heat??0);
+   n+w.pressure*Math.max(0,1-(at-w.at)/(w.days*DAY)),0))+(readBankPublicResponse({world,worldId,cityMs:at})?.heat??0)
+  +(readGranovPressPressure({world,worldId,cityMs:at})?.heat??0);
  return {pressure,label:pressure>=17?"Острая дискуссия":pressure>=6?"Город спорит":pressure>0?"Спор стихает":"Спор стих"};
 }
 function forecast(world,s,worldId,at){
@@ -355,7 +356,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   title:"Первые итоги мэрии Гранова: программу не выполнили",
   text:"Три недели спустя ключевые проекты всё ещё без финансирования. Жители требуют сроки, а редакция спрашивает, чем мэр собирался заменить вклад Макса. Гранов остаётся мэром; недовольство не отменяет результаты выборов.",
  });
- return [...news,...readGranovBusinessNews({world,worldId,cityMs}),...readMunicipalInquiryNews({world,worldId,cityMs})].filter(n=>n.at<=cityMs);
+ return [...news,...readGranovBusinessNews({world,worldId,cityMs}),...(readGranovPressPressure({world,worldId,cityMs})?.news??[]),...readMunicipalInquiryNews({world,worldId,cityMs})].filter(n=>n.at<=cityMs);
 }
 export function formatMunicipalBankContext(scope){
  const rows=readMunicipalBankNews(scope);

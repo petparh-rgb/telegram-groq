@@ -62,3 +62,23 @@ test("Daria can verify the shared firm only if requested papers exist; she canno
  assert.doesNotMatch(formatMunicipalBankContext(opts(d,t)),/мафи|ставленник/u);
  assert.equal(readGranovBusinessOffer({...opts(d,t),worldId:"wrong"}),null);
 });
+
+test("the pressure campaign uses public silence but withholds the hidden motive and identities",async()=>{
+ const {readGranovPressPressure}=await import("../src/living-world/granov-patron.js");
+ const {publishBankPublicResponse}=await import("../src/living-world/bank-story-rollout.js");
+ const pressureAt=at+6*D;
+ assert.equal(readGranovPressPressure(opts(world,pressureAt-1)),null);
+ const pressure=readGranovPressPressure(opts(world,pressureAt));
+ assert.ok(pressure.heat>0);
+ assert.match(pressure.news[0].text,/состояние.*охрану.*не подтверждают/u);
+ assert.equal(pressure.news[0].campaignPiece,true);
+ const publicNews=news(world,pressureAt+2*D).filter(x=>x.key.startsWith("granov-press"));
+ assert.equal(publicNews.length,2);
+ assert.doesNotMatch(JSON.stringify(publicNews),/мафи|ставленник|организатор|глава сети/u);
+ assert.doesNotMatch(formatMunicipalBankContext(opts(world,pressureAt)),/частную охрану признаками/u);
+ const early=publishBankPublicResponse({...opts(world,pressureAt-1),kind:"pending"});
+ assert.equal(readGranovPressPressure(opts(early,pressureAt)),null);
+ const later=publishBankPublicResponse({...opts(world,pressureAt+H),kind:"pending"});
+ assert.equal(readGranovPressPressure(opts(later,pressureAt+3*D)).heat,0);
+ assert.ok(news(later,pressureAt+3*D).some(x=>x.key==="granov-press-private-influence"));
+});

@@ -1,9 +1,11 @@
+import {readBankPublicResponse} from "./bank-story-rollout.js";
 // Director-only canon. Never spread this object into API payloads, character
 // prompts, news, role names or visible character knowledge.
 const directorOnly=Object.freeze({
  candidateId:"0ca79fba-9f4f-4b1f-b8c3-7ac530d9771d",
  patron:"fictional-mafia",
- motive:"get leverage over municipal decisions after the election",
+ motive:"weaken Maxim’s reputation to gain municipal influence",
+ risk:"Maxim’s wealth, private security and public reserve make direct confrontation too risky",
 });
 const field="city_granov_business_offer",H=3_600_000,D=24*H;
 const agent="Вадим Ренцов",firm="Третий причал";
@@ -66,4 +68,24 @@ export function readGranovBusinessNews({world,worldId,cityMs}){
   text:"В письменном предложении о вложениях в банк и в опубликованном отчёте о поддержке кампании Гранова указана одна компания — «Третий причал». Дарья не нашла подтверждения, что Максим принял предложение или получил деньги. Совпадение не доказывает, кто контролирует компанию и кандидата.",
  });
  return news;
+}
+
+// This is public campaign coverage, not knowledge of who commissioned it.
+export function readGranovPressPressure(scope){
+ const {world,worldId,cityMs}=scope,bank=state(world,worldId);
+ const response=readBankPublicResponse(scope);
+ if(!bank||!response||!time(cityMs))return null;
+ const at=response.silenceAt+D,reviewAt=at+2*D;
+ if(cityMs<at||at>=bank.electionAt||response.statement?.at<=at)return null;
+ const heat=cityMs<bank.electionAt?Math.round(4*Math.max(0,1-(cityMs-at)/(7*D))*
+  (response.statement?Math.max(0,1-(cityMs-response.statement.at)/(2*D)):1)):0;
+ const news=[{key:"granov-press-private-influence",at,topic:"municipal-bank-debate",
+  publication:"Вечерняя волна",byline:"Инна Ратова",format:"Мнение",campaignPiece:true,sponsored:true,
+  title:"Гранов ставит под сомнение независимость будущей мэрии",
+  text:"Штаб Гранова называет состояние Максима и его частную охрану признаками влияния на город. Отказ от интервью там трактуют как намеренную закрытость. Ни состояние, ни охрана, ни отсутствие ответа не подтверждают, что Максим принимает решения за мэрию."}];
+ if(cityMs>=reviewAt)news.push({key:"granov-press-evidence-check",at:reviewAt,topic:"municipal-bank-debate",
+  publication:"Городской вестник",byline:"Дарья Лебедева",format:"Проверка фактов",
+  title:"Что известно о влиянии Максима на город",
+  text:"У Максима крупное состояние и собственная служба безопасности. Это не даёт ему полномочий в мэрии. Редакция не нашла документов, подтверждающих обратное. Кто и почему решил сделать Максима главной мишенью кампании, ещё предстоит установить."});
+ return {heat,news};
 }
