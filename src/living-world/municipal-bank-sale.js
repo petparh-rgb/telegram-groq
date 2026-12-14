@@ -1,3 +1,4 @@
+import {readGranovBusinessNews} from "./granov-patron.js";
 import {bankPurchaseStoryBlock,bankStoryNeedsRollout,bankStoryVisibility,readBankPublicResponse} from "./bank-story-rollout.js";
 import {cityBankBailout,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBankClients,cityEligibleVoters,cityPopulation} from "../city-background-population.js";
@@ -352,7 +353,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
   title:"Первые итоги мэрии Гранова: программу не выполнили",
   text:"Три недели спустя ключевые проекты всё ещё без финансирования. Жители требуют сроки, а редакция спрашивает, чем мэр собирался заменить вклад Макса. Гранов остаётся мэром; недовольство не отменяет результаты выборов.",
  });
- return news.filter(n=>n.at<=cityMs);
+ return [...news,...readGranovBusinessNews({world,worldId,cityMs})].filter(n=>n.at<=cityMs);
 }
 export function formatMunicipalBankContext(scope){
  const rows=readMunicipalBankNews(scope);
