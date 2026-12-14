@@ -471,7 +471,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
         json(400,{error:"invalid_phone_action"});return true;
       }
       if(typeof phoneAction!=="function"){json(503,{error:"unavailable"});return true;}
-      void Promise.resolve().then(()=>phoneAction(userId,action,id)).then(ok=>json(ok?200:409,{ok:Boolean(ok)})).catch(()=>json(503,{error:"unavailable"}));
+      void Promise.resolve().then(()=>phoneAction(userId,action,id)).then(result=>{
+        const ok=result===true||result?.ok===true;
+        json(ok?200:409,{ok,...(!ok&&typeof result?.reason==="string"&&{reason:result.reason})});
+      }).catch(()=>json(503,{error:"unavailable"}));
       return true;
     }
     if(path==="/city-story-message"){

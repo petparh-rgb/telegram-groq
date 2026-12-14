@@ -9183,7 +9183,16 @@ async function runMiniPhoneAction(chatId,action,id){
     answerCallbackQuery:async()=>true,
     editMessageText:(text,options)=>bot.api.sendMessage(chatId,text,options),
   };
-  return phone.runMiniAction(ctx,action,id,async()=>pollingReady&&!wizards.has(chatId)&&!storyQueues.has(chatId)&&!(await cityCarOccupied(chatId)));
+  let reason;
+  const ok=await phone.runMiniAction(ctx,action,id,async()=>{
+    if(!pollingReady)return "phone_not_ready";
+    if(wizards.has(chatId))return "finish_setup";
+    if(storyQueues.has(chatId))return "story_reply_pending";
+    if(await cityCarOccupied(chatId))return "exit_car";
+    return true;
+  },blocked=>{reason=blocked;});
+  if(!ok&&action==="start")console.info("City outgoing phone action blocked",{reason:reason||"unknown"});
+  return {ok,...(reason&&{reason})};
 }
 async function runMiniPhoneMessage(chatId,callId,message,lastId){
   // No Telegram message is emitted for a Mini App dialogue turn.

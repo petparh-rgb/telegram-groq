@@ -200,7 +200,7 @@ test("phone routes enforce Telegram identity and validate actions without exposi
   let actions=0;
   const handler=createCityMiniHandler({botToken:token,allowedUsers:allowed,loadState:async()=>({}),
     loadPhone:async userId=>{assert.equal(userId,123);return {contacts:[{id,name:"Тест",secret:"hidden"}],live:[{id,characterId:id,name:"Тест",status:"active",direction:"outgoing",context:"private"}],recent:[]};},
-    phoneAction:async(userId,action,target)=>{assert.equal(userId,123);assert.equal(target,action==="discuss"?encounterId:id);actions++;return action==="hangup"||action==="discuss";}
+    phoneAction:async(userId,action,target)=>{assert.equal(userId,123);assert.equal(target,action==="discuss"?encounterId:id);actions++;return action==="start"?{ok:false,reason:"story_reply_pending",privateContext:"hidden"}:action==="hangup"||action==="discuss";}
   });
   const server=createHealthServer(()=>({ready:true}),handler);
   server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -220,7 +220,10 @@ test("phone routes enforce Telegram identity and validate actions without exposi
     const discuss = {...headers,"X-Phone-Action":"discuss","X-Phone-Id":encounterId};
     assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:discuss})).status,200);
     assert.equal((await fetch(url+"/city-phone-action",{method:"POST",headers:{...discuss,"X-Phone-Id":id}})).status,400);
-    assert.equal(actions,3);
+    const blocked=await fetch(url+"/city-phone-action",{method:"POST",headers:{...headers,"X-Phone-Action":"start"}});
+    assert.equal(blocked.status,409);
+    assert.deepEqual(await blocked.json(),{ok:false,reason:"story_reply_pending"});
+    assert.equal(actions,4);
   }finally{server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });
 
