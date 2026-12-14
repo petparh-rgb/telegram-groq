@@ -7,17 +7,20 @@ import {readCityNews} from "../src/city-news.js";
 import {advanceResidentSocialComments} from "../src/city-resident-comments.js";
 import {readPublicBusinessOwnership,replyFromEmployerMemory,readBusinessTeam} from "../src/living-world/city-business-staff.js";
 import {applyCommercePhoneAction,readCommercePhone} from "../src/living-world/commerce-phone.js";
+import {advanceProjectFunding,readProjectFunding,resolveProjectFunding} from "../src/living-world/project-funding.js";
 import {advanceMunicipalBank,creditMunicipalBankSale,formatMunicipalBankContext,formatSofiaMunicipalConcern,initializeMunicipalBank,
- projectCityElectionRole,readMunicipalBankBudget,readMunicipalBankNews,replyFromMunicipalMemory} from "../src/living-world/municipal-bank-sale.js";
+ citySponsorshipSuspended,projectCityElectionRole,readMunicipalBankBudget,readMunicipalBankNews,replyFromMunicipalMemory} from "../src/living-world/municipal-bank-sale.js";
 
 const DAY=86400000,H=3600000,epoch=Date.parse("2026-12-10T12:00Z");
 const worldId="municipal-bank-test";
 const mayor={id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:50,citySchedule:{profile_key:"city-mayor"}};
 const deputy={id:"71541ab9-e149-4337-bed8-5064c44d6fec",name:"Вера Ланская",age:41,citySchedule:{profile_key:"city-deputy-mayor"}};
+const challenger={id:"0ca79fba-9f4f-4b1f-b8c3-7ac530d9771d",name:"Виктор Гранов",age:35,profession:"Предприниматель"};
 const banker={id:"2ef3c5fc-e72f-4737-8fd1-9c398bf43d18",name:"Константин Мельников",age:45,citySchedule:{profile_key:"city-banker"}};
 const npc={id:"56f61bdc-9d8b-4ff5-bbf9-38ba64b1cec0",name:"Алина",age:31};
 const max={id:"max",name:"Макс",age:32};
-const roster=[mayor,deputy,banker,npc,max];
+const artem={id:"0129819b-5b1b-4509-bca6-8b4fc08f99ca",name:"Артём",age:35};
+const roster=[mayor,deputy,challenger,banker,npc,artem,max];
 const args=(world,cityMs=epoch,wid=worldId)=>({world,worldId:wid,cityMs,realMs:cityMs,confirmedLocationId:"homehall",roster,characters:roster});
 const action=(world,action,payload,offset=0,wid=worldId,opts={})=>applyCommercePhoneAction({...args(world,epoch+offset,wid),
   request:{action,payload,revision:world.living_world_phone_revision??0},...opts});
@@ -72,7 +75,7 @@ test("press and challengers renew public pressure but old rumours fade without e
  const a=budget(sold,t1),b=budget(sold,t2),c=budget(sold,t3);
  assert.ok(b.mood.pressure>a.mood.pressure);
  assert.equal(c.mood.pressure,0);
- assert.ok(readMunicipalBankNews(args(sold,t2)).some(p=>p.title.includes("Вера Ланская")));
+ assert.ok(readMunicipalBankNews(args(sold,t2)).some(p=>p.title.includes("Виктор Гранов")));
  const q={...args(sold,t3),actorId:citySofiaId,question:"Помнишь продажу городского банка?"};
  assert.match(replyFromMunicipalMemory(q),/обсуждение стихло.*догадками/u);
  assert.match(replyFromMunicipalMemory({...q,world:announced()}),/банк пока не куплен/);
@@ -98,6 +101,17 @@ test("Sofia worries as Max's wife, writes once in private, and does not displace
  assert.equal(remembered.city_municipal_bank.wifeConcern.sharedAt,null);
  assert.equal(readCityText(scope(remembered)).threads[0].messages.length,1);
 });
+test("a legacy deputy challenger is replaced without moving the election or resetting the sale",()=>{
+ const w=buy(funded(announced())).world;
+ const old={...w,city_municipal_bank:{...w.city_municipal_bank,challenger:{id:deputy.id,name:deputy.name}}};
+ const now=epoch+3*H;
+ const migrated=advanceMunicipalBank(args(old,now));
+ assert.equal(migrated.city_municipal_bank.challenger.id,challenger.id);
+ assert.equal(migrated.city_municipal_bank.electionAt,old.city_municipal_bank.electionAt);
+ assert.strictEqual(migrated.city_municipal_bank.sale,old.city_municipal_bank.sale);
+ assert.equal(budget(migrated,now).available,113_000_000);
+ assert.ok(readMunicipalBankNews(args(migrated,now)).some(x=>x.text.includes("Вера Ланская")&&x.text.includes("одну администрацию")));
+});
 test("next scheduled election can retain or replace the mayor; pause and sale timing are respected",()=>{
  let won=0,lost=0,worse=0;
  for(let i=0;i<36;i++){
@@ -112,7 +126,8 @@ test("next scheduled election can retain or replace the mayor; pause and sale ti
   if(none.city_municipal_bank.result.incumbentRetained&&!result.incumbentRetained)worse++;
   assert.equal(result.at,voteAt);assert.strictEqual(advanceMunicipalBank(args(done,voteAt+DAY,id)),done);
   assert.equal(projectCityElectionRole(mayor,done.city_municipal_bank,voteAt).citySchedule.profile_key,result.incumbentRetained?"city-mayor":"city-former-mayor");
-  assert.equal(projectCityElectionRole(deputy,done.city_municipal_bank,voteAt).citySchedule.profile_key,result.incumbentRetained?"city-deputy-mayor":"city-mayor");
+  assert.equal(projectCityElectionRole(challenger,done.city_municipal_bank,voteAt).citySchedule?.profile_key,result.incumbentRetained?undefined:"city-mayor");
+  assert.equal(projectCityElectionRole(deputy,done.city_municipal_bank,voteAt).citySchedule.profile_key,"city-deputy-mayor");
   assert.equal(budget(done,voteAt,id).available,113_000_000);
  }
  assert.ok(won&&lost&&worse);
@@ -121,4 +136,68 @@ test("next scheduled election can retain or replace the mayor; pause and sale ti
  const soldLate=buy(late,worldId,election-epoch+H).world;
  const baseline=advanceMunicipalBank(args(late,election+H)).city_municipal_bank.result;
  assert.deepEqual(advanceMunicipalBank(args(soldLate,election+H)).city_municipal_bank.result,baseline);
+});
+test("Granov's paid background coverage is attributed without rewriting Max's character",()=>{
+ const w=announced();
+ const pre=readMunicipalBankNews(args(w,epoch+DAY));
+ assert.match(pre.find(x=>x.key==="municipal-bank-opposition").text,/Гранов.*обвинение кандидата/u);
+ assert.ok(!pre.some(x=>x.key==="municipal-granov-paid-press"));
+ const coverage=readMunicipalBankNews(args(w,epoch+3*DAY)).filter(x=>x.campaignPiece);
+ assert.equal(coverage.length,2);
+ assert.ok(coverage.every(x=>!x.sponsored));
+ assert.match(coverage[0].text,/под него мэрия.*готовила продажу/u);
+ assert.doesNotMatch(formatMunicipalBankContext(args(w,epoch+3*DAY)),/под него мэрия.*готовила продажу/u);
+ const post=readMunicipalBankNews(args(w,epoch+5*DAY));
+ assert.ok(post.filter(x=>x.campaignPiece).every(x=>x.sponsored));
+ assert.match(post.find(x=>x.key==="municipal-granov-disclosure").text,/оплатил штаб Гранова.*не подтверждают/u);
+ assert.equal(post.filter(x=>x.key==="municipal-granov-disclosure").length,1);
+});
+test("a Granov win suspends only new civic grants; later review and failure do not confiscate sale or erase prior gifts",()=>{
+ const kira={id:"18061db0-feb5-47f2-8b84-e87becd1593b",name:"Кира Левина",age:29,citySchedule:{profile_key:"max-executive-assistant"}};
+ const advance=(w,t,id)=>advanceMunicipalBank(args(w,t,id));
+ let original,won,id;
+ for(let i=0;i<36;i++){
+  id="governance-"+i;original=buy(funded(announced(id),id),id).world;
+  const vote=original.city_municipal_bank.electionAt;
+  won=advance(original,vote,id);
+  if(!won.city_municipal_bank.result.incumbentRetained)break;
+ }
+ const vote=won.city_municipal_bank.result.at;
+ const ctx=(world,cityMs)=>({...args(world,cityMs,id),characters:[...roster,kira],playerId:"max",sequence:wallet(world,cityMs,id).nextSequence});
+ assert.ok(citySponsorshipSuspended(ctx(won,vote)));assert.ok(!citySponsorshipSuspended(ctx(won,vote-1)));
+ const {living_world_project_funding:priorLedger,...fresh}=original;
+ let w=advanceProjectFunding(ctx(fresh,vote-1000));
+ const requests=readProjectFunding(ctx(w,vote-1000)),park=requests.find(x=>x.requesterId===mayor.id),
+   civic=requests.find(x=>x.requesterId===kira.id),business=requests.find(x=>x.requesterId===artem.id);
+ const granted=resolveProjectFunding({...ctx(w,vote-500),requestId:civic.id,decision:"fund"});
+ assert.ok(granted.ok,granted.reason);
+ w={...granted.world,city_municipal_bank:won.city_municipal_bank};
+ assert.equal(resolveProjectFunding({...ctx(w,vote+1),requestId:park.id,decision:"fund"}).reason,"city_sponsorship_suspended");
+ assert.ok(resolveProjectFunding({...ctx(w,vote+1),requestId:business.id,decision:"fund"}).ok);
+ w=advanceProjectFunding(ctx(w,vote+2));
+ assert.equal(readProjectFunding(ctx(w,vote+2)).find(x=>x.id===park.id).status,"declined");
+ assert.equal(readProjectFunding(ctx(w,vote+2)).find(x=>x.id===civic.id).status,"funded");
+ const cutoff=vote+7*DAY,reports=vote+21*DAY;
+ assert.equal(budget(advance(w,cutoff-1,id),cutoff-1,id).administration.stage,"standoff");
+ const reviewed=advance(w,cutoff,id);
+ assert.equal(budget(reviewed,cutoff,id).administration.stage,"projects_deferred");
+ assert.equal(budget(reviewed,cutoff,id).administration.projects.filter(x=>x.status==="deferred").length,1);
+ assert.equal(budget(reviewed,cutoff,id).available,58_000_000);
+ const paused={...reviewed,city_clock:{paused:true}};
+ assert.strictEqual(advance(paused,reports,id),paused);
+ const final=advance(reviewed,reports,id);
+ const after=budget(final,reports,id);
+ assert.equal(after.saleIncome,95_000_000);assert.equal(after.administration.stage,"failed");
+ assert.equal(after.result.winnerName,"Виктор Гранов");
+ assert.equal(readPublicBusinessOwnership(args(final,reports,id)).find(b=>b.id==="bank").owner,"Макс");
+ assert.strictEqual(advance(final,reports+DAY,id),final);
+});
+test("Vetrovs and Max are long-time friends, not proven co-conspirators",()=>{
+ const w=announced();
+ const t=epoch+DAY;
+ const scope=args(w,t);
+ assert.match(formatMunicipalBankContext(scope),/Ветров давно дружит с Максом/u);
+ const attack=readMunicipalBankNews(scope).find(x=>x.key==="municipal-bank-opposition");
+ assert.match(attack.text,/своему другу Максу.*фаворитизм не доказан/u);
+ assert.match(replyFromMunicipalMemory({...scope,actorId:citySofiaId,question:"А Ветров твой друг?"}),/ты давно дружите/u);
 });

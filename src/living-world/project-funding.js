@@ -1,3 +1,4 @@
+import {citySponsorshipSuspended} from "./municipal-bank-sale.js";
 import {beginCivicWork,readCivicWork,moveCivicWork,civicDefinitions,civicProjectView} from "./civic-projects.js";
 import {appendCityText} from "../city-text-inbox.js";
 import {createHash} from "node:crypto";
@@ -88,9 +89,14 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
  const f=financeRoster(characters,worldId,world.living_world_finance_player_id);
  if(!f||!readPlayerWallet({...f,worldId,realMs,previous:world.living_world_city_economy})?.imbaEnabled)return world;
  const rows=readRows(world,worldId);if(!rows)return world;
+ const suspended=citySponsorshipSuspended({world,worldId,cityMs});
  let changed=false;
  const items=rows.map(row=>{
   const def=projects[row.projectKey];
+  if(suspended&&def.category==="civic"&&row.status==="pending"&&row.createdAt<=cityMs&&cityMs<row.expiresAt){
+   changed=true;return {...row,status:"declined",decidedAt:cityMs,receiptId:null,
+    ...(def.institution?{civic:beginCivicWork(def,0,cityMs)}:{})};
+  }
   const current=def.institution&&row.decidedAt!==null&&row.decidedAt<=cityMs?readCivicWork(def,row):null;
   if(!current){
    if(!def.institution||row.decidedAt===null||row.decidedAt>cityMs||row.civic!==undefined)return row;
@@ -101,7 +107,7 @@ export function advanceProjectFunding({world,worldId,characters,cityMs,realMs}={
   changed=true;return {...row,civic:next};
  });
  for(const [projectKey,def] of Object.entries(projects)){
-   if(def.locations||items.length>=MAX||!definitionEligible(def,characters,world))continue;
+   if(suspended&&def.category==="civic"||def.locations||items.length>=MAX||!definitionEligible(def,characters,world))continue;
    if(def.institution&&items.some(r=>projects[r.projectKey]?.institution&&r.createdAt>cityMs-2*D))continue;
    const plan=def.plan?readOwnNamedPlan({world,worldId,actorId:def.id,cityMs}):null;
    if(def.plan&&(!plan||plan.kind!==def.plan||plan.step>=3||cityMs>=plan.dueAt))continue;
@@ -149,6 +155,7 @@ export function resolveProjectFunding({world,worldId,characters,playerId,cityMs,
  const definition=projects[row.projectKey];
  if(decision==="partial"?(!definition.institution||!Number.isSafeInteger(amount)||amount<1||amount>=row.amount):amount!==undefined)return fail("invalid_request");
  const contribution=decision==="partial"?amount:decision==="fund"?row.amount:0;
+ if(contribution&&definition.category==="civic"&&citySponsorshipSuspended({world,worldId,cityMs}))return fail("city_sponsorship_suspended");
  if(!definitionEligible(definition,characters,world))return fail("project_request_unavailable");
  if(definition.plan){
    const plan=readOwnNamedPlan({world,worldId,actorId:definition.id,cityMs});

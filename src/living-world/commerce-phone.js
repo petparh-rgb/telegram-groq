@@ -7,7 +7,7 @@ import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {grantPhoneAgencyToSofia} from "./sofia-career.js";
 import {activateMaxBusinessCenter,businessAvailability,businessRecipient,readCityBusinesses,registerBusinessPurchase,transferBusiness} from "./city-business-ownership.js";
 import {createHash} from "node:crypto";
-import {appendCityMoneyReceipt,findCityMoneyRequest,closeCityMoneyRequest} from "./city-chat-money.js";
+import {appendCityMoneyReceipt,findCityMoneyRequest,closeCityMoneyRequest,readCityMoneyRequests} from "./city-chat-money.js";
 import {appendCityText} from "../city-text-inbox.js";
 import {advanceProjectFunding,readCivicInstitutions,readProjectFunding,resolveProjectFunding,readMaxSponsorStatus,readSponsorshipSignals} from "./project-funding.js";
 // Unified, authenticated game-phone domain adapter. Pure reducers; caller
@@ -126,6 +126,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   projectFunding:readProjectFunding({world,worldId,cityMs}).map(request=>({...request,
     loyalty:readSponsorshipSignals({world,worldId,actorId:request.requesterId,cityMs}).loyalty})),
   sponsorship:{...readMaxSponsorStatus({world,worldId,cityMs}),...readSponsorshipSignals({world,worldId,cityMs})},
+  personalRequests:readCityMoneyRequests({world,worldId,roster:s.characters,cityMs}),
   requests:readFamilyRequests({...common,previous:world.living_world_family_requests}),
   vacations:projectVacationForOwner({...s,world}),
   rides:readTransportInbox({...common,previous:world.living_world_shared_transport}),

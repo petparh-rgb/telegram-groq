@@ -1,5 +1,6 @@
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {currentPlaceInstruction,groundCurrentPlace,mentionsOwnPlace} from "./city-dialogue-location.js";
+import {readSofiaPhoneUpdate} from "./living-world/sofia-phone-updates.js";
 import {readSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
@@ -335,6 +336,8 @@ const callbackReasonOf = context => String(context||"").startsWith(callbackMarke
 function callbackOpening(call){
   const reason=callbackReasonOf(call.callContext);
   if(reason===null)return null;
+  const update=readSofiaPhoneUpdate(call.callContext,String(call.character?.id));
+  if(update)return "Спасибо, что перезвонил. "+update.opening;
   const thanks=giftThanksOpening(reason,String(call.character?.id));
   if(thanks)return thanks;
   const clean=reason.replace(/^\[[^\]\n]{1,70}\]\s*/u,"").replace(/\s+/gu," ").trim();
@@ -654,6 +657,8 @@ const characters = uniqueCharacters;
   async function getCallGreeting(call, chatId) {
     const sofiaInterview=readSofiaInterviewCall(call.callContext,call.character?.id);
     if(sofiaInterview)return sofiaInterview.opening;
+    const update=readSofiaPhoneUpdate(call.callContext,String(call.character?.id));
+    if(update&&callbackReasonOf(call.callContext)===null)return update.opening;
     const interview=interviewOpening(call.callContext);
     if(interview)return interview;
     const callback=callbackOpening(call);
@@ -1851,7 +1856,7 @@ const characters = uniqueCharacters;
       if(!Array.isArray(rows)||rows.length!==1||isExpiredCall(rows[0],expected))return false;
       const cached=expected==="active"?activeCalls.get(chatId):expected==="ringing"?ringingCalls.get(chatId):null;
       if(cached&&String(cached.id)!==String(id))return false;
-      const targetCtx=readInterviewCall(rows[0].context)||readSofiaInterviewCall(rows[0].context,String(rows[0].caller_id||rows[0].receiver_id))||giftThanksOpening(rows[0].context,String(rows[0].caller_id))||callbackReasonOf(rows[0].context)!==null
+      const targetCtx=readInterviewCall(rows[0].context)||readSofiaInterviewCall(rows[0].context,String(rows[0].caller_id||rows[0].receiver_id))||giftThanksOpening(rows[0].context,String(rows[0].caller_id))||readSofiaPhoneUpdate(rows[0].context,String(rows[0].caller_id||rows[0].receiver_id))||callbackReasonOf(rows[0].context)!==null
         ? silentMiniCall(ctx) : ctx;
       if(action==="hold")await holdCallNow(targetCtx);
       if(action==="hangup")await hangupNow(targetCtx);

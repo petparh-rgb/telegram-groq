@@ -1,3 +1,4 @@
+import {cityCivicArt} from "./city-civic-art.js";
 import {readCityPairInput} from "./city-web-install.js";
 import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale,cityArchitecturalFloorReferences,projectCityArchitecturalFloor} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
@@ -510,7 +511,8 @@ ${cityNightTheme}
 <div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Memory City / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled aria-label="Открыть локацию на весь экран">Войти в локацию</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
 <nav class="city-quick-menu" aria-label="Быстрые действия города">
   <button id="calendar" type="button" class="secondary" aria-selected="false">События</button>
-  <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Лента</button>
+  <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Соцсеть</button>
+  <button id="open-city-news" type="button" class="secondary" aria-haspopup="dialog">Новости</button>
   <button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
   <button id="city-business-open" class="secondary" type="button" hidden>Бизнес</button>
   <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">Машина</button>
@@ -572,12 +574,13 @@ ${cityNightTheme}
   <p id="city-ring-status" role="status" hidden></p>
 </dialog>
 <dialog id="city-social-dialog" aria-labelledby="city-social-title">
-  <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p class="muted">Посты от жителей игрового города</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
+  <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p id="city-social-subtitle" class="muted">Посты и фото жителей</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
   <div id="city-social-feature" class="city-social-feature" hidden>
     <div id="city-social-avatar" class="city-social-avatar" aria-hidden="true"></div><p class="city-social-locked">✦ Звезда ленты</p><h3 id="city-social-creator">София</h3><p>Стиль, настроение и город после заката.</p>
     <div class="city-social-bar"><button id="city-social-profile" class="secondary" aria-pressed="false">Посты Софии</button><button id="city-social-mature" class="secondary" aria-pressed="false">Показать 18+</button></div>
   </div>
   <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-news-tab" class="secondary" aria-pressed="false">Новости города</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
+  <label id="city-news-outlet-wrap" hidden>Издание <select id="city-news-outlet" aria-label="Издание"></select></label>
   <p id="city-social-notice" class="muted" role="status"></p><div id="city-social-posts"></div>
 </dialog>
 <dialog id="city-quick-gift" aria-labelledby="city-quick-gift-title">
@@ -667,7 +670,7 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 export const cityMiniScript = `
 const readCityPairInput=${readCityPairInput.toString()};
 const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
-  const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt})}));
+  const holidayArt=new Map(Object.entries(${JSON.stringify({...cityHolidayArt,...cityHolidayClubArt,...cityCivicArt})}));
   const venueArt = new Map(Object.entries(${JSON.stringify(cityVenueArt)}));
   const architecturalFloors=${JSON.stringify(cityArchitecturalFloorReferences)},projectArchitecturalFloor=${projectCityArchitecturalFloor.toString()};
   const castRatios=${JSON.stringify(cityCastHeightRatios)},floorCalibrations=${JSON.stringify(cityCastFloorCalibrations)},standingScale=${cityStandingScale.toString()};
@@ -2016,8 +2019,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   function renderProfileInvitation(person){
     const panel=byId("profile-invite");
     panel.hidden=false;
-    const button=element("button","Написать","secondary");
-    button.addEventListener("click",()=>showCityText(person.characterId));
+    const button=element("button",data?.phoneCallsOnly?"Позвонить":"Написать","secondary");
+    button.addEventListener("click",()=>data?.phoneCallsOnly?void callCityContact(person.characterId):showCityText(person.characterId));
     panel.replaceChildren(button);
   }
   function renderCharacterProfile(){
@@ -3068,9 +3071,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     finally{cityTextPending=false;paintCityText();}
   }
   function paintPhoneSections(focused=Boolean(phoneData?.live.some(c=>c.status==="active"))){
-    const showCalls=focused||phoneData?.live.some(c=>c.status==="ringing")||phoneSection==="calls";
+    const callsOnly=data?.phoneCallsOnly===true;
+    const showCalls=callsOnly||focused||phoneData?.live.some(c=>c.status==="ringing")||phoneSection==="calls";
     byId("phone-screen-heading").hidden=focused;
-    byId("phone-sections").hidden=focused;
+    byId("phone-sections").hidden=focused||callsOnly;
+    byId("city-text-toggle").hidden=callsOnly;
+    byId("phone-return").hidden=callsOnly;
     for(const id of ["phone-bank-open","phone-shop-open"])byId(id).hidden=!data?.commerceAvailable;
     byId("phone-calls-pane").hidden=!showCalls;
     byId("city-text-inbox").hidden=showCalls;
@@ -3078,12 +3084,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     byId("city-text-toggle").setAttribute("aria-pressed",String(!showCalls));
   }
   function selectPhoneSection(section,scroll=false){
-    phoneSection=section;
+    phoneSection=data?.phoneCallsOnly?"calls":section;
     paintPhoneSections();renderMissedCalls();
-    if(section==="messages"){paintCityText();void loadCityText();}
+    if(phoneSection==="messages"){paintCityText();void loadCityText();}
     if(scroll&&activeTab==="phone-tab")byId("phone-panel").scrollIntoView?.({block:"start"});
   }
+  async function callCityContact(peer){
+    phoneSection="calls";
+    if(activeTab!=="phone-tab")await selectTab("phone-tab");
+    else await loadPhone();
+    if(peer&&phoneData?.contacts?.some(c=>c.id===peer))return performPhone("start",peer);
+  }
   function showCityText(peer=""){
+    if(data?.phoneCallsOnly){void callCityContact(peer);return;}
     if(peer)cityTextPeer=peer;
     if(activeTab!=="phone-tab"){phoneSection="messages";void selectTab("phone-tab");}
     selectPhoneSection("messages",true);
@@ -3326,7 +3339,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3639,6 +3652,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         else if(city.shortfall>0)panel.append(commerceRow("Не хватает на запланированные расходы",commerceCredit(city.shortfall)));
         if(city.electionAt)panel.append(commerceRow(city.result?"Итог выборов":"Следующие выборы мэра",
           city.result?city.result.winnerName:vacationDate(city.electionAt)));
+        if(city.administration){
+          panel.append(commerceRow("Новые муниципальные взносы Макса","Приостановлены"));
+          for(const project of commerceList(city.administration.projects))
+            panel.append(commerceRow(project.title,project.status==="deferred"?"Отложен: нет бюджета":"Бюджет зарезервирован"));
+          if(city.administration.stage==="failed")panel.append(commerceRow("Итоги программы мэра","Не выполнена"));
+        }
         if(city.forecast)panel.append(commerceRow("Поддержка действующего мэра: "+city.forecast.support+"%","Это оценка, а не итог голосования."));
         if(city.mood)panel.append(commerceRow("Настроение города",city.mood.label));
       }
@@ -3779,7 +3798,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         }
         panel.append(row);
       }
-      if(!requests.length)panel.append(element("p","София пока не присылала просьб об оплате.","muted"));
+      const personal=data?.phoneCallsOnly?commerceList(s.personalRequests).filter(r=>r.status==="pending"): [];
+      for(const request of personal){
+        const row=commerceRow(commerceContact(request.recipientId),request.title||request.purpose);
+        row.append(element("strong",commerceCredit(request.amount)));
+        const action=request.kind==="gift"?"chat_gift":"chat_transfer";
+        row.append(commerceButton(request.kind==="gift"?"Купить и подарить":"Перевести",()=>quoteCommerce(action,
+          {recipientId:request.recipientId,amount:request.amount,requestId:request.id,...(request.kind==="gift"?{sku:request.sku}:{})},
+          "Оплатить просьбу на "+commerceCredit(request.amount)+"?"),disabled||request.amount>s.wallet.balance),
+          commerceButton("Отклонить",()=>quoteCommerce("chat_decline",{recipientId:request.recipientId,requestId:request.id},
+            "Отклонить эту просьбу?"),disabled));
+        panel.append(row);
+      }
+      if(!requests.length&&!personal.length)panel.append(element("p","Нет просьб об оплате.","muted"));
     }else if(commerceView==="projects"){
       panel.append(element("h3","Проекты на поддержку"),
         element("p","Только игровые кредиты. Взнос резервируется на проект и не означает, что работы уже выполнены.","muted"));
@@ -3794,7 +3825,24 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           "Срочность: "+grant.urgency+" · "+grant.impactIfDelayed));
         if(grant.status==="funded"&&grant.loyalty>0)row.append(element("small","Лояльность получателя за поддержку: +"+grant.loyalty));
         if(grant.status==="pending"){
-          row.append(commerceButton("Открыть переписку",()=>showCityText(grant.requesterId),false));
+          if(!data?.phoneCallsOnly)row.append(commerceButton("Открыть переписку",()=>showCityText(grant.requesterId),false));
+          else{
+            row.append(commerceButton("Позвонить",()=>void callCityContact(grant.requesterId),disabled),
+              commerceButton("Одобрить",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"fund"},
+                "Выделить "+commerceCredit(grant.amount)+" на проект «"+grant.title+"»?"),disabled||grant.amount>s.wallet.balance),
+              commerceButton("Отклонить",()=>quoteCommerce("fund_project",{requestId:grant.id,decision:"decline"},
+                "Отклонить заявку «"+grant.title+"»?"),disabled));
+            if(grant.institutionId&&grant.amount>1){
+              const partial=commerceNumber(0,grant.amount-1,"Часть суммы: "+grant.title);
+              partial.disabled=disabled;
+              row.append(commerceField("Часть суммы",partial),commerceButton("Оплатить часть",()=>{
+                const amount=Number(partial.value);
+                if(!Number.isSafeInteger(amount)||amount<1||amount>=grant.amount||amount>s.wallet.balance)return;
+                quoteCommerce("fund_project",{requestId:grant.id,decision:"partial",amount},
+                  "Выделить "+commerceCredit(amount)+" на проект «"+grant.title+"»?");
+              },disabled));
+            }
+          }
         }
         panel.append(row);
       }
@@ -4670,13 +4718,24 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     performStory("create",{title,scene,adultMode:byId("mini-story-adult").checked===true,characterIds:[...storySelected]});
   });
   const socialWindow=byId("city-social-dialog"),socialNotice=byId("city-social-notice");
-  let socialFeed=null,socialAuthor="",socialMature=false,socialNews=false,socialBusy=false,socialGeneration=0;
+  let socialFeed=null,socialAuthor="",newsOutlet="",socialMature=false,socialNews=false,socialBusy=false,socialGeneration=0;
   const socialDrafts=new Map(),openSocialComments=new Set();
   const socialMode=()=>socialNews?"news":socialMature?"mature":"public";
   const socialSceneCache=new Map();
   function paintCitySocial(){
     const posts=byId("city-social-posts"),feed=socialFeed;
     posts.replaceChildren();
+    byId("city-social-title").textContent=socialNews?"Новости города":"Соцсеть города";
+    byId("city-social-subtitle").textContent=socialNews?"Репортажи, интервью и хроника городских событий":"Посты и фото жителей";
+    const outlet=byId("city-news-outlet"),outletWrap=byId("city-news-outlet-wrap");
+    outletWrap.hidden=!socialNews||!feed;
+    if(socialNews&&feed){
+      const names=[...new Set(feed.posts.map(p=>p.publication).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
+      if(newsOutlet&&!names.includes(newsOutlet))newsOutlet="";
+      const opts=[["","Все издания"],...names.map(n=>[n,n])];
+      outlet.replaceChildren(...opts.map(([value,name])=>{const option=element("option",name);option.value=value;return option;}));
+      outlet.value=newsOutlet;
+    }
     byId("city-social-feature").hidden=socialNews||!feed?.creatorId&&!socialMature;
     const creator=feed?.authors.find(a=>a.id===feed.creatorId);
     byId("city-social-creator").textContent=creator?.name||"София";
@@ -4692,13 +4751,13 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     byId("city-social-refresh").disabled=socialBusy;
     if(!feed)return;
     const authors=new Map(feed.authors.map(author=>[author.id,author]));
-    const visible=feed.posts.filter(p=>p.mature===socialMature&&(!socialAuthor||p.characterId===socialAuthor));
+    const visible=feed.posts.filter(p=>p.mature===socialMature&&(!socialAuthor||p.characterId===socialAuthor)&&(!socialNews||!newsOutlet||p.publication===newsOutlet));
     for(const p of visible){
       const author=authors.get(p.characterId);
       if(!author&&!socialNews)continue;
       const article=element("article","","city-social-post"),line=element("div","","city-social-byline");
       article.dataset.postId=p.id;
-      const name=socialNews?element("span",p.at===null?"Городской путеводитель":p.byline||"Новости города"):element("button",author.name,"secondary");
+      const name=socialNews?element("span",p.publication||(p.at===null?"Городской путеводитель":p.byline||"Новости города")):element("button",author.name,"secondary");
       if(!socialNews)name.addEventListener("click",()=>{socialAuthor=author.id;paintCitySocial();});
       const time=element("time",p.at===null?"":new Date(p.at).toISOString().slice(5,socialNews?10:16).replace("T"," · ")+" · игровое время");
       line.append(name,time);
@@ -4706,6 +4765,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       like.disabled=socialBusy;like.setAttribute("aria-pressed",String(p.liked));
       like.addEventListener("click",()=>toggleCitySocialLike(p));
       article.append(line);
+      if(socialNews&&p.byline&&p.byline!==p.publication)article.append(element("p",p.byline,"city-news-gallery-hint"));
+      if(socialNews&&p.sponsored===true)article.append(element("p","Оплачено штабом Гранова","city-news-gallery-hint"));
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
       article.append(element("h3",p.title));
       if(!socialNews&&p.editorial===true)article.append(element("p","Постановочная съёмка","city-news-gallery-hint"));
@@ -4765,7 +4826,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(!socialNews&&typeof p.relatedNewsId==="string"&&/^[a-f0-9]{32}$/u.test(p.relatedNewsId)){
         const original=element("button","Открыть интервью","secondary");
         original.addEventListener("click",async()=>{
-          socialNews=true;socialMature=false;socialAuthor="";
+          socialNews=true;socialMature=false;socialAuthor="";newsOutlet="";
           await loadCitySocial();
           if(!socialNews)return;
           const source=posts.querySelector('[data-post-id="'+p.relatedNewsId+'"]');
@@ -4851,6 +4912,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }catch{if(rev===socialGeneration)socialNotice.textContent="Комментарий не подтверждён. Можно повторить отправку.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
   }
+  byId("city-news-outlet").addEventListener("change",event=>{newsOutlet=event.target.value;paintCitySocial();});
+  byId("open-city-news").addEventListener("click",()=>{
+    if(!hasCityIdentity())return;
+    if(!socialWindow.open)socialWindow.showModal();
+    socialNews=true;socialMature=false;socialAuthor="";newsOutlet="";void loadCitySocial();
+  });
   byId("open-city-social").addEventListener("click",()=>{
     if(!hasCityIdentity()||socialWindow.open)return;
     socialWindow.showModal();loadCitySocial();

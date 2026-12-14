@@ -319,6 +319,13 @@ def exercise(p, engine, fixture):
     expect(page.locator(".commerce-row").filter(has_text="Бюджет города")).to_contain_text(re.compile(r"113\s000\s000"))
     expect(page.locator("#commerce-content")).to_contain_text("Поддержка действующего мэра: 47%")
     expect(municipal).to_contain_text("В собственности Макса")
+    assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"calls-only-ring"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
+    page.locator("#city-call-accept").tap()
+    expect(page.locator("#dialogue-messages")).to_contain_text("Я рядом")
+    expect(page.locator("#city-text-toggle")).to_be_hidden()
+    expect(page.locator("#city-text-inbox")).to_be_hidden()
     assert not issues, issues
     browser.close()
     print(f"{engine}: mobile catalogue, confirmation, debit, receipt and empty inventory passed")
