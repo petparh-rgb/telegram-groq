@@ -31,7 +31,7 @@ const wardrobeMenu=[...wardrobeGroups].map(([group,options])=>'<optgroup label="
 
 export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Memory AI — Город</title>
+<title>Новоленд · Memory AI</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="/city-app.js"></script>
 <style>
@@ -398,7 +398,15 @@ ${cityNightTheme}
 .city-resident-dialog{width:min(calc(100% - 24px),520px);max-height:calc(100% - 32px);max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #47707f;background:#101f2a;color:#ecf8fa;border-radius:18px;padding:17px}
 .city-resident-dialog::backdrop{background:#07101ccb}
 #city-social-dialog{width:min(calc(100% - 24px),520px);max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;border:1px solid #6f4a62;border-radius:20px;padding:14px;background:#1a1120;color:#fff4fb}
-#city-social-dialog::backdrop{background:#080b13dc}
+#city-news-dialog{width:min(calc(100% - 24px),680px);max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;border:1px solid #536a85;border-radius:20px;padding:14px;background:#111b2b;color:#edf4ff}
+#city-social-dialog::backdrop,#city-news-dialog::backdrop{background:#080b13dc}
+#city-news-dialog .city-social-post{background:#19263a;border-color:#354962}
+#city-news-dialog .city-social-byline span{color:#b4d7ff;font-weight:700}
+.city-news-tools{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:12px 0}
+.city-news-tools label{display:grid;gap:3px;flex:1;min-width:12rem}
+.city-news-tools select{width:100%;min-height:44px}
+#city-news-outlet-note{margin:0 0 12px}
+#city-news-dialog .city-social-head{align-items:flex-start}
 .city-social-head,.city-social-bar,.city-social-byline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .city-social-head,.city-social-byline{justify-content:space-between}
 .city-news-gallery{display:grid;grid-auto-flow:column;grid-auto-columns: min(94%,560px);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
@@ -502,13 +510,13 @@ ${cityNightTheme}
 #city-more-panel>button[aria-selected="true"]{background:#4f3177}
 @media(min-width:620px){.city-quick-menu{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style></head>
-<body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в «Город»</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
-<header id="screen-header"><div><h1 id="screen-title">Город</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
+<body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в Новоленд</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
+<header id="screen-header"><div><h1 id="screen-title">Новоленд</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <button id="city-missed-call" class="city-missed-call" type="button" aria-live="polite" hidden></button>
 
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
-<div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Memory City / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled aria-label="Открыть локацию на весь экран">Войти в локацию</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
+<div class="hero atlas-hero" aria-labelledby="hero-position"><img id="city-hero-image" class="atlas-hero-image" alt="" decoding="async" hidden><div class="atlas-heading"><p class="atlas-kicker">Новоленд / Где Макс</p><h2 id="hero-position">Местоположение уточняется</h2><p id="city-hero-context" class="atlas-hero-context"></p></div><div class="atlas-hero-actions"><button id="city-location-open" type="button" class="secondary" disabled aria-label="Открыть локацию на весь экран">Войти в локацию</button><button id="show-map" type="button" class="secondary" disabled>Карта и помещения</button></div></div>
 <nav class="city-quick-menu" aria-label="Быстрые действия города">
   <button id="calendar" type="button" class="secondary" aria-selected="false">События</button>
   <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Соцсеть</button>
@@ -574,14 +582,18 @@ ${cityNightTheme}
   <p id="city-ring-status" role="status" hidden></p>
 </dialog>
 <dialog id="city-social-dialog" aria-labelledby="city-social-title">
-  <header class="city-social-head"><div><h2 id="city-social-title">Городская лента</h2><p id="city-social-subtitle" class="muted">Посты и фото жителей</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
+  <header class="city-social-head"><div><h2 id="city-social-title">Соцсеть Новоленда</h2><p id="city-social-subtitle" class="muted">Посты и фото жителей</p></div><button id="close-city-social" class="secondary" aria-label="Закрыть ленту">Закрыть</button></header>
   <div id="city-social-feature" class="city-social-feature" hidden>
     <div id="city-social-avatar" class="city-social-avatar" aria-hidden="true"></div><p class="city-social-locked">✦ Звезда ленты</p><h3 id="city-social-creator">София</h3><p>Стиль, настроение и город после заката.</p>
     <div class="city-social-bar"><button id="city-social-profile" class="secondary" aria-pressed="false">Посты Софии</button><button id="city-social-mature" class="secondary" aria-pressed="false">Показать 18+</button></div>
   </div>
-  <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-news-tab" class="secondary" aria-pressed="false">Новости города</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
-  <label id="city-news-outlet-wrap" hidden>Издание <select id="city-news-outlet" aria-label="Издание"></select></label>
+  <div class="city-social-bar"><button id="city-social-all" class="secondary" aria-pressed="true">Все публикации</button><button id="city-social-refresh" class="secondary">Обновить ленту</button></div>
   <p id="city-social-notice" class="muted" role="status"></p><div id="city-social-posts"></div>
+</dialog>
+<dialog id="city-news-dialog" aria-labelledby="city-news-title">
+  <header class="city-social-head"><div><h2 id="city-news-title">Новости Новоленда</h2><p class="muted">Репортажи, интервью и события города</p></div><button id="close-city-news" class="secondary" aria-label="Закрыть новости">Закрыть</button></header>
+  <div class="city-news-tools"><label id="city-news-outlet-wrap" hidden>Издание<select id="city-news-outlet" aria-label="Издание"></select></label><button id="city-news-refresh" class="secondary">Обновить новости</button></div>
+  <p id="city-news-outlet-note" class="muted"></p><p id="city-news-notice" class="muted" role="status"></p><div id="city-news-posts"></div>
 </dialog>
 <dialog id="city-quick-gift" aria-labelledby="city-quick-gift-title">
   <div class="city-window-header"><h2 id="city-quick-gift-title">Подарить подарок</h2><button id="city-quick-gift-close" class="secondary" type="button">Закрыть</button></div>
@@ -646,10 +658,10 @@ export const cityMiniWebHtml = cityMiniHtml
   .replace('<main id="city-shell">','<main id="city-shell" hidden>')
   .replace('class="city-web-gate" hidden','class="city-web-gate"')
   .replace("<body>",'<body class="city-web-surface">')
-  .replace('<title>Memory AI — Город</title>',`<meta name="theme-color" content="#130d20">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Город">
+  .replace('<title>Новоленд · Memory AI</title>',`<meta name="theme-color" content="#130d20">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Новоленд">
 <link rel="manifest" href="/city-web/manifest.webmanifest"><link rel="apple-touch-icon" href="/city-web/icon-180.png">
-<title>Memory AI — Город</title>
+<title>Новоленд · Memory AI</title>
 <style>
 body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .city-web-install-guide,.city-web-pair-form{margin:12px 0}
@@ -662,7 +674,7 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 <button id="city-web-paste-submit" type="submit">Войти</button>
 </form></details><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
-<summary>Добавить «Город» на экран iPhone</summary>
+<summary>Добавить Новоленд на экран iPhone</summary>
 <p>В Safari нажми «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», оставь его включённым.</p>
 <p>Установленный «Город» работает через интернет и использует те же сохранения.</p>
 </details><button id="city-web-logout"`);
@@ -3325,7 +3337,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
   const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
   const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
-  const isBusinessOp=action=>["buy_business","business_role","business_staff","bank_investment"].includes(action);
+  const isBusinessOp=action=>["buy_business","business_role","business_staff","bank_investment","bank_public_statement"].includes(action);
   const cityHomeForBusiness=id=>["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","hometoilet","homebalcony"].includes(id);
   const businessSceneAllowed=()=>Boolean(businessStoryId&&transcriptData?.id===businessStoryId&&transcriptData.active&&
     !transcriptData.blocked&&!transcriptData.pendingTurnId&&!storyBusy&&!transcriptSending&&cityHomeForBusiness(transcriptData.stage?.id));
@@ -3666,6 +3678,11 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         }else if(city.electorate&&!city.result)panel.append(commerceRow("Избиратели",new Intl.NumberFormat("ru-RU").format(city.electorate)));
         if(city.forecast)panel.append(commerceRow("Поддержка действующего мэра: "+city.forecast.support+"%","Это оценка, а не итог голосования."));
         if(city.mood)panel.append(commerceRow("Настроение города",city.mood.label));
+        if(city.publicResponse?.quote){
+          const q=city.publicResponse.quote;
+          panel.append(commerceButton("Сделать заявление о банке",()=>quoteCommerce("bank_public_statement",{kind:q.kind},
+            "Опубликовать от имени Максима в «Новостях Новоленда»? «"+q.text+"»"),businessDisabled));
+        }else if(city.publicResponse?.statement)panel.append(commerceRow("Заявление Максима","Опубликовано в новостях"));
       }
       panel.append(element("h3","Готовый бизнес"),element("p","Чистая прибыль поступает владельцу. Управляющий ведёт заведение, но не получает права на бизнес.","muted"));
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
@@ -4738,20 +4755,23 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(!title||!scene||!storySelected.size){byId("story-status").textContent="Укажи название, обстановку и участников.";return;}
     performStory("create",{title,scene,adultMode:byId("mini-story-adult").checked===true,characterIds:[...storySelected]});
   });
-  const socialWindow=byId("city-social-dialog"),socialNotice=byId("city-social-notice");
+  const socialWindow=byId("city-social-dialog"),newsWindow=byId("city-news-dialog");
   let socialFeed=null,socialAuthor="",newsOutlet="",socialMature=false,socialNews=false,socialBusy=false,socialGeneration=0;
   const socialDrafts=new Map(),openSocialComments=new Set();
   const socialMode=()=>socialNews?"news":socialMature?"mature":"public";
+  const activeFeedWindow=()=>socialNews?newsWindow:socialWindow;
+  const socialNotice=()=>byId(socialNews?"city-news-notice":"city-social-notice");
   const socialSceneCache=new Map();
   function paintCitySocial(){
-    const posts=byId("city-social-posts"),feed=socialFeed;
+    const posts=byId(socialNews?"city-news-posts":"city-social-posts"),feed=socialFeed;
     posts.replaceChildren();
-    byId("city-social-title").textContent=socialNews?"Новости города":"Соцсеть города";
-    byId("city-social-subtitle").textContent=socialNews?"Репортажи, интервью и хроника городских событий":"Посты и фото жителей";
     const outlet=byId("city-news-outlet"),outletWrap=byId("city-news-outlet-wrap");
     outletWrap.hidden=!socialNews||!feed;
     if(socialNews&&feed){
-      const names=[...new Set(feed.posts.map(p=>p.publication).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
+      const listed=Array.isArray(feed.outlets)?feed.outlets.filter(o=>typeof o?.name==="string"):[];
+      const names=[...new Set([...listed.map(o=>o.name),...feed.posts.map(p=>p.publication).filter(Boolean)])];
+      const chosen=listed.find(o=>o.name===newsOutlet);
+      byId("city-news-outlet-note").textContent=chosen?.description||"";
       if(newsOutlet&&!names.includes(newsOutlet))newsOutlet="";
       const opts=[["","Все издания"],...names.map(n=>[n,n])];
       outlet.replaceChildren(...opts.map(([value,name])=>{const option=element("option",name);option.value=value;return option;}));
@@ -4765,11 +4785,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(person&&avatar.dataset.id!==creator.id){avatar.dataset.id=creator.id;placeCityCharacterArt(avatar,person);}
     if(!creator&&!socialMature){avatar.replaceChildren();delete avatar.dataset.id;}
     byId("city-social-all").setAttribute("aria-pressed",String(!socialAuthor&&!socialMature&&!socialNews));
-    byId("city-news-tab").setAttribute("aria-pressed",String(socialNews));
     byId("city-social-profile").setAttribute("aria-pressed",String(Boolean(creator&&socialAuthor===creator.id&&!socialMature)));
     byId("city-social-mature").textContent=socialMature?"Скрыть 18+":"Показать 18+";
     byId("city-social-mature").setAttribute("aria-pressed",String(socialMature));
-    byId("city-social-refresh").disabled=socialBusy;
+    byId(socialNews?"city-news-refresh":"city-social-refresh").disabled=socialBusy;
     if(!feed)return;
     const authors=new Map(feed.authors.map(author=>[author.id,author]));
     const visible=feed.posts.filter(p=>p.mature===socialMature&&(!socialAuthor||p.characterId===socialAuthor)&&(!socialNews||!newsOutlet||p.publication===newsOutlet));
@@ -4786,6 +4805,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       like.disabled=socialBusy;like.setAttribute("aria-pressed",String(p.liked));
       like.addEventListener("click",()=>toggleCitySocialLike(p));
       article.append(line);
+      if(socialNews&&p.format)article.append(element("p",p.format,"city-news-gallery-hint"));
       if(socialNews&&p.byline&&p.byline!==p.publication)article.append(element("p",p.byline,"city-news-gallery-hint"));
       if(socialNews&&p.sponsored===true)article.append(element("p","Оплачено штабом Гранова","city-news-gallery-hint"));
       if(p.mature)article.append(element("p","18+ · Ночная редакция","city-social-locked"));
@@ -4861,11 +4881,11 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(!socialNews&&typeof p.relatedNewsId==="string"&&/^[a-f0-9]{32}$/u.test(p.relatedNewsId)){
         const original=element("button","Открыть интервью","secondary");
         original.addEventListener("click",async()=>{
-          socialNews=true;socialMature=false;socialAuthor="";newsOutlet="";
-          await loadCitySocial();
-          if(!socialNews)return;
-          const source=posts.querySelector('[data-post-id="'+p.relatedNewsId+'"]');
-          if(source)source.scrollIntoView({block:"start"});else socialNotice.textContent="Оригинал этого интервью сейчас не показан в новостях.";
+          newsOutlet="";
+          await openFeed(true);
+          if(!newsWindow.open)return;
+          const source=byId("city-news-posts").querySelector('[data-post-id="'+p.relatedNewsId+'"]');
+          if(source)source.scrollIntoView({block:"start"});else socialNotice().textContent="Оригинал этого интервью сейчас не показан в новостях.";
         });
         reactions.append(original);
       }
@@ -4902,21 +4922,21 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(!visible.length)posts.append(element("p","В этом разделе пока нет публикаций.","muted"));
   }
   async function loadCitySocial(){
-    if(!socialWindow.open||!hasCityIdentity())return;
+    if(!activeFeedWindow().open||!hasCityIdentity())return;
     const rev=++socialGeneration,mode=socialMode();
-    socialBusy=true;socialFeed=null;socialNotice.textContent="Загружаем публикации…";paintCitySocial();
+    socialBusy=true;socialFeed=null;socialNotice().textContent="Загружаем публикации…";paintCitySocial();
     try{
       const response=await cityFetch("/city-social",{headers:{...cityAuthHeaders(),"X-City-Social-Mode":mode},cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const {feed}=await response.json();
-      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(rev!==socialGeneration||!activeFeedWindow().open)return;
       if(!feed||!Array.isArray(feed.posts)||!Array.isArray(feed.authors)||feed.mature!==socialMature||Boolean(feed.news)!==socialNews)throw Error("invalid feed");
-      socialFeed=feed;socialNotice.textContent=socialMature?"Закрытый раздел. Личные встречи сюда не публикуются.":"";
-    }catch{if(rev===socialGeneration)socialNotice.textContent="Не удалось загрузить ленту. Попробуй обновить.";}
+      socialFeed=feed;socialNotice().textContent=socialMature?"Закрытый раздел. Личные встречи сюда не публикуются.":"";
+    }catch{if(rev===socialGeneration)socialNotice().textContent="Не удалось загрузить ленту. Попробуй обновить.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
   }
   async function toggleCitySocialLike(post){
-    if(socialBusy||!socialWindow.open||!hasCityIdentity())return;
+    if(socialBusy||!activeFeedWindow().open||!hasCityIdentity())return;
     const rev=socialGeneration;
     socialBusy=true;paintCitySocial();
     try{
@@ -4924,14 +4944,14 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         body:JSON.stringify({id:post.id,liked:!post.liked}),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
-      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(rev!==socialGeneration||!activeFeedWindow().open)return;
       if(result.ok!==true||typeof result.liked!=="boolean")throw Error("invalid reaction");
       post.liked=result.liked;
-    }catch{if(rev===socialGeneration)socialNotice.textContent="Реакция не подтверждена. Обнови ленту.";}
+    }catch{if(rev===socialGeneration)socialNotice().textContent="Реакция не подтверждена. Обнови ленту.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
   }
   async function submitSocialComment(post,text){
-    if(socialBusy||!text.trim()||!socialWindow.open||!hasCityIdentity())return;
+    if(socialBusy||!text.trim()||!activeFeedWindow().open||!hasCityIdentity())return;
     const rev=socialGeneration,mode=socialMode(),draft=socialDrafts.get(post.id);
     const nonce=draft?.text===text&&draft.nonce?draft.nonce:crypto.randomUUID();
     socialDrafts.set(post.id,{text,nonce});
@@ -4942,28 +4962,40 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         body:JSON.stringify({id:post.id,nonce,text}),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
       const result=await response.json();
-      if(rev!==socialGeneration||!socialWindow.open)return;
+      if(rev!==socialGeneration||!activeFeedWindow().open)return;
       if(result.ok!==true||typeof result.comment?.id!=="string"||typeof result.comment?.text!=="string")throw Error("invalid comment");
       const old=post.comments||[];
       if(!old.some(c=>c.id===result.comment.id))post.comments=[...old,result.comment];
       socialDrafts.delete(post.id);
-      socialNotice.textContent="";
-    }catch{if(rev===socialGeneration)socialNotice.textContent="Комментарий не подтверждён. Можно повторить отправку.";}
+      socialNotice().textContent="";
+    }catch{if(rev===socialGeneration)socialNotice().textContent="Комментарий не подтверждён. Можно повторить отправку.";}
     finally{if(rev===socialGeneration){socialBusy=false;paintCitySocial();}}
   }
   byId("city-news-outlet").addEventListener("change",event=>{newsOutlet=event.target.value;paintCitySocial();});
-  byId("open-city-news").addEventListener("click",()=>{
+  function resetActiveFeed(){
+    socialSceneCache.clear();socialGeneration++;socialBusy=false;socialFeed=null;
+    socialAuthor="";socialMature=false;openSocialComments.clear();socialDrafts.clear();
+    socialNotice().textContent="";
+  }
+  async function openFeed(news){
     if(!hasCityIdentity())return;
-    if(!socialWindow.open)socialWindow.showModal();
-    socialNews=true;socialMature=false;socialAuthor="";newsOutlet="";void loadCitySocial();
-  });
-  byId("open-city-social").addEventListener("click",()=>{
-    if(!hasCityIdentity()||socialWindow.open)return;
-    socialWindow.showModal();loadCitySocial();
-  });
+    if(activeFeedWindow().open&&socialNews===news)return;
+    const previous=activeFeedWindow();
+    resetActiveFeed();socialNews=news;
+    if(previous.open)previous.close();
+    activeFeedWindow().showModal();
+    await loadCitySocial();
+  }
+  byId("open-city-news").addEventListener("click",()=>void openFeed(true));
+  byId("open-city-social").addEventListener("click",()=>void openFeed(false));
   byId("close-city-social").addEventListener("click",()=>socialWindow.close());
-  socialWindow.addEventListener("close",()=>{socialSceneCache.clear();socialGeneration++;socialBusy=false;socialFeed=null;socialAuthor="";socialMature=false;socialNews=false;openSocialComments.clear();socialDrafts.clear();socialNotice.textContent="";paintCitySocial();});
+  byId("close-city-news").addEventListener("click",()=>newsWindow.close());
+  for(const win of [socialWindow,newsWindow])win.addEventListener("close",()=>{
+    if(win!==activeFeedWindow()||win.open)return;
+    resetActiveFeed();paintCitySocial();
+  });
   byId("city-social-refresh").addEventListener("click",loadCitySocial);
+  byId("city-news-refresh").addEventListener("click",loadCitySocial);
   byId("city-social-profile").addEventListener("click",()=>{
     if(!socialFeed?.creatorId)return;
     if(socialMature){socialAuthor=socialFeed.creatorId;socialMature=false;loadCitySocial();}
@@ -4973,10 +5005,6 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     socialAuthor="";
     if(socialMature||socialNews){socialMature=false;socialNews=false;loadCitySocial();}
     else paintCitySocial();
-  });
-  byId("city-news-tab").addEventListener("click",()=>{
-    if(socialNews)return;
-    socialAuthor="";socialMature=false;socialNews=true;loadCitySocial();
   });
   byId("city-social-mature").addEventListener("click",()=>{
     socialAuthor="";socialMature=!socialMature;loadCitySocial();
@@ -5009,7 +5037,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     moreToggle.setAttribute("aria-selected",String(id==="settings-tab"||id==="journal"||id==="bank-tab"&&bankBack==="settings-tab"));
     for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["phone-tab","phone-panel"],["bank-tab","city-bank-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
-    byId("screen-title").textContent=({"map-tab":"Город","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","bank-tab":"Игровой банк","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
+    byId("screen-title").textContent=({"map-tab":"Новоленд","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","bank-tab":"Игровой банк","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
     else{listVersion++;if(id==="stories-tab"){if(previous!==id)wakeStoryRead();return loadStories();}if(id==="phone-tab"){
       paintPhoneSections();if(!byId("city-text-inbox").hidden)void loadCityText(true);

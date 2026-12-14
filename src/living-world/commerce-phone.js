@@ -1,4 +1,4 @@
-import {bankPurchaseStoryBlock,bankStoryVisibility} from "./bank-story-rollout.js";
+import {bankPurchaseStoryBlock,bankStoryVisibility,publishBankPublicResponse} from "./bank-story-rollout.js";
 import {attachBankRecovery,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 import {creditMunicipalBankSale,readMunicipalBankBudget} from "./municipal-bank-sale.js";
@@ -35,7 +35,7 @@ const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
  chat_transfer:["recipientId","amount","requestId"], chat_gift:["recipientId","sku","amount","requestId"], chat_decline:["recipientId","requestId"],
- buy_business:["listingId","price"], bank_investment:["amount","saleReceiptId"], business_staff:["listingId","kind","recipientId"], business_role:["listingId","kind","recipientId"],
+ buy_business:["listingId","price"], bank_investment:["amount","saleReceiptId"], bank_public_statement:["kind"], business_staff:["listingId","kind","recipientId"], business_role:["listingId","kind","recipientId"],
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision","amount"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
@@ -43,7 +43,7 @@ const fields=Object.freeze({
  ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
  residence:["kind","propertyId","guestId","grantId"]
 });
-export const isBusinessCommerceAction=action=>["buy_business","business_role","business_staff","bank_investment"].includes(action);
+export const isBusinessCommerceAction=action=>["buy_business","business_role","business_staff","bank_investment","bank_public_statement"].includes(action);
 const storyIdValid=id=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(id);
 const noExtra=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 export function parseCommercePhoneAction(body){
@@ -64,6 +64,7 @@ export function parseCommercePhoneAction(body){
  case "business_role":
   if(!key(p.listingId)||!["gift","assign","remove"].includes(p.kind)||
      (p.kind==="remove"?p.recipientId!==undefined:!key(p.recipientId)))return null;break;
+ case "bank_public_statement":if(!["pending","purchased"].includes(p.kind))return null;break;
  case "bank_investment":if(!hex(p.saleReceiptId)||p.amount!==cityBankRecoveryCapital)return null;break;
  case "buy_business":if(!key(p.listingId)||!integer(p.price)||p.price<1)return null;break;
  case "transfer":if(!key(p.recipientId)||!integer(p.amount)||p.amount<1)return null;break;
@@ -223,6 +224,11 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
     cityMs,eventKey:"business-role:"+String(s.revision+1),text});
   }
   r={ok:true};break;
+ }
+ case "bank_public_statement":{
+  const published=publishBankPublicResponse({world,worldId,cityMs,kind:p.kind});
+  if(!published)return fail("price_or_availability_changed");
+  next=published;r={ok:true};break;
  }
  case "bank_investment":{
   const recovery=readBankRecovery({world,worldId,cityMs});

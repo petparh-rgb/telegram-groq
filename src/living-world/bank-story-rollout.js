@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 export const bankStoryDay=86_400_000;
 const H=3_600_000,D=bankStoryDay;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
@@ -42,4 +43,34 @@ export function recordBankConsultation({world,worldId,cityMs,storyId,turnId,repl
  if(!s||s.sale||!step.staged||!step.revealed||step.discussed||
    !uuid(storyId)||!storedId(replyId)||typeof turnId!=="string"||!turnId||turnId.length>80)return world;
  return {...world,[field]:{...s,consultation:{at:cityMs,storyId,turnId,replyId}}};
+}
+
+const statements=Object.freeze({
+ pending:"Банк я пока не купил. Прежде чем решать, я хочу увидеть условия сделки и план восстановления. Деньги вкладчиков не входят в продажу.",
+ purchased:"Я купил банковский бизнес, а не сбережения клиентов. Цена покупки поступила в бюджет города; вложения в восстановление банка — отдельное обязательство.",
+});
+export function readBankPublicResponse(scope){
+ const {world,worldId,cityMs}=scope,s=state(world,worldId),stage=bankStoryVisibility(scope);
+ if(!s||!stage.claimAt||stage.claimAt>cityMs)return null;
+ const source=s.publicStatement,kind=source?.kind;
+ const statement=source&&time(source.at)&&source.at>=stage.claimAt&&source.at<=cityMs&&
+   Object.hasOwn(statements,kind)&&source.text===statements[kind]?source:null;
+ const silenceAt=stage.claimAt+2*D;
+ const silent=cityMs>=silenceAt&&(!statement||statement.at>silenceAt);
+ const heat=silent?Math.round(Math.min(9,4+(cityMs-silenceAt)/D*2)*(!statement?1:Math.max(0,1-(cityMs-statement.at)/(3*D)))):0;
+ const quoteKind=s.sale?.at<=cityMs?"purchased":"pending";
+ return {statement,silenceAt,silent,heat,quote:!Object.hasOwn(s,"publicStatement")?{kind:quoteKind,text:statements[quoteKind]}:null};
+}
+export function publishBankPublicResponse(scope){
+ const {world,worldId,cityMs,kind}=scope;
+ const response=readBankPublicResponse(scope);
+ if(!response?.quote||response.quote.kind!==kind)return null;
+ const next={...world,[field]:{...state(world,worldId),publicStatement:{at:cityMs,kind,text:response.quote.text}}};
+ const queue=world.city_sofia_phone_updates;
+ if(queue?.worldId===worldId&&Array.isArray(queue.items)){
+  const keys=new Set(["bank-silence:","bank-silence-retry:"].map(prefix=>
+   "spouse:"+createHash("sha256").update(JSON.stringify([worldId,prefix+response.silenceAt])).digest("hex").slice(0,24)));
+  next.city_sofia_phone_updates={...queue,items:queue.items.filter(item=>!keys.has(item.key)||item.heardAt!==null)};
+ }
+ return next;
 }
