@@ -11,7 +11,7 @@ const isSofia=person=>person?.name.toLocaleLowerCase("ru-RU")==="софия";
 const mayorForNews=(person,mode,id)=>mode==="news"&&(
  id==="e45b1892-d41c-4fdd-a206-220d289ea1ab"||person?.profileKey==="city-mayor"||
  /^(?:мэр|mayor)(?:\s|$)/iu.test(person?.profession??""));
-const lane=(r,mode,post)=>r.mode===mode&&r.postId===post.id;
+const lane=(r,mode,post)=>r.mode===mode&&r.postId===post.id&&(!cityTime(post.at)||r.at>=post.at);
 const choose=(arr,seed)=>arr[parseInt(seed.slice(0,8),16)%arr.length];
 function people(roster){
  const residents=new Map();
