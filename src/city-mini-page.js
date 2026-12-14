@@ -2879,7 +2879,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   byId("city-call-decline").addEventListener("click",()=>void answerVisibleCall("decline"));
   ringDialog.addEventListener("cancel",e=>e.preventDefault());
   function renderMissedCalls(){
-    const missed=(phoneData?.recent||[]).filter(call=>call?.direction==="incoming"&&call.status==="missed"&&typeof call.id==="string");
+    const missed=(phoneData?.recent||[]).filter(call=>call?.direction==="incoming"&&call.status==="missed"&&!call.returned&&typeof call.id==="string");
     if(activeTab==="phone-tab"&&phoneSection==="calls"&&!document.hidden&&phoneData&&!phoneNeedsRefresh&&!phoneData.live.some(call=>call.status==="active")){
       const newIds=missed.map(call=>call.id).filter(id=>!seenMissedCalls.has(id));
       if(newIds.length){
@@ -3227,9 +3227,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     for(const call of phoneData.recent){
       const row=element("div","","phone-row"),details=element("div","","phone-info");
       const date=String(call.startedAt||"").slice(0,16).replace("T"," ");
-      details.append(element("strong",call.name),element("small",(call.direction==="incoming"?"Входящий":"Исходящий")+" · "+(phoneLabels[call.status]||"Завершён")+" · "+date+" UTC"));
+      details.append(element("strong",call.name),element("small",(call.direction==="incoming"?"Входящий":"Исходящий")+" · "+(call.returned?"Перезвонили":phoneLabels[call.status]||"Завершён")+" · "+date+" UTC"));
       row.append(details);
-      if(call.direction==="incoming"&&call.status==="missed"&&phoneData.contacts.some(c=>c.id===call.characterId))
+      if(call.direction==="incoming"&&call.status==="missed"&&!call.returned&&phoneData.contacts.some(c=>c.id===call.characterId))
         row.append(actionButton("Перезвонить","callback",call.id,occupied));
       recent.append(row);
     }
@@ -3320,7 +3320,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();phoneBusy=false;
       await loadPhone();
-      const reasonText={phone_not_ready:"Телефон запускается. Попробуй чуть позже.",finish_setup:"Сначала заверши настройку.",story_reply_pending:"Дождись ответа в сцене и попробуй снова.",exit_car:"Сначала выйди из машины.",contact_unavailable:"Этот контакт сейчас недоступен для звонка.",answer_incoming:"Ответь на входящий звонок или отклони его.",call_active:"Сначала заверши текущий звонок.",phone_state_unavailable:"Не удалось проверить состояние телефона. Обнови его.",call_not_started:"Новый звонок не начался. Попробуй ещё раз."};
+      const reasonText={callback_already_returned:"Ты уже перезвонил на этот вызов.",phone_not_ready:"Телефон запускается. Попробуй чуть позже.",finish_setup:"Сначала заверши настройку.",story_reply_pending:"Дождись ответа в сцене и попробуй снова.",exit_car:"Сначала выйди из машины.",contact_unavailable:"Этот контакт сейчас недоступен для звонка.",answer_incoming:"Ответь на входящий звонок или отклони его.",call_active:"Сначала заверши текущий звонок.",phone_state_unavailable:"Не удалось проверить состояние телефона. Обнови его.",call_not_started:"Новый звонок не начался. Попробуй ещё раз."};
       if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Состояние звонка обновлено.":Object.hasOwn(reasonText,result.reason)?reasonText[result.reason]:"Действие недоступно. Проверь состояние звонка.";
       return result.ok===true;
     }catch{
