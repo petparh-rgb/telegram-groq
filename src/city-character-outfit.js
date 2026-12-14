@@ -1,3 +1,4 @@
+import {citySofiaCanonicalPortrait,citySofiaCanonicalPortraitUrl} from "./city-civic-art.js";
 import { getCityLocation } from "./city-navigation.js";
 import { normalizePublicLocation, sanitizeWorldLocation } from "./city-world-location.js";
 import { detectSafePortraitImage } from "./image-validation.js";
@@ -34,6 +35,7 @@ export function cityOutfitPrompt(locationId) {
 }
 
 function publicPortraitUrl(value, portraitOrigin) {
+  if(String(value)===citySofiaCanonicalPortraitUrl)return new URL(citySofiaCanonicalPortraitUrl);
   try {
     const source = new URL(value);
     return source.protocol === "https:" && source.origin === new URL(portraitOrigin).origin &&
@@ -43,6 +45,7 @@ function publicPortraitUrl(value, portraitOrigin) {
 }
 
 export async function readPublicCityPortrait(value, portraitOrigin, fetchImpl = fetch) {
+  if(String(value)===citySofiaCanonicalPortraitUrl)return citySofiaCanonicalPortrait();
   const source = publicPortraitUrl(value, portraitOrigin);
   if (!source) return null;
   const response = await fetchImpl(source, { redirect: "error", signal: AbortSignal.timeout(10000) });
