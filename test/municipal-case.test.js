@@ -23,14 +23,14 @@ test("a skipped calendar cannot skip evidence stages; identity surfaces only in 
  assert.equal(tick(matched,24),matched);
  for(const [w,d] of [[filed,20],[matched,22]]) {
   assert.doesNotMatch(JSON.stringify(w.city_municipal_bank.inquiry),/Герой Уже Есть|finding/u);
-  assert.doesNotMatch(JSON.stringify(items(w,d)),/Герой Уже Есть/u);
+  assert.doesNotMatch(JSON.stringify(items(w,d)),/Герой Уже Есть|избегал прямого противостояния/u);
   assert.doesNotMatch(formatMunicipalBankContext(scope(w,d)),/Герой Уже Есть/u);
  }
  const done=tick(matched,25);
  assert.equal(done.city_municipal_bank.inquiry.finding.id,eligible.id);
  assert.equal(items(done,25).length,3);
  assert.doesNotMatch(JSON.stringify(items(done,24)),/Герой Уже Есть/u);
- assert.match(items(done,25).at(-1).text,/Герой Уже Есть.*не приговор/u);
+ assert.match(items(done,25).at(-1).text,/Герой Уже Есть.*избегал прямого противостояния.*не приговор/u);
  assert.equal(tick(done,100),done);
  assert.doesNotMatch(JSON.stringify(readMunicipalBankBudget(scope(done,25))),/Герой Уже Есть|finding/u);
 });
