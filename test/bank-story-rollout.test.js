@@ -19,7 +19,7 @@ test("only the deficit first, followed by listing, disclosed rescue, then Granov
  assert.ok(!news(at+DAY-1).some(x=>x.key==="municipal-bank-announcement"));
  assert.ok(news(at+DAY).some(x=>x.key==="municipal-bank-announcement"));
  assert.ok(!news(at+DAY).some(x=>x.key==="municipal-bank-bailout"));
- assert.ok(news(at+2*DAY).some(x=>x.key==="municipal-bank-bailout"));
+ assert.match(news(at+2*DAY).find(x=>x.key==="municipal-bank-bailout").text,/Неэффективное управление.*грань банкротства/u);
  assert.ok(!news(at+2*DAY).some(x=>x.key==="municipal-bank-opposition"));
  assert.ok(news(at+3*DAY).some(x=>x.key==="municipal-bank-opposition"));
  assert.ok(!news(at+4*DAY).some(x=>x.key==="municipal-bank-sale"));
