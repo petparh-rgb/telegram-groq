@@ -1,5 +1,5 @@
 import {readSponsorshipSignals} from "./living-world/project-funding.js";
-import {maxOpinionTopic,maxOpinionStance,maxOpinionLines} from "./city-max-post-opinions.js";
+import {maxOpinionTopic,maxOpinionStance,maxOpinionLines,maxProjectTopicLines} from "./city-max-post-opinions.js";
 import {createHash} from "node:crypto";
 import {socialCommentCue,residentCommentLines,residentReplyLines,familiarSofiaFriend,knowsBolderVoice} from "./city-resident-comment-copy.js";
 
@@ -62,7 +62,7 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
  const sponsorship=new Map();
  const relations=new Map((Array.isArray(maxRelations)?maxRelations:[]).filter(r=>authors.has(r?.character_id)).map(r=>[r.character_id,r]));
  const uniqueLines=(lines,post,mode)=>lines.filter(line=>!rows.some(r=>r.text===line&&(lane(r,mode,post)||r.at>cityMs-18*H)));
- const pickActor=(post,mode,cue,opinion)=>{
+ const pickActor=(post,mode,cue,opinion,topicOnly=[])=>{
    const prior=rows.filter(r=>lane(r,mode,post)&&!r.replyTo);
    const nearbyAuthor=isSofia(authors.get(post.characterId));
    const candidates=[...authors].filter(([id,person])=>id!==post.characterId&&person.name!==post.byline&&!mayorForNews(person,mode,id)&&!excluded.has(id)&&!chosen.has(id)&&
@@ -70,9 +70,10 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      .map(([id,person])=>{
        const rank=digest(worldId,post.id,id,"rank");
        const bias=parseInt(digest(worldId,id,"max public disposition").slice(0,8),16)%81-40;
-       if(opinion&&!sponsorship.has(id))sponsorship.set(id,readSponsorshipSignals({world,worldId,actorId:id,cityMs}));
-       const stance=opinion?maxOpinionStance(relations.get(id),bias,opinion,sponsorship.get(id)):null;
-       const options=uniqueLines(opinion?maxOpinionLines(opinion,stance):residentCommentLines(cue,person),post,mode);
+       if(opinion&&!topicOnly.length&&!sponsorship.has(id))sponsorship.set(id,readSponsorshipSignals({world,worldId,actorId:id,cityMs}));
+       const stance=opinion&&!topicOnly.length?maxOpinionStance(relations.get(id),bias,opinion,sponsorship.get(id)):null;
+       const copy=topicOnly.length?topicOnly:opinion?maxOpinionLines(opinion,stance,post):residentCommentLines(cue,person);
+       const options=uniqueLines(copy.filter(line=>line.length<=160),post,mode);
        const represented=opinion?prior.filter(r=>r.maxOpinion===stance).length:0;
        const affinity=cue?.bold&&prior.length<2&&knowsBolderVoice(person)?3:nearbyAuthor&&familiarSofiaFriend(person)?2:0;
        return {id,text:choose(options,digest(post.id,id,"line")),rank,affinity,stance,represented};
@@ -97,7 +98,13 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      return eligible?[{post,cue,opinion,firstOpinion:Boolean(opinion&&!opinionCount)}]:[];
    }).sort((a,b)=>Number(b.firstOpinion)-Number(a.firstOpinion)||(b.post.at??-1)-(a.post.at??-1));
    for(const {post,cue,opinion} of pool){
-     const actor=pickActor(post,mode,cue,opinion);
+     const prior=opinion?rows.filter(r=>lane(r,mode,post)&&!r.replyTo):[];
+     // Leave space for a question about the project itself once people have
+     // expressed their opinions. Existing topical comments already count.
+     const wantsTopic=opinion&&prior.length>=2&&prior.every(r=>r.maxOpinion);
+     const topical=wantsTopic?maxProjectTopicLines(opinion,post):[];
+     const actor=(wantsTopic&&pickActor(post,mode,cue,opinion,topical.length?topical:cue?.lines??[]))
+       ||pickActor(post,mode,cue,opinion);
      if(!actor)continue;
      rows.push({id:digest(worldId,mode,post.id,actor.id),postId:post.id,mode,actorId:actor.id,text:actor.text,at:cityMs,...(actor.stance&&{maxOpinion:actor.stance})});
      chosen.add(actor.id);

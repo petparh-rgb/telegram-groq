@@ -11,7 +11,8 @@ export function maxOpinionTopic(post,mode){
    return topic==="gift"?"gift":"personal";
  }
  if(/^Макс(?:им)? отклонил заявку:/iu.test(title))return "refusal";
- if(/^Макс(?:им)? (?:частично )?поддержал проект:/iu.test(title))return /алле|парк/iu.test(title)?"park":"funding";
+ if(/^Макс(?:им)? частично поддержал проект:/iu.test(title))return "partial";
+ if(/^Макс(?:им)? поддержал проект:/iu.test(title))return /алле|парк/iu.test(title)?"park":"funding";
  if(mentioned&&/^Результат городского проекта:/u.test(title))return "result";
  if(topic==="municipal-bank-sale"){
    if(/вложил средства|вышел из режима восстановления/iu.test(title))return "recovery";
@@ -94,7 +95,60 @@ export function maxOpinionStance(relation,bias,topic,sponsorship){
  const score=(n,lo,hi)=>typeof n==="number"&&Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):0;
  const trust=typeof relation?.trust==="number"&&Number.isFinite(relation.trust)?Math.min(100,Math.max(0,relation.trust))-50:0;
  const base=bias+Math.min(16,score(sponsorship?.loyalty,0,30)*.6)+Math.min(7,score(sponsorship?.recognition,0,100)*.07)+trust*.8+score(relation?.affection,-100,100)*.3-score(relation?.tension,0,100)*.55;
- const situational={park:11,funding:8,result:16,refusal:-12,purchase:-12,recovery:11,debate:-8,silence:-21,statement:9,gift:5}[topic]??0;
+ const situational={park:11,funding:8,partial:4,result:16,refusal:-12,purchase:-12,recovery:11,debate:-8,silence:-21,statement:9,gift:5}[topic]??0;
  return base+situational>=15?"supportive":base+situational<=-15?"skeptical":"measured";
 }
-export const maxOpinionLines=(topic,stance)=>lines[topic]?.[["supportive","skeptical","measured"].indexOf(stance)]??[];
+// Funding announcements, refusals and outcomes are distinct published events.
+const projectTitle=/^(?:Из архива: )?(?:Макс(?:им)? (?:частично )?поддержал проект|Макс(?:им)? отклонил заявку|Результат городского проекта):\s*(.+)$/iu;
+const projectTopics=new Set(["park","funding","partial","result","refusal"]);
+function projectAnchor(post){
+ const name=String(post?.title??"").match(projectTitle)?.[1]?.trim();
+ return name&&name.length<=54&&!/[«»<>\p{C}]/u.test(name)?`«${name}»`:"Этот проект";
+}
+const projectTalk={
+ funding:[
+  ["Максим вложил свои деньги, хотя не обязан. Теперь жду сроков работ.","Это деньги Максима, не города. Ценю, что он помог; осталось увидеть результат."],
+  ["Спасибо за взнос, но не исключаю, что Максим и о своей репутации думает. Где смета?","Максим не обязан помогать. Но это не значит, что у него нет своего интереса. Покажите смету."],
+  ["Взнос Максима полезен, даже если у нас разные догадки о мотивах. Где посмотреть сроки?","Свой вклад Максим внёс. О мотивах не знаю, а вот за ходом работ интересно следить."],
+ ],
+ partial:[
+  ["Максим дал часть из своих денег, хотя не обязан. Кто закроет остаток?","Спасибо Максиму за его долю. Теперь главное, найдут ли деньги на оставшиеся работы."],
+  ["Доля от Максима полезна, но верить в бескорыстие только из-за взноса не спешу. Кто даст остаток?","Может, Максиму важна огласка. Как бы то ни было, на остаток ещё нужны деньги."],
+  ["Вклад Максима помогает, но всей суммы пока нет. Кто ещё готов вложиться?","О мотивах Максима не гадаю. Скорее интересно, где найдут недостающую сумму."],
+ ],
+ result:[
+  ["Результат есть. За это уважаю Максима: он вложил свои деньги, хотя мог не участвовать.","Хорошо, что показали итог. Максим не был обязан тратить свои деньги, но помог."],
+  ["Польза видна. Может, Максим рассчитывал и на хороший заголовок. Одно другому не мешает.","Итог признаю. Но то, что Максим помог проекту, ещё не говорит, зачем он это сделал."],
+  ["Судить о намерениях Максима не берусь. Его вклад и результат проекта можно оценить отдельно.","За вклад Максиму спасибо. Ещё бы понять, кто будет отвечать за проект дальше."],
+ ],
+ refusal:[
+  ["Максим не обязан оплачивать каждую заявку. Какой теперь план у тех, кто её подал?","Своими деньгами Максим распоряжается сам. Хотелось бы понять, найдёт ли проект другие средства."],
+  ["Максим вправе отказать, но мне интересно, почему одним заявкам он помогает, а другим нет.","Отказ сам по себе ничего не доказывает. Но объяснение Максима здесь бы не помешало."],
+  ["Не делаю выводов о Максиме по одному отказу. Будут искать другой источник или работу отложат?","Не знаю, почему Максим отказал. Хочется услышать и тех, кто просил о помощи."],
+ ],
+};
+export function maxProjectTopicLines(topic,post){
+ if(!projectTopics.has(topic))return [];
+ if(topic==="park")return ["Какие аллеи осветят в первую очередь?","Хочется увидеть схему фонарей и сроки работ."];
+ const anchor=projectAnchor(post);
+ const detail={
+   funding:["Когда начнутся работы?","Где посмотреть смету и график работ?"],
+   partial:["Сколько ещё не хватает и кто ищет остальное?","Можно ли начать хотя бы часть работ с тем, что уже есть?"],
+   result:["Кто будет отвечать за то, чтобы результат сохранился?","Где можно посмотреть отчёт о том, что сделано?"],
+   refusal:["Будут искать другие деньги или сроки уже переносят?","Куда теперь заявители могут обратиться?"],
+ }[topic];
+ return detail.map(line=>`${anchor}: ${line}`);
+}
+export function maxOpinionLines(topic,stance,post){
+ const i=["supportive","skeptical","measured"].indexOf(stance);
+ if(!projectTopics.has(topic)||!post)return lines[topic]?.[i]??[];
+ if(topic==="park")return [
+   ["Максим вложил свои деньги в свет на аллеях, хотя не обязан. За это его уважаю. Теперь ждём схему фонарей.","Спасибо Максиму за свой взнос. Хочется, чтобы свет на дальних дорожках появился первым."],
+   ["Может, Максим и о репутации думает. Главное, чтобы на аллеях появились фонари, а не только фото для прессы.","Не знаю, насколько это бескорыстно. Максиму спасибо за взнос, а по аллеям хочется увидеть смету и сроки."],
+   ["О мотивах Максима не гадаю. Помощь реальная, а насколько полезной она станет, покажут освещённые аллеи.","Максим мог не вкладывать свои деньги. Теперь хочу понять, какие дорожки осветят и в какие сроки."],
+ ][i]??[];
+ return (projectTalk[topic]?.[i]??[]).map(line=>{
+   const anchored=`${projectAnchor(post)}: ${line}`;
+   return anchored.length<=160?anchored:`По этому проекту: ${line}`;
+ });
+}
