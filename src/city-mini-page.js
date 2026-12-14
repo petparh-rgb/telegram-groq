@@ -4047,10 +4047,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   document.addEventListener?.("visibilitychange",()=>{
     if(document.hidden)cancelStoryReadTimer();
-    else wakeStoryRead();
+    else {wakeStoryRead();void checkCityUiBuild();}
   });
   window.addEventListener?.("online",wakeStoryRead);
-  window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();});
+  window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();void checkCityUiBuild();});
   const storyDisplayChoices=new Map();
   const preferStoryChat=/(?:^|[?&])view=chat(?:&|$)/.test(window.location?.search||"");
   function fitStoryViewport(){
@@ -4788,8 +4788,6 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
     }catch{}
   }
-  window.addEventListener?.("pageshow",checkCityUiBuild);
-  document.addEventListener?.("visibilitychange",checkCityUiBuild);
   byId("city-ui-update-button")?.addEventListener("click",()=>{
     if(!latestUiBuild)return;
     const url=new URL(location.href);
