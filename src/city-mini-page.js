@@ -3697,7 +3697,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
                 const who=choice.value;
                 if(!people.some(p=>p.id===who))return;
                 quoteCommerce("business_role",{listingId:b.id,kind:"gift",recipientId:who},
-                  "Подарить «"+b.name+"»? Получатель: "+commerceContact(who)+". Этот житель станет владельцем и получит будущую прибыль.");
+                  "Подарить «"+b.name+"»? Получатель: "+commerceContact(who)+". Этот житель станет владельцем и получит будущую прибыль."+
+                    (b.recovery?.status==="needs_capital"?" Банк не приносит прибыли до восстановления; вложение потребуется отдельно.":""));
               },true);
               const assign=commerceButton(b.owned.managerId?"Сменить управляющего":"Назначить управляющим",()=>{
                 const who=choice.value;
@@ -3712,7 +3713,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
                   "Нанять сотрудника в «"+b.name+"»? "+commerceContact(who)+".");
               },true);
               choice.addEventListener("change",()=>{
-                gift.disabled=businessDisabled||!choice.value||b.recovery?.status==="needs_capital";assign.disabled=businessDisabled||!choice.value||choice.value===b.owned.managerId;
+                gift.disabled=businessDisabled||!choice.value;assign.disabled=businessDisabled||!choice.value||choice.value===b.owned.managerId;
                 hire.disabled=gift.disabled||commerceList(b.team?.employees).some(e=>e.id===choice.value);
               });
               row.append(commerceField("Житель",choice),gift,assign,hire);
