@@ -230,13 +230,15 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY)news.push({
   key:"municipal-granov-paid-press",at:s.announcedAt+2*DAY,topic:"municipal-bank-debate",
-  title:"Кто на самом деле принимает решения?",publication:"Городской взгляд",byline:"Лев Берестов",sponsored:true,
-  text:"Колумнист Лев Берестов повторил тезис штаба Гранова, что мэр действует в интересах Макса. Вечером ведущая «Вечерней волны» Инна Ратова подхватила сюжет. Оба материала вышли по договору со штабом. Покупка рекламы не доказывает обвинения в адрес Макса.",
+  title:"Ветров распродаёт город своему другу",publication:"Городской взгляд",byline:"Лев Берестов",
+  campaignPiece:true,sponsored:cityMs>=s.announcedAt+4*DAY,
+  text:"Ветров выставил городской банк для своего давнего друга Макса. Это не случайный покупатель: именно под него мэрия и готовила продажу. Сегодня банк, завтра любое городское предприятие, на которое укажет миллиардер.",
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+2*DAY+3*H)news.push({
   key:"municipal-granov-radio",at:s.announcedAt+2*DAY+3*H,topic:"municipal-bank-debate",
-  title:"Город без опеки миллиардера: позиция Гранова",publication:"Вечерняя волна",byline:"Инна Ратова",sponsored:true,
-  text:"В эфире зачитали заявление штаба Гранова и обсудили, почему его команда называет Ветрова зависимым от Макса. Это тезис кампании, а не расследование редакции.",
+  title:"Кто управляет мэрией: Ветров или Макс?",publication:"Вечерняя волна",byline:"Инна Ратова",
+  campaignPiece:true,sponsored:cityMs>=s.announcedAt+4*DAY,
+  text:"Андрей Ветров давно перестал принимать решения самостоятельно. Продажа банка показывает, кто диктует условия мэрии: мэр выполняет волю своего друга, а город за это платит.",
  });
  if(s.challenger.id===independent.id&&cityMs>=s.announcedAt+4*DAY)news.push({
   key:"municipal-granov-disclosure",at:s.announcedAt+4*DAY,topic:"municipal-bank-debate",
@@ -286,7 +288,7 @@ export function readMunicipalBankNews({world,worldId,cityMs}){
 export function formatMunicipalBankContext(scope){
  const rows=readMunicipalBankNews(scope);
  if(!rows.length)return "";
- return "ПУБЛИЧНАЯ ЖИЗНЬ ГОРОДА: "+rows.map(x=>x.text).join(" ")+" "+
+ return "ПУБЛИЧНАЯ ЖИЗНЬ ГОРОДА: "+rows.filter(x=>!x.campaignPiece).map(x=>x.text).join(" ")+" "+
   "Обвинения и предположения об особых связях не считай доказанными фактами.";
 }
 

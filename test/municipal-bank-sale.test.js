@@ -142,7 +142,13 @@ test("Granov's paid background coverage is attributed without rewriting Max's ch
  const pre=readMunicipalBankNews(args(w,epoch+DAY));
  assert.match(pre.find(x=>x.key==="municipal-bank-opposition").text,/Гранов.*обвинение кандидата/u);
  assert.ok(!pre.some(x=>x.key==="municipal-granov-paid-press"));
+ const coverage=readMunicipalBankNews(args(w,epoch+3*DAY)).filter(x=>x.campaignPiece);
+ assert.equal(coverage.length,2);
+ assert.ok(coverage.every(x=>!x.sponsored));
+ assert.match(coverage[0].text,/под него мэрия.*готовила продажу/u);
+ assert.doesNotMatch(formatMunicipalBankContext(args(w,epoch+3*DAY)),/под него мэрия.*готовила продажу/u);
  const post=readMunicipalBankNews(args(w,epoch+5*DAY));
+ assert.ok(post.filter(x=>x.campaignPiece).every(x=>x.sponsored));
  assert.match(post.find(x=>x.key==="municipal-granov-disclosure").text,/оплатил штаб Гранова.*не подтверждают/u);
  assert.equal(post.filter(x=>x.key==="municipal-granov-disclosure").length,1);
 });
