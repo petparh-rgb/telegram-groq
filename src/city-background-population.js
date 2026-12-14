@@ -1,9 +1,10 @@
 // Aggregate residents, not entries in the resident registry. Pure function of
 // the game calendar; never materializes characters, coordinates or journeys.
-const populationByDistrict=Object.freeze({residential:50_250,prestige:9_750});
+const populationByDistrict=Object.freeze({residential:5_025_000,prestige:975_000});
 export const cityPopulation=Object.values(populationByDistrict).reduce((count,n)=>count+n,0);
-export const cityBankClients=40_000;
-export const cityEligibleVoters=47_400;
+export const cityBankClients=4_000_000;
+// Keep the existing 79% voting-age/registration share for pending elections.
+export const cityEligibleVoters=Math.round(cityPopulation*79/100);
 const weights=(h,weekend)=>{
  if(h<6)return weekend?[3,92,4,1]:[3,94,2,1];
  if(h<9)return weekend?[8,77,6,9]:[31,53,4,12];

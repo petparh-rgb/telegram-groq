@@ -5,14 +5,16 @@ import {readBackgroundEngagement,cityElectionParticipation} from "../src/city-ba
 import {initializeMunicipalBank,readMunicipalBankBudget,readMunicipalBankNews,advanceMunicipalBank} from "../src/living-world/municipal-bank-sale.js";
 const H=3600000,at=Date.parse("2026-12-10T12:00Z");
 const worldId="audience",event={id:"e".repeat(32),at,discussionTopic:"municipal-bank-clients"};
-test("forty thousand bank customers are a share of the aggregate population, not extra residents",()=>{
- assert.equal(cityBankClients,40_000);
+test("four million bank depositors are a share of the aggregate population, not extra residents",()=>{
+ assert.equal(cityBankClients,4_000_000);
  assert.equal(cityBankClients*3,cityPopulation*2);
  const empty={world:{},worldId,cityMs:at,roster:[]};
  const w=initializeMunicipalBank(empty);
- assert.equal(readMunicipalBankBudget({...empty,world:w}).bankClients,40_000);
+ assert.equal(readMunicipalBankBudget({...empty,world:w}).bankClients,4_000_000);
  const news=readMunicipalBankNews({...empty,world:w,cityMs:at+6*H}).find(x=>x.key==="municipal-bank-clients");
- assert.match(news.title,/40 000/u);assert.match(news.text,/не меняет остатки/u);
+ assert.match(news.title,/4\s000\s000 вкладчиков/u);assert.match(news.text,/не меняет остатки/u);
+ const bailout=readMunicipalBankNews({...empty,world:w,cityMs:at+6*H}).find(x=>x.key==="municipal-bank-announcement");
+ assert.match(bailout.text,/4\s000\s000 вкладчиков/u);
 });
 test("engagement grows with age, stable across reloads, visible for social/news only, not future posts",()=>{
  const view=(post,t,mode="news")=>readBackgroundEngagement(post,{worldId,mode,cityMs:t});
@@ -22,6 +24,7 @@ test("engagement grows with age, stable across reloads, visible for social/news 
  for(const mode of ["public","news"]){
   const first=view(event,at+H,mode),last=view(event,at+48*H,mode);
   assert.ok(last.likes>first.likes);
+  assert.ok(last.likes<=cityBankClients);
   assert.ok(last.commentCount>=last.samples.length&&last.samples.length>0);
   assert.ok(last.samples.length<=5);
   assert.ok(last.samples.every(x=>!("actorId" in x)));
@@ -38,6 +41,7 @@ test("votes conserve all ballots, customer turnout rises when sold, and a close 
   for(const tally of [no,yes]){
    assert.ok(tally.ballots<=tally.eligible);
    assert.ok(tally.clientBallots<=tally.clientEligible&&tally.clientBallots<=tally.ballots);
+   assert.equal(tally.clientEligible,3_160_000);
    assert.equal(tally.incumbentVotes+tally.challengerVotes,tally.ballots);
    assert.notEqual(tally.incumbentVotes,tally.challengerVotes);
   }
@@ -56,7 +60,7 @@ test("the election persists the tally once and does not invent a result while th
  assert.equal(advanceMunicipalBank({...scope,world:{...w,city_clock:{paused:true}}}).city_municipal_bank.result,null);
  const next=advanceMunicipalBank({...scope,world:w});
  const result=next.city_municipal_bank.result;
- assert.equal(result.tally.eligible,47_400);
+ assert.equal(result.tally.eligible,4_740_000);
  assert.equal(result.incumbentRetained,result.tally.incumbentVotes>result.tally.challengerVotes);
  assert.strictEqual(advanceMunicipalBank({...scope,world:next}),next);
  const post=readMunicipalBankNews({...scope,world:next}).find(x=>x.key==="municipal-bank-election");
