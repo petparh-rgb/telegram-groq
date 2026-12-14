@@ -1,3 +1,4 @@
+import {projectSofiaCityStatus} from "../../src/sofia-city-status.js";
 import {buildCityMeeting} from "../../src/city-meetings.js";
 import {resolveCityStoryStage} from "../../src/city-story-stage.js";
 import {createCityTextDialogue} from "../../src/city-text-dialogue.js";
@@ -71,7 +72,11 @@ const nav=createCityNavigation({
     return [{world_id:world,location_id:location}];
   },
 });
-const loadState=async()=>({view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+const loadState=async()=>({
+  ...(phase==="club_closed" ? {sofiaStatus:projectSofiaCityStatus({
+    row:{world_state:{per_character:{[sofia]:{private_zone_id:"homekitchen",private_zone_at:now().toISOString()}}}},
+    roster:[{id:sofia,name:"София",age:28}],currentId:location,now:now(),cityNow:now(),
+  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};

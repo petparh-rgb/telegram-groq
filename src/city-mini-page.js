@@ -527,9 +527,9 @@ ${cityNightTheme}
   </div>
 </section>
 
-<section id="sofia-city-status" hidden aria-labelledby="sofia-city-title">
+<section id="sofia-city-status" class="entry" hidden aria-labelledby="sofia-city-title">
   <h2 id="sofia-city-title">София сейчас</h2>
-  <p id="sofia-city-location"></p>
+  <p><strong id="sofia-city-location"></strong></p>
   <p id="sofia-city-activity"></p>
   <p id="sofia-city-nearby"></p>
 </section>

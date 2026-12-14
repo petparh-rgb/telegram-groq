@@ -76,6 +76,8 @@ def exercise(p, engine, fixture):
     state("club_closed")
     page.goto(origin + "/city-app", wait_until="domcontentloaded")
     expect(page.locator("#hero-position")).to_contain_text("Жилой район")
+    expect(page.locator("#sofia-city-status")).to_be_visible()
+    expect(page.locator("#sofia-city-location")).to_contain_text("Дом / Кухня")
     expect(page.locator("#journal")).to_be_hidden()
     page.locator("#city-more-toggle").tap()
     expect(page.locator("#journal")).to_be_visible()
