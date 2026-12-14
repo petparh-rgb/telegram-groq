@@ -1,3 +1,4 @@
+import {readBackgroundEngagement} from "./city-background-engagement.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {projectSofiaInterviewSocial} from "./living-world/sofia-interview-reaction.js";
 import {sofiaPublishedPhotoId} from "./city-sofia-social-influence.js";
@@ -77,7 +78,11 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  const editorial=!mature||news?projectSofiaInterviewSocial({world,worldId,roster,cityMs}):[];
  const collect=posts=>{
   const result=readResidentSocialComments(addCitySocialComments(posts,world,worldId,mode),{world,worldId,roster,mode,cityMs});
-  return includeDiscussionTopics?result:result.map(({discussionTopic,...post})=>post);
+  if(includeDiscussionTopics)return result;
+  return result.map(({discussionTopic,...post})=>{
+   const background=readBackgroundEngagement({...post,discussionTopic},{worldId,mode,cityMs});
+   return background?{...post,background}:post;
+  });
  };
  if(news){
   const feed=readCityNews({world,worldId,roster,cityMs,id:digest,liked});
