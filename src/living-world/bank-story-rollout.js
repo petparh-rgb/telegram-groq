@@ -9,13 +9,13 @@ export function bankStoryNeedsRollout({world,worldId}){
  return !!s&&!s.sale&&!s.result&&!Object.hasOwn(s,"rolloutAt")&&time(world?.city_clock?.cityAnchorMs);
 }
 export function bankStoryVisibility({world,worldId,cityMs}){
- const s=state(world,worldId),newArc=bankStoryNeedsRollout({world,worldId});
+ const s=state(world,worldId),newArc=bankStoryNeedsRollout({world,worldId})||!s&&time(world?.city_clock?.cityAnchorMs)&&!world?.city_owned_businesses?.entries?.bank;
  const configured=!!s&&Object.hasOwn(s,"rolloutAt");
  if(!configured&&!newArc)return {staged:false,listed:true,revealed:true,discussed:true};
  const at=configured&&time(s.rolloutAt)?s.rolloutAt:null;
  const prefix=at==null?{}:{at,listAt:at+D,revealAt:at+2*D,claimAt:at+3*D};
  const listed=at!=null&&cityMs>=prefix.listAt,revealed=at!=null&&cityMs>=prefix.revealAt;
- const proof=s.consultation;
+ const proof=s?.consultation;
  return {staged:true,...prefix,listed,revealed,discussed:revealed&&uuid(proof?.storyId)&&
   typeof proof?.turnId==="string"&&proof.turnId.length>0&&uuid(proof?.replyId)&&
   time(proof.at)&&proof.at>=prefix.revealAt&&proof.at<=cityMs};
