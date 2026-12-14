@@ -31,3 +31,29 @@ test("phone relationship context is outgoing, world scoped and canonical",()=>{
  assert.match(bot,/formatPhoneResidentRelationships\(characterId, residents, rows\)/);
  assert.match(phone,/extractPhoneResidentRelationships\(characterMemoryContext\)/);
 });
+
+test("owner-set relationship facts survive a long call and reach generation and verification",async()=>{
+ const {readPhoneTrialRelationshipBlock,extractPhoneTrialRelationshipBlock}=await import("../src/phone-resident-relationships.js");
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {cityArtemId,cityVladId,cityDmitryId}=await import("../src/city-story-compositions.js");
+ const worldId="city",realMs=1780000000000;
+ const trial={worldId,version:1,active:true,sharedKnowledge:true,startedAt:realMs-1,partnerIds:[cityArtemId,cityVladId,cityDmitryId]};
+ const db=async(table,query)=>{
+  assert.equal(table,"bot_world_states");
+  assert.deepEqual(query,{world_id:"eq.city",select:"trial:world_state->city_sofia_relationship_trial",limit:"1"});
+  return [{trial}];
+ };
+ const block=await readPhoneTrialRelationshipBlock({db,worldId,actorId:citySofiaId,realMs});
+ assert.match(block,/Артём, Влад и Дмитрий — мои любовники/);
+ assert.match(block,/важнее старых обозначений/);
+ const context=block+"\n\n"+"Старый журнал. ".repeat(1200);
+ assert.equal(extractPhoneTrialRelationshipBlock(context),block);
+ assert.equal(extractPhoneTrialRelationshipBlock("Старый журнал:\n\n"+block),"");
+ const artem=await readPhoneTrialRelationshipBlock({db,worldId,actorId:cityArtemId,realMs});
+ assert.match(artem,/Влад и Дмитрий/);
+ assert.equal(await readPhoneTrialRelationshipBlock({db:()=>assert.fail("An outsider must not read the trial"),worldId,actorId:"mayor",realMs}),"");
+ assert.equal(await readPhoneTrialRelationshipBlock({db:async()=>[{trial:{...trial,active:false}}],worldId,actorId:citySofiaId,realMs}),"");
+ assert.match(bot,/await trialPhoneContext,\s*"ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ/);
+ assert.match(phone.slice(phone.indexOf("async function generateCharacterReply"),phone.indexOf("async function verifyPhoneRecall")),/extractPhoneTrialRelationshipBlock\(characterMemoryContext\)/);
+ assert.match(phone.slice(phone.indexOf("async function verifyPhoneRecall")),/extractPhoneTrialRelationshipBlock\(characterMemoryContext\)/);
+});

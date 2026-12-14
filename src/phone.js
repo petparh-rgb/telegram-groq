@@ -10,7 +10,7 @@ import {giftThanksOpening} from "./living-world/gift-thanks-call.js";
 import {focusIdleExpired} from "./city-focus-idle.js";
 import { NATURAL_CHARACTER_DIALOGUE, SOFIA_CONVERSATIONAL_TONE, SOFIA_WITH_MAX_TONE } from "./character-dialogue-style.js";
 import { findDeliveryDuplicate } from "./reply-delivery-guard.js";
-import { extractPhoneResidentRelationships } from "./phone-resident-relationships.js";
+import { extractPhoneResidentRelationships, extractPhoneTrialRelationshipBlock } from "./phone-resident-relationships.js";
 
 import { InlineKeyboard } from "grammy";
 import { createPhoneHoldManager, isPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
@@ -1050,6 +1050,7 @@ const characters = uniqueCharacters;
           role: "system",
           content:
             "Ты — " + character.name + ", совершеннолетний персонаж интерактивной истории. " +
+            (extractPhoneTrialRelationshipBlock(characterMemoryContext) ? extractPhoneTrialRelationshipBlock(characterMemoryContext) + "\n" : "") +
             (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
             (isSofia ? buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " : "") +
             "Характер: " + (character.personality || "самостоятельный и естественный") + ". " +
@@ -1147,6 +1148,7 @@ const characters = uniqueCharacters;
         : "";
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
+        extractPhoneTrialRelationshipBlock(characterMemoryContext),
         homePresence,
         storyEvidence,
         extractPhoneResidentRelationships(characterMemoryContext),
@@ -1177,6 +1179,7 @@ const characters = uniqueCharacters;
             "Доказательства — дословные сообщения пользователя и персонажей в прямом журнале истории, текущего звонка, предыдущих телефонных разговоров, прямых сообщениях из архива историй и личных событиях за кадром, если они доступны этому персонажу. Раздел событий за кадром содержит только события, в которых персонаж участвовал или о которых лично узнал.",
             "Используй дословные записи предыдущих телефонных разговоров и прямые сообщения из архива историй, если они переданы в разделах прямых журналов. Сводные формулировки фактов из архива, долгосрочные пересказы, биография, заметки ИИ и правдоподобные догадки не являются доказательством события.",
             "Раздел УСТАНОВЛЕННЫЕ ЛИЧНЫЕ ОТНОШЕНИЯ задаёт канонические отношения самого собеседника и является источником их текущего статуса. Не отрицай знакомство или установленную роль без подтверждённого изменения. Этот раздел не подтверждает конкретные прошлые события, время или частоту встреч.",
+            "Раздел ТЕКУЩИЕ КАНОНИЧЕСКИЕ ЛИЧНЫЕ ОТНОШЕНИЯ имеет приоритет над прежними названиями тех же связей. Не превращай существующую связь в знакомство или планы на будущее. Этот статус не подтверждает отдельных встреч и не повод раскрывать личное без вопроса.",
             "Не превращай планы, желания, фантазии или предположения в воспоминания. Не переноси события других персонажей на этого персонажа.",
             "Если отдельное утверждение о прошлом или регулярных встречах не подтверждено, удали только это утверждение и сохрани остальную реплику, включая прямой ответ на текущий вопрос. Не выдумывай частоту встреч, характер дружбы или отсутствие романтических отношений с третьими лицами. Не возвращай НЕ УВЕРЕНА вместо всей реплики. Никогда не заменяй весь ответ нейтральной фразой из-за отсутствия записи о прошлом.",
             "Не добавляй фактов. Сохраняй грубую, вульгарную манеру и обсценную лексику черновика, если Макс запросил её; не смягчай мат и не переписывай реплику в нейтральном стиле. Одновременно выступай корректором русского языка: исправь опечатки, случайные иностранные слова, нарушения согласования, бессмысленные или искажённые слова и неестественные конструкции. Не меняй смысл подтверждённых утверждений и не добавляй новых. Сохрани естественный разговорный стиль. Верни только цельную, грамотную реплику на русском языке."

@@ -49,7 +49,7 @@ import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionRe
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomePresence } from "./shared-home-presence.js";
-import { formatPhoneResidentRelationships } from "./phone-resident-relationships.js";
+import { formatPhoneResidentRelationships, readPhoneTrialRelationshipBlock } from "./phone-resident-relationships.js";
 import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
 import { createCityCharacterOutfits, readPublicCityPortrait } from "./city-character-outfit.js";
@@ -1825,6 +1825,7 @@ const phone = createPhoneSystem({
   getCharacterMemoryContext: async (characterId, chatId, activeStory, query = "") => {
     const worldId = await getWorldIdForChat(chatId);
     const memories = await getLongTermMemories(characterId, query, worldId, chatId);
+    const trialPhoneContext=readPhoneTrialRelationshipBlock({db,worldId,actorId:String(characterId),realMs:Date.now()});
     let memoryStory = String(activeStory?.world_id||"")===worldId ? activeStory : null;
 
     // Use the latest story timeline for this chat when no story is currently active.
@@ -1930,6 +1931,7 @@ const phone = createPhoneSystem({
       buildNarrationProfanityContext(true, profanityLevel),
     ].filter(Boolean).join("\n");
     return [
+      await trialPhoneContext,
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
       routineContext,
