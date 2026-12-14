@@ -1,3 +1,4 @@
+import {advanceSofiaSpouseReaction,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
 import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {isBusinessCommerceAction} from "./living-world/commerce-phone.js";
@@ -9223,7 +9224,8 @@ async function cityResidentCommentTick(){
     if(!clock||clock.paused||cityClockPending(world)||!Number.isFinite(previousAt))return;
     const cityMs=cityTimeAt(clock,realMs).getTime();
     const react=sofiaInterviewReactionDue({world,worldId:String(worldId),roster,cityMs});
-    if(!residentSocialCommentDue(world,String(worldId),cityMs)&&!react)return;
+    const spouse=sofiaSpouseReactionDue({world,worldId:String(worldId),roster,cityMs});
+    if(!residentSocialCommentDue(world,String(worldId),cityMs)&&!react&&!spouse)return;
     const params={world,worldId:String(worldId),roster,realMs,cityMs,extraPublications,availableGiftScenes,includeDiscussionTopics:true};
     const publicPosts=readCitySocial(params).posts,maturePosts=readCitySocial({...params,mature:true,extraPublications:maturePublications}).posts;
     const value=advanceResidentSocialComments({...params,publicPosts,maturePosts,
@@ -9231,7 +9233,8 @@ async function cityResidentCommentTick(){
       skipActors:roster.filter(p=>residentIsVacationing(world,p.id)).map(p=>String(p.id))});
     const commented=value?{...world,city_social_resident_comments:value}:world;
     const reacted=advanceSofiaFeedReactions({...params,world:commented,publicPosts,maturePosts,relations:sofiaRelations});
-    const next=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelations?.[0]}):reacted;
+    const interview=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelations?.[0],callsOnly:cityPhoneCallsOnly}):reacted;
+    const next=spouse?advanceSofiaSpouseReaction({...params,world:interview,relationship:spouseRelations?.[0]}):interview;
     if(next===world)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
       world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
